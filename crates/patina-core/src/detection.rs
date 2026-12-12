@@ -1,0 +1,1065 @@
+//! Detections: the many small objects an analysis finds, such as nuclei
+//! and cells, each with a row of measurements.
+//!
+//! QuPath keeps detections apart from annotations because there can be a
+//! million of them on one slide. Patina does the same: [`Detections`] holds
+//! compact outlines (`f32` level-0 pixels), a measurement table with one
+//! column per measurement, and a grid index so the viewer can find the ones
+//! on screen without scanning them all. They are not part of the annotation
+//! undo history; an analysis run replaces the detections inside its region
+//! as one step, and running again or "Clear detections" undoes it.
+//!
+//! A detection is a *cell* when it has a cell outline as well as a nucleus
+//! outline (as QuPath's cell objects), otherwise a plain detection. Both
+//! export to QuPath-compatible GeoJSON (`objectType` `cell` or `detection`,
+//! with `nucleusGeometry` and a `measurements` object) and to CSV with
+//! QuPath's column layout.
+
+use std::collections::{BTreeMap, HashMap};
+
+use serde_json::{Map, Value, json};
+
+use crate::annotation::{PathClass, UNCLASSIFIED_COLOR};
+
+/// A closed outline in level-0 slide pixels. The last point is not repeated.
+pub type Ring = Vec<[f32; 2]>;
+
+/// One detected object.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Detection {
+    /// Unique within its [`Detections`].
+    pub id: u64,
+    /// The nucleus (or the whole object for plain detections).
+    pub nucleus: Ring,
+    /// The cell boundary; empty for plain detections.
+    pub cell: Ring,
+    /// Name of a [`PathClass`].
+    pub class: Option<String>,
+    /// Id of the annotation the object was detected inside.
+    pub parent: Option<String>,
+}
+
+impl Detection {
+    pub fn is_cell(&self) -> bool {
+        self.cell.len() >= 3
+    }
+
+    /// The outer outline: the cell if there is one, else the nucleus.
+    pub fn outline(&self) -> &Ring {
+        if self.is_cell() {
+            &self.cell
+        } else {
+            &self.nucleus
+        }
+    }
+
+    /// QuPath's object type name.
+    pub fn object_type(&self) -> &'static str {
+        if self.is_cell() { "cell" } else { "detection" }
+    }
+}
+
+/// Area of a ring (shoelace), in square pixels.
+pub fn ring_area(r: &[[f32; 2]]) -> f64 {
+    let n = r.len();
+    if n < 3 {
+        return 0.0;
+    }
+    let mut a = 0.0f64;
+    for i in 0..n {
+        let [x0, y0] = r[i];
+        let [x1, y1] = r[(i + 1) % n];
+        a += f64::from(x0) * f64::from(y1) - f64::from(x1) * f64::from(y0);
+    }
+    (a / 2.0).abs()
+}
+
+/// Perimeter of a ring, in pixels.
+pub fn ring_perimeter(r: &[[f32; 2]]) -> f64 {
+    let n = r.len();
+    if n < 2 {
+        return 0.0;
+    }
+    (0..n)
+        .map(|i| {
+            let [x0, y0] = r[i];
+            let [x1, y1] = r[(i + 1) % n];
+            f64::from(x1 - x0).hypot(f64::from(y1 - y0))
+        })
+        .sum()
+}
+
+/// Area-weighted centroid of a ring; the vertex mean for degenerate rings.
+pub fn ring_centroid(r: &[[f32; 2]]) -> [f64; 2] {
+    let n = r.len();
+    if n == 0 {
+        return [0.0, 0.0];
+    }
+    let (mut cx, mut cy, mut a) = (0.0f64, 0.0f64, 0.0f64);
+    let [ox, oy] = [f64::from(r[0][0]), f64::from(r[0][1])];
+    for i in 0..n {
+        let (x0, y0) = (f64::from(r[i][0]) - ox, f64::from(r[i][1]) - oy);
+        let j = (i + 1) % n;
+        let (x1, y1) = (f64::from(r[j][0]) - ox, f64::from(r[j][1]) - oy);
+        let c = x0 * y1 - x1 * y0;
+        a += c;
+        cx += (x0 + x1) * c;
+        cy += (y0 + y1) * c;
+    }
+    if a.abs() < 1e-9 {
+        let sx: f64 = r.iter().map(|p| f64::from(p[0])).sum();
+        let sy: f64 = r.iter().map(|p| f64::from(p[1])).sum();
+        return [sx / n as f64, sy / n as f64];
+    }
+    [ox + cx / (3.0 * a), oy + cy / (3.0 * a)]
+}
+
+/// Whether `p` is inside the ring (even-odd rule).
+pub fn ring_contains(r: &[[f32; 2]], p: [f32; 2]) -> bool {
+    let n = r.len();
+    let mut inside = false;
+    let mut j = n.wrapping_sub(1);
+    for i in 0..n {
+        let (a, b) = (r[i], r[j]);
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+fn ring_bounds(r: &[[f32; 2]]) -> [f32; 4] {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for p in r {
+        b[0] = b[0].min(p[0]);
+        b[1] = b[1].min(p[1]);
+        b[2] = b[2].max(p[0]);
+        b[3] = b[3].max(p[1]);
+    }
+    b
+}
+
+/// Summary statistics of one measurement column, ignoring missing values.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColumnSummary {
+    pub name: String,
+    pub count: usize,
+    pub mean: f64,
+    pub std: f64,
+    pub min: f64,
+    pub max: f64,
+}
+
+/// Edge of the square cells of the spatial index, in level-0 pixels.
+const GRID: f32 = 512.0;
+
+/// The detections of one slide, with their measurement table.
+#[derive(Debug, Clone, Default)]
+pub struct Detections {
+    items: Vec<Detection>,
+    centroids: Vec<[f32; 2]>,
+    bounds: Vec<[f32; 4]>,
+    columns: Vec<String>,
+    /// Row-major, `items.len() * columns.len()`; NaN where missing.
+    values: Vec<f32>,
+    grid: HashMap<(i32, i32), Vec<u32>>,
+    /// Largest distance from a centroid to its outline's bounding box.
+    reach: f32,
+    next_id: u64,
+    generation: u64,
+    /// The selected detection's index, if any.
+    selected: Option<usize>,
+    /// How the detections were made (model, parameters, time), as recorded
+    /// by the analysis that made them.
+    pub runs: Vec<Value>,
+}
+
+impl Detections {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn items(&self) -> &[Detection] {
+        &self.items
+    }
+
+    pub fn get(&self, i: usize) -> Option<&Detection> {
+        self.items.get(i)
+    }
+
+    /// Index of the detection with this id.
+    pub fn index_of(&self, id: u64) -> Option<usize> {
+        self.items.iter().position(|d| d.id == id)
+    }
+
+    pub fn columns(&self) -> &[String] {
+        &self.columns
+    }
+
+    pub fn column_index(&self, name: &str) -> Option<usize> {
+        self.columns.iter().position(|c| c == name)
+    }
+
+    /// Measurement `col` of detection `i`; NaN when missing.
+    pub fn value(&self, i: usize, col: usize) -> f32 {
+        self.values
+            .get(i * self.columns.len() + col)
+            .copied()
+            .unwrap_or(f32::NAN)
+    }
+
+    /// Every measurement of detection `i`, in column order.
+    pub fn row(&self, i: usize) -> &[f32] {
+        let n = self.columns.len();
+        &self.values[i * n..(i + 1) * n]
+    }
+
+    pub fn centroid(&self, i: usize) -> [f32; 2] {
+        self.centroids[i]
+    }
+
+    /// Bounding box `[x0, y0, x1, y1]` of detection `i`'s outline.
+    pub fn bounds(&self, i: usize) -> [f32; 4] {
+        self.bounds[i]
+    }
+
+    /// Bumped on every saved change, so views know when to save.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn selected(&self) -> Option<usize> {
+        self.selected
+    }
+
+    /// Select detection `i`. Selection is not saved, so it does not change
+    /// the generation.
+    pub fn select(&mut self, i: Option<usize>) {
+        self.selected = i.filter(|&i| i < self.items.len());
+    }
+
+    /// Add detections with their measurements. `columns` names the values
+    /// in each row; unknown names become new columns, and existing columns
+    /// a row does not have are NaN. Detections get fresh ids.
+    pub fn append(&mut self, columns: &[String], rows: Vec<(Detection, Vec<f32>)>) {
+        let map: Vec<usize> = columns
+            .iter()
+            .map(|c| match self.column_index(c) {
+                Some(i) => i,
+                None => {
+                    self.add_column(c);
+                    self.columns.len() - 1
+                }
+            })
+            .collect();
+        let n = self.columns.len();
+        self.values.reserve(rows.len() * n);
+        for (mut d, vals) in rows {
+            d.id = self.next_id;
+            self.next_id += 1;
+            let start = self.values.len();
+            self.values.resize(start + n, f32::NAN);
+            for (v, &c) in vals.iter().zip(&map) {
+                self.values[start + c] = *v;
+            }
+            self.push_geometry(d);
+        }
+        self.generation += 1;
+    }
+
+    fn add_column(&mut self, name: &str) {
+        let old = self.columns.len();
+        self.columns.push(name.to_owned());
+        let mut values = Vec::with_capacity(self.items.len() * (old + 1));
+        for i in 0..self.items.len() {
+            values.extend_from_slice(&self.values[i * old..(i + 1) * old]);
+            values.push(f32::NAN);
+        }
+        self.values = values;
+    }
+
+    fn push_geometry(&mut self, d: Detection) {
+        let c = ring_centroid(&d.nucleus);
+        let c = [c[0] as f32, c[1] as f32];
+        let b = ring_bounds(d.outline());
+        let i = self.items.len() as u32;
+        self.reach = self
+            .reach
+            .max((c[0] - b[0]).abs())
+            .max((b[2] - c[0]).abs())
+            .max((c[1] - b[1]).abs())
+            .max((b[3] - c[1]).abs());
+        self.grid.entry(cell_of(c)).or_default().push(i);
+        self.centroids.push(c);
+        self.bounds.push(b);
+        self.items.push(d);
+    }
+
+    fn rebuild_index(&mut self) {
+        self.grid.clear();
+        self.reach = 0.0;
+        let items = std::mem::take(&mut self.items);
+        self.centroids.clear();
+        self.bounds.clear();
+        for d in items {
+            self.push_geometry(d);
+        }
+    }
+
+    /// Remove the detections for which `f` returns true, given the
+    /// detection and its centroid. Returns how many were removed.
+    pub fn remove_where(&mut self, mut f: impl FnMut(&Detection, [f32; 2]) -> bool) -> usize {
+        let n = self.columns.len();
+        let before = self.items.len();
+        let mut keep_items = Vec::with_capacity(before);
+        let mut keep_values = Vec::with_capacity(self.values.len());
+        for (i, d) in std::mem::take(&mut self.items).into_iter().enumerate() {
+            if !f(&d, self.centroids[i]) {
+                keep_values.extend_from_slice(&self.values[i * n..(i + 1) * n]);
+                keep_items.push(d);
+            }
+        }
+        let removed = before - keep_items.len();
+        self.items = keep_items;
+        self.values = keep_values;
+        self.selected = None;
+        self.rebuild_index();
+        if removed > 0 {
+            self.generation += 1;
+        }
+        removed
+    }
+
+    /// Remove everything, keeping no columns.
+    pub fn clear(&mut self) {
+        let next = self.next_id;
+        let g = self.generation + 1;
+        *self = Self::default();
+        self.next_id = next;
+        self.generation = g;
+    }
+
+    /// Indices of detections whose outline may touch the rectangle
+    /// `[x0, y0, x1, y1]`, in level-0 pixels.
+    pub fn in_rect(&self, r: [f32; 4]) -> Vec<usize> {
+        let pad = self.reach;
+        let (a, b) = (
+            cell_of([r[0] - pad, r[1] - pad]),
+            cell_of([r[2] + pad, r[3] + pad]),
+        );
+        let mut out = Vec::new();
+        // Very large queries: scanning everything is cheaper.
+        if i64::from(b.0 - a.0 + 1) * i64::from(b.1 - a.1 + 1) > self.grid.len() as i64 {
+            for (i, bb) in self.bounds.iter().enumerate() {
+                if overlaps(bb, &r) {
+                    out.push(i);
+                }
+            }
+            return out;
+        }
+        for gy in a.1..=b.1 {
+            for gx in a.0..=b.0 {
+                if let Some(list) = self.grid.get(&(gx, gy)) {
+                    for &i in list {
+                        if overlaps(&self.bounds[i as usize], &r) {
+                            out.push(i as usize);
+                        }
+                    }
+                }
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
+    /// The detection whose outline contains `p`; the smallest when several
+    /// do.
+    pub fn hit_test(&self, p: [f32; 2]) -> Option<usize> {
+        self.in_rect([p[0], p[1], p[0], p[1]])
+            .into_iter()
+            .filter(|&i| ring_contains(self.items[i].outline(), p))
+            .min_by(|&a, &b| {
+                let s = |i: usize| {
+                    let b = self.bounds[i];
+                    (b[2] - b[0]) * (b[3] - b[1])
+                };
+                s(a).total_cmp(&s(b))
+            })
+    }
+
+    /// Statistics of every column.
+    pub fn summary(&self) -> Vec<ColumnSummary> {
+        let n = self.columns.len();
+        (0..n)
+            .map(|c| {
+                let (mut count, mut sum, mut sq) = (0usize, 0.0f64, 0.0f64);
+                let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+                for i in 0..self.items.len() {
+                    let v = f64::from(self.values[i * n + c]);
+                    if v.is_finite() {
+                        count += 1;
+                        sum += v;
+                        sq += v * v;
+                        min = min.min(v);
+                        max = max.max(v);
+                    }
+                }
+                let mean = if count > 0 {
+                    sum / count as f64
+                } else {
+                    f64::NAN
+                };
+                let var = if count > 1 {
+                    ((sq - sum * sum / count as f64) / (count - 1) as f64).max(0.0)
+                } else {
+                    0.0
+                };
+                ColumnSummary {
+                    name: self.columns[c].clone(),
+                    count,
+                    mean,
+                    std: var.sqrt(),
+                    min: if count > 0 { min } else { f64::NAN },
+                    max: if count > 0 { max } else { f64::NAN },
+                }
+            })
+            .collect()
+    }
+
+    /// How many detections have each class; unclassified ones count under
+    /// the empty string.
+    pub fn class_counts(&self) -> BTreeMap<String, usize> {
+        let mut m = BTreeMap::new();
+        for d in &self.items {
+            *m.entry(d.class.clone().unwrap_or_default()).or_insert(0) += 1;
+        }
+        m
+    }
+
+    /// Set the class of detection `i`.
+    pub fn set_class(&mut self, i: usize, class: Option<String>) {
+        if let Some(d) = self.items.get_mut(i) {
+            d.class = class;
+            self.generation += 1;
+        }
+    }
+
+    /// Classify every detection by one measurement, as QuPath's single
+    /// measurement classifier: `above` when the value is at least
+    /// `threshold`, otherwise `below`. Detections with no value keep their
+    /// class. Returns how many got `above`.
+    pub fn classify_threshold(
+        &mut self,
+        column: &str,
+        threshold: f32,
+        above: Option<&str>,
+        below: Option<&str>,
+    ) -> Result<usize, String> {
+        let c = self
+            .column_index(column)
+            .ok_or_else(|| format!("no measurement named {column:?}"))?;
+        let n = self.columns.len();
+        let mut count = 0;
+        for (i, d) in self.items.iter_mut().enumerate() {
+            let v = self.values[i * n + c];
+            if v.is_nan() {
+                continue;
+            }
+            if v >= threshold {
+                d.class = above.map(str::to_owned);
+                count += 1;
+            } else {
+                d.class = below.map(str::to_owned);
+            }
+        }
+        self.generation += 1;
+        Ok(count)
+    }
+
+    // ---- export ----
+
+    /// The measurement table as CSV with QuPath's leading columns: Image,
+    /// Object ID, Object type, Classification, Parent, then centroids in µm
+    /// (or px when the pixel size is unknown) and every measurement.
+    pub fn to_csv(&self, image: &str, microns_per_pixel: Option<f64>) -> String {
+        let mut out = String::new();
+        let (cx, cy, scale) = match microns_per_pixel {
+            Some(m) => ("Centroid X µm", "Centroid Y µm", m),
+            None => ("Centroid X px", "Centroid Y px", 1.0),
+        };
+        let mut head = vec![
+            "Image",
+            "Object ID",
+            "Object type",
+            "Classification",
+            "Parent",
+            cx,
+            cy,
+        ]
+        .into_iter()
+        .map(csv_field)
+        .collect::<Vec<_>>();
+        head.extend(self.columns.iter().map(|c| csv_field(c)));
+        out.push_str(&head.join(","));
+        out.push('\n');
+        for (i, d) in self.items.iter().enumerate() {
+            let c = self.centroids[i];
+            let mut row = vec![
+                csv_field(image),
+                csv_field(&uuid_for(d.id)),
+                csv_field(if d.is_cell() { "Cell" } else { "Detection" }),
+                csv_field(d.class.as_deref().unwrap_or("")),
+                csv_field(d.parent.as_deref().unwrap_or("")),
+                fmt_num(f64::from(c[0]) * scale),
+                fmt_num(f64::from(c[1]) * scale),
+            ];
+            row.extend(self.row(i).iter().map(|v| fmt_num(f64::from(*v))));
+            out.push_str(&row.join(","));
+            out.push('\n');
+        }
+        out
+    }
+
+    /// QuPath-compatible GeoJSON `FeatureCollection` of the detections.
+    pub fn to_geojson(&self, classes: &[PathClass]) -> Value {
+        let features: Vec<Value> = (0..self.items.len())
+            .map(|i| self.feature(i, classes))
+            .collect();
+        json!({ "type": "FeatureCollection", "features": features })
+    }
+
+    fn feature(&self, i: usize, classes: &[PathClass]) -> Value {
+        let d = &self.items[i];
+        let mut props = Map::new();
+        props.insert("objectType".into(), d.object_type().into());
+        if let Some(c) = &d.class {
+            let color = classes
+                .iter()
+                .find(|k| &k.name == c)
+                .map_or(UNCLASSIFIED_COLOR, |k| k.color);
+            props.insert(
+                "classification".into(),
+                json!({ "name": c, "color": color }),
+            );
+        }
+        if let Some(p) = &d.parent {
+            props.insert("parent".into(), p.clone().into());
+        }
+        let mut m = Map::new();
+        for (c, v) in self.columns.iter().zip(self.row(i)) {
+            if v.is_finite() {
+                m.insert(c.clone(), json!(round4(f64::from(*v))));
+            }
+        }
+        props.insert("measurements".into(), Value::Object(m));
+        let mut f = json!({
+            "type": "Feature",
+            "id": uuid_for(d.id),
+            "geometry": polygon_json(d.outline()),
+            "properties": props,
+        });
+        if d.is_cell() {
+            f["nucleusGeometry"] = polygon_json(&d.nucleus);
+        }
+        f
+    }
+
+    /// Detections from GeoJSON written by Patina or QuPath: features whose
+    /// `objectType` is `cell` or `detection` (others are skipped). Returns
+    /// the detections and the classes they name.
+    pub fn from_geojson(v: &Value) -> (Detections, Vec<PathClass>) {
+        let features: &[Value] = match v["type"].as_str() {
+            Some("FeatureCollection") => v["features"].as_array().map_or(&[], Vec::as_slice),
+            _ => v.as_array().map_or(&[], Vec::as_slice),
+        };
+        let mut columns: Vec<String> = Vec::new();
+        let mut rows = Vec::new();
+        let mut classes: Vec<PathClass> = Vec::new();
+        for f in features {
+            let props = &f["properties"];
+            let kind = props["objectType"].as_str().unwrap_or("");
+            if kind != "cell" && kind != "detection" && kind != "tile" {
+                continue;
+            }
+            let Some(outer) = ring_from_geometry(&f["geometry"]) else {
+                continue;
+            };
+            let mut d = Detection::default();
+            match ring_from_geometry(&f["nucleusGeometry"]) {
+                Some(n) => {
+                    d.nucleus = n;
+                    d.cell = outer;
+                }
+                None => d.nucleus = outer,
+            }
+            let class = &props["classification"];
+            if let Some(name) = class["name"].as_str().or_else(|| class.as_str()) {
+                d.class = Some(name.to_owned());
+                if !classes.iter().any(|c| c.name == name) {
+                    let color = class["color"]
+                        .as_array()
+                        .filter(|a| a.len() == 3)
+                        .map(|a| {
+                            let c = |i: usize| a[i].as_u64().unwrap_or(0).min(255) as u8;
+                            [c(0), c(1), c(2)]
+                        })
+                        .unwrap_or(UNCLASSIFIED_COLOR);
+                    classes.push(PathClass::new(name, color));
+                }
+            }
+            d.parent = props["parent"].as_str().map(str::to_owned);
+            let mut vals = vec![f32::NAN; columns.len()];
+            // QuPath 0.4+ writes an object; older versions a list of
+            // {name, value}.
+            let mut put = |name: &str, v: f64| {
+                let c = match columns.iter().position(|c| c == name) {
+                    Some(c) => c,
+                    None => {
+                        columns.push(name.to_owned());
+                        vals.push(f32::NAN);
+                        columns.len() - 1
+                    }
+                };
+                vals[c] = v as f32;
+            };
+            match &props["measurements"] {
+                Value::Object(m) => {
+                    for (k, v) in m {
+                        if let Some(x) = v.as_f64() {
+                            put(k, x);
+                        }
+                    }
+                }
+                Value::Array(a) => {
+                    for e in a {
+                        if let (Some(k), Some(x)) = (e["name"].as_str(), e["value"].as_f64()) {
+                            put(k, x);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            rows.push((d, vals));
+        }
+        let mut out = Detections::new();
+        out.append(&columns, rows);
+        (out, classes)
+    }
+
+    // ---- binary storage ----
+
+    /// A compact binary form for project storage (a few hundred bytes per
+    /// cell, against a few kilobytes as GeoJSON).
+    pub fn encode(&self) -> Vec<u8> {
+        let mut w = Vec::with_capacity(16 + self.items.len() * 600);
+        w.extend_from_slice(MAGIC);
+        put_u32(&mut w, 1);
+        put_u32(&mut w, self.columns.len() as u32);
+        for c in &self.columns {
+            put_str(&mut w, Some(c));
+        }
+        put_u32(&mut w, self.items.len() as u32);
+        for (i, d) in self.items.iter().enumerate() {
+            w.extend_from_slice(&d.id.to_le_bytes());
+            put_str(&mut w, d.class.as_deref());
+            put_str(&mut w, d.parent.as_deref());
+            put_ring(&mut w, &d.nucleus);
+            put_ring(&mut w, &d.cell);
+            for v in self.row(i) {
+                w.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        let runs = serde_json::to_string(&self.runs).unwrap_or_default();
+        put_str(&mut w, Some(&runs));
+        w
+    }
+
+    /// Read what [`Detections::encode`] wrote.
+    pub fn decode(bytes: &[u8]) -> Result<Detections, String> {
+        let mut r = Reader { b: bytes, at: 0 };
+        if r.take(4)? != MAGIC {
+            return Err("not a Patina detection set".into());
+        }
+        let version = r.u32()?;
+        if version != 1 {
+            return Err(format!(
+                "detection set version {version} is newer than this app"
+            ));
+        }
+        let ncol = r.u32()? as usize;
+        let columns: Vec<String> = (0..ncol)
+            .map(|_| r.string().map(Option::unwrap_or_default))
+            .collect::<Result<_, _>>()?;
+        let n = r.u32()? as usize;
+        let mut out = Detections::new();
+        out.columns = columns;
+        out.values.reserve(n * ncol);
+        for _ in 0..n {
+            let id = u64::from_le_bytes(r.take(8)?.try_into().map_err(|_| "short id")?);
+            let d = Detection {
+                id,
+                class: r.string()?,
+                parent: r.string()?,
+                nucleus: r.ring()?,
+                cell: r.ring()?,
+            };
+            for _ in 0..ncol {
+                out.values.push(r.f32()?);
+            }
+            out.next_id = out.next_id.max(id + 1);
+            out.push_geometry(d);
+        }
+        if let Some(runs) = r.string()? {
+            out.runs = serde_json::from_str(&runs).unwrap_or_default();
+        }
+        out.generation = 1;
+        Ok(out)
+    }
+}
+
+fn overlaps(b: &[f32; 4], r: &[f32; 4]) -> bool {
+    b[0] <= r[2] && b[2] >= r[0] && b[1] <= r[3] && b[3] >= r[1]
+}
+
+fn cell_of(p: [f32; 2]) -> (i32, i32) {
+    ((p[0] / GRID).floor() as i32, (p[1] / GRID).floor() as i32)
+}
+
+/// A UUID-shaped id for detection `id`, stable for the same id.
+pub fn uuid_for(id: u64) -> String {
+    format!("d0000000-0000-4000-8000-{:012x}", id & 0xffff_ffff_ffff)
+}
+
+fn round4(v: f64) -> f64 {
+    if v.abs() >= 1e6 {
+        v.round()
+    } else {
+        (v * 1e4).round() / 1e4
+    }
+}
+
+fn fmt_num(v: f64) -> String {
+    if v.is_finite() {
+        let r = round4(v);
+        if r.fract() == 0.0 && r.abs() < 1e15 {
+            format!("{r:.0}")
+        } else {
+            format!("{r}")
+        }
+    } else {
+        String::new()
+    }
+}
+
+fn csv_field(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_owned()
+    }
+}
+
+fn polygon_json(r: &Ring) -> Value {
+    let mut ring: Vec<Value> = r
+        .iter()
+        .map(|p| json!([round2(p[0]), round2(p[1])]))
+        .collect();
+    if let Some(first) = ring.first().cloned() {
+        ring.push(first);
+    }
+    json!({ "type": "Polygon", "coordinates": [ring] })
+}
+
+fn round2(v: f32) -> f64 {
+    (f64::from(v) * 100.0).round() / 100.0
+}
+
+fn ring_from_geometry(g: &Value) -> Option<Ring> {
+    let coords = match g["type"].as_str()? {
+        "Polygon" => g["coordinates"].get(0)?,
+        "MultiPolygon" => g["coordinates"].get(0)?.get(0)?,
+        _ => return None,
+    };
+    let mut r: Ring = coords
+        .as_array()?
+        .iter()
+        .filter_map(|p| Some([p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32]))
+        .collect();
+    if r.len() > 1 && r.first() == r.last() {
+        r.pop();
+    }
+    (r.len() >= 3).then_some(r)
+}
+
+const MAGIC: &[u8; 4] = b"PDET";
+
+fn put_u32(w: &mut Vec<u8>, v: u32) {
+    w.extend_from_slice(&v.to_le_bytes());
+}
+
+fn put_str(w: &mut Vec<u8>, s: Option<&str>) {
+    match s {
+        None => put_u32(w, u32::MAX),
+        Some(s) => {
+            put_u32(w, s.len() as u32);
+            w.extend_from_slice(s.as_bytes());
+        }
+    }
+}
+
+fn put_ring(w: &mut Vec<u8>, r: &Ring) {
+    put_u32(w, r.len() as u32);
+    for p in r {
+        w.extend_from_slice(&p[0].to_le_bytes());
+        w.extend_from_slice(&p[1].to_le_bytes());
+    }
+}
+
+struct Reader<'a> {
+    b: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
+        let end = self.at.checked_add(n).ok_or("bad length")?;
+        let s = self
+            .b
+            .get(self.at..end)
+            .ok_or("detection set is cut short")?;
+        self.at = end;
+        Ok(s)
+    }
+
+    fn u32(&mut self) -> Result<u32, String> {
+        Ok(u32::from_le_bytes(
+            self.take(4)?.try_into().map_err(|_| "short")?,
+        ))
+    }
+
+    fn f32(&mut self) -> Result<f32, String> {
+        Ok(f32::from_le_bytes(
+            self.take(4)?.try_into().map_err(|_| "short")?,
+        ))
+    }
+
+    fn string(&mut self) -> Result<Option<String>, String> {
+        let n = self.u32()?;
+        if n == u32::MAX {
+            return Ok(None);
+        }
+        let s = self.take(n as usize)?;
+        Ok(Some(String::from_utf8_lossy(s).into_owned()))
+    }
+
+    fn ring(&mut self) -> Result<Ring, String> {
+        let n = self.u32()? as usize;
+        if n > self.b.len() / 8 {
+            return Err("bad outline length".into());
+        }
+        (0..n).map(|_| Ok([self.f32()?, self.f32()?])).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(x: f32, y: f32, s: f32) -> Ring {
+        vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s]]
+    }
+
+    fn sample() -> Detections {
+        let mut d = Detections::new();
+        let cols = vec!["Area µm^2".to_owned(), "DAPI mean".to_owned()];
+        d.append(
+            &cols,
+            vec![
+                (
+                    Detection {
+                        nucleus: square(10.0, 10.0, 10.0),
+                        cell: square(5.0, 5.0, 20.0),
+                        ..Default::default()
+                    },
+                    vec![25.0, 100.0],
+                ),
+                (
+                    Detection {
+                        nucleus: square(2000.0, 2000.0, 8.0),
+                        class: Some("Tumor".into()),
+                        parent: Some("abc".into()),
+                        ..Default::default()
+                    },
+                    vec![16.0, f32::NAN],
+                ),
+            ],
+        );
+        d
+    }
+
+    #[test]
+    fn geometry_helpers() {
+        let s = square(0.0, 0.0, 10.0);
+        assert_eq!(ring_area(&s), 100.0);
+        assert_eq!(ring_perimeter(&s), 40.0);
+        assert_eq!(ring_centroid(&s), [5.0, 5.0]);
+        assert!(ring_contains(&s, [5.0, 5.0]));
+        assert!(!ring_contains(&s, [15.0, 5.0]));
+    }
+
+    #[test]
+    fn columns_grow_and_rows_keep_values() {
+        let mut d = sample();
+        assert_eq!(d.len(), 2);
+        assert_eq!(d.value(0, 1), 100.0);
+        assert!(d.value(1, 1).is_nan());
+        d.append(
+            &["Perimeter".to_owned()],
+            vec![(
+                Detection {
+                    nucleus: square(0.0, 0.0, 4.0),
+                    ..Default::default()
+                },
+                vec![16.0],
+            )],
+        );
+        assert_eq!(d.columns().len(), 3);
+        assert!(d.value(0, 2).is_nan());
+        assert_eq!(d.value(0, 0), 25.0);
+        assert_eq!(d.value(2, 2), 16.0);
+        assert!(d.value(2, 0).is_nan());
+        let ids: Vec<u64> = d.items().iter().map(|x| x.id).collect();
+        assert_eq!(ids, [0, 1, 2]);
+    }
+
+    #[test]
+    fn spatial_queries() {
+        let d = sample();
+        assert_eq!(d.in_rect([0.0, 0.0, 100.0, 100.0]), vec![0]);
+        assert_eq!(d.in_rect([1990.0, 1990.0, 2001.0, 2001.0]), vec![1]);
+        assert_eq!(d.hit_test([6.0, 6.0]), Some(0));
+        assert_eq!(d.hit_test([2004.0, 2004.0]), Some(1));
+        assert_eq!(d.hit_test([500.0, 500.0]), None);
+        assert_eq!(d.in_rect([-1e9, -1e9, 1e9, 1e9]), vec![0, 1]);
+    }
+
+    #[test]
+    fn remove_and_classify() {
+        let mut d = sample();
+        assert_eq!(
+            d.classify_threshold("DAPI mean", 50.0, Some("Pos"), Some("Neg"))
+                .unwrap(),
+            1
+        );
+        assert_eq!(d.items()[0].class.as_deref(), Some("Pos"));
+        // No value: keeps its class.
+        assert_eq!(d.items()[1].class.as_deref(), Some("Tumor"));
+        assert!(d.classify_threshold("nope", 1.0, None, None).is_err());
+        let counts = d.class_counts();
+        assert_eq!(counts["Pos"], 1);
+        assert_eq!(d.remove_where(|_, c| c[0] > 1000.0), 1);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d.hit_test([2004.0, 2004.0]), None);
+        assert_eq!(d.row(0), &[25.0, 100.0]);
+    }
+
+    #[test]
+    fn summary_ignores_missing() {
+        let s = sample().summary();
+        assert_eq!(s[0].count, 2);
+        assert_eq!(s[0].mean, 20.5);
+        assert_eq!(s[1].count, 1);
+        assert_eq!(s[1].std, 0.0);
+    }
+
+    #[test]
+    fn csv_has_qupath_columns() {
+        let csv = sample().to_csv("slide, 1.svs", Some(0.5));
+        let mut lines = csv.lines();
+        assert_eq!(
+            lines.next().unwrap(),
+            "Image,Object ID,Object type,Classification,Parent,Centroid X µm,Centroid Y µm,Area µm^2,DAPI mean"
+        );
+        assert_eq!(
+            lines.next().unwrap(),
+            "\"slide, 1.svs\",d0000000-0000-4000-8000-000000000000,Cell,,,7.5,7.5,25,100"
+        );
+        assert!(lines.next().unwrap().ends_with(",Tumor,abc,1002,1002,16,"));
+    }
+
+    #[test]
+    fn geojson_round_trip() {
+        let d = sample();
+        let v = d.to_geojson(&[PathClass::new("Tumor", [200, 0, 0])]);
+        let f = &v["features"][0];
+        assert_eq!(f["properties"]["objectType"], "cell");
+        assert_eq!(f["properties"]["measurements"]["DAPI mean"], 100.0);
+        assert_eq!(f["geometry"]["coordinates"][0].as_array().unwrap().len(), 5);
+        assert!(f["nucleusGeometry"].is_object());
+        assert_eq!(v["features"][1]["properties"]["objectType"], "detection");
+        assert_eq!(
+            v["features"][1]["properties"]["classification"]["color"],
+            json!([200, 0, 0])
+        );
+        let (back, classes) = Detections::from_geojson(&v);
+        assert_eq!(back.len(), 2);
+        assert_eq!(back.items()[0].nucleus, d.items()[0].nucleus);
+        assert_eq!(back.items()[0].cell, d.items()[0].cell);
+        assert_eq!(back.items()[1].class.as_deref(), Some("Tumor"));
+        assert_eq!(classes[0].color, [200, 0, 0]);
+        let c = back.column_index("DAPI mean").unwrap();
+        assert_eq!(back.value(0, c), 100.0);
+    }
+
+    #[test]
+    fn qupath_measurement_lists_are_read() {
+        let v = json!({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0,0],[4,0],[4,4],[0,0]]]},
+             "properties": {"objectType": "detection", "measurements": [{"name": "Area", "value": 8}]}},
+            {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0,0],[4,0],[4,4],[0,0]]]},
+             "properties": {"objectType": "annotation"}}
+        ]});
+        let (d, _) = Detections::from_geojson(&v);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d.value(0, 0), 8.0);
+    }
+
+    #[test]
+    fn binary_round_trip() {
+        let mut d = sample();
+        d.runs.push(json!({"model": "test"}));
+        let bytes = d.encode();
+        let back = Detections::decode(&bytes).unwrap();
+        assert_eq!(back.items(), d.items());
+        assert_eq!(back.columns(), d.columns());
+        assert_eq!(back.value(0, 1), 100.0);
+        assert!(back.value(1, 1).is_nan());
+        assert_eq!(back.runs, d.runs);
+        assert!(Detections::decode(&bytes[..bytes.len() - 3]).is_err());
+        assert!(Detections::decode(b"nope").is_err());
+        // New detections after a reload get fresh ids.
+        let mut back = back;
+        back.append(
+            &[],
+            vec![(
+                Detection {
+                    nucleus: square(0.0, 0.0, 2.0),
+                    ..Default::default()
+                },
+                vec![],
+            )],
+        );
+        assert_eq!(back.items()[2].id, 2);
+    }
+}

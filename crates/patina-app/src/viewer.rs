@@ -7,16 +7,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use egui::{Color32, Pos2, Rect as ERect, Sense, TextureHandle, Vec2 as EVec2};
-use patina_api::{Annotations, CommandResult, Layer, Menu, Registry, Tool, Value, Viewer};
+use patina_api::{
+    Annotations, CommandResult, Detections, Detector, Layer, Menu, Region, Registry, Tool, Value,
+    Viewer,
+};
 use patina_core::{
     ChannelDisplay, ChannelStats, Channels, DisplayAdjust, RangePreset, Rect, SlideInfo,
     SyntheticSource, Tile, TileKey, TileSource, Vec2, Viewport,
 };
 
 use crate::actions::{self, ActionLog, Source};
+use crate::analysis::{self, AnalysisRun, DetectDraft, TableUi};
 use crate::annotate::{self, Interaction, PropsDraft};
 use crate::automation::{self, Cmd, Toggle};
-use crate::builtin::{Builtins, toggled_layer};
+use crate::builtin::toggled_layer;
 use crate::decode::Decoded;
 use crate::loader::{Job, TileLoader, block_on};
 use crate::overview;
@@ -67,6 +71,9 @@ pub struct StartOptions {
     /// project that keeps slides opened without a project. `None` (the
     /// default, and what tests use) keeps neither.
     pub config_dir: Option<std::path::PathBuf>,
+    /// More folders to look in for model cards (`--models`), before
+    /// `PATINA_MODELS` and the per-user model folder.
+    pub models: Vec<std::path::PathBuf>,
 }
 
 static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
@@ -135,6 +142,8 @@ struct OpenSlide {
     associated: Vec<(String, TextureHandle)>,
     /// This slide's annotations, selection and undo history.
     annotations: Annotations,
+    /// Detected nuclei and cells with their measurements.
+    detections: Detections,
 }
 
 impl OpenSlide {
@@ -164,6 +173,7 @@ impl OpenSlide {
             source,
             displays,
             annotations: Annotations::new(actions::id_seed()),
+            detections: Detections::new(),
             generation: 0,
             overview_dirty: false,
             stats: None,
@@ -404,6 +414,26 @@ struct State {
     config_dir: Option<std::path::PathBuf>,
     /// Recently opened project files, newest first.
     recent: Vec<String>,
+    /// Detectors from the registry.
+    detectors: Vec<Arc<dyn Detector>>,
+    /// The detection running in the background.
+    analysis: Option<AnalysisRun>,
+    /// The outcome of the last detection, for `analysis.status`.
+    last_analysis: Value,
+    /// The cell detection dialog, when open.
+    analysis_dialog: Option<DetectDraft>,
+    /// A detection file dialog to show (`export-csv`, ...).
+    analysis_file: Option<String>,
+    /// The measurement table's view options.
+    table: TableUi,
+    /// The model download running in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    download: Option<crate::models::Download>,
+    /// The outcome of the last model download.
+    last_download: Value,
+    /// The Download models dialog, when open.
+    #[cfg(not(target_arch = "wasm32"))]
+    models_dialog: Option<crate::models::ModelsDraft>,
 }
 
 impl State {
@@ -530,7 +560,11 @@ impl State {
                 let saved = open.saved_display.as_ref().map(|d| d.adjust);
                 saved != Some(self.adjust)
             });
-        if generation == open.saved_generation && !display_changed {
+        let det_generation = s.detections.generation();
+        if generation == open.saved_generation
+            && !display_changed
+            && det_generation == open.saved_detections
+        {
             open.dirty_since = None;
             return;
         }
@@ -553,6 +587,19 @@ impl State {
                     p.dirty = true;
                 }
                 Err(e) => error = Some(format!("Could not save annotations: {e}")),
+            }
+        }
+        if det_generation != open.saved_detections {
+            let data = (!s.detections.is_empty()).then(|| s.detections.encode());
+            match crate::loader::block_on(p.store.save_detections(&p.id, &open.slide, data)) {
+                Ok(()) => {
+                    open.saved_detections = det_generation;
+                    p.dirty = true;
+                }
+                Err(e) => {
+                    open.saved_detections = det_generation;
+                    error = Some(format!("Could not save detections: {e}"));
+                }
             }
         }
         if display_changed {
@@ -597,6 +644,130 @@ impl State {
     }
 
     /// The view as JSON, for automation clients.
+    fn channel_names(&self) -> Vec<String> {
+        match self.slide.as_ref().map(|s| &s.info().channels) {
+            Some(Channels::Multi { channels, .. }) => {
+                channels.iter().map(|c| c.name.clone()).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Collect a finished detection run, putting its objects on the slide
+    /// it ran on.
+    /// Pick up models installed since start (downloads, a new data
+    /// folder): a detector for each new card, replacing any with its id.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn rescan_models(&mut self) {
+        for d in patina_analysis::installed_detectors() {
+            match self.detectors.iter_mut().find(|x| x.id() == d.id()) {
+                Some(x) => *x = d,
+                None => self.detectors.push(d),
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_download(&mut self) {
+        let Some(d) = &mut self.download else {
+            return;
+        };
+        let Some(result) = d.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let d = self.download.take().expect("checked");
+        let secs = d.started.elapsed().as_secs_f64();
+        self.last_download = match result {
+            Ok(offers) => {
+                let names: Vec<&str> = offers.iter().map(|o| o.name.as_str()).collect();
+                self.notice = Some(format!("Installed models: {}", names.join(", ")));
+                self.rescan_models();
+                serde_json::json!({
+                    "state": "done", "models": names, "folder": d.dest.display().to_string(),
+                    "source": d.source, "seconds": secs,
+                })
+            }
+            Err(e) => {
+                let cancelled = e == patina_core::analysis::CANCELLED;
+                self.notice = Some(if cancelled {
+                    "Model download cancelled".into()
+                } else {
+                    format!("Model download failed: {e}")
+                });
+                serde_json::json!({
+                    "state": if cancelled { "cancelled" } else { "failed" },
+                    "error": if cancelled { Value::Null } else { Value::String(e) },
+                    "source": d.source, "seconds": secs,
+                })
+            }
+        };
+    }
+
+    fn poll_analysis(&mut self) {
+        let Some(run) = &mut self.analysis else {
+            return;
+        };
+        let Some(result) = run.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let run = self.analysis.take().expect("checked");
+        let secs = run.started.elapsed().as_secs_f64();
+        match result {
+            Ok(out) => {
+                let same = self
+                    .slide
+                    .as_ref()
+                    .is_some_and(|s| Arc::ptr_eq(&s.source, &run.source));
+                let summary = out.run.clone();
+                if same {
+                    let s = self.slide.as_mut().expect("checked");
+                    let n = analysis::apply(&mut s.detections, &run.region, out);
+                    self.notice = Some(format!("{}: {n} objects in {secs:.1} s", run.label));
+                    self.hidden.remove(&Layer::Detections);
+                    self.hidden.remove(&Layer::MeasurementPanel);
+                    self.log.push(
+                        self.actor,
+                        "analysis.finished",
+                        &serde_json::json!({ "detector": run.detector }),
+                        &Ok(serde_json::json!({ "objects": n, "seconds": secs })),
+                        actions::now_rfc3339(),
+                    );
+                } else {
+                    self.notice = Some(format!(
+                        "{} finished after the slide was closed; results dropped",
+                        run.label
+                    ));
+                }
+                self.last_analysis = serde_json::json!({
+                    "state": if same { "done" } else { "dropped" },
+                    "detector": run.detector,
+                    "region": run.region.bounds,
+                    "parent": run.region.parent,
+                    "seconds": secs,
+                    "run": summary,
+                });
+            }
+            Err(e) => {
+                let cancelled = e == patina_core::analysis::CANCELLED;
+                self.notice = Some(if cancelled {
+                    format!("{} cancelled", run.label)
+                } else {
+                    format!("{} failed: {e}", run.label)
+                });
+                self.last_analysis = serde_json::json!({
+                    "state": if cancelled { "cancelled" } else { "failed" },
+                    "detector": run.detector,
+                    "error": if cancelled { Value::Null } else { Value::String(e) },
+                    "seconds": secs,
+                });
+            }
+        }
+    }
+
     fn state_json(&self) -> serde_json::Value {
         let Some(s) = &self.slide else {
             return serde_json::json!({ "slide": null, "project": self.project_json() });
@@ -660,6 +831,9 @@ impl State {
             "redo": s.annotations.redo_label(),
             "gpu_tiles": self.renderer.as_ref().map_or(0, TileRenderer::len),
             "tile_errors": s.failed.len(),
+            "detections": s.detections.len(),
+            "selected_detection": s.detections.selected(),
+            "analysis": self.analysis_status()["state"],
             "project": self.project_json(),
         })
     }
@@ -934,6 +1108,11 @@ impl Viewer for State {
         let saved = crate::loader::block_on(store.load_annotations(&id, &slide))
             .map_err(|e| e.to_string())?;
         let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
+        let detections = match crate::loader::block_on(store.load_detections(&id, &slide)) {
+            Ok(Some(bytes)) => Some(patina_core::Detections::decode(&bytes)?),
+            Ok(None) => None,
+            Err(e) => return Err(format!("Could not read detections: {e}")),
+        };
         self.open_source(source);
         let s = self.slide.as_mut().expect("just opened");
         s.apply_record(&record);
@@ -945,7 +1124,11 @@ impl Viewer for State {
             let (anns, classes) = patina_core::geojson::parse(features)?;
             s.annotations.load(anns, classes);
         }
+        if let Some(d) = detections {
+            s.detections = d;
+        }
         let generation = s.annotations.generation();
+        let saved_detections = s.detections.generation();
         self.apply_display(display);
         let saved_display = self.display_settings();
         if let Some(p) = &mut self.project {
@@ -953,6 +1136,7 @@ impl Viewer for State {
                 slide: slide.clone(),
                 revision: saved.revision,
                 saved_generation: generation,
+                saved_detections,
                 saved_display,
                 dirty_since: None,
             });
@@ -1050,6 +1234,130 @@ impl Viewer for State {
         self.project_dialog = Some(kind.to_owned());
     }
 
+    fn detections(&self) -> Option<&Detections> {
+        self.slide.as_ref().map(|s| &s.detections)
+    }
+
+    fn detections_mut(&mut self) -> Option<&mut Detections> {
+        self.slide.as_mut().map(|s| &mut s.detections)
+    }
+
+    fn detectors(&self) -> Vec<Arc<dyn Detector>> {
+        self.detectors.clone()
+    }
+
+    fn start_detection(
+        &mut self,
+        detector: Arc<dyn Detector>,
+        region: Region,
+        params: Value,
+    ) -> Result<Value, String> {
+        if let Some(a) = &self.analysis {
+            return Err(format!(
+                "{} is still running; cancel it first (analysis.cancel)",
+                a.label
+            ));
+        }
+        let s = self.slide.as_ref().ok_or("no slide open")?;
+        if region.width() <= 0.0 || region.height() <= 0.0 {
+            return Err("the region is empty".into());
+        }
+        let run = AnalysisRun::start(&self.ctx, detector, s.source.clone(), region, params);
+        let status = run.status();
+        self.notice = Some(format!("{}: starting", run.label));
+        self.analysis = Some(run);
+        Ok(status)
+    }
+
+    fn analysis_status(&self) -> Value {
+        match &self.analysis {
+            Some(a) => a.status(),
+            None if self.last_analysis.is_null() => json_state("idle"),
+            None => self.last_analysis.clone(),
+        }
+    }
+
+    fn cancel_analysis(&mut self) {
+        if let Some(a) = &self.analysis {
+            a.progress.cancel();
+        }
+    }
+
+    fn request_analysis_dialog(&mut self, kind: &str) {
+        if kind == "detect" {
+            let multi = self
+                .slide
+                .as_ref()
+                .is_some_and(|s| !s.info().channels.is_rgb());
+            let names = self.channel_names();
+            self.analysis_dialog = Some(DetectDraft::new(&self.detectors, multi, &names));
+        } else if kind == "models" {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.models_dialog = Some(crate::models::ModelsDraft::new(&self.ctx));
+            }
+        } else {
+            self.analysis_file = Some(kind.to_owned());
+        }
+    }
+
+    fn data_folder(&self) -> Value {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::models::data_folder_json(self.config_dir.as_deref())
+        }
+        #[cfg(target_arch = "wasm32")]
+        Value::Null
+    }
+
+    fn set_data_folder(&mut self, path: Option<String>) -> Result<Value, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let v = crate::models::set_data_folder(self.config_dir.as_deref(), path)?;
+            self.rescan_models();
+            Ok(v)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = path;
+            Err("settings are not available in the browser".into())
+        }
+    }
+
+    fn start_model_download(
+        &mut self,
+        names: Vec<String>,
+        source: Option<String>,
+    ) -> Result<Value, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if self.download.is_some() {
+                return Err("a model download is already running".into());
+            }
+            let d = crate::models::Download::start(&self.ctx, names, source)?;
+            let status = d.status();
+            self.download = Some(d);
+            Ok(status)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (names, source);
+            Err("downloading models is not available in the browser".into())
+        }
+    }
+
+    fn model_download_status(&self) -> Value {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(d) = &self.download {
+            return d.status();
+        }
+        if self.last_download.is_null() {
+            json_state("idle")
+        } else {
+            self.last_download.clone()
+        }
+    }
+
     fn channel_displays(&self) -> Vec<ChannelDisplay> {
         self.slide
             .as_ref()
@@ -1119,6 +1427,10 @@ impl Viewer for State {
 }
 
 /// Keep a display usable: a non-empty window and a positive gamma.
+fn json_state(state: &str) -> Value {
+    serde_json::json!({ "state": state })
+}
+
 fn sanitise(mut d: ChannelDisplay) -> ChannelDisplay {
     if d.max.partial_cmp(&d.min) != Some(std::cmp::Ordering::Greater) {
         d.max = d.min + f32::EPSILON.max(d.min.abs() * 1e-6);
@@ -1155,6 +1467,9 @@ impl ViewerApp {
         let mut hidden = HashSet::new();
         // QuPath draws annotations as outlines until fill is turned on.
         hidden.insert(Layer::AnnotationFill);
+        hidden.insert(Layer::DetectionFill);
+        // The measurement table opens when a detection run finishes.
+        hidden.insert(Layer::MeasurementPanel);
         if options.headless {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
@@ -1164,11 +1479,12 @@ impl ViewerApp {
             hidden.insert(Layer::AdjustPanel);
             hidden.insert(Layer::AnnotationPanel);
         }
+        // The data folder (where downloaded models live) before the
+        // registry looks for models.
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::models::apply_settings(options.config_dir.as_deref());
         let mut app = Self {
-            #[cfg(not(target_arch = "wasm32"))]
-            registry: Registry::with(&[&Builtins, &crate::project_cmds::ProjectCommands]),
-            #[cfg(target_arch = "wasm32")]
-            registry: Registry::with(&[&Builtins]),
+            registry: crate::extensions::registry(),
             state: State {
                 ctx: cc.egui_ctx.clone(),
                 slide: None,
@@ -1205,6 +1521,17 @@ impl ViewerApp {
                     .map(crate::project::recent_projects)
                     .unwrap_or_default(),
                 config_dir: options.config_dir.clone(),
+                detectors: Vec::new(),
+                analysis: None,
+                last_analysis: Value::Null,
+                analysis_dialog: None,
+                analysis_file: None,
+                table: TableUi::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                download: None,
+                last_download: Value::Null,
+                #[cfg(not(target_arch = "wasm32"))]
+                models_dialog: None,
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -1218,6 +1545,11 @@ impl ViewerApp {
             headless: options.headless,
             quit: false,
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        for d in patina_analysis::detectors_in(&options.models) {
+            app.registry.add_detector(d);
+        }
+        app.state.detectors = app.registry.detectors().to_vec();
         app.auto
             .queue
             .extend(options.script.iter().cloned().map(|c| (c, None)));
@@ -1441,6 +1773,21 @@ impl ViewerApp {
                 if s.loader.busy() {
                     ui.separator();
                     ui.spinner();
+                }
+                if let Some(a) = &self.state.analysis {
+                    ui.separator();
+                    let (done, total) = a.progress.counts();
+                    ui.add(
+                        egui::ProgressBar::new(a.progress.fraction())
+                            .desired_width(160.0)
+                            .text(format!("{} {done}/{total} tiles", a.label)),
+                    );
+                    if ui.button("Cancel").clicked() {
+                        a.progress.cancel();
+                    }
+                } else if !s.detections.is_empty() {
+                    ui.separator();
+                    ui.label(format!("{} detections", s.detections.len()));
                 }
                 if let Some(e) = &s.first_error {
                     ui.separator();
@@ -1771,6 +2118,23 @@ impl ViewerApp {
             out
         };
         self.pending.extend(tools.edits);
+        // A click on a detection (and no annotation) selects it in the
+        // measurement table, as in QuPath.
+        if response.clicked()
+            && st.tool == Tool::Move
+            && !st.hidden.contains(&Layer::Detections)
+            && !s.detections.is_empty()
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let q = vp.screen_to_slide(to_vec(p), screen);
+            let tol = 4.0 / vp.zoom;
+            if s.annotations.hit_test([q.x, q.y], tol).is_none() {
+                let hit = s.detections.hit_test([q.x as f32, q.y as f32]);
+                if hit != s.detections.selected() {
+                    s.detections.select(hit);
+                }
+            }
+        }
         if response.hovered() && st.tool != Tool::Move {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
@@ -1887,6 +2251,17 @@ impl ViewerApp {
             fill: !st.hidden.contains(&Layer::AnnotationFill),
             names: !st.hidden.contains(&Layer::AnnotationNames),
         };
+        if !st.hidden.contains(&Layer::Detections) {
+            analysis::paint(
+                &painter,
+                &s.detections,
+                s.annotations.classes(),
+                &vp,
+                screen,
+                !st.hidden.contains(&Layer::DetectionFill),
+                st.draw.opacity,
+            );
+        }
         let hover = ctx.input(|i| i.pointer.hover_pos());
         annotate::paint(
             &painter,
@@ -1905,7 +2280,7 @@ impl ViewerApp {
             draw_overview(&painter, r, t, &info, &vp, screen);
         }
 
-        let loading = s.loader.busy() || s.jobs_pending();
+        let loading = s.loader.busy() || s.jobs_pending() || st.analysis.is_some();
         let dt = ctx.input(|i| i.unstable_dt);
         self.stats.push(dt);
         if self.options.bench {
@@ -1922,6 +2297,10 @@ impl ViewerApp {
     /// have loaded and stayed so for a few frames. Tests and automation wait
     /// on this.
     pub fn is_settled(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.download.is_some() {
+            return false;
+        }
         self.idle_frames >= 3
     }
 
@@ -2067,6 +2446,81 @@ impl ViewerApp {
                 let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp);
                 self.pending.extend(edits);
             });
+    }
+
+    /// The measurement table, under the canvas.
+    fn measurement_panel(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        if st.hidden.contains(&Layer::MeasurementPanel) {
+            return;
+        }
+        let Some(s) = &st.slide else { return };
+        egui::Panel::bottom("measurements")
+            .resizable(true)
+            .default_size(200.0)
+            .min_size(80.0)
+            .show(ui, |ui| {
+                let edits = analysis::panel(ui, &s.detections, &mut st.table);
+                self.pending.extend(edits);
+            });
+    }
+
+    /// The cell detection dialog and the detection file dialogs.
+    fn analysis_dialogs(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(d) = self.state.models_dialog.take() {
+            let folder = crate::models::data_folder_json(self.state.config_dir.as_deref());
+            let status = self
+                .state
+                .download
+                .as_ref()
+                .map(crate::models::Download::status);
+            let (keep, run) =
+                crate::models::dialog(ctx, d, &folder, status.as_ref(), &self.state.last_download);
+            self.state.models_dialog = keep;
+            self.pending.extend(run);
+        }
+        if let Some(d) = self.state.analysis_dialog.take() {
+            let names = self.state.channel_names();
+            let region = analysis::region_name(&self.state);
+            let (keep, run) = analysis::dialog(ctx, d, &self.state.detectors, &names, region);
+            self.state.analysis_dialog = keep;
+            self.pending.extend(run);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(kind) = self.state.analysis_file.take() {
+            let stem = self
+                .state
+                .slide
+                .as_ref()
+                .map(|s| {
+                    std::path::Path::new(&s.info().name)
+                        .file_stem()
+                        .map_or_else(|| "slide".to_owned(), |x| x.to_string_lossy().into_owned())
+                })
+                .unwrap_or_else(|| "slide".into());
+            let picked = match kind.as_str() {
+                "export-csv" => rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name(format!("{stem}-measurements.csv"))
+                    .save_file()
+                    .map(|p| ("detections.export-csv", p)),
+                "export-geojson" => rfd::FileDialog::new()
+                    .add_filter("GeoJSON", &["geojson"])
+                    .set_file_name(format!("{stem}-cells.geojson"))
+                    .save_file()
+                    .map(|p| ("detections.export-geojson", p)),
+                "import-geojson" => rfd::FileDialog::new()
+                    .add_filter("GeoJSON", &["geojson", "json"])
+                    .pick_file()
+                    .map(|p| ("detections.import-geojson", p)),
+                _ => None,
+            };
+            if let Some((id, p)) = picked {
+                self.pending
+                    .push((id, serde_json::json!({ "path": p.to_string_lossy() })));
+            }
+        }
     }
 
     /// The properties dialog and the import and export file dialogs.
@@ -2860,6 +3314,7 @@ impl eframe::App for ViewerApp {
         } else {
             self.toolbar(ui);
             self.status_bar(ui);
+            self.measurement_panel(ui);
             self.annotation_panel(ui);
             self.side_panel(ui);
             self.annotation_dialogs(&ctx);
@@ -2873,6 +3328,10 @@ impl eframe::App for ViewerApp {
             }
         }
         self.url_dialog(&ctx);
+        self.state.poll_analysis();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.poll_download();
+        self.analysis_dialogs(&ctx);
         if let Some(p) = &mut self.state.project {
             crate::project_ui::dialogs(&ctx, p, &mut self.pending);
             if let Some(d) = p.ui.csv_dialog.as_ref().filter(|d| d.refresh) {

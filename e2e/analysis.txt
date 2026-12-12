@@ -1,0 +1,31 @@
+# End-to-end check of cell detection (Phase 4), run under xvfb in CI with
+# the tiny test model (no real weights needed):
+#   patina --models crates/patina-analysis/tests/fixtures --automation e2e/analysis.txt
+
+demo-multiplex
+run analysis.detectors
+run objects.add {"rectangle": [20000, 15000, 4000, 3000], "class": "Region*", "name": "Detect here"}
+run analysis.detect {"detector": "tiny-stardist", "params": {"cell_expansion_um": 4}}
+wait
+run analysis.status
+run detections.summary
+run detections.table {"limit": 3}
+zoom 60
+run detections.select {"index": 0, "center": true}
+wait
+screenshot e2e-out/20-detections.png
+
+# Classify by CD8 and show filled cells.
+run detections.classify {"measurement": "Cell: CD8 mean", "threshold": 2000}
+run view.fill-detections
+wait
+screenshot e2e-out/21-detections-classified.png
+
+# Export, clear and import back.
+run detections.export-csv {"path": "e2e-out/detections.csv"}
+run detections.export-geojson {"path": "e2e-out/detections.geojson"}
+run detections.clear
+run detections.import-geojson {"path": "e2e-out/detections.geojson"}
+run detections.summary
+wait
+state

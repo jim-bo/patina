@@ -1,0 +1,199 @@
+//! Model cards: the JSON file next to each ONNX model that says what it is,
+//! how to feed it and where it came from.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// What a model reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InputKind {
+    /// R, G, B of a brightfield slide.
+    Rgb,
+    /// One nuclear channel (DAPI, Hoechst) of a fluorescence or multiplex
+    /// slide.
+    Nuclear,
+}
+
+/// `<name>.json` beside `<name>.onnx`, as written by
+/// `scripts/export-stardist-onnx.py`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelCard {
+    pub name: String,
+    pub title: String,
+    /// `stardist` is the only kind so far.
+    pub kind: String,
+    /// The ONNX file, relative to the card.
+    pub file: String,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    pub input: InputKind,
+    pub channels_in: usize,
+    /// The pixel size the model was trained at; slides are read at this
+    /// resolution.
+    pub pixel_size_um: f64,
+    #[serde(default = "two")]
+    pub grid: [usize; 2],
+    pub n_rays: usize,
+    pub prob_threshold: f32,
+    pub nms_threshold: f32,
+    #[serde(default = "default_percentiles")]
+    pub normalize_percentiles: [f64; 2],
+    #[serde(default = "default_tile")]
+    pub tile_size: usize,
+    #[serde(default = "default_overlap")]
+    pub tile_overlap: usize,
+    #[serde(default)]
+    pub licence: String,
+    #[serde(default)]
+    pub training_data: String,
+    #[serde(default)]
+    pub training_data_licence: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub citation: String,
+    /// Folder the card was read from; not stored.
+    #[serde(skip)]
+    pub dir: PathBuf,
+}
+
+fn two() -> [usize; 2] {
+    [2, 2]
+}
+fn default_percentiles() -> [f64; 2] {
+    [1.0, 99.8]
+}
+fn default_tile() -> usize {
+    512
+}
+fn default_overlap() -> usize {
+    64
+}
+
+impl ModelCard {
+    /// Read a card file.
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut card: ModelCard =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        card.dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        Ok(card)
+    }
+
+    /// The ONNX file.
+    pub fn onnx_path(&self) -> PathBuf {
+        self.dir.join(&self.file)
+    }
+}
+
+/// Folders searched for models, in order: every entry of `PATINA_MODELS`
+/// (separated like `PATH`), then the per-user model folder.
+pub fn model_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(v) = std::env::var_os("PATINA_MODELS") {
+        dirs.extend(std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()));
+    }
+    if let Some(d) = user_model_dir() {
+        dirs.push(d);
+    }
+    dirs
+}
+
+/// The data folder chosen in the app's settings, if any. Set by the app
+/// at start and when the person changes it.
+static DATA_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Use `dir` as the data folder (`None` goes back to the default).
+/// `PATINA_DATA_DIR` still wins, so tests and deployments can pin it.
+pub fn set_data_dir(dir: Option<PathBuf>) {
+    *DATA_DIR.write().unwrap_or_else(|e| e.into_inner()) = dir;
+}
+
+/// Where Patina keeps what it downloads (models now; sample data later):
+/// `PATINA_DATA_DIR`, else the folder chosen in the settings, else
+/// [`default_data_dir`].
+pub fn data_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("PATINA_DATA_DIR").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(d));
+    }
+    if let Some(d) = DATA_DIR.read().unwrap_or_else(|e| e.into_inner()).clone() {
+        return Some(d);
+    }
+    default_data_dir()
+}
+
+/// The platform's usual place: `~/Library/Application Support/Patina` on
+/// macOS, `%LOCALAPPDATA%\Patina` on Windows (data that need not roam),
+/// `$XDG_DATA_HOME/patina` (or `~/.local/share/patina`) elsewhere.
+pub fn default_data_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        return home.map(|h| h.join("Library/Application Support/Patina"));
+    }
+    if cfg!(windows) {
+        return std::env::var_os("LOCALAPPDATA")
+            .or_else(|| std::env::var_os("APPDATA"))
+            .map(|a| PathBuf::from(a).join("Patina"));
+    }
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.map(|h| h.join(".local/share")))
+        .map(|d| d.join("patina"))
+}
+
+/// The per-user model folder, where downloads go: `models` in [`data_dir`].
+pub fn user_model_dir() -> Option<PathBuf> {
+    data_dir().map(|d| d.join("models"))
+}
+
+/// Every model card in `dirs`. The first card with a name wins; cards
+/// that do not parse are skipped with a warning.
+pub fn find_models(dirs: &[PathBuf]) -> Vec<ModelCard> {
+    let mut out: Vec<ModelCard> = Vec::new();
+    for d in dirs {
+        let Ok(entries) = std::fs::read_dir(d) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        paths.sort();
+        for p in paths {
+            match ModelCard::read(&p) {
+                Ok(c) if !out.iter().any(|o| o.name == c.name) => out.push(c),
+                Ok(_) => {}
+                Err(e) => log::warn!("skipping model card {e}"),
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_cards_and_first_name_wins() {
+        let base = std::env::temp_dir().join(format!("patina-models-{}", std::process::id()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let card = r#"{"name": "m", "title": "M", "kind": "stardist", "file": "m.onnx",
+            "input": "nuclear", "channels_in": 1, "pixel_size_um": 0.5, "n_rays": 32,
+            "prob_threshold": 0.5, "nms_threshold": 0.3}"#;
+        std::fs::write(a.join("m.json"), card).unwrap();
+        std::fs::write(b.join("m.json"), card.replace("\"M\"", "\"Other\"")).unwrap();
+        std::fs::write(b.join("bad.json"), "{").unwrap();
+        let found = find_models(&[a.clone(), b]);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "M");
+        assert_eq!(found[0].onnx_path(), a.join("m.onnx"));
+        assert_eq!(found[0].tile_size, 512);
+        assert_eq!(found[0].grid, [2, 2]);
+        std::fs::remove_dir_all(&base).ok();
+    }
+}

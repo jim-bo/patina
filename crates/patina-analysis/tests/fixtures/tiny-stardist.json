@@ -1,0 +1,24 @@
+{
+  "name": "tiny-stardist",
+  "title": "Tiny test model",
+  "kind": "stardist",
+  "file": "tiny-stardist.onnx",
+  "input": "nuclear",
+  "channels_in": 1,
+  "pixel_size_um": 1.0,
+  "grid": [
+    2,
+    2
+  ],
+  "n_rays": 32,
+  "prob_threshold": 0.5,
+  "nms_threshold": 0.3,
+  "normalize_percentiles": [
+    0.0,
+    100.0
+  ],
+  "tile_size": 128,
+  "tile_overlap": 16,
+  "licence": "CC0-1.0",
+  "training_data": "none (fixed weights for tests)"
+}

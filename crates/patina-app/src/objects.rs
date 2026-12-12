@@ -1108,12 +1108,12 @@ fn import_text(v: &mut dyn Viewer, text: &str, label: &str) -> CommandResult {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_file(p: &str) -> Result<String, String> {
+pub(crate) fn read_file(p: &str) -> Result<String, String> {
     std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn write_file(p: &str, text: &str) -> Result<(), String> {
+pub(crate) fn write_file(p: &str, text: &str) -> Result<(), String> {
     if let Some(dir) = std::path::Path::new(p)
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
@@ -1124,12 +1124,12 @@ fn write_file(p: &str, text: &str) -> Result<(), String> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn read_file(_: &str) -> Result<String, String> {
+pub(crate) fn read_file(_: &str) -> Result<String, String> {
     Err("files are not available in the browser".into())
 }
 
 #[cfg(target_arch = "wasm32")]
-fn write_file(_: &str, _: &str) -> Result<(), String> {
+pub(crate) fn write_file(_: &str, _: &str) -> Result<(), String> {
     Err("files are not available in the browser".into())
 }
 
@@ -1140,6 +1140,9 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.annotations" => Some(Layer::Annotations),
         "view.fill-annotations" => Some(Layer::AnnotationFill),
         "view.annotation-names" => Some(Layer::AnnotationNames),
+        "view.detections" => Some(Layer::Detections),
+        "view.fill-detections" => Some(Layer::DetectionFill),
+        "view.measurements" => Some(Layer::MeasurementPanel),
         _ => None,
     }
 }
