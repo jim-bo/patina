@@ -86,6 +86,10 @@ pub fn automation_failed() -> bool {
 /// An automation command and where to send its reply (socket clients).
 type AutoJob = (Cmd, Option<Sender<String>>);
 
+/// Sends automation commands, each with a channel for its reply, to the
+/// viewer (see [`ViewerApp::agent_channel`]).
+pub type AgentSender = Sender<(Cmd, Option<Sender<String>>)>;
+
 #[derive(Default)]
 struct Automation {
     queue: VecDeque<AutoJob>,
@@ -369,7 +373,6 @@ const BENCH_SPEED: f64 = 1200.0;
 
 /// Everything commands can reach. Kept apart from the [`Registry`] so a
 /// command can borrow it mutably while the registry is borrowed.
-#[cfg(not(target_arch = "wasm32"))]
 fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
     servers
         .find(server)
@@ -442,13 +445,11 @@ struct State {
     #[cfg(not(target_arch = "wasm32"))]
     models_dialog: Option<crate::models::ModelsDraft>,
     /// Signed-in servers and `patina serve`'s.
-    #[cfg(not(target_arch = "wasm32"))]
     servers: crate::servers::Servers,
     /// The sign-in dialog, when open.
     sign_in: Option<SignInDraft>,
     /// The start screen's chosen source: `None` for this computer, else a
     /// server's URL.
-    #[cfg(not(target_arch = "wasm32"))]
     start_source: Option<String>,
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
@@ -1343,15 +1344,21 @@ impl Viewer for State {
     }
 
     fn request_sign_in(&mut self) {
-        self.sign_in.get_or_insert_with(SignInDraft::default);
+        let home = if cfg!(target_arch = "wasm32") {
+            self.servers.entries.first().map(|e| e.url.clone())
+        } else {
+            None
+        };
+        let d = self.sign_in.get_or_insert_with(SignInDraft::default);
+        if let Some(url) = home {
+            d.url = url;
+        }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn servers(&self) -> Value {
         self.servers.to_json()
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn sign_in(&mut self, url: &str, login: &str, password: &str) -> Result<Value, String> {
         let e = self.servers.sign_in(url, login, password)?;
         let j = e.to_json();
@@ -1359,7 +1366,6 @@ impl Viewer for State {
         Ok(j)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn sign_out(&mut self, server: &str) -> Result<(), String> {
         let url = self.servers.find(server).map(|e| e.url.clone());
         if url.is_some() && self.project.as_ref().and_then(|p| p.server_url.clone()) == url {
@@ -1368,12 +1374,10 @@ impl Viewer for State {
         self.servers.sign_out(server)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_store(&self, server: &str) -> Result<Arc<dyn patina_core::ProjectStore>, String> {
         Ok(self.servers.store(server)?)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_projects(&mut self, server: &str) -> Result<Value, String> {
         let e = self.servers.refresh(server)?;
         Ok(Value::Array(
@@ -1384,7 +1388,6 @@ impl Viewer for State {
         ))
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn create_server_project(
         &mut self,
         server: &str,
@@ -1399,7 +1402,6 @@ impl Viewer for State {
         Ok(crate::servers::project_json(e, &p))
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn open_server_project(&mut self, server: &str, project: &str) -> Result<Value, String> {
         let e = self
             .servers
@@ -1713,10 +1715,8 @@ impl ViewerApp {
                     .map(crate::project::recent_projects)
                     .unwrap_or_default(),
                 config_dir: options.config_dir.clone(),
-                #[cfg(not(target_arch = "wasm32"))]
                 servers: crate::servers::Servers::load(options.config_dir.as_deref(), &cc.egui_ctx),
                 sign_in: None,
-                #[cfg(not(target_arch = "wasm32"))]
                 start_source: None,
                 ann_baseline: None,
                 detectors: Vec::new(),
@@ -2191,7 +2191,15 @@ impl ViewerApp {
     /// The start screen: a list of sources on the left ("This computer"
     /// and each server), and what the chosen one holds.
     fn start_screen(&mut self, ui: &mut egui::Ui) {
-        #[cfg(not(target_arch = "wasm32"))]
+        // The browser build has one source: the server the page came from.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(server) = self.state.servers.entries.first() {
+            egui::CentralPanel::default().show(ui, |ui| {
+                crate::project_ui::server_projects(ui, server, &mut self.pending);
+            });
+            self.idle_frames = self.idle_frames.saturating_add(1);
+            return;
+        }
         {
             let st = &mut self.state;
             let mut choose = None;
@@ -2592,8 +2600,11 @@ impl ViewerApp {
     /// have loaded and stayed so for a few frames. Tests and automation wait
     /// on this.
     pub fn is_settled(&self) -> bool {
+        if self.state.servers.busy() {
+            return false;
+        }
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.servers.busy() || self.state.download.is_some() {
+        if self.state.download.is_some() {
             return false;
         }
         self.idle_frames >= 3
@@ -2627,6 +2638,17 @@ impl ViewerApp {
             .iter()
             .map(patina_api::Command::describe_json)
             .collect()
+    }
+
+    /// A way for an embedding, such as the browser build's `window.patina`
+    /// and WebMCP tools, to run automation commands on the UI thread. Each
+    /// command comes with a channel for its one-line JSON reply, and counts
+    /// as an agent's in the undo history and action log. Replaces any
+    /// earlier channel.
+    pub fn agent_channel(&mut self) -> AgentSender {
+        let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
+        self.auto.rx = Some(rx);
+        tx
     }
 
     /// The message shown in the status bar, if any, for tests.
@@ -3203,7 +3225,6 @@ impl ViewerApp {
 
     /// The files in one of the open server project's slide folders (or
     /// the folders themselves, for `None`).
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_files(&self, dir: Option<&str>) -> Result<Vec<crate::project::FileEntryUi>, String> {
         let url = self
             .state
@@ -3225,7 +3246,6 @@ impl ViewerApp {
 
     /// Pick slides from the server's slide folders; "Add" goes on to the
     /// usual add-slides dialog (dataset and tags).
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_files_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut f) = self
             .state
@@ -3733,7 +3753,6 @@ impl eframe::App for ViewerApp {
         if let Some(kind) = self.state.project_dialog.take() {
             self.project_dialog(&kind);
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if self.state.servers.busy() {
             self.state.servers.poll();
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -3778,7 +3797,6 @@ impl eframe::App for ViewerApp {
         }
         self.url_dialog(&ctx);
         self.sign_in_dialog(&ctx);
-        #[cfg(not(target_arch = "wasm32"))]
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         #[cfg(not(target_arch = "wasm32"))]

@@ -35,18 +35,18 @@ pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
         DEMO_MULTIPLEX_URI => return Ok(Arc::new(SyntheticSource::demo_multiplex())),
         _ => {}
     }
+    if patina_remote::is_url(uri) {
+        return patina_remote::open(uri).map_err(|e| e.to_string());
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let r = if patina_remote::is_url(uri) {
-            patina_remote::open(uri)
-        } else {
-            patina_slide::open(uri)
-        };
-        r.map_err(|e| e.to_string())
+        patina_slide::open(uri).map_err(|e| e.to_string())
     }
     #[cfg(target_arch = "wasm32")]
     {
-        Err(format!("Opening {uri} is not available in the browser yet"))
+        Err(format!(
+            "The browser opens slides from its Patina server only, not {uri}"
+        ))
     }
 }
 
@@ -652,7 +652,6 @@ pub fn open_local(path: &str, create: Option<&str>, user: &str) -> Result<Sessio
 }
 
 /// Open a project on a signed-in server.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn open_server(server: &crate::servers::ServerEntry, project: &str) -> Result<Session, String> {
     let store = server
         .store

@@ -239,9 +239,21 @@ impl ServerStore {
     /// this code) cannot read.
     #[cfg(target_arch = "wasm32")]
     pub fn browser_login(url: &str, login: &str, password: &str) -> Result<Self> {
+        let body = json!({ "login": login, "password": password, "client": client_name() });
+        Self::browser_sign_in(url, body)
+    }
+
+    /// The browser build: sign in with a one-time code from a sign-in link
+    /// (`patina serve` prints one).
+    #[cfg(target_arch = "wasm32")]
+    pub fn browser_code(url: &str, code: &str) -> Result<Self> {
+        Self::browser_sign_in(url, json!({ "code": code, "client": client_name() }))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn browser_sign_in(url: &str, body: Value) -> Result<Self> {
         let agent = Agent::new(&ConnectOptions::default())?;
         let base = url.trim_end_matches('/').to_owned();
-        let body = json!({ "login": login, "password": password, "client": client_name() });
         call(
             &agent,
             "POST",
@@ -874,6 +886,7 @@ impl ProjectStore for ServerStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::status_error;
 
     #[test]
     fn segments_are_encoded() {

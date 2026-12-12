@@ -35,6 +35,9 @@ serde_json.workspace = true
 serde.workspace = true
 # JPEG and PNG decoding for remote tiles, and the screenshot writer.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Patina servers: on the desktop over ureq, in the browser over the page's
+# own fetch with the session cookie.
+patina-remote.workspace = true
 
 # Native-only: local slide files, remote slides over HTTP, worker threads and
 # the file dialog. The library part of this crate also builds for wasm32 so
@@ -42,7 +45,6 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 # synthetic slides.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
-patina-remote.workspace = true
 # `patina serve`: the optional server, run on this computer.
 patina-server.workspace = true
 patina-project.workspace = true
@@ -53,6 +55,16 @@ tempfile = "3"
 rfd.workspace = true
 env_logger.workspace = true
 egui_kittest = { version = "0.37", features = ["wgpu", "eframe"], optional = true }
+
+# The browser build (`trunk build`, see web/index.html): the page's fetch,
+# the window.patina API, WebMCP and the accessible DOM layer.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Location", "History", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "Node", "NodeList", "Event", "EventTarget", "CssStyleDeclaration", "DomTokenList"] }
+console_error_panic_hook = "0.1"
+console_log = "1"
 
 [lints]
 workspace = true

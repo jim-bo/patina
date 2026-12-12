@@ -178,8 +178,8 @@ fn main() -> eframe::Result {
     Ok(())
 }
 
+/// The browser build (`trunk build` in this crate; see web/index.html).
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    // The browser entry point arrives with the web build (Phase 5). The
-    // library already compiles for wasm32; CI checks that.
+    patina_app::web::start();
 }
