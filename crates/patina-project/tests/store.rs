@@ -1,0 +1,432 @@
+//! The local project store against the Phase 3 gate.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use patina_core::metadata_csv;
+use patina_core::project::{
+    DisplaySettings, KvCondition, NewSlide, Op, ProjectStore, Scope, SlideFilter, SlideQuery,
+    SlideUpdate,
+};
+use patina_core::{ChannelDisplay, DisplayAdjust, PatinaError};
+use patina_project::{LocalStore, qupath};
+use pollster::block_on;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!(
+        "patina-project-{name}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn add(store: &LocalStore, p: &String, name: &str) -> String {
+    block_on(store.add_slide(
+        p,
+        NewSlide {
+            name: name.into(),
+            uri: format!("/data/{name}.svs"),
+            ..Default::default()
+        },
+    ))
+    .unwrap()
+}
+
+#[test]
+fn gate_100_slides_csv_tag_and_filter_fast() {
+    let dir = temp_dir("gate");
+    let store = LocalStore::create(dir.join("gate.patina"), "Gate", "tester").unwrap();
+    let p = store.id().to_owned();
+    let ids: Vec<String> = (0..100)
+        .map(|i| add(&store, &p, &format!("case-{i:03}")))
+        .collect();
+
+    let mut csv = String::from("file,age,grade,site\n");
+    for i in 0..100 {
+        csv += &format!(
+            "case-{i:03}.svs,{},{},{}\n",
+            30 + i % 50,
+            i % 3 + 1,
+            ["lung", "colon"][i % 2]
+        );
+    }
+    let started = Instant::now();
+    let plan = block_on(metadata_csv::import(
+        &store,
+        &p,
+        "clinical.csv",
+        &csv,
+        None,
+        false,
+    ))
+    .unwrap();
+    assert_eq!(plan.matched.len(), 100);
+    assert!(plan.unmatched_rows.is_empty());
+
+    block_on(store.tag_slides(&p, &ids[..20], &["review".into()], &[])).unwrap();
+
+    let query = SlideQuery {
+        filter: SlideFilter {
+            tags: vec!["review".into()],
+            metadata: vec![KvCondition {
+                key: "age".into(),
+                op: Op::Gt,
+                value: "40".into(),
+            }],
+            ..Default::default()
+        },
+        sort_by: Some("age".into()),
+        descending: true,
+    };
+    let hits = block_on(store.query_slides(&p, &query)).unwrap();
+    let elapsed = started.elapsed();
+    eprintln!("gate: import + tag + filter took {elapsed:?}");
+    // Slides 0-19 have ages 30-49; 11-19 are over 40.
+    assert_eq!(hits.len(), 9);
+    assert_eq!(hits[0].value("age"), Some("49"));
+    assert!(
+        elapsed.as_millis() < 200,
+        "import + tag + filter took {elapsed:?}"
+    );
+
+    // Numeric, not text, comparison: "9" < "10".
+    let small = block_on(store.query_slides(
+        &p,
+        &SlideQuery {
+            filter: SlideFilter {
+                metadata: vec![KvCondition {
+                    key: "grade".into(),
+                    op: Op::Le,
+                    value: "1".into(),
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(small.len(), 34);
+
+    // Re-import replaces the earlier import's pairs, not the person's.
+    block_on(store.set_metadata(&p, &ids[..1], "user", &[("age".into(), "99".into())])).unwrap();
+    block_on(metadata_csv::import(
+        &store,
+        &p,
+        "clinical.csv",
+        "file,stage\ncase-000.svs,II\n",
+        None,
+        false,
+    ))
+    .unwrap();
+    let s = block_on(store.get_slide(&p, &ids[0])).unwrap();
+    assert_eq!(s.value("age"), Some("99"));
+    assert_eq!(s.value("stage"), Some("II"));
+    assert_eq!(s.value("grade"), None);
+    let s1 = block_on(store.get_slide(&p, &ids[1])).unwrap();
+    assert!(s1.metadata.is_empty());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn deleting_a_dataset_keeps_every_slide() {
+    let dir = temp_dir("datasets");
+    let slide_file = dir.join("original.svs");
+    std::fs::write(&slide_file, b"not really a slide").unwrap();
+    let store = LocalStore::create(dir.join("p.patina"), "P", "tester").unwrap();
+    let p = store.id().to_owned();
+    let a = block_on(store.add_slide(
+        &p,
+        NewSlide {
+            uri: slide_file.to_string_lossy().into_owned(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let b = add(&store, &p, "b");
+    let tumour = block_on(store.create_dataset(&p, "Tumour", "")).unwrap();
+    let train = block_on(store.create_dataset(&p, "Training", "")).unwrap();
+    assert_eq!(
+        block_on(store.link_slides(&p, &tumour.id, &[a.clone(), b.clone()])).unwrap(),
+        2
+    );
+    assert_eq!(
+        block_on(store.link_slides(&p, &train.id, std::slice::from_ref(&a))).unwrap(),
+        1
+    );
+    // Linking twice is a no-op.
+    assert_eq!(
+        block_on(store.link_slides(&p, &train.id, std::slice::from_ref(&a))).unwrap(),
+        0
+    );
+
+    block_on(store.delete_dataset(&p, &tumour.id)).unwrap();
+    let all = block_on(store.query_slides(&p, &SlideQuery::default())).unwrap();
+    assert_eq!(all.len(), 2);
+    let unsorted = block_on(store.query_slides(
+        &p,
+        &SlideQuery {
+            filter: SlideFilter {
+                scope: Scope::Unsorted,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(unsorted.len(), 1);
+    assert_eq!(unsorted[0].id, b);
+    assert_eq!(
+        block_on(store.get_slide(&p, &a)).unwrap().datasets,
+        std::slice::from_ref(&train.id)
+    );
+    assert!(slide_file.exists());
+    // Removing a slide never touches the file either, and keeps a copy of
+    // its annotations in the trash.
+    block_on(store.save_annotations(
+        &p,
+        &a,
+        serde_json::json!({"type": "FeatureCollection", "features": [{"type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [1, 2]},
+            "properties": {"classification": {"name": "Tumor", "color": [200, 0, 0]}}}]}),
+        0,
+    ))
+    .unwrap();
+    assert_eq!(
+        block_on(store.remove_slides(&p, std::slice::from_ref(&a))).unwrap(),
+        1
+    );
+    assert!(slide_file.exists());
+    let trash = block_on(store.list_trash(&p)).unwrap();
+    assert_eq!(trash.len(), 2);
+    assert_eq!(trash[1].kind, "slide");
+    assert_eq!(
+        trash[1].payload["annotations"]["features"]["features"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn everything_survives_closing_and_reopening() {
+    let dir = temp_dir("reopen");
+    let path = dir.join("p.patina");
+    let (p, id) = {
+        let store = LocalStore::create(&path, "Reopen", "tester").unwrap();
+        let p = store.id().to_owned();
+        let inside = dir.join("slides/one.svs").to_string_lossy().into_owned();
+        let id = block_on(store.add_slide(
+            &p,
+            NewSlide {
+                uri: inside,
+                pixel_size: Some([0.5, 0.5]),
+                channel_names: vec!["DAPI".into(), "CD8".into()],
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        block_on(store.tag_slides(&p, std::slice::from_ref(&id), &["done".into()], &[])).unwrap();
+        block_on(store.update_slide(
+            &p,
+            &id,
+            SlideUpdate {
+                description: Some("first".into()),
+                pixel_size: Some(Some([0.25, 0.25])),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let settings = DisplaySettings {
+            adjust: DisplayAdjust {
+                brightness: 0.1,
+                ..DisplayAdjust::IDENTITY
+            },
+            channels: vec![
+                ChannelDisplay {
+                    color: [0, 0, 255],
+                    min: 0.0,
+                    max: 1000.0,
+                    gamma: 1.0,
+                    visible: true,
+                };
+                2
+            ],
+        };
+        block_on(store.save_display(&p, std::slice::from_ref(&id), Some(&settings))).unwrap();
+        block_on(store.save_annotations(
+            &p,
+            &id,
+            serde_json::json!({"type": "FeatureCollection", "features": []}),
+            0,
+        ))
+        .unwrap();
+        (p, id)
+    };
+    // Move the project and its slides folder together.
+    let moved = temp_dir("reopen-moved");
+    std::fs::rename(&path, moved.join("p.patina")).unwrap();
+    let store = LocalStore::open(moved.join("p.patina"), "tester").unwrap();
+    assert_eq!(store.id(), p);
+    let s = block_on(store.get_slide(&p, &id)).unwrap();
+    assert_eq!(s.uri, moved.join("slides/one.svs").to_string_lossy());
+    assert_eq!(s.name, "one.svs");
+    assert_eq!(s.description, "first");
+    assert_eq!(s.pixel_size, Some([0.25, 0.25]));
+    assert!(s.pixel_size_overridden);
+    assert_eq!(s.channel_names, ["DAPI", "CD8"]);
+    assert_eq!(s.tags, ["done"]);
+    assert_eq!(s.details.created_by, "tester");
+    assert!(!s.details.created_at.is_empty());
+    let d = block_on(store.load_display(&p, &id)).unwrap().unwrap();
+    assert_eq!(d.adjust.brightness, 0.1);
+    assert_eq!(
+        block_on(store.load_annotations(&p, &id)).unwrap().revision,
+        1
+    );
+    // A stale save is a conflict.
+    let err = block_on(store.save_annotations(&p, &id, serde_json::json!({}), 0)).unwrap_err();
+    assert!(matches!(
+        err,
+        PatinaError::Conflict {
+            expected: 0,
+            actual: 1
+        }
+    ));
+    // Reset the pixel size to the file's value.
+    let s = block_on(store.update_slide(
+        &p,
+        &id,
+        SlideUpdate {
+            pixel_size: Some(None),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(s.pixel_size, Some([0.5, 0.5]));
+    assert!(!s.pixel_size_overridden);
+    std::fs::remove_dir_all(dir).ok();
+    std::fs::remove_dir_all(moved).ok();
+}
+
+#[test]
+fn relinks_moved_files_by_prefix() {
+    let store = LocalStore::in_memory("R", "tester").unwrap();
+    let p = store.id().to_owned();
+    let a = add(&store, &p, "a");
+    add(&store, &p, "b");
+    block_on(store.add_slide(
+        &p,
+        NewSlide {
+            uri: "/elsewhere/c.svs".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(
+        block_on(store.relink(&p, "/data/", "/mnt/nas/")).unwrap(),
+        2
+    );
+    assert_eq!(
+        block_on(store.get_slide(&p, &a)).unwrap().uri,
+        "/mnt/nas/a.svs"
+    );
+}
+
+#[test]
+fn tags_are_project_wide_and_case_insensitive() {
+    let store = LocalStore::in_memory("T", "tester").unwrap();
+    let p = store.id().to_owned();
+    let a = add(&store, &p, "a");
+    let b = add(&store, &p, "b");
+    block_on(store.tag_slides(&p, &[a.clone(), b.clone()], &["Tumour".into()], &[])).unwrap();
+    block_on(store.tag_slides(
+        &p,
+        std::slice::from_ref(&b),
+        &["tumour".into(), "QC".into()],
+        &[],
+    ))
+    .unwrap();
+    let tags = block_on(store.list_tags(&p)).unwrap();
+    assert_eq!(tags.len(), 2);
+    assert_eq!(tags[0].name, "QC");
+    assert_eq!(tags[1].slide_count, 2);
+    block_on(store.tag_slides(&p, std::slice::from_ref(&a), &[], &["TUMOUR".into()])).unwrap();
+    assert!(block_on(store.get_slide(&p, &a)).unwrap().tags.is_empty());
+    block_on(store.update_tag(&p, "QC", None, None, Some(Some("ff8800".into())))).unwrap();
+    block_on(store.delete_tag(&p, "qc")).unwrap();
+    assert_eq!(block_on(store.get_slide(&p, &b)).unwrap().tags, ["Tumour"]);
+    assert!(block_on(store.delete_tag(&p, "nope")).is_err());
+}
+
+#[test]
+fn imports_a_qupath_project() {
+    let dir = temp_dir("qupath");
+    let qp = dir.join("My QuPath project");
+    std::fs::create_dir_all(qp.join("images")).unwrap();
+    std::fs::write(qp.join("images/a b.svs"), b"x").unwrap();
+    // Saved by QuPath at another location; the image was inside it.
+    let qpproj = r#"{
+      "version": "0.5.1",
+      "createTimestamp": 1700000000000,
+      "modifyTimestamp": 1700000000000,
+      "uri": "file:/Users/someone/My%20QuPath%20project/project.qpproj",
+      "lastID": 2,
+      "images": [
+        {
+          "serverBuilder": {
+            "builderType": "uri",
+            "providerClassName": "qupath.lib.images.servers.openslide.OpenslideServerBuilder",
+            "uri": "file:/Users/someone/My%20QuPath%20project/images/a%20b.svs",
+            "args": []
+          },
+          "entryID": 1,
+          "randomizedName": "1f0c4c55-0b8f-4d43-9b8a-1f2f7bfe0a11",
+          "imageName": "a b.svs",
+          "description": "first case",
+          "metadata": {"Patient": "P-01", "Age": "64"},
+          "tags": ["Tumour"]
+        },
+        {
+          "serverBuilder": {
+            "builderType": "rotated",
+            "rotation": "ROTATE_180",
+            "builder": {
+              "builderType": "uri",
+              "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+              "uri": "file:/nowhere/multi.czi",
+              "args": ["--series", "1"]
+            }
+          },
+          "entryID": 2,
+          "imageName": "multi.czi - Scene #2",
+          "metadata": {"Patient": "P-02"}
+        }
+      ]
+    }"#;
+    std::fs::write(qp.join("project.qpproj"), qpproj).unwrap();
+
+    let store = LocalStore::in_memory("Imported", "tester").unwrap();
+    let p = store.id().to_owned();
+    let report = block_on(qupath::import(&store, &p, &qp)).unwrap();
+    assert_eq!(report.project_name, "My QuPath project");
+    assert_eq!(report.added, 2);
+    assert_eq!(report.missing, ["multi.czi - Scene #2"]);
+
+    let slides = block_on(store.query_slides(&p, &SlideQuery::default())).unwrap();
+    assert_eq!(slides[0].name, "a b.svs");
+    assert_eq!(slides[0].uri, qp.join("images/a b.svs").to_string_lossy());
+    assert_eq!(slides[0].description, "first case");
+    assert_eq!(slides[0].value("Age"), Some("64"));
+    assert_eq!(slides[0].metadata[0].source, "import:qupath");
+    assert_eq!(slides[0].tags, ["Tumour"]);
+    assert_eq!(slides[1].series, Some(1));
+    assert_eq!(slides[1].uri, "/nowhere/multi.czi");
+    std::fs::remove_dir_all(dir).ok();
+}

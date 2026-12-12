@@ -4,15 +4,18 @@ Patina is an open-source whole-slide image viewer and annotator for digital
 pathology, written in Rust. It aims to do what QuPath does for viewing and
 annotating slides, in a single fast binary for macOS, Windows and Linux.
 
-**Status: Phase 2 (annotations and agents).** It opens slides from disk or
+**Status: Phase 3 (projects).** It opens slides from disk or
 from a Patina server, pans and zooms on the GPU with an overview map and scale
 bar, adjusts brightness, contrast and gamma, and shows the label and macro
 images. You can draw and edit annotations with QuPath's tools (rectangle,
 ellipse, line, polygon, polyline, brush, points), classify them, undo, and
 move them in and out as QuPath-compatible GeoJSON. AI agents can drive all of
-it over MCP (`patina --mcp`). The core is ready for multichannel images
-(fluorescence and multiplexed imaging). Projects and analysis come in later
-phases.
+it over MCP (`patina --mcp`). Projects keep slides, datasets, tags, key-value
+metadata (with CSV and QuPath project import), annotations and display
+settings in one SQLite file, with a browser laid out like OMERO.web; see
+[docs/projects.md](docs/projects.md). It reads multichannel images
+(fluorescence and multiplexed imaging) as well as brightfield. Analysis comes
+in later phases.
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
 
@@ -119,6 +122,7 @@ with no blank tiles after the first frame.
 | `crates/patina-api` | The small, stable surface extensions build against: `Command` (optionally with JSON arguments and results), `Registry`, `Extension`, `Tool` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
 | `crates/patina-remote` | A `TileSource` that reads from a Patina server over HTTP, behind the encoded-tile cache. |
+| `crates/patina-project` | Local projects: a `ProjectStore` backed by one SQLite file per project (bundled SQLite), and the QuPath `project.qpproj` reader. |
 | `crates/patina-app` | The eframe/egui desktop viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. |
 | `crates/patina-server` | The prototype tile server (axum). The desktop app never needs it. |
 
@@ -128,8 +132,8 @@ Two design rules from the plan are already in place:
   are async traits, so a remote server and a browser client are new
   implementations, not a rewrite.
 - **The server is optional.** The desktop app sees projects only through
-  `ProjectStore`. A local store (SQLite, Phase 3) and a remote store (Phase 5)
-  will drive the same UI.
+  `ProjectStore`. The local SQLite store (`patina-project`) drives the
+  project browser today; a remote store (Phase 5) will drive the same UI.
 
 Extensions are compile-time crates against `patina-api`, not runtime plugins.
 The built-in commands in `crates/patina-app/src/builtin.rs` register through

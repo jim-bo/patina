@@ -11,8 +11,10 @@ round trip through the prototype server and HTTP client.
 
 ## 2. UI tests with snapshots
 
-`crates/patina-app/tests/ui.rs` (viewer) and `tests/annotations.rs` (drawing
-tools, undo, the move tool, GeoJSON round trips) run the real `ViewerApp` inside
+`crates/patina-app/tests/ui.rs` (viewer), `tests/annotations.rs` (drawing
+tools, undo, the move tool, GeoJSON round trips) and `tests/projects.rs` (the
+project browser, project commands, and annotations and display settings that
+survive closing and reopening a project) run the real `ViewerApp` inside
 [egui_kittest](https://crates.io/crates/egui_kittest) with a wgpu renderer, so
 the slide canvas (a custom wgpu paint callback) is drawn exactly as in the app.
 
@@ -80,8 +82,15 @@ arguments, and `state` is the structured read. New features add registry
 commands rather than UI-only actions, so agents get them for free. Socket
 clients are logged as `agent` in the action log, scripts as `script`.
 
+The project store itself is tested without a window in
+`crates/patina-project/tests/store.rs`, including the Phase 3 gate: a
+100-slide project with a 100-row CSV is imported, 20 slides are tagged in one
+call and filtered by tag plus a numeric key in under 200 ms.
+
 CI's `e2e` job starts `patina-server --demo`, runs
-[e2e/viewer.txt](../e2e/viewer.txt) under Xvfb with Mesa's software Vulkan,
+[e2e/viewer.txt](../e2e/viewer.txt) and
+[e2e/project.txt](../e2e/project.txt) (create a project, add slides, import
+CSV metadata, filter, annotate, close and reopen) under Xvfb with Mesa's software Vulkan,
 and uploads the screenshots as `e2e-screenshots`. The same job prints the
 `--bench` pan benchmark; on software rendering those numbers are only a smoke
 test.
