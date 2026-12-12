@@ -38,6 +38,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
 patina-remote.workspace = true
+# `patina serve`: the optional server, run on this computer.
+patina-server.workspace = true
 patina-project.workspace = true
 pollster.workspace = true
 rfd.workspace = true

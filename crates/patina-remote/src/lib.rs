@@ -1,13 +1,16 @@
-//! A [`TileSource`] that reads from a Patina server over HTTP.
+//! Patina servers, from the client side.
+//!
+//! * [`HttpSource`]: a [`TileSource`] that reads one slide's tiles over
+//!   HTTP or HTTPS, from the prototype routes or, with a sign-in token,
+//!   from a project on the full server.
+//! * [`ServerStore`]: a server's projects behind the `ProjectStore` trait.
 //!
 //! Tiles arrive as encoded JPEG or PNG bytes and are cached in that form by
-//! [`CachedSource`]; the viewer decodes them on its worker threads. This is
-//! the Phase 1 prototype that proves remote tiles render smoothly. It uses a
-//! blocking HTTP client inside the async methods, which is fine because the
+//! [`CachedSource`]; the viewer decodes them on its worker threads. Both use
+//! a blocking HTTP client inside the async methods, which is fine because the
 //! desktop app polls tile futures on worker threads. The browser build will
 //! use `fetch` instead.
 
-use std::io::Read;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -15,6 +18,10 @@ use patina_core::{
     CachedSource, PatinaError, Result, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource,
 };
 use serde::Deserialize;
+
+pub mod store;
+
+pub use store::{ConnectOptions, ServerStore, server_info};
 
 /// Encoded tiles kept in memory per remote slide.
 pub const CACHE_BYTES: usize = 256 << 20;
@@ -24,6 +31,7 @@ pub const CACHE_BYTES: usize = 256 << 20;
 pub struct HttpSource {
     base: String,
     agent: ureq::Agent,
+    token: Option<String>,
     info: SlideInfo,
 }
 
@@ -47,27 +55,36 @@ impl HttpSource {
     /// Connect to a slide URL. A bare server URL (no `/slides/` in it) opens
     /// the first slide the server lists.
     pub fn connect(url: &str) -> Result<Self> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(std::time::Duration::from_secs(30)))
-            .build()
-            .into();
+        Self::connect_with(url, store::agent(&ConnectOptions::default())?, None)
+    }
+
+    /// Connect with a given HTTP agent and, for a project slide on the full
+    /// server, a sign-in token.
+    pub fn connect_with(url: &str, agent: ureq::Agent, token: Option<String>) -> Result<Self> {
         let url = url.trim_end_matches('/');
+        let get =
+            |u: &str| -> Result<Vec<u8>> { Ok(store::call_get(&agent, u, token.as_deref())?.1) };
         let base = if url.contains("/slides/") {
             url.to_owned()
         } else {
-            let list: Vec<SlideEntry> = get_json(&agent, &format!("{url}/slides"))?;
+            let list: Vec<SlideEntry> = parse_json(&get(&format!("{url}/slides"))?)?;
             let first = list
                 .first()
                 .ok_or_else(|| PatinaError::NotFound(format!("{url} lists no slides")))?;
             format!("{url}/slides/{}", first.id)
         };
-        let info: SlideInfo = get_json(&agent, &format!("{base}/info"))?;
+        let info: SlideInfo = parse_json(&get(&format!("{base}/info"))?)?;
         if info.levels.is_empty() {
             return Err(PatinaError::Unsupported(
                 "remote slide has no levels".into(),
             ));
         }
-        Ok(Self { base, agent, info })
+        Ok(Self {
+            base,
+            agent,
+            token,
+            info,
+        })
     }
 
     pub fn base_url(&self) -> &str {
@@ -75,23 +92,11 @@ impl HttpSource {
     }
 
     fn get_image(&self, url: &str, width: u32, height: u32) -> Result<Tile> {
-        let mut resp = self.agent.get(url).call().map_err(|e| match e {
-            ureq::Error::StatusCode(404) => PatinaError::NotFound(url.to_owned()),
-            e => http_err(e),
-        })?;
-        let format = match resp
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-        {
+        let (ctype, bytes) = store::call_get(&self.agent, url, self.token.as_deref())?;
+        let format = match ctype.as_deref() {
             Some("image/png") => TileFormat::Png,
             _ => TileFormat::Jpeg,
         };
-        let mut bytes = Vec::new();
-        resp.body_mut()
-            .as_reader()
-            .read_to_end(&mut bytes)
-            .map_err(http_err)?;
         Ok(Tile {
             width,
             height,
@@ -100,15 +105,8 @@ impl HttpSource {
     }
 }
 
-fn get_json<T: serde::de::DeserializeOwned>(agent: &ureq::Agent, url: &str) -> Result<T> {
-    let body = agent
-        .get(url)
-        .call()
-        .map_err(http_err)?
-        .body_mut()
-        .read_to_string()
-        .map_err(http_err)?;
-    serde_json::from_str(&body).map_err(http_err)
+fn parse_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    serde_json::from_slice(bytes).map_err(http_err)
 }
 
 #[async_trait]

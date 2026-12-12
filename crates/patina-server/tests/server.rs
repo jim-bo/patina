@@ -1,0 +1,562 @@
+//! The Phase 5 server end to end: a real server on a local port, driven
+//! through `patina-remote`'s `ServerStore`, the client the desktop app uses.
+//!
+//! The Phase 5 gate is `read_annotate_gate`: two users in a read-annotate
+//! group see each other's slides and annotate them, but cannot edit each
+//! other's annotations.
+
+use std::sync::Arc;
+
+use patina_core::project::{AnnotationSet, NewSlide, ProjectStore, SlideQuery};
+use patina_core::{Action, GroupRole, PatinaError, PermissionLevel, TileData, TileKey};
+use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::{Config, Server, auth};
+use serde_json::{Value, json};
+
+macro_rules! b {
+    ($e:expr) => {
+        pollster::block_on($e)
+    };
+}
+
+struct TestServer {
+    url: String,
+    server: Arc<Server>,
+    dir: tempfile::TempDir,
+    _rt: tokio::runtime::Runtime,
+}
+
+const PASSWORD: &str = "a good password";
+
+fn start_with(cfg: impl FnOnce(&std::path::Path) -> Config) -> TestServer {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    server
+        .db
+        .create_user("admin", "Admin", Some(&hash), true)
+        .unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = patina_server::app(server.clone());
+    rt.spawn(async move { axum::serve(listener, app).await.unwrap() });
+    TestServer {
+        url: format!("http://{addr}"),
+        server,
+        dir,
+        _rt: rt,
+    }
+}
+
+fn start() -> TestServer {
+    start_with(|d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test server".into(),
+        ..Config::default()
+    })
+}
+
+fn login(t: &TestServer, user: &str) -> ServerStore {
+    ServerStore::login(&t.url, user, PASSWORD, &ConnectOptions::default()).unwrap()
+}
+
+/// alice and bob in a group `lab` at `level`; alice owns a project with
+/// the demo slide. Returns (admin, alice, bob, group id, project, slide).
+fn lab(
+    t: &TestServer,
+    level: PermissionLevel,
+) -> (ServerStore, ServerStore, ServerStore, i64, String, String) {
+    let admin = login(t, "admin");
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    admin.create_user("bob", PASSWORD, false).unwrap();
+    let g = admin.create_group("lab", level).unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    admin.set_member(g.id, "bob", GroupRole::Member).unwrap();
+    let alice = login(t, "alice");
+    let bob = login(t, "bob");
+    let p = alice.create_project("Biopsies", "", Some("lab")).unwrap();
+    let slide = pollster::block_on(alice.add_slide(
+        &p.info.id,
+        NewSlide {
+            name: "demo".into(),
+            uri: "patina:demo".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    (admin, alice, bob, g.id, p.info.id, slide)
+}
+
+fn feature(id: &str, x: f64) -> Value {
+    json!({
+        "type": "Feature", "id": id,
+        "geometry": {"type": "Point", "coordinates": [x, 10.0]},
+        "properties": {"objectType": "annotation", "name": id}
+    })
+}
+
+fn features(set: &AnnotationSet) -> Vec<Value> {
+    set.features["features"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn with(mut fs: Vec<Value>, f: Value) -> Value {
+    fs.retain(|x| x["id"] != f["id"]);
+    fs.push(f);
+    json!({"type": "FeatureCollection", "features": fs})
+}
+
+fn without(fs: &[Value], id: &str) -> Value {
+    let fs: Vec<Value> = fs.iter().filter(|x| x["id"] != id).cloned().collect();
+    json!({"type": "FeatureCollection", "features": fs})
+}
+
+#[track_caller]
+fn forbidden<T: std::fmt::Debug>(r: patina_core::Result<T>) -> String {
+    match r {
+        Err(PatinaError::Forbidden(m)) => m,
+        other => panic!("expected forbidden, got {other:?}"),
+    }
+}
+
+#[test]
+fn read_annotate_gate() {
+    let t = start();
+    let (_admin, alice, bob, _g, p, s) = lab(&t, PermissionLevel::ReadAnnotate);
+
+    // bob sees alice's project and its slide, and reads its pixels.
+    let projects = b!(bob.list_projects()).unwrap();
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].name, "Biopsies");
+    let slides = b!(bob.list_slides(&p)).unwrap();
+    assert_eq!(slides.len(), 1);
+    assert!(slides[0].uri.starts_with(&t.url), "{}", slides[0].uri);
+    let src = bob.open_slide(&slides[0].uri).unwrap();
+    let tile = b!(src.tile(TileKey::new(0, 0, 0))).unwrap();
+    assert!(matches!(tile.data, TileData::Encoded { .. }));
+    // Without a token the pixels are refused.
+    assert!(matches!(
+        patina_remote::open(&slides[0].uri).err(),
+        Some(PatinaError::Unauthorized(_))
+    ));
+
+    // What each may do, as the desktop app will show it.
+    let ab = b!(bob.access(&p)).unwrap();
+    assert!(ab.allows(Action::Annotate));
+    assert!(!ab.allows(Action::Organise));
+    assert!(b!(alice.access(&p)).unwrap().allows(Action::Manage));
+
+    // Both annotate the same slide.
+    let a0 = b!(alice.load_annotations(&p, &s)).unwrap();
+    let r1 =
+        b!(alice.save_annotations(&p, &s, with(vec![], feature("a1", 0.0)), a0.revision)).unwrap();
+    let cur = b!(bob.load_annotations(&p, &s)).unwrap();
+    assert_eq!(cur.revision, r1);
+    let r2 = b!(bob.save_annotations(
+        &p,
+        &s,
+        with(features(&cur), feature("b1", 5.0)),
+        cur.revision
+    ))
+    .unwrap();
+    let cur = b!(alice.load_annotations(&p, &s)).unwrap();
+    assert_eq!(cur.revision, r2);
+    let fs = features(&cur);
+    assert_eq!(fs.len(), 2);
+    let owner = |id: &str| {
+        fs.iter().find(|f| f["id"] == id).unwrap()["properties"]["patina"]["owner"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(owner("a1"), "alice");
+    assert_eq!(owner("b1"), "bob");
+
+    // Neither may move or delete the other's.
+    let why = forbidden(b!(bob.save_annotations(
+        &p,
+        &s,
+        with(fs.clone(), feature("a1", 99.0)),
+        r2
+    )));
+    assert!(why.contains("belongs to alice"), "{why}");
+    forbidden(b!(bob.save_annotations(&p, &s, without(&fs, "a1"), r2)));
+    forbidden(b!(alice.save_annotations(
+        &p,
+        &s,
+        with(fs.clone(), feature("b1", 99.0)),
+        r2
+    )));
+    // Each may move their own.
+    let r3 = b!(bob.save_annotations(&p, &s, with(fs.clone(), feature("b1", 7.0)), r2)).unwrap();
+    // A stale save is a conflict, not a silent overwrite.
+    assert!(matches!(
+        b!(alice.save_annotations(&p, &s, with(fs.clone(), feature("a1", 1.0)), r2)),
+        Err(PatinaError::Conflict { expected, actual }) if expected == r2 && actual == r3
+    ));
+
+    // bob may tag (an annotation in OMERO's sense) but not reorganise.
+    b!(bob.tag_slides(&p, std::slice::from_ref(&s), &["reviewed".into()], &[])).unwrap();
+    let why = forbidden(b!(bob.create_dataset(&p, "Bob's", "")));
+    assert!(why.contains("read-annotate"), "{why}");
+
+    // Every save is kept.
+    let revs = b!(bob.annotation_revisions(&p, &s)).unwrap();
+    assert_eq!(
+        revs.iter().map(|r| r.revision).collect::<Vec<_>>(),
+        vec![r3, r2, r1]
+    );
+    assert_eq!(revs[1].saved_by, "bob");
+    let first = b!(bob.annotations_at(&p, &s, r1)).unwrap();
+    assert_eq!(features(&first).len(), 1);
+
+    // The audit log: the project owner reads it, bob may not.
+    let log = alice.audit_log(Some(&p), 100).unwrap();
+    let saves: Vec<&str> = log
+        .iter()
+        .filter(|e| e.action == "annotations_save")
+        .map(|e| e.actor.as_str())
+        .collect();
+    assert_eq!(saves, vec!["bob", "bob", "alice"]);
+    assert!(
+        log.iter()
+            .any(|e| e.action == "tag_slides" && e.actor == "bob")
+    );
+    forbidden(bob.audit_log(Some(&p), 10));
+}
+
+#[test]
+fn levels_change_what_members_see_and_do() {
+    let t = start();
+    let (admin, alice, bob, g, p, s) = lab(&t, PermissionLevel::Private);
+    let save = |who: &ServerStore, id: &str| {
+        let cur = b!(who.load_annotations(&p, &s))?;
+        b!(who.save_annotations(&p, &s, with(features(&cur), feature(id, 1.0)), cur.revision))
+    };
+    // Private: bob does not see alice's project at all.
+    assert!(b!(bob.list_projects()).unwrap().is_empty());
+    assert!(matches!(
+        b!(bob.list_slides(&p)),
+        Err(PatinaError::NotFound(_))
+    ));
+    save(&alice, "a1").unwrap();
+
+    // Read-only: bob sees it but cannot annotate.
+    admin.set_group_level(g, PermissionLevel::ReadOnly).unwrap();
+    assert_eq!(b!(bob.list_projects()).unwrap().len(), 1);
+    let why = forbidden(save(&bob, "b1"));
+    assert!(why.contains("read-only"), "{why}");
+    forbidden(b!(bob.tag_slides(
+        &p,
+        std::slice::from_ref(&s),
+        &["x".into()],
+        &[]
+    )));
+
+    // Read-write: bob edits alice's annotations and her datasets.
+    admin
+        .set_group_level(g, PermissionLevel::ReadWrite)
+        .unwrap();
+    let cur = b!(bob.load_annotations(&p, &s)).unwrap();
+    b!(bob.save_annotations(&p, &s, without(&features(&cur), "a1"), cur.revision)).unwrap();
+    b!(bob.create_dataset(&p, "Bob's", "")).unwrap();
+    // But only the owner (or a group owner) manages the project.
+    forbidden(bob.delete_project(&p));
+
+    // A group owner may manage it.
+    admin.set_member(g, "bob", GroupRole::Owner).unwrap();
+    bob.delete_project(&p).unwrap();
+    assert!(b!(alice.list_projects()).unwrap().is_empty());
+    assert!(t.dir.path().join("trash").read_dir().unwrap().count() == 1);
+
+    // Members manage nothing in the group; only admins change the level.
+    forbidden(alice.set_member(g, "bob", GroupRole::Member));
+    forbidden(bob.set_group_level(g, PermissionLevel::Private));
+}
+
+#[test]
+fn signing_in_and_out() {
+    let t = start();
+    let admin = login(&t, "admin");
+    assert!(admin.me().user.admin);
+    assert!(matches!(
+        ServerStore::login(
+            &t.url,
+            "admin",
+            "wrong password",
+            &ConnectOptions::default()
+        ),
+        Err(PatinaError::Unauthorized(_))
+    ));
+    assert!(matches!(
+        ServerStore::login(&t.url, "nobody", PASSWORD, &ConnectOptions::default()),
+        Err(PatinaError::Unauthorized(_))
+    ));
+    assert!(matches!(
+        ServerStore::with_token(&t.url, "made-up", &ConnectOptions::default()),
+        Err(PatinaError::Unauthorized(_))
+    ));
+    let again = ServerStore::with_token(&t.url, admin.token(), &ConnectOptions::default()).unwrap();
+    again.logout().unwrap();
+    assert!(matches!(admin.users(), Err(PatinaError::Unauthorized(_))));
+    // Short passwords are refused, and only admins add users.
+    let admin = login(&t, "admin");
+    assert!(admin.create_user("carol", "short", false).is_err());
+    admin.create_user("carol", PASSWORD, false).unwrap();
+    forbidden(login(&t, "carol").create_user("dave", PASSWORD, false));
+    // Failed sign-ins are in the audit log.
+    let log = admin.audit_log(None, 100).unwrap();
+    assert_eq!(log.iter().filter(|e| e.action == "login_failed").count(), 2);
+    // Nobody can create a project before joining a group.
+    forbidden(login(&t, "carol").create_project("P", "", None));
+}
+
+#[test]
+fn a_server_project_organises_like_a_local_one() {
+    let t = start();
+    let (_admin, alice, _bob, _g, p, s) = lab(&t, PermissionLevel::ReadAnnotate);
+    let s2 = b!(alice.add_slide(
+        &p,
+        NewSlide {
+            name: "multiplex".into(),
+            uri: "patina:demo-multiplex".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let d = b!(alice.create_dataset(&p, "H&E / batch 1", "first")).unwrap();
+    assert_eq!(
+        b!(alice.link_slides(&p, &d.id, std::slice::from_ref(&s))).unwrap(),
+        1
+    );
+    b!(alice.set_metadata(
+        &p,
+        &[s.clone(), s2.clone()],
+        "user",
+        &[("age".into(), "61".into())]
+    ))
+    .unwrap();
+    b!(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&s2),
+        "user",
+        &[("age".into(), "40".into())]
+    ))
+    .unwrap();
+    b!(alice.tag_slides(&p, std::slice::from_ref(&s2), &["needs review".into()], &[])).unwrap();
+    let tags = b!(alice.list_tags(&p)).unwrap();
+    assert_eq!(tags[0].name, "needs review");
+    b!(alice.update_tag(&p, "needs review", None, None, Some(Some("ff0000".into())))).unwrap();
+    assert_eq!(
+        b!(alice.list_tags(&p)).unwrap()[0].colour.as_deref(),
+        Some("ff0000")
+    );
+
+    let q: SlideQuery = serde_json::from_value(json!({
+        "filter": {"metadata": [{"key": "age", "op": ">", "value": "50"}]}
+    }))
+    .unwrap();
+    let hits = b!(alice.query_slides(&p, &q)).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, s);
+    assert_eq!(hits[0].datasets, vec![d.id.clone()]);
+    assert!(hits[0].uri.starts_with(&t.url));
+    // The server read the demo slide's pixel size when it was added.
+    assert!(hits[0].pixel_size.is_some());
+
+    let renamed = b!(alice.update_dataset(&p, &d.id, Some("Batch 1".into()), None)).unwrap();
+    assert_eq!(renamed.name, "Batch 1");
+    b!(alice.delete_dataset(&p, &d.id)).unwrap();
+    assert!(b!(alice.list_datasets(&p)).unwrap().is_empty());
+
+    // Thumbnails and display settings.
+    assert_eq!(b!(alice.thumbnail(&p, &s)).unwrap(), None);
+    let png = b"\x89PNG\r\n\x1a\nnot really".to_vec();
+    b!(alice.set_thumbnail(&p, &s, &png)).unwrap();
+    assert_eq!(b!(alice.thumbnail(&p, &s)).unwrap(), Some(png));
+    assert_eq!(b!(alice.load_display(&p, &s)).unwrap(), None);
+
+    let info = b!(alice.update_project(&p, Some("Biopsies 2026".into()), None)).unwrap();
+    assert_eq!(info.name, "Biopsies 2026");
+    assert_eq!(
+        b!(alice.remove_slides(&p, std::slice::from_ref(&s2))).unwrap(),
+        1
+    );
+    let trash = b!(alice.list_trash(&p)).unwrap();
+    assert!(
+        trash
+            .iter()
+            .any(|e| e.kind == "slide" && e.name == "multiplex")
+    );
+}
+
+#[test]
+fn members_add_slides_only_from_the_slide_folders() {
+    let slides = tempfile::tempdir().unwrap();
+    std::fs::write(slides.path().join("broken.svs"), b"not a slide").unwrap();
+    std::fs::create_dir(slides.path().join("cases")).unwrap();
+    let root = slides.path().to_path_buf();
+    let t = start_with(|d| Config {
+        data_dir: d.to_path_buf(),
+        slide_roots: vec![root.clone()],
+        ..Config::default()
+    });
+    let (_admin, alice, ..) = lab(&t, PermissionLevel::ReadAnnotate);
+    let p = alice.server_projects().unwrap()[0].info.id.clone();
+    let add = |uri: &str| {
+        pollster::block_on(alice.add_slide(
+            &p,
+            NewSlide {
+                uri: uri.into(),
+                ..Default::default()
+            },
+        ))
+    };
+    let outside = t.dir.path().join("server.db");
+    forbidden(add(outside.to_str().unwrap()));
+    // Inside, but not a slide: refused as unreadable.
+    let err = add(root.join("broken.svs").to_str().unwrap()).unwrap_err();
+    assert!(err.to_string().contains("cannot open"), "{err}");
+
+    let roots = alice.list_files(None).unwrap();
+    assert_eq!(roots.len(), 1);
+    let entries = alice.list_files(Some(root.to_str().unwrap())).unwrap();
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, vec!["cases", "broken.svs"]);
+    forbidden(alice.list_files(Some(t.dir.path().to_str().unwrap())));
+}
+
+#[test]
+fn single_user_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Arc::new(
+        Server::new(Config {
+            data_dir: dir.path().to_path_buf(),
+            single_user: Some("me".into()),
+            ..Config::default()
+        })
+        .unwrap(),
+    );
+    server.setup_single_user("me").unwrap();
+    // A restart keeps the account and makes a new token.
+    server.setup_single_user("me").unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    rt.spawn(async move {
+        axum::serve(listener, patina_server::app(server))
+            .await
+            .unwrap()
+    });
+    assert!(
+        patina_remote::server_info(&url, &ConnectOptions::default())
+            .unwrap()
+            .single_user
+    );
+    let me = ServerStore::local(&url, dir.path()).unwrap();
+    assert_eq!(me.login_name(), "me");
+    assert!(me.me().user.admin);
+    // One group, so no need to name it.
+    let p = me.create_project("Mine", "my slides", None).unwrap();
+    assert_eq!(p.group.name, "Personal");
+    assert_eq!(p.info.description, "my slides");
+    assert!(p.access.allows(Action::Manage));
+}
+
+#[test]
+fn https_with_a_self_signed_certificate() {
+    let dir = tempfile::tempdir().unwrap();
+    let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let cert_pem = cert.cert.pem();
+    std::fs::write(dir.path().join("cert.pem"), &cert_pem).unwrap();
+    std::fs::write(dir.path().join("key.pem"), cert.key_pair.serialize_pem()).unwrap();
+    let server = Arc::new(
+        Server::new(Config {
+            data_dir: dir.path().join("data"),
+            ..Config::default()
+        })
+        .unwrap(),
+    );
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    server
+        .db
+        .create_user("admin", "", Some(&hash), true)
+        .unwrap();
+    let tls = patina_server::Tls {
+        cert: dir.path().join("cert.pem"),
+        key: dir.path().join("key.pem"),
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let app = patina_server::app(server);
+    rt.spawn(async move {
+        patina_server::run(app, ([127, 0, 0, 1], 0).into(), Some(tls), move |a| {
+            tx.send(a).unwrap();
+        })
+        .await
+        .unwrap()
+    });
+    let addr = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    let url = format!("https://localhost:{}", addr.port());
+
+    let trusted = ConnectOptions {
+        ca_pem: Some(cert_pem.into_bytes()),
+    };
+    let admin = ServerStore::login(&url, "admin", PASSWORD, &trusted).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadWrite)
+        .unwrap();
+    admin.set_member(g.id, "admin", GroupRole::Owner).unwrap();
+    let p = admin.create_project("P", "", None).unwrap();
+    let s = pollster::block_on(admin.add_slide(
+        &p.info.id,
+        NewSlide {
+            uri: "patina:demo".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let slide = pollster::block_on(admin.get_slide(&p.info.id, &s)).unwrap();
+    assert!(slide.uri.starts_with("https://"));
+    let src = admin.open_slide(&slide.uri).unwrap();
+    pollster::block_on(src.tile(TileKey::new(0, 0, 0))).unwrap();
+
+    // An untrusted certificate is refused.
+    let untrusted = ServerStore::login(
+        &url,
+        "admin",
+        PASSWORD,
+        &ConnectOptions {
+            ca_pem: Some(
+                rcgen::generate_simple_self_signed(vec!["localhost".into()])
+                    .unwrap()
+                    .cert
+                    .pem()
+                    .into_bytes(),
+            ),
+        },
+    );
+    assert!(untrusted.is_err());
+}
+
+#[test]
+fn prototype_routes_still_work() {
+    // `patina-server --demo` with no data folder, as CI's end-to-end job runs it.
+    let mut slides = patina_server::Slides::default();
+    slides.add("demo", Arc::new(patina_core::SyntheticSource::demo()));
+    let t = start_with(move |d| Config {
+        data_dir: d.to_path_buf(),
+        open_slides: slides,
+        ..Config::default()
+    });
+    let src = patina_remote::open(&format!("{}/slides/demo", t.url)).unwrap();
+    pollster::block_on(src.tile(TileKey::new(0, 0, 0))).unwrap();
+    let _ = &t.server;
+}

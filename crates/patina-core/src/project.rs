@@ -484,6 +484,17 @@ impl AnnotationSet {
     }
 }
 
+/// One saved revision of a slide's annotations, as kept by a store that
+/// keeps history (the server).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevisionInfo {
+    pub revision: u64,
+    pub saved_by: String,
+    pub saved_at: String,
+    /// How many features the revision holds.
+    pub features: usize,
+}
+
 fn unsupported<T>(what: &str) -> Result<T> {
     Err(PatinaError::Unsupported(format!(
         "this project store has no {what}"
@@ -712,6 +723,33 @@ pub trait ProjectStore: MaybeSendSync {
 
     async fn list_trash(&self, _project: &ProjectId) -> Result<Vec<TrashEntry>> {
         unsupported("a trash")
+    }
+
+    // ---- Phase 5: permissions and history ----
+
+    /// What the signed-in user may do in `project`. Local stores allow
+    /// everything; the server answers from the project's group.
+    async fn access(&self, _project: &ProjectId) -> Result<crate::Access> {
+        Ok(crate::Access::local(""))
+    }
+
+    /// Earlier revisions of a slide's annotations, newest first.
+    async fn annotation_revisions(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<Vec<RevisionInfo>> {
+        unsupported("annotation history")
+    }
+
+    /// A slide's annotations as they were at `revision`.
+    async fn annotations_at(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _revision: u64,
+    ) -> Result<AnnotationSet> {
+        unsupported("annotation history")
     }
 
     /// Point slides whose path starts with `from` at `to` instead, for files

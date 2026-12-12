@@ -12,6 +12,7 @@
 //! * [`ProjectStore`]: where projects and annotations live (a local SQLite
 //!   file, or a server).
 
+pub mod access;
 pub mod annotation;
 pub mod cache;
 pub mod channels;
@@ -27,6 +28,7 @@ pub mod time;
 pub mod viewport;
 pub mod wand;
 
+pub use access::{Access, Action, GroupRole, PermissionLevel};
 pub use annotation::{Annotation, Annotations, PathClass, Shape};
 pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
 pub use channels::{ChannelDisplay, ChannelInfo, Channels, PixelType, composite};
@@ -35,8 +37,9 @@ pub use error::{PatinaError, Result};
 pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};
 pub use project::{
     AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, KvCondition,
-    MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore, SOURCE_READER, SOURCE_USER,
-    Scope, Slide, SlideFilter, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId, TrashEntry,
+    MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore, RevisionInfo, SOURCE_READER,
+    SOURCE_USER, Scope, Slide, SlideFilter, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId,
+    TrashEntry,
 };
 pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource};
 pub use synthetic::SyntheticSource;

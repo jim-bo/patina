@@ -34,6 +34,7 @@ patina-slide = { path = "crates/patina-slide" }
 patina-api = { path = "crates/patina-api" }
 patina-remote = { path = "crates/patina-remote" }
 patina-project = { path = "crates/patina-project" }
+patina-server = { path = "crates/patina-server" }
 
 async-trait = "0.1.89"
 thiserror = "2"

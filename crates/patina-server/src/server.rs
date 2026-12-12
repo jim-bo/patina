@@ -1,0 +1,1725 @@
+//! The server state and the `/api/v1` routes.
+//!
+//! Every route but `/api/v1/server` and `/api/v1/auth/login` needs a
+//! sign-in token. Every project route works out the caller's [`Access`] to
+//! the project from its group and checks it with the shared policy in
+//! `patina_core::access`, the same function the desktop app uses to grey
+//! out what is forbidden. A project the caller may not see answers 404, as
+//! if it did not exist.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use axum::extract::{FromRequestParts, Path as UrlPath, Query, State};
+use axum::http::request::Parts;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use patina_core::project::{
+    AnnotationSet, Dataset, DisplaySettings, NewSlide, ProjectInfo, ProjectStore, Slide,
+    SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+};
+use patina_core::{
+    Access, Action, GroupRole, PatinaError, PermissionLevel, RevisionInfo, SlideInfo,
+    SyntheticSource, TileKey, TileSource,
+};
+use patina_project::LocalStore;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::annotations;
+use crate::auth;
+use crate::db::{self, AuditEntry, Db, Group, Member, Membership, ProjectRow, User};
+use crate::error::{ApiError, ApiResult};
+use crate::pixels;
+
+/// Encoded tiles kept in memory, across all slides.
+pub const TILE_CACHE_BYTES: u64 = 512 << 20;
+/// Open slide readers kept.
+pub const OPEN_SLIDES: u64 = 64;
+
+/// URIs of the generated demo slides, as the desktop app names them.
+pub const DEMO_URI: &str = "patina:demo";
+pub const DEMO_MULTIPLEX_URI: &str = "patina:demo-multiplex";
+
+/// How the server runs.
+#[derive(Clone, Default)]
+pub struct Config {
+    /// Holds `server.db` and `projects/`.
+    pub data_dir: PathBuf,
+    /// Shown in the desktop app's source list.
+    pub name: String,
+    /// Folders whose slide files members may add to projects. Admins may
+    /// add any file the server can read.
+    pub slide_roots: Vec<PathBuf>,
+    /// `patina serve`: one account, which owns everything.
+    pub single_user: Option<String>,
+    /// Slide files served to anyone at `/slides/...` (the prototype routes).
+    pub open_slides: pixels::Slides,
+}
+
+struct Handle {
+    store: LocalStore,
+    /// Writes take this, so the store's actor is the caller's for the
+    /// whole call.
+    write: Arc<tokio::sync::Mutex<()>>,
+}
+
+type TileBytes = Arc<(&'static str, Vec<u8>)>;
+
+pub struct Server {
+    pub db: Db,
+    cfg: Config,
+    projects: Mutex<HashMap<String, Arc<Handle>>>,
+    sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
+    tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
+}
+
+/// Open a slide by the URI a project stores: a file path, or a demo URI.
+pub fn open_uri(uri: &str) -> patina_core::Result<Arc<dyn TileSource>> {
+    match uri {
+        DEMO_URI => Ok(Arc::new(SyntheticSource::demo())),
+        DEMO_MULTIPLEX_URI => Ok(Arc::new(SyntheticSource::demo_multiplex())),
+        path => patina_slide::open(path),
+    }
+}
+
+/// The URL path a client opens a project slide at; `patina-remote`'s
+/// `HttpSource` appends `/info`, `/tiles/...` and `/associated/...`.
+pub fn slide_url(project: &str, slide: &str) -> String {
+    format!("/api/v1/projects/{project}/slides/{slide}")
+}
+
+impl Server {
+    pub fn new(cfg: Config) -> patina_core::Result<Self> {
+        let db = Db::open(&cfg.data_dir)?;
+        std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
+        Ok(Self::with_db(cfg, db))
+    }
+
+    fn with_db(cfg: Config, db: Db) -> Self {
+        Self {
+            db,
+            cfg,
+            projects: Mutex::new(HashMap::new()),
+            sources: moka::sync::Cache::builder()
+                .max_capacity(OPEN_SLIDES)
+                .time_to_idle(std::time::Duration::from_secs(600))
+                .build(),
+            tiles: moka::sync::Cache::builder()
+                .weigher(|_, v: &TileBytes| v.1.len().try_into().unwrap_or(u32::MAX))
+                .max_capacity(TILE_CACHE_BYTES)
+                .build(),
+        }
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.cfg
+    }
+
+    /// Make sure the single account, its private group and a sign-in token
+    /// exist, and write the token to `local-token` in the data folder, so
+    /// the desktop app on the same computer can sign in without a password.
+    /// Returns the token.
+    pub fn setup_single_user(&self, login: &str) -> patina_core::Result<String> {
+        let user = match self.db.user_by_login(login) {
+            Ok(u) => u,
+            Err(PatinaError::NotFound(_)) => self.db.create_user(login, login, None, true)?,
+            Err(e) => return Err(e),
+        };
+        let group = match self.db.group_by_name("Personal") {
+            Ok(g) => g,
+            Err(PatinaError::NotFound(_)) => {
+                self.db
+                    .create_group("Personal", "Your own projects", PermissionLevel::Private)?
+            }
+            Err(e) => return Err(e),
+        };
+        self.db.set_member(group.id, user.id, GroupRole::Owner)?;
+        let token = auth::new_token()?;
+        self.db
+            .add_token(user.id, &auth::token_hash(&token), "local")?;
+        let path = self.cfg.data_dir.join("local-token");
+        write_private(&path, &token)?;
+        Ok(token)
+    }
+
+    fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
+        let mut map = self.projects.lock().expect("project map");
+        if let Some(h) = map.get(&row.uuid) {
+            return Ok(h.clone());
+        }
+        let path = self.cfg.data_dir.join(&row.file);
+        let store = LocalStore::open(&path, &row.owner)?;
+        let h = Arc::new(Handle {
+            store,
+            write: Arc::new(tokio::sync::Mutex::new(())),
+        });
+        map.insert(row.uuid.clone(), h.clone());
+        Ok(h)
+    }
+
+    fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
+        Ok(Access {
+            user: user.login.clone(),
+            owner: row.owner.clone(),
+            group: Some(row.group.name.clone()),
+            level: Some(row.group.level),
+            role: self.db.role(row.group.id, user.id)?,
+            admin: user.admin,
+        })
+    }
+
+    /// The project, if the caller may see it.
+    fn visible(&self, user: &User, project: &str) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
+        let not_found = || ApiError::not_found(format!("project {project}"));
+        let row = self.db.project(project)?.ok_or_else(not_found)?;
+        let access = self.access(user, &row)?;
+        if !access.allows(Action::View) {
+            return Err(not_found());
+        }
+        let h = self.handle(&row)?;
+        Ok((row, access, h))
+    }
+
+    /// The project for a change that needs `action`, locked for writing
+    /// with the caller as the store's actor.
+    async fn writable(
+        &self,
+        user: &User,
+        project: &str,
+        action: Action,
+    ) -> ApiResult<(Arc<Handle>, tokio::sync::OwnedMutexGuard<()>, Access)> {
+        let (_, access, h) = self.visible(user, project)?;
+        access.check(action).map_err(ApiError::forbidden)?;
+        let guard = h.write.clone().lock_owned().await;
+        h.store.set_actor(&user.login);
+        Ok((h, guard, access))
+    }
+
+    fn audit(
+        &self,
+        user: &User,
+        action: &str,
+        project: Option<&str>,
+        target: Option<&str>,
+        detail: Value,
+    ) {
+        if let Err(e) = self.db.audit(&user.login, action, project, target, detail) {
+            log::error!("audit log: {e}");
+        }
+    }
+
+    /// May a member add this slide file? Admins may add anything readable.
+    fn check_slide_path(&self, user: &User, uri: &str) -> ApiResult<()> {
+        if uri == DEMO_URI || uri == DEMO_MULTIPLEX_URI || user.admin {
+            return Ok(());
+        }
+        let p = Path::new(uri)
+            .canonicalize()
+            .map_err(|e| ApiError::bad(format!("{uri}: {e}")))?;
+        let ok = self
+            .cfg
+            .slide_roots
+            .iter()
+            .filter_map(|r| r.canonicalize().ok())
+            .any(|r| p.starts_with(r));
+        if ok {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden(format!(
+                "{uri} is outside the server's slide folders"
+            )))
+        }
+    }
+}
+
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        f.write_all(text.as_bytes())
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(path, text)
+    }
+}
+
+type St = State<Arc<Server>>;
+
+// ---- the caller ----
+
+/// The signed-in user, from `Authorization: Bearer <token>` or the
+/// `patina_token` cookie (for the browser build).
+pub struct Caller {
+    pub user: User,
+    token_hash: String,
+}
+
+fn token_of(parts: &Parts) -> Option<&str> {
+    if let Some(v) = parts.headers.get(header::AUTHORIZATION)
+        && let Ok(s) = v.to_str()
+        && let Some(t) = s.strip_prefix("Bearer ")
+    {
+        return Some(t.trim());
+    }
+    parts
+        .headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|s| s.split(';'))
+        .find_map(|c| c.trim().strip_prefix("patina_token="))
+}
+
+impl FromRequestParts<Arc<Server>> for Caller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, st: &Arc<Server>) -> ApiResult<Self> {
+        let token = token_of(parts).ok_or_else(|| ApiError::unauthorized("sign in first"))?;
+        let hash = auth::token_hash(token);
+        let user = st
+            .db
+            .user_for_token(&hash)?
+            .ok_or_else(|| ApiError::unauthorized("the sign-in has expired; sign in again"))?;
+        Ok(Caller {
+            user,
+            token_hash: hash,
+        })
+    }
+}
+
+// ---- server and sign-in ----
+
+#[derive(Serialize, Deserialize)]
+pub struct ServerInfo {
+    pub name: String,
+    pub version: String,
+    /// Sign-in methods: `password`, and later `oidc`.
+    pub sign_in: Vec<String>,
+    pub single_user: bool,
+}
+
+async fn server_info(State(st): St) -> Json<ServerInfo> {
+    Json(ServerInfo {
+        name: st.cfg.name.clone(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        sign_in: vec!["password".into()],
+        single_user: st.cfg.single_user.is_some(),
+    })
+}
+
+#[derive(Deserialize)]
+struct Login {
+    login: String,
+    password: String,
+    /// What the token is for, such as "Patina on laptop".
+    #[serde(default)]
+    client: String,
+}
+
+#[derive(Serialize)]
+struct LoginReply {
+    token: String,
+    user: User,
+}
+
+async fn login(State(st): St, Json(b): Json<Login>) -> ApiResult<Json<LoginReply>> {
+    let found = st.db.password_hash(b.login.trim())?;
+    let (user, hash) = match found {
+        Some((u, Some(h))) if !u.disabled => (Some(u), h),
+        _ => (None, auth::dummy_hash().to_owned()),
+    };
+    let password = b.password;
+    let ok = tokio::task::spawn_blocking(move || auth::verify_password(&password, &hash))
+        .await
+        .map_err(ApiError::internal)?;
+    let Some(user) = user.filter(|_| ok) else {
+        let _ = st
+            .db
+            .audit(b.login.trim(), "login_failed", None, None, json!({}));
+        return Err(ApiError::unauthorized("wrong login or password"));
+    };
+    let token = auth::new_token()?;
+    st.db
+        .add_token(user.id, &auth::token_hash(&token), &b.client)?;
+    st.audit(&user, "login", None, None, json!({ "client": b.client }));
+    Ok(Json(LoginReply { token, user }))
+}
+
+async fn logout(State(st): St, c: Caller) -> ApiResult<StatusCode> {
+    st.db.revoke_token(&c.token_hash)?;
+    st.audit(&c.user, "logout", None, None, json!({}));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+struct Me {
+    user: User,
+    groups: Vec<Membership>,
+}
+
+async fn me(State(st): St, c: Caller) -> ApiResult<Json<Me>> {
+    let groups = st.db.memberships(c.user.id)?;
+    Ok(Json(Me {
+        user: c.user,
+        groups,
+    }))
+}
+
+// ---- users and groups ----
+
+fn require_admin(u: &User) -> ApiResult<()> {
+    if u.admin {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "only a server administrator can do this",
+        ))
+    }
+}
+
+async fn list_users(State(st): St, c: Caller) -> ApiResult<Json<Vec<User>>> {
+    require_admin(&c.user)?;
+    Ok(Json(st.db.list_users()?))
+}
+
+#[derive(Deserialize)]
+struct NewUser {
+    login: String,
+    #[serde(default)]
+    display_name: String,
+    password: String,
+    #[serde(default)]
+    admin: bool,
+}
+
+async fn create_user(State(st): St, c: Caller, Json(b): Json<NewUser>) -> ApiResult<Json<User>> {
+    require_admin(&c.user)?;
+    let hash = auth::hash_password(&b.password).map_err(ApiError::bad)?;
+    let u = st
+        .db
+        .create_user(&b.login, &b.display_name, Some(&hash), b.admin)
+        .map_err(ApiError::bad)?;
+    st.audit(
+        &c.user,
+        "user_create",
+        None,
+        Some(&u.login),
+        json!({ "admin": b.admin }),
+    );
+    Ok(Json(u))
+}
+
+#[derive(Deserialize)]
+struct UserPatch {
+    #[serde(default)]
+    password: Option<String>,
+    #[serde(default)]
+    disabled: Option<bool>,
+}
+
+async fn update_user(
+    State(st): St,
+    c: Caller,
+    UrlPath(login): UrlPath<String>,
+    Json(b): Json<UserPatch>,
+) -> ApiResult<Json<User>> {
+    let target = st.db.user_by_login(&login)?;
+    if target.id != c.user.id || b.disabled.is_some() {
+        require_admin(&c.user)?;
+    }
+    if let Some(p) = &b.password {
+        let hash = auth::hash_password(p).map_err(ApiError::bad)?;
+        st.db.set_password_hash(target.id, &hash)?;
+        st.audit(
+            &c.user,
+            "user_password",
+            None,
+            Some(&target.login),
+            json!({}),
+        );
+    }
+    if let Some(d) = b.disabled {
+        st.db.set_disabled(target.id, d)?;
+        st.audit(
+            &c.user,
+            "user_disable",
+            None,
+            Some(&target.login),
+            json!({ "disabled": d }),
+        );
+    }
+    Ok(Json(st.db.user_by_id(target.id)?))
+}
+
+/// Admins see every group; others see their own.
+async fn list_groups(State(st): St, c: Caller) -> ApiResult<Json<Vec<Group>>> {
+    if c.user.admin {
+        Ok(Json(st.db.list_groups()?))
+    } else {
+        Ok(Json(
+            st.db
+                .memberships(c.user.id)?
+                .into_iter()
+                .map(|m| m.group)
+                .collect(),
+        ))
+    }
+}
+
+#[derive(Deserialize)]
+struct NewGroup {
+    name: String,
+    #[serde(default)]
+    description: String,
+    level: PermissionLevel,
+}
+
+async fn create_group(State(st): St, c: Caller, Json(b): Json<NewGroup>) -> ApiResult<Json<Group>> {
+    require_admin(&c.user)?;
+    let g = st
+        .db
+        .create_group(&b.name, &b.description, b.level)
+        .map_err(ApiError::bad)?;
+    st.audit(
+        &c.user,
+        "group_create",
+        None,
+        Some(&g.name),
+        json!({ "level": b.level }),
+    );
+    Ok(Json(g))
+}
+
+/// Group owners manage members; only admins change the level.
+fn require_group_owner(st: &Server, u: &User, group: i64) -> ApiResult<()> {
+    if u.admin || st.db.role(group, u.id)? == Some(GroupRole::Owner) {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "only an owner of this group can do this",
+        ))
+    }
+}
+
+#[derive(Deserialize)]
+struct GroupPatch {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    level: Option<PermissionLevel>,
+}
+
+async fn update_group(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<i64>,
+    Json(b): Json<GroupPatch>,
+) -> ApiResult<Json<Group>> {
+    if b.level.is_some() {
+        require_admin(&c.user)?;
+    } else {
+        require_group_owner(&st, &c.user, id)?;
+    }
+    let g = st
+        .db
+        .update_group(id, b.name.as_deref(), b.description.as_deref(), b.level)?;
+    st.audit(
+        &c.user,
+        "group_update",
+        None,
+        Some(&g.name),
+        json!({ "name": b.name, "level": b.level }),
+    );
+    Ok(Json(g))
+}
+
+async fn group_members(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<i64>,
+) -> ApiResult<Json<Vec<Member>>> {
+    if !c.user.admin && st.db.role(id, c.user.id)?.is_none() {
+        return Err(ApiError::not_found(format!("group {id}")));
+    }
+    Ok(Json(st.db.members(id)?))
+}
+
+#[derive(Deserialize)]
+struct SetRole {
+    role: GroupRole,
+}
+
+async fn set_member(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, login)): UrlPath<(i64, String)>,
+    Json(b): Json<SetRole>,
+) -> ApiResult<StatusCode> {
+    require_group_owner(&st, &c.user, id)?;
+    let g = st.db.group(id)?;
+    let u = st.db.user_by_login(&login)?;
+    st.db.set_member(id, u.id, b.role)?;
+    st.audit(
+        &c.user,
+        "member_set",
+        None,
+        Some(&g.name),
+        json!({ "user": u.login, "role": b.role }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_member(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, login)): UrlPath<(i64, String)>,
+) -> ApiResult<StatusCode> {
+    require_group_owner(&st, &c.user, id)?;
+    let g = st.db.group(id)?;
+    let u = st.db.user_by_login(&login)?;
+    st.db.remove_member(id, u.id)?;
+    st.audit(
+        &c.user,
+        "member_remove",
+        None,
+        Some(&g.name),
+        json!({ "user": u.login }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---- projects ----
+
+/// A project as the server lists it: the project, where it sits, and what
+/// the caller may do in it.
+#[derive(Serialize, Deserialize)]
+pub struct ServerProject {
+    #[serde(flatten)]
+    pub info: ProjectInfo,
+    pub group: Group,
+    pub owner: String,
+    pub access: Access,
+}
+
+fn server_project(st: &Server, c: &User, row: &ProjectRow) -> ApiResult<Option<ServerProject>> {
+    let access = st.access(c, row)?;
+    if !access.allows(Action::View) {
+        return Ok(None);
+    }
+    let h = st.handle(row)?;
+    let info = futures_now(h.store.list_projects())?
+        .into_iter()
+        .next()
+        .ok_or_else(|| ApiError::internal("empty project file"))?;
+    Ok(Some(ServerProject {
+        info: ProjectInfo {
+            id: row.uuid.clone(),
+            ..info
+        },
+        group: row.group.clone(),
+        owner: row.owner.clone(),
+        access,
+    }))
+}
+
+/// The local store's futures finish in one poll.
+fn futures_now<T>(f: impl Future<Output = patina_core::Result<T>>) -> patina_core::Result<T> {
+    pixels::pollster_block_on(f)
+}
+
+async fn list_projects(State(st): St, c: Caller) -> ApiResult<Json<Vec<ServerProject>>> {
+    let mut out = Vec::new();
+    for row in st.db.projects()? {
+        if let Some(p) = server_project(&st, &c.user, &row)? {
+            out.push(p);
+        }
+    }
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct NewProject {
+    name: String,
+    #[serde(default)]
+    description: String,
+    /// Group name. Optional when the caller is in exactly one group.
+    #[serde(default)]
+    group: Option<String>,
+}
+
+async fn create_project(
+    State(st): St,
+    c: Caller,
+    Json(b): Json<NewProject>,
+) -> ApiResult<Json<ServerProject>> {
+    if b.name.trim().is_empty() {
+        return Err(ApiError::bad("a project needs a name"));
+    }
+    let memberships = st.db.memberships(c.user.id)?;
+    let group = match &b.group {
+        Some(name) => {
+            let g = st.db.group_by_name(name)?;
+            if !c.user.admin && !memberships.iter().any(|m| m.group.id == g.id) {
+                return Err(ApiError::forbidden(format!(
+                    "you are not a member of {name}"
+                )));
+            }
+            g
+        }
+        None => match memberships.as_slice() {
+            [m] => m.group.clone(),
+            [] => {
+                return Err(ApiError::forbidden(
+                    "you are not in any group yet; ask an administrator",
+                ));
+            }
+            _ => return Err(ApiError::bad("you are in several groups: say which one")),
+        },
+    };
+    let file = format!(
+        "projects/{}.{}",
+        auth::new_token()?.replace(['-', '_'], "x"),
+        patina_project::EXTENSION
+    );
+    let store = LocalStore::create(st.cfg.data_dir.join(&file), b.name.trim(), &c.user.login)?;
+    if !b.description.is_empty() {
+        store
+            .update_project(&store.id().to_owned(), None, Some(b.description.clone()))
+            .await?;
+    }
+    let uuid = store.id().to_owned();
+    drop(store);
+    st.db.add_project(&uuid, group.id, c.user.id, &file)?;
+    st.audit(
+        &c.user,
+        "project_create",
+        Some(&uuid),
+        Some(b.name.trim()),
+        json!({ "group": group.name }),
+    );
+    let row = st
+        .db
+        .project(&uuid)?
+        .ok_or_else(|| ApiError::internal("project vanished"))?;
+    let p = server_project(&st, &c.user, &row)?
+        .ok_or_else(|| ApiError::internal("cannot see own project"))?;
+    Ok(Json(p))
+}
+
+async fn get_project(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<ServerProject>> {
+    let (row, ..) = st.visible(&c.user, &p)?;
+    let sp = server_project(&st, &c.user, &row)?.ok_or_else(|| ApiError::not_found(&p))?;
+    Ok(Json(sp))
+}
+
+async fn get_access(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<Access>> {
+    let (_, access, _) = st.visible(&c.user, &p)?;
+    Ok(Json(access))
+}
+
+#[derive(Deserialize)]
+struct ProjectPatch {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    /// Move the project to another group (needs the Manage right there and
+    /// membership of the new group).
+    #[serde(default)]
+    group: Option<String>,
+}
+
+async fn update_project(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<ProjectPatch>,
+) -> ApiResult<Json<ServerProject>> {
+    if let Some(gname) = &b.group {
+        let (_, access, _) = st.visible(&c.user, &p)?;
+        access.check(Action::Manage).map_err(ApiError::forbidden)?;
+        let g = st.db.group_by_name(gname)?;
+        if !c.user.admin && st.db.role(g.id, c.user.id)?.is_none() {
+            return Err(ApiError::forbidden(format!(
+                "you are not a member of {gname}"
+            )));
+        }
+        st.db.move_project(&p, g.id)?;
+        st.audit(
+            &c.user,
+            "project_move",
+            Some(&p),
+            None,
+            json!({ "group": g.name }),
+        );
+    }
+    if b.name.is_some() || b.description.is_some() {
+        let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+        h.store
+            .update_project(
+                &h.store.id().to_owned(),
+                b.name.clone(),
+                b.description.clone(),
+            )
+            .await?;
+        st.audit(
+            &c.user,
+            "project_update",
+            Some(&p),
+            None,
+            json!({ "name": b.name }),
+        );
+    }
+    let (row, ..) = st.visible(&c.user, &p)?;
+    let sp = server_project(&st, &c.user, &row)?.ok_or_else(|| ApiError::not_found(&p))?;
+    Ok(Json(sp))
+}
+
+/// Deleting moves the project file to `trash/` in the data folder.
+async fn delete_project(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<StatusCode> {
+    let (row, access, _) = st.visible(&c.user, &p)?;
+    access.check(Action::Manage).map_err(ApiError::forbidden)?;
+    st.projects.lock().expect("project map").remove(&p);
+    st.db.remove_project(&p)?;
+    let trash = st.cfg.data_dir.join("trash");
+    std::fs::create_dir_all(&trash)?;
+    let from = st.cfg.data_dir.join(&row.file);
+    if let Some(name) = from.file_name() {
+        std::fs::rename(&from, trash.join(name))?;
+    }
+    st.audit(
+        &c.user,
+        "project_delete",
+        Some(&p),
+        None,
+        json!({ "file": row.file }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---- slides ----
+
+/// Point a slide at its URL on this server; the file path stays private.
+fn public_slide(project: &str, mut s: Slide) -> Slide {
+    s.uri = slide_url(project, &s.id);
+    s
+}
+
+async fn list_slides(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<Vec<SlideRef>>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let mut v = h.store.list_slides(&p_id(&h)).await?;
+    for s in &mut v {
+        s.uri = slide_url(&p, &s.id);
+    }
+    Ok(Json(v))
+}
+
+fn p_id(h: &Handle) -> String {
+    h.store.id().to_owned()
+}
+
+async fn query_slides(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(q): Json<SlideQuery>,
+) -> ApiResult<Json<Vec<Slide>>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let v = h.store.query_slides(&p_id(&h), &q).await?;
+    Ok(Json(v.into_iter().map(|s| public_slide(&p, s)).collect()))
+}
+
+async fn get_slide(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Slide>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(public_slide(
+        &p,
+        h.store.get_slide(&p_id(&h), &s).await?,
+    )))
+}
+
+#[derive(Serialize, Deserialize)]
+struct Created {
+    id: String,
+}
+
+async fn add_slide(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(mut b): Json<NewSlide>,
+) -> ApiResult<Json<Created>> {
+    st.check_slide_path(&c.user, &b.uri)?;
+    // Open it now, so a project never holds a slide the server cannot read,
+    // and fill in what the file knows.
+    let uri = b.uri.clone();
+    let info = tokio::task::spawn_blocking(move || open_uri(&uri).map(|s| s.info().clone()))
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(|e| ApiError::bad(format!("cannot open {}: {e}", b.uri)))?;
+    if b.pixel_size.is_none() {
+        b.pixel_size = info.microns_per_pixel.map(|m| [m, m]);
+    }
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let id = h.store.add_slide(&p_id(&h), b.clone()).await?;
+    st.audit(
+        &c.user,
+        "slide_add",
+        Some(&p),
+        Some(&id),
+        json!({ "name": b.name, "path": b.uri }),
+    );
+    Ok(Json(Created { id }))
+}
+
+async fn update_slide(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    Json(b): Json<SlideUpdate>,
+) -> ApiResult<Json<Slide>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let out = h.store.update_slide(&p_id(&h), &s, b.clone()).await?;
+    st.audit(
+        &c.user,
+        "slide_update",
+        Some(&p),
+        Some(&s),
+        serde_json::to_value(&b).unwrap_or_default(),
+    );
+    Ok(Json(public_slide(&p, out)))
+}
+
+#[derive(Deserialize)]
+struct Slides {
+    slides: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Count {
+    count: usize,
+}
+
+async fn remove_slides(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<Slides>,
+) -> ApiResult<Json<Count>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let count = h.store.remove_slides(&p_id(&h), &b.slides).await?;
+    st.audit(
+        &c.user,
+        "slide_remove",
+        Some(&p),
+        None,
+        json!({ "slides": b.slides }),
+    );
+    Ok(Json(Count { count }))
+}
+
+// ---- datasets ----
+
+async fn list_datasets(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<Vec<Dataset>>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(h.store.list_datasets(&p_id(&h)).await?))
+}
+
+#[derive(Deserialize)]
+struct NameDesc {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+async fn create_dataset(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<NameDesc>,
+) -> ApiResult<Json<Dataset>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let name = b.name.unwrap_or_default();
+    let d = h
+        .store
+        .create_dataset(&p_id(&h), &name, b.description.as_deref().unwrap_or(""))
+        .await?;
+    st.audit(
+        &c.user,
+        "dataset_create",
+        Some(&p),
+        Some(&d.id),
+        json!({ "name": name }),
+    );
+    Ok(Json(d))
+}
+
+async fn update_dataset(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, d)): UrlPath<(String, String)>,
+    Json(b): Json<NameDesc>,
+) -> ApiResult<Json<Dataset>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let out = h
+        .store
+        .update_dataset(&p_id(&h), &d, b.name.clone(), b.description)
+        .await?;
+    st.audit(
+        &c.user,
+        "dataset_update",
+        Some(&p),
+        Some(&d),
+        json!({ "name": b.name }),
+    );
+    Ok(Json(out))
+}
+
+async fn delete_dataset(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, d)): UrlPath<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    h.store.delete_dataset(&p_id(&h), &d).await?;
+    st.audit(&c.user, "dataset_delete", Some(&p), Some(&d), json!({}));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn link_slides(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, d)): UrlPath<(String, String)>,
+    Json(b): Json<Slides>,
+) -> ApiResult<Json<Count>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let count = h.store.link_slides(&p_id(&h), &d, &b.slides).await?;
+    st.audit(
+        &c.user,
+        "dataset_link",
+        Some(&p),
+        Some(&d),
+        json!({ "slides": b.slides }),
+    );
+    Ok(Json(Count { count }))
+}
+
+async fn unlink_slides(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, d)): UrlPath<(String, String)>,
+    Json(b): Json<Slides>,
+) -> ApiResult<Json<Count>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let count = h.store.unlink_slides(&p_id(&h), &d, &b.slides).await?;
+    st.audit(
+        &c.user,
+        "dataset_unlink",
+        Some(&p),
+        Some(&d),
+        json!({ "slides": b.slides }),
+    );
+    Ok(Json(Count { count }))
+}
+
+// ---- tags and key-values (annotations in OMERO's sense) ----
+
+async fn list_tags(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<Vec<Tag>>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(h.store.list_tags(&p_id(&h)).await?))
+}
+
+#[derive(Deserialize)]
+struct TagPatch {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    /// Absent: unchanged. `null`: no colour.
+    #[serde(default, with = "double_option")]
+    colour: Option<Option<String>>,
+}
+
+mod double_option {
+    use serde::{Deserialize, Deserializer};
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<Option<String>>, D::Error> {
+        Ok(Some(Option::deserialize(d)?))
+    }
+}
+
+/// Renaming, recolouring and deleting tags changes the project's
+/// vocabulary for everyone, so it needs the Organise right.
+async fn update_tag(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, tag)): UrlPath<(String, String)>,
+    Json(b): Json<TagPatch>,
+) -> ApiResult<Json<Tag>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let t = h
+        .store
+        .update_tag(&p_id(&h), &tag, b.name.clone(), b.description, b.colour)
+        .await?;
+    st.audit(
+        &c.user,
+        "tag_update",
+        Some(&p),
+        Some(&tag),
+        json!({ "name": b.name }),
+    );
+    Ok(Json(t))
+}
+
+async fn delete_tag(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, tag)): UrlPath<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    h.store.delete_tag(&p_id(&h), &tag).await?;
+    st.audit(&c.user, "tag_delete", Some(&p), Some(&tag), json!({}));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct TagSlides {
+    slides: Vec<String>,
+    #[serde(default)]
+    add: Vec<String>,
+    #[serde(default)]
+    remove: Vec<String>,
+}
+
+async fn tag_slides(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<TagSlides>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    h.store
+        .tag_slides(&p_id(&h), &b.slides, &b.add, &b.remove)
+        .await?;
+    st.audit(
+        &c.user,
+        "tag_slides",
+        Some(&p),
+        None,
+        json!({ "slides": b.slides, "add": b.add, "remove": b.remove }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct SetMetadata {
+    slides: Vec<String>,
+    source: String,
+    pairs: Vec<(String, String)>,
+}
+
+async fn set_metadata(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<SetMetadata>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    h.store
+        .set_metadata(&p_id(&h), &b.slides, &b.source, &b.pairs)
+        .await?;
+    st.audit(
+        &c.user,
+        "metadata_set",
+        Some(&p),
+        None,
+        json!({ "slides": b.slides, "source": b.source, "keys": b.pairs.iter().map(|p| &p.0).collect::<Vec<_>>() }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct RemoveMetadata {
+    slides: Vec<String>,
+    #[serde(default)]
+    source: Option<String>,
+    keys: Vec<String>,
+}
+
+async fn remove_metadata(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<RemoveMetadata>,
+) -> ApiResult<Json<Count>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let count = h
+        .store
+        .remove_metadata(&p_id(&h), &b.slides, b.source.as_deref(), &b.keys)
+        .await?;
+    st.audit(
+        &c.user,
+        "metadata_remove",
+        Some(&p),
+        None,
+        json!({ "slides": b.slides, "keys": b.keys }),
+    );
+    Ok(Json(Count { count }))
+}
+
+#[derive(Deserialize)]
+struct ReplaceSource {
+    rows: Vec<(String, Vec<(String, String)>)>,
+}
+
+/// Replacing a whole source (a CSV re-import) can remove other people's
+/// values, so it needs the Organise right.
+async fn replace_metadata_source(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, source)): UrlPath<(String, String)>,
+    Json(b): Json<ReplaceSource>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    h.store
+        .replace_metadata_source(&p_id(&h), &source, &b.rows)
+        .await?;
+    st.audit(
+        &c.user,
+        "metadata_import",
+        Some(&p),
+        Some(&source),
+        json!({ "rows": b.rows.len() }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---- display settings, thumbnails, trash, relink ----
+
+async fn load_display(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Option<DisplaySettings>>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(h.store.load_display(&p_id(&h), &s).await?))
+}
+
+#[derive(Deserialize)]
+struct SaveDisplay {
+    slides: Vec<String>,
+    settings: Option<DisplaySettings>,
+}
+
+async fn save_display(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<SaveDisplay>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    h.store
+        .save_display(&p_id(&h), &b.slides, b.settings.as_ref())
+        .await?;
+    st.audit(
+        &c.user,
+        "display_save",
+        Some(&p),
+        None,
+        json!({ "slides": b.slides }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn get_thumbnail(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Response> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    match h.store.thumbnail(&p_id(&h), &s).await? {
+        Some(png) => Ok(([(header::CONTENT_TYPE, "image/png")], png).into_response()),
+        None => Err(ApiError::not_found("no thumbnail yet")),
+    }
+}
+
+async fn set_thumbnail(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    body: axum::body::Bytes,
+) -> ApiResult<StatusCode> {
+    if !body.starts_with(b"\x89PNG") {
+        return Err(ApiError::bad("thumbnails are PNG"));
+    }
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    h.store.set_thumbnail(&p_id(&h), &s, &body).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_trash(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<Vec<TrashEntry>>> {
+    let (_, access, h) = st.visible(&c.user, &p)?;
+    access
+        .check(Action::Organise)
+        .map_err(ApiError::forbidden)?;
+    Ok(Json(h.store.list_trash(&p_id(&h)).await?))
+}
+
+#[derive(Deserialize)]
+struct Relink {
+    from: String,
+    to: String,
+}
+
+/// Relinking points slides at other server paths, so only administrators
+/// may do it.
+async fn relink(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<Relink>,
+) -> ApiResult<Json<Count>> {
+    require_admin(&c.user)?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Manage).await?;
+    let count = h.store.relink(&p_id(&h), &b.from, &b.to).await?;
+    st.sources.invalidate_all();
+    st.tiles.invalidate_all();
+    st.audit(
+        &c.user,
+        "relink",
+        Some(&p),
+        None,
+        json!({ "from": b.from, "to": b.to, "count": count }),
+    );
+    Ok(Json(Count { count }))
+}
+
+// ---- annotations ----
+
+async fn load_annotations(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<AnnotationSet>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(h.store.load_annotations(&p_id(&h), &s).await?))
+}
+
+#[derive(Deserialize)]
+struct SaveAnnotations {
+    features: Value,
+    base_revision: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    revision: u64,
+}
+
+async fn save_annotations(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    Json(b): Json<SaveAnnotations>,
+) -> ApiResult<Json<Saved>> {
+    // Seeing the project is enough to get this far; each feature is then
+    // checked against its owner.
+    let (h, _g, access) = st.writable(&c.user, &p, Action::View).await?;
+    let pid = p_id(&h);
+    let current = h.store.load_annotations(&pid, &s).await?;
+    if current.revision != b.base_revision {
+        return Err(PatinaError::Conflict {
+            expected: b.base_revision,
+            actual: current.revision,
+        }
+        .into());
+    }
+    let (features, changes) =
+        annotations::check_save(&access, &current.features, b.features, &db::now()).map_err(
+            |why| {
+                if why.starts_with("Cannot") || why.starts_with("You") {
+                    ApiError::forbidden(why)
+                } else {
+                    ApiError::bad(why)
+                }
+            },
+        )?;
+    let json_text = features.to_string();
+    let n = features["features"].as_array().map_or(0, Vec::len);
+    let revision = h
+        .store
+        .save_annotations(&pid, &s, features, b.base_revision)
+        .await?;
+    st.db
+        .add_revision(&p, &s, revision, &c.user.login, n, &json_text)?;
+    st.audit(
+        &c.user,
+        "annotations_save",
+        Some(&p),
+        Some(&s),
+        json!({
+            "revision": revision,
+            "added": changes.added,
+            "changed": changes.changed,
+            "deleted": changes.deleted,
+        }),
+    );
+    Ok(Json(Saved { revision }))
+}
+
+async fn annotation_revisions(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Vec<RevisionInfo>>> {
+    st.visible(&c.user, &p)?;
+    Ok(Json(st.db.revisions(&p, &s)?))
+}
+
+async fn annotations_at(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s, r)): UrlPath<(String, String, u64)>,
+) -> ApiResult<Json<AnnotationSet>> {
+    st.visible(&c.user, &p)?;
+    let text = st
+        .db
+        .revision(&p, &s, r)?
+        .ok_or_else(|| ApiError::not_found(format!("revision {r}")))?;
+    let features = serde_json::from_str(&text).map_err(ApiError::internal)?;
+    Ok(Json(AnnotationSet {
+        revision: r,
+        features,
+    }))
+}
+
+// ---- pixels ----
+
+async fn slide_source(
+    st: &Server,
+    c: &Caller,
+    p: &str,
+    s: &str,
+) -> ApiResult<(String, Arc<dyn TileSource>)> {
+    let (_, _, h) = st.visible(&c.user, p)?;
+    let slide = h.store.get_slide(&p_id(&h), &s.to_owned()).await?;
+    let uri = slide.uri;
+    let key = uri.clone();
+    let source = tokio::task::spawn_blocking({
+        let uri = uri.clone();
+        let st_sources = st.sources.clone();
+        move || -> ApiResult<Arc<dyn TileSource>> {
+            if let Some(s) = st_sources.get(&uri) {
+                return Ok(s);
+            }
+            let s = open_uri(&uri)?;
+            st_sources.insert(uri, s.clone());
+            Ok(s)
+        }
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    Ok((key, source))
+}
+
+async fn slide_info(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<SlideInfo>> {
+    let (_, source) = slide_source(&st, &c, &p, &s).await?;
+    Ok(Json(source.info().clone()))
+}
+
+async fn slide_tile(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
+) -> ApiResult<Response> {
+    let (uri, source) = slide_source(&st, &c, &p, &s).await?;
+    let key = (uri, level, col, row);
+    if let Some(t) = st.tiles.get(&key) {
+        return Ok(pixels::image_response(t.0, t.1.clone()));
+    }
+    let tk = TileKey::new(level, col, row);
+    let (mime, bytes) = tokio::task::spawn_blocking(move || {
+        let t = pixels::pollster_block_on(source.tile(tk))?;
+        pixels::encode(t, true)
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    st.tiles.insert(key, Arc::new((mime, bytes.clone())));
+    Ok(pixels::image_response(mime, bytes))
+}
+
+async fn slide_associated(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s, name)): UrlPath<(String, String, String)>,
+) -> ApiResult<Response> {
+    let (_, source) = slide_source(&st, &c, &p, &s).await?;
+    let (mime, bytes) = tokio::task::spawn_blocking(move || {
+        let t = pixels::pollster_block_on(source.associated(&name))?;
+        pixels::encode(t, false)
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    Ok(pixels::image_response(mime, bytes))
+}
+
+// ---- server files ----
+
+#[derive(Deserialize)]
+struct FilesQuery {
+    #[serde(default)]
+    dir: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct FileEntry {
+    pub name: String,
+    pub path: String,
+    pub dir: bool,
+}
+
+/// Browse the slide folders, so a client can pick files to add. With no
+/// `dir`, lists the folders themselves.
+async fn list_files(
+    State(st): St,
+    c: Caller,
+    Query(q): Query<FilesQuery>,
+) -> ApiResult<Json<Vec<FileEntry>>> {
+    let Some(dir) = q.dir else {
+        return Ok(Json(
+            st.cfg
+                .slide_roots
+                .iter()
+                .map(|r| FileEntry {
+                    name: r.display().to_string(),
+                    path: r.display().to_string(),
+                    dir: true,
+                })
+                .collect(),
+        ));
+    };
+    st.check_slide_path(&c.user, &dir)?;
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(&dir).map_err(|e| ApiError::bad(format!("{dir}: {e}")))? {
+        let e = e?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = e.path();
+        let is_dir = path.is_dir();
+        // OME-Zarr "files" are folders; show them as slides.
+        let slide = !is_dir || name.ends_with(".zarr");
+        if slide && !is_dir {
+            let ext = path
+                .extension()
+                .map(|x| x.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if !patina_slide::supported_extensions().contains(&ext.as_str()) {
+                continue;
+            }
+        }
+        out.push(FileEntry {
+            name,
+            path: path.display().to_string(),
+            dir: is_dir && !name_is_zarr(&path),
+        });
+    }
+    out.sort_by(|a, b| {
+        b.dir
+            .cmp(&a.dir)
+            .then_with(|| patina_core::project::natural_cmp(&a.name, &b.name))
+    });
+    Ok(Json(out))
+}
+
+fn name_is_zarr(p: &Path) -> bool {
+    p.extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("zarr"))
+}
+
+// ---- audit ----
+
+#[derive(Deserialize)]
+struct AuditQuery {
+    #[serde(default)]
+    project: Option<String>,
+    #[serde(default)]
+    before: Option<i64>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+/// Admins read the whole log; a project's owner (or a group owner) reads
+/// that project's entries.
+async fn audit_log(
+    State(st): St,
+    c: Caller,
+    Query(q): Query<AuditQuery>,
+) -> ApiResult<Json<Vec<AuditEntry>>> {
+    match &q.project {
+        Some(p) => {
+            let (_, access, _) = st.visible(&c.user, p)?;
+            access.check(Action::Manage).map_err(ApiError::forbidden)?;
+        }
+        None => require_admin(&c.user)?,
+    }
+    let limit = q.limit.unwrap_or(200).min(1000);
+    Ok(Json(st.db.audit_log(
+        q.project.as_deref(),
+        q.before,
+        limit,
+    )?))
+}
+
+/// The `/api/v1` routes.
+pub fn api(server: Arc<Server>) -> Router {
+    let project = "/api/v1/projects/{p}";
+    let slide = "/api/v1/projects/{p}/slides/{s}";
+    Router::new()
+        .route("/api/v1/server", get(server_info))
+        .route("/api/v1/auth/login", post(login))
+        .route("/api/v1/auth/logout", post(logout))
+        .route("/api/v1/me", get(me))
+        .route("/api/v1/users", get(list_users).post(create_user))
+        .route("/api/v1/users/{login}", axum::routing::patch(update_user))
+        .route("/api/v1/groups", get(list_groups).post(create_group))
+        .route("/api/v1/groups/{id}", axum::routing::patch(update_group))
+        .route("/api/v1/groups/{id}/members", get(group_members))
+        .route(
+            "/api/v1/groups/{id}/members/{login}",
+            put(set_member).delete(remove_member),
+        )
+        .route("/api/v1/projects", get(list_projects).post(create_project))
+        .route(
+            project,
+            get(get_project)
+                .patch(update_project)
+                .delete(delete_project),
+        )
+        .route(&format!("{project}/access"), get(get_access))
+        .route(
+            &format!("{project}/slides"),
+            get(list_slides).post(add_slide),
+        )
+        .route(&format!("{project}/slides/query"), post(query_slides))
+        .route(&format!("{project}/slides/remove"), post(remove_slides))
+        .route(slide, get(get_slide).patch(update_slide))
+        .route(&format!("{slide}/info"), get(slide_info))
+        .route(
+            &format!("{slide}/tiles/{{level}}/{{col}}/{{row}}"),
+            get(slide_tile),
+        )
+        .route(
+            &format!("{slide}/associated/{{name}}"),
+            get(slide_associated),
+        )
+        .route(&format!("{slide}/display"), get(load_display))
+        .route(
+            &format!("{slide}/thumbnail"),
+            get(get_thumbnail).put(set_thumbnail),
+        )
+        .route(
+            &format!("{slide}/annotations"),
+            get(load_annotations).put(save_annotations),
+        )
+        .route(
+            &format!("{slide}/annotations/revisions"),
+            get(annotation_revisions),
+        )
+        .route(
+            &format!("{slide}/annotations/revisions/{{r}}"),
+            get(annotations_at),
+        )
+        .route(
+            &format!("{project}/datasets"),
+            get(list_datasets).post(create_dataset),
+        )
+        .route(
+            &format!("{project}/datasets/{{d}}"),
+            axum::routing::patch(update_dataset).delete(delete_dataset),
+        )
+        .route(&format!("{project}/datasets/{{d}}/link"), post(link_slides))
+        .route(
+            &format!("{project}/datasets/{{d}}/unlink"),
+            post(unlink_slides),
+        )
+        .route(&format!("{project}/tags"), get(list_tags))
+        .route(&format!("{project}/tags/apply"), post(tag_slides))
+        .route(
+            &format!("{project}/tags/{{tag}}"),
+            axum::routing::patch(update_tag).delete(delete_tag),
+        )
+        .route(&format!("{project}/metadata/set"), post(set_metadata))
+        .route(&format!("{project}/metadata/remove"), post(remove_metadata))
+        .route(
+            &format!("{project}/metadata/sources/{{source}}"),
+            put(replace_metadata_source),
+        )
+        .route(&format!("{project}/display"), put(save_display))
+        .route(&format!("{project}/trash"), get(list_trash))
+        .route(&format!("{project}/relink"), post(relink))
+        .route("/api/v1/files", get(list_files))
+        .route("/api/v1/audit", get(audit_log))
+        .with_state(server)
+}
+
+/// The whole server: the API plus the prototype `/slides` routes.
+pub fn app(server: Arc<Server>) -> Router {
+    let open = Arc::new(server.cfg.open_slides.clone());
+    api(server)
+        .merge(pixels::legacy_routes().with_state(open))
+        .layer(axum::extract::DefaultBodyLimit::max(256 << 20))
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+}
