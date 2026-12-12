@@ -42,6 +42,8 @@ up as tools with no extra work.
 | `objects_add` | Add from a GeoJSON `geometry`, a `rectangle` or an `ellipse` (`[x, y, w, h]`), with `name`, `class`, `color`, `locked`, `description`, `owner`, `visible` |
 | `objects_update` | Change any of those on an existing annotation |
 | `edit_delete`, `objects_translate`, `objects_select`, `objects_set_class`, `objects_lock`, `objects_unlock` | Edit by id (default: the selection) |
+| `objects_wand` | Grow a wand region from a seed `x`, `y` within `radius` (default 100 px), from the displayed colours, and add it (or, with `add: false`, only return the geometry) |
+| `objects_select_in` | Select the annotations whose centre lies inside a shape, or that a line crosses, as selection mode does |
 | `objects_merge`, `objects_subtract`, `objects_fill_holes`, `objects_simplify`, `objects_full_image` | Shape operations |
 | `objects_import`, `file_import_annotations`, `file_export_annotations` | GeoJSON text or files |
 | `objects_classes`, `objects_add_class` | The classification list |
@@ -71,7 +73,7 @@ whole frame; read their contents with `state_get` instead.
 ## Not yet
 
 - WebMCP for the browser build comes with the web client (Phase 5).
-- Brush strokes and the wand are drawn by people only; agents add finished
-  shapes instead.
+- Brush strokes are drawn by people only; agents add finished shapes, or
+  grow a wand region from a point with `objects_wand`.
 - No streaming of progress for long operations; every tool call returns when
   the command has run.

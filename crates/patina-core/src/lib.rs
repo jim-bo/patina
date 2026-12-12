@@ -25,6 +25,7 @@ pub mod source;
 pub mod synthetic;
 pub mod time;
 pub mod viewport;
+pub mod wand;
 
 pub use annotation::{Annotation, Annotations, PathClass, Shape};
 pub use cache::{CacheStats, CachedSource, LruCache, Weigh};

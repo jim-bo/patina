@@ -22,6 +22,7 @@ use crate::loader::{Job, TileLoader, block_on};
 use crate::overview;
 use crate::readout::{self, Readout};
 use crate::render::TileRenderer;
+use crate::wand::WandReader;
 
 /// Most tile textures kept on the GPU. 512 x 512 RGBA with mipmaps is about
 /// 1.4 MB each, so this is roughly 540 MB at worst.
@@ -369,11 +370,16 @@ struct State {
     ppp: f64,
     frame: u64,
     want_open_file: bool,
+    want_open_folder: bool,
     url_dialog: Option<String>,
     notice: Option<String>,
     /// The active canvas tool and the shape being drawn.
     tool: Tool,
     draw: Interaction,
+    /// Selection mode: drawing tools select instead of draw.
+    selection_mode: bool,
+    /// Tiles the wand has read during the current stroke.
+    wand: WandReader,
     /// The properties dialog, when open.
     props: Option<PropsDraft>,
     want_import: bool,
@@ -647,6 +653,7 @@ impl State {
             "hidden_layers": self.hidden.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>(),
             "microns_per_pixel": info.microns_per_pixel,
             "tool": self.tool.name(),
+            "selection_mode": self.selection_mode,
             "annotations": s.annotations.len(),
             "selected": s.annotations.selected_ids(),
             "undo": s.annotations.undo_label(),
@@ -761,6 +768,10 @@ impl Viewer for State {
         self.want_open_file = true;
     }
 
+    fn request_open_folder(&mut self) {
+        self.want_open_folder = true;
+    }
+
     fn request_open_url(&mut self) {
         self.url_dialog
             .get_or_insert_with(|| "http://127.0.0.1:7171".to_owned());
@@ -802,6 +813,42 @@ impl Viewer for State {
     fn set_tool(&mut self, tool: Tool) {
         self.tool = tool;
         self.draw.cancel();
+    }
+
+    fn selection_mode(&self) -> bool {
+        self.selection_mode
+    }
+
+    fn set_selection_mode(&mut self, on: bool) {
+        self.selection_mode = on;
+        self.draw.cancel();
+    }
+
+    fn wand(
+        &mut self,
+        x: f64,
+        y: f64,
+        radius: f64,
+        sensitivity: Option<f64>,
+    ) -> Result<Value, String> {
+        let s = self.slide.as_ref().ok_or("no slide open")?;
+        let sensitivity = sensitivity.unwrap_or(f64::from(self.draw.wand_sensitivity));
+        // Read about 64 pixels across the radius, whatever the view.
+        let downsample = (radius / 64.0).max(1.0);
+        let mut reader = WandReader::default();
+        let region = reader
+            .region(
+                s.source.as_ref(),
+                &s.displays,
+                downsample,
+                [x, y],
+                radius,
+                sensitivity,
+            )
+            .ok_or("the wand found no region there (outside the slide?)")?;
+        Ok(patina_core::geojson::geometry(&patina_api::Shape::Area(
+            region,
+        )))
     }
 
     fn actor(&self) -> String {
@@ -1132,10 +1179,13 @@ impl ViewerApp {
                 ppp: 1.0,
                 frame: 0,
                 want_open_file: false,
+                want_open_folder: false,
                 url_dialog: None,
                 notice: None,
                 tool: Tool::Move,
                 draw: Interaction::default(),
+                selection_mode: false,
+                wand: WandReader::default(),
                 props: None,
                 want_import: false,
                 want_export: false,
@@ -1223,6 +1273,9 @@ impl ViewerApp {
             .add_filter("All files", &["*"])
             .pick_file()
         {
+            // A file picked inside an OME-Zarr folder (its zarr.json or
+            // .zattrs, say) opens the whole folder.
+            let path = enclosing_zarr(&path);
             self.state.open_target(&path.to_string_lossy());
         }
     }
@@ -1230,6 +1283,23 @@ impl ViewerApp {
     #[cfg(target_arch = "wasm32")]
     fn pick_file(&mut self) {
         self.state.notice = Some("Opening local files is not available in the browser".into());
+    }
+
+    /// OME-Zarr images are folders, which a file dialog will not pick.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pick_folder(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Open OME-Zarr folder")
+            .pick_folder()
+        {
+            let path = enclosing_zarr(&path);
+            self.state.open_target(&path.to_string_lossy());
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn pick_folder(&mut self) {
+        self.pick_file();
     }
 
     /// Run commands whose shortcut was pressed, unless a text field has focus.
@@ -1680,15 +1750,25 @@ impl ViewerApp {
                 edits: Vec::new(),
             }
         } else {
-            annotate::input(
+            let (source, displays, wand) = (&s.source, &s.displays, &mut st.wand);
+            let downsample = 1.0 / vp.zoom;
+            let mut grow =
+                |p, r, sens| wand.region(source.as_ref(), displays, downsample, p, r, sens);
+            let out = annotate::input(
                 &mut st.draw,
                 st.tool,
+                st.selection_mode,
                 &response,
                 &ctx,
                 &vp,
                 screen,
                 &s.annotations,
-            )
+                &mut grow,
+            );
+            if !st.draw.stroking() {
+                st.wand.clear();
+            }
+            out
         };
         self.pending.extend(tools.edits);
         if response.hovered() && st.tool != Tool::Move {
@@ -1958,7 +2038,14 @@ impl ViewerApp {
         ];
         let has_slide = st.slide.is_some();
         egui::Panel::top("toolbar").show(ui, |ui| {
-            let edits = annotate::toolbar(ui, st.tool, &mut st.draw, layers, has_slide);
+            let edits = annotate::toolbar(
+                ui,
+                st.tool,
+                st.selection_mode,
+                &mut st.draw,
+                layers,
+                has_slide,
+            );
             self.pending.extend(edits);
         });
     }
@@ -2330,7 +2417,7 @@ impl ViewerApp {
                 .iter()
                 .map(|f| f.path().to_path_buf())
                 .filter(|p| !p.as_os_str().is_empty())
-                .map(|p| p.to_string_lossy().into_owned())
+                .map(|p| enclosing_zarr(&p).to_string_lossy().into_owned())
                 .collect()
         });
         let Some(first) = dropped.first().cloned() else {
@@ -2492,6 +2579,19 @@ impl ViewerApp {
             });
         }
     }
+}
+
+/// The nearest `.zarr` folder holding `path` (or `path` itself), so picking
+/// or dropping any file or sub-folder of an OME-Zarr image opens the image.
+/// Other paths come back unchanged.
+pub fn enclosing_zarr(path: &std::path::Path) -> std::path::PathBuf {
+    path.ancestors()
+        .find(|p| {
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("zarr"))
+        })
+        .unwrap_or(path)
+        .to_path_buf()
 }
 
 /// Channels named in the status bar readout; the rest are in `state`.
@@ -2727,6 +2827,9 @@ impl eframe::App for ViewerApp {
         if std::mem::take(&mut self.state.want_open_file) {
             self.pick_file();
         }
+        if std::mem::take(&mut self.state.want_open_folder) {
+            self.pick_folder();
+        }
         if let Some(kind) = self.state.project_dialog.take() {
             self.project_dialog(&kind);
         }
@@ -2796,7 +2899,18 @@ impl eframe::App for ViewerApp {
 
 #[cfg(test)]
 mod tests {
-    use super::scale_bar_length;
+    use super::{enclosing_zarr, scale_bar_length};
+    use std::path::Path;
+
+    #[test]
+    fn files_inside_a_zarr_open_the_zarr() {
+        let z = Path::new("/data/cycif.ome.zarr");
+        assert_eq!(enclosing_zarr(&z.join("zarr.json")), z);
+        assert_eq!(enclosing_zarr(&z.join("0/c/0/0/0")), z);
+        assert_eq!(enclosing_zarr(z), z);
+        let svs = Path::new("/data/CMU-1.svs");
+        assert_eq!(enclosing_zarr(svs), svs);
+    }
 
     #[test]
     fn scale_bar_picks_round_lengths() {

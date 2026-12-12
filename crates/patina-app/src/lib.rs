@@ -19,6 +19,7 @@ mod project_ui;
 mod readout;
 mod render;
 mod viewer;
+mod wand;
 
 pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};

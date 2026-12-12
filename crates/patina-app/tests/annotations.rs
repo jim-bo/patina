@@ -302,3 +302,168 @@ fn agents_set_channel_display_and_read_pixels() {
     ));
     settle(&mut h);
 }
+
+/// A level-0 point well inside a nucleus of the demo slide (a dark purple
+/// pixel whose neighbours 6 pixels away are purple too), and the pixel count
+/// of the purple patch around it within 40 pixels: what the wand should find.
+fn a_nucleus() -> ([f64; 2], usize) {
+    use patina_core::{SyntheticSource, TileData, TileKey};
+    let src = SyntheticSource::demo();
+    let purple = |px: &[u8], w: usize, x: usize, y: usize| {
+        let i = (y * w + x) * 4;
+        px[i] < 150 && px[i + 2] > 120 && px[i + 1] < 120
+    };
+    for ty in 78..90 {
+        for tx in 117..130 {
+            let t = src.render(TileKey::new(0, tx, ty)).unwrap();
+            let TileData::Rgba8(px) = &t.data else {
+                unreachable!()
+            };
+            let (w, h) = (t.width as usize, t.height as usize);
+            for y in (48..h - 48).step_by(3) {
+                for x in (48..w - 48).step_by(3) {
+                    let around = [(x, y), (x + 6, y), (x - 6, y), (x, y + 6), (x, y - 6)];
+                    if !around.iter().all(|&(x, y)| purple(px, w, x, y)) {
+                        continue;
+                    }
+                    // Flood the purple patch, as far as 40 pixels out.
+                    let mut seen = std::collections::HashSet::from([(x, y)]);
+                    let mut stack = vec![(x, y)];
+                    while let Some((a, b)) = stack.pop() {
+                        for (na, nb) in [(a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)] {
+                            let d2 =
+                                (na as f64 - x as f64).powi(2) + (nb as f64 - y as f64).powi(2);
+                            if d2 <= 1600.0 && purple(px, w, na, nb) && seen.insert((na, nb)) {
+                                stack.push((na, nb));
+                            }
+                        }
+                    }
+                    let at = [(tx * 512) as f64 + x as f64, (ty * 512) as f64 + y as f64];
+                    return (at, seen.len());
+                }
+            }
+        }
+    }
+    panic!("no nucleus found in the demo slide")
+}
+
+#[test]
+fn wand_click_traces_a_nucleus() {
+    let mut h = harness();
+    let (seed, truth) = a_nucleus();
+    // Centre on the nucleus at 0.6 points a pixel: the wand's 24-point
+    // radius is then 40 slide pixels, more than a nucleus.
+    h.state_mut().automate(Cmd::Run(
+        "view.set".into(),
+        json!({"center": seed, "zoom": 0.6}),
+    ));
+    settle(&mut h);
+    h.key_press(Key::W);
+    h.run_steps(2);
+    assert_eq!(h.state().tool(), patina_api::Tool::Wand);
+    let c = center(&h);
+    click(&mut h, c);
+    assert_eq!(count(&h), 1, "{}", h.state().state_json());
+    let a = h.state().annotations().unwrap().all()[0].clone();
+    assert_eq!(a.shape.kind(), "polygon");
+    // The region matches the purple patch under the click, give or take
+    // its soft one-pixel rim and the pyramid level the wand read.
+    let area = a.shape.area();
+    let truth = truth as f64;
+    assert!(
+        (area / truth - 1.0).abs() < 0.3,
+        "wand {area} vs nucleus {truth}"
+    );
+    assert_eq!(a.shape.distance_to(seed), 0.0, "the region holds the click");
+
+    // Undo takes it away like any drawing.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(count(&h), 0);
+
+    // The agent path grows the same region from the same seed.
+    let r = h
+        .state_mut()
+        .invoke(
+            "objects.wand",
+            &json!({"x": seed[0], "y": seed[1], "radius": 40}),
+            patina_app::Source::Agent,
+        )
+        .unwrap();
+    assert!(r["id"].is_string(), "{r}");
+    let agent = h.state().annotations().unwrap().all()[0].clone();
+    assert!(
+        (agent.shape.area() / area - 1.0).abs() < 0.3,
+        "{} vs {area}",
+        agent.shape.area()
+    );
+    let off = h.state_mut().invoke(
+        "objects.wand",
+        &json!({"x": -500, "y": -500}),
+        patina_app::Source::Agent,
+    );
+    assert!(off.is_err(), "outside the slide: {off:?}");
+}
+
+#[test]
+fn selection_mode_selects_inside_the_shape() {
+    let mut h = harness();
+    let vp = h.state().viewport().unwrap();
+    let c = vp.center;
+    // Three small boxes: two near the middle of the view, one far off.
+    for (dx, dy) in [(-300.0, 0.0), (300.0, 0.0), (3000.0, 2000.0)] {
+        h.state_mut().automate(Cmd::Run(
+            "objects.add".into(),
+            json!({"rectangle": [c.x + dx - 50.0, c.y + dy - 50.0, 100.0, 100.0]}),
+        ));
+    }
+    settle(&mut h);
+    assert_eq!(count(&h), 3);
+    let ids: Vec<String> = h
+        .state()
+        .annotations()
+        .unwrap()
+        .all()
+        .iter()
+        .map(|a| a.id.clone())
+        .collect();
+
+    // S turns selection mode on; a rectangle then selects, not draws.
+    h.key_press(Key::S);
+    h.key_press(Key::R);
+    h.run_steps(2);
+    assert_eq!(h.state().state_json()["selection_mode"], true);
+    assert!(h.query_by_label("Select").is_some());
+    let half = (500.0 * vp.zoom) as f32;
+    let p = center(&h);
+    drag(
+        &mut h,
+        p - egui::vec2(half, half),
+        p + egui::vec2(half, half),
+    );
+    assert_eq!(count(&h), 3, "selection mode draws nothing");
+    let set = h.state().annotations().unwrap();
+    assert!(set.is_selected(&ids[0]) && set.is_selected(&ids[1]));
+    assert!(!set.is_selected(&ids[2]));
+
+    // A line through only the first box selects just that one.
+    let r = h
+        .state_mut()
+        .invoke(
+            "objects.select-in",
+            &json!({"geometry": {"type": "LineString", "coordinates": [[c.x - 300.0, c.y - 200.0], [c.x - 300.0, c.y + 200.0]]}}),
+            patina_app::Source::Agent,
+        )
+        .unwrap();
+    assert_eq!(r["selected"], json!([ids[0]]));
+
+    // S again goes back to drawing.
+    h.key_press(Key::S);
+    h.run_steps(2);
+    drag(
+        &mut h,
+        p - egui::vec2(20.0, 20.0),
+        p + egui::vec2(20.0, 20.0),
+    );
+    assert_eq!(count(&h), 4);
+}

@@ -94,3 +94,20 @@ CSV metadata, filter, annotate, close and reopen) under Xvfb with Mesa's softwar
 and uploads the screenshots as `e2e-screenshots`. The same job prints the
 `--bench` pan benchmark; on software rendering those numbers are only a smoke
 test.
+
+## 4. Pixel comparison with OpenSlide
+
+[scripts/compare-openslide.py](../scripts/compare-openslide.py) reads the
+same regions of every pyramid level through OpenSlide and through Patina (the
+`dump_region` example of patina-slide) and reports the mean and 99.9th
+percentile difference per level, so a decoder or pyramid bug shows up as a
+number rather than a squint at two screenshots:
+
+    pip install openslide-python openslide-bin
+    cargo build --release -p patina-slide --example dump_region
+    python3 scripts/compare-openslide.py                # every corpus slide OpenSlide reads
+    python3 scripts/compare-openslide.py SLIDE ...      # or given slides
+
+The weekly workflow's `openslide-parity` job runs it on the extended corpus
+and puts the table in the job summary. Multichannel slides are skipped:
+OpenSlide reads them as RGB.
