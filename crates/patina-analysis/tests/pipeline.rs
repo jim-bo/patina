@@ -158,7 +158,8 @@ fn stops_when_cancelled_and_checks_the_slide() {
 }
 
 /// The real StarDist models, when `PATINA_TEST_MODELS` names the folder
-/// `scripts/export-stardist-onnx.py` wrote. Skipped otherwise.
+/// Analyze > Download models (or the `fetch_models` example) filled.
+/// Skipped otherwise.
 #[test]
 fn real_models_load_when_present() {
     let Some(dir) = std::env::var_os("PATINA_TEST_MODELS") else {

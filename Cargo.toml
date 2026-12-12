@@ -30,7 +30,7 @@ edition = "2024"
 # wsi-rs needs Rust 1.99 or newer.
 rust-version = "1.99"
 repository = "https://github.com/jim-bo/patina"
-# No licence has been chosen yet, so there is no `license` field.
+license = "MIT"
 publish = false
 
 [workspace.dependencies]

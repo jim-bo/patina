@@ -13,7 +13,7 @@ matches the same model run in Python".
 
 Without --image it uses the test image shipped in the model's bioimage.io
 package (downloaded from Zenodo). Needs the same Python packages as
-export-stardist-onnx.py plus tifffile and Pillow, and builds the
+`pip install "stardist>=0.9" tensorflow-cpu` plus tifffile and Pillow, and builds the
 `detect_image` example with cargo.
 """
 
@@ -108,7 +108,7 @@ def run_patina(img, card_path, card, work):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--models", required=True, help="folder with the exported .onnx and .json")
+    ap.add_argument("--models", required=True, help="model folder (Patina's data folder models, or the fetch_models example's)")
     ap.add_argument("--model", required=True, choices=sorted(ZENODO))
     ap.add_argument("--image", help="image to test on (default: the model's bioimage.io test input)")
     ap.add_argument("--min-f1", type=float, default=0.98, help="fail below this F1 away from the edges")

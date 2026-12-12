@@ -1,10 +1,11 @@
 [package]
 name = "patina-analysis"
-description = "Cell detection and measurement for Patina: ONNX models (StarDist) run over slide regions."
+description = "Cell detection and measurement for Patina: StarDist and Cellpose-SAM, built from their published weights, run over slide regions."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
@@ -24,6 +25,23 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 # settings, so it works behind hospital proxies) and checking them.
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 sha2 = "0.10"
+# Networks built natively from the weights their authors publish (PyTorch
+# files), so nothing is converted or hosted elsewhere: candle reads them
+# directly and runs on the CPU in pure Rust.
+candle-core = "0.11"
+candle-nn = "0.11"
+# Read strided tensors from PyTorch files, which candle does not.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# StarDist weights as published (Keras HDF5), read in pure Rust.
+hdf5-reader = { version = "0.13", default-features = false }
+rayon = "1"
+
+# On macOS, candle's matrix products go through Apple's Accelerate
+# framework (part of the system), several times faster than the portable
+# kernels.
+[target.'cfg(target_os = "macos")'.dependencies]
+candle-core = { version = "0.11", features = ["accelerate"] }
+candle-nn = { version = "0.11", features = ["accelerate"] }
 
 [lints]
 workspace = true
