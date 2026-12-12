@@ -74,7 +74,9 @@ fn read(source: &dyn TileSource, key: TileKey) -> Result<Vec<u8>, String> {
     match tile.data {
         TileData::Rgba8(px) if px.len() == w as usize * h as usize * 4 => Ok(px),
         TileData::Rgba8(px) => Err(format!("tile {key:?} has {} bytes", px.len())),
-        TileData::Encoded { .. } => Err(format!("tile {key:?} came back encoded")),
+        // Encoded and multi-channel tiles are not RGBA display tiles.
+        #[allow(unreachable_patterns)]
+        _ => Err(format!("tile {key:?} is not decoded RGBA")),
     }
 }
 
