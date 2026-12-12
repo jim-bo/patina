@@ -4729,7 +4729,7 @@ checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 
 [[package]]
 name = "patina-analysis"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "candle-core",
@@ -4751,7 +4751,7 @@ dependencies = [
 
 [[package]]
 name = "patina-api"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "egui",
  "patina-core",
@@ -4760,7 +4760,7 @@ dependencies = [
 
 [[package]]
 name = "patina-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "bytemuck",
@@ -4795,7 +4795,7 @@ dependencies = [
 
 [[package]]
 name = "patina-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "geo",
@@ -4807,7 +4807,7 @@ dependencies = [
 
 [[package]]
 name = "patina-ext-example"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "patina-analysis",
  "patina-api",
@@ -4815,7 +4815,7 @@ dependencies = [
 
 [[package]]
 name = "patina-project"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "patina-core",
@@ -4827,7 +4827,7 @@ dependencies = [
 
 [[package]]
 name = "patina-remote"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "js-sys",
@@ -4844,7 +4844,7 @@ dependencies = [
 
 [[package]]
 name = "patina-server"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
@@ -4875,7 +4875,7 @@ dependencies = [
 
 [[package]]
 name = "patina-slide"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "criterion",
