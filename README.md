@@ -132,6 +132,38 @@ PATINA_TEST_SLIDE=/path/to/CMU-1-Small-Region.svs cargo test -p patina-slide
 cargo check -p patina-core -p patina-api -p patina-app --lib --target wasm32-unknown-unknown
 ```
 
+### Test slides and benchmarks
+
+`test-corpus/corpus.toml` lists public test slides in every format we care
+about (SVS, NDPI, MRXS, generic TIFF, OME-TIFF, OME-Zarr and, in the extended
+tier, Philips, Leica SCN, DICOM, Zeiss and Olympus), plus multiplex
+immunofluorescence: a raw CyCIF cycle and a synthetic 12-channel 16-bit
+OME-TIFF and OME-Zarr. They are downloaded or generated,
+never committed:
+
+```sh
+python3 scripts/fetch-corpus.py                  # core tier, into test-data/corpus/
+pip install numpy tifffile imagecodecs
+python3 scripts/make-generated-samples.py        # OME-TIFF/OME-Zarr from the SVS, synthetic multiplex
+python3 scripts/fetch-corpus.py --index-only
+PATINA_CORPUS_DIR=test-data/corpus cargo test -p patina-slide --test corpus -- --nocapture
+PATINA_CORPUS_DIR=test-data/corpus cargo bench -p patina-slide --bench tiles
+```
+
+Full-size real slides (whole SVS and NDPI scans, DICOM, more CyCIF cycles, a
+real OME-Zarr from the IDR) are in the `large` tier, several GB, never run in
+CI. Fetch them once on your own machine; every later corpus test and benchmark
+there picks them up (anything not downloaded is skipped):
+
+```sh
+python3 scripts/fetch-corpus.py --tier large
+PATINA_CORPUS_DIR=$PWD/test-data/corpus cargo test --release -p patina-slide --test corpus -- --nocapture
+```
+
+The corpus test prints a format-support matrix and fails if a slide expected
+to open does not. CI runs the core tier on Linux for every PR; the extended
+tier and the benchmarks run weekly (and on PRs that touch them).
+
 The real-slide test reads OpenSlide's public
 [CMU-1-Small-Region.svs](https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/)
 and is skipped when `PATINA_TEST_SLIDE` is unset. CI downloads it, runs the

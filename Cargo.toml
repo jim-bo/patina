@@ -47,6 +47,10 @@ geo = { version = "0.34", default-features = false, features = ["earcut"] }
 # egui/eframe 0.38 need fearless_simd ^1.1 (through vello_cpu 0.4). The two
 # cannot share one build, so egui stays on 0.37 until wsi-rs moves to jxr 0.5.
 wsi-rs = "0.9.2"
+# OME-Zarr: Zarr v2 and v3 arrays on the local file system. blosc is the
+# codec most real OME-Zarr uses (IDR, bioformats2raw); zlib/gzip/zstd cover
+# the rest; crc32c and sharding are needed for Zarr v3 (NGFF 0.5) files.
+zarrs = { version = "0.23.14", default-features = false, features = ["filesystem", "blosc", "zlib", "gzip", "zstd", "crc32c", "sharding", "transpose"] }
 eframe = "0.37"
 egui = "0.37"
 rfd = "0.18"
