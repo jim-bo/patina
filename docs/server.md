@@ -124,8 +124,10 @@ Agent commands: `server.sign-in`, `server.sign-out`, `server.list`,
 
 ## The HTTP API
 
-Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
-(browsers will use the `patina_token` cookie). Errors are
+Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`.
+The browser version signs in with an HttpOnly session cookie instead, and
+must send an `x-patina-csrf` header on anything that changes data (see
+[web.md](web.md)). Errors are
 `{"error": "<kind>", "message": "..."}` with status 400, 401, 403, 404, 409
 (with `expected` and `actual` revisions) or 501.
 
@@ -133,6 +135,7 @@ Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
 | --- | --- |
 | `GET /server` | name, version, sign-in methods (no token needed) |
 | `POST /auth/login`, `POST /auth/logout`, `GET /me` | sign in and out; the user and their groups |
+| `POST, DELETE /auth/session` | browser sign-in (password or one-time code) and sign-out, with an HttpOnly cookie |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
 | `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
@@ -147,12 +150,17 @@ Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
 | `GET /files?dir=...` | browse the slide folders to pick files to add |
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
 
+Outside `/api/v1`: `POST /mcp` is remote MCP for agents, acting as the
+signed-in user through these same routes, and `/` serves the browser
+version when the server has one ([web.md](web.md)).
+
 ## Not yet
 
 - **Single sign-on (OIDC).** The `user` table already has the issuer and
   subject columns.
-- **The browser build, WebMCP and remote MCP**, and **server-side ONNX
-  jobs**.
+- **Server-side ONNX jobs**, so the browser version can run cell
+  detection. (The browser version, WebMCP and remote MCP are in
+  [web.md](web.md).)
 - **PHI status.** Each slide has a `phi` flag in `server.db` (default
   `unknown`), recorded but not enforced: which states exist, who may certify
   them and what each one gates (sharing, export, cloud AI) is still being

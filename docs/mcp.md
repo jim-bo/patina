@@ -22,6 +22,11 @@ claude mcp add patina -- /path/to/patina --mcp
 Logs go to stderr; stdout carries only MCP messages. When the client closes
 stdin, Patina quits.
 
+Two more ways in, described in [web.md](web.md): in the browser version the
+same tools are on `window.patina` and registered with WebMCP, and a Patina
+server answers MCP at `/mcp` for agents that work on its projects without a
+viewer, with the signed-in user's permissions.
+
 ## Tools
 
 Every command in the registry is a tool, with its description and a JSON

@@ -26,16 +26,22 @@ Options:
   --tls-cert FILE      PEM certificate chain: serve HTTPS
   --tls-key FILE       PEM private key
   --demo               also serve the generated demo slide at /slides/demo
+  --web DIR            serve the browser build from DIR at / (default: PATINA_WEB_DIR,
+                       or a web/ folder next to this program)
+  --no-web             do not serve the browser build
+  --https-proxy        the server sits behind an HTTPS proxy: mark the browser's
+                       session cookie Secure (automatic with --tls-cert)
 
 LEVEL is private, read-only, read-annotate or read-write. Passwords are read
 from PATINA_PASSWORD, or from the first line of standard input.";
 
-pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE]
+pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web]
 
 Runs a Patina server on this computer with a single account that owns
 everything. It listens on 127.0.0.1:7272 unless --addr says otherwise, keeps
 its data in Patina's settings folder (or DIR), and writes a sign-in token to
-local-token there, which the desktop app on this computer uses.";
+local-token there, which the desktop app on this computer uses. When the
+browser build is present it prints a one-time link that signs a browser in.";
 
 struct Args {
     addr: Option<SocketAddr>,
@@ -45,6 +51,9 @@ struct Args {
     tls_cert: Option<PathBuf>,
     tls_key: Option<PathBuf>,
     demo: bool,
+    web: Option<PathBuf>,
+    no_web: bool,
+    https_proxy: bool,
     rest: Vec<String>,
 }
 
@@ -57,6 +66,9 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         tls_cert: None,
         tls_key: None,
         demo: false,
+        web: None,
+        no_web: false,
+        https_proxy: false,
         rest: Vec::new(),
     };
     let mut it = args.into_iter();
@@ -76,6 +88,9 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--tls-cert" => a.tls_cert = Some(value("--tls-cert")?.into()),
             "--tls-key" => a.tls_key = Some(value("--tls-key")?.into()),
             "--demo" => a.demo = true,
+            "--web" => a.web = Some(value("--web")?.into()),
+            "--no-web" => a.no_web = true,
+            "--https-proxy" => a.https_proxy = true,
             _ => a.rest.push(arg),
         }
     }
@@ -257,6 +272,38 @@ fn runtime() -> tokio::runtime::Runtime {
         .expect("tokio runtime")
 }
 
+/// Where the browser build is: `--web`, `PATINA_WEB_DIR`, or `web/` next
+/// to this program. `None` when there is none or `--no-web` was given.
+fn web_dir(a: &Args) -> Result<Option<PathBuf>, String> {
+    if a.no_web {
+        return Ok(None);
+    }
+    if let Some(d) = &a.web {
+        if !d.join("index.html").is_file() {
+            return Err(format!("--web {}: no index.html there", d.display()));
+        }
+        return Ok(Some(d.clone()));
+    }
+    let candidates = std::env::var_os("PATINA_WEB_DIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(
+            std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(|p| p.join("web"))),
+        );
+    Ok(candidates
+        .into_iter()
+        .find(|d| d.join("index.html").is_file()))
+}
+
+fn sessions(a: &Args) -> crate::server::SessionPolicy {
+    crate::server::SessionPolicy {
+        secure: a.https_proxy || a.tls_cert.is_some(),
+        ..Default::default()
+    }
+}
+
 fn start(server: Server, addr: SocketAddr, tls: Option<Tls>) -> Result<(), String> {
     let scheme = if tls.is_some() { "https" } else { "http" };
     if tls.is_none() && !addr.ip().is_loopback() {
@@ -313,6 +360,8 @@ fn server(args: Vec<String>) -> Result<(), String> {
         slide_roots: a.slides_roots.clone(),
         single_user: None,
         open_slides: open_slides(&a, &a.rest)?,
+        web_dir: web_dir(&a)?,
+        sessions: sessions(&a),
     };
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
@@ -386,7 +435,10 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         slide_roots: a.slides_roots.clone(),
         single_user: Some(login.clone()),
         open_slides: open_slides(&a, &[])?,
+        web_dir: web_dir(&a)?,
+        sessions: sessions(&a),
     };
+    let has_web = cfg.web_dir.is_some();
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
     server
         .setup_single_user(&login)
@@ -395,9 +447,16 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         "Signed in as {login}. Token in {}",
         data.join("local-token").display()
     );
-    start(
-        server,
-        a.addr.unwrap_or_else(|| LOCAL_ADDR.into()),
-        tls(&a)?,
-    )
+    let addr = a.addr.unwrap_or_else(|| LOCAL_ADDR.into());
+    if has_web {
+        // One-time, short-lived: the account has no password to type.
+        let code = server.sign_in_code(&login).map_err(|e| e.to_string())?;
+        let scheme = if a.tls_cert.is_some() {
+            "https"
+        } else {
+            "http"
+        };
+        println!("Open Patina in a browser: {scheme}://{addr}/#sign-in={code}");
+    }
+    start(server, addr, tls(&a)?)
 }

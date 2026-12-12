@@ -393,6 +393,8 @@ impl Extension for ProjectCommands {
             .requires(Permission::Organise)
             .describe("Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import."),
         );
+        // QuPath projects are files on this computer.
+        #[cfg(not(target_arch = "wasm32"))]
         r.add(
             Command::with_args(
                 "project.import-qupath",

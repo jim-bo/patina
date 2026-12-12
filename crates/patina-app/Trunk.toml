@@ -1,0 +1,11 @@
+# `trunk build --release` in this folder builds the browser version into
+# dist/. `patina serve` and `patina-server` serve that folder at / (pass
+# --web crates/patina-app/dist, or copy it next to the binary as web/).
+[build]
+target = "index.html"
+dist = "dist"
+public_url = "/"
+filehash = true
+
+[watch]
+ignore = ["dist"]

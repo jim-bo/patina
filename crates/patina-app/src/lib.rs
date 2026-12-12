@@ -14,7 +14,6 @@ mod extensions;
 mod icons;
 mod lens;
 mod loader;
-#[cfg(not(target_arch = "wasm32"))]
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
@@ -24,14 +23,11 @@ mod objects;
 mod overview;
 mod prefs;
 mod project;
-#[cfg(not(target_arch = "wasm32"))]
 mod project_cmds;
 mod project_ui;
 mod readout;
 mod render;
-#[cfg(not(target_arch = "wasm32"))]
 mod server_cmds;
-#[cfg(not(target_arch = "wasm32"))]
 mod servers;
 mod theme;
 mod toasts;
@@ -46,4 +42,6 @@ pub use project::default_config_dir;
 mod headless;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 pub use headless::run_headless;
-pub use viewer::{StartOptions, ViewerApp, automation_failed};
+pub use viewer::{AgentSender, StartOptions, ViewerApp, automation_failed};
+#[cfg(target_arch = "wasm32")]
+pub mod web;

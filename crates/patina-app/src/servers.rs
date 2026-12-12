@@ -9,14 +9,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[cfg(not(target_arch = "wasm32"))]
+use patina_remote::ConnectOptions;
+use patina_remote::ServerStore;
 use patina_remote::store::ServerProject;
-use patina_remote::{ConnectOptions, ServerStore};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::loader::Job;
 
 /// Where `patina serve` listens unless told otherwise.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub const LOCAL_URL: &str = "http://127.0.0.1:7272";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,6 +105,50 @@ impl Servers {
     /// The saved servers, and `patina serve`'s if it has a token file;
     /// each connects in the background.
     pub fn load(dir: Option<&Path>, ctx: &egui::Context) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = dir;
+            Self::browser(ctx)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Self::load_saved(dir, ctx)
+    }
+
+    /// The browser build has one server, the one the page came from, and
+    /// signs in with its session cookie (or a one-time code from a sign-in
+    /// link in the page's `#sign-in=` fragment).
+    #[cfg(target_arch = "wasm32")]
+    fn browser(ctx: &egui::Context) -> Self {
+        let url = patina_remote::http::page_origin().unwrap_or_default();
+        let code = take_sign_in_code();
+        let u = url.clone();
+        let connecting = Job::spawn(ctx, move || {
+            match code {
+                Some(c) => ServerStore::browser_code(&u, &c),
+                None => ServerStore::browser_session(&u),
+            }
+            .map_err(|e| match e {
+                patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
+                e => e.to_string(),
+            })
+        });
+        Self {
+            entries: vec![ServerEntry {
+                url,
+                name: String::new(),
+                login: String::new(),
+                local: false,
+                store: None,
+                error: None,
+                projects: Vec::new(),
+                connecting: Some(connecting),
+            }],
+            dir: None,
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_saved(dir: Option<&Path>, ctx: &egui::Context) -> Self {
         let mut s = Self {
             entries: Vec::new(),
             dir: dir.map(Path::to_path_buf),
@@ -209,8 +256,12 @@ impl Servers {
         password: &str,
     ) -> Result<&ServerEntry, String> {
         let url = normalise(url)?;
-        let store = ServerStore::login(&url, login, password, &ConnectOptions::default())
-            .map_err(|e| e.to_string())?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let store = ServerStore::login(&url, login, password, &ConnectOptions::default());
+        // The page may only talk to its own server, which sets a cookie.
+        #[cfg(target_arch = "wasm32")]
+        let store = ServerStore::browser_login(&url, login, password);
+        let store = store.map_err(|e| e.to_string())?;
         let i = match self.entries.iter().position(|e| e.url == url) {
             Some(i) => i,
             None => {
@@ -246,7 +297,8 @@ impl Servers {
         }
         e.projects.clear();
         let url = e.url.clone();
-        if !e.local {
+        // The browser's own server stays listed, ready to sign in again.
+        if !e.local && !cfg!(target_arch = "wasm32") {
             self.entries.retain(|e| e.url != url);
         }
         self.save();
@@ -290,6 +342,19 @@ impl Servers {
             log::warn!("could not save servers: {e}");
         }
     }
+}
+
+/// Take the one-time code from a `#sign-in=CODE` link, and remove it from
+/// the address bar so it is not bookmarked or shared.
+#[cfg(target_arch = "wasm32")]
+fn take_sign_in_code() -> Option<String> {
+    let w = web_sys::window()?;
+    let hash = w.location().hash().ok()?;
+    let code = hash.strip_prefix("#sign-in=")?.to_owned();
+    if let Ok(h) = w.history() {
+        let _ = h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some("/"));
+    }
+    (!code.is_empty()).then_some(code)
 }
 
 /// `host:port` becomes `https://host:port`; a trailing slash goes.

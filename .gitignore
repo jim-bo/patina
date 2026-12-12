@@ -10,3 +10,5 @@
 # Automation screenshots.
 /e2e-out/
 __pycache__/
+/crates/patina-app/dist
+/node_modules

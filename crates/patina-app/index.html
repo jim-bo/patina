@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Patina</title>
+  <link rel="icon" href="data:,">
+  <link data-trunk rel="rust" data-bin="patina" data-wasm-opt="s">
+  <link data-trunk rel="css" href="web/patina.css">
+  <link data-trunk rel="copy-file" href="web/patina.js">
+  <script src="/patina.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#patina-commands">Skip to the accessible controls (F6 from the viewer)</a>
+  <main>
+    <!-- The viewer draws here. It is a canvas, so screen readers and
+         agents use the controls below (and window.patina) instead. -->
+    <canvas id="patina" role="application" aria-label="Slide viewer"
+            aria-describedby="patina-status" tabindex="0"></canvas>
+    <p id="patina-loading" role="status">Loading Patina…</p>
+  </main>
+  <!-- An accessible mirror of the viewer, kept in step by patina.js. -->
+  <section id="patina-a11y" aria-label="Patina controls">
+    <h1>Patina</h1>
+    <div id="patina-status" role="status" aria-live="polite" aria-atomic="true"></div>
+    <section aria-labelledby="patina-state-h">
+      <h2 id="patina-state-h">What is open</h2>
+      <dl id="patina-state"></dl>
+    </section>
+    <nav id="patina-commands" aria-label="Commands"></nav>
+  </section>
+</body>
+</html>
