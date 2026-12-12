@@ -115,6 +115,16 @@ impl Extension for Builtins {
             .describe("Show the file dialog and open a slide file."),
         );
         r.add(
+            Command::new(
+                "file.open-folder",
+                "Open OME-Zarr folder…",
+                Menu::File,
+                |v| v.request_open_folder(),
+            )
+            .shortcut(cmd | shift, Key::O)
+            .describe("Show a folder dialog and open an OME-Zarr (.zarr) folder."),
+        );
+        r.add(
             Command::new("file.open-url", "Open from server…", Menu::File, |v| {
                 v.request_open_url()
             })

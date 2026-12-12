@@ -412,6 +412,12 @@ pub fn register(r: &mut Registry) {
             "Brush tool: paint an area; the brush scales with zoom. Hold Alt to erase. Starting inside the selected area adds to it.",
         ),
         (
+            Tool::Wand,
+            "Wand",
+            Key::W,
+            "Wand tool: like the brush, but grows into nearby pixels of similar colour so it snaps to tissue edges. Hold Alt to erase.",
+        ),
+        (
             Tool::Points,
             "Points",
             Key::Period,
@@ -426,6 +432,20 @@ pub fn register(r: &mut Registry) {
             .describe(desc),
         );
     }
+
+    r.add(
+        Command::new(
+            "tools.selection-mode",
+            "Selection mode",
+            Menu::Tools,
+            |v| {
+                let on = !v.selection_mode();
+                v.set_selection_mode(on);
+            },
+        )
+        .shortcut(none, Key::S)
+        .describe("Turn selection mode on or off: the rectangle, ellipse, polygon, brush and wand tools select the annotations whose centre lies inside the shape, and line tools select what they cross, instead of drawing."),
+    );
 
     // ---- View ----
     for (id, label, layer, key, desc) in [
@@ -621,6 +641,78 @@ pub fn register(r: &mut Registry) {
         .hidden()
         .needs_slide()
         .describe("Select annotations by id."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.select-in",
+            "Select annotations in a shape",
+            Menu::Objects,
+            schema(
+                &[SHAPE_SCHEMA],
+                json!({"toggle": {"type": "boolean", "description": "Add or remove these from the current selection instead of replacing it."}}),
+                &[],
+            ),
+            |v, args| {
+                let shape = shape_arg(args)?;
+                let set = need_annotations(v)?;
+                let ids = set.ids_in(&shape);
+                if args["toggle"].as_bool().unwrap_or(false) {
+                    for id in &ids {
+                        set.toggle_selected(id);
+                    }
+                } else {
+                    set.select(&ids);
+                }
+                Ok(json!({ "selected": set.selected_ids() }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Select the visible annotations whose centre lies inside an area (or that a line crosses), as selection mode does with the drawing tools."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.wand",
+            "Wand annotation",
+            Menu::Objects,
+            schema(
+                &[PROPS_SCHEMA],
+                json!({
+                    "x": {"type": "number", "description": "Seed point x, level-0 slide pixels."},
+                    "y": {"type": "number", "description": "Seed point y, level-0 slide pixels."},
+                    "radius": {"type": "number", "description": "Grow within this many level-0 pixels of the seed (default 100)."},
+                    "sensitivity": {"type": "number", "description": "Colour tolerance in multiples of the local colour spread (default: the app's wand setting, 2)."},
+                    "add": {"type": "boolean", "description": "Add the region as an annotation (default true); false only returns the geometry."}
+                }),
+                &["x", "y"],
+            ),
+            |v, args| {
+                let num = |k: &str| args[k].as_f64();
+                let (x, y) = (num("x").ok_or("x is required")?, num("y").ok_or("y is required")?);
+                let radius = num("radius").unwrap_or(100.0);
+                if radius.is_nan() || radius <= 0.0 {
+                    return Err("radius must be positive".into());
+                }
+                let geometry = v.wand(x, y, radius, num("sensitivity"))?;
+                if !args["add"].as_bool().unwrap_or(true) {
+                    return Ok(json!({ "geometry": geometry }));
+                }
+                let shape = shape_arg(&json!({ "geometry": geometry }))?;
+                let (author, created) = (v.actor(), v.now());
+                let set = need_annotations(v)?;
+                let mut a = Annotation::new(String::new(), shape);
+                a.owner = Some(author.clone());
+                a.author = Some(author);
+                a.created = created;
+                apply_props(&mut a, args, set.classes())?;
+                let id = set.add(a);
+                set.select(std::slice::from_ref(&id));
+                Ok(json!({ "id": id, "geometry": geometry }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Grow a wand region from a seed point, using the displayed colours, and add it as an annotation (as the wand tool does with one click). Returns its id and geometry."),
     );
     r.add(
         Command::new(

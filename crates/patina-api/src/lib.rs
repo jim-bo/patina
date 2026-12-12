@@ -68,12 +68,15 @@ pub enum Tool {
     Polyline,
     /// Paint an area with a round brush that scales with zoom. Alt erases.
     Brush,
+    /// Like the brush, but grows into nearby pixels of similar colour, so it
+    /// snaps to tissue edges. Alt erases.
+    Wand,
     /// Click to add points to a points annotation.
     Points,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 8] = [
+    pub const ALL: [Tool; 9] = [
         Tool::Move,
         Tool::Rectangle,
         Tool::Ellipse,
@@ -81,6 +84,7 @@ impl Tool {
         Tool::Polygon,
         Tool::Polyline,
         Tool::Brush,
+        Tool::Wand,
         Tool::Points,
     ];
 
@@ -94,6 +98,7 @@ impl Tool {
             Tool::Polygon => "polygon",
             Tool::Polyline => "polyline",
             Tool::Brush => "brush",
+            Tool::Wand => "wand",
             Tool::Points => "points",
         }
     }
@@ -108,6 +113,7 @@ impl Tool {
             Tool::Polygon => "tools.polygon",
             Tool::Polyline => "tools.polyline",
             Tool::Brush => "tools.brush",
+            Tool::Wand => "tools.wand",
             Tool::Points => "tools.points",
         }
     }
@@ -173,6 +179,8 @@ pub trait Viewer {
     fn request_open_file(&mut self);
     /// Ask the app to show its open-URL dialog.
     fn request_open_url(&mut self);
+    /// Ask the app to show a folder dialog, for OME-Zarr folders.
+    fn request_open_folder(&mut self) {}
     /// Show a short message in the status bar.
     fn notify(&mut self, message: String);
 
@@ -229,6 +237,30 @@ pub trait Viewer {
 
     fn set_tool(&mut self, tool: Tool) {
         let _ = tool;
+    }
+
+    /// Selection mode: the drawing tools select the annotations inside the
+    /// shape instead of making a new one, as in QuPath.
+    fn selection_mode(&self) -> bool {
+        false
+    }
+
+    fn set_selection_mode(&mut self, on: bool) {
+        let _ = on;
+    }
+
+    /// The wand region grown from level-0 point (`x`, `y`) inside a circle
+    /// of `radius` level-0 pixels, as a GeoJSON geometry, read from the
+    /// displayed colours. `sensitivity` defaults to the app's setting.
+    fn wand(
+        &mut self,
+        x: f64,
+        y: f64,
+        radius: f64,
+        sensitivity: Option<f64>,
+    ) -> Result<Value, String> {
+        let _ = (x, y, radius, sensitivity);
+        Err("the wand is not available here".into())
     }
 
     /// Who is acting right now: the user's name, `agent` (MCP) or `script`

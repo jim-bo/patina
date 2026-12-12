@@ -22,8 +22,9 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 
 /// Commands that only make sense for a person at the keyboard: they open
 /// dialogs or edit the clipboard.
-const UI_ONLY: [&str; 6] = [
+const UI_ONLY: [&str; 7] = [
     "file.open",
+    "file.open-folder",
     "file.open-url",
     "objects.properties",
     "edit.copy",

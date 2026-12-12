@@ -11,6 +11,7 @@ on:
       - test-corpus/**
       - scripts/fetch-corpus.py
       - scripts/make-generated-samples.py
+      - scripts/compare-openslide.py
       - crates/patina-slide/**
       - .github/workflows/weekly.yml
 
@@ -64,6 +65,47 @@ jobs:
         with:
           name: corpus-report-extended
           path: corpus-report.md
+          if-no-files-found: warn
+
+  # Patina's pixels against OpenSlide's on every corpus slide OpenSlide reads:
+  # mean and 99.9th-percentile difference per pyramid level. JPEG decoders
+  # differ by a level or two, so it fails only on a mean above 4.
+  openslide-parity:
+    name: pixel comparison with OpenSlide
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore corpus
+        uses: actions/cache@v4
+        with:
+          path: test-data/corpus
+          key: corpus-extended-${{ hashFiles('test-corpus/corpus.toml', 'scripts/*.py') }}
+          restore-keys: |
+            corpus-extended-
+            corpus-core-
+      - name: Download corpus
+        run: |
+          python3 scripts/fetch-corpus.py --tier extended
+          python3 scripts/fetch-corpus.py --tier extended --index-only
+      - name: Build dump_region
+        run: cargo build --release -p patina-slide --example dump_region
+      - name: Compare
+        run: |
+          pip install --quiet openslide-python openslide-bin
+          python3 scripts/compare-openslide.py --report parity.md
+      - name: Publish
+        if: always()
+        run: cat parity.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openslide-parity
+          path: parity.md
           if-no-files-found: warn
 
   bench:

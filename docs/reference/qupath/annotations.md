@@ -24,9 +24,9 @@ Sources: [Annotating images](https://qupath.readthedocs.io/en/stable/docs/starti
 | Polygon | Click vertices and double-click to close, or drag freehand and release. | **MVP (P2)** |
 | Polyline | As polygon but open. | **MVP (P2)** |
 | Brush | Paint a region with a circular brush whose size scales with zoom. Alt subtracts. Shift keeps adding to the selected annotation; painting over it can also cut holes. | **MVP (P2)**. The core annotation tool for pathologists. Needs fast polygon union and difference (`geo` crate). |
-| Wand | Like the brush, but grows into nearby pixels of similar colour, so it snaps to tissue edges. Scales with zoom and respects the current colour transform. Alt erases. | **MVP (P2)** if time allows, otherwise **Later**. High value, more work: needs pixel access on the GPU or CPU at the drawing resolution. |
+| Wand | Like the brush, but grows into nearby pixels of similar colour, so it snaps to tissue edges. Scales with zoom and respects the current colour transform. Alt erases. | **Done (P2)**. CPU flood fill on the displayed colours at the viewed level, tolerance = sensitivity × local colour spread (toolbar slider, default 2); also `objects.wand` for agents. |
 | Points | Click to add points; each class gets its own point set. Used for manual cell counting. | **MVP (P2)** |
-| Selection mode | Turns any drawing tool into a lasso that selects objects inside the shape. | **MVP (P2)** |
+| Selection mode | Turns any drawing tool into a lasso that selects objects inside the shape. | **Done (P2)**. S toggles it; areas select annotations whose centre is inside, lines select what they cross; `objects.select-in` for agents. |
 
 ![Toolbar icons for the drawing tools in selection mode](../images/qupath/annotating_selection_tools.png)
 

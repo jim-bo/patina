@@ -238,6 +238,30 @@ impl Shape {
         }
     }
 
+    /// The centre of the shape: the area centroid for areas, otherwise the
+    /// mean of the vertices (a line's midpoint, a point set's centre).
+    pub fn centre(&self) -> Pt {
+        use geo::Centroid;
+        if let Some(c) = self.to_multi_polygon().and_then(|mp| mp.centroid()) {
+            return [c.x(), c.y()];
+        }
+        let v = self.vertices();
+        let n = v.len().max(1) as f64;
+        let s = v.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0], a[1] + p[1]]);
+        [s[0] / n, s[1] / n]
+    }
+
+    /// The shape's outline or points as a `geo` geometry, for tests such as
+    /// "does this line cross that annotation".
+    pub fn to_geometry(&self) -> geo::Geometry<f64> {
+        match self {
+            Shape::Line { a, b } => ring_of(&[*a, *b]).into(),
+            Shape::Polyline(p) => ring_of(p).into(),
+            Shape::Points(p) => geo::MultiPoint::from(p.clone()).into(),
+            _ => self.to_multi_polygon().expect("area shape").into(),
+        }
+    }
+
     /// Editable vertices: the points a person can drag. Rectangles and
     /// ellipses are edited by their box instead, so they have none.
     pub fn vertices(&self) -> Vec<Pt> {
@@ -670,6 +694,30 @@ impl Annotations {
         }
     }
 
+    /// Visible annotations picked by a selection-mode shape, as in QuPath's
+    /// selection mode: with an area, those whose centre lies inside it;
+    /// with a line or polyline, those it crosses or touches.
+    pub fn ids_in(&self, shape: &Shape) -> Vec<String> {
+        use geo::{Contains, Intersects};
+        let area = shape.to_multi_polygon();
+        let line = shape.to_geometry();
+        self.items
+            .iter()
+            .filter(|a| a.visible)
+            .filter(|a| match &area {
+                Some(mp) => {
+                    let c = a.shape.centre();
+                    mp.contains(&geo::Point::new(c[0], c[1]))
+                }
+                None => match a.shape.to_multi_polygon() {
+                    Some(mp) => mp.intersects(&line),
+                    None => a.shape.to_geometry().intersects(&line),
+                },
+            })
+            .map(|a| a.id.clone())
+            .collect()
+    }
+
     /// The topmost annotation within `tolerance` slide pixels of `p`.
     /// Among overlapping areas the smallest wins, so a region drawn inside
     /// a larger one can still be picked.
@@ -1010,6 +1058,26 @@ mod tests {
         let a = Annotation::new("x".into(), r);
         let m = a.measurements(Some(0.5));
         assert_eq!(m["area_um2"], 25.0);
+    }
+
+    #[test]
+    fn selection_shapes_pick_by_centre_or_crossing() {
+        let mut s = set();
+        let add = |s: &mut Annotations, shape| s.add(Annotation::new(String::new(), shape));
+        let inside = add(&mut s, Shape::rect_from_corners([10.0, 10.0], [30.0, 30.0]));
+        // Its centre is outside the lasso, though it overlaps it.
+        let straddles = add(
+            &mut s,
+            Shape::rect_from_corners([90.0, 10.0], [150.0, 30.0]),
+        );
+        let pts = add(&mut s, Shape::Points(vec![[50.0, 50.0], [60.0, 60.0]]));
+        let lasso = Shape::rect_from_corners([0.0, 0.0], [100.0, 100.0]);
+        assert_eq!(s.ids_in(&lasso), vec![inside.clone(), pts]);
+        let line = Shape::Line {
+            a: [120.0, 0.0],
+            b: [120.0, 50.0],
+        };
+        assert_eq!(s.ids_in(&line), vec![straddles]);
     }
 
     #[test]

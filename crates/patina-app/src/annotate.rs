@@ -34,12 +34,14 @@ enum Drawing {
         pts: Vec<Pt>,
         freehand: bool,
     },
-    /// A brush stroke building `area`, which replaces `target` if set.
+    /// A brush or wand stroke building `area`, which replaces `target` if
+    /// set.
     Brush {
         target: Option<String>,
         area: MultiPolygon<f64>,
         last: Pt,
         erase: bool,
+        wand: bool,
     },
     /// Dragging selected annotations.
     Move {
@@ -55,8 +57,11 @@ enum Drawing {
 #[derive(Debug, Clone)]
 pub struct Interaction {
     drawing: Option<Drawing>,
-    /// Brush radius in screen points; the brush scales with zoom.
+    /// Brush and wand radius in screen points; both scale with zoom.
     pub brush_pt: f32,
+    /// Wand sensitivity: how far colours may differ from the clicked one,
+    /// in multiples of the colour spread around it. Lower is tighter.
+    pub wand_sensitivity: f32,
     /// Opacity of the annotation overlay, 0 to 1.
     pub opacity: f32,
     /// The class picked in the class list.
@@ -70,6 +75,7 @@ impl Default for Interaction {
         Self {
             drawing: None,
             brush_pt: 24.0,
+            wand_sensitivity: patina_core::wand::DEFAULT_SENSITIVITY as f32,
             opacity: 1.0,
             picked_class: None,
             new_class: String::new(),
@@ -81,6 +87,11 @@ impl Interaction {
     /// Drop any shape being drawn.
     pub fn cancel(&mut self) {
         self.drawing = None;
+    }
+
+    /// A brush or wand stroke is under way.
+    pub fn stroking(&self) -> bool {
+        matches!(self.drawing, Some(Drawing::Brush { .. }))
     }
 }
 
@@ -116,16 +127,56 @@ fn select_at(set: &Annotations, p: Pt, tol: f64, toggle: bool) -> Edit {
     }
 }
 
-/// Handle this frame's pointer input on the canvas.
+/// Grows the wand region around a level-0 point within a level-0 radius.
+/// Arguments: the point, the radius and the sensitivity.
+pub type WandFn<'a> = dyn FnMut(Pt, f64, f64) -> Option<MultiPolygon<f64>> + 'a;
+
+/// Handle this frame's pointer input on the canvas. In selection mode
+/// (`selecting`) the drawing tools select what lies inside the shape instead
+/// of adding it.
 #[allow(clippy::too_many_arguments)]
 pub fn input(
     it: &mut Interaction,
     tool: Tool,
+    selecting: bool,
     resp: &egui::Response,
     ctx: &egui::Context,
     vp: &Viewport,
     screen: Rect,
     set: &Annotations,
+    wand: &mut WandFn<'_>,
+) -> Outcome {
+    let mut out = input_inner(it, tool, selecting, resp, ctx, vp, screen, set, wand);
+    if selecting {
+        let toggle = ctx.input(|i| i.modifiers.command);
+        for (id, args) in &mut out.edits {
+            if *id == "objects.add" {
+                let mut a = args.clone();
+                if let Some(o) = a.as_object_mut() {
+                    o.remove("class");
+                    if toggle {
+                        o.insert("toggle".into(), true.into());
+                    }
+                }
+                *id = "objects.select-in";
+                *args = a;
+            }
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn input_inner(
+    it: &mut Interaction,
+    tool: Tool,
+    selecting: bool,
+    resp: &egui::Response,
+    ctx: &egui::Context,
+    vp: &Viewport,
+    screen: Rect,
+    set: &Annotations,
+    wand: &mut WandFn<'_>,
 ) -> Outcome {
     use egui::PointerButton::Primary;
     let mut out = Outcome {
@@ -307,7 +358,7 @@ pub fn input(
                 out.edits.push(("objects.add", with_class(e, it)));
             }
         }
-        Some(Tool::Brush) => {
+        Some(t @ (Tool::Brush | Tool::Wand)) => {
             out.double_click_zoom = false;
             let r = f64::from(it.brush_pt) / vp.zoom;
             let begin = resp.drag_started_by(Primary) || resp.clicked_by(Primary);
@@ -315,9 +366,11 @@ pub fn input(
                 && it.drawing.is_none()
                 && let Some(s) = start.or(here)
             {
-                let erase = mods.alt;
+                let erase = mods.alt && !selecting;
+                // In selection mode a stroke never edits an annotation.
                 let target = set
                     .primary()
+                    .filter(|_| !selecting)
                     .filter(|a| a.shape.is_area() && !a.locked)
                     .filter(|a| erase || mods.shift || a.shape.distance_to(s) == 0.0);
                 let area = target
@@ -329,14 +382,15 @@ pub fn input(
                         area,
                         last: s,
                         erase,
+                        wand: t == Tool::Wand,
                     });
-                    paint_brush(it, s, r);
+                    paint_brush(it, s, r, true, wand);
                 }
             }
             if resp.dragged_by(Primary)
                 && let Some(h) = here
             {
-                paint_brush(it, h, r);
+                paint_brush(it, h, r, false, wand);
             }
             if (resp.drag_stopped_by(Primary) || resp.clicked_by(Primary))
                 && let Some(Drawing::Brush { target, area, .. }) = it.drawing.take()
@@ -430,17 +484,38 @@ fn begin_move(set: &Annotations, s: Pt, tol: f64) -> Option<Drawing> {
     })
 }
 
-fn paint_brush(it: &mut Interaction, p: Pt, r: f64) {
+fn paint_brush(it: &mut Interaction, p: Pt, r: f64, first: bool, grow: &mut WandFn<'_>) {
+    let sensitivity = f64::from(it.wand_sensitivity);
     if let Some(Drawing::Brush {
-        area, last, erase, ..
+        area,
+        last,
+        erase,
+        wand,
+        ..
     }) = &mut it.drawing
     {
-        let seg = brush_segment(*last, p, r);
-        *area = if *erase {
-            difference(area, &seg)
+        if *wand {
+            // The wand grows a region at each sample along the drag; a new
+            // sample every fifth of a radius is plenty.
+            let moved = ((p[0] - last[0]).powi(2) + (p[1] - last[1]).powi(2)).sqrt();
+            if !first && moved < r * 0.2 {
+                return;
+            }
+            if let Some(region) = grow(p, r, sensitivity) {
+                *area = if *erase {
+                    difference(area, &region)
+                } else {
+                    union(area, &region)
+                };
+            }
         } else {
-            union(area, &seg)
-        };
+            let seg = brush_segment(*last, p, r);
+            *area = if *erase {
+                difference(area, &seg)
+            } else {
+                union(area, &seg)
+            };
+        }
         *last = p;
     }
 }
@@ -593,7 +668,7 @@ pub fn paint(
         None => {}
     }
     // The brush outline follows the pointer.
-    if tool == Tool::Brush
+    if matches!(tool, Tool::Brush | Tool::Wand)
         && let Some(h) = hover.filter(|h| to_erect(screen).contains(*h))
     {
         painter.circle_stroke(
@@ -716,6 +791,7 @@ fn fill(
 pub fn toolbar(
     ui: &mut egui::Ui,
     tool: Tool,
+    selecting: bool,
     it: &mut Interaction,
     layers: [bool; 3],
     has_slide: bool,
@@ -731,6 +807,7 @@ pub fn toolbar(
                 (Tool::Polygon, "Polygon", "P"),
                 (Tool::Polyline, "Polyline", "V"),
                 (Tool::Brush, "Brush", "B"),
+                (Tool::Wand, "Wand", "W"),
                 (Tool::Points, "Points", "."),
             ] {
                 if ui
@@ -740,6 +817,15 @@ pub fn toolbar(
                 {
                     run.push((t.command_id(), json!({})));
                 }
+            }
+            if ui
+                .selectable_label(selecting, "Select")
+                .on_hover_text(
+                    "Selection mode (S): the drawing tools select annotations inside the shape instead of drawing",
+                )
+                .clicked()
+            {
+                run.push(("tools.selection-mode", json!({})));
             }
             ui.separator();
             let [show, fill, names] = layers;
@@ -762,14 +848,21 @@ pub fn toolbar(
                     .show_value(false)
                     .text("Opacity"),
             );
-            if tool == Tool::Brush {
+            if matches!(tool, Tool::Brush | Tool::Wand) {
                 ui.separator();
                 ui.add(
                     egui::Slider::new(&mut it.brush_pt, 2.0..=150.0)
                         .logarithmic(true)
-                        .text("Brush"),
+                        .text(if tool == Tool::Wand { "Wand" } else { "Brush" }),
                 )
-                .on_hover_text("Brush radius in screen points; hold Alt to erase");
+                .on_hover_text("Radius in screen points; hold Alt to erase");
+            }
+            if tool == Tool::Wand {
+                ui.add(
+                    egui::Slider::new(&mut it.wand_sensitivity, 0.5..=5.0)
+                        .text("Sensitivity"),
+                )
+                .on_hover_text("How far colours may differ from the clicked one; lower is tighter");
             }
         });
     });
