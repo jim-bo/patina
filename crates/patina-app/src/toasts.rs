@@ -102,8 +102,8 @@ impl Toasts {
                 ui.set_max_width(380.0);
                 for t in self.items.iter().rev() {
                     let accent = match t.kind {
-                        Kind::Info => ui.visuals().selection.bg_fill,
-                        Kind::Error => ui.visuals().error_fg_color,
+                        Kind::Info => crate::theme::tokens::ACCENT,
+                        Kind::Error => crate::theme::tokens::ERROR,
                     };
                     let frame = egui::Frame::popup(ui.style())
                         .stroke(Stroke::new(1.0, accent.gamma_multiply(0.7)))
@@ -111,11 +111,11 @@ impl Toasts {
                     let r = frame
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                let (r, _) = ui.allocate_exact_size(
-                                    egui::vec2(3.0, ui.text_style_height(&egui::TextStyle::Body)),
-                                    egui::Sense::hover(),
-                                );
-                                ui.painter().rect_filled(r, 1.5, accent);
+                                let icon = match t.kind {
+                                    Kind::Info => crate::icons::INFO,
+                                    Kind::Error => crate::icons::WARNING,
+                                };
+                                ui.label(crate::icons::icon(icon).color(accent));
                                 ui.add(egui::Label::new(&t.text).wrap());
                             });
                         })
