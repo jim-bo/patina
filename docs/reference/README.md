@@ -49,6 +49,8 @@ Every feature has three parts:
 | P6 Reader studies | Blinded multi-reader studies and AI-assisted reading. |
 | P7 Compare | Proposed: multi-pane layouts, linked navigation, registration, registered layers and the lens. |
 | P8 Explore | Proposed: linked statistics views, selections, populations, density maps. |
+| P9 Single sign-on | Proposed: server-brokered OIDC for desktop, browser and headless clients. |
+| P10 PHI checks | Proposed: fast local PHI check on import, optional agentic check, PHI states and gates, de-identified copies. |
 
 The plan itself lives in the project's plan doc; if this table and the plan
 disagree, the plan wins.
@@ -70,6 +72,15 @@ project models side by side and proposes the Phase 3 scope.
 [sign-in.md](sign-in.md) researches pluggable sign-in (OIDC providers such as
 Keycloak, Entra ID and Google) for the desktop app, the browser build and
 headless tools, and proposes a later phase.
+
+## PHI checks and de-identification
+
+[phi-checks.md](phi-checks.md) maps where PHI hides in each slide format,
+reviews DICOM PS3.15, wsi-anon, ImageDePHI and NCI practice, and proposes
+Phase 10: a fast local check on every import, an optional agentic check with
+the user's own model provider, five PHI states with one server-side
+enforcement point, and de-identified copies that never touch the original.
+
 
 ## QuPath
 
