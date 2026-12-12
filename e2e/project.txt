@@ -1,9 +1,11 @@
-# End-to-end check of projects (Phase 3), run under xvfb in CI:
-#   patina --automation e2e/project.txt
-# Creates e2e-out/project.patina, which must not exist yet.
+# End-to-end check of the slide library and projects, run under xvfb in CI:
+#   PATINA_CONFIG_DIR=e2e-out/config patina --automation e2e/project.txt
+# The library is e2e-out/config/library.db. Writes e2e-out/project.patina,
+# which must not exist yet.
 
-# A project with both demo slides in a dataset, tagged, with CSV metadata.
-run project.new {"path": "e2e-out/project.patina", "name": "E2E project"}
+# A project in the library with both demo slides in a dataset, tagged,
+# with CSV metadata.
+run project.new {"name": "E2E project"}
 run project.add-slides {"paths": ["patina:demo", "patina:demo-multiplex"], "dataset": "Demo", "tags": ["e2e"]}
 run project.import-csv {"path": "e2e/project-metadata.csv", "dry_run": true}
 run project.import-csv {"path": "e2e/project-metadata.csv"}
@@ -29,9 +31,11 @@ screenshot e2e-out/12-project-slide.png
 run project.copy-display
 run project.paste-display {"dataset": "Demo"}
 
-# Close and reopen: annotations, metadata and display settings come back.
+# Save it as a file to share, then close and reopen it from the library:
+# annotations, metadata and display settings come back.
+run project.export {"path": "e2e-out/project.patina"}
 run project.close
-run project.open {"path": "e2e-out/project.patina"}
+run project.open {"path": "E2E project"}
 run project.slide {"slide": "Demo slide"}
 run project.open-slide {"slide": "Demo multiplex"}
 wait
@@ -43,3 +47,12 @@ run project.delete-dataset {"dataset": "Demo"}
 run project.info
 run project.trash
 run state.action-log
+
+# The library: every slide, with the project where datasets go. Opening
+# the exported file finds the project already there.
+run library.open
+wait
+state
+screenshot e2e-out/14-library.png
+run project.open {"path": "e2e-out/project.patina"}
+run project.recent

@@ -99,8 +99,8 @@ refuses updates and deletes of its rows.
 
 ## In the desktop app
 
-The start screen lists **Sources**: *This computer* (local projects and
-recent files) and each server you have signed in to, with `patina serve`'s
+The start screen lists **Sources**: *This computer* (the slide library and
+its projects) and each server you have signed in to, with `patina serve`'s
 server added automatically when it is running on this computer. **Sign in
 to a server…** asks for the address, login and password; the server and a
 sign-in token are remembered in `servers.json` in the settings folder, the
