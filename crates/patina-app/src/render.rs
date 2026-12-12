@@ -464,6 +464,18 @@ impl TileRenderer {
         quads: &[(TileKey, egui::Rect)],
         adjust: DisplayAdjust,
     ) -> egui::PaintCallback {
+        self.paint_callback_clipped(canvas, quads, adjust, None)
+    }
+
+    /// The same, clipped to a circle (centre and radius in points) when
+    /// given: the channel lens draws its tiles this way.
+    pub fn paint_callback_clipped(
+        &self,
+        canvas: egui::Rect,
+        quads: &[(TileKey, egui::Rect)],
+        adjust: DisplayAdjust,
+        circle: Option<(egui::Pos2, f32)>,
+    ) -> egui::PaintCallback {
         let adj = [adjust.brightness, adjust.contrast, adjust.gamma, 0.0];
         let ndc = |p: egui::Pos2| {
             [
@@ -471,27 +483,53 @@ impl TileRenderer {
                 1.0 - (p.y - canvas.min.y) / canvas.height() * 2.0,
             ]
         };
+        let clip = circle.map(|(c, r)| circle_polygon(c, r, 96));
         let mut verts = Vec::with_capacity(quads.len() * 6);
         let mut draws = Vec::with_capacity(quads.len());
         for (key, r) in quads {
             let Some(t) = self.tiles.get(key) else {
                 continue;
             };
-            let v = |p: egui::Pos2, uv: [f32; 2]| Vertex {
+            let uv = |p: egui::Pos2| {
+                [
+                    (p.x - r.min.x) / r.width().max(f32::MIN_POSITIVE),
+                    (p.y - r.min.y) / r.height().max(f32::MIN_POSITIVE),
+                ]
+            };
+            let v = |p: egui::Pos2| Vertex {
                 pos: ndc(p),
-                uv,
+                uv: uv(p),
                 adj,
             };
             let start = verts.len() as u32;
-            verts.extend([
-                v(r.left_top(), [0.0, 0.0]),
-                v(r.left_bottom(), [0.0, 1.0]),
-                v(r.right_top(), [1.0, 0.0]),
-                v(r.right_top(), [1.0, 0.0]),
-                v(r.left_bottom(), [0.0, 1.0]),
-                v(r.right_bottom(), [1.0, 1.0]),
-            ]);
-            draws.push((t.bind_group.clone(), start..start + 6));
+            match &clip {
+                None => verts.extend([
+                    v(r.left_top()),
+                    v(r.left_bottom()),
+                    v(r.right_top()),
+                    v(r.right_top()),
+                    v(r.left_bottom()),
+                    v(r.right_bottom()),
+                ]),
+                Some(c) => {
+                    let poly = clip_convex(
+                        &[
+                            r.left_top(),
+                            r.right_top(),
+                            r.right_bottom(),
+                            r.left_bottom(),
+                        ],
+                        c,
+                    );
+                    for k in 1..poly.len().saturating_sub(1) {
+                        verts.extend([v(poly[0]), v(poly[k]), v(poly[k + 1])]);
+                    }
+                }
+            }
+            let end = verts.len() as u32;
+            if end > start {
+                draws.push((t.bind_group.clone(), start..end));
+            }
         }
         egui_wgpu::Callback::new_paint_callback(
             canvas,
@@ -605,6 +643,51 @@ impl egui_wgpu::CallbackTrait for MeshFrame {
     }
 }
 
+/// A regular polygon approximating a circle, counter-clockwise on screen
+/// (y down), as the clip region of the lens.
+pub fn circle_polygon(c: egui::Pos2, r: f32, n: usize) -> Vec<egui::Pos2> {
+    (0..n)
+        .map(|i| {
+            let t = i as f32 / n as f32 * std::f32::consts::TAU;
+            egui::pos2(c.x + r * t.cos(), c.y + r * t.sin())
+        })
+        .collect()
+}
+
+/// Clip a convex polygon to another convex polygon (Sutherland-Hodgman).
+/// Both wind the same way.
+pub fn clip_convex(subject: &[egui::Pos2], clip: &[egui::Pos2]) -> Vec<egui::Pos2> {
+    // Which side is inside depends on the clip polygon's winding.
+    let area: f32 = (0..clip.len())
+        .map(|i| {
+            let (a, b) = (clip[i], clip[(i + 1) % clip.len()]);
+            a.x * b.y - b.x * a.y
+        })
+        .sum();
+    let sign = area.signum();
+    let mut out: Vec<egui::Pos2> = subject.to_vec();
+    for i in 0..clip.len() {
+        if out.is_empty() {
+            break;
+        }
+        let (a, b) = (clip[i], clip[(i + 1) % clip.len()]);
+        let side = |p: egui::Pos2| sign * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+        let input = std::mem::take(&mut out);
+        for j in 0..input.len() {
+            let (p, q) = (input[j], input[(j + 1) % input.len()]);
+            let (sp, sq) = (side(p), side(q));
+            if sp >= 0.0 {
+                out.push(p);
+            }
+            if (sp >= 0.0) != (sq >= 0.0) {
+                let t = sp / (sp - sq);
+                out.push(p + (q - p) * t);
+            }
+        }
+    }
+    out
+}
+
 struct TileFrame {
     pipeline: wgpu::RenderPipeline,
     verts: Vec<Vertex>,
@@ -661,6 +744,38 @@ mod tests {
         } else {
             v.max(1e-6).powf(1.0 / g.max(0.001))
         }
+    }
+
+    #[test]
+    fn clipping_a_tile_to_the_lens_circle() {
+        use super::{circle_polygon, clip_convex};
+        let tile = [
+            egui::pos2(0.0, 0.0),
+            egui::pos2(100.0, 0.0),
+            egui::pos2(100.0, 100.0),
+            egui::pos2(0.0, 100.0),
+        ];
+        let area = |p: &[egui::Pos2]| {
+            (0..p.len())
+                .map(|i| {
+                    let (a, b) = (p[i], p[(i + 1) % p.len()]);
+                    a.x * b.y - b.x * a.y
+                })
+                .sum::<f32>()
+                .abs()
+                / 2.0
+        };
+        // A circle inside the tile: the clip is the circle.
+        let c = circle_polygon(egui::pos2(50.0, 50.0), 20.0, 96);
+        let a = area(&clip_convex(&tile, &c));
+        assert!((a - std::f32::consts::PI * 400.0).abs() < 5.0, "{a}");
+        // Centred on a corner: a quarter of it.
+        let c = circle_polygon(egui::pos2(0.0, 0.0), 20.0, 96);
+        let a = area(&clip_convex(&tile, &c));
+        assert!((a - std::f32::consts::PI * 100.0).abs() < 3.0, "{a}");
+        // Outside: nothing.
+        let c = circle_polygon(egui::pos2(300.0, 300.0), 20.0, 96);
+        assert!(clip_convex(&tile, &c).is_empty());
     }
 
     #[test]

@@ -22,7 +22,9 @@ pub mod display;
 pub mod error;
 pub mod geojson;
 pub mod histogram;
+pub mod markers;
 pub mod metadata_csv;
+pub mod multiplex;
 pub mod project;
 pub mod source;
 pub mod synthetic;
@@ -46,7 +48,7 @@ pub use project::{
     RegistrationRecord, RevisionInfo, SOURCE_READER, SOURCE_USER, Scope, Slide, SlideFilter,
     SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId, TrashEntry,
 };
-pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource};
+pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource, WithInfo};
 pub use synthetic::SyntheticSource;
 pub use transform::{DisplacementField, PointPair, Transform};
 pub use viewport::{Rect, Vec2, Viewport, VisibleTile};

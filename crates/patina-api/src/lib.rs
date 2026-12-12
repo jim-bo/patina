@@ -157,6 +157,10 @@ pub enum Layer {
     DetectionFill,
     /// The measurement table of the detections.
     MeasurementPanel,
+    /// The multiplex gating panel: marker thresholds and phenotypes.
+    GatingPanel,
+    /// The channel lens: a magnifier showing other channels of the image.
+    Lens,
 }
 
 /// The viewer as commands see it.
@@ -526,6 +530,34 @@ pub trait Viewer {
     /// The running or last model download.
     fn model_download_status(&self) -> Value {
         Value::Null
+    }
+
+    // ---- multiplex ----
+
+    /// Rename the open slide's channels (saved with the project when one
+    /// is open). `names` has one name per channel.
+    fn set_channel_names(&mut self, names: Vec<String>) -> Result<(), String> {
+        let _ = names;
+        Err("channel names cannot be changed here".into())
+    }
+
+    /// Start measuring the detections' compartments in the background;
+    /// progress shows in `analysis_status`.
+    fn start_measure(&mut self, params: Value) -> Result<Value, String> {
+        let _ = params;
+        Err("measuring is not available here".into())
+    }
+
+    /// The channel lens's settings and the slide region under it.
+    fn lens(&self) -> Value {
+        Value::Null
+    }
+
+    /// Change the channel lens (see the `lens.set` command for the
+    /// arguments).
+    fn set_lens(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("the lens is not available here".into())
     }
 
     // ---- Phase 7: comparing slides ----

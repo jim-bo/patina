@@ -18,6 +18,9 @@ settings in one SQLite file, with a browser laid out like OMERO.web; see
 detection runs StarDist (H&E and fluorescence) in pure Rust, grows cells,
 measures shape and per-channel intensity with QuPath's measurement names, and
 exports CSV and QuPath GeoJSON; see [docs/analysis.md](docs/analysis.md).
+For multiplexed images it measures every channel per cell compartment, gates
+markers, classifies phenotypes, counts them per region, exports and compares
+readers' calls, and has a channel lens; see [docs/multiplex.md](docs/multiplex.md).
 Compare puts slides side by side in linked panes, registers them in pure Rust
 (landmarks, automatic similarity and non-rigid alignment after VALIS's
 method), and shows the registered slide as an overlay or a lens with its
