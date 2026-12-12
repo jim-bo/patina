@@ -5,6 +5,7 @@
 //! server, Phase 5) drive the same project browser and tools, so connecting
 //! to a server changes where data lives, not how the app feels.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -15,11 +16,26 @@ use crate::{MaybeSendSync, PatinaError, Result};
 
 pub type ProjectId = String;
 pub type SlideId = String;
+pub type DatasetId = String;
+pub type TagId = String;
+
+/// Who made a row and when, kept on every project, dataset, slide and tag.
+/// Times are RFC 3339 in UTC.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Details {
+    pub created_by: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectInfo {
     pub id: ProjectId,
     pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub details: Details,
 }
 
 /// A slide in a project. `uri` is a file path for local stores and a server
@@ -29,6 +45,419 @@ pub struct SlideRef {
     pub id: SlideId,
     pub name: String,
     pub uri: String,
+}
+
+/// A group of slides inside a project. A slide can be in several datasets;
+/// slides in none show under the virtual "Unsorted" node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dataset {
+    pub id: DatasetId,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub slide_count: usize,
+    #[serde(default)]
+    pub details: Details,
+}
+
+/// A project-wide label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tag {
+    pub id: TagId,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// `RRGGBB` without `#`, when set.
+    #[serde(default)]
+    pub colour: Option<String>,
+    pub slide_count: usize,
+    #[serde(default)]
+    pub details: Details,
+}
+
+/// Source of key-value pairs a person types.
+pub const SOURCE_USER: &str = "user";
+/// Source of key-value pairs read from the slide file.
+pub const SOURCE_READER: &str = "reader";
+
+/// One metadata pair. `source` says where it came from: [`SOURCE_USER`],
+/// [`SOURCE_READER`] or `import:<file name>`. A slide has at most one value
+/// per key per source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyValue {
+    pub key: String,
+    pub value: String,
+    pub source: String,
+}
+
+/// Everything a project knows about one slide.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Slide {
+    pub id: SlideId,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// Where the pixels are: an absolute file path or a URL. Originals are
+    /// never moved or deleted by a project.
+    pub uri: String,
+    /// The reader that opened it, once it has been opened.
+    #[serde(default)]
+    pub reader: Option<String>,
+    /// The image index inside a multi-image file.
+    #[serde(default)]
+    pub series: Option<u32>,
+    /// Microns per pixel in x and y: the file's value or a person's override.
+    #[serde(default)]
+    pub pixel_size: Option<[f64; 2]>,
+    /// True when `pixel_size` was set by hand rather than read from the file.
+    #[serde(default)]
+    pub pixel_size_overridden: bool,
+    /// Channel names, edited or as read; empty for RGB slides.
+    #[serde(default)]
+    pub channel_names: Vec<String>,
+    /// Datasets the slide is in; empty means Unsorted.
+    #[serde(default)]
+    pub datasets: Vec<DatasetId>,
+    /// Tag names.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub metadata: Vec<KeyValue>,
+    /// Annotation counts by class (`""` for unclassified), as last saved.
+    #[serde(default)]
+    pub annotation_counts: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub has_thumbnail: bool,
+    #[serde(default)]
+    pub details: Details,
+}
+
+impl Slide {
+    /// The value for `key`, preferring a person's value, then imported ones,
+    /// then the reader's.
+    pub fn value(&self, key: &str) -> Option<&str> {
+        let rank = |s: &str| match s {
+            SOURCE_USER => 0,
+            SOURCE_READER => 2,
+            _ => 1,
+        };
+        self.metadata
+            .iter()
+            .filter(|kv| kv.key.eq_ignore_ascii_case(key))
+            .min_by_key(|kv| rank(&kv.source))
+            .map(|kv| kv.value.as_str())
+    }
+
+    pub fn as_ref(&self) -> SlideRef {
+        SlideRef {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            uri: self.uri.clone(),
+        }
+    }
+
+    /// The file name of `uri`, for matching CSV rows by path.
+    pub fn file_name(&self) -> &str {
+        self.uri
+            .trim_end_matches(['/', '\\'])
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(&self.uri)
+    }
+}
+
+/// A slide to add to a project.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NewSlide {
+    pub name: String,
+    pub uri: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub reader: Option<String>,
+    #[serde(default)]
+    pub series: Option<u32>,
+    #[serde(default)]
+    pub pixel_size: Option<[f64; 2]>,
+    #[serde(default)]
+    pub channel_names: Vec<String>,
+}
+
+/// Changes to a slide's fields. `None` leaves a field as it is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SlideUpdate {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `Some(Some(..))` overrides the pixel size; `Some(None)` resets it to
+    /// the file's value.
+    #[serde(default)]
+    pub pixel_size: Option<Option<[f64; 2]>>,
+    /// The pixel size the file reports, recorded when the slide is first
+    /// opened. Does not replace an override.
+    #[serde(default)]
+    pub file_pixel_size: Option<[f64; 2]>,
+    #[serde(default)]
+    pub channel_names: Option<Vec<String>>,
+    #[serde(default)]
+    pub reader: Option<String>,
+}
+
+/// How a metadata condition compares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Op {
+    #[serde(rename = "=")]
+    Eq,
+    #[serde(rename = "!=")]
+    Ne,
+    #[serde(rename = "<")]
+    Lt,
+    #[serde(rename = "<=")]
+    Le,
+    #[serde(rename = ">")]
+    Gt,
+    #[serde(rename = ">=")]
+    Ge,
+    /// The value contains the text, ignoring case.
+    #[serde(rename = "contains")]
+    Contains,
+    /// The slide has the key at all.
+    #[serde(rename = "exists")]
+    Exists,
+}
+
+impl Op {
+    pub const ALL: [Op; 8] = [
+        Op::Eq,
+        Op::Ne,
+        Op::Lt,
+        Op::Le,
+        Op::Gt,
+        Op::Ge,
+        Op::Contains,
+        Op::Exists,
+    ];
+
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Op::Eq => "=",
+            Op::Ne => "!=",
+            Op::Lt => "<",
+            Op::Le => "<=",
+            Op::Gt => ">",
+            Op::Ge => ">=",
+            Op::Contains => "contains",
+            Op::Exists => "exists",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Op> {
+        Op::ALL.into_iter().find(|o| o.symbol() == s)
+    }
+}
+
+/// One key-value condition of a filter, such as `age > 60`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KvCondition {
+    pub key: String,
+    pub op: Op,
+    #[serde(default)]
+    pub value: String,
+}
+
+impl KvCondition {
+    /// True if any of the slide's values for the key passes. Values that
+    /// both parse as numbers compare as numbers; otherwise as text, ignoring
+    /// case.
+    pub fn matches(&self, slide: &Slide) -> bool {
+        let mut values = slide
+            .metadata
+            .iter()
+            .filter(|kv| kv.key.eq_ignore_ascii_case(&self.key))
+            .map(|kv| kv.value.as_str());
+        match self.op {
+            Op::Exists => values.next().is_some(),
+            Op::Ne => {
+                let vs: Vec<_> = values.collect();
+                vs.is_empty() || vs.iter().all(|v| compare(v, &self.value) != Some(Ordering::Equal))
+            }
+            op => values.any(|v| match op {
+                Op::Contains => v.to_lowercase().contains(&self.value.to_lowercase()),
+                _ => compare(v, &self.value).is_some_and(|o| match op {
+                    Op::Eq => o == Ordering::Equal,
+                    Op::Lt => o == Ordering::Less,
+                    Op::Le => o != Ordering::Greater,
+                    Op::Gt => o == Ordering::Greater,
+                    Op::Ge => o != Ordering::Less,
+                    _ => false,
+                }),
+            }),
+        }
+    }
+}
+
+/// Numbers compare as numbers, everything else as text ignoring case.
+pub fn compare(a: &str, b: &str) -> Option<Ordering> {
+    match (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
+        (Ok(x), Ok(y)) => x.partial_cmp(&y),
+        _ => Some(a.to_lowercase().cmp(&b.to_lowercase())),
+    }
+}
+
+/// Which slides a browser tree node holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    /// Every slide in the project.
+    #[default]
+    All,
+    Dataset(DatasetId),
+    /// Slides in no dataset.
+    Unsorted,
+    /// Slides with this tag.
+    Tag(String),
+}
+
+/// Stackable conditions over a project's slides; every condition must pass.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlideFilter {
+    #[serde(default)]
+    pub scope: Scope,
+    /// Text the slide name contains, ignoring case.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Tags the slide must all have.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub metadata: Vec<KvCondition>,
+}
+
+impl SlideFilter {
+    pub fn matches(&self, s: &Slide) -> bool {
+        let in_scope = match &self.scope {
+            Scope::All => true,
+            Scope::Dataset(d) => s.datasets.contains(d),
+            Scope::Unsorted => s.datasets.is_empty(),
+            Scope::Tag(t) => s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)),
+        };
+        in_scope
+            && self
+                .name
+                .as_ref()
+                .is_none_or(|n| n.is_empty() || s.name.to_lowercase().contains(&n.to_lowercase()))
+            && self
+                .tags
+                .iter()
+                .all(|t| s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)))
+            && self.metadata.iter().all(|c| c.matches(s))
+    }
+
+    /// True when nothing narrows the scope's slides.
+    pub fn is_empty(&self) -> bool {
+        self.name.as_ref().is_none_or(String::is_empty)
+            && self.tags.is_empty()
+            && self.metadata.is_empty()
+    }
+}
+
+/// A filter plus an order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlideQuery {
+    #[serde(default)]
+    pub filter: SlideFilter,
+    /// `name` (default), `added`, or a metadata key.
+    #[serde(default)]
+    pub sort_by: Option<String>,
+    #[serde(default)]
+    pub descending: bool,
+}
+
+impl SlideQuery {
+    /// Keep the slides that pass the filter, in the asked-for order. Slides
+    /// without the sort key go last.
+    pub fn apply(&self, slides: Vec<Slide>) -> Vec<Slide> {
+        let mut out: Vec<Slide> = slides
+            .into_iter()
+            .filter(|s| self.filter.matches(s))
+            .collect();
+        let key = self.sort_by.as_deref().unwrap_or("name");
+        out.sort_by(|a, b| {
+            let o = match key {
+                "name" => natural_cmp(&a.name, &b.name),
+                "added" => a.details.created_at.cmp(&b.details.created_at),
+                k => match (a.value(k), b.value(k)) {
+                    (Some(x), Some(y)) => compare(x, y).unwrap_or(Ordering::Equal),
+                    (Some(_), None) => return Ordering::Less,
+                    (None, Some(_)) => return Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                },
+            };
+            let o = if self.descending { o.reverse() } else { o };
+            o.then_with(|| natural_cmp(&a.name, &b.name))
+        });
+        out
+    }
+}
+
+/// Compare names so `slide-2` sorts before `slide-10`.
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (a.peek().copied(), b.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let mut na = String::new();
+                while let Some(c) = a.peek().copied().filter(char::is_ascii_digit) {
+                    na.push(c);
+                    a.next();
+                }
+                let mut nb = String::new();
+                while let Some(c) = b.peek().copied().filter(char::is_ascii_digit) {
+                    nb.push(c);
+                    b.next();
+                }
+                let (ta, tb) = (na.trim_start_matches('0'), nb.trim_start_matches('0'));
+                let o = ta.len().cmp(&tb.len()).then_with(|| ta.cmp(tb));
+                if o != Ordering::Equal {
+                    return o;
+                }
+            }
+            (Some(x), Some(y)) => {
+                let o = x.to_lowercase().cmp(y.to_lowercase());
+                if o != Ordering::Equal {
+                    return o;
+                }
+                a.next();
+                b.next();
+            }
+        }
+    }
+}
+
+/// A slide's display settings: the overall adjustment and, for
+/// multichannel slides, each channel's colour, range and visibility.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplaySettings {
+    pub adjust: crate::DisplayAdjust,
+    #[serde(default)]
+    pub channels: Vec<crate::ChannelDisplay>,
+}
+
+/// Something removed from a project, kept so it can be recovered by hand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrashEntry {
+    pub id: String,
+    /// `slide`, `dataset` or `tag`.
+    pub kind: String,
+    pub name: String,
+    /// What was removed, including a slide's annotations as GeoJSON.
+    pub payload: serde_json::Value,
+    pub deleted_by: String,
+    pub deleted_at: String,
 }
 
 /// A slide's annotations as a GeoJSON `FeatureCollection` in QuPath's
@@ -52,7 +481,19 @@ impl AnnotationSet {
     }
 }
 
+fn unsupported<T>(what: &str) -> Result<T> {
+    Err(PatinaError::Unsupported(format!(
+        "this project store has no {what}"
+    )))
+}
+
 /// A place that keeps projects.
+///
+/// The organising calls (datasets, tags, key-values, queries, display
+/// settings) arrived in Phase 3 and have default bodies that return
+/// [`PatinaError::Unsupported`], so a store can grow into them. The local
+/// SQLite store (`patina-project`) implements all of them; the server store
+/// (Phase 5) will too, adding owners and groups.
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 pub trait ProjectStore: MaybeSendSync {
@@ -76,6 +517,205 @@ pub trait ProjectStore: MaybeSendSync {
         features: serde_json::Value,
         base_revision: u64,
     ) -> Result<u64>;
+
+    // ---- Phase 3: organising a project ----
+
+    async fn update_project(
+        &self,
+        _project: &ProjectId,
+        _name: Option<String>,
+        _description: Option<String>,
+    ) -> Result<ProjectInfo> {
+        unsupported("project editing")
+    }
+
+    async fn list_datasets(&self, _project: &ProjectId) -> Result<Vec<Dataset>> {
+        unsupported("datasets")
+    }
+
+    async fn create_dataset(
+        &self,
+        _project: &ProjectId,
+        _name: &str,
+        _description: &str,
+    ) -> Result<Dataset> {
+        unsupported("datasets")
+    }
+
+    async fn update_dataset(
+        &self,
+        _project: &ProjectId,
+        _dataset: &DatasetId,
+        _name: Option<String>,
+        _description: Option<String>,
+    ) -> Result<Dataset> {
+        unsupported("datasets")
+    }
+
+    /// Delete a dataset. Its slides stay in the project: in their other
+    /// datasets, or Unsorted.
+    async fn delete_dataset(&self, _project: &ProjectId, _dataset: &DatasetId) -> Result<()> {
+        unsupported("datasets")
+    }
+
+    /// Put slides in a dataset (they stay in any others). Returns how many
+    /// links are new.
+    async fn link_slides(
+        &self,
+        _project: &ProjectId,
+        _dataset: &DatasetId,
+        _slides: &[SlideId],
+    ) -> Result<usize> {
+        unsupported("datasets")
+    }
+
+    /// Take slides out of a dataset. Returns how many links went.
+    async fn unlink_slides(
+        &self,
+        _project: &ProjectId,
+        _dataset: &DatasetId,
+        _slides: &[SlideId],
+    ) -> Result<usize> {
+        unsupported("datasets")
+    }
+
+    async fn add_slide(&self, _project: &ProjectId, _slide: NewSlide) -> Result<SlideId> {
+        unsupported("adding slides")
+    }
+
+    async fn get_slide(&self, _project: &ProjectId, _slide: &SlideId) -> Result<Slide> {
+        unsupported("slide records")
+    }
+
+    /// The slides that pass `query`, with tags, datasets and metadata.
+    async fn query_slides(&self, _project: &ProjectId, _query: &SlideQuery) -> Result<Vec<Slide>> {
+        unsupported("slide queries")
+    }
+
+    async fn update_slide(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _update: SlideUpdate,
+    ) -> Result<Slide> {
+        unsupported("slide editing")
+    }
+
+    /// Remove slides from the project. Their annotations and metadata go to
+    /// the project trash; the slide files are never touched.
+    async fn remove_slides(&self, _project: &ProjectId, _slides: &[SlideId]) -> Result<usize> {
+        unsupported("removing slides")
+    }
+
+    async fn list_tags(&self, _project: &ProjectId) -> Result<Vec<Tag>> {
+        unsupported("tags")
+    }
+
+    /// Change a tag's name, description or colour.
+    async fn update_tag(
+        &self,
+        _project: &ProjectId,
+        _tag: &str,
+        _name: Option<String>,
+        _description: Option<String>,
+        _colour: Option<Option<String>>,
+    ) -> Result<Tag> {
+        unsupported("tags")
+    }
+
+    /// Delete a tag from the project and every slide.
+    async fn delete_tag(&self, _project: &ProjectId, _tag: &str) -> Result<()> {
+        unsupported("tags")
+    }
+
+    /// Add and remove tags, by name, on slides. Tags that do not exist yet
+    /// are created.
+    async fn tag_slides(
+        &self,
+        _project: &ProjectId,
+        _slides: &[SlideId],
+        _add: &[String],
+        _remove: &[String],
+    ) -> Result<()> {
+        unsupported("tags")
+    }
+
+    /// Set pairs on slides under `source`, replacing that source's value for
+    /// each key.
+    async fn set_metadata(
+        &self,
+        _project: &ProjectId,
+        _slides: &[SlideId],
+        _source: &str,
+        _pairs: &[(String, String)],
+    ) -> Result<()> {
+        unsupported("metadata")
+    }
+
+    /// Remove keys from slides, from one source or (`None`) every source.
+    /// Returns how many pairs went.
+    async fn remove_metadata(
+        &self,
+        _project: &ProjectId,
+        _slides: &[SlideId],
+        _source: Option<&str>,
+        _keys: &[String],
+    ) -> Result<usize> {
+        unsupported("metadata")
+    }
+
+    /// Replace everything under `source` with `rows`, in one transaction.
+    /// This is how a CSV re-import replaces the last one.
+    async fn replace_metadata_source(
+        &self,
+        _project: &ProjectId,
+        _source: &str,
+        _rows: &[(SlideId, Vec<(String, String)>)],
+    ) -> Result<()> {
+        unsupported("metadata")
+    }
+
+    async fn load_display(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<Option<DisplaySettings>> {
+        unsupported("display settings")
+    }
+
+    /// Save display settings on slides; `None` resets them to defaults.
+    async fn save_display(
+        &self,
+        _project: &ProjectId,
+        _slides: &[SlideId],
+        _settings: Option<&DisplaySettings>,
+    ) -> Result<()> {
+        unsupported("display settings")
+    }
+
+    /// A slide's thumbnail as PNG bytes.
+    async fn thumbnail(&self, _project: &ProjectId, _slide: &SlideId) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    async fn set_thumbnail(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _png: &[u8],
+    ) -> Result<()> {
+        unsupported("thumbnails")
+    }
+
+    async fn list_trash(&self, _project: &ProjectId) -> Result<Vec<TrashEntry>> {
+        unsupported("a trash")
+    }
+
+    /// Point slides whose path starts with `from` at `to` instead, for files
+    /// that moved. Returns how many changed.
+    async fn relink(&self, _project: &ProjectId, _from: &str, _to: &str) -> Result<usize> {
+        unsupported("relinking")
+    }
 }
 
 #[derive(Default)]
@@ -102,6 +742,8 @@ impl MemoryStore {
         projects.entry(id.to_owned()).or_default().info = Some(ProjectInfo {
             id: id.to_owned(),
             name: name.to_owned(),
+            description: String::new(),
+            details: Details::default(),
         });
     }
 
