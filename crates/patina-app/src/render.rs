@@ -63,6 +63,111 @@ fn fs_linear_framebuffer(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Tiles drawn as warped meshes (registered overlays) with an opacity and
+/// an optional circular clip (the lens). Same colour handling as
+/// [`SHADER`].
+const MESH_SHADER: &str = r#"
+struct MeshOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) adj: vec4<f32>,
+    @location(2) clip: vec4<f32>,
+};
+
+@vertex
+fn vs_mesh(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) adj: vec4<f32>, @location(3) clip: vec4<f32>) -> MeshOut {
+    var out: MeshOut;
+    out.pos = vec4<f32>(pos, 0.0, 1.0);
+    out.uv = uv;
+    out.adj = adj;
+    out.clip = clip;
+    return out;
+}
+
+@group(0) @binding(0) var tile_tex: texture_2d<f32>;
+@group(0) @binding(1) var tile_sampler: sampler;
+
+fn adjust(c: vec3<f32>, adj: vec4<f32>) -> vec3<f32> {
+    let v = clamp((c - vec3<f32>(0.5)) * adj.y + vec3<f32>(0.5 + adj.x), vec3<f32>(0.0), vec3<f32>(1.0));
+    let p = pow(max(v, vec3<f32>(1e-6)), vec3<f32>(1.0 / max(adj.z, 0.001)));
+    return select(p, vec3<f32>(0.0), v <= vec3<f32>(0.0));
+}
+
+// clip = (centre x, centre y, radius) in framebuffer pixels, and a mode:
+// 0 none, 1 inside the circle, 2 its right half, 3 its left half.
+fn clipped(p: vec2<f32>, clip: vec4<f32>) -> bool {
+    if (clip.w < 0.5) {
+        return false;
+    }
+    let d = p - clip.xy;
+    if (dot(d, d) > clip.z * clip.z) {
+        return true;
+    }
+    if (clip.w > 1.5 && clip.w < 2.5 && d.x < 0.0) {
+        return true;
+    }
+    if (clip.w > 2.5 && d.x > 0.0) {
+        return true;
+    }
+    return false;
+}
+
+fn to_linear(c: vec3<f32>) -> vec3<f32> {
+    let lo = c / 12.92;
+    let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
+    return select(hi, lo, c <= vec3<f32>(0.04045));
+}
+
+@fragment
+fn fs_mesh_gamma(in: MeshOut) -> @location(0) vec4<f32> {
+    if (clipped(in.pos.xy, in.clip)) {
+        discard;
+    }
+    let c = textureSample(tile_tex, tile_sampler, in.uv);
+    return vec4<f32>(adjust(c.rgb, in.adj), in.adj.w);
+}
+
+@fragment
+fn fs_mesh_linear(in: MeshOut) -> @location(0) vec4<f32> {
+    if (clipped(in.pos.xy, in.clip)) {
+        discard;
+    }
+    let c = textureSample(tile_tex, tile_sampler, in.uv);
+    return vec4<f32>(to_linear(adjust(c.rgb, in.adj)), in.adj.w);
+}
+"#;
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct MeshVertex {
+    pos: [f32; 2],
+    uv: [f32; 2],
+    adj: [f32; 4],
+    clip: [f32; 4],
+}
+
+/// One tile drawn as triangles: `verts` are (screen point, texture uv)
+/// triples, three per triangle.
+pub struct MeshTile {
+    pub key: TileKey,
+    pub verts: Vec<([f32; 2], [f32; 2])>,
+}
+
+/// Where a mesh draw is clipped, in screen points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MeshClip {
+    None,
+    Circle {
+        center: egui::Pos2,
+        radius: f32,
+    },
+    /// The right half of the circle (left of the split stays as it was).
+    RightHalf {
+        center: egui::Pos2,
+        radius: f32,
+    },
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Vertex {
@@ -87,6 +192,11 @@ pub struct TileRenderer {
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     tiles: HashMap<TileKey, GpuTile>,
+    /// Draws warped, translucent or clipped tiles (registered overlays and
+    /// the lens).
+    mesh_pipeline: wgpu::RenderPipeline,
+    /// Kept so more renderers (one per pane) can be made on the same GPU.
+    render_state: egui_wgpu::RenderState,
 }
 
 impl TileRenderer {
@@ -158,6 +268,44 @@ impl TileRenderer {
             multiview_mask: None,
             cache: None,
         });
+        let mesh_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("patina_mesh"),
+            source: wgpu::ShaderSource::Wgsl(MESH_SHADER.into()),
+        });
+        let mesh_fs = if rs.target_format.is_srgb() {
+            "fs_mesh_linear"
+        } else {
+            "fs_mesh_gamma"
+        };
+        let mesh_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("patina_mesh_pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &mesh_module,
+                entry_point: Some("vs_mesh"),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<MeshVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4],
+                })],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &mesh_module,
+                entry_point: Some(mesh_fs),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: rs.target_format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("patina_tile_sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -174,7 +322,15 @@ impl TileRenderer {
             layout,
             sampler,
             tiles: HashMap::new(),
+            mesh_pipeline,
+            render_state: rs.clone(),
         }
+    }
+
+    /// Another renderer on the same GPU, with its own tile textures (for
+    /// another pane or a registered overlay).
+    pub fn sibling(&self) -> Self {
+        Self::new(&self.render_state)
     }
 
     /// Drop every texture, for a newly opened slide.
@@ -346,6 +502,106 @@ impl TileRenderer {
                 buffer: Mutex::new(None),
             },
         )
+    }
+}
+
+impl TileRenderer {
+    /// A paint callback that draws `tiles` as triangle meshes inside
+    /// `canvas`, blended at `opacity` and clipped by `clip`. `ppp` is the
+    /// display scale (physical pixels per point), for the clip.
+    pub fn paint_mesh_callback(
+        &self,
+        canvas: egui::Rect,
+        tiles: &[MeshTile],
+        adjust: DisplayAdjust,
+        opacity: f32,
+        clip: MeshClip,
+        ppp: f32,
+    ) -> egui::PaintCallback {
+        let adj = [adjust.brightness, adjust.contrast, adjust.gamma, opacity];
+        let clip = match clip {
+            MeshClip::None => [0.0; 4],
+            MeshClip::Circle { center, radius } => {
+                [center.x * ppp, center.y * ppp, radius * ppp, 1.0]
+            }
+            MeshClip::RightHalf { center, radius } => {
+                [center.x * ppp, center.y * ppp, radius * ppp, 2.0]
+            }
+        };
+        let ndc = |p: [f32; 2]| {
+            [
+                (p[0] - canvas.min.x) / canvas.width() * 2.0 - 1.0,
+                1.0 - (p[1] - canvas.min.y) / canvas.height() * 2.0,
+            ]
+        };
+        let mut verts = Vec::new();
+        let mut draws = Vec::with_capacity(tiles.len());
+        for t in tiles {
+            let Some(g) = self.tiles.get(&t.key) else {
+                continue;
+            };
+            let start = verts.len() as u32;
+            verts.extend(t.verts.iter().map(|(p, uv)| MeshVertex {
+                pos: ndc(*p),
+                uv: *uv,
+                adj,
+                clip,
+            }));
+            draws.push((g.bind_group.clone(), start..verts.len() as u32));
+        }
+        egui_wgpu::Callback::new_paint_callback(
+            canvas,
+            MeshFrame {
+                pipeline: self.mesh_pipeline.clone(),
+                verts,
+                draws,
+                buffer: Mutex::new(None),
+            },
+        )
+    }
+}
+
+struct MeshFrame {
+    pipeline: wgpu::RenderPipeline,
+    verts: Vec<MeshVertex>,
+    draws: Vec<(wgpu::BindGroup, std::ops::Range<u32>)>,
+    buffer: Mutex<Option<wgpu::Buffer>>,
+}
+
+impl egui_wgpu::CallbackTrait for MeshFrame {
+    fn prepare(
+        &self,
+        device: &wgpu::Device,
+        _queue: &wgpu::Queue,
+        _screen: &egui_wgpu::ScreenDescriptor,
+        _encoder: &mut wgpu::CommandEncoder,
+        _resources: &mut egui_wgpu::CallbackResources,
+    ) -> Vec<wgpu::CommandBuffer> {
+        if !self.verts.is_empty() {
+            let buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("patina_mesh_vertices"),
+                contents: bytemuck::cast_slice(&self.verts),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            *self.buffer.lock().expect("vertex buffer lock") = Some(buf);
+        }
+        Vec::new()
+    }
+
+    fn paint(
+        &self,
+        _info: egui::PaintCallbackInfo,
+        pass: &mut wgpu::RenderPass<'static>,
+        _resources: &egui_wgpu::CallbackResources,
+    ) {
+        let guard = self.buffer.lock().expect("vertex buffer lock");
+        let Some(buf) = guard.as_ref() else { return };
+        pass.set_pipeline(&self.pipeline);
+        pass.set_vertex_buffer(0, buf.slice(..));
+        for (bg, range) in &self.draws {
+            pass.set_bind_group(0, bg, &[]);
+            pass.draw(range.clone(), 0..1);
+        }
     }
 }
 

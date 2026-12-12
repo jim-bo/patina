@@ -110,7 +110,7 @@ pub fn od_image(rgb: &[f32], channels: usize, w: usize, h: usize) -> Gray {
     let eps = f32::EPSILON;
     let mut g = Gray::from_fn(w, h, |x, y| {
         let i = (y * w + x) * channels;
-        let n = channels.min(3).max(1);
+        let n = channels.clamp(1, 3);
         let s: f32 = (0..n)
             .map(|c| -((rgb[i + c] / 255.0).clamp(0.0, 1.0) + eps).log10())
             .sum();

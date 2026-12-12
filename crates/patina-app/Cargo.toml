@@ -47,6 +47,8 @@ patina-remote.workspace = true
 patina-server.workspace = true
 patina-project.workspace = true
 patina-analysis.workspace = true
+# Phase 7: slide registration (landmarks, automatic, non-rigid).
+patina-register.workspace = true
 patina-ext-example = { path = "../../extensions/example", optional = true }
 pollster.workspace = true
 tempfile = "3"

@@ -4223,6 +4223,7 @@ dependencies = [
  "patina-core",
  "patina-ext-example",
  "patina-project",
+ "patina-register",
  "patina-remote",
  "patina-server",
  "patina-slide",

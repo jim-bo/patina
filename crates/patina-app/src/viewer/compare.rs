@@ -1,0 +1,1932 @@
+//! Phase 7, Compare: several panes side by side, links between them,
+//! registrations between slides, registered overlays and the
+//! registered-image lens.
+//!
+//! The main slide is pane 0, so every existing command keeps acting on it
+//! (annotations, channels, analysis). Panes 1 and up show other slides of
+//! the project. A link group moves the panes together: by the same screen
+//! movement, by physical position, with a hand-set offset, or through a
+//! registration. Registrations live in the project (`registration` table)
+//! and come from landmarks, from automatic alignment (`patina-register`,
+//! after VALIS) or from a file.
+//!
+//! This is a child module of `viewer` so it can reuse `OpenSlide` and the
+//! viewer state without widening their visibility.
+
+use std::collections::HashMap;
+
+use patina_api::{Compare, json};
+use patina_core::Transform;
+use patina_core::project::RegistrationRecord;
+use patina_core::transform::PointPair;
+
+use super::*;
+use crate::render::{MeshClip, MeshTile};
+
+/// How panes in the link group follow the driving pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum LinkMode {
+    #[default]
+    Off,
+    /// The same screen movement in every pane (QuPath's synchronise).
+    Screen,
+    /// The same position and scale in microns.
+    Physical,
+    /// Physical, plus each pane's hand-set offset (unlock, nudge, relock).
+    Offset,
+    /// Through the project's registrations, falling back to physical where
+    /// two slides have none.
+    Registered,
+}
+
+impl LinkMode {
+    fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "off" | "none" => Self::Off,
+            "screen" | "screen_relative" => Self::Screen,
+            "physical" => Self::Physical,
+            "offset" => Self::Offset,
+            "registered" => Self::Registered,
+            _ => return None,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Screen => "screen",
+            Self::Physical => "physical",
+            Self::Offset => "offset",
+            Self::Registered => "registered",
+        }
+    }
+}
+
+/// What the lens shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LensMode {
+    /// The registered overlay slide, inside the circle.
+    Registered,
+    /// Right half of the circle the registered slide, left half the pane's
+    /// own (Scope2Screen's split-screen lens).
+    Split,
+    /// The pane's own slide, magnified.
+    Magnifier,
+}
+
+impl LensMode {
+    fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "registered" => Self::Registered,
+            "split" => Self::Split,
+            "magnifier" | "magnify" => Self::Magnifier,
+            _ => return None,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Registered => "registered",
+            Self::Split => "split",
+            Self::Magnifier => "magnifier",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Lens {
+    pub mode: LensMode,
+    /// Radius in screen points.
+    pub radius: f32,
+    /// For the magnifier.
+    pub magnification: f64,
+    /// Pinned at this pane-0 level-0 position; follows the pointer when
+    /// `None`.
+    pub pinned: Option<Vec2>,
+}
+
+/// Another slide in a pane.
+pub(super) struct Pane {
+    pub slide_id: String,
+    pub slide: OpenSlide,
+    pub renderer: TileRenderer,
+    /// Hand-set offset in microns (offset mode, and a nudge on top of a
+    /// registration).
+    pub offset_um: [f64; 2],
+}
+
+/// Another slide drawn over pane 0 through a registration.
+pub(super) struct Overlay {
+    pub slide_id: String,
+    pub slide: OpenSlide,
+    pub renderer: TileRenderer,
+    /// Maps the overlay slide's pixels onto pane 0's slide.
+    pub transform: Transform,
+    pub registration: Option<String>,
+    pub opacity: f32,
+    pub visible: bool,
+}
+
+/// A registration running in the background.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) struct RegJob {
+    pub fixed: String,
+    pub moving: String,
+    pub method: patina_register::Method,
+    pub job: Job<Result<patina_register::Registration, String>>,
+    pub started: f64,
+}
+
+#[derive(Default)]
+pub(super) struct CompareState {
+    pub rows: usize,
+    pub cols: usize,
+    /// Panes 1.. (pane 0 is the main slide). `None` is an empty pane.
+    pub panes: Vec<Option<Pane>>,
+    pub link: LinkMode,
+    pub shared_cursor: bool,
+    /// Pane 0's offset, for offset mode.
+    pub offset0_um: [f64; 2],
+    /// The pane that drove the last link update.
+    pub driver: usize,
+    /// Viewports the last frame ended with, for screen-relative links.
+    last: HashMap<usize, Viewport>,
+    pub overlay: Option<Overlay>,
+    pub lens: Option<Lens>,
+    /// The project's registrations, as last read.
+    pub registrations: Vec<RegistrationRecord>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub job: Option<RegJob>,
+    pub last_run: Value,
+    /// Landmark mode: clicks add pairs; the pending fixed point waits for
+    /// its moving partner.
+    pub landmarks: bool,
+    pub pending_fixed: Option<Vec2>,
+    /// The cursor in pane 0's slide space, mapped to the panes.
+    hover: Option<(usize, Vec2)>,
+    /// Screen rect of each pane last frame.
+    pub rects: Vec<ERect>,
+}
+
+impl CompareState {
+    pub fn pane_count(&self) -> usize {
+        (self.rows * self.cols).max(1)
+    }
+
+    pub fn active(&self) -> bool {
+        self.pane_count() > 1 || self.overlay.is_some() || self.lens.is_some()
+    }
+
+    /// Pane rectangles in a `rows` x `cols` grid, row by row.
+    pub fn layout(&self, full: ERect) -> Vec<ERect> {
+        let (rows, cols) = (self.rows.max(1), self.cols.max(1));
+        let gap = if rows * cols > 1 { 2.0 } else { 0.0 };
+        let w = (full.width() - gap * (cols - 1) as f32) / cols as f32;
+        let h = (full.height() - gap * (rows - 1) as f32) / rows as f32;
+        let mut out = Vec::with_capacity(rows * cols);
+        for r in 0..rows {
+            for c in 0..cols {
+                let min = full.min + EVec2::new(c as f32 * (w + gap), r as f32 * (h + gap));
+                out.push(ERect::from_min_size(min, EVec2::new(w, h)));
+            }
+        }
+        out
+    }
+
+    pub fn busy(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.job.is_some() {
+            return true;
+        }
+        let pane_busy = self
+            .panes
+            .iter()
+            .flatten()
+            .any(|p| p.slide.loader.busy() || p.slide.stats_job.is_some());
+        let ov_busy = self
+            .overlay
+            .as_ref()
+            .is_some_and(|o| o.slide.loader.busy() || o.slide.stats_job.is_some());
+        pane_busy || ov_busy
+    }
+
+    fn registration(&self, id: &str) -> Option<&RegistrationRecord> {
+        self.registrations.iter().find(|r| r.id == id)
+    }
+
+    /// The best registration between two slides, as a map from `from`'s
+    /// pixels to `to`'s: direct, inverted, or through a shared fixed slide.
+    fn path(&self, from: &str, to: &str) -> Option<RegPath> {
+        if from == to {
+            return Some(RegPath::Same);
+        }
+        let newest = |f: &dyn Fn(&RegistrationRecord) -> bool| {
+            self.registrations
+                .iter()
+                .filter(|r| f(r))
+                .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+                .cloned()
+        };
+        if let Some(r) = newest(&|r| r.moving == from && r.fixed == to) {
+            return Some(RegPath::Forward(Box::new(r)));
+        }
+        if let Some(r) = newest(&|r| r.moving == to && r.fixed == from) {
+            return Some(RegPath::Inverse(Box::new(r)));
+        }
+        for a in self.registrations.iter().filter(|r| r.moving == from) {
+            if let Some(b) = newest(&|r| r.moving == to && r.fixed == a.fixed) {
+                return Some(RegPath::Via(Box::new(a.clone()), Box::new(b)));
+            }
+        }
+        None
+    }
+}
+
+/// A chain of registrations from one slide to another.
+#[derive(Clone)]
+enum RegPath {
+    Same,
+    Forward(Box<RegistrationRecord>),
+    Inverse(Box<RegistrationRecord>),
+    /// `from` → shared fixed slide (first), then back out to `to` (second).
+    Via(Box<RegistrationRecord>, Box<RegistrationRecord>),
+}
+
+impl RegPath {
+    fn map(&self, p: Vec2) -> Option<Vec2> {
+        match self {
+            Self::Same => Some(p),
+            Self::Forward(r) => Some(r.transform.forward(p)),
+            Self::Inverse(r) => r.transform.inverse(p),
+            Self::Via(a, b) => b.transform.inverse(a.transform.forward(p)),
+        }
+    }
+
+    fn ids(&self) -> Vec<String> {
+        match self {
+            Self::Same => Vec::new(),
+            Self::Forward(r) | Self::Inverse(r) => vec![r.id.clone()],
+            Self::Via(a, b) => vec![a.id.clone(), b.id.clone()],
+        }
+    }
+
+    /// The worse of the registrations' median errors.
+    fn error_um(&self) -> Option<f64> {
+        match self {
+            Self::Same => Some(0.0),
+            Self::Forward(r) | Self::Inverse(r) => r.error_um,
+            Self::Via(a, b) => Some(a.error_um?.max(b.error_um?) * 1.4),
+        }
+    }
+
+    /// The transform taking `from`'s pixels to `to`'s, as one value.
+    fn transform(&self) -> Option<Transform> {
+        match self {
+            Self::Same => Some(Transform::Identity),
+            Self::Forward(r) => Some(r.transform.clone()),
+            Self::Inverse(r) => invert_transform(&r.transform),
+            Self::Via(a, b) => Some(a.transform.clone().then(invert_transform(&b.transform)?)),
+        }
+    }
+}
+
+/// The inverse of a transform where it has a closed form (affines); a warp
+/// is inverted as its affine part with a note in the state.
+fn invert_transform(t: &Transform) -> Option<Transform> {
+    match t {
+        Transform::Identity => Some(Transform::Identity),
+        Transform::Affine { matrix } => {
+            Some(Transform::affine(patina_core::transform::invert(matrix)?))
+        }
+        other => Some(Transform::affine(patina_core::transform::invert(
+            &other.linear_part(),
+        )?)),
+    }
+}
+
+/// Microns per pixel, or 1 when the slide has none.
+fn mpp(info: &SlideInfo) -> f64 {
+    info.microns_per_pixel.filter(|m| *m > 0.0).unwrap_or(1.0)
+}
+
+/// Tiles from the coarsest level down to the one `vp` needs, in drawing
+/// order, and the keys still to load. `virtual_screen` is the screen rect
+/// the viewport is laid out in.
+struct Plan {
+    draw: Vec<(TileKey, Rect)>,
+    wanted: Vec<TileKey>,
+    loaded: bool,
+}
+
+fn plan_tiles(
+    s: &OpenSlide,
+    renderer: &mut TileRenderer,
+    vp: &Viewport,
+    screen: Rect,
+    ppp: f64,
+    frame: u64,
+) -> Plan {
+    let info = s.info();
+    let target = vp.level(info, ppp);
+    let coarsest = info.coarsest_level();
+    let mut draw = Vec::new();
+    let mut missing_target = Vec::new();
+    let mut missing_coarse = Vec::new();
+    for level in (target..=coarsest).rev() {
+        for t in vp.visible_tiles(info, level, screen) {
+            if renderer.touch(&t.key, frame) {
+                draw.push((t.key, t.screen_rect));
+                if renderer.is_current(&t.key, s.generation) {
+                    continue;
+                }
+            }
+            if s.failed.contains(&t.key) {
+                continue;
+            }
+            if level == target {
+                missing_target.push(t.key);
+            } else if level == coarsest {
+                missing_coarse.push(t.key);
+            }
+        }
+    }
+    let loaded = missing_coarse.is_empty() && missing_target.is_empty();
+    let mut wanted = missing_coarse;
+    wanted.extend(missing_target);
+    wanted.extend(
+        vp.prefetch_tiles(info, target, screen, PREFETCH_MARGIN)
+            .into_iter()
+            .filter(|k| !renderer.is_current(k, s.generation) && !s.failed.contains(k)),
+    );
+    Plan {
+        draw,
+        wanted,
+        loaded,
+    }
+}
+
+/// Upload finished tiles and let the slide's background jobs progress.
+fn pump(s: &mut OpenSlide, renderer: &mut TileRenderer, ctx: &egui::Context, frame: u64) {
+    s.poll_jobs(ctx);
+    for (key, generation, result) in s.loader.drain() {
+        match result {
+            Ok(d) => renderer.upload(key, &d, frame, generation),
+            Err(e) => {
+                log::warn!("tile {key:?}: {e}");
+                s.first_error.get_or_insert(e);
+                s.failed.insert(key);
+            }
+        }
+    }
+}
+
+/// Request tiles, waiting for statistics on multichannel slides as the
+/// main pane does.
+fn want(s: &OpenSlide, wanted: Vec<TileKey>) {
+    if s.stats_job.is_some() {
+        s.loader.set_wanted(Vec::new());
+    } else {
+        s.loader.set_wanted(wanted);
+    }
+}
+
+/// A tile as an N x N grid of triangles mapped through `to_screen`.
+fn tile_mesh(
+    info: &SlideInfo,
+    key: TileKey,
+    n: usize,
+    to_screen: &dyn Fn(Vec2) -> Option<Pos2>,
+) -> Option<MeshTile> {
+    let (x, y, w, h) = info.tile_bounds(key)?;
+    let ds = info.levels[key.level as usize].downsample;
+    let (x0, y0) = (x as f64 * ds, y as f64 * ds);
+    let (sw, sh) = (f64::from(w) * ds, f64::from(h) * ds);
+    let mut grid = Vec::with_capacity((n + 1) * (n + 1));
+    for j in 0..=n {
+        for i in 0..=n {
+            let (u, v) = (i as f64 / n as f64, j as f64 / n as f64);
+            let p = to_screen(Vec2::new(x0 + u * sw, y0 + v * sh))?;
+            grid.push(([p.x, p.y], [u as f32, v as f32]));
+        }
+    }
+    let at = |i: usize, j: usize| grid[j * (n + 1) + i];
+    let mut verts = Vec::with_capacity(n * n * 6);
+    for j in 0..n {
+        for i in 0..n {
+            let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+            verts.extend([a, c, b, b, c, d]);
+        }
+    }
+    Some(MeshTile { key, verts })
+}
+
+/// Draw `ov` over a pane showing pane-0 space with viewport `vp` on
+/// `screen`, clipped by `clip`. Returns true when its tiles are loaded.
+#[allow(clippy::too_many_arguments)]
+fn paint_overlay(
+    ov: &mut Overlay,
+    painter: &egui::Painter,
+    screen_e: ERect,
+    vp: &Viewport,
+    ppp: f64,
+    frame: u64,
+    adjust: DisplayAdjust,
+    opacity: f32,
+    clip: MeshClip,
+    ctx: &egui::Context,
+) -> bool {
+    pump(&mut ov.slide, &mut ov.renderer, ctx, frame);
+    let screen = to_rect(screen_e);
+    let t = &ov.transform;
+    // The part of the overlay slide under the pane, through the inverse.
+    let vis = vp.visible_slide_rect(screen);
+    let mut corners = Vec::new();
+    for i in 0..=4 {
+        for j in 0..=4 {
+            let q = Vec2::new(
+                vis.min.x + (vis.max.x - vis.min.x) * f64::from(i) / 4.0,
+                vis.min.y + (vis.max.y - vis.min.y) * f64::from(j) / 4.0,
+            );
+            if let Some(p) = t.inverse(q) {
+                corners.push(p);
+            }
+        }
+    }
+    if corners.is_empty() {
+        return true;
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for p in &corners {
+        x0 = x0.min(p.x);
+        y0 = y0.min(p.y);
+        x1 = x1.max(p.x);
+        y1 = y1.max(p.y);
+    }
+    // The overlay's own zoom at the centre, from the transform's scale.
+    let j = t.jacobian(t.inverse(vp.center).unwrap_or(vp.center));
+    let scale = (j[0] * j[3] - j[1] * j[2]).abs().sqrt().max(1e-6);
+    let zoom = vp.zoom * scale;
+    let vvp = Viewport {
+        center: Vec2::new((x0 + x1) / 2.0, (y0 + y1) / 2.0),
+        zoom,
+    };
+    let vscreen = Rect::from_min_size(
+        Vec2::new(0.0, 0.0),
+        ((x1 - x0) * zoom).max(1.0),
+        ((y1 - y0) * zoom).max(1.0),
+    );
+    let plan = plan_tiles(&ov.slide, &mut ov.renderer, &vvp, vscreen, ppp, frame);
+    want(&ov.slide, plan.wanted);
+    let n = if t.is_non_rigid() { 8 } else { 1 };
+    let info = ov.slide.info().clone();
+    let to_screen = |p: Vec2| -> Option<Pos2> {
+        let q = vp.slide_to_screen(t.forward(p), screen);
+        Some(Pos2::new(q.x as f32, q.y as f32))
+    };
+    // Translucent layers add up, so once the sharpest level is loaded draw
+    // only it; coarser levels fill in while it loads.
+    let finest = plan.draw.iter().map(|(k, _)| k.level).min();
+    let meshes: Vec<MeshTile> = plan
+        .draw
+        .iter()
+        .filter(|(k, _)| !plan.loaded || Some(k.level) == finest)
+        .filter_map(|(k, _)| tile_mesh(&info, *k, n, &to_screen))
+        .collect();
+    painter.add(
+        ov.renderer
+            .paint_mesh_callback(screen_e, &meshes, adjust, opacity, clip, ppp as f32),
+    );
+    ov.renderer
+        .evict(MAX_TEXTURES, |k| k.level == info.coarsest_level());
+    plan.loaded
+}
+
+impl State {
+    /// Map a point on pane `from`'s slide to pane `to`'s, by the link mode.
+    pub(super) fn link_map(&self, from: usize, to: usize, p: Vec2) -> Option<Vec2> {
+        let (fi, ti) = (self.pane_info(from)?, self.pane_info(to)?);
+        let c = &self.compare;
+        let offset = |k: usize| {
+            if k == 0 {
+                c.offset0_um
+            } else {
+                c.panes
+                    .get(k - 1)
+                    .and_then(Option::as_ref)
+                    .map_or([0.0, 0.0], |p| p.offset_um)
+            }
+        };
+        let physical = |p: Vec2| {
+            let (mf, mt) = (mpp(fi), mpp(ti));
+            let (of, ot) = (offset(from), offset(to));
+            Vec2::new(
+                (p.x * mf + of[0] - ot[0]) / mt,
+                (p.y * mf + of[1] - ot[1]) / mt,
+            )
+        };
+        match c.link {
+            LinkMode::Off | LinkMode::Screen => None,
+            LinkMode::Physical => {
+                let (mf, mt) = (mpp(fi), mpp(ti));
+                Some(Vec2::new(p.x * mf / mt, p.y * mf / mt))
+            }
+            LinkMode::Offset => Some(physical(p)),
+            LinkMode::Registered => {
+                let (a, b) = (self.pane_slide_id(from)?, self.pane_slide_id(to)?);
+                match c.path(&a, &b) {
+                    Some(path) => {
+                        let q = path.map(p)?;
+                        // The nudge on top, in microns.
+                        let (of, ot) = (offset(from), offset(to));
+                        let mt = mpp(ti);
+                        Some(Vec2::new(
+                            q.x + (of[0] - ot[0]) / mt,
+                            q.y + (of[1] - ot[1]) / mt,
+                        ))
+                    }
+                    None => Some(physical(p)),
+                }
+            }
+        }
+    }
+
+    pub(super) fn pane_info(&self, k: usize) -> Option<&SlideInfo> {
+        if k == 0 {
+            self.slide.as_ref().map(OpenSlide::info)
+        } else {
+            self.compare
+                .panes
+                .get(k - 1)?
+                .as_ref()
+                .map(|p| p.slide.info())
+        }
+    }
+
+    pub(super) fn pane_slide_id(&self, k: usize) -> Option<String> {
+        if k == 0 {
+            self.project
+                .as_ref()?
+                .open
+                .as_ref()
+                .map(|o| o.slide.clone())
+        } else {
+            self.compare
+                .panes
+                .get(k - 1)?
+                .as_ref()
+                .map(|p| p.slide_id.clone())
+        }
+    }
+
+    pub(super) fn pane_viewport(&self, k: usize) -> Option<Viewport> {
+        if k == 0 {
+            self.slide.as_ref()?.viewport
+        } else {
+            self.compare.panes.get(k - 1)?.as_ref()?.slide.viewport
+        }
+    }
+
+    pub(super) fn set_pane_viewport(&mut self, k: usize, vp: Viewport) {
+        let slot = if k == 0 {
+            self.slide.as_mut().map(|s| &mut s.viewport)
+        } else {
+            self.compare
+                .panes
+                .get_mut(k - 1)
+                .and_then(Option::as_mut)
+                .map(|p| &mut p.slide.viewport)
+        };
+        if let Some(v) = slot {
+            *v = Some(vp);
+        }
+    }
+
+    /// Move the other panes after `driver` moved.
+    pub(super) fn sync_panes(&mut self, driver: usize) {
+        let n = self.compare.pane_count();
+        if self.compare.link == LinkMode::Off || n < 2 {
+            self.remember_viewports();
+            return;
+        }
+        let Some(dv) = self.pane_viewport(driver) else {
+            return;
+        };
+        let prev = self.compare.last.get(&driver).copied();
+        if prev == Some(dv) {
+            return;
+        }
+        for k in 0..n {
+            if k == driver {
+                continue;
+            }
+            let Some(info) = self.pane_info(k).cloned() else {
+                continue;
+            };
+            let fv = self.pane_viewport(k);
+            let next = if self.compare.link == LinkMode::Screen {
+                let (Some(prev), Some(mut fv)) = (prev, fv) else {
+                    continue;
+                };
+                // Same screen movement and zoom factor.
+                let dx = (dv.center.x - prev.center.x) * dv.zoom;
+                let dy = (dv.center.y - prev.center.y) * dv.zoom;
+                fv.zoom *= dv.zoom / prev.zoom;
+                fv.center.x += dx / fv.zoom;
+                fv.center.y += dy / fv.zoom;
+                Some(fv)
+            } else {
+                let Some(c) = self.link_map(driver, k, dv.center) else {
+                    continue;
+                };
+                // Local scale of the map, so the follower shows the same
+                // physical (or registered) field of view.
+                let h = 32.0 / dv.zoom;
+                let px = self.link_map(driver, k, Vec2::new(dv.center.x + h, dv.center.y));
+                let py = self.link_map(driver, k, Vec2::new(dv.center.x, dv.center.y + h));
+                let scale = match (px, py) {
+                    (Some(a), Some(b)) => {
+                        let (ax, ay) = ((a.x - c.x) / h, (a.y - c.y) / h);
+                        let (bx, by) = ((b.x - c.x) / h, (b.y - c.y) / h);
+                        (ax * by - ay * bx).abs().sqrt().max(1e-9)
+                    }
+                    _ => 1.0,
+                };
+                Some(Viewport {
+                    center: c,
+                    zoom: dv.zoom / scale,
+                })
+            };
+            if let Some(mut v) = next {
+                v.clamp_to_slide(&info);
+                self.set_pane_viewport(k, v);
+            }
+        }
+        self.remember_viewports();
+    }
+
+    pub(super) fn remember_viewports(&mut self) {
+        for k in 0..self.compare.pane_count() {
+            if let Some(v) = self.pane_viewport(k) {
+                self.compare.last.insert(k, v);
+            }
+        }
+    }
+
+    /// Resolve a slide named by project id, exact name or file path to its
+    /// project id, adding a file to the project (or the scratch project)
+    /// when needed.
+    pub(super) fn resolve_slide(&mut self, target: &str) -> Result<String, String> {
+        if let Some(p) = &self.project
+            && let Some(s) = p.slides.iter().find(|s| s.id == target || s.name == target)
+        {
+            return Ok(s.id.clone());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::project::is_local_file(target) {
+            let uri = std::fs::canonicalize(target)
+                .map_or_else(|_| target.to_owned(), |p| p.to_string_lossy().into_owned());
+            let p = self
+                .project
+                .as_mut()
+                .ok_or("open a project (or a slide) first")?;
+            if let Some(s) = p.slides.iter().find(|s| s.uri == uri) {
+                return Ok(s.id.clone());
+            }
+            let name = std::path::Path::new(&uri)
+                .file_name()
+                .map_or_else(|| uri.clone(), |n| n.to_string_lossy().into_owned());
+            let id = block_on(p.store.add_slide(
+                &p.id,
+                patina_core::NewSlide {
+                    name,
+                    uri,
+                    ..Default::default()
+                },
+            ))
+            .map_err(|e| e.to_string())?;
+            p.refresh();
+            return Ok(id);
+        }
+        Err(format!("no slide {target} in the project"))
+    }
+
+    /// Open a project slide by id as a fresh `OpenSlide` with its saved
+    /// display settings.
+    pub(super) fn load_slide(&self, id: &str) -> Result<OpenSlide, String> {
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let record =
+            block_on(p.store.get_slide(&p.id, &id.to_owned())).map_err(|e| e.to_string())?;
+        let source = p
+            .open_slide(&record.uri)
+            .map_err(|e| format!("Could not open {}: {e}", record.name))?;
+        let mut s = OpenSlide::new(source, &self.ctx);
+        s.apply_record(&record);
+        if let Ok(Some(d)) = block_on(p.store.load_display(&p.id, &id.to_owned()))
+            && d.channels.len() == s.displays.len()
+            && !d.channels.is_empty()
+        {
+            s.displays_edited = true;
+            s.set_displays(d.channels);
+        }
+        Ok(s)
+    }
+
+    pub(super) fn new_renderer(&self) -> Result<TileRenderer, String> {
+        self.renderer
+            .as_ref()
+            .map(TileRenderer::sibling)
+            .ok_or_else(|| "no GPU renderer".to_owned())
+    }
+
+    pub(super) fn refresh_registrations(&mut self) {
+        let list = self
+            .project
+            .as_ref()
+            .and_then(|p| block_on(p.store.list_registrations(&p.id)).ok())
+            .unwrap_or_default();
+        self.compare.registrations = list;
+        // Keep the overlay on its registration's latest transform.
+        if let Some(ov) = &mut self.compare.overlay
+            && let Some(id) = &ov.registration
+            && let Some(r) = self.compare.registrations.iter().find(|r| &r.id == id)
+        {
+            ov.transform = r.transform.clone();
+        }
+    }
+
+    pub(super) fn slide_name(&self, id: &str) -> String {
+        self.project
+            .as_ref()
+            .and_then(|p| p.slide(id))
+            .map_or_else(|| id.to_owned(), |s| s.name.clone())
+    }
+
+    pub(super) fn registration_json(&self, r: &RegistrationRecord) -> Value {
+        json!({
+            "id": r.id,
+            "fixed": r.fixed,
+            "fixed_name": self.slide_name(&r.fixed),
+            "moving": r.moving,
+            "moving_name": self.slide_name(&r.moving),
+            "method": r.method,
+            "kind": r.transform.kind(),
+            "error_um": r.error_um,
+            "error_p90_um": r.error_p90_um,
+            "landmarks": r.landmarks.len(),
+            "revision": r.revision,
+            "details": r.details,
+        })
+    }
+
+    pub(super) fn compare_json(&self) -> Value {
+        let c = &self.compare;
+        let panes: Vec<Value> = (0..c.pane_count())
+            .map(|k| {
+                let info = self.pane_info(k);
+                let vp = self.pane_viewport(k);
+                json!({
+                    "pane": k,
+                    "slide": self.pane_slide_id(k),
+                    "name": info.map(|i| i.name.clone()),
+                    "center": vp.map(|v| [v.center.x, v.center.y]),
+                    "zoom": vp.map(|v| v.zoom),
+                    "center_um": vp.zip(info).map(|(v, i)| [v.center.x * mpp(i), v.center.y * mpp(i)]),
+                    "offset_um": if k == 0 { Some(c.offset0_um) } else {
+                        c.panes.get(k - 1).and_then(Option::as_ref).map(|p| p.offset_um)
+                    },
+                })
+            })
+            .collect();
+        let path_errors: Vec<Value> = (1..c.pane_count())
+            .map(|k| {
+                let path = self
+                    .pane_slide_id(0)
+                    .zip(self.pane_slide_id(k))
+                    .and_then(|(a, b)| c.path(&a, &b));
+                json!({
+                    "pane": k,
+                    "registrations": path.as_ref().map(RegPath::ids),
+                    "error_um": path.as_ref().and_then(RegPath::error_um),
+                })
+            })
+            .collect();
+        #[cfg(not(target_arch = "wasm32"))]
+        let running = c
+            .job
+            .as_ref()
+            .map(|j| json!({"fixed": j.fixed, "moving": j.moving, "method": j.method.name()}));
+        #[cfg(target_arch = "wasm32")]
+        let running: Option<Value> = None;
+        json!({
+            "layout": [c.rows.max(1), c.cols.max(1)],
+            "panes": panes,
+            "link": {"mode": c.link.name(), "cursor": c.shared_cursor, "driver": c.driver, "paths": path_errors},
+            "overlay": c.overlay.as_ref().map(|o| json!({
+                "slide": o.slide_id,
+                "name": o.slide.info().name,
+                "registration": o.registration,
+                "kind": o.transform.kind(),
+                "opacity": o.opacity,
+                "visible": o.visible,
+            })),
+            "lens": c.lens.map(|l| json!({
+                "mode": l.mode.name(),
+                "radius": l.radius,
+                "magnification": l.magnification,
+                "pinned": l.pinned.map(|p| [p.x, p.y]),
+            })),
+            "registrations": c.registrations.iter().map(|r| self.registration_json(r)).collect::<Vec<_>>(),
+            "running": running,
+            "last_run": c.last_run,
+            "landmark_mode": c.landmarks,
+            "pending_fixed": c.pending_fixed.map(|p| [p.x, p.y]),
+        })
+    }
+
+    /// Poll the background registration; store its result when it ends.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn poll_registration(&mut self, now: f64) {
+        let Some(j) = &mut self.compare.job else {
+            return;
+        };
+        let Some(result) = j.job.take() else {
+            return;
+        };
+        let j = self.compare.job.take().expect("job present");
+        let seconds = now - j.started;
+        match result {
+            Ok(reg) => {
+                let um = reg.error_unit == "um";
+                let record = RegistrationRecord {
+                    id: String::new(),
+                    fixed: j.fixed.clone(),
+                    moving: j.moving.clone(),
+                    transform: reg.transform.clone(),
+                    method: reg.method.name().into(),
+                    landmarks: reg.landmarks.clone(),
+                    error_um: um.then_some(reg.error),
+                    error_p90_um: um.then_some(reg.error_p90),
+                    details: json!({
+                        "matches": reg.matches,
+                        "inliers": reg.inliers,
+                        "rigid_error": reg.rigid_error,
+                        "feature_error": reg.feature_error,
+                        "checks": reg.checks,
+                        "check_um_per_px": reg.check_um_per_px,
+                        "error": reg.error,
+                        "error_unit": reg.error_unit,
+                        "correlation_before": reg.correlation_before,
+                        "correlation_after": reg.correlation_after,
+                        "seconds": reg.seconds,
+                        "notes": reg.notes,
+                        "software": "patina-register (VALIS method)",
+                    }),
+                    revision: 0,
+                    created_by: String::new(),
+                    created_at: String::new(),
+                    updated_at: String::new(),
+                };
+                let saved = self
+                    .project
+                    .as_ref()
+                    .ok_or_else(|| "the project closed".to_owned())
+                    .and_then(|p| {
+                        block_on(p.store.save_registration(&p.id, &record))
+                            .map_err(|e| e.to_string())
+                    });
+                match saved {
+                    Ok(r) => {
+                        self.compare.last_run = json!({
+                            "state": "done",
+                            "registration": r.id,
+                            "error_um": r.error_um,
+                            "error_p90_um": r.error_p90_um,
+                            "notes": reg.notes,
+                            "seconds": seconds,
+                        });
+                        self.notice = Some(format!(
+                            "Registered {} onto {}: median error {:.2} {}",
+                            self.slide_name(&j.moving),
+                            self.slide_name(&j.fixed),
+                            reg.error,
+                            reg.error_unit
+                        ));
+                    }
+                    Err(e) => {
+                        self.compare.last_run = json!({"state": "failed", "error": e});
+                    }
+                }
+                self.refresh_registrations();
+            }
+            Err(e) => {
+                self.compare.last_run = json!({"state": "failed", "error": e});
+                self.notice = Some(format!("Registration failed: {e}"));
+            }
+        }
+    }
+
+    /// Fit and store a landmark registration from its pairs.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn refit_landmarks(&mut self, mut rec: RegistrationRecord) -> Result<Value, String> {
+        use patina_register::fit::Model;
+        let model = match rec.landmarks.len() {
+            0 => return Err("no landmarks".into()),
+            1 => Model::Translation,
+            2 => Model::Similarity,
+            _ => Model::Affine,
+        };
+        let (m, residuals) = patina_register::fit_landmarks(&rec.landmarks, model)?;
+        let um = self
+            .project
+            .as_ref()
+            .and_then(|p| p.slide(&rec.fixed))
+            .and_then(|s| s.pixel_size)
+            .map(|[x, y]| (x + y) / 2.0)
+            .or_else(|| self.pane_info(0).and_then(|i| i.microns_per_pixel))
+            .unwrap_or(1.0);
+        let res_um: Vec<f64> = residuals.iter().map(|r| r * um).collect();
+        rec.transform = Transform::affine(m);
+        rec.method = "landmarks".into();
+        // With exactly enough points the residuals are zero and say nothing.
+        let informative = rec.landmarks.len() > model.min_points();
+        rec.error_um = informative.then(|| patina_register::fit::median(&res_um));
+        rec.error_p90_um = informative.then(|| patina_register::fit::quantile(&res_um, 0.9));
+        rec.details = json!({"model": model.name(), "residuals_um": res_um});
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let saved = block_on(p.store.save_registration(&p.id, &rec)).map_err(|e| e.to_string())?;
+        self.refresh_registrations();
+        Ok(json!({
+            "registration": saved.id,
+            "model": model.name(),
+            "landmarks": saved.landmarks.len(),
+            "residuals_um": res_um,
+            "error_um": saved.error_um,
+        }))
+    }
+
+    pub(super) fn pane_index(args: &Value, default: usize) -> usize {
+        args["pane"].as_u64().map_or(default, |p| p as usize)
+    }
+
+    /// Fixed and moving slide ids from `args`, defaulting to panes 0 and 1
+    /// (or the overlay's slide).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(super) fn fixed_moving(&mut self, args: &Value) -> Result<(String, String), String> {
+        let fixed = match args["fixed"].as_str() {
+            Some(t) => self.resolve_slide(t)?,
+            None => self.pane_slide_id(0).ok_or("no slide in pane 0")?,
+        };
+        let moving = match args["moving"].as_str() {
+            Some(t) => self.resolve_slide(t)?,
+            None => self
+                .pane_slide_id(1)
+                .or_else(|| self.compare.overlay.as_ref().map(|o| o.slide_id.clone()))
+                .ok_or("name the moving slide, or open one in pane 1")?,
+        };
+        if fixed == moving {
+            return Err("the fixed and moving slides are the same".into());
+        }
+        Ok((fixed, moving))
+    }
+
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(super) fn landmark_registration(&self, fixed: &str, moving: &str) -> RegistrationRecord {
+        self.compare
+            .registrations
+            .iter()
+            .filter(|r| r.fixed == fixed && r.moving == moving && r.method == "landmarks")
+            .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+            .cloned()
+            .unwrap_or_else(|| RegistrationRecord {
+                id: String::new(),
+                fixed: fixed.to_owned(),
+                moving: moving.to_owned(),
+                transform: Transform::Identity,
+                method: "landmarks".into(),
+                landmarks: Vec::new(),
+                error_um: None,
+                error_p90_um: None,
+                details: Value::Null,
+                revision: 0,
+                created_by: String::new(),
+                created_at: String::new(),
+                updated_at: String::new(),
+            })
+    }
+
+    pub(super) fn compare_op_inner(&mut self, op: &str, args: &Value) -> CommandResult {
+        let point = |v: &Value| -> Option<Vec2> {
+            Some(Vec2::new(v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
+        };
+        match op {
+            "state" => Ok(self.compare_json()),
+            "layout" => {
+                let rows = args["rows"].as_u64().unwrap_or(1).clamp(1, 4) as usize;
+                let cols = args["cols"].as_u64().unwrap_or(2).clamp(1, 4) as usize;
+                self.compare.rows = rows;
+                self.compare.cols = cols;
+                self.compare.panes.resize_with(rows * cols - 1, || None);
+                self.compare.last.clear();
+                Ok(self.compare_json())
+            }
+            "open" => {
+                let k = Self::pane_index(args, 1);
+                let target = args["slide"].as_str().ok_or("give a slide")?;
+                if k == 0 {
+                    let id = self.resolve_slide(target)?;
+                    self.open_project_slide(&id)?;
+                    self.refresh_registrations();
+                    return Ok(self.compare_json());
+                }
+                if k >= self.compare.pane_count() {
+                    // Grow the layout to fit.
+                    let need = k + 1;
+                    self.compare.cols = need.min(4);
+                    self.compare.rows = need.div_ceil(4);
+                    let n = self.compare.pane_count();
+                    self.compare.panes.resize_with(n - 1, || None);
+                }
+                let id = self.resolve_slide(target)?;
+                let slide = self.load_slide(&id)?;
+                let renderer = self.new_renderer()?;
+                self.compare.panes[k - 1] = Some(Pane {
+                    slide_id: id,
+                    slide,
+                    renderer,
+                    offset_um: [0.0, 0.0],
+                });
+                self.compare.last.remove(&k);
+                self.refresh_registrations();
+                // Line the new pane up with the driver straight away.
+                let driver = self.compare.driver.min(self.compare.pane_count() - 1);
+                self.compare.last.remove(&driver);
+                if self.compare.link != LinkMode::Off && driver != k {
+                    self.sync_panes(driver);
+                }
+                Ok(self.compare_json())
+            }
+            "close" => {
+                let k = Self::pane_index(args, 1);
+                if k == 0 || k > self.compare.panes.len() {
+                    return Err(format!("no pane {k} to close"));
+                }
+                self.compare.panes[k - 1] = None;
+                Ok(self.compare_json())
+            }
+            "link" => {
+                if let Some(m) = args["mode"].as_str() {
+                    self.compare.link = LinkMode::parse(m).ok_or_else(|| {
+                        format!("unknown link mode {m} (off, screen, physical, offset, registered)")
+                    })?;
+                }
+                if let Some(c) = args["cursor"].as_bool() {
+                    self.compare.shared_cursor = c;
+                }
+                self.compare.last.clear();
+                let d = self.compare.driver.min(self.compare.pane_count() - 1);
+                self.sync_panes(d);
+                Ok(self.compare_json())
+            }
+            "nudge" => {
+                let k = Self::pane_index(args, 1);
+                let dx = args["dx_um"].as_f64().unwrap_or(0.0);
+                let dy = args["dy_um"].as_f64().unwrap_or(0.0);
+                if args["reset"].as_bool() == Some(true) {
+                    if k == 0 {
+                        self.compare.offset0_um = [0.0, 0.0];
+                    } else if let Some(Some(p)) = self.compare.panes.get_mut(k - 1) {
+                        p.offset_um = [0.0, 0.0];
+                    }
+                }
+                let o = if k == 0 {
+                    &mut self.compare.offset0_um
+                } else {
+                    &mut self
+                        .compare
+                        .panes
+                        .get_mut(k - 1)
+                        .and_then(Option::as_mut)
+                        .ok_or(format!("no slide in pane {k}"))?
+                        .offset_um
+                };
+                o[0] += dx;
+                o[1] += dy;
+                let d = if k == 0 { 1 } else { 0 };
+                self.compare.last.clear();
+                self.sync_panes(d.min(self.compare.pane_count() - 1));
+                Ok(self.compare_json())
+            }
+            "view" => {
+                let k = Self::pane_index(args, 0);
+                let info = self
+                    .pane_info(k)
+                    .ok_or(format!("no slide in pane {k}"))?
+                    .clone();
+                let mut vp = self
+                    .pane_viewport(k)
+                    .unwrap_or_else(|| Viewport::fit(&info, self.screen));
+                if let Some(c) = point(&args["center_px"]) {
+                    vp.center = c;
+                }
+                if let Some(c) = point(&args["center_um"]) {
+                    vp.center = Vec2::new(c.x / mpp(&info), c.y / mpp(&info));
+                }
+                if let Some(z) = args["zoom"].as_f64() {
+                    vp.zoom = z.max(1e-6);
+                }
+                vp.clamp_to_slide(&info);
+                self.set_pane_viewport(k, vp);
+                self.compare.driver = k;
+                self.sync_panes(k);
+                Ok(self.compare_json())
+            }
+            "list" => {
+                self.refresh_registrations();
+                Ok(json!(
+                    self.compare
+                        .registrations
+                        .iter()
+                        .map(|r| self.registration_json(r))
+                        .collect::<Vec<_>>()
+                ))
+            }
+            "delete" => {
+                let id = args["registration"]
+                    .as_str()
+                    .or(args["id"].as_str())
+                    .ok_or("give a registration id")?;
+                let p = self.project.as_ref().ok_or("no project is open")?;
+                block_on(p.store.delete_registration(&p.id, &id.to_owned()))
+                    .map_err(|e| e.to_string())?;
+                if self
+                    .compare
+                    .overlay
+                    .as_ref()
+                    .and_then(|o| o.registration.as_deref())
+                    == Some(id)
+                {
+                    self.compare.overlay = None;
+                }
+                self.refresh_registrations();
+                Ok(json!({"deleted": id}))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "run" => {
+                if self.compare.job.is_some() {
+                    return Err("a registration is already running".into());
+                }
+                let (fixed, moving) = self.fixed_moving(args)?;
+                let method = match args["method"].as_str() {
+                    Some(m) => patina_register::Method::parse(m).ok_or_else(|| {
+                        format!("unknown method {m} (rigid, similarity, affine, non_rigid)")
+                    })?,
+                    None => patina_register::Method::Similarity,
+                };
+                let p = self.project.as_ref().ok_or("no project is open")?;
+                let open = |id: &str| -> Result<Arc<dyn TileSource>, String> {
+                    let r = block_on(p.store.get_slide(&p.id, &id.to_owned()))
+                        .map_err(|e| e.to_string())?;
+                    p.open_slide(&r.uri)
+                };
+                let (fs, ms) = (open(&fixed)?, open(&moving)?);
+                let mut opts = patina_register::Options {
+                    method,
+                    ..Default::default()
+                };
+                if let Some(d) = args["non_rigid_dim"].as_u64() {
+                    opts.non_rigid_dim = (d as usize).clamp(256, 4096);
+                }
+                let job = Job::spawn(&self.ctx, move || {
+                    patina_register::register(fs.as_ref(), ms.as_ref(), &opts)
+                        .map_err(|e| e.to_string())
+                });
+                let now = self.ctx.input(|i| i.time);
+                self.compare.job = Some(RegJob {
+                    fixed: fixed.clone(),
+                    moving: moving.clone(),
+                    method,
+                    job,
+                    started: now,
+                });
+                self.compare.last_run = json!({"state": "running", "fixed": fixed, "moving": moving, "method": method.name()});
+                Ok(self.compare.last_run.clone())
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "status" => Ok(self.compare.last_run.clone()),
+            #[cfg(not(target_arch = "wasm32"))]
+            "landmark-add" => {
+                let (fixed, moving) = self.fixed_moving(args)?;
+                let f = point(&args["fixed_px"]).ok_or("give fixed_px: [x, y]")?;
+                let m = point(&args["moving_px"]).ok_or("give moving_px: [x, y]")?;
+                let mut rec = match args["registration"].as_str() {
+                    Some(id) => self
+                        .compare
+                        .registration(id)
+                        .cloned()
+                        .ok_or(format!("no registration {id}"))?,
+                    None => self.landmark_registration(&fixed, &moving),
+                };
+                rec.landmarks.push(PointPair {
+                    moving: [m.x, m.y],
+                    fixed: [f.x, f.y],
+                });
+                self.refit_landmarks(rec)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "landmark-remove" => {
+                let id = args["registration"]
+                    .as_str()
+                    .ok_or("give a registration id")?;
+                let i = args["index"].as_u64().ok_or("give the landmark index")? as usize;
+                let mut rec = self
+                    .compare
+                    .registration(id)
+                    .cloned()
+                    .ok_or(format!("no registration {id}"))?;
+                if i >= rec.landmarks.len() {
+                    return Err(format!(
+                        "registration {id} has {} landmarks",
+                        rec.landmarks.len()
+                    ));
+                }
+                rec.landmarks.remove(i);
+                if rec.landmarks.is_empty() {
+                    let p = self.project.as_ref().ok_or("no project is open")?;
+                    block_on(p.store.delete_registration(&p.id, &rec.id))
+                        .map_err(|e| e.to_string())?;
+                    self.refresh_registrations();
+                    return Ok(json!({"deleted": id}));
+                }
+                self.refit_landmarks(rec)
+            }
+            "landmark-mode" => {
+                self.compare.landmarks = args["on"].as_bool().unwrap_or(!self.compare.landmarks);
+                self.compare.pending_fixed = None;
+                Ok(json!({"landmark_mode": self.compare.landmarks}))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "import" => {
+                let path = args["path"].as_str().ok_or("give a path")?;
+                let (fixed, moving) = self.fixed_moving(args)?;
+                let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+                let format = args["format"]
+                    .as_str()
+                    .unwrap_or(if path.ends_with(".csv") {
+                        "csv"
+                    } else {
+                        "json"
+                    });
+                match format {
+                    "csv" => {
+                        let mut rec = self.landmark_registration(&fixed, &moving);
+                        rec.id = String::new();
+                        rec.landmarks = parse_landmark_csv(&text)?;
+                        let mut out = self.refit_landmarks(rec)?;
+                        out["imported"] = json!(path);
+                        Ok(out)
+                    }
+                    "json" => {
+                        let v: Value =
+                            serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+                        let mut rec: RegistrationRecord = if v.get("transform").is_some() {
+                            serde_json::from_value(v.clone()).map_err(|e| format!("{path}: {e}"))?
+                        } else {
+                            let transform: Transform = serde_json::from_value(v).map_err(|e| {
+                                format!("{path}: not a Patina transform or registration: {e}")
+                            })?;
+                            RegistrationRecord {
+                                transform,
+                                ..self.landmark_registration(&fixed, &moving)
+                            }
+                        };
+                        rec.id = String::new();
+                        rec.fixed = fixed;
+                        rec.moving = moving;
+                        if !rec.method.starts_with("import") {
+                            rec.method = format!("import:{}", rec.method);
+                        }
+                        let p = self.project.as_ref().ok_or("no project is open")?;
+                        let saved = block_on(p.store.save_registration(&p.id, &rec))
+                            .map_err(|e| e.to_string())?;
+                        self.refresh_registrations();
+                        Ok(json!({"registration": saved.id, "kind": saved.transform.kind()}))
+                    }
+                    other => Err(format!("unknown format {other} (csv, json)")),
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "export" => {
+                let id = args["registration"]
+                    .as_str()
+                    .ok_or("give a registration id")?;
+                let path = args["path"].as_str().ok_or("give a path")?;
+                let rec = self
+                    .compare
+                    .registration(id)
+                    .ok_or(format!("no registration {id}"))?;
+                let text = serde_json::to_string_pretty(rec).map_err(|e| e.to_string())?;
+                std::fs::write(path, text).map_err(|e| format!("{path}: {e}"))?;
+                Ok(json!({"written": path}))
+            }
+            "overlay" => {
+                if args["remove"].as_bool() == Some(true) {
+                    self.compare.overlay = None;
+                    return Ok(self.compare_json());
+                }
+                if let Some(target) = args["slide"].as_str() {
+                    let id = self.resolve_slide(target)?;
+                    let base = self.pane_slide_id(0).ok_or("no slide in pane 0")?;
+                    let (transform, reg) = match args["registration"].as_str() {
+                        Some(r) => {
+                            let rec = self
+                                .compare
+                                .registration(r)
+                                .ok_or(format!("no registration {r}"))?;
+                            let path = if rec.moving == id && rec.fixed == base {
+                                RegPath::Forward(Box::new(rec.clone()))
+                            } else if rec.fixed == id && rec.moving == base {
+                                RegPath::Inverse(Box::new(rec.clone()))
+                            } else {
+                                return Err(format!(
+                                    "registration {r} does not link this slide to pane 0's"
+                                ));
+                            };
+                            (
+                                path.transform()
+                                    .ok_or("the registration cannot be inverted")?,
+                                Some(r.to_owned()),
+                            )
+                        }
+                        None => match self.compare.path(&id, &base) {
+                            Some(path) => {
+                                let ids = path.ids();
+                                (
+                                    path.transform()
+                                        .ok_or("the registration cannot be inverted")?,
+                                    (ids.len() == 1).then(|| ids[0].clone()),
+                                )
+                            }
+                            None => {
+                                // No registration: line up physically.
+                                let fi = self.pane_info(0).ok_or("no slide in pane 0")?;
+                                let s = self.load_slide(&id)?;
+                                let k = mpp(s.info()) / mpp(fi);
+                                (Transform::affine([k, 0.0, 0.0, 0.0, k, 0.0]), None)
+                            }
+                        },
+                    };
+                    let slide = self.load_slide(&id)?;
+                    let renderer = self.new_renderer()?;
+                    self.compare.overlay = Some(Overlay {
+                        slide_id: id,
+                        slide,
+                        renderer,
+                        transform,
+                        registration: reg,
+                        opacity: 0.5,
+                        visible: true,
+                    });
+                }
+                let ov = self
+                    .compare
+                    .overlay
+                    .as_mut()
+                    .ok_or("no overlay: give a slide")?;
+                if let Some(o) = args["opacity"].as_f64() {
+                    ov.opacity = o.clamp(0.0, 1.0) as f32;
+                }
+                if let Some(v) = args["visible"].as_bool() {
+                    ov.visible = v;
+                }
+                Ok(self.compare_json())
+            }
+            "lens" => {
+                if args["off"].as_bool() == Some(true) {
+                    self.compare.lens = None;
+                    return Ok(self.compare_json());
+                }
+                let mut lens = self.compare.lens.unwrap_or(Lens {
+                    mode: if self.compare.overlay.is_some() {
+                        LensMode::Registered
+                    } else {
+                        LensMode::Magnifier
+                    },
+                    radius: 120.0,
+                    magnification: 3.0,
+                    pinned: None,
+                });
+                if let Some(m) = args["mode"].as_str() {
+                    lens.mode = LensMode::parse(m).ok_or_else(|| {
+                        format!("unknown lens mode {m} (registered, split, magnifier)")
+                    })?;
+                }
+                if matches!(lens.mode, LensMode::Registered | LensMode::Split)
+                    && self.compare.overlay.is_none()
+                {
+                    return Err(
+                        "the registered lens needs an overlay slide: run compare.overlay first"
+                            .into(),
+                    );
+                }
+                if let Some(r) = args["radius"].as_f64() {
+                    lens.radius = r.clamp(20.0, 600.0) as f32;
+                }
+                if let Some(m) = args["magnification"].as_f64() {
+                    lens.magnification = m.clamp(1.0, 16.0);
+                }
+                if args.get("at").is_some() {
+                    lens.pinned = point(&args["at"]);
+                }
+                self.compare.lens = Some(lens);
+                Ok(self.compare_json())
+            }
+            #[cfg(target_arch = "wasm32")]
+            "run" | "status" | "landmark-add" | "landmark-remove" | "import" | "export" => {
+                Err("registration is not available in the browser build yet".into())
+            }
+            other => Err(format!("unknown compare operation {other}")),
+        }
+    }
+}
+
+/// Landmarks from `moving_x,moving_y,fixed_x,fixed_y` rows (level-0
+/// pixels), with or without a header.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn parse_landmark_csv(text: &str) -> Result<Vec<PointPair>, String> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let v: Vec<f64> = line
+            .split(',')
+            .filter_map(|s| s.trim().parse().ok())
+            .collect();
+        match v.len() {
+            4 => out.push(PointPair {
+                moving: [v[0], v[1]],
+                fixed: [v[2], v[3]],
+            }),
+            0 if i == 0 => {}
+            _ if line.trim().is_empty() => {}
+            _ => {
+                return Err(format!(
+                    "line {}: expected moving_x,moving_y,fixed_x,fixed_y",
+                    i + 1
+                ));
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err("no landmark rows".into());
+    }
+    Ok(out)
+}
+
+impl Compare for State {
+    fn compare_state(&self) -> Value {
+        self.compare_json()
+    }
+
+    fn compare_op(&mut self, op: &str, args: &Value) -> CommandResult {
+        self.compare_op_inner(op, args)
+    }
+}
+
+/// What the main canvas needs to know after drawing the extra panes.
+pub(super) struct PanesFrame {
+    pub loaded: bool,
+}
+
+impl ViewerApp {
+    /// Pane 0's rect, and pane 0's input response, for the canvas.
+    pub(super) fn compare_layout(&mut self, full: ERect) -> Vec<ERect> {
+        let rects = self.state.compare.layout(full);
+        self.state.compare.rects.clone_from(&rects);
+        rects
+    }
+
+    /// Draw the registered overlay over pane 0, right after its tiles.
+    pub(super) fn compare_paint_overlay(
+        &mut self,
+        painter: &egui::Painter,
+        screen_e: ERect,
+    ) -> bool {
+        let st = &mut self.state;
+        let (Some(s), Some(ov)) = (&st.slide, &mut st.compare.overlay) else {
+            return true;
+        };
+        if !ov.visible {
+            return true;
+        }
+        let Some(vp) = s.viewport else { return true };
+        paint_overlay(
+            ov,
+            painter,
+            screen_e,
+            &vp,
+            st.ppp,
+            st.frame,
+            st.adjust,
+            ov.opacity,
+            MeshClip::None,
+            &st.ctx,
+        )
+    }
+
+    /// The lens over pane 0, after annotations, and the shared cursor and
+    /// landmarks there. Returns false while lens tiles load.
+    pub(super) fn compare_paint_pane0_extras(
+        &mut self,
+        painter: &egui::Painter,
+        screen_e: ERect,
+        hover: Option<Pos2>,
+    ) -> bool {
+        let st = &mut self.state;
+        let Some(vp) = st.slide.as_ref().and_then(|s| s.viewport) else {
+            return true;
+        };
+        let screen = to_rect(screen_e);
+        // Landmarks of the registration between pane 0 and pane 1.
+        draw_landmarks(st, painter, 0, &vp, screen_e);
+        if let Some((k, q)) = st.compare.hover
+            && k != 0
+            && st.compare.shared_cursor
+            && let Some(p) = st.link_map(k, 0, q)
+        {
+            let sp = vp.slide_to_screen(p, screen);
+            draw_cursor(painter, Pos2::new(sp.x as f32, sp.y as f32));
+        }
+        let Some(lens) = st.compare.lens else {
+            return true;
+        };
+        let centre = match lens.pinned {
+            Some(p) => {
+                let sp = vp.slide_to_screen(p, screen);
+                Pos2::new(sp.x as f32, sp.y as f32)
+            }
+            None => match hover.filter(|h| screen_e.contains(*h)) {
+                Some(h) => h,
+                None => return true,
+            },
+        };
+        let radius = lens.radius;
+        let mut loaded = true;
+        match lens.mode {
+            LensMode::Registered | LensMode::Split => {
+                let clip = if lens.mode == LensMode::Split {
+                    MeshClip::RightHalf {
+                        center: centre,
+                        radius,
+                    }
+                } else {
+                    MeshClip::Circle {
+                        center: centre,
+                        radius,
+                    }
+                };
+                if let Some(ov) = &mut st.compare.overlay {
+                    loaded = paint_overlay(
+                        ov, painter, screen_e, &vp, st.ppp, st.frame, st.adjust, 1.0, clip, &st.ctx,
+                    );
+                }
+            }
+            LensMode::Magnifier => {
+                if let (Some(s), Some(renderer)) = (&mut st.slide, &mut st.renderer) {
+                    // A viewport magnified about the lens centre.
+                    let c = vp.screen_to_slide(
+                        Vec2::new(f64::from(centre.x), f64::from(centre.y)),
+                        screen,
+                    );
+                    let mvp = Viewport {
+                        center: c,
+                        zoom: vp.zoom * lens.magnification,
+                    };
+                    let r = f64::from(radius);
+                    let lscreen = Rect::from_min_size(
+                        Vec2::new(f64::from(centre.x) - r, f64::from(centre.y) - r),
+                        2.0 * r,
+                        2.0 * r,
+                    );
+                    let plan = plan_tiles(s, renderer, &mvp, lscreen, st.ppp, st.frame);
+                    // Add the lens's tiles to the main pane's wanted list
+                    // only when nothing else is pending, so the pane comes
+                    // first.
+                    if !s.loader.busy() {
+                        want(s, plan.wanted);
+                    }
+                    loaded = plan.loaded;
+                    let meshes: Vec<MeshTile> = plan
+                        .draw
+                        .iter()
+                        .map(|(k, r)| {
+                            let (a, b) = (r.min, r.max);
+                            let p = |x: f64, y: f64| [x as f32, y as f32];
+                            MeshTile {
+                                key: *k,
+                                verts: vec![
+                                    (p(a.x, a.y), [0.0, 0.0]),
+                                    (p(a.x, b.y), [0.0, 1.0]),
+                                    (p(b.x, a.y), [1.0, 0.0]),
+                                    (p(b.x, a.y), [1.0, 0.0]),
+                                    (p(a.x, b.y), [0.0, 1.0]),
+                                    (p(b.x, b.y), [1.0, 1.0]),
+                                ],
+                            }
+                        })
+                        .collect();
+                    painter.add(renderer.paint_mesh_callback(
+                        screen_e,
+                        &meshes,
+                        st.adjust,
+                        1.0,
+                        MeshClip::Circle {
+                            center: centre,
+                            radius,
+                        },
+                        st.ppp as f32,
+                    ));
+                }
+            }
+        }
+        // Rim and label: what the lens shows and how far to trust it.
+        let rim = Color32::from_rgb(255, 210, 80);
+        painter.circle_stroke(centre, radius, egui::Stroke::new(2.0, rim));
+        if lens.mode == LensMode::Split {
+            painter.line_segment(
+                [
+                    centre - EVec2::new(0.0, radius),
+                    centre + EVec2::new(0.0, radius),
+                ],
+                egui::Stroke::new(1.5, rim),
+            );
+        }
+        let label = match lens.mode {
+            LensMode::Magnifier => format!("{:.0}×", lens.magnification),
+            _ => {
+                let ov = st.compare.overlay.as_ref();
+                let name = ov.map_or(String::new(), |o| o.slide.info().name.clone());
+                let err = ov
+                    .and_then(|o| o.registration.as_deref())
+                    .and_then(|id| st.compare.registration(id))
+                    .and_then(|r| r.error_um.map(|e| (e, r.error_p90_um)));
+                match err {
+                    Some((e, p90)) => {
+                        let level = if e <= 5.0 {
+                            "cell level"
+                        } else if e <= 30.0 {
+                            "a few cells"
+                        } else {
+                            "region level only"
+                        };
+                        match p90 {
+                            Some(p) => format!("{name}\n±{e:.1} µm (p90 {p:.1} µm), {level}"),
+                            None => format!("{name}\n±{e:.1} µm, {level}"),
+                        }
+                    }
+                    None => format!("{name}\nalignment error unknown"),
+                }
+            }
+        };
+        let pos = centre + EVec2::new(0.0, radius + 4.0);
+        let galley =
+            painter.layout_no_wrap(label, egui::FontId::proportional(13.0), Color32::WHITE);
+        let mut bg = ERect::from_center_size(
+            pos + EVec2::new(0.0, galley.size().y / 2.0 + 2.0),
+            galley.size() + EVec2::splat(6.0),
+        );
+        // Keep the label inside the pane.
+        let shift_x =
+            (screen_e.min.x + 4.0 - bg.min.x).max(0.0) - (bg.max.x - screen_e.max.x + 4.0).max(0.0);
+        let shift_y = -(bg.max.y - screen_e.max.y + 4.0).max(0.0);
+        bg = bg.translate(EVec2::new(shift_x, shift_y));
+        painter.rect_filled(bg, 3.0, Color32::from_black_alpha(170));
+        painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
+        loaded
+    }
+
+    /// Draw panes 1.. and handle their input. Runs after pane 0.
+    pub(super) fn compare_paint_panes(
+        &mut self,
+        ui: &mut egui::Ui,
+        rects: &[ERect],
+        pane0_response: &egui::Response,
+    ) -> PanesFrame {
+        let ctx = ui.ctx().clone();
+        let mut loaded = true;
+        let hover = ctx.input(|i| i.pointer.hover_pos());
+        let st = &mut self.state;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let now = ctx.input(|i| i.time);
+            st.poll_registration(now);
+        }
+        // Pane 0 drives when the pointer is over it.
+        let mut driver = None;
+        if pane0_response.hovered() {
+            driver = Some(0);
+            if let (Some(h), Some(vp)) = (hover, st.slide.as_ref().and_then(|s| s.viewport)) {
+                st.compare.hover = Some((0, vp.screen_to_slide(to_vec(h), to_rect(rects[0]))));
+            }
+        }
+        // Landmark clicks in pane 0 set the fixed point.
+        if st.compare.landmarks
+            && pane0_response.clicked()
+            && let (Some(p), Some(vp)) = (
+                pane0_response.interact_pointer_pos(),
+                st.slide.as_ref().and_then(|s| s.viewport),
+            )
+        {
+            st.compare.pending_fixed = Some(vp.screen_to_slide(to_vec(p), to_rect(rects[0])));
+        }
+        for (k, rect) in rects.iter().enumerate().skip(1) {
+            let id = ui.scope_id().with(("compare-pane", k));
+            let response = ui.interact(*rect, id, Sense::click_and_drag());
+            let painter = ui.painter_at(*rect);
+            painter.rect_filled(*rect, 0.0, Color32::from_gray(26));
+            let screen = to_rect(*rect);
+            let Some(Some(pane)) = st.compare.panes.get_mut(k - 1) else {
+                painter.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    format!(
+                        "Pane {k}: open a slide here (Compare > Open in pane, or compare.open)"
+                    ),
+                    egui::FontId::proportional(14.0),
+                    Color32::from_gray(160),
+                );
+                continue;
+            };
+            pump(&mut pane.slide, &mut pane.renderer, &ctx, st.frame);
+            let info = pane.slide.info().clone();
+            let mut vp = *pane
+                .slide
+                .viewport
+                .get_or_insert_with(|| Viewport::fit(&info, screen));
+            if response.dragged() {
+                let d = response.drag_delta();
+                vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
+            }
+            if response.hovered() {
+                driver = Some(k);
+                let (scroll, pinch) = ctx.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
+                let factor = (f64::from(scroll) * 0.002).exp() * f64::from(pinch);
+                if (factor - 1.0).abs() > 1e-6 {
+                    let anchor = hover.map_or(screen.center(), to_vec);
+                    vp.zoom_at(anchor, factor, &info, screen);
+                }
+                if let Some(h) = hover {
+                    st.compare.hover = Some((k, vp.screen_to_slide(to_vec(h), screen)));
+                }
+            }
+            if response.double_clicked() {
+                let anchor = response
+                    .interact_pointer_pos()
+                    .map_or(screen.center(), to_vec);
+                vp.zoom_at(anchor, 2.0, &info, screen);
+            }
+            vp.clamp_to_slide(&info);
+            pane.slide.viewport = Some(vp);
+            let plan = plan_tiles(
+                &pane.slide,
+                &mut pane.renderer,
+                &vp,
+                screen,
+                st.ppp,
+                st.frame,
+            );
+            want(&pane.slide, plan.wanted);
+            loaded &= plan.loaded;
+            let quads: Vec<(TileKey, ERect)> =
+                plan.draw.iter().map(|(k, r)| (*k, to_erect(*r))).collect();
+            painter.add(pane.renderer.paint_callback(*rect, &quads, st.adjust));
+            pane.renderer
+                .evict(MAX_TEXTURES, |key| key.level == info.coarsest_level());
+            draw_scale_bar(&painter, *rect, &info, &vp);
+            // Header: slide name, link mode and expected error.
+            let header = pane_header(st, k);
+            let galley =
+                painter.layout_no_wrap(header, egui::FontId::proportional(12.0), Color32::WHITE);
+            let bg = ERect::from_min_size(
+                rect.min + EVec2::splat(6.0),
+                galley.size() + EVec2::splat(6.0),
+            );
+            painter.rect_filled(bg, 3.0, Color32::from_black_alpha(160));
+            painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
+            // Landmark clicks here complete a pair.
+            if st.compare.landmarks
+                && response.clicked()
+                && let Some(p) = response.interact_pointer_pos()
+            {
+                let mv = vp.screen_to_slide(to_vec(p), screen);
+                match st.compare.pending_fixed.take() {
+                    Some(fx) => {
+                        let moving = st.pane_slide_id(k).unwrap_or_default();
+                        let args = json!({
+                            "moving": moving,
+                            "fixed_px": [fx.x, fx.y],
+                            "moving_px": [mv.x, mv.y],
+                        });
+                        self.pending.push(("registration.landmark-add", args));
+                    }
+                    None => {
+                        st.notice = Some(
+                            "Landmarks: click the point in pane 0 first, then the same point here."
+                                .into(),
+                        );
+                    }
+                }
+            }
+            draw_landmarks(st, &painter, k, &vp, *rect);
+            if let Some((h, q)) = st.compare.hover
+                && h != k
+                && st.compare.shared_cursor
+                && let Some(p) = st.link_map(h, k, q)
+            {
+                let sp = vp.slide_to_screen(p, screen);
+                draw_cursor(&painter, Pos2::new(sp.x as f32, sp.y as f32));
+            }
+        }
+        if let Some(d) = driver {
+            st.compare.driver = d;
+        }
+        let d = st.compare.driver.min(st.compare.pane_count() - 1);
+        st.sync_panes(d);
+        PanesFrame {
+            loaded: loaded && !st.compare.busy(),
+        }
+    }
+}
+
+fn pane_header(st: &State, k: usize) -> String {
+    let name = st.pane_info(k).map_or(String::new(), |i| i.name.clone());
+    let c = &st.compare;
+    let link = match c.link {
+        LinkMode::Registered => {
+            let path = st
+                .pane_slide_id(0)
+                .zip(st.pane_slide_id(k))
+                .and_then(|(a, b)| c.path(&a, &b));
+            match path.as_ref().and_then(RegPath::error_um) {
+                Some(e) => format!("registered, ±{e:.1} µm"),
+                None if path.is_some() => "registered".to_owned(),
+                None => "registered: none for this pair, physical".to_owned(),
+            }
+        }
+        m => m.name().to_owned(),
+    };
+    format!("{k}: {name}  ·  link {link}")
+}
+
+fn draw_cursor(painter: &egui::Painter, p: Pos2) {
+    let s = egui::Stroke::new(1.5, Color32::from_rgb(80, 220, 255));
+    painter.line_segment([p - EVec2::new(10.0, 0.0), p + EVec2::new(10.0, 0.0)], s);
+    painter.line_segment([p - EVec2::new(0.0, 10.0), p + EVec2::new(0.0, 10.0)], s);
+}
+
+/// Numbered landmark markers in pane `k` (pane 0 shows fixed points, the
+/// others their moving points), with the pending fixed point.
+fn draw_landmarks(st: &State, painter: &egui::Painter, k: usize, vp: &Viewport, rect: ERect) {
+    if !st.compare.landmarks {
+        return;
+    }
+    let screen = to_rect(rect);
+    let Some(base) = st.pane_slide_id(0) else {
+        return;
+    };
+    let colour = Color32::from_rgb(255, 120, 200);
+    let mark = |p: [f64; 2], label: String| {
+        let sp = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
+        let c = Pos2::new(sp.x as f32, sp.y as f32);
+        painter.circle_stroke(c, 6.0, egui::Stroke::new(2.0, colour));
+        painter.text(
+            c + EVec2::new(8.0, -8.0),
+            egui::Align2::LEFT_BOTTOM,
+            label,
+            egui::FontId::proportional(12.0),
+            colour,
+        );
+    };
+    for r in st
+        .compare
+        .registrations
+        .iter()
+        .filter(|r| r.fixed == base && r.method == "landmarks")
+    {
+        let residuals = r.details["residuals_um"].as_array();
+        for (i, lm) in r.landmarks.iter().enumerate() {
+            let res = residuals.and_then(|a| a.get(i)).and_then(Value::as_f64);
+            let label = match res {
+                Some(e) => format!("{} ({e:.1} µm)", i + 1),
+                None => format!("{}", i + 1),
+            };
+            if k == 0 {
+                mark(lm.fixed, label);
+            } else if st.pane_slide_id(k).as_deref() == Some(r.moving.as_str()) {
+                mark(lm.moving, label);
+            }
+        }
+    }
+    if k == 0
+        && let Some(p) = st.compare.pending_fixed
+    {
+        mark([p.x, p.y], "?".into());
+    }
+}

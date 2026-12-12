@@ -21,6 +21,9 @@ use crate::overview;
 /// can hold them like any other slide.
 pub const DEMO_URI: &str = "patina:demo";
 pub const DEMO_MULTIPLEX_URI: &str = "patina:demo-multiplex";
+/// The demo slide rotated and shifted by a known amount, for trying
+/// registration and synced panes.
+pub const DEMO_MOVED_URI: &str = "patina:demo-moved";
 
 /// Longest edge of a stored thumbnail, in pixels.
 pub const THUMB_PX: u32 = 256;
@@ -33,6 +36,7 @@ pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
     match uri {
         DEMO_URI => return Ok(Arc::new(SyntheticSource::demo())),
         DEMO_MULTIPLEX_URI => return Ok(Arc::new(SyntheticSource::demo_multiplex())),
+        DEMO_MOVED_URI => return Ok(Arc::new(SyntheticSource::demo_moved())),
         _ => {}
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -479,7 +483,7 @@ fn scan_slide(
         Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
     };
     let reader = match uri {
-        DEMO_URI | DEMO_MULTIPLEX_URI => "synthetic".to_owned(),
+        DEMO_URI | DEMO_MULTIPLEX_URI | DEMO_MOVED_URI => "synthetic".to_owned(),
         _ => info.vendor.clone().unwrap_or_else(|| "unknown".into()),
     };
     block_on(store.update_slide(

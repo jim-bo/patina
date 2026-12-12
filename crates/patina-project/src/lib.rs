@@ -19,7 +19,8 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide, ProjectId,
-    ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+    ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId, SlideQuery,
+    SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::{PatinaError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -1375,7 +1376,14 @@ impl ProjectStore for LocalStore {
                  FROM registration ORDER BY id",
             )?;
             st.query_map([], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
             })?
             .collect()
         })?;

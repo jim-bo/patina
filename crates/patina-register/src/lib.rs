@@ -19,6 +19,7 @@ pub mod fit;
 pub mod gray;
 pub mod nonrigid;
 pub mod preprocess;
+pub mod validate;
 
 use std::time::Instant;
 
@@ -116,12 +117,19 @@ pub struct Registration {
     pub matches: usize,
     pub inliers: usize,
     /// Median distance between matched features after the rigid step and
-    /// after the whole registration, in microns when both slides have a
-    /// pixel size (else in fixed-slide pixels).
+    /// after the whole registration (VALIS's rTRE), in microns when both
+    /// slides have a pixel size (else in fixed-slide pixels). Measured at
+    /// the matching resolution, so an upper bound on whole slides.
     pub rigid_error: f64,
+    pub feature_error: f64,
+    /// Expected error: median and 90th percentile of the remaining shift in
+    /// tissue patches checked at near-cell resolution ([`validate`]); the
+    /// feature distances when too few patches could be checked.
     pub error: f64,
-    /// 90th percentile of the same distances.
     pub error_p90: f64,
+    /// Patches checked for `error`, and their resolution in µm per pixel.
+    pub checks: usize,
+    pub check_um_per_px: f64,
     pub error_unit: String,
     /// Correlation of the processed fixed and aligned moving images inside
     /// the tissue, before and after alignment (1 is a perfect match).
@@ -265,9 +273,9 @@ pub fn register(
     let errors = |t: &Transform| -> Vec<f64> {
         inlier_pairs
             .iter()
-            .filter_map(|(s, d)| {
+            .map(|(s, d)| {
                 let q = t.forward(*s);
-                Some(to_unit((q.x - d.x).hypot(q.y - d.y)))
+                to_unit((q.x - d.x).hypot(q.y - d.y))
             })
             .collect()
     };
@@ -328,14 +336,45 @@ pub fn register(
     }
     let correlation_after = gray::correlation(&f.image, &warp_moving(&transform), Some(&f.mask));
 
+    // Check the result at close to cell resolution, at matched features
+    // spread over the tissue.
+    let processed_um = unit_scale.map_or(f.downsample, |u| u * f.downsample);
+    let vopts = validate::ValidateOptions {
+        um_per_px: (processed_um / 12.0).max(0.25),
+        ..Default::default()
+    };
+    let points: Vec<Vec2> = spread(&inlier_pairs, 24)
+        .iter()
+        .map(|p| Vec2::new(p.fixed[0], p.fixed[1]))
+        .collect();
+    let checks = validate::measure(fixed, moving, &transform, &points, &vopts)?;
+    let check_errors: Vec<f64> = checks.iter().map(|c| c.error).collect();
+    let (error, error_p90) = if check_errors.len() >= 5 {
+        (
+            fit::median(&check_errors),
+            fit::quantile(&check_errors, 0.9),
+        )
+    } else {
+        notes.push(format!(
+            "only {} tissue patches could be checked at {:.2} µm/px; the error shown is the \
+             feature distance, an upper bound",
+            check_errors.len(),
+            vopts.um_per_px
+        ));
+        (fit::median(&final_err), fit::quantile(&final_err, 0.9))
+    };
+
     Ok(Registration {
         method: opts.method,
         transform,
         matches: pairs.len(),
         inliers: n_in,
         rigid_error: fit::median(&rigid_err),
-        error: fit::median(&final_err),
-        error_p90: fit::quantile(&final_err, 0.9),
+        feature_error: fit::median(&final_err),
+        error,
+        error_p90,
+        checks: check_errors.len(),
+        check_um_per_px: vopts.um_per_px,
         error_unit: if unit_scale.is_some() { "um" } else { "px" }.into(),
         correlation_before,
         correlation_after,

@@ -465,9 +465,9 @@ fn detections_survive_reopening_and_go_with_their_slide() {
 
 #[test]
 fn registrations_round_trip_revise_and_follow_slide_deletion() {
+    use patina_core::Transform;
     use patina_core::project::RegistrationRecord;
     use patina_core::transform::{PointPair, similarity};
-    use patina_core::Transform;
 
     let dir = temp_dir("registration");
     let path = dir.join("reg.patina");

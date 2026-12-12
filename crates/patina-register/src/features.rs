@@ -48,7 +48,7 @@ impl Default for DetectOptions {
 /// The BRIEF sampling pattern: pairs of points in a disc of radius
 /// [`PATCH`], Gaussian distributed (Calonder et al. 2010, pattern G II).
 fn pattern() -> Vec<[f64; 4]> {
-    let mut r = Rng::new(0x5EED_0F_B41EF);
+    let mut r = Rng::new(0x05EE_D0FB_41EF);
     let sigma = PATCH / 2.5;
     let mut out = Vec::with_capacity(BITS);
     while out.len() < BITS {

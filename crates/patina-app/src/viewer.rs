@@ -28,6 +28,8 @@ use crate::readout::{self, Readout};
 use crate::render::TileRenderer;
 use crate::wand::WandReader;
 
+mod compare;
+
 /// Most tile textures kept on the GPU. 512 x 512 RGBA with mipmaps is about
 /// 1.4 MB each, so this is roughly 540 MB at worst.
 const MAX_TEXTURES: usize = 384;
@@ -453,6 +455,8 @@ struct State {
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+    /// Phase 7: more panes, links, registrations, overlay and lens.
+    compare: compare::CompareState,
 }
 
 /// The sign-in dialog's fields.
@@ -929,6 +933,11 @@ impl State {
             "selected_detection": s.detections.selected(),
             "analysis": self.analysis_status()["state"],
             "project": self.project_json(),
+            "compare": if self.compare.active() || !self.compare.registrations.is_empty() {
+                self.compare_json()
+            } else {
+                serde_json::Value::Null
+            },
         })
     }
 
@@ -967,6 +976,14 @@ impl State {
 }
 
 impl Viewer for State {
+    fn compare(&mut self) -> Option<&mut dyn patina_api::Compare> {
+        Some(self)
+    }
+
+    fn compare_ref(&self) -> Option<&dyn patina_api::Compare> {
+        Some(self)
+    }
+
     fn has_slide(&self) -> bool {
         self.slide.is_some()
     }
@@ -1719,6 +1736,7 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 start_source: None,
                 ann_baseline: None,
+                compare: compare::CompareState::default(),
                 detectors: Vec::new(),
                 analysis: None,
                 last_analysis: Value::Null,
@@ -2309,9 +2327,27 @@ impl ViewerApp {
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
-        let screen_e = response.rect;
-        painter.rect_filled(screen_e, 0.0, Color32::from_gray(32));
+        // With several panes the main slide is pane 0, the first cell.
+        let multi = self.state.compare.pane_count() > 1;
+        let sense = if multi {
+            Sense::hover()
+        } else {
+            Sense::click_and_drag()
+        };
+        let (full_response, painter) = ui.allocate_painter(ui.available_size(), sense);
+        painter.rect_filled(full_response.rect, 0.0, Color32::from_gray(32));
+        let pane_rects = self.compare_layout(full_response.rect);
+        let response = if multi {
+            ui.interact(
+                pane_rects[0],
+                ui.scope_id().with("compare-pane-0"),
+                Sense::click_and_drag(),
+            )
+        } else {
+            full_response
+        };
+        let screen_e = pane_rects[0];
+        let painter = painter.with_clip_rect(screen_e.union(pane_rects[pane_rects.len() - 1]));
         let st = &mut self.state;
         st.screen = to_rect(screen_e);
         st.ppp = f64::from(ctx.pixels_per_point());
@@ -2539,6 +2575,9 @@ impl ViewerApp {
         renderer.evict(MAX_TEXTURES, |k| k.level == coarsest);
 
         painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
+        let overlay_loaded = self.compare_paint_overlay(&painter, screen_e);
+        let st = &mut self.state;
+        let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
         let opts = annotate::PaintOptions {
@@ -2571,11 +2610,21 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::ScaleBar) {
             draw_scale_bar(&painter, screen_e, &info, &vp);
         }
+        let hover_pos = hover;
+        let lens_loaded = self.compare_paint_pane0_extras(&painter, screen_e, hover_pos);
+        let st = &mut self.state;
+        let Some(s) = &mut st.slide else { return };
         if let (Some(r), Some(t)) = (overview_rect, &s.overview) {
             draw_overview(&painter, r, t, &info, &vp, screen);
         }
 
         let loading = s.loader.busy() || s.jobs_pending() || st.analysis.is_some();
+        let panes = if st.compare.active() {
+            self.compare_paint_panes(ui, &pane_rects, &response)
+        } else {
+            compare::PanesFrame { loaded: true }
+        };
+        let all_loaded = all_loaded && overlay_loaded && lens_loaded && panes.loaded;
         let dt = ctx.input(|i| i.unstable_dt);
         self.stats.push(dt);
         if self.options.bench {
