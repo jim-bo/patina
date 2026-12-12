@@ -462,3 +462,57 @@ fn detections_survive_reopening_and_go_with_their_slide() {
     block_on(store.save_detections(&p, &id, None)).unwrap();
     assert_eq!(block_on(store.load_detections(&p, &id)).unwrap(), None);
 }
+
+#[test]
+fn registrations_round_trip_revise_and_follow_slide_deletion() {
+    use patina_core::Transform;
+    use patina_core::project::RegistrationRecord;
+    use patina_core::transform::{PointPair, similarity};
+
+    let dir = temp_dir("registration");
+    let path = dir.join("reg.patina");
+    let store = LocalStore::create(&path, "Reg", "tester").unwrap();
+    let p = store.id().to_owned();
+    let he = add(&store, &p, "he");
+    let cd8 = add(&store, &p, "cd8");
+    let rec = RegistrationRecord {
+        id: String::new(),
+        fixed: he.clone(),
+        moving: cd8.clone(),
+        transform: Transform::affine(similarity(1.0, 0.1, 5.0, 6.0)),
+        method: "landmarks".into(),
+        landmarks: vec![PointPair {
+            moving: [1.0, 2.0],
+            fixed: [3.0, 4.0],
+        }],
+        error_um: Some(1.5),
+        error_p90_um: None,
+        details: serde_json::json!({"note": "test"}),
+        revision: 0,
+        created_by: String::new(),
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    let saved = block_on(store.save_registration(&p, &rec)).unwrap();
+    assert!(!saved.id.is_empty());
+    assert_eq!(saved.revision, 1);
+    assert_eq!(saved.created_by, "tester");
+
+    let mut edit = saved.clone();
+    edit.method = "affine".into();
+    let again = block_on(store.save_registration(&p, &edit)).unwrap();
+    assert_eq!((again.id.as_str(), again.revision), (saved.id.as_str(), 2));
+
+    // Survives reopening the file.
+    drop(store);
+    let store = LocalStore::open(&path, "tester").unwrap();
+    let all = block_on(store.list_registrations(&p)).unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].transform, rec.transform);
+    assert_eq!(all[0].landmarks, rec.landmarks);
+    assert_eq!(all[0].method, "affine");
+
+    // Removing a slide removes its registrations.
+    block_on(store.remove_slides(&p, std::slice::from_ref(&cd8))).unwrap();
+    assert!(block_on(store.list_registrations(&p)).unwrap().is_empty());
+}

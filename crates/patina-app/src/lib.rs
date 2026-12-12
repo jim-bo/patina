@@ -7,6 +7,7 @@ mod annotate;
 mod automation;
 mod builtin;
 mod channels_ui;
+mod compare_cmds;
 mod decode;
 mod dialog;
 mod extensions;

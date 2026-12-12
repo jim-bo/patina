@@ -23,6 +23,10 @@ exports CSV and QuPath GeoJSON; see [docs/analysis.md](docs/analysis.md).
 For multiplexed images it measures every channel per cell compartment, gates
 markers, classifies phenotypes, counts them per region, exports and compares
 readers' calls, and has a channel lens; see [docs/multiplex.md](docs/multiplex.md).
+Compare puts slides side by side in linked panes, registers them in pure Rust
+(landmarks, automatic similarity and non-rigid alignment after VALIS's
+method), and shows the registered slide as an overlay or a lens with its
+measured error; see [docs/compare.md](docs/compare.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
@@ -281,6 +285,10 @@ keeps its own licence:
   model was trained on MoNuSeg (CC BY-NC-SA 4.0), so check that suits your
   use. Patina shows each model's licence before download (see
   [docs/analysis.md](docs/analysis.md)).
+- **Registration** in `crates/patina-register` reimplements methods from
+  [VALIS](https://github.com/MathOnco/valis) (MIT, © 2021-2025
+  Chandler Gatenbee); its notice is in
+  [crates/patina-register/NOTICE-VALIS.md](crates/patina-register/NOTICE-VALIS.md).
 - **Dependencies** are permissively licensed (MIT, Apache-2.0, BSD and
   similar). CI runs `cargo deny check licenses` against the list in
   [deny.toml](deny.toml). egui bundles fonts under the SIL Open Font
