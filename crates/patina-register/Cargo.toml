@@ -1,0 +1,22 @@
+[package]
+name = "patina-register"
+description = "Slide registration for Patina in pure Rust: landmark fits, automatic rigid and affine alignment, and non-rigid alignment after VALIS's method."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-core.workspace = true
+patina-analysis.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+patina-slide.workspace = true
+async-trait.workspace = true
+
+[lints]
+workspace = true

@@ -27,6 +27,7 @@ pub mod project;
 pub mod source;
 pub mod synthetic;
 pub mod time;
+pub mod transform;
 pub mod viewport;
 pub mod wand;
 
@@ -47,6 +48,7 @@ pub use project::{
 };
 pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource};
 pub use synthetic::SyntheticSource;
+pub use transform::{DisplacementField, Transform};
 pub use viewport::{Rect, Vec2, Viewport, VisibleTile};
 
 /// `Send + Sync` on native targets and nothing on wasm32, where futures and

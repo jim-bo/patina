@@ -4266,6 +4266,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "patina-register"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "log",
+ "patina-analysis",
+ "patina-core",
+ "patina-slide",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "patina-remote"
 version = "0.0.1"
 dependencies = [
