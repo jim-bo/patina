@@ -11,10 +11,13 @@ mod decode;
 mod dialog;
 mod extensions;
 mod icons;
+mod lens;
 mod loader;
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
+mod multiplex;
+mod multiplex_ui;
 mod objects;
 mod overview;
 mod prefs;

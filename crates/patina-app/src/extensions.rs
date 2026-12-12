@@ -14,6 +14,7 @@ pub fn registry() -> Registry {
     list.push(&crate::project_cmds::ProjectCommands);
     list.push(&crate::server_cmds::ServerCommands);
     list.push(&crate::analysis::AnalysisCommands);
+    list.push(&crate::multiplex::MultiplexCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&InstalledModels);
     // Compiled-in extensions go here, each behind its feature.

@@ -257,3 +257,41 @@ impl<T: TileSource + ?Sized> TileSource for Arc<T> {
         (**self).tile_url(key)
     }
 }
+
+/// Another source's tiles with different details, such as the channel
+/// names and pixel size a project records for a slide. Analysis runs on
+/// this, so measurement names match the names the viewer shows.
+pub struct WithInfo {
+    inner: Arc<dyn TileSource>,
+    info: SlideInfo,
+}
+
+impl WithInfo {
+    pub fn new(inner: Arc<dyn TileSource>, info: SlideInfo) -> Self {
+        Self { inner, info }
+    }
+}
+
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+impl TileSource for WithInfo {
+    fn info(&self) -> &SlideInfo {
+        &self.info
+    }
+
+    async fn tile(&self, key: TileKey) -> Result<Tile> {
+        self.inner.tile(key).await
+    }
+
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        self.inner.tile_channels(key, channels).await
+    }
+
+    async fn associated(&self, name: &str) -> Result<Tile> {
+        self.inner.associated(name).await
+    }
+
+    fn cache_stats(&self) -> Option<CacheStats> {
+        self.inner.cache_stats()
+    }
+}
