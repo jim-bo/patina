@@ -136,8 +136,10 @@ tier = "core"
 # One raw cycle from the Laboratory of Systems Pharmacology's MCMICRO
 # exemplar: 4 channels, 16-bit, several overlapping fields of view.
 url = "https://mcmicro.s3.amazonaws.com/exemplars/001/exemplar-001/raw/exemplar-001-cycle-06.ome.tiff"
+sha256 = "e16298f787fee134144b3c4738985e38e3881b37a4da9542958eb3dce35d5057"
 file = "exemplar-001-cycle-06.ome.tiff"
-expect = "unknown"
+# wsi-rs 0.9.2 rejects it as an untiled (striped) OME-TIFF, like Leica-1.
+expect = "fail"
 
 # ------------------------------------------------------------ extended tier
 
