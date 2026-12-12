@@ -74,6 +74,8 @@ Added to the plan doc as two phases after Multiplex (details and gates in
   views with brushing, density-map layers, populations, and statistics for the
   lens, the view and annotations.
 
+Decided 2026-12-12: Compare comes before Explore.
+
 A channel-only lens (other channels of the same image, no registration) is
 cheap and can ship early with the Multiplex phase.
 

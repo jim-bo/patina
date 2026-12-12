@@ -224,10 +224,13 @@ Later, not scheduled: SEAL-style image glyphs in the embedding,
 Visinity-style neighbourhood search, set comparison of two populations,
 HistoSearch-style "find similar regions".
 
+## Decisions
+
+- 2026-12-12: Compare (Phase 7) comes before Explore (Phase 8), since
+  Compare needs no cell detection.
+
 ## Open questions for the owner
 
-- Should Compare come before Explore? Compare needs no detections; Explore
-  needs Phase 4 and is most useful with multiplex data.
 - Non-rigid registration: write a Rust solver, or run VALIS as an optional
   Python sidecar?
 - Which public paired-slide dataset should join the test corpus (ACROBAT,
