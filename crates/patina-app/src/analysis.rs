@@ -267,7 +267,7 @@ fn register(r: &mut Registry) {
             "Models available to download",
             Menu::Analyze,
             json!({"type": "object", "properties": {
-                "source": {"type": "string", "description": "A URL or folder with models.json; default the Patina models release (or PATINA_MODELS_URL)"}
+                "source": {"type": "string", "description": "A mirror (URL or folder) with the weights files by name, or with its own models.json; default the built-in catalogue, which downloads from where each model's authors publish it (or PATINA_MODELS_URL)"}
             }}),
             |_v, args| {
                 #[cfg(not(target_arch = "wasm32"))]
@@ -291,8 +291,8 @@ fn register(r: &mut Registry) {
             "Download models",
             Menu::Analyze,
             json!({"type": "object", "properties": {
-                "models": {"type": "array", "items": {"type": "string"}, "description": "Model names; default all on offer"},
-                "source": {"type": "string", "description": "A URL or folder with models.json; default the Patina models release"}
+                "models": {"type": "array", "items": {"type": "string"}, "description": "Model names; default all on offer (Cellpose-SAM alone is 1.2 GB)"},
+                "source": {"type": "string", "description": "A mirror (URL or folder) with the weights files by name; default the built-in catalogue (or PATINA_MODELS_URL)"}
             }}),
             |v, args| {
                 let names = args["models"]
@@ -652,8 +652,9 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
             })?,
         None => pick_detector(&detectors, multi).ok_or_else(|| {
             format!(
-                "No cell detection model is installed. Export the StarDist models with \
-                 scripts/export-stardist-onnx.py into one of {:?}",
+                "No cell detection model is installed. Download one with Analyze > \
+                 Download models (analysis.download-models), or put a model card and its \
+                 weights into one of {:?}",
                 model_folders()
             )
         })?,
@@ -965,7 +966,18 @@ pub struct DetectDraft {
     pub pixel_size_um: f64,
     pub prob_threshold: f64,
     pub cell_expansion_um: f64,
+    /// Cellpose: nuclear channel, if any (`channel` is the cytoplasm).
+    pub nuclear_channel: Option<usize>,
+    pub diameter_um: f64,
+    pub cellprob_threshold: f64,
+    pub flow_threshold: f64,
     pub whole_slide: bool,
+}
+
+/// Whether a detector takes Cellpose's settings (a cell diameter) rather
+/// than StarDist's.
+fn is_cellpose(d: &dyn Detector) -> bool {
+    d.params()["properties"]["diameter_um"].is_object()
 }
 
 impl DetectDraft {
@@ -977,22 +989,56 @@ impl DetectDraft {
             pixel_size_um: 0.5,
             prob_threshold: 0.5,
             cell_expansion_um: 5.0,
+            nuclear_channel: None,
+            diameter_um: 12.0,
+            cellprob_threshold: 0.0,
+            flow_threshold: 0.4,
             whole_slide: false,
         };
         if let Some(d) = d {
-            draft.defaults_from(d.as_ref());
+            draft.defaults_from(d.as_ref(), channels);
         }
         draft
     }
 
-    fn defaults_from(&mut self, d: &dyn Detector) {
+    fn defaults_from(&mut self, d: &dyn Detector, channels: &[String]) {
         let p = d.params();
+        // "... (default 0.5)" or "...; default 12 µm".
         let num = |k: &str| {
             p["properties"][k]["description"]
                 .as_str()
                 .and_then(|s| s.split("default ").nth(1))
-                .and_then(|s| s.trim_end_matches(')').parse::<f64>().ok())
+                .and_then(|s| {
+                    let n: String = s
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+                        .collect();
+                    n.parse::<f64>().ok()
+                })
         };
+        if is_cellpose(d) {
+            for (k, v) in [
+                ("diameter_um", &mut self.diameter_um),
+                ("cellprob_threshold", &mut self.cellprob_threshold),
+                ("flow_threshold", &mut self.flow_threshold),
+            ] {
+                if let Some(x) = num(k) {
+                    *v = x;
+                }
+            }
+            // Cytoplasm: the first channel that is not nuclear.
+            let nuc = nuclear_channel(channels);
+            let named = channels.get(nuc).is_some_and(|n| {
+                let n = n.to_ascii_lowercase();
+                n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear")
+            });
+            self.nuclear_channel = named.then_some(nuc);
+            self.channel = (0..channels.len())
+                .find(|&i| Some(i) != self.nuclear_channel)
+                .unwrap_or(0);
+            return;
+        }
+        self.channel = nuclear_channel(channels);
         if let Some(v) = num("pixel_size_um") {
             self.pixel_size_um = v;
         }
@@ -1029,7 +1075,7 @@ pub fn dialog(
                 if ui.button("Download models…").clicked() {
                     run = Some(("analysis.models", json!({})));
                 }
-                ui.weak("Or put model files (.onnx with their .json card) in one of:");
+                ui.weak("Or put a model card (.json) and its weights in one of:");
                 for f in model_folders() {
                     ui.monospace(f);
                 }
@@ -1056,46 +1102,18 @@ pub fn dialog(
                                 };
                                 if r.clicked() {
                                     d.detector = x.id().to_owned();
-                                    d.defaults_from(x.as_ref());
+                                    d.defaults_from(x.as_ref(), channels);
                                 }
                             }
                         })
                         .response
                         .labelled_by(label.id);
                     ui.end_row();
-                    let wants_channel =
-                        current.is_some_and(|x| x.params()["properties"]["channel"].is_object());
-                    if wants_channel && !channels.is_empty() {
-                        let label = ui.label("Nuclear channel");
-                        egui::ComboBox::from_id_salt("channel")
-                            .selected_text(channels.get(d.channel).cloned().unwrap_or_default())
-                            .show_ui(ui, |ui| {
-                                for (i, n) in channels.iter().enumerate() {
-                                    ui.selectable_value(&mut d.channel, i, n);
-                                }
-                            })
-                            .response
-                            .labelled_by(label.id);
-                        ui.end_row();
+                    if current.is_some_and(|x| is_cellpose(x.as_ref())) {
+                        cellpose_rows(ui, &mut d, channels);
+                    } else {
+                        stardist_rows(ui, &mut d, current, channels);
                     }
-                    ui.label("Pixel size (µm)");
-                    ui.add(
-                        egui::DragValue::new(&mut d.pixel_size_um)
-                            .range(0.1..=10.0)
-                            .speed(0.01),
-                    );
-                    ui.end_row();
-                    ui.label("Probability threshold");
-                    ui.add(egui::Slider::new(&mut d.prob_threshold, 0.05..=0.95));
-                    ui.end_row();
-                    ui.label("Cell expansion (µm)");
-                    ui.add(
-                        egui::DragValue::new(&mut d.cell_expansion_um)
-                            .range(0.0..=50.0)
-                            .speed(0.1),
-                    )
-                    .on_hover_text("Grow cells this far around each nucleus; 0 for nuclei only");
-                    ui.end_row();
                 });
             ui.separator();
             ui.checkbox(&mut d.whole_slide, "Whole slide");
@@ -1124,15 +1142,28 @@ pub fn dialog(
                 }
             });
             if go {
-                let mut params = json!({
-                    "pixel_size_um": d.pixel_size_um,
-                    "prob_threshold": d.prob_threshold,
-                    "cell_expansion_um": d.cell_expansion_um,
-                });
-                let nuclear = detectors.iter().any(|x| {
-                    x.id() == d.detector && x.params()["properties"]["channel"].is_object()
-                });
-                if nuclear {
+                let chosen = detectors.iter().find(|x| x.id() == d.detector);
+                let mut params = if chosen.is_some_and(|x| is_cellpose(x.as_ref())) {
+                    let mut p = json!({
+                        "diameter_um": d.diameter_um,
+                        "cellprob_threshold": d.cellprob_threshold,
+                        "flow_threshold": d.flow_threshold,
+                    });
+                    if !channels.is_empty() {
+                        p["nuclear_channel"] =
+                            d.nuclear_channel.map_or(json!("none"), |c| json!(c));
+                    }
+                    p
+                } else {
+                    json!({
+                        "pixel_size_um": d.pixel_size_um,
+                        "prob_threshold": d.prob_threshold,
+                        "cell_expansion_um": d.cell_expansion_um,
+                    })
+                };
+                let wants_channel =
+                    chosen.is_some_and(|x| x.params()["properties"]["channel"].is_object());
+                if wants_channel && !channels.is_empty() {
                     params["channel"] = json!(d.channel);
                 }
                 let mut args = json!({ "detector": d.detector, "params": params });
@@ -1147,6 +1178,90 @@ pub fn dialog(
     } else {
         (Some(d), None)
     }
+}
+
+fn channel_combo(ui: &mut egui::Ui, id: &str, label: &str, value: &mut usize, channels: &[String]) {
+    let label = ui.label(label);
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(channels.get(*value).cloned().unwrap_or_default())
+        .show_ui(ui, |ui| {
+            for (i, n) in channels.iter().enumerate() {
+                ui.selectable_value(value, i, n);
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    ui.end_row();
+}
+
+/// StarDist's settings: nuclear channel, resolution, threshold, cells.
+fn stardist_rows(
+    ui: &mut egui::Ui,
+    d: &mut DetectDraft,
+    current: Option<&Arc<dyn Detector>>,
+    channels: &[String],
+) {
+    let wants_channel = current.is_some_and(|x| x.params()["properties"]["channel"].is_object());
+    if wants_channel && !channels.is_empty() {
+        channel_combo(ui, "channel", "Nuclear channel", &mut d.channel, channels);
+    }
+    ui.label("Pixel size (µm)");
+    ui.add(
+        egui::DragValue::new(&mut d.pixel_size_um)
+            .range(0.1..=10.0)
+            .speed(0.01),
+    );
+    ui.end_row();
+    ui.label("Probability threshold");
+    ui.add(egui::Slider::new(&mut d.prob_threshold, 0.05..=0.95));
+    ui.end_row();
+    ui.label("Cell expansion (µm)");
+    ui.add(
+        egui::DragValue::new(&mut d.cell_expansion_um)
+            .range(0.0..=50.0)
+            .speed(0.1),
+    )
+    .on_hover_text("Grow cells this far around each nucleus; 0 for nuclei only");
+    ui.end_row();
+}
+
+/// Cellpose's settings: channels (fluorescence), cell size, thresholds.
+fn cellpose_rows(ui: &mut egui::Ui, d: &mut DetectDraft, channels: &[String]) {
+    if !channels.is_empty() {
+        channel_combo(ui, "channel", "Cytoplasm channel", &mut d.channel, channels);
+        let label = ui.label("Nuclear channel");
+        egui::ComboBox::from_id_salt("nuclear-channel")
+            .selected_text(
+                d.nuclear_channel
+                    .and_then(|c| channels.get(c).cloned())
+                    .unwrap_or_else(|| "None".into()),
+            )
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.nuclear_channel, None, "None");
+                for (i, n) in channels.iter().enumerate() {
+                    ui.selectable_value(&mut d.nuclear_channel, Some(i), n);
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        ui.end_row();
+    }
+    ui.label("Cell diameter (µm)");
+    ui.add(
+        egui::DragValue::new(&mut d.diameter_um)
+            .range(2.0..=200.0)
+            .speed(0.1),
+    )
+    .on_hover_text("Typical cell diameter; the slide is read so cells are about 30 pixels across");
+    ui.end_row();
+    ui.label("Cell probability threshold");
+    ui.add(egui::Slider::new(&mut d.cellprob_threshold, -6.0..=6.0))
+        .on_hover_text("Lower finds more and larger cells");
+    ui.end_row();
+    ui.label("Flow threshold");
+    ui.add(egui::Slider::new(&mut d.flow_threshold, 0.0..=3.0))
+        .on_hover_text("Largest flow error a cell may have; higher keeps more cells, 0 keeps all");
+    ui.end_row();
 }
 
 /// The selected area annotation's name, for the dialog.

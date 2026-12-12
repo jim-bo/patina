@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 
 use crate::image::{Bands, Image, percentiles, read_region};
 use crate::measure::{self, Poly};
-use crate::model::{InputKind, ModelCard};
+use crate::model::{InputKind, ModelCard, WeightsFormat};
 use crate::net::{Network, TractNetwork};
 use crate::stardist;
+use crate::stardist_net::StarDistNet;
 
 /// Default cell expansion around each nucleus, as QuPath's.
 pub const DEFAULT_CELL_EXPANSION_UM: f64 = 5.0;
@@ -41,7 +42,7 @@ pub struct StarDistDetector {
     id: String,
     label: String,
     description: String,
-    net: Mutex<Option<Arc<TractNetwork>>>,
+    net: Mutex<Option<Arc<dyn Network>>>,
     /// Swapped in by tests and benchmarks; normally `None`.
     custom: Option<Arc<dyn Network>>,
 }
@@ -51,6 +52,7 @@ impl StarDistDetector {
         let what = match card.input {
             InputKind::Rgb => "brightfield H&E",
             InputKind::Nuclear => "a nuclear channel (DAPI, Hoechst) of fluorescence or multiplex",
+            InputKind::CytoNuclear => "cells",
         };
         Self {
             id: card.name.clone(),
@@ -93,11 +95,21 @@ impl StarDistDetector {
         if let Some(n) = slot.as_ref() {
             return Ok(n.clone());
         }
-        let n = Arc::new(TractNetwork::load(
-            &self.card.onnx_path(),
-            self.card.tile_size,
-            self.card.channels_in,
-        )?);
+        let path = self.card.weights_path();
+        let n: Arc<dyn Network> = match self.card.format {
+            WeightsFormat::Onnx => Arc::new(TractNetwork::load(
+                &path,
+                self.card.tile_size,
+                self.card.channels_in,
+            )?),
+            WeightsFormat::KerasH5 => Arc::new(StarDistNet::load(&path, self.card.grid)?),
+            WeightsFormat::Pytorch => {
+                return Err(format!(
+                    "{}: StarDist weights are Keras or ONNX, not PyTorch",
+                    self.card.title
+                ));
+            }
+        };
         *slot = Some(n.clone());
         Ok(n)
     }
@@ -140,6 +152,9 @@ impl StarDistDetector {
                         .ok_or_else(|| format!("no channel named {s:?}; channels: {names:?}"))?,
                     _ => nuclear_channel(&names),
                 })
+            }
+            InputKind::CytoNuclear => {
+                return Err(format!("{} is not a StarDist model", card.title));
             }
         };
         let f = |k: &str| params[k].as_f64();
@@ -216,7 +231,7 @@ impl Detector for StarDistDetector {
         if self.custom.is_some() {
             return Ok(());
         }
-        let p = self.card.onnx_path();
+        let p = self.card.weights_path();
         if p.is_file() {
             Ok(())
         } else {
@@ -262,7 +277,7 @@ impl Detector for StarDistDetector {
         let in_bands: Vec<u32> = p.channel.map(|c| vec![c as u32]).unwrap_or_default();
         let (bands, fill) = match card.input {
             InputKind::Rgb => (Bands::All, 255.0),
-            InputKind::Nuclear => (Bands::Some(&in_bands), 0.0),
+            InputKind::Nuclear | InputKind::CytoNuclear => (Bands::Some(&in_bands), 0.0),
         };
         // Percentiles over the whole region, read small enough to be quick
         // (exact for regions up to 2048 analysis pixels on a side).
