@@ -67,9 +67,17 @@ alignment.
    PyTorch, so the port means writing the feature matching, rigid fit and
    non-rigid displacement field in Rust, checked against VALIS output on the
    same slide pairs.
-6. **Test data.** ACROBAT and ANHIR provide landmarks for error measurement;
-   an Orion-style same-section H&E and IF pair tests the cell-level case.
-   Check each dataset's licence before adding it to the test corpus.
+6. **Test data.** `scripts/make-registration-pairs.py` builds small pairs
+   from the public Orion CRC01 slide (same-section H&E and IF, the H&E
+   already registered to the IF grid) by reading only the tiles it needs
+   over HTTP, about 70 MB in total: a 2048 px full-resolution tile and the
+   whole slide at 10.4 µm/px, each as H&E, 6-channel IF and an H&E warped by
+   a known affine plus smooth non-rigid transform, with the transform and 40
+   exact landmark pairs. Outputs go to `test-data/registration/` and are not
+   committed (the Orion image licence is not stated). Larger options for
+   later: ACROBAT (CC BY 4.0, 449 GiB, landmarks held by the challenge),
+   ANHIR (CC BY-NC-SA, login, landmarks included) and HyReCo (restained and
+   consecutive, about 740 GB, IEEE DataPort login).
 
 ## Patina
 

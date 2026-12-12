@@ -233,8 +233,7 @@ HistoSearch-style "find similar regions".
   Rust reimplementation of VALIS's approach (VALIS is MIT licensed; credit
   it in the code and docs), not a Python sidecar. VALIS depends on OpenCV,
   SimpleITK and PyTorch, so this is a port of the method, not vendored code.
-
-## Open questions for the owner
-
-- Which public paired-slide dataset should join the test corpus (ACROBAT,
-  ANHIR, an Orion same-section pair)?
+- 2026-12-12: test pairs come from the public Orion CRC01 slide, cropped
+  small by `scripts/make-registration-pairs.py` (see
+  [registration.md](registration.md)); ACROBAT, ANHIR and HyReCo stay
+  options for larger accuracy tests.
