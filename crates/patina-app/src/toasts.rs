@@ -1,0 +1,178 @@
+//! Short messages in the bottom-right corner of the window: what a command
+//! did, or why it could not. They replace the red text that used to sit in
+//! the menu bar. Each fades on its own (errors stay longer), pauses while
+//! the pointer is on it, and closes on a click.
+
+use egui::{Align2, Stroke};
+
+/// Most messages on screen at once; older ones go first.
+const MAX: usize = 4;
+const INFO_SECS: f64 = 5.0;
+const ERROR_SECS: f64 = 12.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Info,
+    Error,
+}
+
+impl Kind {
+    /// Commands report through one message string, so guess from its words.
+    pub fn of(text: &str) -> Self {
+        let t = text.to_lowercase();
+        const BAD: [&str; 13] = [
+            "could not",
+            "couldn't",
+            "cannot",
+            "can't",
+            "error",
+            "failed",
+            "not available",
+            "no slide",
+            "denied",
+            "invalid",
+            "not allowed",
+            "first",
+            "has no ",
+        ];
+        if BAD.iter().any(|w| t.contains(w)) || t.starts_with("no ") {
+            Kind::Error
+        } else {
+            Kind::Info
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Toast {
+    text: String,
+    kind: Kind,
+    /// When it went up (or the pointer last left it), in egui seconds.
+    since: f64,
+    id: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Toasts {
+    items: Vec<Toast>,
+    last: Option<String>,
+    next_id: u64,
+}
+
+impl Toasts {
+    pub fn push(&mut self, text: String, now: f64) {
+        // The same message again restarts its timer rather than stacking.
+        self.items.retain(|t| t.text != text);
+        self.items.push(Toast {
+            kind: Kind::of(&text),
+            text: text.clone(),
+            since: now,
+            id: self.next_id,
+        });
+        self.next_id += 1;
+        if self.items.len() > MAX {
+            self.items.remove(0);
+        }
+        self.last = Some(text);
+    }
+
+    /// The most recent message, shown or not.
+    pub fn last(&self) -> Option<&str> {
+        self.last.as_deref()
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context, now: f64) {
+        self.items.retain(|t| {
+            let life = match t.kind {
+                Kind::Info => INFO_SECS,
+                Kind::Error => ERROR_SECS,
+            };
+            now - t.since < life
+        });
+        if self.items.is_empty() {
+            return;
+        }
+        let mut close = None;
+        let mut hovered = Vec::new();
+        egui::Area::new(egui::Id::unique("toasts"))
+            .anchor(Align2::RIGHT_BOTTOM, [-16.0, -44.0])
+            .order(egui::Order::Foreground)
+            .interactable(true)
+            .show(ctx, |ui| {
+                ui.set_max_width(380.0);
+                for t in self.items.iter().rev() {
+                    let accent = match t.kind {
+                        Kind::Info => ui.visuals().selection.bg_fill,
+                        Kind::Error => ui.visuals().error_fg_color,
+                    };
+                    let frame = egui::Frame::popup(ui.style())
+                        .stroke(Stroke::new(1.0, accent.gamma_multiply(0.7)))
+                        .inner_margin(egui::Margin::symmetric(12, 8));
+                    let r = frame
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let (r, _) = ui.allocate_exact_size(
+                                    egui::vec2(3.0, ui.text_style_height(&egui::TextStyle::Body)),
+                                    egui::Sense::hover(),
+                                );
+                                ui.painter().rect_filled(r, 1.5, accent);
+                                ui.add(egui::Label::new(&t.text).wrap());
+                            });
+                        })
+                        .response;
+                    let r = ui.interact(
+                        r.rect,
+                        egui::Id::unique(("toast", t.id)),
+                        egui::Sense::click(),
+                    );
+                    if r.clicked() {
+                        close = Some(t.id);
+                    }
+                    if r.hovered() {
+                        hovered.push(t.id);
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+        for t in &mut self.items {
+            if hovered.contains(&t.id) {
+                t.since = now;
+            }
+        }
+        if let Some(id) = close {
+            self.items.retain(|t| t.id != id);
+        }
+        // Wake up to fade the oldest one out.
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_are_told_apart_from_news() {
+        assert_eq!(Kind::of("Could not open x.svs: not found"), Kind::Error);
+        assert_eq!(Kind::of("Select an annotation first"), Kind::Error);
+        assert_eq!(Kind::of("No slide open"), Kind::Error);
+        assert_eq!(
+            Kind::of("Copied the selected annotations as GeoJSON"),
+            Kind::Info
+        );
+        assert_eq!(Kind::of("StarDist: 1200 objects in 3.1 s"), Kind::Info);
+    }
+
+    #[test]
+    fn messages_expire_and_repeat_once() {
+        let mut t = Toasts::default();
+        t.push("a".into(), 0.0);
+        t.push("a".into(), 1.0);
+        assert_eq!(t.items.len(), 1);
+        for i in 0..6 {
+            t.push(format!("m{i}"), 2.0);
+        }
+        assert_eq!(t.items.len(), MAX);
+        assert_eq!(t.last(), Some("m5"));
+    }
+}

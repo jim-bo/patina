@@ -852,13 +852,20 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
         .filter(|&c| f.is_empty() || dets.columns()[c].to_lowercase().contains(&f))
         .collect();
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+    // Each column is as wide as its heading (within limits) and keeps one
+    // number of decimals all the way down, right-aligned, so values line up.
+    let widths: Vec<f32> = cols
+        .iter()
+        .map(|&c| header_width(ui, &dets.columns()[c]))
+        .collect();
+    let decimals: Vec<usize> = cols.iter().map(|&c| column_decimals(dets, c)).collect();
     egui::ScrollArea::horizontal().show(ui, |ui| {
         if state.summary {
             let stats = dets.summary();
             ui.horizontal(|ui| {
-                cell(ui, "Measurement", 220.0, true);
+                cell(ui, "Measurement", 240.0, true, false);
                 for h in ["Count", "Mean", "Std", "Min", "Max"] {
-                    cell(ui, h, COL_W, true);
+                    cell(ui, h, COL_W, true, true);
                 }
             });
             egui::ScrollArea::vertical().id_salt("summary").show_rows(
@@ -866,13 +873,21 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
                 row_h,
                 cols.len(),
                 |ui, range| {
-                    for &c in &cols[range] {
+                    for (k, &c) in cols.iter().enumerate().skip(range.start).take(range.len()) {
                         let s = &stats[c];
+                        let dp = decimals[k];
                         ui.horizontal(|ui| {
-                            cell(ui, &s.name, 220.0, false);
-                            cell(ui, &s.count.to_string(), COL_W, false);
-                            for v in [s.mean, s.std, s.min, s.max] {
-                                cell(ui, &fmt(v), COL_W, false);
+                            cell(ui, &s.name, 240.0, false, false).on_hover_text(&s.name);
+                            cell(ui, &s.count.to_string(), COL_W, false, true);
+                            // The mean and spread of a whole-number column
+                            // still need a decimal.
+                            for (v, d) in [
+                                (s.mean, dp.max(1)),
+                                (s.std, dp.max(1)),
+                                (s.min, dp),
+                                (s.max, dp),
+                            ] {
+                                cell(ui, &fmt(v, d), COL_W, false, true);
                             }
                         });
                     }
@@ -881,10 +896,11 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             return;
         }
         ui.horizontal(|ui| {
-            cell(ui, "#", 56.0, true);
-            cell(ui, "Class", COL_W, true);
-            for &c in &cols {
-                cell(ui, &dets.columns()[c], COL_W, true).on_hover_text(&dets.columns()[c]);
+            cell(ui, "#", 56.0, true, true);
+            cell(ui, "Class", COL_W, true, false);
+            for (k, &c) in cols.iter().enumerate() {
+                cell(ui, &dets.columns()[c], widths[k], true, true)
+                    .on_hover_text(&dets.columns()[c]);
             }
         });
         let selected = dets.selected();
@@ -894,28 +910,26 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             dets.len(),
             |ui, range| {
                 for i in range {
-                    let r = ui
-                        .horizontal(|ui| {
-                            let sel = selected == Some(i);
-                            let num = egui::Button::selectable(sel, i.to_string());
-                            if ui.add_sized([56.0, row_h - 2.0], num).clicked() {
-                                edits.push((
-                                    "detections.select",
-                                    json!({ "index": i, "center": true }),
-                                ));
-                            }
-                            cell(
-                                ui,
-                                dets.items()[i].class.as_deref().unwrap_or(""),
-                                COL_W,
-                                false,
-                            );
-                            for &c in &cols {
-                                cell(ui, &fmt(f64::from(dets.value(i, c))), COL_W, false);
-                            }
-                        })
-                        .response;
-                    let _ = r;
+                    ui.horizontal(|ui| {
+                        let sel = selected == Some(i);
+                        // Numbered from 1, as people count rows.
+                        let num = egui::Button::selectable(sel, (i + 1).to_string());
+                        if ui.add_sized([56.0, row_h - 2.0], num).clicked() {
+                            edits
+                                .push(("detections.select", json!({ "index": i, "center": true })));
+                        }
+                        cell(
+                            ui,
+                            dets.items()[i].class.as_deref().unwrap_or(""),
+                            COL_W,
+                            false,
+                            false,
+                        );
+                        for (k, &c) in cols.iter().enumerate() {
+                            let v = f64::from(dets.value(i, c));
+                            cell(ui, &fmt(v, decimals[k]), widths[k], false, true);
+                        }
+                    });
                 }
             },
         );
@@ -923,27 +937,75 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
     edits
 }
 
-fn cell(ui: &mut egui::Ui, text: &str, w: f32, strong: bool) -> egui::Response {
+/// A column wide enough for its heading, from [`COL_W`] to twice that;
+/// longer headings are cut short and shown whole on hover.
+fn header_width(ui: &egui::Ui, name: &str) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let w = ui.fonts_mut(|f| {
+        f.layout_no_wrap(name.to_owned(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    });
+    (w + 16.0).clamp(COL_W, 2.0 * COL_W)
+}
+
+fn cell(ui: &mut egui::Ui, text: &str, w: f32, strong: bool, right: bool) -> egui::Response {
     let t = if strong {
         egui::RichText::new(text).strong()
     } else {
         egui::RichText::new(text)
     };
-    ui.add_sized(
-        [w, ui.text_style_height(&egui::TextStyle::Body)],
-        egui::Label::new(t).truncate(),
+    let layout = if right {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.allocate_ui_with_layout(
+        egui::vec2(w, ui.text_style_height(&egui::TextStyle::Body)),
+        layout,
+        |ui| {
+            ui.set_min_width(w);
+            // Padding on the right so numbers do not run into the next
+            // column's text.
+            if right {
+                ui.add_space(8.0);
+            }
+            ui.add(egui::Label::new(t).truncate())
+        },
     )
+    .inner
 }
 
-fn fmt(v: f64) -> String {
-    if !v.is_finite() {
-        String::new()
-    } else if v.abs() >= 1000.0 || v.fract() == 0.0 {
-        format!("{v:.0}")
-    } else if v.abs() >= 10.0 {
-        format!("{v:.2}")
+/// Decimals for a column, from its values: none for whole numbers, then
+/// fewer the larger the values, so a column reads at one precision.
+fn column_decimals(dets: &Detections, c: usize) -> usize {
+    let n = dets.len().min(500);
+    let mut whole = true;
+    let mut big = 0.0f64;
+    for i in 0..n {
+        let v = f64::from(dets.value(i, c));
+        if !v.is_finite() {
+            continue;
+        }
+        whole &= v.fract() == 0.0;
+        big = big.max(v.abs());
+    }
+    if whole {
+        0
+    } else if big >= 100.0 {
+        1
+    } else if big >= 1.0 {
+        2
     } else {
-        format!("{v:.3}")
+        3
+    }
+}
+
+fn fmt(v: f64, decimals: usize) -> String {
+    if v.is_finite() {
+        format!("{v:.decimals$}")
+    } else {
+        String::new()
     }
 }
 
@@ -1058,12 +1120,11 @@ pub fn dialog(
     channels: &[String],
     region: Result<String, String>,
 ) -> (Option<DetectDraft>, Option<Edit>) {
-    let mut open = true;
+    let mut open = !crate::dialog::escape(ctx);
     let mut run = None;
     let mut cancel = false;
-    egui::Window::new("Cell detection")
+    crate::dialog::window("Cell detection", ctx)
         .open(&mut open)
-        .collapsible(false)
         .resizable(false)
         .default_width(380.0)
         .show(ctx, |ui| {
