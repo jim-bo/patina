@@ -228,6 +228,9 @@ def main() -> int:
     rng = random.Random(args.seed)
     for sid, path in slides:
         print(f"[{sid}] {path}", file=sys.stderr)
+        if not openslide.OpenSlide.detect_format(path):
+            lines.append(f"| {sid} | | | | | | | | | not compared: OpenSlide can't open this format |")
+            continue
         try:
             rows = compare_slide(path, args.dump, args.regions, args.size, rng)
         except Exception as e:  # report and go on to the next slide
