@@ -10,6 +10,7 @@ mod channels_ui;
 mod decode;
 mod dialog;
 mod extensions;
+mod icons;
 mod loader;
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
@@ -24,6 +25,7 @@ mod readout;
 mod render;
 mod server_cmds;
 mod servers;
+mod theme;
 mod toasts;
 mod viewer;
 mod wand;

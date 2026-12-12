@@ -274,7 +274,7 @@ pub fn dialog(
             }
             match &d.listed {
                 Err(e) => {
-                    ui.colored_label(egui::Color32::from_rgb(220, 120, 60), e);
+                    ui.colored_label(crate::theme::tokens::WARNING, e);
                 }
                 Ok(v) => {
                     for m in v["models"].as_array().into_iter().flatten() {
@@ -332,7 +332,7 @@ pub fn dialog(
                     }
                     Some("failed") => {
                         ui.colored_label(
-                            egui::Color32::from_rgb(220, 120, 60),
+                            crate::theme::tokens::WARNING,
                             last["error"].as_str().unwrap_or("failed"),
                         );
                     }
