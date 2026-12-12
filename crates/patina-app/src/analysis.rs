@@ -1188,15 +1188,18 @@ pub fn dialog(
                     true
                 }
                 (Err(e), false) => {
-                    ui.colored_label(Color32::from_rgb(220, 120, 60), e);
+                    ui.colored_label(crate::theme::tokens::WARNING, e);
                     false
                 }
             };
             ui.add_space(4.0);
             let mut go = false;
-            ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 go = ui
-                    .add_enabled(ok && !d.detector.is_empty(), egui::Button::new("Run"))
+                    .add_enabled(
+                        ok && !d.detector.is_empty(),
+                        crate::theme::primary_button("Run"),
+                    )
                     .clicked();
                 if ui.button("Cancel").clicked() {
                     cancel = true;

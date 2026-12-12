@@ -7,13 +7,19 @@ name: Release
 #     has a suffix like -rc.1);
 #   - by hand from the Actions tab (workflow_dispatch), which builds the chosen
 #     platforms and keeps the files as workflow artifacts without releasing;
-#   - weekly on main (schedule), which builds all platforms without releasing.
+#   - weekly on main (schedule), which builds without releasing.
 #
 # Build cache: a tag run can only restore caches saved on the default branch,
 # never its own or another tag's. So the scheduled and manual runs on main
 # save a cache of the compiled dependencies (per platform, release settings),
 # and tag runs restore it and recompile only what changed since. To warm it
 # right before a release, run this workflow by hand on main.
+#
+# Platforms: tag and scheduled runs build only macOS for now (the user's call,
+# to keep releases fast). To build Linux and Windows again, set the repository
+# variable RELEASE_PLATFORMS (Settings > Secrets and variables > Actions >
+# Variables) to "linux,windows,macos". No code change is needed. Manual runs
+# still build whatever platforms you pick.
 on:
   push:
     tags:
@@ -26,7 +32,7 @@ on:
       platforms:
         description: Platforms to build (macOS costs 10x the minutes)
         type: choice
-        default: all
+        default: macos
         options: [all, linux, windows, macos]
 
 concurrency:
@@ -68,7 +74,9 @@ jobs:
   linux:
     name: linux x86_64 (tarball, AppImage)
     needs: version
-    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'linux'
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'linux')
+      || github.event_name != 'workflow_dispatch' && contains(vars.RELEASE_PLATFORMS || 'macos', 'linux')
     # Oldest supported Ubuntu, so the binary runs on older glibc.
     runs-on: ubuntu-22.04
     steps:
@@ -94,7 +102,9 @@ jobs:
   windows:
     name: windows x86_64 (zip)
     needs: version
-    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'windows'
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'windows')
+      || github.event_name != 'workflow_dispatch' && contains(vars.RELEASE_PLATFORMS || 'macos', 'windows')
     runs-on: windows-latest
     env:
       # Link the C runtime statically so users need no VC++ redistributable.
@@ -131,7 +141,9 @@ jobs:
   macos:
     name: macos universal (dmg)
     needs: version
-    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos'
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'macos')
+      || github.event_name != 'workflow_dispatch' && contains(vars.RELEASE_PLATFORMS || 'macos', 'macos')
     # One Apple-silicon runner (macos-latest is arm64) builds both architectures and joins them, so
     # macOS minutes (billed at 10x) are spent on a single job.
     runs-on: macos-latest
@@ -161,7 +173,11 @@ jobs:
   publish:
     name: publish GitHub Release
     needs: [version, linux, windows, macos]
-    if: github.event_name == 'push'
+    # Platforms left out by RELEASE_PLATFORMS are skipped, not failed, so
+    # publish whatever was built as long as nothing failed.
+    if: >-
+      !cancelled() && github.event_name == 'push'
+      && !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
       contents: write
