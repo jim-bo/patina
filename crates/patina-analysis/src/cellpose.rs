@@ -12,8 +12,8 @@
 use crate::image::Image;
 use crate::net::Network;
 
-/// Default tile size of the network.
-pub const TILE: usize = 224;
+/// Smallest tile size `_taper_mask` assumes.
+const TAPER_MIN: usize = 224;
 
 /// A planar float image.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,7 +54,7 @@ impl Planes {
 /// `transforms._taper_mask`: weights that fade a tile's edges.
 pub fn taper_mask(ly: usize, lx: usize) -> Vec<f32> {
     let sig = 7.5f64;
-    let bsize = TILE.max(ly.max(lx));
+    let bsize = TAPER_MIN.max(ly.max(lx));
     let mean = (bsize as f64 - 1.0) / 2.0;
     let m1: Vec<f64> = (0..bsize)
         .map(|i| {
@@ -73,10 +73,16 @@ pub fn taper_mask(ly: usize, lx: usize) -> Vec<f32> {
     out
 }
 
-/// `transforms.get_pad_yx` with `div=16, extra=1`.
-pub fn pad_yx(ly: usize, lx: usize) -> (usize, usize, usize, usize) {
+/// `transforms.get_pad_yx` with `div=16, extra=1, min_size=(tile, tile)`
+/// (Cellpose 4): pad to a multiple of 16, or up to `tile` when smaller,
+/// plus 8 on each side.
+pub fn pad_yx(ly: usize, lx: usize, tile: usize) -> (usize, usize, usize, usize) {
     let f = |l: usize| {
-        let lpad = l.div_ceil(16) * 16 - l;
+        let lpad = if l >= tile {
+            l.div_ceil(16) * 16 - l
+        } else {
+            tile - l
+        };
         (8 + lpad / 2, 8 + lpad - lpad / 2)
     };
     let (y1, y2) = f(ly);
@@ -110,14 +116,14 @@ pub fn tile_starts(l: usize, bsize: usize, overlap: f64) -> Vec<usize> {
         .collect()
 }
 
-/// Run the network over a normalised two-channel image (`Planes` with
-/// `c = 2`) as `core.run_net` does:
-/// pad to a multiple of 16 plus 8 on each side, cut overlapping 224-pixel
-/// tiles, average them with tapered weights and crop the padding. Returns
-/// Y flow, X flow and cell probability planes. `run_tile` maps an HWC tile
-/// to the network's HWC output, so callers can run tiles in parallel.
+/// Run the network over a normalised image (`Planes`, any number of
+/// channels the network takes) as `core.run_net` does: pad, cut
+/// overlapping `tile`-pixel tiles, average them with tapered weights and
+/// crop the padding. Returns Y flow, X flow and cell probability planes.
+/// Tiles run on `threads` worker threads.
 pub fn run_tiled(
     img: &Planes,
+    tile: usize,
     overlap: f64,
     net: &(dyn Network + '_),
     threads: usize,
@@ -126,19 +132,16 @@ pub fn run_tiled(
     if img.ly == 0 || img.lx == 0 {
         return Err("empty image".into());
     }
-    let (py1, mut py2, px1, mut px2) = pad_yx(img.ly, img.lx);
-    // The network takes whole 224-pixel tiles: pad small images at the
-    // bottom and right, as `make_tiles` does.
-    py2 += TILE.saturating_sub(img.ly + py1 + py2);
-    px2 += TILE.saturating_sub(img.lx + px1 + px2);
+    let (py1, py2, px1, px2) = pad_yx(img.ly, img.lx, tile);
     let (ly, lx) = (img.ly + py1 + py2, img.lx + px1 + px2);
-    let ys = tile_starts(ly, TILE, overlap);
-    let xs = tile_starts(lx, TILE, overlap);
+    let ys = tile_starts(ly, tile, overlap);
+    let xs = tile_starts(lx, tile, overlap);
     let tiles: Vec<(usize, usize)> = ys
         .iter()
         .flat_map(|&y| xs.iter().map(move |&x| (y, x)))
         .collect();
-    let mask = taper_mask(TILE, TILE);
+    let mask = taper_mask(tile, tile);
+    let nc = img.c;
     let get = |c: usize, y: usize, x: usize| -> f32 {
         // Padded coordinates; the padding is zero.
         if y < py1 || x < px1 || y >= py1 + img.ly || x >= px1 + img.lx {
@@ -162,18 +165,18 @@ pub fn run_tiled(
                     let Some(&(ty, tx)) = tiles.get(k) else {
                         return;
                     };
-                    let mut input = Image::new(TILE, TILE, 2, 0.0);
-                    for y in 0..TILE {
-                        for x in 0..TILE {
-                            for c in 0..2 {
-                                input.data[(y * TILE + x) * 2 + c] = get(c, ty + y, tx + x);
+                    let mut input = Image::new(tile, tile, nc, 0.0);
+                    for y in 0..tile {
+                        for x in 0..tile {
+                            for c in 0..nc {
+                                input.data[(y * tile + x) * nc + c] = get(c, ty + y, tx + x);
                             }
                         }
                     }
                     match net.run(&input) {
                         Ok(mut out) if !out.is_empty() => {
                             let (v, shape) = out.swap_remove(0);
-                            if v.len() != TILE * TILE * 3 {
+                            if v.len() != tile * tile * 3 {
                                 *failure.lock().expect("lock") =
                                     Some(format!("unexpected Cellpose output shape {shape:?}"));
                                 return;
@@ -204,12 +207,12 @@ pub fn run_tiled(
     let mut navg = vec![0.0f64; ly * lx];
     for (k, &(ty, tx)) in tiles.iter().enumerate() {
         let v = outputs[k].as_ref().expect("every tile ran");
-        for y in 0..TILE {
-            for x in 0..TILE {
-                let m = mask[y * TILE + x];
+        for y in 0..tile {
+            for x in 0..tile {
+                let m = mask[y * tile + x];
                 let o = (ty + y) * lx + tx + x;
                 for c in 0..3 {
-                    acc[c * ly * lx + o] += v[(y * TILE + x) * 3 + c] * m;
+                    acc[c * ly * lx + o] += v[(y * tile + x) * 3 + c] * m;
                 }
                 navg[o] += f64::from(m);
             }
@@ -283,9 +286,10 @@ pub fn compute_masks(flows: &Planes, p: &MaskParams) -> Vec<u32> {
     masks
 }
 
-/// Euler integration of the flows from each pixel (`steps_interp`, CPU
-/// path): bilinear interpolation, positions clamped to the image. Returns
-/// final integer positions (truncated, as `.int()`), y then x.
+/// Euler integration of the flows from each pixel, as `steps_interp` in
+/// Cellpose 4: positions in grid_sample's normalised coordinates
+/// (`align_corners=False`, zero outside the image), clamped to [-1, 1].
+/// Returns final integer positions (truncated, as `.int()`), y then x.
 pub fn follow_flows(
     dp: &[f32],
     ly: usize,
@@ -294,32 +298,45 @@ pub fn follow_flows(
     niter: usize,
 ) -> Vec<(i32, i32)> {
     let n = ly * lx;
-    let (ymax, xmax) = ((ly - 1) as f32, (lx - 1) as f32);
+    let (sy, sx) = ((ly - 1) as f32, (lx - 1) as f32);
+    // Flows scaled to normalised units.
+    let im_y: Vec<f32> = dp[..n].iter().map(|v| v * (2.0 / sy)).collect();
+    let im_x: Vec<f32> = dp[n..2 * n].iter().map(|v| v * (2.0 / sx)).collect();
+    let sample = |im: &[f32], ix: f32, iy: f32| -> f32 {
+        let x0 = ix.floor();
+        let y0 = iy.floor();
+        let (fx, fy) = (ix - x0, iy - y0);
+        let (x0, y0) = (x0 as i64, y0 as i64);
+        let get = |y: i64, x: i64| -> f32 {
+            if y < 0 || x < 0 || y >= ly as i64 || x >= lx as i64 {
+                0.0
+            } else {
+                im[y as usize * lx + x as usize]
+            }
+        };
+        let nw = (1.0 - fx) * (1.0 - fy);
+        let ne = fx * (1.0 - fy);
+        let sw = (1.0 - fx) * fy;
+        let se = fx * fy;
+        get(y0, x0) * nw + get(y0, x0 + 1) * ne + get(y0 + 1, x0) * sw + get(y0 + 1, x0 + 1) * se
+    };
+    let (lyf, lxf) = (ly as f32, lx as f32);
     inds.iter()
         .map(|&i| {
-            let mut py = (i / lx) as f32;
-            let mut px = (i % lx) as f32;
+            let mut py = (i / lx) as f32 / sy * 2.0 - 1.0;
+            let mut px = (i % lx) as f32 / sx * 2.0 - 1.0;
             for _ in 0..niter {
-                let yf0 = py as i32;
-                let xf0 = px as i32;
-                let fy = py - yf0 as f32;
-                let fx = px - xf0 as f32;
-                let yf = yf0.clamp(0, ly as i32 - 1) as usize;
-                let xf = xf0.clamp(0, lx as i32 - 1) as usize;
-                let yf1 = (yf + 1).min(ly - 1);
-                let xf1 = (xf + 1).min(lx - 1);
-                let s = |c: usize| {
-                    let o = c * n;
-                    dp[o + yf * lx + xf] * (1.0 - fy) * (1.0 - fx)
-                        + dp[o + yf * lx + xf1] * (1.0 - fy) * fx
-                        + dp[o + yf1 * lx + xf] * fy * (1.0 - fx)
-                        + dp[o + yf1 * lx + xf1] * fy * fx
-                };
-                let (dy, dx) = (s(0), s(1));
-                py = (py + dy).max(0.0).min(ymax);
-                px = (px + dx).max(0.0).min(xmax);
+                // grid_sample's unnormalise with align_corners=False.
+                let ix = ((px + 1.0) * lxf - 1.0) / 2.0;
+                let iy = ((py + 1.0) * lyf - 1.0) / 2.0;
+                let dx = sample(&im_x, ix, iy);
+                let dy = sample(&im_y, ix, iy);
+                px = (px + dx).clamp(-1.0, 1.0);
+                py = (py + dy).clamp(-1.0, 1.0);
             }
-            (py as i32, px as i32)
+            let fy = (py + 1.0) * 0.5 * sy;
+            let fx = (px + 1.0) * 0.5 * sx;
+            (fy as i32, fx as i32)
         })
         .collect()
 }
@@ -473,73 +490,120 @@ pub fn find_objects(masks: &[u32], ly: usize, lx: usize, n: usize) -> Vec<Option
     b
 }
 
-/// Flows from masks by diffusion from each mask's centre
-/// (`masks_to_flows_cpu`), normalised to unit length per pixel.
-pub fn masks_to_flows(masks: &[u32], ly: usize, lx: usize) -> Vec<f32> {
+/// Flows from masks by diffusion from each mask's centre, as
+/// `masks_to_flows_gpu` in Cellpose 4: one heat map over the whole image,
+/// each pixel averaging the 3 x 3 neighbours of its own mask, with the
+/// same number of steps for every mask; then unit-length gradients.
+/// Only mask pixels are set.
+pub fn masks_to_flows(masks: &[u32], ly: usize, lx: usize) -> Vec<f64> {
     let n = masks.iter().copied().max().unwrap_or(0) as usize;
     let mut mu = vec![0.0f64; 2 * ly * lx];
-    for (i, bb) in find_objects(masks, ly, lx, n).into_iter().enumerate() {
-        let Some([y0, y1, x0, x1]) = bb else { continue };
-        let (bly, blx) = (y1 - y0 + 2, x1 - x0 + 2);
+    if n == 0 {
+        return mu;
+    }
+    // Padded by one pixel.
+    let (py, px) = (ly + 2, lx + 2);
+    let lab = |y: usize, x: usize| -> u32 {
+        if y == 0 || x == 0 || y > ly || x > lx {
+            0
+        } else {
+            masks[(y - 1) * lx + x - 1]
+        }
+    };
+    let pix: Vec<(usize, usize)> = (0..ly)
+        .flat_map(|y| (0..lx).map(move |x| (y + 1, x + 1)))
+        .filter(|&(y, x)| lab(y, x) > 0)
+        .collect();
+    const NB: [(isize, isize); 9] = [
+        (0, 0),
+        (-1, 0),
+        (1, 0),
+        (0, -1),
+        (0, 1),
+        (-1, -1),
+        (-1, 1),
+        (1, -1),
+        (1, 1),
+    ];
+    let at = |y: usize, x: usize, d: (isize, isize)| -> usize {
+        (y as isize + d.0) as usize * px + (x as isize + d.1) as usize
+    };
+    let isn: Vec<[bool; 9]> = pix
+        .iter()
+        .map(|&(y, x)| {
+            let m = lab(y, x);
+            std::array::from_fn(|k| {
+                let (yy, xx) = (
+                    (y as isize + NB[k].0) as usize,
+                    (x as isize + NB[k].1) as usize,
+                );
+                lab(yy, xx) == m
+            })
+        })
+        .collect();
+    // Centres: the rounded mean (half to even, as numpy) if inside the
+    // mask, else the mask pixel closest to it.
+    let boxes = find_objects(masks, ly, lx, n);
+    let mut meds = Vec::new();
+    let mut ext_max = 0usize;
+    for (i, bb) in boxes.iter().enumerate() {
+        let Some([y0, y1, x0, x1]) = *bb else {
+            continue;
+        };
+        ext_max = ext_max.max((y1 - y0) + (x1 - x0) + 2);
         let mut ys = Vec::new();
         let mut xs = Vec::new();
         for y in y0..y1 {
             for x in x0..x1 {
                 if masks[y * lx + x] as usize == i + 1 {
-                    ys.push(y - y0 + 1);
-                    xs.push(x - x0 + 1);
+                    ys.push((y - y0) as i64);
+                    xs.push((x - x0) as i64);
                 }
             }
         }
         let k = ys.len() as f64;
-        let ymean = ys.iter().sum::<usize>() as f64 / k;
-        let xmean = xs.iter().sum::<usize>() as f64 / k;
-        let mut imin = 0;
-        let mut dmin = f64::MAX;
-        for j in 0..ys.len() {
-            let d = (xs[j] as f64 - xmean).powi(2) + (ys[j] as f64 - ymean).powi(2);
-            if d < dmin {
-                dmin = d;
-                imin = j;
-            }
+        let ym = (ys.iter().sum::<i64>() as f64 / k).round_ties_even() as i64;
+        let xm = (xs.iter().sum::<i64>() as f64 / k).round_ties_even() as i64;
+        let inside = ys.iter().zip(&xs).any(|(&y, &x)| y == ym && x == xm);
+        let (cy, cx) = if inside {
+            (ym, xm)
+        } else {
+            let j = (0..ys.len())
+                .min_by_key(|&j| (xs[j] - xm).pow(2) + (ys[j] - ym).pow(2))
+                .expect("mask has pixels");
+            (ys[j], xs[j])
+        };
+        meds.push((cy as usize + y0 + 1) * px + cx as usize + x0 + 1);
+    }
+    let niter = 2 * ext_max;
+    let mut t = vec![0.0f64; py * px];
+    let mut new = vec![0.0f64; pix.len()];
+    for _ in 0..niter {
+        for &m in &meds {
+            t[m] += 1.0;
         }
-        let (ymed, xmed) = (ys[imin], xs[imin]);
-        let niter = 2 * (bly + blx);
-        let mut t = vec![0.0f64; bly * blx];
-        let mut new = vec![0.0f64; ys.len()];
-        for _ in 0..niter {
-            t[ymed * blx + xmed] += 1.0;
-            for j in 0..ys.len() {
-                let (y, x) = (ys[j], xs[j]);
-                let mut s = 0.0;
-                for yy in y - 1..=y + 1 {
-                    for xx in x - 1..=x + 1 {
-                        s += t[yy * blx + xx];
-                    }
+        for (j, &(y, x)) in pix.iter().enumerate() {
+            let mut s = 0.0;
+            for k in 0..9 {
+                if isn[j][k] {
+                    s += t[at(y, x, NB[k])];
                 }
-                new[j] = s / 9.0;
             }
-            for j in 0..ys.len() {
-                t[ys[j] * blx + xs[j]] = new[j];
-            }
+            new[j] = s / 9.0;
         }
-        for j in 0..ys.len() {
-            let (y, x) = (ys[j], xs[j]);
-            let dy = t[(y + 1) * blx + x] - t[(y - 1) * blx + x];
-            let dx = t[y * blx + x + 1] - t[y * blx + x - 1];
-            let o = (y0 + y - 1) * lx + x0 + x - 1;
-            mu[o] = dy;
-            mu[ly * lx + o] = dx;
+        for (j, &(y, x)) in pix.iter().enumerate() {
+            t[y * px + x] = new[j];
         }
     }
-    let mut out = vec![0.0f32; 2 * ly * lx];
-    for o in 0..ly * lx {
-        let (a, b) = (mu[o], mu[ly * lx + o]);
-        let norm = 1e-60 + (a * a + b * b).sqrt();
-        out[o] = (a / norm) as f32;
-        out[ly * lx + o] = (b / norm) as f32;
+    for &(y, x) in &pix {
+        let dy = t[(y + 1) * px + x] - t[(y - 1) * px + x];
+        let dx = t[y * px + x + 1] - t[y * px + x - 1];
+        let norm = 1e-60 + (dy * dy + dx * dx).sqrt();
+        let o = (y - 1) * lx + x - 1;
+        mu[o] = dy / norm;
+        mu[ly * lx + o] = dx / norm;
     }
-    out
+    mu
 }
 
 /// Drop masks whose flows (from the masks) differ from the network's by a
@@ -562,7 +626,7 @@ pub fn remove_bad_flow_masks(
         }
         cnt[m - 1] += 1;
         for c in 0..2 {
-            let d = f64::from(mu[c * ly * lx + o]) - f64::from(flows.data[c * ly * lx + o]) / 5.0;
+            let d = mu[c * ly * lx + o] - f64::from(flows.data[c * ly * lx + o] / 5.0);
             err[m - 1] += d * d;
         }
     }
@@ -742,7 +806,9 @@ mod tests {
         // np.linspace(0, 400 - 224, ceil(1.2 * 400 / 224) = 3).astype(int)
         assert_eq!(tile_starts(400, 224, 0.1), vec![0, 88, 176]);
         assert_eq!(tile_starts(224, 224, 0.1), vec![0]);
-        assert_eq!(pad_yx(300, 224), (10, 10, 8, 8));
+        assert_eq!(pad_yx(300, 224, 224), (10, 10, 8, 8));
+        // Smaller than a tile: padded up to it.
+        assert_eq!(pad_yx(100, 300, 256), (86, 86, 10, 10));
         let m = taper_mask(224, 224);
         assert!((m[112 * 224 + 112] - 1.0).abs() < 1e-3);
         assert!(m[0] < 0.01);

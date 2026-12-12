@@ -3,14 +3,14 @@
 //! (`scripts/compare-cellpose.py`).
 //!
 //!     cargo run --release -p patina-analysis --example cellpose_image -- \
-//!         MODEL.json IMAGE LABELS.u32 [--gray] [--channel C] [--nuclear N] \
+//!         MODEL.json IMAGE LABELS.u32 [--rgb] [--channel C] [--nuclear N] \
 //!         [--diameter PX]
 //!
-//! Without `--gray` the image's R, G and B are read as three fluorescence
-//! channels named R, G and B, so `--channel G --nuclear B` is Cellpose's
-//! `channels=[2, 3]`; with `--gray` it is a brightfield slide, read as
-//! grayscale (`channels=[0, 0]`). The diameter is in pixels (default the
-//! model's mean diameter, so the image is not rescaled). LABELS.u32 is
+//! Without `--rgb` the image's R, G and B are read as three fluorescence
+//! channels named R, G and B, so `--channel G --nuclear B` gives the model
+//! G then B; with `--rgb` it is a brightfield slide. The diameter is in
+//! pixels (default the model's mean diameter, so the image is not
+//! rescaled). LABELS.u32 is
 //! little-endian u32, row-major, 0 for background; a JSON summary goes to
 //! stdout.
 
@@ -32,16 +32,16 @@ fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 4 {
         return Err(
-            "usage: cellpose_image MODEL.json IMAGE LABELS.u32 [--gray] [--channel C] \
+            "usage: cellpose_image MODEL.json IMAGE LABELS.u32 [--rgb] [--channel C] \
                     [--nuclear N] [--diameter PX]"
                 .into(),
         );
     }
     let card = ModelCard::read(Path::new(&args[1]))?;
-    let gray = args.iter().any(|a| a == "--gray");
+    let rgb_slide = args.iter().any(|a| a == "--rgb");
     let rgb = MemorySource::open_rgb(Path::new(&args[2]), None)?;
     let (w, h) = (rgb.info().width() as usize, rgb.info().height() as usize);
-    let source: Arc<dyn TileSource> = if gray {
+    let source: Arc<dyn TileSource> = if rgb_slide {
         Arc::new(rgb)
     } else {
         let img = image::open(&args[2])

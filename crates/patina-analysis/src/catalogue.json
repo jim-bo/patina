@@ -1,0 +1,113 @@
+{
+  "version": 2,
+  "models": [
+    {
+      "name": "stardist-he",
+      "title": "StarDist H&E nuclei (2D_versatile_he)",
+      "licence": "BSD-3-Clause",
+      "training_data_licence": "MoNuSeg: CC BY-NC-SA 4.0",
+      "files": [
+        {
+          "name": "stardist-he.h5",
+          "url": "https://zenodo.org/api/records/11127229/files/stardist_weights.h5/content",
+          "size": 5774704,
+          "sha256": "495ff069b1d3eb672ebf05046550a099d33cb00d5bdcd7d6bcc8abb59d795f7a"
+        }
+      ],
+      "card": {
+        "name": "stardist-he",
+        "title": "StarDist H&E nuclei (2D_versatile_he)",
+        "kind": "stardist",
+        "file": "stardist-he.h5",
+        "format": "keras-h5",
+        "input": "rgb",
+        "channels_in": 3,
+        "pixel_size_um": 0.5,
+        "grid": [2, 2],
+        "n_rays": 32,
+        "prob_threshold": 0.6924782541382084,
+        "nms_threshold": 0.3,
+        "normalize_percentiles": [1.0, 99.8],
+        "tile_size": 512,
+        "tile_overlap": 64,
+        "licence": "BSD-3-Clause",
+        "training_data": "MoNuSeg 2018 training data and TNBC (Naylor et al. 2018)",
+        "training_data_licence": "MoNuSeg: CC BY-NC-SA 4.0",
+        "source": "https://zenodo.org/records/11127229",
+        "citation": "Schmidt, Weigert, Broaddus, Myers. Cell Detection with Star-Convex Polygons. MICCAI 2018."
+      }
+    },
+    {
+      "name": "stardist-fluo",
+      "title": "StarDist fluorescence nuclei (2D_versatile_fluo)",
+      "licence": "BSD-3-Clause",
+      "training_data_licence": "CC0",
+      "files": [
+        {
+          "name": "stardist-fluo.h5",
+          "url": "https://zenodo.org/api/records/6348085/files/stardist_weights.h5/content",
+          "size": 5771480,
+          "sha256": "ff47d46e9aa23e52fd0c05dda624c13094664a3b6d2e715a629eb6d25e6c0184"
+        }
+      ],
+      "card": {
+        "name": "stardist-fluo",
+        "title": "StarDist fluorescence nuclei (2D_versatile_fluo)",
+        "kind": "stardist",
+        "file": "stardist-fluo.h5",
+        "format": "keras-h5",
+        "input": "nuclear",
+        "channels_in": 1,
+        "pixel_size_um": 0.5,
+        "grid": [2, 2],
+        "n_rays": 32,
+        "prob_threshold": 0.479071463157368,
+        "nms_threshold": 0.3,
+        "normalize_percentiles": [1.0, 99.8],
+        "tile_size": 512,
+        "tile_overlap": 64,
+        "licence": "BSD-3-Clause",
+        "training_data": "Subset of the DSB 2018 nuclei segmentation challenge (BBBC038)",
+        "training_data_licence": "CC0",
+        "source": "https://zenodo.org/records/6348085",
+        "citation": "Schmidt, Weigert, Broaddus, Myers. Cell Detection with Star-Convex Polygons. MICCAI 2018."
+      }
+    },
+    {
+      "name": "cellpose-sam",
+      "title": "Cellpose-SAM whole cells (cpsam)",
+      "licence": "BSD-3-Clause",
+      "training_data_licence": "includes datasets under non-commercial licences (e.g. TissueNet, LIVECell CC BY-NC 4.0)",
+      "files": [
+        {
+          "name": "cellpose-sam.pt",
+          "url": "https://huggingface.co/mouseland/cellpose-sam/resolve/7c61431b5fbb078f3296754bd15d9f51b320f837/cpsam",
+          "size": 1233587898,
+          "sha256": "e1440429eb384f95afe32bcba6510f90d518eaedc917ede549bed6804004abe2"
+        }
+      ],
+      "card": {
+        "name": "cellpose-sam",
+        "title": "Cellpose-SAM whole cells (cpsam)",
+        "kind": "cellpose",
+        "file": "cellpose-sam.pt",
+        "format": "pytorch",
+        "input": "cyto_nuclear",
+        "channels_in": 3,
+        "diam_mean": 30.0,
+        "default_diameter_um": 12.0,
+        "tile_size": 256,
+        "tile_overlap_fraction": 0.1,
+        "normalize_percentiles": [1.0, 99.0],
+        "cellprob_threshold": 0.0,
+        "flow_threshold": 0.4,
+        "min_size": 15,
+        "licence": "BSD-3-Clause",
+        "training_data": "Cellpose-SAM training set (Cellpose, TissueNet, LIVECell and other public datasets); image encoder from Segment Anything ViT-L (Apache-2.0)",
+        "training_data_licence": "includes datasets under non-commercial licences (e.g. TissueNet, LIVECell CC BY-NC 4.0)",
+        "source": "https://huggingface.co/mouseland/cellpose-sam",
+        "citation": "Pachitariu, Rariden, Stringer. Cellpose-SAM: superhuman generalization for cellular segmentation. bioRxiv 2025."
+      }
+    }
+  ]
+}

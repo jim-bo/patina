@@ -17,10 +17,11 @@ use patina_core::{Channels, Detection, Detector, DetectorOutput, Progress, Regio
 use serde_json::{Value, json};
 
 use crate::cellpose::{self, MaskParams, Planes};
+use crate::cpsam::CpSam;
 use crate::detect::nuclear_channel;
 use crate::image::{Bands, Image, percentiles, read_region};
 use crate::measure;
-use crate::model::ModelCard;
+use crate::model::{ModelCard, WeightsFormat};
 use crate::net::{Network, TractNetwork};
 
 /// Side of a block's core, in analysis pixels.
@@ -34,8 +35,8 @@ const NORMALISE_MAX_SIDE: usize = 2048;
 /// Parameters of one run, after defaults are applied.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CellposeParams {
-    /// Cytoplasm (or membrane) channel; `None` on RGB slides, which are
-    /// read as grayscale (the mean of R, G and B), as Cellpose does.
+    /// Cytoplasm (or membrane) channel; `None` on RGB slides, which go in
+    /// as R, G and B (or as grayscale, the mean, for two-channel models).
     pub channel: Option<usize>,
     /// Optional nuclear channel, the model's second input.
     pub nuclear_channel: Option<usize>,
@@ -57,7 +58,7 @@ pub struct CellposeDetector {
     id: String,
     label: String,
     description: String,
-    net: Mutex<Option<Arc<TractNetwork>>>,
+    net: Mutex<Option<Arc<dyn Network>>>,
     custom: Option<Arc<dyn Network>>,
 }
 
@@ -67,8 +68,8 @@ impl CellposeDetector {
             id: card.name.clone(),
             label: format!("Cell detection: {}", card.title),
             description: format!(
-                "Find whole cells with Cellpose, from a cytoplasm or membrane channel (or \
-                 grayscale brightfield) and an optional nuclear channel, and measure shape and \
+                "Find whole cells with Cellpose, from brightfield RGB or from a cytoplasm or \
+                 membrane channel and an optional nuclear channel, and measure shape and \
                  intensity per channel. Model licence {}; trained on {}.",
                 if card.licence.is_empty() {
                     "not stated"
@@ -105,11 +106,21 @@ impl CellposeDetector {
         if let Some(n) = slot.as_ref() {
             return Ok(n.clone());
         }
-        let n = Arc::new(TractNetwork::load(
-            &self.card.onnx_path(),
-            self.card.tile_size,
-            self.card.channels_in,
-        )?);
+        let path = self.card.weights_path();
+        let n: Arc<dyn Network> = match self.card.format {
+            WeightsFormat::Onnx => Arc::new(TractNetwork::load(
+                &path,
+                self.card.tile_size,
+                self.card.channels_in,
+            )?),
+            WeightsFormat::Pytorch => Arc::new(CpSam::load(&path)?),
+            WeightsFormat::KerasH5 => {
+                return Err(format!(
+                    "{}: Cellpose weights are PyTorch or ONNX, not Keras",
+                    self.card.title
+                ));
+            }
+        };
         *slot = Some(n.clone());
         Ok(n)
     }
@@ -201,19 +212,25 @@ impl CellposeDetector {
     }
 }
 
-/// The model's two inputs from an image read with [`Bands::All`]:
-/// grayscale for RGB, else the cytoplasm and nuclear channels.
-fn inputs(img: &Image, rgb: bool, p: &CellposeParams) -> [Option<Vec<f32>>; 2] {
+/// The model's inputs from an image read with [`Bands::All`] (or with
+/// just the input channels, remapped in `p`): R, G and B for brightfield
+/// when the model takes three channels, else grayscale (the mean of R, G
+/// and B, as Cellpose does); for fluorescence the cytoplasm and nuclear
+/// channels. `None` is an empty (zero) channel.
+fn inputs(img: &Image, rgb: bool, channels_in: usize, p: &CellposeParams) -> Vec<Option<Vec<f32>>> {
     let n = img.width * img.height;
     let c = img.channels;
+    let band = |k: usize| (0..n).map(|i| img.data[i * c + k]).collect::<Vec<f32>>();
+    if rgb && channels_in >= 3 {
+        return (0..3).map(|k| Some(band(k))).collect();
+    }
     if rgb {
         let gray = (0..n)
             .map(|i| (img.data[i * c] + img.data[i * c + 1] + img.data[i * c + 2]) / 3.0)
             .collect();
-        return [Some(gray), None];
+        return vec![Some(gray), None];
     }
-    let band = |k: usize| (0..n).map(|i| img.data[i * c + k]).collect::<Vec<f32>>();
-    [p.channel.map(band), p.nuclear_channel.map(band)]
+    vec![p.channel.map(band), p.nuclear_channel.map(band)]
 }
 
 impl Detector for CellposeDetector {
@@ -249,7 +266,7 @@ impl Detector for CellposeDetector {
         if self.custom.is_some() {
             return Ok(());
         }
-        let p = self.card.onnx_path();
+        let p = self.card.weights_path();
         if p.is_file() {
             Ok(())
         } else {
@@ -309,7 +326,7 @@ impl Detector for CellposeDetector {
         )
         .map_err(|e| e.to_string())?;
         let [plo, phi] = card.normalize_percentiles;
-        let norms: Vec<Option<(f32, f32)>> = inputs(&small, rgb, &p)
+        let norms: Vec<Option<(f32, f32)>> = inputs(&small, rgb, card.channels_in, &p)
             .iter()
             .map(|v| v.as_ref().map(|v| percentiles(v, plo, phi)))
             .collect();
@@ -369,6 +386,9 @@ impl Detector for CellposeDetector {
                     rgb,
                     slide: [slide_w, slide_h],
                     overlap: card.tile_overlap_fraction,
+                    tile: card.tile_size,
+                    channels_in: card.channels_in,
+                    format: card.format,
                     mask_params,
                     progress,
                 };
@@ -449,6 +469,9 @@ struct BlockCtx<'a> {
     /// Slide size in analysis pixels.
     slide: [i64; 2],
     overlap: f64,
+    tile: usize,
+    channels_in: usize,
+    format: WeightsFormat,
     mask_params: MaskParams,
     progress: &'a Progress,
 }
@@ -491,18 +514,29 @@ impl BlockCtx<'_> {
         } else {
             self.p
         };
-        let raw = inputs(&img, self.rgb, p);
+        let mut raw = inputs(&img, self.rgb, self.channels_in, p);
+        // ONNX models take a fixed number of channels (missing ones are
+        // zero); Cellpose-SAM takes 1 to 3, so trailing empty ones go.
+        match self.format {
+            WeightsFormat::Onnx => raw.resize(self.channels_in, None),
+            _ => {
+                while raw.len() > 1 && raw.last().is_some_and(Option::is_none) {
+                    raw.pop();
+                }
+            }
+        }
         // Normalise; pixels off the slide are zero, as Cellpose pads.
         let on_slide = |x: usize, y: usize| {
             let (gx, gy) = (b.ox + x as i64, b.oy + y as i64);
             gx >= 0 && gy >= 0 && gx < self.slide[0] && gy < self.slide[1]
         };
-        let mut planes = Planes::new(2, b.h, b.w);
-        for (c, (band, norm)) in raw.iter().zip(self.norms).enumerate() {
+        let mut planes = Planes::new(raw.len(), b.h, b.w);
+        for (c, (band, norm)) in raw.iter().zip(self.norms.iter()).enumerate() {
             let (Some(band), Some((lo, hi))) = (band, norm) else {
                 continue;
             };
-            if hi <= lo {
+            // As normalize99: a channel with (almost) no range stays zero.
+            if hi - lo <= 1e-3 {
                 continue;
             }
             let scale = 1.0 / (hi - lo);
@@ -510,7 +544,7 @@ impl BlockCtx<'_> {
                 for x in 0..b.w {
                     if on_slide(x, y) {
                         let mut v = (band[y * b.w + x] - lo) * scale;
-                        if c == 0 && self.p.invert {
+                        if self.p.invert {
                             v = 1.0 - v;
                         }
                         planes.set(c, y, x, v);
@@ -518,9 +552,16 @@ impl BlockCtx<'_> {
                 }
             }
         }
-        let flows = cellpose::run_tiled(&planes, self.overlap, self.net, self.p.threads, &|| {
-            self.progress.cancelled()
-        })?;
+        // Networks built with candle use every core for each tile; tract
+        // runs one tile per thread.
+        let threads = match self.format {
+            WeightsFormat::Onnx => self.p.threads,
+            _ => 1,
+        };
+        let flows =
+            cellpose::run_tiled(&planes, self.tile, self.overlap, self.net, threads, &|| {
+                self.progress.cancelled()
+            })?;
         let masks = cellpose::compute_masks(&flows, &self.mask_params);
         let n = masks.iter().copied().max().unwrap_or(0) as usize;
         if n == 0 {

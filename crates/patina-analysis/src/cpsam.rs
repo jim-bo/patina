@@ -1,0 +1,424 @@
+//! The Cellpose-SAM network (`cpsam`), built natively from the PyTorch
+//! weights file its authors publish, and run on the CPU with candle.
+//!
+//! The network is the image encoder of Segment Anything (ViT-L: 24
+//! transformer blocks of width 1024, 16 heads, decomposed relative position
+//! embeddings) with 8 x 8 pixel patches on 256 x 256 tiles, global attention
+//! in every block, and a 1 x 1 readout to 3 x 8 x 8 values per patch: Y
+//! flow, X flow and cell probability per pixel. It follows `CPSAM.forward`
+//! in `cellpose/vit.py` (Cellpose 4) and `ImageEncoderViT` in
+//! `segment_anything`.
+
+use std::path::Path;
+
+use candle_core::pickle::PthTensors;
+use candle_core::{D, DType, Device, Module, Tensor};
+use candle_nn::{Linear, ops};
+use rayon::prelude::*;
+
+use crate::image::Image;
+use crate::net::{Network, Output};
+
+/// Tile side the network takes.
+pub const TILE: usize = 256;
+/// Patch side.
+const PATCH: usize = 8;
+/// Tokens per tile side.
+const GRID: usize = TILE / PATCH;
+const HEADS: usize = 16;
+const EPS: f64 = 1e-6;
+
+type Result<T> = std::result::Result<T, String>;
+
+fn e(err: candle_core::Error) -> String {
+    err.to_string()
+}
+
+struct Block {
+    norm1: (Tensor, Tensor),
+    qkv: Linear,
+    proj: Linear,
+    /// Relative position embeddings, resized to `2 * GRID - 1` rows and
+    /// gathered to (query, key, head_dim) for height and width.
+    rel_h: Tensor,
+    rel_w: Tensor,
+    norm2: (Tensor, Tensor),
+    lin1: Linear,
+    lin2: Linear,
+}
+
+/// The Cellpose-SAM network.
+pub struct CpSam {
+    patch_w: Tensor,
+    patch_b: Tensor,
+    pos_embed: Tensor,
+    blocks: Vec<Block>,
+    neck0: Tensor,
+    neck1: (Tensor, Tensor),
+    neck2: Tensor,
+    neck3: (Tensor, Tensor),
+    out_w: Tensor,
+    out_b: Tensor,
+    outputs: Vec<String>,
+}
+
+/// `F.interpolate(mode="linear", align_corners=False)` of the rows of `t`
+/// (rows x cols) to `n` rows.
+fn resize_rows(t: &[f32], rows: usize, cols: usize, n: usize) -> Vec<f32> {
+    if rows == n {
+        return t.to_vec();
+    }
+    let scale = rows as f64 / n as f64;
+    let mut out = vec![0.0f32; n * cols];
+    for i in 0..n {
+        let src = ((i as f64 + 0.5) * scale - 0.5).max(0.0);
+        let i0 = (src.floor() as usize).min(rows - 1);
+        let i1 = (i0 + 1).min(rows - 1);
+        let l1 = (src - i0 as f64) as f32;
+        let l0 = 1.0 - l1;
+        for c in 0..cols {
+            out[i * cols + c] = l0 * t[i0 * cols + c] + l1 * t[i1 * cols + c];
+        }
+    }
+    out
+}
+
+/// A tensor saved as a strided view (such as `pos_embed[:, ::2, ::2]`),
+/// which candle's reader refuses: read its storage and gather.
+fn read_strided(path: &Path, info: &candle_core::pickle::TensorInfo) -> Result<Tensor> {
+    use std::io::Read;
+    if info.dtype != DType::F32 {
+        return Err(format!(
+            "{}: strided {} is not f32",
+            path.display(),
+            info.name
+        ));
+    }
+    let file = std::fs::File::open(path).map_err(|err| err.to_string())?;
+    let mut zip =
+        zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|err| err.to_string())?;
+    let mut entry = zip.by_name(&info.path).map_err(|err| err.to_string())?;
+    let mut bytes = Vec::new();
+    entry
+        .read_to_end(&mut bytes)
+        .map_err(|err| err.to_string())?;
+    let storage: Vec<f32> = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect();
+    let dims = info.layout.dims().to_vec();
+    let strides = info.layout.stride().to_vec();
+    let count: usize = dims.iter().product();
+    let mut out = Vec::with_capacity(count);
+    let mut idx = vec![0usize; dims.len()];
+    for _ in 0..count {
+        let off = info.layout.start_offset()
+            + idx.iter().zip(&strides).map(|(i, s)| i * s).sum::<usize>();
+        out.push(
+            *storage
+                .get(off)
+                .ok_or_else(|| format!("{}: {} out of range", path.display(), info.name))?,
+        );
+        for d in (0..dims.len()).rev() {
+            idx[d] += 1;
+            if idx[d] < dims[d] {
+                break;
+            }
+            idx[d] = 0;
+        }
+    }
+    Tensor::from_vec(out, dims, &Device::Cpu).map_err(e)
+}
+
+/// `get_rel_pos(GRID, GRID, rel_pos)`: (query, key, head_dim).
+fn rel_pos(t: &Tensor) -> Result<Tensor> {
+    let (rows, cols) = t.dims2().map_err(e)?;
+    let v: Vec<f32> = t.flatten_all().and_then(|t| t.to_vec1()).map_err(e)?;
+    let n = 2 * GRID - 1;
+    let r = resize_rows(&v, rows, cols, n);
+    let mut out = Vec::with_capacity(GRID * GRID * cols);
+    for q in 0..GRID {
+        for k in 0..GRID {
+            let idx = q + GRID - 1 - k;
+            out.extend_from_slice(&r[idx * cols..(idx + 1) * cols]);
+        }
+    }
+    Tensor::from_vec(out, (GRID, GRID, cols), &Device::Cpu).map_err(e)
+}
+
+/// LayerNorm over channels of an NCHW tensor (`LayerNorm2d`).
+fn layer_norm_2d(x: &Tensor, (w, b): &(Tensor, Tensor)) -> Result<Tensor> {
+    let x = x.permute((0, 2, 3, 1)).map_err(e)?;
+    let x = ops::layer_norm(&x.contiguous().map_err(e)?, w, b, EPS as f32).map_err(e)?;
+    x.permute((0, 3, 1, 2))
+        .and_then(|t| t.contiguous())
+        .map_err(e)
+}
+
+impl CpSam {
+    /// Load the weights file (`cpsam`, a PyTorch state dict).
+    pub fn load(path: &Path) -> Result<Self> {
+        let pth =
+            PthTensors::new(path, None).map_err(|err| format!("{}: {err}", path.display()))?;
+        let get = |name: &str| -> Result<Tensor> {
+            let info = pth.tensor_infos().get(name).ok_or_else(|| {
+                format!(
+                    "{}: no tensor {name}; not a Cellpose-SAM file?",
+                    path.display()
+                )
+            })?;
+            let t = if info.layout.is_contiguous() {
+                pth.get(name).map_err(e)?.expect("listed")
+            } else {
+                read_strided(path, info)?
+            };
+            t.to_dtype(DType::F32).map_err(e)
+        };
+        let norm = |p: &str| -> Result<(Tensor, Tensor)> {
+            Ok((get(&format!("{p}.weight"))?, get(&format!("{p}.bias"))?))
+        };
+        let linear = |p: &str| -> Result<Linear> {
+            Ok(Linear::new(
+                get(&format!("{p}.weight"))?,
+                Some(get(&format!("{p}.bias"))?),
+            ))
+        };
+        let mut blocks = Vec::new();
+        for i in 0.. {
+            let p = format!("encoder.blocks.{i}");
+            if !pth
+                .tensor_infos()
+                .contains_key(&format!("{p}.norm1.weight"))
+            {
+                break;
+            }
+            blocks.push(Block {
+                norm1: norm(&format!("{p}.norm1"))?,
+                qkv: linear(&format!("{p}.attn.qkv"))?,
+                proj: linear(&format!("{p}.attn.proj"))?,
+                rel_h: rel_pos(&get(&format!("{p}.attn.rel_pos_h"))?)?,
+                rel_w: rel_pos(&get(&format!("{p}.attn.rel_pos_w"))?)?,
+                norm2: norm(&format!("{p}.norm2"))?,
+                lin1: linear(&format!("{p}.mlp.lin1"))?,
+                lin2: linear(&format!("{p}.mlp.lin2"))?,
+            });
+        }
+        if blocks.is_empty() {
+            return Err(format!(
+                "{}: no transformer blocks; not a Cellpose-SAM file?",
+                path.display()
+            ));
+        }
+        let pos_embed = get("encoder.pos_embed")?;
+        if pos_embed.dims() != [1, GRID, GRID, 1024] {
+            return Err(format!(
+                "{}: position embeddings are {:?}, expected [1, {GRID}, {GRID}, 1024]",
+                path.display(),
+                pos_embed.dims()
+            ));
+        }
+        Ok(Self {
+            patch_w: get("encoder.patch_embed.proj.weight")?,
+            patch_b: get("encoder.patch_embed.proj.bias")?,
+            pos_embed,
+            blocks,
+            neck0: get("encoder.neck.0.weight")?,
+            neck1: norm("encoder.neck.1")?,
+            neck2: get("encoder.neck.2.weight")?,
+            neck3: norm("encoder.neck.3")?,
+            out_w: get("out.weight")?,
+            out_b: get("out.bias")?,
+            outputs: vec!["flows".into()],
+        })
+    }
+
+    /// Run on a batch of tiles, NCHW with 1 to 3 channels, 256 x 256.
+    /// Returns N x 3 x 256 x 256: Y flow, X flow, cell probability.
+    pub fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        let (b, c, h, w) = x.dims4().map_err(e)?;
+        if h != TILE || w != TILE || c == 0 || c > 3 {
+            return Err(format!(
+                "Cellpose-SAM takes 1 to 3 channels of {TILE} x {TILE}; got {c} x {h} x {w}"
+            ));
+        }
+        // Patch embedding with the first c input channels' weights.
+        let pw = self
+            .patch_w
+            .narrow(1, 0, c)
+            .map_err(e)?
+            .contiguous()
+            .map_err(e)?;
+        let x = x.conv2d(&pw, 0, PATCH, 1, 1).map_err(e)?;
+        let x = x
+            .broadcast_add(&self.patch_b.reshape((1, (), 1, 1)).map_err(e)?)
+            .map_err(e)?;
+        let mut x = x
+            .permute((0, 2, 3, 1))
+            .and_then(|t| t.broadcast_add(&self.pos_embed))
+            .map_err(e)?;
+        let stop: usize = std::env::var("CPSAM_DEBUG_BLOCKS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(usize::MAX);
+        for blk in self.blocks.iter().take(stop) {
+            x = self.block(blk, &x, b)?;
+        }
+        if stop != usize::MAX {
+            return Ok(x);
+        }
+        // Neck.
+        let x = x
+            .permute((0, 3, 1, 2))
+            .and_then(|t| t.contiguous())
+            .map_err(e)?;
+        let x = x.conv2d(&self.neck0, 0, 1, 1, 1).map_err(e)?;
+        let x = layer_norm_2d(&x, &self.neck1)?;
+        let x = x.conv2d(&self.neck2, 1, 1, 1, 1).map_err(e)?;
+        let x = layer_norm_2d(&x, &self.neck3)?;
+        // Readout: 3 x 8 x 8 values per token, then back to pixels (the
+        // fixed identity transposed convolution W2 is a pixel shuffle).
+        let x = x.conv2d(&self.out_w, 0, 1, 1, 1).map_err(e)?;
+        let x = x
+            .broadcast_add(&self.out_b.reshape((1, (), 1, 1)).map_err(e)?)
+            .map_err(e)?;
+        // (b, 3*8*8, G, G) -> (b, 3, 8, 8, G, G) -> (b, 3, G, 8, G, 8)
+        x.reshape((b, 3, PATCH, PATCH, GRID, GRID))
+            .and_then(|t| t.permute((0, 1, 4, 2, 5, 3)))
+            .and_then(|t| t.reshape((b, 3, TILE, TILE)))
+            .map_err(e)
+    }
+
+    fn block(&self, blk: &Block, x: &Tensor, b: usize) -> Result<Tensor> {
+        let dim = x.dim(D::Minus1).map_err(e)?;
+        let hd = dim / HEADS;
+        let n = GRID * GRID;
+        let shortcut = x;
+        let x = ops::layer_norm(
+            &x.contiguous().map_err(e)?,
+            &blk.norm1.0,
+            &blk.norm1.1,
+            EPS as f32,
+        )
+        .map_err(e)?;
+        // qkv: (b, n, 3, heads, hd) -> (3, b*heads, n, hd)
+        let qkv = blk
+            .qkv
+            .forward(&x.reshape((b, n, dim)).map_err(e)?)
+            .and_then(|t| t.reshape((b, n, 3, HEADS, hd)))
+            .and_then(|t| t.permute((2, 0, 3, 1, 4)))
+            .and_then(|t| t.reshape((3, b * HEADS, n, hd)))
+            .map_err(e)?;
+        let q = qkv.get(0).and_then(|t| t.contiguous()).map_err(e)?;
+        let k = qkv.get(1).and_then(|t| t.contiguous()).map_err(e)?;
+        let v = qkv.get(2).and_then(|t| t.contiguous()).map_err(e)?;
+        let scale = 1.0 / (hd as f64).sqrt();
+        let rh_t = blk
+            .rel_h
+            .transpose(1, 2)
+            .and_then(|t| t.contiguous())
+            .map_err(e)?;
+        let rw_t = blk
+            .rel_w
+            .transpose(1, 2)
+            .and_then(|t| t.contiguous())
+            .map_err(e)?;
+        // One head per task: the heads' matrices are small, so running them
+        // side by side keeps every core busy.
+        let heads: Vec<Result<Tensor>> = (0..b * HEADS)
+            .into_par_iter()
+            .map(|i| -> Result<Tensor> {
+                let (q, k, v) = (
+                    q.get(i).map_err(e)?,
+                    k.get(i).map_err(e)?,
+                    v.get(i).map_err(e)?,
+                );
+                let attn = (&q * scale).and_then(|q| q.matmul(&k.t()?)).map_err(e)?;
+                // Decomposed relative positions (with the unscaled q):
+                // rel_h[h, w, kh] = q[h, w, :] . Rh[h, kh, :]
+                // rel_w[h, w, kw] = q[h, w, :] . Rw[w, kw, :]
+                let rq = q.reshape((GRID, GRID, hd)).map_err(e)?;
+                let rel_h = rq.matmul(&rh_t).map_err(e)?;
+                let rel_w = rq
+                    .transpose(0, 1)
+                    .and_then(|t| t.contiguous())
+                    .and_then(|t| t.matmul(&rw_t))
+                    .and_then(|t| t.transpose(0, 1))
+                    .map_err(e)?;
+                let attn = attn
+                    .reshape((GRID, GRID, GRID, GRID))
+                    .and_then(|a| a.broadcast_add(&rel_h.unsqueeze(3)?))
+                    .and_then(|a| a.broadcast_add(&rel_w.unsqueeze(2)?))
+                    .and_then(|a| a.reshape((n, n)))
+                    .map_err(e)?;
+                ops::softmax_last_dim(&attn)
+                    .and_then(|a| a.matmul(&v))
+                    .map_err(e)
+            })
+            .collect();
+        let heads = heads.into_iter().collect::<Result<Vec<_>>>()?;
+        let attn = Tensor::stack(&heads, 0).map_err(e)?;
+        let y = attn
+            .reshape((b, HEADS, GRID, GRID, hd))
+            .and_then(|t| t.permute((0, 2, 3, 1, 4)))
+            .and_then(|t| t.reshape((b, n, dim)))
+            .and_then(|t| blk.proj.forward(&t))
+            .and_then(|t| t.reshape((b, GRID, GRID, dim)))
+            .map_err(e)?;
+        let x = (shortcut + y).map_err(e)?;
+        let h = ops::layer_norm(
+            &x.contiguous().map_err(e)?,
+            &blk.norm2.0,
+            &blk.norm2.1,
+            EPS as f32,
+        )
+        .and_then(|t| t.reshape((b, n, dim)))
+        .and_then(|t| blk.lin1.forward(&t))
+        .and_then(|t| t.gelu_erf())
+        .and_then(|t| blk.lin2.forward(&t))
+        .and_then(|t| t.reshape((b, GRID, GRID, dim)))
+        .map_err(e)?;
+        (x + h).map_err(e)
+    }
+}
+
+impl Network for CpSam {
+    /// One 256 x 256 tile, channels last (1 to 3 channels), to Y flow, X
+    /// flow and cell probability, channels last.
+    fn run(&self, input: &Image) -> Result<Vec<Output>> {
+        let (h, w, c) = (input.height, input.width, input.channels);
+        let x = Tensor::from_slice(&input.data, (1, h, w, c), &Device::Cpu)
+            .and_then(|t| t.permute((0, 3, 1, 2)))
+            .and_then(|t| t.contiguous())
+            .map_err(e)?;
+        let y = self.forward(&x)?;
+        let v: Vec<f32> = y
+            .get(0)
+            .and_then(|t| t.permute((1, 2, 0)))
+            .and_then(|t| t.flatten_all())
+            .and_then(|t| t.to_vec1())
+            .map_err(e)?;
+        Ok(vec![(v, vec![1, TILE, TILE, 3])])
+    }
+
+    fn outputs(&self) -> &[String] {
+        &self.outputs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resize_matches_torch_linear() {
+        // F.interpolate(torch.tensor([[[0., 1., 2., 3.]]]), size=6,
+        // mode="linear"): src = (i + 0.5) * 4/6 - 0.5, clamped to the ends.
+        let r = resize_rows(&[0.0, 1.0, 2.0, 3.0], 4, 1, 6);
+        let want = [0.0, 0.5, 1.166_666_7, 1.833_333_4, 2.5, 3.0];
+        for (a, b) in r.iter().zip(want) {
+            assert!((a - b).abs() < 1e-5, "{r:?}");
+        }
+    }
+}

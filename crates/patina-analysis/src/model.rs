@@ -1,5 +1,5 @@
-//! Model cards: the JSON file next to each ONNX model that says what it is,
-//! how to feed it and where it came from.
+//! Model cards: the JSON file next to each model's weights that says what
+//! it is, how to feed it and where it came from.
 
 use std::path::{Path, PathBuf};
 
@@ -14,22 +14,42 @@ pub enum InputKind {
     /// One nuclear channel (DAPI, Hoechst) of a fluorescence or multiplex
     /// slide.
     Nuclear,
-    /// A cytoplasm or membrane channel and, optionally, a nuclear channel
-    /// (Cellpose). Brightfield slides give their grey level as the first.
+    /// Up to three channels (Cellpose-SAM): R, G and B of a brightfield
+    /// slide, or a cytoplasm or membrane channel and, optionally, a nuclear
+    /// channel of a fluorescence slide.
     #[serde(rename = "cyto_nuclear")]
     CytoNuclear,
 }
 
-/// `<name>.json` beside `<name>.onnx`, as written by
-/// `scripts/export-stardist-onnx.py`.
+/// How a model's weights file is stored, which says how Patina builds the
+/// network from it. Patina reads each format as its authors publish it,
+/// so nothing is converted or hosted elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WeightsFormat {
+    /// An ONNX graph, run by tract (your own or converted models).
+    #[default]
+    Onnx,
+    /// StarDist's Keras weights (`stardist_weights.h5`), built as the
+    /// StarDist U-Net.
+    KerasH5,
+    /// A PyTorch state dict; for `cellpose` models, Cellpose-SAM.
+    Pytorch,
+}
+
+/// `<name>.json` beside the model's weights. Patina writes the cards of the
+/// models it downloads from their catalogue entries; a card of your own
+/// can describe an ONNX model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelCard {
     pub name: String,
     pub title: String,
     /// `stardist` or `cellpose`.
     pub kind: String,
-    /// The ONNX file, relative to the card.
+    /// The weights file, relative to the card.
     pub file: String,
+    #[serde(default)]
+    pub format: WeightsFormat,
     #[serde(default)]
     pub sha256: Option<String>,
     pub input: InputKind,
@@ -136,8 +156,8 @@ impl ModelCard {
         Ok(card)
     }
 
-    /// The ONNX file.
-    pub fn onnx_path(&self) -> PathBuf {
+    /// The weights file.
+    pub fn weights_path(&self) -> PathBuf {
         self.dir.join(&self.file)
     }
 }
@@ -245,9 +265,10 @@ mod tests {
         let found = find_models(&[a.clone(), b]);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title, "M");
-        assert_eq!(found[0].onnx_path(), a.join("m.onnx"));
+        assert_eq!(found[0].weights_path(), a.join("m.onnx"));
         assert_eq!(found[0].tile_size, 512);
         assert_eq!(found[0].grid, [2, 2]);
+        assert_eq!(found[0].format, WeightsFormat::Onnx);
         std::fs::remove_dir_all(&base).ok();
     }
 }

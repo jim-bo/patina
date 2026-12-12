@@ -1,6 +1,8 @@
 //! Cell detection and measurement for Patina.
 //!
 //! * [`model`]: model cards and the folders models are found in.
+//! * [`stardist_net`] and [`cpsam`]: the StarDist U-Net and Cellpose-SAM,
+//!   built from the Keras and PyTorch weights files their authors publish.
 //! * [`net`]: the [`net::Network`] trait and an ONNX implementation on
 //!   tract (pure Rust, nothing to install).
 //! * [`stardist`]: StarDist polygons and non-maximum suppression.
@@ -14,12 +16,14 @@
 //!   mask step, ported from Python, and [`CellposeDetector`] for whole
 //!   cells.
 //!
-//! Models are not bundled. [`fetch::install`] downloads them (with a
-//! checksum check) into [`model::user_model_dir`], inside the data folder
-//! the person can choose; `scripts/export-stardist-onnx.py` and
-//! `scripts/export-cellpose-onnx.py` make them.
+//! Models are not bundled, and Patina hosts none: [`fetch::install`]
+//! downloads each model's weights from where its authors publish them
+//! (with a checksum check) into [`model::user_model_dir`], inside the data
+//! folder the person can choose. [`stardist_net`] and [`cpsam`] build the
+//! networks from those files as published, with candle.
 
 pub mod cellpose;
+pub mod cpsam;
 pub mod detect;
 pub mod detect_cellpose;
 pub mod fetch;
@@ -29,6 +33,7 @@ pub mod memory;
 pub mod model;
 pub mod net;
 pub mod stardist;
+pub mod stardist_net;
 
 pub use detect::StarDistDetector;
 pub use detect_cellpose::CellposeDetector;

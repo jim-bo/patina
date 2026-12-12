@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Check Patina's Cellpose cell detection against the `cellpose` Python package.
+"""Check Patina's Cellpose-SAM cell detection against the `cellpose` Python package.
 
-Runs both on the same image with the same model and settings, matches the
-cells (intersection over union >= 0.5) and reports precision, recall, F1 and
-the mean IoU of matched pairs, overall and away from the image edges.
+Runs both on the same image with the same weights file and settings, matches
+the cells (intersection over union >= 0.5) and reports precision, recall,
+F1 and the mean IoU of matched pairs, overall and away from the image edges.
 
-    python3 scripts/compare-cellpose.py --models ~/patina-models \
+    python3 scripts/compare-cellpose.py --models ~/patina-data/models \
         --image img02.png --channel G --nuclear B
-    python3 scripts/compare-cellpose.py --models ~/patina-models \
-        --image he.png --gray
+    python3 scripts/compare-cellpose.py --models ~/patina-data/models \
+        --image he.png --rgb
 
-Without --image it downloads img02.png from the Cellpose gallery
-(www.cellpose.org; green cytoplasm, blue nuclei). Needs the same Python
-packages as export-cellpose-onnx.py (cellpose 3.x, torch) plus Pillow, and
-builds the `cellpose_image` example with cargo.
+--models is a folder with the cellpose-sam card and weights, as Patina's
+Analyze > Download models leaves them. Without --image it downloads img02.png
+from the Cellpose gallery (www.cellpose.org; green cytoplasm, blue nuclei).
+Needs `pip install "cellpose>=4,<5" pillow`, and builds the `cellpose_image`
+example with cargo. Python runs in float32 (use_bfloat16=False) unless
+--bfloat16, as Patina does.
 """
 
 import argparse
@@ -26,23 +28,19 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GALLERY = "https://www.cellpose.org/static/images/img02.png"
-WEIGHTS = "https://www.cellpose.org/models/{}"
-RGB = {"R": 1, "G": 2, "B": 3}
+RGB = {"R": 0, "G": 1, "B": 2}
 
 
-def run_python(img, card, args, work):
+def run_python(img, card, card_path, args):
     from cellpose import models
 
-    weights = args.weights
-    if weights is None:
-        name = card["name"].removeprefix("cellpose-")
-        weights = os.path.join(work, name)
-        urllib.request.urlretrieve(WEIGHTS.format(name), weights)
-    model = models.CellposeModel(pretrained_model=weights)
-    channels = [0, 0] if args.gray else [RGB[args.channel], RGB.get(args.nuclear, 0)]
+    weights = os.path.join(os.path.dirname(card_path), card["file"])
+    model = models.CellposeModel(pretrained_model=weights, gpu=False, use_bfloat16=args.bfloat16)
+    if not args.rgb:
+        idx = [RGB[args.channel]] + ([RGB[args.nuclear]] if args.nuclear else [])
+        img = img[..., idx]
     masks, _, _ = model.eval(
         img,
-        channels=channels,
         diameter=args.diameter or card.get("diam_mean", 30.0),
         flow_threshold=card["flow_threshold"],
         cellprob_threshold=card["cellprob_threshold"],
@@ -56,7 +54,7 @@ def run_patina(image, card_path, args, shape, work):
 
     out = os.path.join(work, "labels.u32")
     exe = ["cargo", "run", "-q", "--release", "-p", "patina-analysis", "--example", "cellpose_image", "--"]
-    extra = ["--gray"] if args.gray else ["--channel", args.channel] + (["--nuclear", args.nuclear] if args.nuclear else [])
+    extra = ["--rgb"] if args.rgb else ["--channel", args.channel] + (["--nuclear", args.nuclear] if args.nuclear else [])
     if args.diameter:
         extra += ["--diameter", str(args.diameter)]
     res = subprocess.run(exe + [card_path, image, out] + extra, cwd=ROOT, check=True, capture_output=True, text=True)
@@ -96,10 +94,10 @@ def interior_labels(lbl, margin):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", required=True, help="folder with the exported .onnx and .json")
-    ap.add_argument("--model", default="cellpose-cyto3")
-    ap.add_argument("--weights", help="Cellpose weights file (default: download from cellpose.org)")
+    ap.add_argument("--model", default="cellpose-sam")
     ap.add_argument("--image", help="PNG or JPEG to test on (default: Cellpose gallery img02.png)")
-    ap.add_argument("--gray", action="store_true", help="read the image as grayscale brightfield")
+    ap.add_argument("--rgb", action="store_true", help="read the image as a brightfield RGB slide")
+    ap.add_argument("--bfloat16", action="store_true", help="run Python in bfloat16, Cellpose's default")
     ap.add_argument("--channel", default="G", choices=sorted(RGB), help="cytoplasm channel (default G)")
     ap.add_argument("--nuclear", default="B", help="nuclear channel R, G or B, or '' for none (default B)")
     ap.add_argument("--diameter", type=float, help="cell diameter in pixels (default the model's, no rescale)")
@@ -118,7 +116,7 @@ def main():
             urllib.request.urlretrieve(GALLERY, image)
         image = os.path.abspath(image)
         img = np.asarray(Image.open(image).convert("RGB"))
-        py = run_python(img, card, args, work)
+        py = run_python(img, card, card_path, args)
         rs, summary = run_patina(image, card_path, args, img.shape[:2], work)
     pairs = iou_pairs(py, rs)
     npy, nrs, tp = int(py.max()), int(rs.max()), len(pairs)
@@ -135,7 +133,7 @@ def main():
         "model": args.model,
         "image": args.image or "cellpose gallery img02.png",
         "shape": list(img.shape),
-        "input": "gray" if args.gray else f"cyto {args.channel}, nuclear {args.nuclear or 'none'}",
+        "input": "rgb" if args.rgb else f"cyto {args.channel}, nuclear {args.nuclear or 'none'}",
         "python_cells": npy,
         "patina_cells": nrs,
         "matched": tp,

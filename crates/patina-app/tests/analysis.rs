@@ -298,13 +298,14 @@ fn the_example_extension_adds_a_detector_and_a_command() {
 /// manifest.
 fn model_source(dir: &std::path::Path) -> std::path::PathBuf {
     use patina_analysis::fetch::{FileEntry, Manifest, Offer, sha256_file};
-    let src = dir.join("release");
+    let src = dir.join("mirror");
     std::fs::create_dir_all(&src).unwrap();
     let mut files = Vec::new();
     for f in ["tiny-stardist.json", "tiny-stardist.onnx"] {
         std::fs::copy(models().join(f), src.join(f)).unwrap();
         files.push(FileEntry {
             name: f.into(),
+            url: None,
             size: std::fs::metadata(src.join(f)).unwrap().len(),
             sha256: sha256_file(&src.join(f)).unwrap(),
         });
@@ -317,6 +318,7 @@ fn model_source(dir: &std::path::Path) -> std::path::PathBuf {
             licence: "CC0-1.0".into(),
             training_data_licence: String::new(),
             files,
+            card: None,
         }],
     };
     std::fs::write(src.join("models.json"), serde_json::to_string(&m).unwrap()).unwrap();

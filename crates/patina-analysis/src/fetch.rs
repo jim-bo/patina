@@ -1,15 +1,20 @@
 //! Downloading models into the per-user model folder.
 //!
-//! Models are published as files of a GitHub release (made by
-//! `.github/workflows/models.yml`): each model's `.onnx` and `.json` card,
-//! plus `models.json`, a manifest with every file's size and SHA-256.
-//! [`install`] reads the manifest, downloads the chosen models, checks each
-//! file against it, and only then moves the files into place, so a broken
-//! or tampered download never becomes a model.
+//! Patina hosts no model files. Its built-in catalogue
+//! (`catalogue.json`, compiled in) lists each model's weights at the place
+//! their authors publish them (Zenodo for StarDist, Hugging Face for
+//! Cellpose-SAM) with a pinned size and SHA-256, and the model card Patina
+//! writes beside them. [`install`] downloads the chosen models, checks each
+//! file, and only then moves the files into place, so a broken or tampered
+//! download never becomes a model. Patina builds each network from the
+//! weights as published (see [`crate::model::WeightsFormat`]); nothing is
+//! converted beforehand.
 //!
-//! The source can also be a local folder holding the same files, for
-//! machines without internet access (copy the release files over) and for
-//! tests.
+//! A source can also be a folder (or a URL) holding the weights files under
+//! the catalogue's names, for machines without internet access: copy the
+//! files over and point `PATINA_MODELS_URL` at it. The files are checked
+//! against the catalogue just the same. A source with its own
+//! `models.json` offers its models instead.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -18,14 +23,18 @@ use patina_core::analysis::{CANCELLED, Progress};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Where models come from unless `PATINA_MODELS_URL` or the caller says
-/// otherwise: the `models-v1` release of the Patina repository.
-pub const DEFAULT_SOURCE: &str = "https://github.com/jim-bo/patina/releases/download/models-v1";
+/// The built-in catalogue: each model's weights where their authors
+/// publish them. Used unless `PATINA_MODELS_URL` or the caller names
+/// another source.
+pub const DEFAULT_SOURCE: &str = "builtin";
 
-/// Largest file accepted (StarDist models are about 5 MB).
-const MAX_FILE: u64 = 1 << 30;
+const CATALOGUE: &str = include_str!("catalogue.json");
 
-/// `models.json`: what a model source offers.
+/// Largest file accepted (Cellpose-SAM is 1.2 GB).
+const MAX_FILE: u64 = 4 << 30;
+
+/// The catalogue (`catalogue.json`, or a source's `models.json`): what a
+/// model source offers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
     pub version: u32,
@@ -43,19 +52,29 @@ pub struct Offer {
     pub licence: String,
     #[serde(default)]
     pub training_data_licence: String,
-    /// The card (`<name>.json`) and the weights; every one is downloaded.
+    /// The weights (and, in older sources, the card); every one is
+    /// downloaded.
     pub files: Vec<FileEntry>,
+    /// The model card, written as `<name>.json` beside the weights.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<serde_json::Value>,
 }
 
 /// One file of a model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
+    /// Name in the model folder (and in a mirror folder).
     pub name: String,
+    /// Where the authors publish it; without one the file is read from
+    /// the source by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     pub size: u64,
     pub sha256: String,
 }
 
-/// The model source to use: `PATINA_MODELS_URL`, else [`DEFAULT_SOURCE`].
+/// The model source to use: `PATINA_MODELS_URL`, else [`DEFAULT_SOURCE`]
+/// (the built-in catalogue).
 pub fn default_source() -> String {
     std::env::var("PATINA_MODELS_URL")
         .ok()
@@ -81,39 +100,65 @@ fn agent() -> ureq::Agent {
         .new_agent()
 }
 
-/// Open one file of the source for reading.
-fn open(source: &str, name: &str) -> Result<Box<dyn Read>, String> {
-    if name.contains('/') || name.contains('\\') || name.starts_with('.') {
-        return Err(format!("bad file name in manifest: {name}"));
-    }
-    if is_url(source) {
-        let url = format!("{}/{name}", source.trim_end_matches('/'));
-        let resp = agent()
-            .get(&url)
-            .call()
-            .map_err(|e| format!("{url}: {e}"))?;
-        Ok(Box::new(
-            resp.into_body().into_with_config().limit(MAX_FILE).reader(),
-        ))
-    } else {
-        let p = Path::new(source).join(name);
-        Ok(Box::new(
-            std::fs::File::open(&p).map_err(|e| format!("{}: {e}", p.display()))?,
-        ))
-    }
+fn get(url: &str) -> Result<Box<dyn Read>, String> {
+    let resp = agent().get(url).call().map_err(|e| format!("{url}: {e}"))?;
+    Ok(Box::new(
+        resp.into_body().into_with_config().limit(MAX_FILE).reader(),
+    ))
 }
 
-/// Read the source's manifest.
+/// Open one file for reading: from a mirror source (a folder or URL with
+/// the files by name) when there is one, else from where its authors
+/// publish it.
+fn open(source: &str, f: &FileEntry) -> Result<Box<dyn Read>, String> {
+    let name = &f.name;
+    if name.contains('/') || name.contains('\\') || name.starts_with('.') {
+        return Err(format!("bad file name in catalogue: {name}"));
+    }
+    if source == DEFAULT_SOURCE {
+        let url = f
+            .url
+            .as_deref()
+            .ok_or_else(|| format!("{name}: no download address in the catalogue"))?;
+        return get(url);
+    }
+    if is_url(source) {
+        return get(&format!("{}/{name}", source.trim_end_matches('/')));
+    }
+    let p = Path::new(source).join(name);
+    Ok(Box::new(
+        std::fs::File::open(&p).map_err(|e| format!("{}: {e}", p.display()))?,
+    ))
+}
+
+/// The built-in catalogue.
+pub fn catalogue() -> Manifest {
+    serde_json::from_str(CATALOGUE).expect("the built-in catalogue parses")
+}
+
+/// What `source` offers: the built-in catalogue for [`DEFAULT_SOURCE`]
+/// and for mirrors without a `models.json` of their own.
 pub fn manifest(source: &str) -> Result<Manifest, String> {
+    if source == DEFAULT_SOURCE {
+        return Ok(catalogue());
+    }
     let mut text = String::new();
-    open(source, "models.json")?
-        .take(1 << 20)
-        .read_to_string(&mut text)
-        .map_err(|e| format!("models.json: {e}"))?;
+    let own = if is_url(source) {
+        get(&format!("{}/models.json", source.trim_end_matches('/')))
+            .ok()
+            .and_then(|mut r| r.by_ref().take(1 << 20).read_to_string(&mut text).ok())
+    } else {
+        std::fs::File::open(Path::new(source).join("models.json"))
+            .ok()
+            .and_then(|f| f.take(1 << 20).read_to_string(&mut text).ok())
+    };
+    if own.is_none() {
+        return Ok(catalogue());
+    }
     let m: Manifest = serde_json::from_str(&text).map_err(|e| format!("models.json: {e}"))?;
-    if m.version != 1 {
+    if !(1..=2).contains(&m.version) {
         return Err(format!(
-            "models.json is version {}; this Patina reads version 1",
+            "models.json is version {}; this Patina reads versions 1 and 2",
             m.version
         ));
     }
@@ -121,9 +166,11 @@ pub fn manifest(source: &str) -> Result<Manifest, String> {
 }
 
 /// Download `names` (every model when empty) from `source` into `dest`,
-/// checking sizes and SHA-256 against the manifest. Returns the models
-/// installed. Files land under a temporary name and are renamed into place
-/// only when all of a model's files check out.
+/// checking sizes and SHA-256 against the catalogue, and write each
+/// model's card. Returns the models installed. Files land under a
+/// temporary name and are renamed into place only when all of a model's
+/// files check out; the card is written last, so a model appears only
+/// when complete.
 pub fn install(
     source: &str,
     dest: &Path,
@@ -170,13 +217,27 @@ pub fn install(
         for (tmp, path) in staged {
             std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
+        if let Some(card) = &offer.card {
+            let mut card = card.clone();
+            // Record the checksum of the weights the card points at.
+            if let Some(f) = offer
+                .files
+                .iter()
+                .find(|f| Some(f.name.as_str()) == card["file"].as_str())
+            {
+                card["sha256"] = f.sha256.clone().into();
+            }
+            let path = dest.join(format!("{}.json", offer.name));
+            let text = serde_json::to_string_pretty(&card).map_err(|e| e.to_string())?;
+            std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
         log::info!("installed model {} in {}", offer.name, dest.display());
     }
     Ok(chosen)
 }
 
 fn download(source: &str, f: &FileEntry, tmp: &Path, progress: &Progress) -> Result<(), String> {
-    let mut r = open(source, &f.name)?;
+    let mut r = open(source, f)?;
     let mut out = std::fs::File::create(tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let mut hash = Sha256::new();
     let mut n = 0u64;
@@ -192,7 +253,15 @@ fn download(source: &str, f: &FileEntry, tmp: &Path, progress: &Progress) -> Res
         };
         n += k as u64;
         if n > f.size {
-            break Err(format!("{}: larger than the manifest says", f.name));
+            break Err(format!("{}: larger than the catalogue says", f.name));
+        }
+        if f.size > 8 << 20 && (n - k as u64) >> 23 != n >> 23 {
+            progress.set_message(format!(
+                "Downloading {} ({} of {} MB)",
+                f.name,
+                n >> 20,
+                f.size >> 20
+            ));
         }
         hash.update(&buf[..k]);
         if let Err(e) = out.write_all(&buf[..k]) {
@@ -204,7 +273,7 @@ fn download(source: &str, f: &FileEntry, tmp: &Path, progress: &Progress) -> Res
         if n != f.size {
             Err(format!("{}: {n} bytes, expected {}", f.name, f.size))
         } else if !got.eq_ignore_ascii_case(&f.sha256) {
-            Err(format!("{}: checksum does not match the manifest", f.name))
+            Err(format!("{}: checksum does not match the catalogue", f.name))
         } else {
             out.sync_all().map_err(|e| e.to_string())
         }
@@ -249,6 +318,7 @@ mod tests {
             std::fs::copy(fixtures.join(f), src.join(f)).unwrap();
             files.push(FileEntry {
                 name: f.into(),
+                url: None,
                 size: std::fs::metadata(src.join(f)).unwrap().len(),
                 sha256: sha256_file(&src.join(f)).unwrap(),
             });
@@ -261,6 +331,7 @@ mod tests {
                 licence: "CC0-1.0".into(),
                 training_data_licence: String::new(),
                 files,
+                card: None,
             }],
         };
         std::fs::write(src.join("models.json"), serde_json::to_string(&m).unwrap()).unwrap();
@@ -277,10 +348,77 @@ mod tests {
         assert_eq!(p.counts(), (2, 2));
         let cards = crate::find_models(std::slice::from_ref(&dest));
         assert_eq!(cards[0].name, "tiny-stardist");
-        assert!(cards[0].onnx_path().is_file());
+        assert!(cards[0].weights_path().is_file());
         // Unknown names are refused with what is on offer.
         let e = install(src.to_str().unwrap(), &dest, &["nope".into()], &p).unwrap_err();
         assert!(e.contains("tiny-stardist"), "{e}");
+        std::fs::remove_dir_all(src).ok();
+        std::fs::remove_dir_all(dest).ok();
+    }
+
+    #[test]
+    fn the_catalogue_names_upstream_files_and_valid_cards() {
+        let c = catalogue();
+        assert_eq!(c.version, 2);
+        for o in &c.models {
+            let card: crate::ModelCard =
+                serde_json::from_value(o.card.clone().expect("card")).expect("card parses");
+            assert_eq!(card.name, o.name);
+            let f = o
+                .files
+                .iter()
+                .find(|f| f.name == card.file)
+                .expect("weights listed");
+            let url = f.url.as_deref().expect("url");
+            // Weights come from their authors, never from Patina's repository.
+            assert!(url.starts_with("https://"), "{url}");
+            assert!(!url.contains("jim-bo/patina"), "{url}");
+            assert_eq!(f.sha256.len(), 64);
+        }
+        let names: Vec<&str> = c.models.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(names, ["stardist-he", "stardist-fluo", "cellpose-sam"]);
+        // A folder without models.json is a mirror of the catalogue.
+        let mirror = temp("mirror");
+        assert_eq!(manifest(mirror.to_str().unwrap()).unwrap().models.len(), 3);
+        std::fs::remove_dir_all(mirror).ok();
+    }
+
+    #[test]
+    fn writes_the_card_from_the_catalogue() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let src = temp("src-card");
+        let weights = src.join("tiny-stardist.onnx");
+        std::fs::copy(fixtures.join("tiny-stardist.onnx"), &weights).unwrap();
+        let card: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(fixtures.join("tiny-stardist.json")).unwrap(),
+        )
+        .unwrap();
+        let m = Manifest {
+            version: 2,
+            models: vec![Offer {
+                name: "tiny-stardist".into(),
+                title: "Tiny".into(),
+                licence: "CC0-1.0".into(),
+                training_data_licence: String::new(),
+                files: vec![FileEntry {
+                    name: "tiny-stardist.onnx".into(),
+                    url: None,
+                    size: std::fs::metadata(&weights).unwrap().len(),
+                    sha256: sha256_file(&weights).unwrap(),
+                }],
+                card: Some(card),
+            }],
+        };
+        std::fs::write(src.join("models.json"), serde_json::to_string(&m).unwrap()).unwrap();
+        let dest = temp("dest-card");
+        install(src.to_str().unwrap(), &dest, &[], &Progress::new()).unwrap();
+        let cards = crate::find_models(std::slice::from_ref(&dest));
+        assert_eq!(cards[0].name, "tiny-stardist");
+        assert_eq!(
+            cards[0].sha256.as_deref(),
+            Some(m.models[0].files[0].sha256.as_str())
+        );
+        assert!(cards[0].weights_path().is_file());
         std::fs::remove_dir_all(src).ok();
         std::fs::remove_dir_all(dest).ok();
     }
