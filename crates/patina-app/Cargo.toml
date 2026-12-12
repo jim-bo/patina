@@ -1,0 +1,32 @@
+[package]
+name = "patina-app"
+description = "The Patina desktop viewer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "patina"
+path = "src/main.rs"
+
+[dependencies]
+patina-core.workspace = true
+eframe.workspace = true
+egui.workspace = true
+log.workspace = true
+
+# Native-only: local slide files, worker threads, the file dialog and the
+# screenshot writer. The library part of this crate also builds for wasm32 so
+# the browser build stays possible; there it can only show remote or
+# synthetic slides.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+patina-slide.workspace = true
+pollster.workspace = true
+rfd.workspace = true
+env_logger.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[lints]
+workspace = true

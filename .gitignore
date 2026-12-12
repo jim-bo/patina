@@ -1,0 +1,5 @@
+/target
+*.svs
+*.ndpi
+*.mrxs
+/test-data/

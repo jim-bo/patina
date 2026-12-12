@@ -1,0 +1,26 @@
+use thiserror::Error;
+
+/// Errors shared by every source and store implementation.
+#[derive(Debug, Error)]
+pub enum PatinaError {
+    #[error("unsupported: {0}")]
+    Unsupported(String),
+
+    #[error("not found: {0}")]
+    NotFound(String),
+
+    #[error("tile {level}/{col}/{row} is outside the slide")]
+    TileOutOfRange { level: u32, col: u64, row: u64 },
+
+    /// A save was based on an older revision than the one stored.
+    #[error("conflict: expected revision {expected}, found {actual}")]
+    Conflict { expected: u64, actual: u64 },
+
+    #[error("slide backend error: {0}")]
+    Backend(String),
+
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+pub type Result<T, E = PatinaError> = std::result::Result<T, E>;

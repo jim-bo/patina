@@ -1,0 +1,11 @@
+[package]
+name = "patina-server"
+description = "Placeholder for the optional Patina server (Phase 5). Not implemented yet."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

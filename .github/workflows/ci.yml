@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  # OpenSlide's public Aperio sample (about 2 MB). The real-slide test and
+  # the screenshot job read it.
+  TEST_SLIDE_URL: https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs
+
+jobs:
+  lint:
+    name: fmt and clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Cache test slide
+        uses: actions/cache@v4
+        with:
+          path: test-data
+          key: test-slide-cmu-1-small-region
+      - name: Download test slide
+        shell: bash
+        run: |
+          mkdir -p test-data
+          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
+          echo "PATINA_TEST_SLIDE=$PWD/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
+      - run: cargo build --workspace --all-targets
+      - run: cargo test --workspace
+
+  # The Phase 0 gate: open the public SVS sample in a real eframe window and
+  # save what it draws. Linux renders with Mesa's software Vulkan under Xvfb.
+  # macOS and Windows runners have no reliable GPU, so their screenshots are
+  # best effort and do not fail the build.
+  screenshot:
+    name: screenshot (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Xvfb and Mesa
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
+      - name: Cache test slide
+        uses: actions/cache@v4
+        with:
+          path: test-data
+          key: test-slide-cmu-1-small-region
+      - name: Download test slide
+        shell: bash
+        run: |
+          mkdir -p test-data
+          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
+      - run: cargo build --release -p patina-app
+      - name: Capture screenshots
+        shell: bash
+        run: |
+          mkdir -p screenshots
+          run() {
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina "$@"
+            elif command -v timeout >/dev/null; then
+              timeout 120 target/release/patina "$@"
+            else
+              target/release/patina "$@"
+            fi
+          }
+          run test-data/CMU-1-Small-Region.svs --screenshot screenshots/svs-fit.png
+          run test-data/CMU-1-Small-Region.svs --zoom 4 --screenshot screenshots/svs-zoomed.png
+          run --demo --screenshot screenshots/demo-fit.png
+          ls -la screenshots
+          test -s screenshots/svs-fit.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: screenshots/
+          if-no-files-found: warn
+
+  # Keeps the browser build possible: the core crate and the viewer library
+  # must compile for wasm32. Slide files (wsi-rs) are native only.
+  wasm:
+    name: wasm32 check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p patina-core -p patina-app --lib --target wasm32-unknown-unknown
