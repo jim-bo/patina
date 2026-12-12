@@ -23,6 +23,7 @@ pub mod auth;
 pub mod cli;
 pub mod db;
 pub mod error;
+pub mod mcp;
 pub mod pixels;
 pub mod server;
 

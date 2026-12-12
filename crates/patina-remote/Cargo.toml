@@ -12,10 +12,20 @@ patina-core.workspace = true
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
 # HTTPS through rustls with the ring provider (no cmake or NASM needed), and
 # the operating system's certificate store, so a hospital's own CA works.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "platform-verifier"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+# The browser build: the page's own XMLHttpRequest and fetch, so requests
+# carry the session cookie and Rust never holds a token.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Location", "XmlHttpRequest", "Request", "RequestInit", "RequestCredentials", "Response", "Headers"] }
 
 [dev-dependencies]
 pollster.workspace = true

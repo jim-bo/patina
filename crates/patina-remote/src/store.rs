@@ -123,128 +123,30 @@ fn seg(s: &str) -> String {
     out
 }
 
+use crate::http::Agent;
 use crate::http_err;
 
-/// Biggest JSON reply read (a slide's annotations can be large).
-const MAX_BODY: u64 = 1 << 30;
-
-pub(crate) fn agent(opts: &ConnectOptions) -> Result<ureq::Agent> {
-    use ureq::tls::{Certificate, RootCerts, TlsConfig};
-    let roots = match &opts.ca_pem {
-        Some(pem) => RootCerts::new_with_certs(&[
-            Certificate::from_pem(pem).map_err(|e| http_err(format!("CA certificate: {e}")))?
-        ]),
-        None => RootCerts::PlatformVerifier,
-    };
-    // ring rather than aws-lc-rs: it builds everywhere without cmake or NASM.
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let tls = TlsConfig::builder()
-        .root_certs(roots)
-        .unversioned_rustls_crypto_provider(provider)
-        .build();
-    Ok(ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(60)))
-        .http_status_as_error(false)
-        .tls_config(tls)
-        .build()
-        .into())
+/// A GET returning the content type and body.
+pub(crate) fn call_get(
+    agent: &Agent,
+    url: &str,
+    token: Option<&str>,
+) -> Result<(Option<String>, Vec<u8>)> {
+    let r = agent.call("GET", url, token, None, "")?;
+    Ok((r.content_type, r.body))
 }
 
-/// Turn a non-2xx reply into the error the server meant.
-fn status_error(status: u16, body: &str) -> PatinaError {
-    let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
-    let msg = v["message"]
-        .as_str()
-        .map_or_else(|| body.trim().to_owned(), str::to_owned);
-    match status {
-        401 => PatinaError::Unauthorized(msg),
-        403 => PatinaError::Forbidden(msg),
-        404 => PatinaError::NotFound(msg),
-        409 => PatinaError::Conflict {
-            expected: v["expected"].as_u64().unwrap_or(0),
-            actual: v["actual"].as_u64().unwrap_or(0),
-        },
-        501 => PatinaError::Unsupported(msg),
-        _ => PatinaError::Backend(format!("server answered {status}: {msg}")),
-    }
-}
-
-/// One HTTP call. `body` is JSON or, for `put_bytes`, raw.
+/// One HTTP call returning the status and body. `body` is JSON or raw.
 fn call(
-    agent: &ureq::Agent,
+    agent: &Agent,
     method: &str,
     url: &str,
     token: Option<&str>,
     body: Option<Vec<u8>>,
     content_type: &str,
 ) -> Result<(u16, Vec<u8>)> {
-    let auth = token.map(|t| format!("Bearer {t}"));
-    macro_rules! with_auth {
-        ($req:expr) => {{
-            let r = $req;
-            match &auth {
-                Some(a) => r.header("Authorization", a),
-                None => r,
-            }
-        }};
-    }
-    let body = body.unwrap_or_default();
-    let resp = match method {
-        "GET" => with_auth!(agent.get(url)).call(),
-        "DELETE" => with_auth!(agent.delete(url)).call(),
-        "POST" => with_auth!(agent.post(url))
-            .content_type(content_type)
-            .send(&body[..]),
-        "PUT" => with_auth!(agent.put(url))
-            .content_type(content_type)
-            .send(&body[..]),
-        "PATCH" => with_auth!(agent.patch(url))
-            .content_type(content_type)
-            .send(&body[..]),
-        m => return Err(http_err(format!("unknown method {m}"))),
-    };
-    let mut resp = resp.map_err(http_err)?;
-    let status = resp.status().as_u16();
-    let bytes = resp
-        .body_mut()
-        .with_config()
-        .limit(MAX_BODY)
-        .read_to_vec()
-        .map_err(http_err)?;
-    if !(200..300).contains(&status) {
-        return Err(status_error(status, &String::from_utf8_lossy(&bytes)));
-    }
-    Ok((status, bytes))
-}
-
-/// A GET returning the content type and body.
-pub(crate) fn call_get(
-    agent: &ureq::Agent,
-    url: &str,
-    token: Option<&str>,
-) -> Result<(Option<String>, Vec<u8>)> {
-    let mut req = agent.get(url);
-    if let Some(t) = token {
-        req = req.header("Authorization", format!("Bearer {t}"));
-    }
-    let mut resp = req.call().map_err(http_err)?;
-    let status = resp.status().as_u16();
-    let ctype = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    let bytes = resp
-        .body_mut()
-        .with_config()
-        .limit(MAX_BODY)
-        .read_to_vec()
-        .map_err(http_err)?;
-    if !(200..300).contains(&status) {
-        return Err(status_error(status, &String::from_utf8_lossy(&bytes)));
-    }
-    Ok((ctype, bytes))
+    let r = agent.call(method, url, token, body.as_deref(), content_type)?;
+    Ok((r.status, r.body))
 }
 
 fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
@@ -253,7 +155,7 @@ fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
 
 /// The server's description, without signing in.
 pub fn server_info(url: &str, opts: &ConnectOptions) -> Result<ServerInfo> {
-    let a = agent(opts)?;
+    let a = Agent::new(opts)?;
     let url = format!("{}/api/v1/server", url.trim_end_matches('/'));
     parse(&call(&a, "GET", &url, None, None, "")?.1)
 }
@@ -264,7 +166,7 @@ pub struct ServerStore {
     name: String,
     token: String,
     me: Me,
-    agent: ureq::Agent,
+    agent: Agent,
 }
 
 #[derive(Deserialize)]
@@ -290,7 +192,7 @@ struct Saved {
 impl ServerStore {
     /// Sign in with a login and password.
     pub fn login(url: &str, login: &str, password: &str, opts: &ConnectOptions) -> Result<Self> {
-        let agent = agent(opts)?;
+        let agent = Agent::new(opts)?;
         let base = url.trim_end_matches('/').to_owned();
         let body = json!({ "login": login, "password": password, "client": client_name() });
         let (_, bytes) = call(
@@ -310,7 +212,7 @@ impl ServerStore {
         Self::connect(
             url.trim_end_matches('/').to_owned(),
             token.to_owned(),
-            agent(opts)?,
+            Agent::new(opts)?,
         )
     }
 
@@ -321,7 +223,37 @@ impl ServerStore {
         Self::with_token(url, token.trim(), &ConnectOptions::default())
     }
 
-    fn connect(base: String, token: String, agent: ureq::Agent) -> Result<Self> {
+    /// The browser build: use the session cookie the page already has, if
+    /// any. No token is held; the browser sends the cookie.
+    #[cfg(target_arch = "wasm32")]
+    pub fn browser_session(url: &str) -> Result<Self> {
+        Self::connect(
+            url.trim_end_matches('/').to_owned(),
+            String::new(),
+            Agent::new(&ConnectOptions::default())?,
+        )
+    }
+
+    /// The browser build: sign in with a login and password. The server
+    /// answers with an HttpOnly session cookie, which page scripts (and
+    /// this code) cannot read.
+    #[cfg(target_arch = "wasm32")]
+    pub fn browser_login(url: &str, login: &str, password: &str) -> Result<Self> {
+        let agent = Agent::new(&ConnectOptions::default())?;
+        let base = url.trim_end_matches('/').to_owned();
+        let body = json!({ "login": login, "password": password, "client": client_name() });
+        call(
+            &agent,
+            "POST",
+            &format!("{base}/api/v1/auth/session"),
+            None,
+            Some(body.to_string().into_bytes()),
+            "application/json",
+        )?;
+        Self::connect(base, String::new(), agent)
+    }
+
+    fn connect(base: String, token: String, agent: Agent) -> Result<Self> {
         let info: ServerInfo = parse(
             &call(
                 &agent,
@@ -406,9 +338,13 @@ impl ServerStore {
         Ok(Arc::new(CachedSource::new(src, CACHE_BYTES)))
     }
 
-    /// Revoke the token.
+    /// Revoke the token, or in the browser end the cookie session.
     pub fn logout(&self) -> Result<()> {
-        self.unit("POST", "/auth/logout", None)
+        if self.token.is_empty() {
+            self.unit("DELETE", "/auth/session", None)
+        } else {
+            self.unit("POST", "/auth/logout", None)
+        }
     }
 
     pub fn refresh_me(&mut self) -> Result<&Me> {
@@ -530,14 +466,16 @@ impl ServerStore {
 }
 
 fn client_name() -> String {
-    format!(
-        "Patina {} on {}",
-        env!("CARGO_PKG_VERSION"),
+    let os = if cfg!(target_arch = "wasm32") {
+        "the web"
+    } else {
         std::env::consts::OS
-    )
+    };
+    format!("Patina {} on {os}", env!("CARGO_PKG_VERSION"))
 }
 
-#[async_trait]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 impl ProjectStore for ServerStore {
     fn display_name(&self) -> &str {
         &self.name

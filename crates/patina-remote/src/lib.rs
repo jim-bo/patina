@@ -19,6 +19,7 @@ use patina_core::{
 };
 use serde::Deserialize;
 
+pub mod http;
 pub mod store;
 
 pub use store::{ConnectOptions, ServerStore, server_info};
@@ -30,7 +31,7 @@ pub const CACHE_BYTES: usize = 256 << 20;
 /// `http://127.0.0.1:7171/slides/demo`.
 pub struct HttpSource {
     base: String,
-    agent: ureq::Agent,
+    agent: http::Agent,
     token: Option<String>,
     info: SlideInfo,
 }
@@ -55,12 +56,12 @@ impl HttpSource {
     /// Connect to a slide URL. A bare server URL (no `/slides/` in it) opens
     /// the first slide the server lists.
     pub fn connect(url: &str) -> Result<Self> {
-        Self::connect_with(url, store::agent(&ConnectOptions::default())?, None)
+        Self::connect_with(url, http::Agent::new(&ConnectOptions::default())?, None)
     }
 
     /// Connect with a given HTTP agent and, for a project slide on the full
     /// server, a sign-in token.
-    pub fn connect_with(url: &str, agent: ureq::Agent, token: Option<String>) -> Result<Self> {
+    pub fn connect_with(url: &str, agent: http::Agent, token: Option<String>) -> Result<Self> {
         let url = url.trim_end_matches('/');
         let get =
             |u: &str| -> Result<Vec<u8>> { Ok(store::call_get(&agent, u, token.as_deref())?.1) };
@@ -109,7 +110,8 @@ fn parse_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     serde_json::from_slice(bytes).map_err(http_err)
 }
 
-#[async_trait]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 impl TileSource for HttpSource {
     fn info(&self) -> &SlideInfo {
         &self.info
@@ -132,6 +134,19 @@ impl TileSource for HttpSource {
     async fn associated(&self, name: &str) -> Result<Tile> {
         // Size is unknown until decoded; the viewer reads it from the image.
         self.get_image(&format!("{}/associated/{name}", self.base), 0, 0)
+    }
+
+    fn tile_url(&self, key: TileKey) -> Option<String> {
+        // A bearer token cannot ride along on a plain URL; the browser build
+        // signs in with a cookie instead and has no token.
+        if self.token.as_deref().is_some_and(|t| !t.is_empty()) {
+            return None;
+        }
+        self.info.tile_bounds(key)?;
+        Some(format!(
+            "{}/tiles/{}/{}/{}",
+            self.base, key.level, key.col, key.row
+        ))
     }
 }
 
