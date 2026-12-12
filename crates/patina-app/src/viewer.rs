@@ -9,15 +9,16 @@ use std::sync::mpsc::{Receiver, Sender};
 use egui::{Color32, Pos2, Rect as ERect, Sense, TextureHandle, Vec2 as EVec2};
 use patina_api::{Layer, Menu, Registry, Viewer};
 use patina_core::{
-    ChannelDisplay, Channels, DisplayAdjust, Rect, SlideInfo, SyntheticSource, TileKey, TileSource,
-    Vec2, Viewport,
+    ChannelDisplay, ChannelStats, Channels, DisplayAdjust, RangePreset, Rect, SlideInfo,
+    SyntheticSource, Tile, TileKey, TileSource, Vec2, Viewport,
 };
 
 use crate::automation::{self, Cmd, Toggle};
 use crate::builtin::{Builtins, toggled_layer};
 use crate::decode::Decoded;
-use crate::loader::{Job, TileLoader};
+use crate::loader::{Job, TileLoader, block_on};
 use crate::overview;
+use crate::readout::{self, Readout};
 use crate::render::TileRenderer;
 
 /// Most tile textures kept on the GPU. 512 x 512 RGBA with mipmaps is about
@@ -82,12 +83,27 @@ impl Automation {
 }
 
 type AssocResult = Vec<(String, Result<Decoded, String>)>;
+type StatsResult = Result<Vec<ChannelStats>, String>;
 
 /// One open slide and everything loaded for it.
 struct OpenSlide {
     source: Arc<dyn TileSource>,
     /// Colours and ranges for multichannel slides; empty for RGB.
     displays: Vec<ChannelDisplay>,
+    /// Goes up on every display change; tiles on the GPU blended with an
+    /// older generation are drawn until their replacements arrive.
+    generation: u64,
+    /// The overview needs rebuilding with new displays.
+    overview_dirty: bool,
+    /// Per-channel statistics from a low-resolution level.
+    stats: Option<Vec<ChannelStats>>,
+    stats_job: Option<Job<StatsResult>>,
+    /// Displays were changed by hand or by a command, so the first Auto
+    /// range is not applied over them when statistics arrive.
+    displays_edited: bool,
+    /// The raw tile under the cursor, and the one being read.
+    readout_tile: Option<(TileKey, Tile)>,
+    readout_job: Option<(TileKey, Job<Result<Tile, String>>)>,
     loader: TileLoader,
     failed: HashSet<TileKey>,
     viewport: Option<Viewport>,
@@ -101,17 +117,13 @@ struct OpenSlide {
 impl OpenSlide {
     fn new(source: Arc<dyn TileSource>, ctx: &egui::Context) -> Self {
         let displays = ChannelDisplay::defaults(&source.info().channels);
-        Self::new_with(source, displays, ctx)
-    }
-
-    fn new_with(
-        source: Arc<dyn TileSource>,
-        displays: Vec<ChannelDisplay>,
-        ctx: &egui::Context,
-    ) -> Self {
-        let s1 = source.clone();
-        let d1 = displays.clone();
-        let overview_job = Job::spawn(ctx, move || overview::build_overview(s1.as_ref(), &d1));
+        let overview_job = spawn_overview(ctx, &source, &displays);
+        let stats_job = (!source.info().channels.is_rgb()).then(|| {
+            let s = source.clone();
+            Job::spawn(ctx, move || {
+                block_on(patina_core::channel_stats(s.as_ref())).map_err(|e| e.to_string())
+            })
+        });
         let s2 = source.clone();
         let assoc_job = Job::spawn(ctx, move || {
             ["label", "macro"]
@@ -127,6 +139,13 @@ impl OpenSlide {
             loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
             source,
             displays,
+            generation: 0,
+            overview_dirty: false,
+            stats: None,
+            stats_job,
+            displays_edited: false,
+            readout_tile: None,
+            readout_job: None,
             failed: HashSet::new(),
             viewport: None,
             first_error: None,
@@ -141,15 +160,21 @@ impl OpenSlide {
         self.source.info()
     }
 
-    /// Re-read tiles with new channel displays. The multiplex phase moves
-    /// channel blending to the GPU so this becomes instant.
-    fn set_displays(&mut self, displays: Vec<ChannelDisplay>, ctx: &egui::Context) {
-        let viewport = self.viewport;
-        let mut fresh = OpenSlide::new_with(self.source.clone(), displays, ctx);
-        fresh.viewport = viewport;
-        fresh.associated = std::mem::take(&mut self.associated);
-        fresh.assoc_job = None;
-        *self = fresh;
+    /// Blend tiles with new channel displays. Tiles already on screen stay
+    /// until their re-blended versions arrive, so nothing flashes. Blending
+    /// is on the CPU for now; moving it to the GPU would make this instant.
+    fn set_displays(&mut self, displays: Vec<ChannelDisplay>) {
+        self.generation += 1;
+        self.loader.set_displays(self.generation, displays.clone());
+        self.displays = displays;
+        self.overview_dirty = true;
+    }
+
+    fn pixel_type(&self) -> Option<patina_core::PixelType> {
+        match &self.info().channels {
+            Channels::Rgb => None,
+            Channels::Multi { pixel_type, .. } => Some(*pixel_type),
+        }
     }
 
     fn poll_jobs(&mut self, ctx: &egui::Context) {
@@ -158,6 +183,28 @@ impl OpenSlide {
             match r {
                 Ok(d) => self.overview = Some(overview::texture(ctx, "overview", &d)),
                 Err(e) => log::warn!("no overview: {e}"),
+            }
+        }
+        if self.overview_dirty && self.overview_job.is_none() {
+            self.overview_dirty = false;
+            self.overview_job = Some(spawn_overview(ctx, &self.source, &self.displays));
+        }
+        if let Some(r) = self.stats_job.as_mut().and_then(Job::take) {
+            self.stats_job = None;
+            match r {
+                Ok(stats) => self.stats_arrived(stats),
+                Err(e) => log::warn!("no channel statistics: {e}"),
+            }
+        }
+        if let Some((key, r)) = self
+            .readout_job
+            .as_mut()
+            .and_then(|(k, j)| j.take().map(|r| (*k, r)))
+        {
+            self.readout_job = None;
+            match r {
+                Ok(t) => self.readout_tile = Some((key, t)),
+                Err(e) => log::warn!("pixel readout: {e}"),
             }
         }
         if let Some(list) = self.assoc_job.as_mut().and_then(Job::take) {
@@ -174,9 +221,60 @@ impl OpenSlide {
         }
     }
 
-    fn jobs_pending(&self) -> bool {
-        self.overview_job.is_some() || self.assoc_job.is_some()
+    /// Store statistics and, unless the displays were already changed, give
+    /// every channel the Auto range, as QuPath does when an image opens.
+    fn stats_arrived(&mut self, stats: Vec<ChannelStats>) {
+        if !self.displays_edited
+            && let Some(pt) = self.pixel_type()
+        {
+            let mut d = self.displays.clone();
+            for (c, st) in d.iter_mut().zip(&stats) {
+                c.apply_preset(RangePreset::Auto, pt, Some(st));
+            }
+            self.set_displays(d);
+        }
+        self.stats = Some(stats);
     }
+
+    /// The pixel under `cursor` (level-0 position) at `level`. Reads the tile
+    /// in the background the first time; `values` is `None` until then.
+    fn readout(&mut self, ctx: &egui::Context, cursor: Vec2, level: u32) -> Option<Readout> {
+        let (key, col, row) = readout::locate(self.source.as_ref(), level, cursor.x, cursor.y)?;
+        let values = match &self.readout_tile {
+            Some((k, t)) if *k == key => readout::sample(t, col, row),
+            _ => {
+                if self.readout_job.as_ref().map(|(k, _)| *k) != Some(key) {
+                    let s = self.source.clone();
+                    let job = Job::spawn(ctx, move || readout::read_raw(s.as_ref(), key));
+                    self.readout_job = Some((key, job));
+                }
+                None
+            }
+        };
+        Some(Readout {
+            x: cursor.x as u64,
+            y: cursor.y as u64,
+            level,
+            values,
+        })
+    }
+
+    fn jobs_pending(&self) -> bool {
+        self.overview_job.is_some()
+            || self.overview_dirty
+            || self.assoc_job.is_some()
+            || self.stats_job.is_some()
+            || self.readout_job.is_some()
+    }
+}
+
+fn spawn_overview(
+    ctx: &egui::Context,
+    source: &Arc<dyn TileSource>,
+    displays: &[ChannelDisplay],
+) -> Job<Result<Decoded, String>> {
+    let (s, d) = (source.clone(), displays.to_vec());
+    Job::spawn(ctx, move || overview::build_overview(s.as_ref(), &d))
 }
 
 /// Rolling frame-time statistics for the status bar.
@@ -230,6 +328,12 @@ struct State {
     want_open_file: bool,
     url_dialog: Option<String>,
     notice: Option<String>,
+    /// The channel the histogram shows: the last one changed or clicked.
+    selected_channel: usize,
+    /// Narrows the channel list by name, for slides with many channels.
+    channel_filter: String,
+    /// The pixel under the cursor, refreshed every frame.
+    readout: Option<Readout>,
 }
 
 impl State {
@@ -239,6 +343,8 @@ impl State {
             r.clear();
         }
         self.slide = Some(OpenSlide::new(source, &self.ctx));
+        self.selected_channel = 0;
+        self.readout = None;
     }
 
     /// Open a slide file or, for `http(s)://` targets, a server slide.
@@ -262,22 +368,28 @@ impl State {
         ));
     }
 
-    fn set_channel(&mut self, index: usize, t: Toggle) -> Result<(), String> {
-        let s = self.slide.as_mut().ok_or("no slide open")?;
-        let mut displays = s.displays.clone();
+    /// Change one channel's display with `f`.
+    fn edit_channel(
+        &mut self,
+        index: usize,
+        f: impl FnOnce(&mut ChannelDisplay),
+    ) -> Result<(), String> {
+        let mut displays = self.channel_displays();
         let d = displays
             .get_mut(index)
             .ok_or_else(|| format!("no channel {index}"))?;
-        d.visible = match t {
-            Toggle::On => true,
-            Toggle::Off => false,
-            Toggle::Flip => !d.visible,
-        };
-        s.set_displays(displays, &self.ctx);
-        if let Some(r) = &mut self.renderer {
-            r.clear();
-        }
-        Ok(())
+        f(d);
+        self.set_channel_displays(displays)
+    }
+
+    fn set_channel(&mut self, index: usize, t: Toggle) -> Result<(), String> {
+        self.edit_channel(index, |d| {
+            d.visible = match t {
+                Toggle::On => true,
+                Toggle::Off => false,
+                Toggle::Flip => !d.visible,
+            }
+        })
     }
 
     /// The view as JSON, for automation clients.
@@ -292,9 +404,30 @@ impl State {
             Channels::Multi { channels, .. } => channels
                 .iter()
                 .zip(&s.displays)
-                .map(|(c, d)| serde_json::json!({ "name": c.name, "visible": d.visible }))
+                .map(|(c, d)| {
+                    let [r, g, b] = d.color;
+                    serde_json::json!({
+                        "name": c.name,
+                        "visible": d.visible,
+                        "color": format!("{r:02x}{g:02x}{b:02x}"),
+                        "min": d.min,
+                        "max": d.max,
+                    })
+                })
                 .collect(),
         };
+        let stats = s.stats.as_ref().map(|st| {
+            st.iter()
+                .map(|c| {
+                    serde_json::json!({
+                        "min": c.min, "max": c.max, "mean": c.mean, "std_dev": c.std_dev,
+                    })
+                })
+                .collect::<Vec<_>>()
+        });
+        let cursor = self.readout.as_ref().map(
+            |r| serde_json::json!({ "x": r.x, "y": r.y, "level": r.level, "values": r.values }),
+        );
         serde_json::json!({
             "slide": info.name,
             "width": info.width(),
@@ -310,6 +443,9 @@ impl State {
             "canvas": [self.screen.min.x, self.screen.min.y, self.screen.max.x, self.screen.max.y],
             "adjust": [self.adjust.brightness, self.adjust.contrast, self.adjust.gamma],
             "channels": channels,
+            "selected_channel": self.selected_channel,
+            "channel_stats": stats,
+            "cursor": cursor,
             "hidden_layers": self.hidden.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>(),
             "gpu_tiles": self.renderer.as_ref().map_or(0, TileRenderer::len),
             "tile_errors": s.failed.len(),
@@ -407,6 +543,84 @@ impl Viewer for State {
     fn notify(&mut self, message: String) {
         self.notice = Some(message);
     }
+
+    fn channel_displays(&self) -> Vec<ChannelDisplay> {
+        self.slide
+            .as_ref()
+            .map(|s| s.displays.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_channel_displays(&mut self, displays: Vec<ChannelDisplay>) -> Result<(), String> {
+        let s = self.slide.as_mut().ok_or("no slide open")?;
+        if s.displays.is_empty() {
+            return Err("this slide has no separate channels".into());
+        }
+        if displays.len() != s.displays.len() {
+            return Err(format!(
+                "expected {} channel displays, got {}",
+                s.displays.len(),
+                displays.len()
+            ));
+        }
+        let displays: Vec<_> = displays.into_iter().map(sanitise).collect();
+        if let Some(i) = (0..displays.len()).find(|&i| displays[i] != s.displays[i]) {
+            self.selected_channel = i;
+            s.displays_edited = true;
+            s.set_displays(displays);
+        }
+        Ok(())
+    }
+
+    fn channel_stats(&self) -> Option<Vec<ChannelStats>> {
+        self.slide.as_ref().and_then(|s| s.stats.clone())
+    }
+
+    fn apply_range_preset(
+        &mut self,
+        preset: RangePreset,
+        channel: Option<usize>,
+    ) -> Result<(), String> {
+        let s = self.slide.as_mut().ok_or("no slide open")?;
+        let pt = s
+            .pixel_type()
+            .ok_or("this slide has no separate channels")?;
+        if preset != RangePreset::Full && s.stats.is_none() {
+            // Not read yet: read now. It is one small level, so this is quick.
+            let stats = block_on(patina_core::channel_stats(s.source.as_ref()))
+                .map_err(|e| e.to_string())?;
+            s.stats_job = None;
+            s.stats = Some(stats);
+        }
+        let n = s.displays.len();
+        let targets = match channel {
+            Some(i) if i < n => i..i + 1,
+            Some(i) => return Err(format!("no channel {i}")),
+            None => 0..n,
+        };
+        let mut d = s.displays.clone();
+        for i in targets {
+            let st = s.stats.as_ref().and_then(|st| st.get(i));
+            d[i].apply_preset(preset, pt, st);
+        }
+        self.set_channel_displays(d)
+    }
+
+    fn pixel_values(&self, x: f64, y: f64) -> Result<Vec<f32>, String> {
+        let s = self.slide.as_ref().ok_or("no slide open")?;
+        readout::pixel_values(s.source.as_ref(), 0, x, y)
+    }
+}
+
+/// Keep a display usable: a non-empty window and a positive gamma.
+fn sanitise(mut d: ChannelDisplay) -> ChannelDisplay {
+    if d.max.partial_cmp(&d.min) != Some(std::cmp::Ordering::Greater) {
+        d.max = d.min + f32::EPSILON.max(d.min.abs() * 1e-6);
+    }
+    if d.gamma.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+        d.gamma = 1.0;
+    }
+    d
 }
 
 pub struct ViewerApp {
@@ -445,6 +659,9 @@ impl ViewerApp {
                 want_open_file: false,
                 url_dialog: None,
                 notice: None,
+                selected_channel: 0,
+                channel_filter: String::new(),
+                readout: None,
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -591,7 +808,23 @@ impl ViewerApp {
                     ui.separator();
                     ui.colored_label(Color32::from_rgb(220, 80, 80), format!("tile error: {e}"));
                 }
+                // Brightfield values fit on this row. The row stays the same
+                // either way, so the canvas never jumps as the pointer
+                // enters and leaves it.
+                if let (Some(r), true) = (&self.state.readout, s.info().channels.is_rgb()) {
+                    ui.separator();
+                    readout_line(ui, r, s);
+                }
             });
+            // Multichannel values get a row of their own, always shown.
+            if !s.info().channels.is_rgb() {
+                ui.horizontal(|ui| match &self.state.readout {
+                    Some(r) => readout_line(ui, r, s),
+                    None => {
+                        ui.weak("Point at the slide to read channel values");
+                    }
+                });
+            }
         });
     }
 
@@ -601,9 +834,15 @@ impl ViewerApp {
         if self.state.slide.is_none() || !(show_slide || show_adjust) {
             return;
         }
+        let multi = self
+            .state
+            .slide
+            .as_ref()
+            .is_some_and(|s| !s.info().channels.is_rgb());
         egui::Panel::right("side")
             .resizable(true)
-            .default_size(280.0)
+            // Channel rows need more room than brightfield controls.
+            .default_size(if multi { 340.0 } else { 280.0 })
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     if show_adjust {
@@ -619,6 +858,7 @@ impl ViewerApp {
 
     fn adjust_section(&mut self, ui: &mut egui::Ui) {
         ui.heading("Display");
+        self.channel_section(ui);
         let mut a = self.state.adjust;
         egui::Grid::new("adjust").num_columns(2).show(ui, |ui| {
             ui.label("Brightness");
@@ -644,6 +884,49 @@ impl ViewerApp {
             a = DisplayAdjust::IDENTITY;
         }
         self.state.set_display_adjust(a);
+    }
+
+    /// Per-channel rows for multichannel slides; nothing for RGB.
+    fn channel_section(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        let Some(s) = &st.slide else { return };
+        let Channels::Multi {
+            pixel_type,
+            channels,
+        } = &s.info().channels
+        else {
+            return;
+        };
+        let infos = channels.clone();
+        let mut displays = s.displays.clone();
+        let stats = s.stats.clone();
+        let mut selected = st.selected_channel;
+        let preset = crate::channels_ui::show(
+            ui,
+            crate::channels_ui::Panel {
+                infos: &infos,
+                pixel_type: *pixel_type,
+                stats: stats.as_deref(),
+                stats_loading: s.stats_job.is_some(),
+                displays: &mut displays,
+                selected: &mut selected,
+                filter: &mut st.channel_filter,
+            },
+        );
+        st.selected_channel = selected;
+        if let Err(e) = st.set_channel_displays(displays) {
+            st.notice = Some(e);
+        }
+        // The buttons run the same commands agents and menus use.
+        if let Some(p) = preset {
+            let id = match p {
+                RangePreset::Auto => "image.auto-range",
+                RangePreset::MinMax => "image.min-max-range",
+                RangePreset::Full => "image.full-range",
+            };
+            self.registry.run(id, &mut self.state);
+        }
+        ui.separator();
     }
 
     fn slide_section(&mut self, ui: &mut egui::Ui) {
@@ -687,34 +970,6 @@ impl ViewerApp {
             });
             ui.end_row();
         });
-        if let Channels::Multi { channels, .. } = &info.channels {
-            // Read-only for now; the multiplex phase adds colour, range and
-            // visibility controls here.
-            egui::CollapsingHeader::new("Channels")
-                .default_open(true)
-                .show(ui, |ui| {
-                    for (c, d) in channels.iter().zip(&s.displays) {
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(EVec2::splat(12.0), Sense::hover());
-                            let [cr, cg, cb] = d.color;
-                            let col = if d.visible {
-                                Color32::from_rgb(cr, cg, cb)
-                            } else {
-                                Color32::from_gray(70)
-                            };
-                            ui.painter().rect_filled(r, 2.0, col);
-                            let mut text = egui::RichText::new(&c.name);
-                            if !d.visible {
-                                text = text.weak();
-                            }
-                            ui.label(text);
-                            if let Some(nm) = c.emission_nm {
-                                ui.weak(format!("{nm:.0} nm"));
-                            }
-                        });
-                    }
-                });
-        }
         egui::CollapsingHeader::new("Pyramid levels")
             .default_open(false)
             .show(ui, |ui| {
@@ -803,9 +1058,9 @@ impl ViewerApp {
         s.poll_jobs(&ctx);
 
         // Upload tiles that finished loading.
-        for (key, result) in s.loader.drain() {
+        for (key, generation, result) in s.loader.drain() {
             match result {
-                Ok(d) => renderer.upload(key, &d, frame),
+                Ok(d) => renderer.upload(key, &d, frame, generation),
                 Err(e) => {
                     log::warn!("tile {key:?}: {e}");
                     s.first_error.get_or_insert(e);
@@ -893,13 +1148,17 @@ impl ViewerApp {
         let mut missing_target = Vec::new();
         let mut missing_coarse = Vec::new();
         let mut holes = 0usize;
+        let generation = s.generation;
         for level in (target..=coarsest).rev() {
             for t in vp.visible_tiles(&info, level, screen) {
                 if renderer.touch(&t.key, frame) {
                     quads.push((t.key, to_erect(t.screen_rect)));
-                    continue;
-                }
-                if level == target
+                    if renderer.is_current(&t.key, generation) {
+                        continue;
+                    }
+                    // Blended with old channel settings: keep drawing it,
+                    // but load it again.
+                } else if level == target
                     && !(target + 1..=coarsest).any(|l| {
                         Viewport::parent_at(&info, t.key, l).is_some_and(|p| renderer.contains(&p))
                     })
@@ -919,14 +1178,26 @@ impl ViewerApp {
         // The coarsest level is tiny and is the fallback for everything else,
         // so load it first, then the screen, then the prefetch ring.
         let all_loaded = missing_coarse.is_empty() && missing_target.is_empty();
-        let mut wanted = missing_coarse;
-        wanted.extend(missing_target);
-        wanted.extend(
-            vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN)
-                .into_iter()
-                .filter(|k| !renderer.contains(k) && !s.failed.contains(k)),
-        );
-        s.loader.set_wanted(wanted);
+        if s.stats_job.is_some() {
+            // Multichannel slides wait for statistics, which set the first
+            // display ranges, rather than blend every tile twice.
+            s.loader.set_wanted(Vec::new());
+        } else {
+            let mut wanted = missing_coarse;
+            wanted.extend(missing_target);
+            wanted.extend(
+                vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN)
+                    .into_iter()
+                    .filter(|k| !renderer.is_current(k, generation) && !s.failed.contains(k)),
+            );
+            s.loader.set_wanted(wanted);
+        }
+
+        // The pixel under the cursor, at the level on screen.
+        st.readout = response
+            .hover_pos()
+            .filter(|p| screen_e.contains(*p))
+            .and_then(|p| s.readout(&ctx, vp.screen_to_slide(to_vec(p), screen), target));
         renderer.evict(MAX_TEXTURES, |k| k.level == coarsest);
 
         painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
@@ -1037,7 +1308,11 @@ impl ViewerApp {
                     let now = ctx.input(|i| i.time);
                     self.auto.current = Some(((cmd, reply), now));
                 }
-                Cmd::Key(..) | Cmd::Click(..) | Cmd::Drag(..) | Cmd::Scroll(..) => {
+                Cmd::Key(..)
+                | Cmd::Click(..)
+                | Cmd::Drag(..)
+                | Cmd::Scroll(..)
+                | Cmd::Hover(..) => {
                     self.auto.current = Some(((cmd, reply), 0.0));
                 }
                 cmd => {
@@ -1066,7 +1341,9 @@ impl ViewerApp {
                 self.auto.queue.clear();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-        } else if let (Cmd::State | Cmd::Commands, None, Ok(v)) = (cmd, &reply, &result) {
+        } else if let (Cmd::State | Cmd::Commands | Cmd::Pixel(..), None, Ok(v)) =
+            (cmd, &reply, &result)
+        {
             println!("{v}");
         }
         if let Some(tx) = reply {
@@ -1132,6 +1409,20 @@ impl ViewerApp {
                 gamma: *g,
             }),
             Cmd::Channel(i, t) => st.set_channel(*i, *t)?,
+            Cmd::ChannelRange(i, lo, hi) => {
+                let (lo, hi) = (*lo, *hi);
+                if hi <= lo {
+                    return Err(format!("max {hi} must be above min {lo}"));
+                }
+                st.edit_channel(*i, |d| (d.min, d.max) = (lo, hi))?;
+            }
+            Cmd::ChannelColor(i, c) => st.edit_channel(*i, |d| d.color = *c)?,
+            Cmd::Range(p, ch) => st.apply_range_preset(*p, *ch)?,
+            Cmd::Pixel(x, y) => {
+                need(st)?;
+                let v = st.pixel_values(*x, *y)?;
+                return Ok(serde_json::json!(v));
+            }
             Cmd::Layer(l, on) => st.set_layer_visible(*l, *on),
             Cmd::Run(id) => {
                 let c = self
@@ -1170,7 +1461,8 @@ impl ViewerApp {
             | Cmd::Key(..)
             | Cmd::Click(..)
             | Cmd::Drag(..)
-            | Cmd::Scroll(..) => unreachable!("multi-frame command"),
+            | Cmd::Scroll(..)
+            | Cmd::Hover(..) => unreachable!("multi-frame command"),
         }
         Ok(serde_json::Value::Null)
     }
@@ -1226,6 +1518,52 @@ impl ViewerApp {
             .find(|p| !p.as_os_str().is_empty())
         {
             self.state.open_target(&path.to_string_lossy());
+        }
+    }
+}
+
+/// Channels named in the status bar readout; the rest are in `state`.
+const READOUT_CHANNELS: usize = 12;
+
+/// The pixel under the cursor: position, then each visible channel's value
+/// in its colour (R, G, B for brightfield), like OMERO.iviewer's readout.
+fn readout_line(ui: &mut egui::Ui, r: &Readout, s: &OpenSlide) {
+    let info = s.info();
+    let mut pos = format!("x {}, y {}", r.x, r.y);
+    if let Some(mpp) = info.microns_per_pixel {
+        pos += &format!(" ({:.1}, {:.1} µm)", r.x as f64 * mpp, r.y as f64 * mpp);
+    }
+    ui.label(pos);
+    if r.level > 0 {
+        ui.weak(format!("level {}", r.level))
+            .on_hover_text("Values come from the pyramid level on screen");
+    }
+    ui.separator();
+    let Some(values) = &r.values else {
+        ui.weak("…");
+        return;
+    };
+    match &info.channels {
+        Channels::Rgb => {
+            let v: Vec<_> = values.iter().map(|v| readout::format_value(*v)).collect();
+            ui.label(format!("RGB {}", v.join(", ")));
+        }
+        Channels::Multi { channels, .. } => {
+            let mut shown = 0;
+            for (i, ((c, d), v)) in channels.iter().zip(&s.displays).zip(values).enumerate() {
+                if !d.visible {
+                    continue;
+                }
+                if shown == READOUT_CHANNELS {
+                    ui.weak("…");
+                    break;
+                }
+                shown += 1;
+                // Lift dark colours such as pure blue so names stay legible.
+                let [cr, cg, cb] = d.color.map(|v| v + ((255 - v) as f32 * 0.35) as u8);
+                ui.colored_label(Color32::from_rgb(cr, cg, cb), c.label(i));
+                ui.label(readout::format_value(*v));
+            }
         }
     }
 }

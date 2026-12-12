@@ -3,9 +3,11 @@
 
 mod automation;
 mod builtin;
+mod channels_ui;
 mod decode;
 mod loader;
 mod overview;
+mod readout;
 mod render;
 mod viewer;
 
