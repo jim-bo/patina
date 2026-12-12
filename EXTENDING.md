@@ -182,6 +182,10 @@ Then `cargo run -p patina-app --features ext-my`.
 
 ## Models instead of code
 
-A new StarDist model needs no code: write a model card (`name.json` next to
-`name.onnx`, see `scripts/export-stardist-onnx.py`) into a model folder and
-it appears as a detector. See [docs/analysis.md](docs/analysis.md).
+A new StarDist model needs no code: put its `stardist_weights.h5` (as the
+BioImage Model Zoo publishes it) or an ONNX export into a model folder with a
+model card (`name.json`; copy one Patina wrote after a download and change
+`file`, `format` and the thresholds) and it appears as a detector. To offer a
+model in Analyze > Download models, add it to
+`crates/patina-analysis/src/catalogue.json` with the address its authors
+publish it at and its SHA-256. See [docs/analysis.md](docs/analysis.md).

@@ -754,7 +754,21 @@ impl State {
     /// folder): a detector for each new card, replacing any with its id.
     #[cfg(not(target_arch = "wasm32"))]
     fn rescan_models(&mut self) {
-        for d in patina_analysis::installed_detectors() {
+        self.rescan_models_with(None);
+    }
+
+    /// Rescan the model folders, plus `extra` (the folder a download just
+    /// filled, which the data folder setting may no longer name by the
+    /// time it finishes).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn rescan_models_with(&mut self, extra: Option<&std::path::Path>) {
+        let mut dirs = patina_analysis::model_dirs();
+        if let Some(x) = extra
+            && !dirs.iter().any(|d| d == x)
+        {
+            dirs.push(x.to_path_buf());
+        }
+        for d in patina_analysis::detectors_in(&dirs) {
             match self.detectors.iter_mut().find(|x| x.id() == d.id()) {
                 Some(x) => *x = d,
                 None => self.detectors.push(d),
@@ -778,7 +792,7 @@ impl State {
             Ok(offers) => {
                 let names: Vec<&str> = offers.iter().map(|o| o.name.as_str()).collect();
                 self.notice = Some(format!("Installed models: {}", names.join(", ")));
-                self.rescan_models();
+                self.rescan_models_with(Some(&d.dest));
                 serde_json::json!({
                     "state": "done", "models": names, "folder": d.dest.display().to_string(),
                     "source": d.source, "seconds": secs,
