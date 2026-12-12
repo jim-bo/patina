@@ -8,8 +8,10 @@
 set -euo pipefail
 
 VERSION=${1:?version}
-OUT=${2:?output dir}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+# Absolute, because the zip step below runs from another directory.
+mkdir -p "${2:?output dir}"
+OUT=$(cd "$2" && pwd)
 WORK=$(mktemp -d)
 export MACOSX_DEPLOYMENT_TARGET=11.0
 
@@ -58,7 +60,6 @@ mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 cp packaging/README.md "$STAGE/Read me first.md"
-mkdir -p "$OUT"
 DMG="$OUT/patina-$VERSION-macos-universal.dmg"
 hdiutil create -volname "Patina $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 
