@@ -179,8 +179,11 @@ is confirmed.
 
 ## Tier 2: the optional agentic check
 
-Off by default. A user (desktop) or administrator (server) configures one
-provider:
+Off by default. The shared provider layer (profiles, keys, locality, consent
+and audit) is designed in [built-in-ai.md](built-in-ai.md) as Phase 11, and
+the agentic PHI check is its first feature; this section covers only what is
+specific to the PHI check. A user (desktop) or administrator (server)
+configures one provider:
 
 | Provider | Where data goes | Notes |
 | --- | --- | --- |

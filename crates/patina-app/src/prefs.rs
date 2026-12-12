@@ -1,0 +1,125 @@
+//! Viewer preferences kept between sessions: where the overview sits and
+//! whether it shows. They live in `ui.json` in the settings folder, as
+//! JSON so keys this version does not know are kept. Without a settings
+//! folder (tests, the browser build) they last for the session only.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+/// A corner of the canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Corner {
+    TopLeft,
+    #[default]
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Corner {
+    pub const ALL: [Corner; 4] = [
+        Corner::TopLeft,
+        Corner::TopRight,
+        Corner::BottomLeft,
+        Corner::BottomRight,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Corner::TopLeft => "top-left",
+            Corner::TopRight => "top-right",
+            Corner::BottomLeft => "bottom-left",
+            Corner::BottomRight => "bottom-right",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Corner::TopLeft => "Top left",
+            Corner::TopRight => "Top right",
+            Corner::BottomLeft => "Bottom left",
+            Corner::BottomRight => "Bottom right",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.id() == s)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Prefs {
+    dir: Option<PathBuf>,
+    raw: Map<String, Value>,
+}
+
+impl Prefs {
+    pub fn load(dir: Option<&Path>) -> Self {
+        let raw = dir
+            .and_then(|d| std::fs::read_to_string(d.join("ui.json")).ok())
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        Self {
+            dir: dir.map(Path::to_path_buf),
+            raw,
+        }
+    }
+
+    fn save(&self) {
+        let Some(dir) = &self.dir else { return };
+        let text = serde_json::to_string_pretty(&self.raw).expect("json");
+        if let Err(e) =
+            std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join("ui.json"), text))
+        {
+            log::warn!("could not save viewer preferences: {e}");
+        }
+    }
+
+    pub fn overview_corner(&self) -> Corner {
+        self.raw
+            .get("overview_corner")
+            .and_then(Value::as_str)
+            .and_then(Corner::parse)
+            .unwrap_or_default()
+    }
+
+    pub fn set_overview_corner(&mut self, c: Corner) {
+        self.raw
+            .insert("overview_corner".into(), Value::String(c.id().into()));
+        self.save();
+    }
+
+    /// Whether the overview shows; on unless turned off.
+    pub fn overview_visible(&self) -> bool {
+        self.raw
+            .get("overview_visible")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
+    pub fn set_overview_visible(&mut self, on: bool) {
+        if self.overview_visible() != on {
+            self.raw.insert("overview_visible".into(), Value::Bool(on));
+            self.save();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overview_choices_survive_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = Prefs::load(Some(dir.path()));
+        assert_eq!(p.overview_corner(), Corner::TopRight);
+        assert!(p.overview_visible());
+        p.set_overview_corner(Corner::BottomLeft);
+        p.set_overview_visible(false);
+        let p = Prefs::load(Some(dir.path()));
+        assert_eq!(p.overview_corner(), Corner::BottomLeft);
+        assert!(!p.overview_visible());
+    }
+}
