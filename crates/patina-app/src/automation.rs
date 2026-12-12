@@ -1,0 +1,290 @@
+//! Scripted control of the real app, for end-to-end tests and inspection.
+//!
+//! `patina --automation script.txt` runs one command per line and quits;
+//! `patina --automation-port 7878` takes the same commands over a local TCP
+//! socket, one per line, and answers each with one line of JSON. Input
+//! commands (`click`, `drag`, `scroll`, `key`) inject real pointer and
+//! keyboard events into egui, so they exercise the same code paths as a
+//! person using the app.
+//!
+//! ```text
+//! # comments and blank lines are ignored
+//! open http://127.0.0.1:7171/slides/demo   # a file path or server URL
+//! demo | demo-multiplex
+//! fit | zoom-native | zoom F (times the fit zoom) | zoom-by F
+//! center X Y            # level-0 pixels
+//! pan DX DY             # screen points
+//! adjust B C G          # brightness, contrast, gamma
+//! channel I on|off|toggle
+//! layer overview|scale-bar|slide-panel|adjust-panel on|off
+//! run COMMAND-ID        # any registered command, e.g. view.zoom-in
+//! key NAME [ctrl|shift|alt|cmd]...
+//! click X Y | drag X0 Y0 X1 Y1 | scroll X Y DY
+//! wait                  # until every visible tile and image has loaded
+//! sleep MS
+//! screenshot OUT.png    # waits first
+//! state                 # JSON: slide, viewport, level, channels, layers
+//! commands              # JSON: every registered command, with descriptions
+//! quit
+//! ```
+
+use egui::{Event, Key, Modifiers, PointerButton, Pos2};
+
+/// One automation command.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cmd {
+    Open(String),
+    Demo,
+    DemoMultiplex,
+    Fit,
+    ZoomNative,
+    Zoom(f64),
+    ZoomBy(f64),
+    Center(f64, f64),
+    Pan(f64, f64),
+    Adjust(f32, f32, f32),
+    Channel(usize, Toggle),
+    Layer(patina_api::Layer, bool),
+    Run(String),
+    Key(Key, Modifiers),
+    Click(f32, f32),
+    Drag(f32, f32, f32, f32),
+    Scroll(f32, f32, f32),
+    Wait,
+    Sleep(f64),
+    Screenshot(std::path::PathBuf),
+    State,
+    Commands,
+    Quit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Toggle {
+    On,
+    Off,
+    Flip,
+}
+
+fn num<T: std::str::FromStr>(w: Option<&str>, what: &str) -> Result<T, String> {
+    w.ok_or_else(|| format!("missing {what}"))?
+        .parse()
+        .map_err(|_| format!("{what} is not a number"))
+}
+
+/// Parse one line. `Ok(None)` for blank lines and comments.
+pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
+    let line = line.split('#').next().unwrap_or("").trim();
+    if line.is_empty() {
+        return Ok(None);
+    }
+    let (verb, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    let rest = rest.trim();
+    let mut w = rest.split_whitespace();
+    let cmd = match verb {
+        "open" if !rest.is_empty() => Cmd::Open(rest.to_owned()),
+        "demo" => Cmd::Demo,
+        "demo-multiplex" => Cmd::DemoMultiplex,
+        "fit" => Cmd::Fit,
+        "zoom-native" => Cmd::ZoomNative,
+        "zoom" => Cmd::Zoom(num(w.next(), "zoom factor")?),
+        "zoom-by" => Cmd::ZoomBy(num(w.next(), "zoom factor")?),
+        "center" => Cmd::Center(num(w.next(), "x")?, num(w.next(), "y")?),
+        "pan" => Cmd::Pan(num(w.next(), "dx")?, num(w.next(), "dy")?),
+        "adjust" => Cmd::Adjust(
+            num(w.next(), "brightness")?,
+            num(w.next(), "contrast")?,
+            num(w.next(), "gamma")?,
+        ),
+        "channel" => {
+            let i = num(w.next(), "channel index")?;
+            let t = match w.next() {
+                Some("on") => Toggle::On,
+                Some("off") => Toggle::Off,
+                Some("toggle") | None => Toggle::Flip,
+                Some(o) => return Err(format!("channel state {o}: use on, off or toggle")),
+            };
+            Cmd::Channel(i, t)
+        }
+        "layer" => {
+            use patina_api::Layer;
+            let layer = match w.next() {
+                Some("overview") => Layer::Overview,
+                Some("scale-bar") => Layer::ScaleBar,
+                Some("slide-panel") => Layer::SlidePanel,
+                Some("adjust-panel") => Layer::AdjustPanel,
+                o => return Err(format!("unknown layer {o:?}")),
+            };
+            let on = match w.next() {
+                Some("on") => true,
+                Some("off") => false,
+                o => return Err(format!("layer state {o:?}: use on or off")),
+            };
+            Cmd::Layer(layer, on)
+        }
+        "run" if !rest.is_empty() => Cmd::Run(rest.to_owned()),
+        "key" => {
+            let name = w.next().ok_or("missing key name")?;
+            let key = Key::from_name(name).ok_or_else(|| format!("unknown key {name}"))?;
+            let mut m = Modifiers::NONE;
+            for part in w {
+                m |= match part {
+                    "ctrl" => Modifiers::CTRL,
+                    "shift" => Modifiers::SHIFT,
+                    "alt" => Modifiers::ALT,
+                    "cmd" => Modifiers::COMMAND,
+                    o => return Err(format!("unknown modifier {o}")),
+                };
+            }
+            Cmd::Key(key, m)
+        }
+        "click" => Cmd::Click(num(w.next(), "x")?, num(w.next(), "y")?),
+        "drag" => Cmd::Drag(
+            num(w.next(), "x0")?,
+            num(w.next(), "y0")?,
+            num(w.next(), "x1")?,
+            num(w.next(), "y1")?,
+        ),
+        "scroll" => Cmd::Scroll(
+            num(w.next(), "x")?,
+            num(w.next(), "y")?,
+            num(w.next(), "dy")?,
+        ),
+        "wait" => Cmd::Wait,
+        "sleep" => Cmd::Sleep(num(w.next(), "milliseconds")?),
+        "screenshot" if !rest.is_empty() => Cmd::Screenshot(rest.into()),
+        "state" => Cmd::State,
+        "commands" => Cmd::Commands,
+        "quit" | "exit" => Cmd::Quit,
+        "annotate" => return Err("annotations arrive in Phase 2".into()),
+        _ => return Err(format!("unknown command: {line}")),
+    };
+    Ok(Some(cmd))
+}
+
+/// Parse a whole script, reporting the first bad line.
+pub fn parse_script(text: &str) -> Result<Vec<Cmd>, String> {
+    let mut out = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        match parse(line) {
+            Ok(Some(c)) => out.push(c),
+            Ok(None) => {}
+            Err(e) => return Err(format!("line {}: {e}", n + 1)),
+        }
+    }
+    Ok(out)
+}
+
+/// The per-frame event batches that make up an input command. One batch is
+/// fed to egui each frame, so a drag spans several frames like a real one.
+pub fn input_frames(cmd: &Cmd) -> Vec<Vec<Event>> {
+    let press = |p: Pos2, pressed: bool| Event::PointerButton {
+        pos: p,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    match *cmd {
+        Cmd::Click(x, y) => {
+            let p = Pos2::new(x, y);
+            vec![
+                vec![Event::PointerMoved(p)],
+                vec![press(p, true)],
+                vec![press(p, false)],
+                vec![],
+            ]
+        }
+        Cmd::Drag(x0, y0, x1, y1) => {
+            let (a, b) = (Pos2::new(x0, y0), Pos2::new(x1, y1));
+            let mut f = vec![vec![Event::PointerMoved(a)], vec![press(a, true)]];
+            const STEPS: usize = 10;
+            for i in 1..=STEPS {
+                f.push(vec![Event::PointerMoved(
+                    a.lerp(b, i as f32 / STEPS as f32),
+                )]);
+            }
+            f.push(vec![press(b, false)]);
+            f.push(vec![]);
+            f
+        }
+        Cmd::Scroll(x, y, dy) => vec![
+            vec![Event::PointerMoved(Pos2::new(x, y))],
+            vec![Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, dy),
+                phase: egui::TouchPhase::Move,
+                modifiers: Modifiers::NONE,
+                source: egui::MouseWheelSource::Wheel,
+            }],
+            vec![],
+            vec![],
+        ],
+        Cmd::Key(key, modifiers) => {
+            let ev = |pressed| Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            };
+            vec![vec![ev(true)], vec![ev(false)], vec![]]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A line of JSON for a socket reply.
+pub fn reply(result: Result<serde_json::Value, String>) -> String {
+    match result {
+        Ok(v) => serde_json::json!({ "ok": true, "result": v }).to_string(),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_a_script() {
+        let s = parse_script(
+            "# demo\nopen http://127.0.0.1:7171/slides/demo\nzoom 4\n\nchannel 2 off\nkey O ctrl\ndrag 1 2 3 4 # pan\nscreenshot out/a b.png\nquit\n",
+        )
+        .unwrap();
+        assert_eq!(
+            s,
+            vec![
+                Cmd::Open("http://127.0.0.1:7171/slides/demo".into()),
+                Cmd::Zoom(4.0),
+                Cmd::Channel(2, Toggle::Off),
+                Cmd::Key(Key::O, Modifiers::CTRL),
+                Cmd::Drag(1.0, 2.0, 3.0, 4.0),
+                Cmd::Screenshot("out/a b.png".into()),
+                Cmd::Quit,
+            ]
+        );
+    }
+
+    #[test]
+    fn reports_bad_lines() {
+        assert_eq!(
+            parse_script("fit\nzoom x").unwrap_err(),
+            "line 2: zoom factor is not a number"
+        );
+        assert!(
+            parse("annotate rect 1 2 3 4")
+                .unwrap_err()
+                .contains("Phase 2")
+        );
+        assert!(parse("frobnicate").is_err());
+    }
+
+    #[test]
+    fn drag_spans_frames_and_releases() {
+        let f = input_frames(&Cmd::Drag(0.0, 0.0, 100.0, 0.0));
+        assert!(f.len() > 5);
+        assert!(matches!(
+            f[f.len() - 2][0],
+            Event::PointerButton { pressed: false, .. }
+        ));
+    }
+}

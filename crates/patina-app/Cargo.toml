@@ -13,20 +13,29 @@ path = "src/main.rs"
 
 [dependencies]
 patina-core.workspace = true
+patina-api.workspace = true
 eframe.workspace = true
 egui.workspace = true
+egui-wgpu = "0.37"
+bytemuck = { version = "1", features = ["derive"] }
 log.workspace = true
+serde_json.workspace = true
+# JPEG and PNG decoding for remote tiles, and the screenshot writer.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
-# Native-only: local slide files, worker threads, the file dialog and the
-# screenshot writer. The library part of this crate also builds for wasm32 so
+# Native-only: local slide files, remote slides over HTTP, worker threads and
+# the file dialog. The library part of this crate also builds for wasm32 so
 # the browser build stays possible; there it can only show remote or
 # synthetic slides.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
+patina-remote.workspace = true
 pollster.workspace = true
 rfd.workspace = true
 env_logger.workspace = true
-image = { version = "0.25", default-features = false, features = ["png"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+egui_kittest = { version = "0.37", features = ["wgpu", "snapshot", "eframe"] }
