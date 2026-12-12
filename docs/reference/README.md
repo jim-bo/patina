@@ -50,6 +50,11 @@ Every feature has three parts:
 The plan itself lives in the project's plan doc; if this table and the plan
 disagree, the plan wins.
 
+## Projects: OMERO and QuPath compared
+
+[projects-compared.md](projects-compared.md) sets OMERO's and QuPath's
+project models side by side and proposes the Phase 3 scope.
+
 ## QuPath
 
 | Area | Page |
@@ -75,6 +80,7 @@ disagree, the plan wins.
 | Overview and summary of priorities | [omero/README.md](omero/README.md) |
 | **UX patterns: controls, layouts** | [omero/ux-patterns.md](omero/ux-patterns.md) |
 | Data model | [omero/data-model.md](omero/data-model.md) |
+| **Organising data (deep dive)** | [omero/organising-data.md](omero/organising-data.md) |
 | Users, groups and permissions | [omero/permissions.md](omero/permissions.md) |
 | Web client and OMERO.iviewer | [omero/web-viewer.md](omero/web-viewer.md) |
 | ROIs | [omero/rois.md](omero/rois.md) |

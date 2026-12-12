@@ -30,9 +30,9 @@ Allan et al. 2012, [*OMERO: flexible, model-driven data management for experimen
 - **How users use it:** Create a project per study, datasets per batch or
   condition; drag and drop images between datasets in the web client.
 - **Patina:** **MVP (P3)** locally as project > dataset > slide, already in
-  the plan. Choose early whether a slide may be in more than one dataset;
-  OMERO says yes, and it complicates deletion and permissions. Suggest
-  one-dataset-per-slide plus tags for cross-cutting groupings.
+  the plan. A slide may be in several datasets of its project (a link
+  table, as in OMERO), with safer delete rules; see
+  [organising-data.md](organising-data.md).
 
 ### Screen > Plate > Well (high-content screening)
 
