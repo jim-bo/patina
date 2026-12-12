@@ -9,11 +9,14 @@ mod builtin;
 mod channels_ui;
 mod decode;
 mod extensions;
+mod lens;
 mod loader;
 #[cfg(not(target_arch = "wasm32"))]
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
+mod multiplex;
+mod multiplex_ui;
 mod objects;
 mod overview;
 mod project;

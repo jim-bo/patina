@@ -453,6 +453,14 @@ struct State {
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+    /// The compartment measurement running in the background.
+    measure: Option<crate::multiplex_ui::MeasureRun>,
+    /// The measure dialog, when open.
+    measure_dialog: Option<crate::multiplex_ui::MeasureDraft>,
+    /// The gating panel's view state.
+    gating_ui: crate::multiplex_ui::GatingUi,
+    /// The channel lens.
+    lens: crate::lens::Lens,
 }
 
 /// The sign-in dialog's fields.
@@ -476,6 +484,7 @@ impl State {
             r.clear();
         }
         self.slide = Some(OpenSlide::new(source, &self.ctx));
+        self.lens.reset();
         self.selected_channel = 0;
         self.readout = None;
     }
@@ -794,6 +803,50 @@ impl State {
                     "state": if cancelled { "cancelled" } else { "failed" },
                     "error": if cancelled { Value::Null } else { Value::String(e) },
                     "source": d.source, "seconds": secs,
+                })
+            }
+        };
+    }
+
+    fn poll_measure(&mut self) {
+        let Some(run) = &mut self.measure else {
+            return;
+        };
+        let Some(result) = run.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let run = self.measure.take().expect("checked");
+        let secs = run.started.elapsed().as_secs_f64();
+        self.last_analysis = match result {
+            Ok(out) => match self
+                .slide
+                .as_mut()
+                .filter(|s| Arc::ptr_eq(&s.source, &run.source))
+            {
+                Some(s) => {
+                    let (cells, columns) =
+                        crate::multiplex_ui::MeasureRun::finish(&run.ids, &mut s.detections, out);
+                    self.notice = Some(format!(
+                        "Measured {columns} values in {cells} cells in {secs:.1} s"
+                    ));
+                    serde_json::json!({"state": "done", "task": "measure", "cells": cells, "columns": columns, "seconds": secs})
+                }
+                None => serde_json::json!({"state": "dropped", "task": "measure", "seconds": secs}),
+            },
+            Err(e) => {
+                let cancelled = e == "cancelled";
+                self.notice = Some(if cancelled {
+                    "Measuring cancelled".into()
+                } else {
+                    format!("Measuring failed: {e}")
+                });
+                serde_json::json!({
+                    "state": if cancelled { "cancelled" } else { "failed" },
+                    "task": "measure",
+                    "error": if cancelled { Value::Null } else { Value::String(e) },
+                    "seconds": secs,
                 })
             }
         };
@@ -1454,7 +1507,14 @@ impl Viewer for State {
         if region.width() <= 0.0 || region.height() <= 0.0 {
             return Err("the region is empty".into());
         }
-        let run = AnalysisRun::start(&self.ctx, detector, s.source.clone(), region, params);
+        let run = AnalysisRun::start(
+            &self.ctx,
+            detector,
+            s.source.clone(),
+            s.info().clone(),
+            region,
+            params,
+        );
         let status = run.status();
         self.notice = Some(format!("{}: starting", run.label));
         self.analysis = Some(run);
@@ -1462,6 +1522,9 @@ impl Viewer for State {
     }
 
     fn analysis_status(&self) -> Value {
+        if let Some(m) = &self.measure {
+            return m.status();
+        }
         match &self.analysis {
             Some(a) => a.status(),
             None if self.last_analysis.is_null() => json_state("idle"),
@@ -1473,6 +1536,75 @@ impl Viewer for State {
         if let Some(a) = &self.analysis {
             a.progress.cancel();
         }
+        if let Some(m) = &self.measure {
+            m.progress.cancel();
+        }
+    }
+
+    fn set_channel_names(&mut self, names: Vec<String>) -> Result<(), String> {
+        let s = self.slide.as_mut().ok_or("no slide open")?;
+        let Channels::Multi { channels, .. } = &mut s.info.channels else {
+            return Err("brightfield slides have no channel names to set".into());
+        };
+        if names.len() != channels.len() {
+            return Err(format!(
+                "{} names for {} channels",
+                names.len(),
+                channels.len()
+            ));
+        }
+        for (c, n) in channels.iter_mut().zip(&names) {
+            c.name.clone_from(n);
+        }
+        // Keep them with the project's slide record, as Edit slide does.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((store, pid)) = self.project()
+            && let Some(slide) = self.open_project_slide_id()
+        {
+            let update = patina_core::SlideUpdate {
+                channel_names: Some(names),
+                ..Default::default()
+            };
+            block_on(store.update_slide(&pid, &slide, update)).map_err(|e| e.to_string())?;
+            self.project_changed();
+        }
+        Ok(())
+    }
+
+    fn start_measure(&mut self, params: Value) -> Result<Value, String> {
+        if self.measure.is_some() {
+            return Err("a measurement is still running; cancel it first (analysis.cancel)".into());
+        }
+        if self.analysis.is_some() {
+            return Err("cell detection is running; wait for it first".into());
+        }
+        let names = self.channel_names();
+        let s = self.slide.as_ref().ok_or("no slide open")?;
+        let run = crate::multiplex_ui::MeasureRun::start(
+            &self.ctx,
+            s.source.clone(),
+            names,
+            &s.detections,
+            &params,
+        )?;
+        let status = run.status();
+        self.notice = Some("Measuring cell compartments…".into());
+        self.measure = Some(run);
+        Ok(status)
+    }
+
+    fn lens(&self) -> Value {
+        self.lens
+            .json(!self.hidden.contains(&Layer::Lens), &self.channel_names())
+    }
+
+    fn set_lens(&mut self, args: &Value) -> Result<Value, String> {
+        let names = self.channel_names();
+        self.lens.set(args, &names)?;
+        if let Some(on) = args["on"].as_bool() {
+            self.set_layer_visible(Layer::Lens, on);
+        }
+        Ok(self.lens())
     }
 
     fn request_analysis_dialog(&mut self, kind: &str) {
@@ -1483,6 +1615,8 @@ impl Viewer for State {
                 .is_some_and(|s| !s.info().channels.is_rgb());
             let names = self.channel_names();
             self.analysis_dialog = Some(DetectDraft::new(&self.detectors, multi, &names));
+        } else if kind == "measure" {
+            self.measure_dialog = Some(crate::multiplex_ui::MeasureDraft::default());
         } else if kind == "models" {
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -1662,6 +1796,8 @@ impl ViewerApp {
         hidden.insert(Layer::DetectionFill);
         // The measurement table opens when a detection run finishes.
         hidden.insert(Layer::MeasurementPanel);
+        hidden.insert(Layer::GatingPanel);
+        hidden.insert(Layer::Lens);
         if options.headless {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
@@ -1730,6 +1866,10 @@ impl ViewerApp {
                 last_download: Value::Null,
                 #[cfg(not(target_arch = "wasm32"))]
                 models_dialog: None,
+                measure: None,
+                measure_dialog: None,
+                gating_ui: Default::default(),
+                lens: crate::lens::Lens::new(cc.wgpu_render_state.as_ref().map(TileRenderer::new)),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -2568,6 +2708,33 @@ impl ViewerApp {
             hover,
             &opts,
         );
+        let mut lens_busy = false;
+        if !st.hidden.contains(&Layer::Lens) {
+            let names = match &info.channels {
+                Channels::Multi { channels, .. } => {
+                    channels.iter().map(|c| c.name.clone()).collect()
+                }
+                Channels::Rgb => Vec::new(),
+            };
+            let dets = (!st.hidden.contains(&Layer::Detections))
+                .then_some((&s.detections, s.annotations.classes()));
+            lens_busy = st.lens.paint(
+                &painter,
+                &s.source,
+                &info,
+                &s.displays,
+                st.adjust,
+                &vp,
+                screen,
+                screen_e,
+                hover,
+                ppp,
+                frame,
+                &ctx,
+                dets,
+                &names,
+            );
+        }
         if !st.hidden.contains(&Layer::ScaleBar) {
             draw_scale_bar(&painter, screen_e, &info, &vp);
         }
@@ -2575,7 +2742,11 @@ impl ViewerApp {
             draw_overview(&painter, r, t, &info, &vp, screen);
         }
 
-        let loading = s.loader.busy() || s.jobs_pending() || st.analysis.is_some();
+        let loading = s.loader.busy()
+            || s.jobs_pending()
+            || st.analysis.is_some()
+            || st.measure.is_some()
+            || lens_busy;
         let dt = ctx.input(|i| i.unstable_dt);
         self.stats.push(dt);
         if self.options.bench {
@@ -2748,6 +2919,34 @@ impl ViewerApp {
             });
     }
 
+    /// The multiplex gating panel, on the right.
+    fn gating_panel(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        if st.hidden.contains(&Layer::GatingPanel) {
+            return;
+        }
+        let names = st.channel_names();
+        let measuring = st.measure.as_ref().map(|m| m.progress.fraction());
+        let Some(s) = &st.slide else { return };
+        egui::Panel::right("gating")
+            .resizable(true)
+            .default_size(340.0)
+            .min_size(240.0)
+            .show(ui, |ui| {
+                ui.heading("Gating");
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    let edits = crate::multiplex_ui::panel(
+                        ui,
+                        &s.detections,
+                        &names,
+                        &mut st.gating_ui,
+                        measuring,
+                    );
+                    self.pending.extend(edits);
+                });
+            });
+    }
+
     /// The measurement table, under the canvas.
     fn measurement_panel(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
@@ -2778,6 +2977,13 @@ impl ViewerApp {
             let (keep, run) =
                 crate::models::dialog(ctx, d, &folder, status.as_ref(), &self.state.last_download);
             self.state.models_dialog = keep;
+            self.pending.extend(run);
+        }
+        if let Some(d) = self.state.measure_dialog.take() {
+            let cells = self.state.slide.as_ref().map_or(0, |s| s.detections.len());
+            let channels = self.state.channel_names().len().max(2);
+            let (keep, run) = crate::multiplex_ui::measure_dialog(ctx, d, cells, channels);
+            self.state.measure_dialog = keep;
             self.pending.extend(run);
         }
         if let Some(d) = self.state.analysis_dialog.take() {
@@ -2814,11 +3020,39 @@ impl ViewerApp {
                     .add_filter("GeoJSON", &["geojson", "json"])
                     .pick_file()
                     .map(|p| ("detections.import-geojson", p)),
+                "export-positivity" => rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name(format!("{stem}-positivity.csv"))
+                    .save_file()
+                    .map(|p| ("multiplex.export-positivity", p)),
+                "export-counts" => rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name(format!("{stem}-phenotype-counts.csv"))
+                    .save_file()
+                    .map(|p| ("multiplex.export-counts", p)),
+                "save-gating" => rfd::FileDialog::new()
+                    .add_filter("Gating", &["json"])
+                    .set_file_name(format!("{stem}.gating.json"))
+                    .save_file()
+                    .map(|p| ("multiplex.save-gating", p)),
+                "load-gating" => rfd::FileDialog::new()
+                    .add_filter("Gating", &["json"])
+                    .pick_file()
+                    .map(|p| ("multiplex.set-gating", p)),
+                "load-markers" => rfd::FileDialog::new()
+                    .add_filter("Markers", &["csv", "txt", "tsv"])
+                    .pick_file()
+                    .map(|p| ("multiplex.set-channel-names", p)),
                 _ => None,
             };
             if let Some((id, p)) = picked {
+                let key = if id == "multiplex.set-channel-names" {
+                    "markers_csv"
+                } else {
+                    "path"
+                };
                 self.pending
-                    .push((id, serde_json::json!({ "path": p.to_string_lossy() })));
+                    .push((id, serde_json::json!({ key: p.to_string_lossy() })));
             }
         }
     }
@@ -3767,6 +4001,7 @@ impl eframe::App for ViewerApp {
             self.status_bar(ui);
             self.measurement_panel(ui);
             self.annotation_panel(ui);
+            self.gating_panel(ui);
             self.side_panel(ui);
             self.annotation_dialogs(&ctx);
             if self.state.slide.is_none() {
@@ -3781,6 +4016,7 @@ impl eframe::App for ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
+        self.state.poll_measure();
         #[cfg(not(target_arch = "wasm32"))]
         self.state.poll_download();
         self.analysis_dialogs(&ctx);

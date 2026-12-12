@@ -44,16 +44,17 @@ impl AnalysisRun {
         ctx: &egui::Context,
         detector: Arc<dyn Detector>,
         source: Arc<dyn patina_core::TileSource>,
+        info: patina_core::SlideInfo,
         region: Region,
         params: Value,
     ) -> Self {
         let progress = Arc::new(Progress::new());
-        let (p, s, r, d) = (
-            progress.clone(),
-            source.clone(),
-            region.clone(),
-            detector.clone(),
-        );
+        // The detector sees the slide as the viewer shows it, with a
+        // project's channel names and pixel size, so measurements are named
+        // after the channels on screen.
+        let s: Arc<dyn patina_core::TileSource> =
+            Arc::new(patina_core::WithInfo::new(source.clone(), info));
+        let (p, r, d) = (progress.clone(), region.clone(), detector.clone());
         let job = Job::spawn(ctx, move || d.detect(s.as_ref(), &r, &params, &p));
         Self {
             detector: detector.id().to_owned(),
@@ -162,6 +163,14 @@ pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
         },
         |k| k.color,
     )
+}
+
+/// A detection's colour: its phenotype's colour from the multiplex gating,
+/// else its class colour.
+pub fn det_color(dets: &Detections, classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
+    class
+        .and_then(|c| dets.gating.as_ref().and_then(|g| g.color_of(c)))
+        .unwrap_or_else(|| class_color(classes, class))
 }
 
 // ---- commands ----
@@ -738,7 +747,7 @@ pub fn paint(
     let scale = vp.zoom as f32;
     if idx.len() > MAX_OUTLINES || scale < 0.02 {
         for &i in idx.iter().step_by((idx.len() / 200_000).max(1)) {
-            let c = class_color(classes, dets.items()[i].class.as_deref());
+            let c = det_color(dets, classes, dets.items()[i].class.as_deref());
             let p = to_screen(vp, screen, dets.centroid(i));
             painter.rect_filled(
                 ERect::from_center_size(p, egui::vec2(1.5, 1.5)),
@@ -751,7 +760,7 @@ pub fn paint(
     let selected = dets.selected();
     for &i in &idx {
         let d = &dets.items()[i];
-        let c = class_color(classes, d.class.as_deref());
+        let c = det_color(dets, classes, d.class.as_deref());
         let is_sel = selected == Some(i);
         let line =
             |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
@@ -994,13 +1003,7 @@ impl DetectDraft {
 }
 
 fn nuclear_channel(names: &[String]) -> usize {
-    names
-        .iter()
-        .position(|n| {
-            let n = n.to_ascii_lowercase();
-            n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear")
-        })
-        .unwrap_or(0)
+    patina_core::markers::nuclear_channel(names)
 }
 
 /// The cell detection window. Returns the draft to keep (None when closed)
