@@ -106,6 +106,9 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 "#;
 
+#[path = "study_db.rs"]
+mod study_db;
+
 fn db(e: rusqlite::Error) -> PatinaError {
     PatinaError::Backend(format!("server database: {e}"))
 }
@@ -255,6 +258,7 @@ impl Db {
                 )));
             }
         }
+        study_db::create(&conn).map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
