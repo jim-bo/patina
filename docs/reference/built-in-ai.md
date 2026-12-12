@@ -5,8 +5,10 @@ Researched 2026-12-12 for a proposed Phase 11. Nothing here is built yet.
 **Recommendation in one paragraph.** Give Patina one small `patina-ai` crate
 that talks to a language model through two wire protocols, Anthropic's
 Messages API and the OpenAI Chat Completions shape, which together reach
-Claude, OpenAI, Gemini and every local server people actually run (Ollama,
-vLLM, llama.cpp, LM Studio). A configured provider is an **AI profile**:
+Claude, OpenAI, Gemini, every local server people actually run (Ollama,
+vLLM, llama.cpp, LM Studio), and institutional gateways such as Databricks
+Unity Gateway, which Patina signs in to with Microsoft Entra ID instead of a
+key. A configured provider is an **AI profile**:
 endpoint, model, where the key lives, and whether data stays on the machine,
 inside the institution, or leaves it. The desktop keeps keys in the operating
 system keychain; the server keeps them in its own configuration and never
@@ -66,6 +68,7 @@ and open questions.
 | Google Gemini | Chat Completions at `generativelanguage.googleapis.com/v1beta/openai/` | Function calling, base64 images, structured output and embeddings work; Google still calls the compatibility layer beta ([Google](https://ai.google.dev/gemini-api/docs/openai)) |
 | Ollama | Chat Completions at `localhost:11434/v1/` | Tools and base64 images work; `tool_choice` does not; any non-empty key ([Ollama](https://docs.ollama.com/api/openai-compatibility)) |
 | vLLM, llama.cpp server, LM Studio, LiteLLM, Azure OpenAI, a hospital gateway | Chat Completions | Tool calling depends on the served model and its tool parser ([vLLM](https://docs.vllm.ai/en/v0.13.0/serving/openai_compatible_server.html)) |
+| Databricks Unity Gateway (formerly Unity AI Gateway) | Chat Completions at `https://<workspace>/ai-gateway/mlflow/v1`, or Anthropic Messages at `https://<workspace>/ai-gateway/anthropic` | Signed in with Microsoft Entra ID; models named by Unity Catalog name. See [Databricks Unity Gateway with Entra ID](#databricks-unity-gateway-with-entra-id) |
 | The MCP client that is driving Patina | MCP sampling (`sampling/createMessage`) | No key in Patina at all: see [Sampling](#borrowing-the-clients-model-mcp-sampling) |
 
 A native Gemini adapter can come later if a feature needs something the
@@ -81,6 +84,7 @@ protocol  = "anthropic"                    # anthropic | openai | sampling
 endpoint  = "https://api.anthropic.com"
 model     = "claude-sonnet-5-5"            # chosen from the provider's model list
 key       = "keychain:patina/claude-work"  # keychain:..., env:..., file:..., none
+auth      = "key"                          # key | entra | databricks-oauth (sign-in instead of a key)
 locality  = "external"                     # machine | institution | external (derived, see below)
 phi_cover = false                          # an administrator's recorded attestation, server only
 vision    = true                           # probed on first use, editable
@@ -258,6 +262,72 @@ in `patina_core::phi::allows` decides every outbound request.
 | Semantic search | Text embeddings for annotations, tags, key-values and report text through the profile's embeddings endpoint; image embeddings from a local ONNX pathology foundation model fetched from upstream | Embeddings | Extends the plan doc's "semantic multimodal search" idea; image embeddings stay local |
 | Annotation suggestions | Detectors (StarDist, Cellpose, wand) propose shapes; the model chooses parameters, names classes, explains, and puts suggestions in a pending layer to accept or reject | Capable, vision optional | Models localise poorly (below), so shapes come from detectors, not from the language model |
 
+## Databricks Unity Gateway with Entra ID
+
+Many institutions already route model traffic through
+[Databricks Unity Gateway](https://developers.databricks.com/docs/unity-gateway/overview),
+which applies per-user and per-service rate limits, budgets, guardrails and
+usage logging centrally, and signs people in with Microsoft Entra ID. Patina
+should treat that as a first-class profile, not an "other OpenAI-compatible
+server".
+
+**What the gateway speaks.** The OpenAI-shaped Chat Completions, Responses
+and Embeddings APIs at `https://<workspace>/ai-gateway/mlflow/v1`, and
+provider-native APIs beside them, including Anthropic Messages at
+`https://<workspace>/ai-gateway/anthropic`
+([Databricks](https://learn.microsoft.com/en-us/azure/databricks/ai-gateway/query-model-services),
+[Anthropic Messages on Databricks](https://docs.databricks.com/aws/en/generative-ai/foundation-models/anthropic-messages)).
+Models are named by Unity Catalog name, for example
+`system.ai.claude-sonnet-4-5`. So Patina's two adapters already cover it;
+what is new is the sign-in and the policy.
+
+**Sign-in instead of a key.** A Databricks profile has `auth = "entra"`:
+
+```toml
+[[profile]]
+id        = "hospital-databricks"
+protocol  = "openai"                      # or "anthropic" for Claude through /ai-gateway/anthropic
+endpoint  = "https://adb-1234567890123456.7.azuredatabricks.net/ai-gateway/mlflow/v1"
+model     = "system.ai.claude-sonnet-4-5"
+auth      = "entra"
+tenant    = "<directory (tenant) id>"
+client_id = "<Patina's app registration>"
+scope     = "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default"   # the Azure Databricks resource
+locality  = "institution"                 # set by the administrator
+```
+
+`2ff814a6-3304-4ab8-85cb-cd0e6f879c1d` is the fixed Azure Databricks
+resource id; an Entra access token for it works as a Bearer token on
+Databricks APIs, and lasts about an hour
+([Microsoft](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/user-aad-token)).
+Patina's Entra app registration needs the delegated **AzureDatabricks >
+user_impersonation** permission with admin consent, once per tenant.
+
+| Where Patina runs | How it gets a gateway token | Whose identity the gateway sees |
+| --- | --- | --- |
+| Desktop, no Patina server | Opens the system browser for Entra sign-in (authorisation code with PKCE, loopback redirect, as Phase 9 does for the Patina server), keeps the refresh token in the OS keychain, refreshes the hour-long access token in the background | The person |
+| Patina server (and so the browser build and desktop-on-server) | When the person signs in to Patina through Entra (Phase 9), the server also asks for `offline_access` and redeems the refresh token for the Databricks scope (or uses Entra's on-behalf-of flow); tokens stay on the server | The person, so the gateway's per-user limits, budgets and `system.ai_gateway.usage` rows name them |
+| Patina server, background work (PHI check on import, batch drafts) | A service principal: client credentials, or Databricks workload identity federation so no secret is stored ([Databricks](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/auth/oauth-federation)) | The Patina service principal; Patina's own audit names the person who triggered the work |
+| Databricks on AWS or GCP with Entra as the identity provider | The same Entra sign-in, then Databricks token federation exchanges the Entra token for a Databricks token | The person |
+
+A personal access token in the keychain stays available as a fallback for
+sites that allow them.
+
+**Who enforces what.** When the profile is a gateway, its limits and budgets
+are the real ones: Patina shows a 429 as "gateway limit reached", backs off
+and retries, and does not double-count with its own budgets unless the
+administrator wants both. Patina still runs its PHI gate and its consent
+step, because the gateway cannot know a slide's PHI state. Each request
+carries a client request id that Patina also writes to its `ai_request`
+audit record, so an administrator can join Patina's audit with the
+gateway's usage table.
+
+**Locality.** The gateway is inside the institution's trust boundary, but
+it may forward to an external model. The administrator marks the profile
+`institution` only when the institution's agreement covers every model the
+gateway serves to that profile; otherwise it stays `external` and the
+strict PHI rules apply.
+
 ## Borrowing the client's model: MCP sampling
 
 MCP lets a server ask its client to run a model for it with
@@ -350,9 +420,9 @@ required (local accounts work), but per-user budgets mean more with it.
 
 | Step | Scope | Gate |
 | --- | --- | --- |
-| 11a Provider layer | `patina-ai` crate, Anthropic and OpenAI-shape adapters, profiles, keychain, locality, model list, consent dialog, send manifest, `ai-log.jsonl`, mock provider | Against the mock: no request without consent; external requests refused for every PHI state but `deidentified`; the manifest matches the bytes sent; a key never appears in settings files or logs. One manual run each with Claude, OpenAI, Gemini and Ollama |
+| 11a Provider layer | `patina-ai` crate, Anthropic and OpenAI-shape adapters, profiles, keychain, locality, model list, consent dialog, send manifest, `ai-log.jsonl`, mock provider, Entra sign-in for Databricks Unity Gateway profiles (desktop) | Against the mock: no request without consent; external requests refused for every PHI state but `deidentified`; the manifest matches the bytes sent; a key or token never appears in settings files or logs. One manual run each with Claude, OpenAI, Gemini, Ollama, and a Databricks Unity Gateway endpoint signed in with Entra ID |
 | 11b Assistant panel | `Source::Assistant`, in-process tool loop, feature tool sets, confirm flag, cards with Undo, step and token limits, Stop | A fixed set of 20 tasks on the demo slide and CyCIF exemplar-001 (navigate, annotate, detect, phenotype, count, summarise), scored with the mock for plumbing and with one cloud and one local model for success rate; every write undoable; no tool beyond the user's permissions succeeds |
-| 11c Server gateway and browser | Server profiles and policy, `/api/v1/ai` streaming endpoint, `ai_request` audit, budgets, group switches and provider attestation, browser assistant panel | The browser never receives a key; a route-by-locality-by-state test matrix passes; budgets stop requests at the limit; a desktop with `allow_personal_keys = false` cannot send server slides to a personal key |
+| 11c Server gateway and browser | Server profiles and policy, per-user Entra tokens for Databricks from the Phase 9 sign-in and a service principal for background work, `/api/v1/ai` streaming endpoint, `ai_request` audit, budgets, group switches and provider attestation, browser assistant panel | The browser never receives a key; a route-by-locality-by-state test matrix passes; budgets stop requests at the limit; a desktop with `allow_personal_keys = false` cannot send server slides to a personal key |
 | 11d Features | PHI check (Phase 10d on this layer), recipes, report draft, text semantic search, MCP sampling profile; reader-study AI arms when Phase 6 lands | Each feature has its own small evaluation set and passes it with a local model before shipping |
 
 ## Open questions for the owner
@@ -378,6 +448,12 @@ required (local accounts work), but per-user budgets mean more with it.
 9. Should Phase 11a come before Phase 10d, so the agentic PHI check is built
    on this layer from the start (proposed), or the other way round?
 10. Where does Phase 11 sit relative to Phases 6 to 9?
+11. Databricks: is your workspace on Azure (Entra token used directly), or on
+    AWS or GCP with Entra federated in? And should server-side calls run as
+    each person (on-behalf-of, proposed) or as one Patina service principal?
+12. Since Phase 9 chose Keycloak first: does your Patina sign-in go through
+    Keycloak brokering Entra (then Patina needs a separate Entra consent for
+    the Databricks scope) or straight to Entra?
 
 ## Sources
 
@@ -389,6 +465,11 @@ required (local accounts work), but per-user budgets mean more with it.
 - [vLLM: OpenAI-compatible server](https://docs.vllm.ai/en/v0.13.0/serving/openai_compatible_server.html)
 - [MCP specification 2025-11-25: sampling](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling)
 - [Chrome: WebMCP](https://developer.chrome.com/docs/ai/webmcp)
+- [Databricks: Unity Gateway](https://developers.databricks.com/docs/unity-gateway/overview)
+- [Azure Databricks: query model services](https://learn.microsoft.com/en-us/azure/databricks/ai-gateway/query-model-services)
+- [Databricks: Anthropic Messages API](https://docs.databricks.com/aws/en/generative-ai/foundation-models/anthropic-messages)
+- [Azure Databricks: Entra ID tokens](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/user-aad-token)
+- [Azure Databricks: OAuth token federation](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/auth/oauth-federation)
 - [genai crate](https://docs.rs/crate/genai/0.7.1)
 - [keyring crate](https://docs.rs/crate/keyring/3.6.3)
 - Knowledge base: [state of agentic pathology](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/themes/state-of-agentic-pathology.md) and the source pages linked above
