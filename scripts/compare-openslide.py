@@ -12,6 +12,11 @@ share of pixels more than 8 levels apart, rather than demanding equality.
 A level with a large mean difference usually means a shifted region, a
 different pyramid, or a colour-space problem, and is worth a look.
 
+Levels whose size differs between the two readers by more than 2 pixels
+are not compared: that is a different image extent (Leica SCN, where
+OpenSlide shows the whole slide canvas and Patina the main image), and the
+same coordinates would land on different tissue.
+
 Pixels that OpenSlide reports as transparent (no tile there, as in MIRAX
 gaps) are skipped.
 
@@ -118,6 +123,14 @@ def compare_slide(path: str, dump: Path, regions: int, size: int, rng: random.Ra
                 rows.append(row)
                 continue
             ow, oh = osr.level_dimensions[ol]
+            if abs(ow - lv["width"]) > 2 or abs(oh - lv["height"]) > 2:
+                # A different frame, not a different decode: OpenSlide shows
+                # Leica SCN's whole slide canvas, Patina its main image.
+                # Comparing the same coordinates would compare different
+                # places, so report it instead.
+                row["note"] = f"not compared: OpenSlide level {ol} is {ow}x{oh} (different image extent)"
+                rows.append(row)
+                continue
             if (ow, oh) != (lv["width"], lv["height"]):
                 row["note"] = f"OpenSlide level {ol} is {ow}x{oh}"
             w, h = min(size, lv["width"]), min(size, lv["height"])
