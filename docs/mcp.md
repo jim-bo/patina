@@ -1,0 +1,76 @@
+# Driving Patina from an AI agent (MCP)
+
+`patina --mcp` serves the [Model Context Protocol](https://modelcontextprotocol.io)
+on stdin and stdout, so an agent such as Claude Code, Claude Desktop or any
+MCP client can open slides, move the view, look at the slide and read, draw
+and edit annotations. The person can watch the window and keep working in it
+at the same time; both sides share one undo history and one action log.
+
+```sh
+patina --mcp                         # a normal window the agent drives
+patina --mcp slide.svs               # ...with a slide already open
+patina --mcp --headless              # no window: render offscreen (servers, CI)
+patina --mcp --headless --size 1600x1000
+```
+
+Claude Code, for example:
+
+```sh
+claude mcp add patina -- /path/to/patina --mcp
+```
+
+Logs go to stderr; stdout carries only MCP messages. When the client closes
+stdin, Patina quits.
+
+## Tools
+
+Every command in the registry is a tool, with its description and a JSON
+Schema for its arguments. A command id becomes a tool name by replacing `.`
+and `-` with `_` (`objects.add` is `objects_add`). Commands that only make
+sense at the keyboard (file dialogs, the properties dialog, the clipboard)
+are left out. New registry commands, including those from extensions, show
+up as tools with no extra work.
+
+| Tool | What it does |
+| --- | --- |
+| `state_get` | Slide name, size, pixel size, levels, viewport centre and zoom, the visible slide region, channels, hidden layers, tool, selection, undo and redo labels |
+| `file_open_path`, `file_demo` | Open a slide file or server URL, or the generated demo slide |
+| `view_set` | Fit a slide `region` `[x0, y0, x1, y1]` or an `annotation` id, or set `center` and `zoom` |
+| `screenshot` | The canvas as a PNG image, after every visible tile has loaded. With `region` it fits that region, captures it and puts the view back |
+| `wait` | Return once every visible tile has loaded |
+| `objects_get` | Annotations as QuPath-compatible GeoJSON, with measurements (area, perimeter, length in px and µm) under `properties.patina`. Filter with `ids`, `selected_only` or `bbox` |
+| `objects_add` | Add from a GeoJSON `geometry`, a `rectangle` or an `ellipse` (`[x, y, w, h]`), with `name`, `class`, `color`, `locked`, `description`, `owner`, `visible` |
+| `objects_update` | Change any of those on an existing annotation |
+| `edit_delete`, `objects_translate`, `objects_select`, `objects_set_class`, `objects_lock`, `objects_unlock` | Edit by id (default: the selection) |
+| `objects_merge`, `objects_subtract`, `objects_fill_holes`, `objects_simplify`, `objects_full_image` | Shape operations |
+| `objects_import`, `file_import_annotations`, `file_export_annotations` | GeoJSON text or files |
+| `objects_classes`, `objects_add_class` | The classification list |
+| `edit_undo`, `edit_redo` | Undo and redo, for the agent's and the person's changes alike |
+| `state_action_log` | Recent commands: who ran them (`user`, `script` or `agent`), arguments, results |
+| `view_*`, `image_*`, `tools_*` | Everything in the menus |
+
+All coordinates are level-0 slide pixels, x to the right, y down, the same
+as QuPath's GeoJSON. Annotations an agent adds record `agent` as their
+author and owner.
+
+## How it works
+
+Tool calls go through the same queue as `--automation-port`
+([testing.md](testing.md)) and run on the UI thread between frames, as
+registry commands. That is the design rule from the plan: every action is a
+registry command, never UI-only, so menus, shortcuts, canvas tools, scripts
+and agents all take the same path, land in the same undo history and are
+logged the same way.
+
+`--headless` runs the real viewer inside an offscreen egui harness with the
+wgpu renderer, the one the UI tests use, so screenshots look exactly like the
+window. It hides the side panels and the overview map so the canvas gets the
+whole frame; read their contents with `state_get` instead.
+
+## Not yet
+
+- WebMCP for the browser build comes with the web client (Phase 5).
+- Brush strokes and the wand are drawn by people only; agents add finished
+  shapes instead.
+- No streaming of progress for long operations; every tool call returns when
+  the command has run.

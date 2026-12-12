@@ -5,8 +5,10 @@
 //! `patina-app` behind a Cargo feature. The app's own built-in commands
 //! register through the same [`Registry`], so they double as examples.
 //!
-//! This crate is kept small on purpose; changes here are deliberate. Phase 1
-//! has commands only. Tools, panels and importers join in later phases.
+//! This crate is kept small on purpose; changes here are deliberate. Commands
+//! can take JSON arguments and return JSON results ([`Command::with_args`]),
+//! which is how scripts and agents pass coordinates, ids and file paths.
+//! Panels and importers join in later phases.
 //!
 //! The registry is also how agents and scripts drive the app: every action
 //! should be a command here, never UI-only, so the `--automation` protocol
@@ -42,8 +44,78 @@ use std::fmt;
 
 pub use egui::{Key, KeyboardShortcut, Modifiers};
 pub use patina_core::{
-    ChannelDisplay, ChannelStats, DisplayAdjust, PixelType, RangePreset, SlideInfo, Viewport,
+    Annotation, Annotations, ChannelDisplay, ChannelStats, DisplayAdjust, PathClass, PixelType,
+    RangePreset, Rect, Shape, SlideInfo, Viewport,
 };
+pub use serde_json::{Value, json};
+
+/// What an argument-taking command returns: a JSON result, or an error
+/// message for the person or agent that called it.
+pub type CommandResult = Result<Value, String>;
+
+/// The canvas tools, as in QuPath's toolbar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Tool {
+    /// Pan; click to select, drag a selected annotation to move it.
+    #[default]
+    Move,
+    Rectangle,
+    Ellipse,
+    Line,
+    /// Click vertices and double-click to finish, or drag freehand.
+    Polygon,
+    /// As polygon, but open.
+    Polyline,
+    /// Paint an area with a round brush that scales with zoom. Alt erases.
+    Brush,
+    /// Click to add points to a points annotation.
+    Points,
+}
+
+impl Tool {
+    pub const ALL: [Tool; 8] = [
+        Tool::Move,
+        Tool::Rectangle,
+        Tool::Ellipse,
+        Tool::Line,
+        Tool::Polygon,
+        Tool::Polyline,
+        Tool::Brush,
+        Tool::Points,
+    ];
+
+    /// Lowercase name, used in command ids and JSON.
+    pub fn name(self) -> &'static str {
+        match self {
+            Tool::Move => "move",
+            Tool::Rectangle => "rectangle",
+            Tool::Ellipse => "ellipse",
+            Tool::Line => "line",
+            Tool::Polygon => "polygon",
+            Tool::Polyline => "polyline",
+            Tool::Brush => "brush",
+            Tool::Points => "points",
+        }
+    }
+
+    /// The id of the command that selects this tool, such as `tools.brush`.
+    pub fn command_id(self) -> &'static str {
+        match self {
+            Tool::Move => "tools.move",
+            Tool::Rectangle => "tools.rectangle",
+            Tool::Ellipse => "tools.ellipse",
+            Tool::Line => "tools.line",
+            Tool::Polygon => "tools.polygon",
+            Tool::Polyline => "tools.polyline",
+            Tool::Brush => "tools.brush",
+            Tool::Points => "tools.points",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Tool> {
+        Tool::ALL.into_iter().find(|t| t.name() == name)
+    }
+}
 
 /// Optional parts of the viewer that commands can show or hide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -57,6 +129,14 @@ pub enum Layer {
     /// The side panel with channel display ranges, brightness, contrast and
     /// gamma.
     AdjustPanel,
+    /// The left panel with the annotation and class lists.
+    AnnotationPanel,
+    /// Annotations drawn over the slide.
+    Annotations,
+    /// Annotations filled with a translucent colour.
+    AnnotationFill,
+    /// Annotation names drawn on the slide.
+    AnnotationNames,
 }
 
 /// The viewer as commands see it.
@@ -115,29 +195,113 @@ pub trait Viewer {
     /// Raw values at level-0 pixel (`x`, `y`), one per channel (R, G, B for
     /// RGB slides), read from the full-resolution level.
     fn pixel_values(&self, x: f64, y: f64) -> Result<Vec<f32>, String>;
+
+    // ---- Phase 2: opening by name, annotations and tools ----
+
+    /// Open a slide file or server URL.
+    fn open(&mut self, target: &str) -> Result<(), String> {
+        let _ = target;
+        Err("opening by path is not available here".into())
+    }
+
+    /// The view as JSON: slide, viewport, channels, layers, tool, selection.
+    fn state_json(&self) -> Value {
+        Value::Null
+    }
+
+    /// The canvas in screen points.
+    fn canvas(&self) -> Rect {
+        Rect::from_min_size(patina_core::Vec2::new(0.0, 0.0), 1024.0, 768.0)
+    }
+
+    /// The open slide's annotations; `None` with no slide open.
+    fn annotations(&self) -> Option<&Annotations> {
+        None
+    }
+
+    fn annotations_mut(&mut self) -> Option<&mut Annotations> {
+        None
+    }
+
+    fn tool(&self) -> Tool {
+        Tool::Move
+    }
+
+    fn set_tool(&mut self, tool: Tool) {
+        let _ = tool;
+    }
+
+    /// Who is acting right now: the user's name, `agent` (MCP) or `script`
+    /// (automation). New annotations record it as their author.
+    fn actor(&self) -> String {
+        "user".into()
+    }
+
+    /// The current time as RFC 3339, if the platform knows it.
+    fn now(&self) -> Option<String> {
+        None
+    }
+
+    /// Put text on the system clipboard.
+    fn copy_text(&mut self, text: String) {
+        let _ = text;
+    }
+
+    /// Ask the app to show a file dialog to import annotations.
+    fn request_import(&mut self) {}
+
+    /// Ask the app to show a file dialog to export annotations.
+    fn request_export(&mut self) {}
+
+    /// Open the properties dialog for the selected annotation.
+    fn request_properties(&mut self) {}
+
+    /// Recent actions as JSON, oldest first.
+    fn action_log(&self) -> Value {
+        Value::Array(Vec::new())
+    }
 }
 
 /// Top-level menus a command can appear in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Menu {
     File,
+    Edit,
     View,
+    Tools,
     Image,
+    Objects,
 }
 
 impl Menu {
-    pub const ALL: [Menu; 3] = [Menu::File, Menu::View, Menu::Image];
+    pub const ALL: [Menu; 6] = [
+        Menu::File,
+        Menu::Edit,
+        Menu::View,
+        Menu::Tools,
+        Menu::Image,
+        Menu::Objects,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
             Menu::File => "File",
+            Menu::Edit => "Edit",
             Menu::View => "View",
+            Menu::Tools => "Tools",
             Menu::Image => "Image",
+            Menu::Objects => "Objects",
         }
     }
 }
 
-type Action = Box<dyn Fn(&mut dyn Viewer) + Send + Sync>;
+type PlainAction = Box<dyn Fn(&mut dyn Viewer) + Send + Sync>;
+type ArgsAction = Box<dyn Fn(&mut dyn Viewer, &Value) -> CommandResult + Send + Sync>;
+
+enum Action {
+    Plain(PlainAction),
+    Args(ArgsAction),
+}
 
 /// An action with a menu entry and an optional keyboard shortcut.
 pub struct Command {
@@ -152,6 +316,11 @@ pub struct Command {
     pub needs_slide: bool,
     /// Left out of menus (still reachable by shortcut).
     pub hidden: bool,
+    /// Only reads state; never logged or undone.
+    pub read_only: bool,
+    /// JSON Schema of the arguments object, for commands made with
+    /// [`Command::with_args`]. Agents see it as the MCP tool's input schema.
+    pub params: Option<Value>,
     action: Action,
 }
 
@@ -172,8 +341,34 @@ impl Command {
             shortcuts: Vec::new(),
             needs_slide: false,
             hidden: false,
-            action: Box::new(action),
+            read_only: false,
+            params: None,
+            action: Action::Plain(Box::new(action)),
         }
+    }
+
+    /// A command that takes a JSON object of arguments and returns a JSON
+    /// result. `params` is the JSON Schema of the arguments, such as
+    /// `json!({"type": "object", "properties": {"x": {"type": "number"}}})`.
+    /// From a menu or shortcut it runs with an empty object, so commands
+    /// that need arguments should be [`Command::hidden`].
+    pub fn with_args(
+        id: &'static str,
+        label: &'static str,
+        menu: Menu,
+        params: Value,
+        action: impl Fn(&mut dyn Viewer, &Value) -> CommandResult + Send + Sync + 'static,
+    ) -> Self {
+        let mut c = Self::new(id, label, menu, |_| {});
+        c.params = Some(params);
+        c.action = Action::Args(Box::new(action));
+        c
+    }
+
+    /// Mark the command as a pure read, such as a state query.
+    pub fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self
     }
 
     /// Add a keyboard shortcut. Call again for alternatives.
@@ -207,8 +402,38 @@ impl Command {
         if !self.enabled(viewer) {
             return false;
         }
-        (self.action)(viewer);
+        if let Err(e) = self.call(viewer, &Value::Object(Default::default())) {
+            viewer.notify(e);
+        }
         true
+    }
+
+    /// Run with arguments and return the result. Plain commands ignore
+    /// `args` and return `null`.
+    pub fn call(&self, viewer: &mut dyn Viewer, args: &Value) -> CommandResult {
+        if !self.enabled(viewer) {
+            return Err(format!("{} needs an open slide", self.id));
+        }
+        match &self.action {
+            Action::Plain(f) => {
+                f(viewer);
+                Ok(Value::Null)
+            }
+            Action::Args(f) => f(viewer, args),
+        }
+    }
+
+    /// The command as JSON, for `commands` listings and MCP.
+    pub fn describe_json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "label": self.label,
+            "description": self.description,
+            "menu": self.menu.title(),
+            "needs_slide": self.needs_slide,
+            "read_only": self.read_only,
+            "params": self.params,
+        })
     }
 }
 
@@ -274,6 +499,13 @@ impl Registry {
     /// Run the command with this id. Returns whether it ran.
     pub fn run(&self, id: &str, viewer: &mut dyn Viewer) -> bool {
         self.get(id).is_some_and(|c| c.run(viewer))
+    }
+
+    /// Run the command with this id and arguments.
+    pub fn call(&self, id: &str, viewer: &mut dyn Viewer, args: &Value) -> CommandResult {
+        self.get(id)
+            .ok_or_else(|| format!("no command {id}"))?
+            .call(viewer, args)
     }
 }
 
@@ -356,5 +588,30 @@ mod tests {
         assert_eq!(r.commands().len(), 1);
         r.run("z", &mut m);
         assert_eq!(m.zoomed, 3.0);
+    }
+
+    #[test]
+    fn commands_take_arguments_and_return_results() {
+        let mut r = Registry::default();
+        r.add(Command::with_args(
+            "z.by",
+            "Zoom by",
+            Menu::View,
+            json!({"type": "object", "properties": {"factor": {"type": "number"}}}),
+            |v, args| {
+                let f = args["factor"].as_f64().ok_or("factor is required")?;
+                v.zoom_by(f);
+                Ok(json!({ "zoomed": f }))
+            },
+        ));
+        let mut m = Mock::default();
+        assert_eq!(
+            r.call("z.by", &mut m, &json!({"factor": 4.0})).unwrap(),
+            json!({"zoomed": 4.0})
+        );
+        assert_eq!(m.zoomed, 4.0);
+        assert!(r.call("z.by", &mut m, &json!({})).is_err());
+        assert!(r.call("nope", &mut m, &json!({})).is_err());
+        assert!(r.get("z.by").unwrap().describe_json()["params"].is_object());
     }
 }

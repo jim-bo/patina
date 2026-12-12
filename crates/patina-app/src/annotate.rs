@@ -1,0 +1,1091 @@
+//! Drawing and editing annotations on the canvas, and the annotation UI:
+//! the toolbar, the annotation panel and the properties dialog.
+//!
+//! Nothing here changes annotations directly. Input produces registry
+//! commands (`objects.add`, `objects.update`, `objects.translate`,
+//! `objects.select`, ...) that the app runs, so a shape drawn by hand lands
+//! in the undo history and the action log exactly like one an agent adds.
+//! The behaviour follows QuPath (`docs/reference/qupath/annotations.md`).
+
+use egui::{Color32, Pos2, Rect as ERect, Stroke};
+use geo::{MultiPolygon, TriangulateEarcut};
+use patina_api::{Annotation, Annotations, PathClass, Shape, Tool, Value, json};
+use patina_core::annotation::{Pt, brush_segment, difference, union};
+use patina_core::{Rect, Vec2, Viewport, geojson};
+
+/// A registry command to run, with its arguments.
+pub type Edit = (&'static str, Value);
+
+/// Pick distance for clicks and vertex handles, in screen points.
+const PICK_PT: f64 = 6.0;
+/// Below this size in screen points a dragged box is treated as a slip.
+const MIN_DRAG_PT: f64 = 3.0;
+
+const SELECTED: Color32 = Color32::from_rgb(255, 255, 0);
+
+/// A shape being drawn or edited.
+#[derive(Debug, Clone)]
+enum Drawing {
+    /// Rectangle, ellipse or line from `start` to `end`.
+    Box { tool: Tool, start: Pt, end: Pt },
+    /// Polygon or polyline vertices. `freehand` paths follow a drag.
+    Path {
+        tool: Tool,
+        pts: Vec<Pt>,
+        freehand: bool,
+    },
+    /// A brush stroke building `area`, which replaces `target` if set.
+    Brush {
+        target: Option<String>,
+        area: MultiPolygon<f64>,
+        last: Pt,
+        erase: bool,
+    },
+    /// Dragging selected annotations.
+    Move {
+        ids: Vec<String>,
+        start: Pt,
+        now: Pt,
+    },
+    /// Dragging one vertex of an annotation.
+    Vertex { id: String, index: usize, pos: Pt },
+}
+
+/// Canvas tool state.
+#[derive(Debug, Clone)]
+pub struct Interaction {
+    drawing: Option<Drawing>,
+    /// Brush radius in screen points; the brush scales with zoom.
+    pub brush_pt: f32,
+    /// Opacity of the annotation overlay, 0 to 1.
+    pub opacity: f32,
+    /// The class picked in the class list.
+    pub picked_class: Option<String>,
+    /// Text of the "new class" field.
+    pub new_class: String,
+}
+
+impl Default for Interaction {
+    fn default() -> Self {
+        Self {
+            drawing: None,
+            brush_pt: 24.0,
+            opacity: 1.0,
+            picked_class: None,
+            new_class: String::new(),
+        }
+    }
+}
+
+impl Interaction {
+    /// Drop any shape being drawn.
+    pub fn cancel(&mut self) {
+        self.drawing = None;
+    }
+}
+
+/// What the canvas should do with this frame's input besides drawing.
+pub struct Outcome {
+    /// The primary-button drag should pan the view.
+    pub pan: bool,
+    /// A double-click should zoom in.
+    pub double_click_zoom: bool,
+    pub edits: Vec<Edit>,
+}
+
+fn pt(v: Vec2) -> Pt {
+    [v.x, v.y]
+}
+
+fn to_slide(vp: &Viewport, screen: Rect, p: Pos2) -> Pt {
+    pt(vp.screen_to_slide(Vec2::new(f64::from(p.x), f64::from(p.y)), screen))
+}
+
+fn to_screen(vp: &Viewport, screen: Rect, p: Pt) -> Pos2 {
+    let s = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
+    Pos2::new(s.x as f32, s.y as f32)
+}
+
+/// Click selection: pick the annotation under `p`, or clear.
+fn select_at(set: &Annotations, p: Pt, tol: f64, toggle: bool) -> Edit {
+    match set.hit_test(p, tol) {
+        Some(a) if toggle => ("objects.select", json!({ "ids": [a.id], "toggle": true })),
+        Some(a) => ("objects.select", json!({ "ids": [a.id] })),
+        None if toggle => ("objects.select", json!({ "ids": [], "toggle": true })),
+        None => ("objects.select", json!({ "ids": [] })),
+    }
+}
+
+/// Handle this frame's pointer input on the canvas.
+#[allow(clippy::too_many_arguments)]
+pub fn input(
+    it: &mut Interaction,
+    tool: Tool,
+    resp: &egui::Response,
+    ctx: &egui::Context,
+    vp: &Viewport,
+    screen: Rect,
+    set: &Annotations,
+) -> Outcome {
+    use egui::PointerButton::Primary;
+    let mut out = Outcome {
+        pan: false,
+        double_click_zoom: true,
+        edits: Vec::new(),
+    };
+    let (mods, space, origin) = ctx.input(|i| {
+        (
+            i.modifiers,
+            i.key_down(egui::Key::Space),
+            i.pointer.press_origin(),
+        )
+    });
+    let tol = PICK_PT / vp.zoom;
+    let here = resp.interact_pointer_pos().map(|p| to_slide(vp, screen, p));
+    let start = origin.map(|p| to_slide(vp, screen, p));
+    // Space is a temporary Move tool that only pans, as in QuPath.
+    let tool = if space { None } else { Some(tool) };
+
+    match tool {
+        None => out.pan = true,
+        Some(Tool::Move) => {
+            if resp.drag_started_by(Primary)
+                && let Some(s) = start
+            {
+                it.drawing = begin_move(set, s, tol);
+            }
+            match &mut it.drawing {
+                Some(Drawing::Move { now, .. }) | Some(Drawing::Vertex { pos: now, .. }) => {
+                    if let Some(h) = here {
+                        *now = h;
+                    }
+                }
+                _ => out.pan = true,
+            }
+            if resp.drag_stopped_by(Primary) {
+                match it.drawing.take() {
+                    Some(Drawing::Move { ids, start, now }) => {
+                        let (dx, dy) = (now[0] - start[0], now[1] - start[1]);
+                        if dx != 0.0 || dy != 0.0 {
+                            out.edits.push((
+                                "objects.translate",
+                                json!({ "ids": ids, "dx": dx, "dy": dy }),
+                            ));
+                        }
+                    }
+                    Some(Drawing::Vertex { id, index, pos }) => {
+                        if let Some(a) = set.get(&id) {
+                            let mut shape = a.shape.clone();
+                            shape.move_vertex(index, pos);
+                            out.edits.push((
+                                "objects.update",
+                                json!({ "id": id, "geometry": geojson::geometry(&shape) }),
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if resp.clicked_by(Primary)
+                && let Some(h) = here
+            {
+                out.edits.push(select_at(set, h, tol, mods.command));
+            }
+        }
+        Some(t @ (Tool::Rectangle | Tool::Ellipse | Tool::Line)) => {
+            out.double_click_zoom = false;
+            if resp.drag_started_by(Primary)
+                && let Some(s) = start
+            {
+                it.drawing = Some(Drawing::Box {
+                    tool: t,
+                    start: s,
+                    end: s,
+                });
+            }
+            if let (Some(Drawing::Box { start, end, .. }), Some(h)) = (&mut it.drawing, here) {
+                *end = if mods.shift && t != Tool::Line {
+                    // Shift draws a square or circle.
+                    let d = (h[0] - start[0]).abs().max((h[1] - start[1]).abs());
+                    [
+                        start[0] + d * (h[0] - start[0]).signum(),
+                        start[1] + d * (h[1] - start[1]).signum(),
+                    ]
+                } else {
+                    h
+                };
+            }
+            if resp.drag_stopped_by(Primary)
+                && let Some(Drawing::Box { tool, start, end }) = it.drawing.take()
+            {
+                let big = (end[0] - start[0]).abs().max((end[1] - start[1]).abs()) * vp.zoom
+                    >= MIN_DRAG_PT;
+                if big {
+                    let (x, y) = (start[0].min(end[0]), start[1].min(end[1]));
+                    let (w, h) = ((end[0] - start[0]).abs(), (end[1] - start[1]).abs());
+                    let args = match tool {
+                        Tool::Rectangle if w > 0.0 && h > 0.0 => {
+                            Some(json!({ "rectangle": [x, y, w, h] }))
+                        }
+                        Tool::Ellipse if w > 0.0 && h > 0.0 => {
+                            Some(json!({ "ellipse": [x, y, w, h] }))
+                        }
+                        Tool::Line => Some(json!({
+                            "geometry": { "type": "LineString", "coordinates": [start, end] }
+                        })),
+                        _ => None,
+                    };
+                    if let Some(a) = args {
+                        out.edits.push(("objects.add", with_class(a, it)));
+                    }
+                }
+            }
+            if resp.clicked_by(Primary)
+                && let Some(h) = here
+            {
+                out.edits.push(select_at(set, h, tol, mods.command));
+            }
+        }
+        Some(t @ (Tool::Polygon | Tool::Polyline)) => {
+            out.double_click_zoom = false;
+            let min_step = 2.0 / vp.zoom;
+            if resp.drag_started_by(Primary)
+                && it.drawing.is_none()
+                && let Some(s) = start
+            {
+                it.drawing = Some(Drawing::Path {
+                    tool: t,
+                    pts: vec![s],
+                    freehand: true,
+                });
+            }
+            if let (Some(Drawing::Path { pts, freehand, .. }), Some(h)) = (&mut it.drawing, here)
+                && *freehand
+                && resp.dragged_by(Primary)
+            {
+                let last = *pts.last().expect("path has a point");
+                if ((h[0] - last[0]).powi(2) + (h[1] - last[1]).powi(2)).sqrt() >= min_step {
+                    pts.push(h);
+                }
+            }
+            let freehand_done = resp.drag_stopped_by(Primary)
+                && matches!(it.drawing, Some(Drawing::Path { freehand: true, .. }));
+            // Clicking the first vertex again also closes a polygon.
+            let mut closed = false;
+            if resp.clicked_by(Primary)
+                && let Some(h) = here
+            {
+                match &mut it.drawing {
+                    Some(Drawing::Path {
+                        pts,
+                        freehand: false,
+                        tool: Tool::Polygon,
+                    }) if pts.len() >= 3
+                        && ((h[0] - pts[0][0]).powi(2) + (h[1] - pts[0][1]).powi(2)).sqrt()
+                            <= tol =>
+                    {
+                        closed = true;
+                    }
+                    Some(Drawing::Path {
+                        pts,
+                        freehand: false,
+                        ..
+                    }) => pts.push(h),
+                    _ => {
+                        it.drawing = Some(Drawing::Path {
+                            tool: t,
+                            pts: vec![h],
+                            freehand: false,
+                        })
+                    }
+                }
+            }
+            if (freehand_done || closed || resp.double_clicked_by(Primary))
+                && let Some(Drawing::Path { tool, pts, .. }) = it.drawing.take()
+                && let Some(e) = finish_path(tool, pts, min_step)
+            {
+                out.edits.push(("objects.add", with_class(e, it)));
+            }
+        }
+        Some(Tool::Brush) => {
+            out.double_click_zoom = false;
+            let r = f64::from(it.brush_pt) / vp.zoom;
+            let begin = resp.drag_started_by(Primary) || resp.clicked_by(Primary);
+            if begin
+                && it.drawing.is_none()
+                && let Some(s) = start.or(here)
+            {
+                let erase = mods.alt;
+                let target = set
+                    .primary()
+                    .filter(|a| a.shape.is_area() && !a.locked)
+                    .filter(|a| erase || mods.shift || a.shape.distance_to(s) == 0.0);
+                let area = target
+                    .and_then(|a| a.shape.to_multi_polygon())
+                    .unwrap_or_else(|| MultiPolygon::new(vec![]));
+                if !(erase && target.is_none()) {
+                    it.drawing = Some(Drawing::Brush {
+                        target: target.map(|a| a.id.clone()),
+                        area,
+                        last: s,
+                        erase,
+                    });
+                    paint_brush(it, s, r);
+                }
+            }
+            if resp.dragged_by(Primary)
+                && let Some(h) = here
+            {
+                paint_brush(it, h, r);
+            }
+            if (resp.drag_stopped_by(Primary) || resp.clicked_by(Primary))
+                && let Some(Drawing::Brush { target, area, .. }) = it.drawing.take()
+            {
+                use geo::Simplify;
+                let area = area.simplify(r * 0.02);
+                let geometry = geojson::geometry(&Shape::Area(area.clone()));
+                match target {
+                    Some(id) if area.0.is_empty() => {
+                        out.edits.push(("edit.delete", json!({ "ids": [id] })));
+                    }
+                    Some(id) => out
+                        .edits
+                        .push(("objects.update", json!({ "id": id, "geometry": geometry }))),
+                    None if !area.0.is_empty() => out.edits.push((
+                        "objects.add",
+                        with_class(json!({ "geometry": geometry }), it),
+                    )),
+                    None => {}
+                }
+            }
+        }
+        Some(Tool::Points) => {
+            out.double_click_zoom = false;
+            if resp.clicked_by(Primary)
+                && let Some(h) = here
+            {
+                match set
+                    .primary()
+                    .filter(|a| matches!(a.shape, Shape::Points(_)) && !a.locked)
+                {
+                    Some(a) => {
+                        let mut p = a.shape.vertices();
+                        p.push(h);
+                        out.edits.push((
+                                "objects.update",
+                                json!({ "id": a.id, "geometry": { "type": "MultiPoint", "coordinates": p } }),
+                            ));
+                    }
+                    None => out.edits.push((
+                        "objects.add",
+                        with_class(
+                            json!({ "geometry": { "type": "MultiPoint", "coordinates": [h] } }),
+                            it,
+                        ),
+                    )),
+                }
+            }
+            out.pan = true;
+        }
+    }
+    out
+}
+
+fn with_class(mut args: Value, it: &Interaction) -> Value {
+    if let Some(c) = &it.picked_class {
+        args["class"] = c.clone().into();
+    }
+    args
+}
+
+fn begin_move(set: &Annotations, s: Pt, tol: f64) -> Option<Drawing> {
+    // A vertex of the primary selection first, then any selected shape.
+    if let Some(a) = set.primary().filter(|a| !a.locked)
+        && let Some(index) = a
+            .shape
+            .vertices()
+            .iter()
+            .position(|v| ((v[0] - s[0]).powi(2) + (v[1] - s[1]).powi(2)).sqrt() <= tol)
+        && !matches!(a.shape, Shape::Points(_))
+    {
+        return Some(Drawing::Vertex {
+            id: a.id.clone(),
+            index,
+            pos: s,
+        });
+    }
+    let hit = set.hit_test(s, tol)?;
+    if !set.is_selected(&hit.id) || hit.locked {
+        return None;
+    }
+    let ids = set
+        .selected()
+        .filter(|a| !a.locked)
+        .map(|a| a.id.clone())
+        .collect();
+    Some(Drawing::Move {
+        ids,
+        start: s,
+        now: s,
+    })
+}
+
+fn paint_brush(it: &mut Interaction, p: Pt, r: f64) {
+    if let Some(Drawing::Brush {
+        area, last, erase, ..
+    }) = &mut it.drawing
+    {
+        let seg = brush_segment(*last, p, r);
+        *area = if *erase {
+            difference(area, &seg)
+        } else {
+            union(area, &seg)
+        };
+        *last = p;
+    }
+}
+
+fn finish_path(tool: Tool, pts: Vec<Pt>, min_step: f64) -> Option<Value> {
+    // A double-click adds the same point twice; drop near-duplicates.
+    let mut clean: Vec<Pt> = Vec::with_capacity(pts.len());
+    for p in pts {
+        if clean
+            .last()
+            .is_none_or(|q: &Pt| ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt() >= min_step)
+        {
+            clean.push(p);
+        }
+    }
+    match tool {
+        Tool::Polygon if clean.len() >= 3 => {
+            let mut ring = clean.clone();
+            ring.push(clean[0]);
+            Some(json!({ "geometry": { "type": "Polygon", "coordinates": [ring] } }))
+        }
+        Tool::Polyline if clean.len() >= 2 => {
+            Some(json!({ "geometry": { "type": "LineString", "coordinates": clean } }))
+        }
+        _ => None,
+    }
+}
+
+/// What to draw.
+pub struct PaintOptions {
+    pub show: bool,
+    pub fill: bool,
+    pub names: bool,
+}
+
+fn with_alpha(c: [u8; 3], a: f32) -> Color32 {
+    Color32::from_rgba_unmultiplied(c[0], c[1], c[2], (a.clamp(0.0, 1.0) * 255.0) as u8)
+}
+
+/// Draw the annotations and whatever is being drawn.
+#[allow(clippy::too_many_arguments)]
+pub fn paint(
+    painter: &egui::Painter,
+    set: &Annotations,
+    it: &Interaction,
+    tool: Tool,
+    vp: &Viewport,
+    screen: Rect,
+    hover: Option<Pos2>,
+    opts: &PaintOptions,
+) {
+    let vis = vp.visible_slide_rect(screen);
+    let (moving, offset): (Vec<String>, Pt) = match &it.drawing {
+        Some(Drawing::Move { ids, start, now }) => {
+            (ids.clone(), [now[0] - start[0], now[1] - start[1]])
+        }
+        Some(Drawing::Vertex { id, .. }) => (vec![id.clone()], [0.0, 0.0]),
+        Some(Drawing::Brush {
+            target: Some(id), ..
+        }) => (vec![id.clone()], [0.0, 0.0]),
+        _ => (Vec::new(), [0.0, 0.0]),
+    };
+    if opts.show {
+        for a in set.all() {
+            let b = a.shape.bounds();
+            if b[2] < vis.min.x || b[0] > vis.max.x || b[3] < vis.min.y || b[1] > vis.max.y {
+                continue;
+            }
+            if moving.contains(&a.id) || !a.visible {
+                continue;
+            }
+            draw_annotation(painter, a, set, vp, screen, it.opacity, opts, false);
+        }
+    }
+    // Live previews.
+    let preview = |shape: Shape| {
+        let mut a = Annotation::new(String::new(), shape);
+        a.class = it.picked_class.clone();
+        a
+    };
+    match &it.drawing {
+        Some(Drawing::Move { ids, .. }) => {
+            for id in ids {
+                if let Some(a) = set.get(id) {
+                    let mut a = a.clone();
+                    a.shape.translate(offset[0], offset[1]);
+                    draw_annotation(painter, &a, set, vp, screen, it.opacity, opts, true);
+                }
+            }
+        }
+        Some(Drawing::Vertex { id, index, pos }) => {
+            if let Some(a) = set.get(id) {
+                let mut a = a.clone();
+                a.shape.move_vertex(*index, *pos);
+                draw_annotation(painter, &a, set, vp, screen, it.opacity, opts, true);
+            }
+        }
+        Some(Drawing::Box { tool, start, end }) => {
+            let s = match tool {
+                Tool::Rectangle => Shape::rect_from_corners(*start, *end),
+                Tool::Ellipse => Shape::ellipse_from_corners(*start, *end),
+                _ => Shape::Line { a: *start, b: *end },
+            };
+            draw_annotation(
+                painter,
+                &preview(s),
+                set,
+                vp,
+                screen,
+                it.opacity,
+                opts,
+                true,
+            );
+        }
+        Some(Drawing::Path {
+            tool,
+            pts,
+            freehand,
+        }) => {
+            let mut pts = pts.clone();
+            if !freehand && let Some(h) = hover {
+                pts.push(to_slide(vp, screen, h));
+            }
+            if pts.len() >= 2 {
+                let s = if *tool == Tool::Polygon && pts.len() >= 3 {
+                    Shape::polygon(&pts)
+                } else {
+                    Shape::Polyline(pts)
+                };
+                draw_annotation(
+                    painter,
+                    &preview(s),
+                    set,
+                    vp,
+                    screen,
+                    it.opacity,
+                    opts,
+                    true,
+                );
+            }
+        }
+        Some(Drawing::Brush { target, area, .. }) => {
+            let mut a = target
+                .as_ref()
+                .and_then(|id| set.get(id).cloned())
+                .unwrap_or_else(|| preview(Shape::Points(vec![])));
+            a.shape = Shape::Area(area.clone());
+            draw_annotation(painter, &a, set, vp, screen, it.opacity, opts, true);
+        }
+        None => {}
+    }
+    // The brush outline follows the pointer.
+    if tool == Tool::Brush
+        && let Some(h) = hover.filter(|h| to_erect(screen).contains(*h))
+    {
+        painter.circle_stroke(
+            h,
+            it.brush_pt,
+            Stroke::new(1.0, Color32::from_white_alpha(200)),
+        );
+    }
+}
+
+fn to_erect(r: Rect) -> ERect {
+    ERect::from_min_max(
+        Pos2::new(r.min.x as f32, r.min.y as f32),
+        Pos2::new(r.max.x as f32, r.max.y as f32),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_annotation(
+    painter: &egui::Painter,
+    a: &Annotation,
+    set: &Annotations,
+    vp: &Viewport,
+    screen: Rect,
+    opacity: f32,
+    opts: &PaintOptions,
+    active: bool,
+) {
+    let selected = active || set.is_selected(&a.id);
+    let color = a.display_color(set.classes());
+    let stroke_col = if selected {
+        SELECTED.gamma_multiply(opacity)
+    } else {
+        with_alpha(color, opacity)
+    };
+    let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, stroke_col);
+    let map = |p: &Pt| to_screen(vp, screen, *p);
+    match &a.shape {
+        Shape::Line { a: p, b } => {
+            painter.line_segment([map(p), map(b)], stroke);
+        }
+        Shape::Polyline(p) => {
+            painter.add(egui::Shape::line(p.iter().map(map).collect(), stroke));
+        }
+        Shape::Points(p) => {
+            for q in p {
+                painter.circle(
+                    map(q),
+                    4.0,
+                    with_alpha(color, opacity),
+                    Stroke::new(1.0, if selected { SELECTED } else { Color32::BLACK }),
+                );
+            }
+        }
+        shape => {
+            let Some(mp) = shape.to_multi_polygon() else {
+                return;
+            };
+            if opts.fill {
+                fill(painter, &mp, with_alpha(color, 0.25 * opacity), vp, screen);
+            }
+            for poly in mp.iter() {
+                for ring in std::iter::once(poly.exterior()).chain(poly.interiors()) {
+                    let pts: Vec<Pos2> = ring.0.iter().map(|c| map(&[c.x, c.y])).collect();
+                    painter.add(egui::Shape::closed_line(pts, stroke));
+                }
+            }
+        }
+    }
+    if selected && !a.locked && set.primary().is_some_and(|p| p.id == a.id) {
+        for v in a.shape.vertices() {
+            if matches!(a.shape, Shape::Points(_)) {
+                break;
+            }
+            painter.rect_filled(
+                ERect::from_center_size(map(&v), egui::vec2(5.0, 5.0)),
+                0.0,
+                SELECTED,
+            );
+        }
+    }
+    if opts.names
+        && let Some(n) = &a.name
+    {
+        let b = a.shape.bounds();
+        let c = map(&[(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
+        painter.text(
+            c,
+            egui::Align2::CENTER_CENTER,
+            n,
+            egui::FontId::proportional(13.0),
+            Color32::WHITE,
+        );
+    }
+}
+
+fn fill(
+    painter: &egui::Painter,
+    mp: &MultiPolygon<f64>,
+    color: Color32,
+    vp: &Viewport,
+    screen: Rect,
+) {
+    let mut mesh = egui::Mesh::default();
+    for poly in mp.iter() {
+        let tri = poly.earcut_triangulation();
+        let base = mesh.vertices.len() as u32;
+        for c in &tri.vertices {
+            mesh.colored_vertex(to_screen(vp, screen, *c), color);
+        }
+        for t in tri.triangle_indices.as_chunks::<3>().0 {
+            mesh.add_triangle(base + t[0] as u32, base + t[1] as u32, base + t[2] as u32);
+        }
+    }
+    painter.add(mesh);
+}
+
+/// The toolbar under the menu bar: tools, then annotation display toggles
+/// and overlay opacity, as in QuPath's toolbar. Returns commands to run.
+pub fn toolbar(
+    ui: &mut egui::Ui,
+    tool: Tool,
+    it: &mut Interaction,
+    layers: [bool; 3],
+    has_slide: bool,
+) -> Vec<Edit> {
+    let mut run = Vec::new();
+    ui.horizontal(|ui| {
+        ui.add_enabled_ui(has_slide, |ui| {
+            for (t, label, key) in [
+                (Tool::Move, "Move", "M"),
+                (Tool::Rectangle, "Rectangle", "R"),
+                (Tool::Ellipse, "Ellipse", "O"),
+                (Tool::Line, "Line", "L"),
+                (Tool::Polygon, "Polygon", "P"),
+                (Tool::Polyline, "Polyline", "V"),
+                (Tool::Brush, "Brush", "B"),
+                (Tool::Points, "Points", "."),
+            ] {
+                if ui
+                    .selectable_label(tool == t, label)
+                    .on_hover_text(format!("{label} tool ({key})"))
+                    .clicked()
+                {
+                    run.push((t.command_id(), json!({})));
+                }
+            }
+            ui.separator();
+            let [show, fill, names] = layers;
+            for (on, label, id, tip) in [
+                (show, "Show", "view.annotations", "Show annotations"),
+                (
+                    fill,
+                    "Fill",
+                    "view.fill-annotations",
+                    "Fill annotations (F)",
+                ),
+                (names, "Names", "view.annotation-names", "Show names (N)"),
+            ] {
+                if ui.selectable_label(on, label).on_hover_text(tip).clicked() {
+                    run.push((id, json!({})));
+                }
+            }
+            ui.add(
+                egui::Slider::new(&mut it.opacity, 0.0..=1.0)
+                    .show_value(false)
+                    .text("Opacity"),
+            );
+            if tool == Tool::Brush {
+                ui.separator();
+                ui.add(
+                    egui::Slider::new(&mut it.brush_pt, 2.0..=150.0)
+                        .logarithmic(true)
+                        .text("Brush"),
+                )
+                .on_hover_text("Brush radius in screen points; hold Alt to erase");
+            }
+        });
+    });
+    run
+}
+
+fn swatch(ui: &mut egui::Ui, c: [u8; 3]) {
+    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(12.0), egui::Sense::hover());
+    ui.painter()
+        .rect_filled(r, 2.0, Color32::from_rgb(c[0], c[1], c[2]));
+}
+
+/// Label for an annotation in lists.
+pub fn display_name(a: &Annotation) -> String {
+    let base = a.name.clone().unwrap_or_else(|| {
+        let k = a.shape.kind();
+        let mut c = k.chars();
+        c.next()
+            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+            .unwrap_or_default()
+    });
+    match &a.class {
+        Some(c) => format!("{base} ({c})"),
+        None => base,
+    }
+}
+
+/// The annotation panel: annotation list, actions, class list and the
+/// selected annotation's properties. Returns commands to run.
+pub fn panel(
+    ui: &mut egui::Ui,
+    set: &Annotations,
+    it: &mut Interaction,
+    microns_per_pixel: Option<f64>,
+) -> Vec<Edit> {
+    let mut run: Vec<Edit> = Vec::new();
+    let toggle = ui.input(|i| i.modifiers.command);
+    ui.heading(format!("Annotations ({})", set.len()));
+    egui::ScrollArea::vertical()
+        .id_salt("annotation-list")
+        .max_height(220.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            if set.is_empty() {
+                ui.weak("None yet. Pick a tool and draw on the slide.");
+            }
+            for a in set.all() {
+                ui.horizontal(|ui| {
+                    swatch(ui, a.display_color(set.classes()));
+                    let mut label = display_name(a);
+                    if a.locked {
+                        label += "  [locked]";
+                    }
+                    if ui.selectable_label(set.is_selected(&a.id), label).clicked() {
+                        run.push(("objects.select", json!({ "ids": [a.id], "toggle": toggle })));
+                        // Like QuPath, picking from the list centres the view on it.
+                        let b = a.shape.bounds();
+                        run.push((
+                            "view.set",
+                            json!({ "center": [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0] }),
+                        ));
+                    }
+                });
+            }
+        });
+    let any = !set.selected_ids().is_empty();
+    let primary = set.primary();
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_enabled(any, egui::Button::new("Delete")).clicked() {
+            run.push(("edit.delete", json!({})));
+        }
+        let locked = primary.is_some_and(|a| a.locked);
+        if locked {
+            if ui.add_enabled(any, egui::Button::new("Unlock")).clicked() {
+                run.push(("objects.unlock", json!({})));
+            }
+        } else if ui.add_enabled(any, egui::Button::new("Lock")).clicked() {
+            run.push(("objects.lock", json!({})));
+        }
+        if ui
+            .add_enabled(any, egui::Button::new("Properties…"))
+            .clicked()
+        {
+            run.push(("objects.properties", json!({})));
+        }
+        let areas = set.selected().filter(|a| a.shape.is_area()).count();
+        if ui
+            .add_enabled(areas >= 2, egui::Button::new("Merge"))
+            .clicked()
+        {
+            run.push(("objects.merge", json!({})));
+        }
+    });
+
+    ui.separator();
+    ui.strong("Classes");
+    egui::ScrollArea::vertical()
+        .id_salt("class-list")
+        .max_height(180.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for c in set.classes() {
+                ui.horizontal(|ui| {
+                    swatch(ui, c.color);
+                    let picked = it.picked_class.as_deref() == Some(c.name.as_str());
+                    if ui
+                        .selectable_label(picked, &c.name)
+                        .on_hover_text(
+                            "Picked classes apply to new annotations; click again to unpick",
+                        )
+                        .clicked()
+                    {
+                        it.picked_class = if picked { None } else { Some(c.name.clone()) };
+                    }
+                });
+            }
+        });
+    ui.horizontal(|ui| {
+        let set_label = match &it.picked_class {
+            Some(c) => format!("Set selected to {c}"),
+            None => "Clear class of selected".to_owned(),
+        };
+        if ui.add_enabled(any, egui::Button::new(set_label)).clicked() {
+            run.push((
+                "objects.set-class",
+                json!({ "class": it.picked_class.clone().unwrap_or_default() }),
+            ));
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut it.new_class)
+                .hint_text("New class")
+                .desired_width(120.0),
+        );
+        let name = it.new_class.trim().to_owned();
+        if ui
+            .add_enabled(
+                !name.is_empty() && set.class(&name).is_none(),
+                egui::Button::new("Add"),
+            )
+            .clicked()
+        {
+            let color = class_color(set.classes().len());
+            run.push(("objects.add-class", json!({ "name": name, "color": color })));
+            it.new_class.clear();
+        }
+    });
+
+    if let Some(a) = primary {
+        ui.separator();
+        ui.strong("Selected");
+        egui::Grid::new("annotation-props")
+            .num_columns(2)
+            .striped(true)
+            .show(ui, |ui| {
+                let mut row = |k: &str, v: String| {
+                    ui.label(k);
+                    ui.add(egui::Label::new(v).truncate());
+                    ui.end_row();
+                };
+                row("Name", a.name.clone().unwrap_or_default());
+                row("Type", a.shape.kind().to_owned());
+                row("Class", a.class.clone().unwrap_or_else(|| "none".into()));
+                row("Locked", if a.locked { "yes" } else { "no" }.into());
+                let m = a.measurements(microns_per_pixel);
+                for (key, label, unit) in [
+                    ("area_um2", "Area", "µm²"),
+                    ("perimeter_um", "Perimeter", "µm"),
+                    ("length_um", "Length", "µm"),
+                    ("area_px", "Area", "px²"),
+                    ("perimeter_px", "Perimeter", "px"),
+                    ("length_px", "Length", "px"),
+                    ("num_points", "Points", ""),
+                ] {
+                    // Show µm when known, otherwise pixels.
+                    let um_known = microns_per_pixel.is_some();
+                    if key.ends_with("_px") && um_known {
+                        continue;
+                    }
+                    if let Some(v) = m[key].as_f64() {
+                        row(label, format!("{v:.1} {unit}").trim().to_owned());
+                    }
+                }
+                if let Some(au) = &a.author {
+                    row("Author", au.clone());
+                }
+                if let Some(c) = &a.created {
+                    row("Created", c.clone());
+                }
+                row("ID", a.id.clone());
+            });
+        if let Some(d) = &a.description {
+            ui.label(d);
+        }
+    }
+    run
+}
+
+/// A distinct colour for the nth class added by hand.
+fn class_color(n: usize) -> [u8; 3] {
+    const P: [[u8; 3]; 8] = [
+        [31, 119, 180],
+        [255, 127, 14],
+        [44, 160, 44],
+        [214, 39, 40],
+        [148, 103, 189],
+        [140, 86, 75],
+        [227, 119, 194],
+        [23, 190, 207],
+    ];
+    P[n % P.len()]
+}
+
+/// The properties dialog's working copy.
+#[derive(Debug, Clone)]
+pub struct PropsDraft {
+    pub id: String,
+    pub name: String,
+    pub class: String,
+    pub locked: bool,
+    pub description: String,
+}
+
+impl PropsDraft {
+    pub fn of(a: &Annotation) -> Self {
+        Self {
+            id: a.id.clone(),
+            name: a.name.clone().unwrap_or_default(),
+            class: a.class.clone().unwrap_or_default(),
+            locked: a.locked,
+            description: a.description.clone().unwrap_or_default(),
+        }
+    }
+}
+
+/// The "Set properties" window. Returns the draft back while it stays open,
+/// and an `objects.update` edit when the person presses OK.
+pub fn properties_window(
+    ctx: &egui::Context,
+    mut d: PropsDraft,
+    classes: &[PathClass],
+) -> (Option<PropsDraft>, Option<Edit>) {
+    let mut open = true;
+    let mut ok = false;
+    let mut cancel = false;
+    egui::Window::new("Annotation properties")
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ctx, |ui| {
+            egui::Grid::new("props-dialog")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("Name");
+                    let r = ui.text_edit_singleline(&mut d.name);
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        ok = true;
+                    }
+                    ui.end_row();
+                    ui.label("Class");
+                    egui::ComboBox::from_id_salt("props-class")
+                        .selected_text(if d.class.is_empty() { "None" } else { &d.class })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut d.class, String::new(), "None");
+                            for c in classes {
+                                ui.selectable_value(&mut d.class, c.name.clone(), &c.name);
+                            }
+                        });
+                    ui.end_row();
+                    ui.label("Locked");
+                    ui.checkbox(&mut d.locked, "");
+                    ui.end_row();
+                    ui.label("Description");
+                    ui.text_edit_multiline(&mut d.description);
+                    ui.end_row();
+                });
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() {
+                    ok = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+    if ok {
+        let edit = (
+            "objects.update",
+            json!({
+                "id": d.id,
+                "name": d.name.trim(),
+                "class": d.class,
+                "locked": d.locked,
+                "description": d.description.trim(),
+            }),
+        );
+        return (None, Some(edit));
+    }
+    if cancel || !open {
+        return (None, None);
+    }
+    (Some(d), None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_need_enough_distinct_points() {
+        let dup = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 0.1], [10.0, 10.0]];
+        let g = finish_path(Tool::Polygon, dup, 1.0).unwrap();
+        // The near-duplicate is gone and the ring is closed.
+        assert_eq!(g["geometry"]["coordinates"][0].as_array().unwrap().len(), 4);
+        assert!(finish_path(Tool::Polygon, vec![[0.0, 0.0], [5.0, 5.0]], 1.0).is_none());
+        assert!(finish_path(Tool::Polyline, vec![[0.0, 0.0], [5.0, 5.0]], 1.0).is_some());
+    }
+}

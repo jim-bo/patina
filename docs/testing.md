@@ -11,7 +11,8 @@ round trip through the prototype server and HTTP client.
 
 ## 2. UI tests with snapshots
 
-`crates/patina-app/tests/ui.rs` runs the real `ViewerApp` inside
+`crates/patina-app/tests/ui.rs` (viewer) and `tests/annotations.rs` (drawing
+tools, undo, the move tool, GeoJSON round trips) run the real `ViewerApp` inside
 [egui_kittest](https://crates.io/crates/egui_kittest) with a wgpu renderer, so
 the slide canvas (a custom wgpu paint callback) is drawn exactly as in the app.
 
@@ -63,7 +64,8 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `hover X Y` | Move the pointer, for the pixel readout |
 | `pixel X Y` | Raw values at level-0 pixel X Y, one per channel, as JSON |
 | `layer overview\|scale-bar\|slide-panel\|adjust-panel on\|off` | Show or hide a part of the UI |
-| `run COMMAND-ID` | Run a registered command, such as `view.zoom-in` |
+| `run COMMAND-ID [JSON]` | Run a registered command, such as `view.zoom-in`, with optional JSON arguments: `run objects.add {"rectangle": [0, 0, 500, 300], "class": "Tumor"}`. The reply carries the command's result |
+| `capture [X0 Y0 X1 Y1]` | The canvas as base64 PNG in the JSON reply; with a region, fit it first and restore the view after |
 | `key NAME [ctrl\|shift\|alt\|cmd]...` | Press a key, such as `key Plus` or `key O cmd` |
 | `click X Y`, `drag X0 Y0 X1 Y1`, `scroll X Y DY` | Pointer input in window points |
 | `wait`, `sleep MS` | Wait until everything visible has loaded, or a fixed time |
@@ -72,12 +74,11 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `commands` | Every registered command as JSON: id, label, description, menu, shortcuts, enabled |
 | `quit` | Close the app |
 
-`annotate` is reserved and returns an error until Phase 2 adds annotations.
-
-This protocol is the seed of the planned MCP server (`patina --mcp`, Phase 2):
-`commands` lists what the registry can do, `run` calls any of it, and `state`
-is the structured read. New features add registry commands rather than
-UI-only actions, so agents get them for free.
+This protocol is what the MCP server (`patina --mcp`, see [mcp.md](mcp.md))
+runs on: `commands` lists what the registry can do, `run` calls any of it with
+arguments, and `state` is the structured read. New features add registry
+commands rather than UI-only actions, so agents get them for free. Socket
+clients are logged as `agent` in the action log, scripts as `script`.
 
 CI's `e2e` job starts `patina-server --demo`, runs
 [e2e/viewer.txt](../e2e/viewer.txt) under Xvfb with Mesa's software Vulkan,

@@ -1,16 +1,26 @@
 //! The Patina viewer as a library, so the desktop binary and a future browser
 //! build share it.
 
+mod actions;
+mod annotate;
 mod automation;
 mod builtin;
 mod channels_ui;
 mod decode;
 mod loader;
+#[cfg(not(target_arch = "wasm32"))]
+mod mcp;
+mod objects;
 mod overview;
 mod readout;
 mod render;
 mod viewer;
 
+pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};
 pub use builtin::Builtins;
+#[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
+mod headless;
+#[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
+pub use headless::run_headless;
 pub use viewer::{StartOptions, ViewerApp, automation_failed};

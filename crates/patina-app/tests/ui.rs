@@ -225,8 +225,10 @@ fn channel_ranges_and_presets() {
     }
 
     // Min/Max uses each channel's data range.
-    h.state_mut()
-        .automate(Cmd::Run("image.min-max-range".into()));
+    h.state_mut().automate(Cmd::Run(
+        "image.min-max-range".into(),
+        serde_json::json!({}),
+    ));
     settle(&mut h);
     let st = h.state().state_json();
     assert_eq!(st["channels"][2]["max"], st["channel_stats"][2]["max"]);

@@ -4,11 +4,15 @@ Patina is an open-source whole-slide image viewer and annotator for digital
 pathology, written in Rust. It aims to do what QuPath does for viewing and
 annotating slides, in a single fast binary for macOS, Windows and Linux.
 
-**Status: Phase 1 (viewer).** It opens slides from disk or from a Patina
-server, pans and zooms on the GPU with an overview map and scale bar, adjusts
-brightness, contrast and gamma, and shows the label and macro images. The core
-is ready for multichannel images (fluorescence and multiplexed imaging).
-Annotation, projects and analysis come in later phases.
+**Status: Phase 2 (annotations and agents).** It opens slides from disk or
+from a Patina server, pans and zooms on the GPU with an overview map and scale
+bar, adjusts brightness, contrast and gamma, and shows the label and macro
+images. You can draw and edit annotations with QuPath's tools (rectangle,
+ellipse, line, polygon, polyline, brush, points), classify them, undo, and
+move them in and out as QuPath-compatible GeoJSON. AI agents can drive all of
+it over MCP (`patina --mcp`). The core is ready for multichannel images
+(fluorescence and multiplexed imaging). Projects and analysis come in later
+phases.
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
 
@@ -21,7 +25,10 @@ cargo run --release -p patina-app -- --demo             # a generated H&E-like s
 cargo run --release -p patina-app -- --demo-multiplex   # a generated 6-channel, 16-bit slide
 ```
 
-Drag to pan, scroll or pinch to zoom, double-click to zoom in. Click or drag in
+Drag to pan, scroll or pinch to zoom, double-click to zoom in. With a
+drawing tool, drag (or click vertices) to draw; the middle or right button
+still pans. The Objects menu has merge, subtract, fill holes, simplify and
+lock; File has GeoJSON import and export. Click or drag in
 the overview map to jump. Every action is a command in the menus, with a
 shortcut:
 
@@ -32,8 +39,14 @@ shortcut:
 | `Ctrl+0` (`Cmd+0`) | Actual pixels (one slide pixel per screen pixel) |
 | `1` to `9` | Show or hide channel 1 to 9 (multichannel slides, as in QuPath) |
 | Arrow keys | Pan a quarter screen |
-| `O` / `B` / `I` | Overview map / scale bar / slide details |
-| `A` / `R` | Brightness and contrast panel / reset the display |
+| `Shift+O` / `Shift+B` / `I` | Overview map / scale bar / slide details |
+| `A` / `Shift+R` | Brightness and contrast panel / reset the display |
+| `M` `R` `O` `L` `P` `V` `B` `.` | Tools: move, rectangle, ellipse, line, polygon, polyline, brush, points (as in QuPath) |
+| `Space` (hold) | Pan with any tool |
+| `F` / `N` / `Shift+A` | Fill annotations / show names / annotation panel |
+| `Enter` / `Delete` | Annotation properties / delete selected |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
+| `Ctrl+C` / `Ctrl+V` | Copy selected annotations as GeoJSON / paste GeoJSON |
 | `Ctrl+O` (`Cmd+O`) | Open a slide |
 | `Ctrl+L` (`Cmd+L`) | Open from a server |
 
@@ -78,6 +91,19 @@ Remote tiles arrive as JPEG and are kept encoded in a 256 MB cache, so
 revisiting a region does not touch the network. Accounts, groups and projects
 come with the real server in Phase 5.
 
+### Driving it from an AI agent
+
+```sh
+patina --mcp                  # MCP on stdio, with the window
+patina --mcp --headless       # no window, offscreen rendering
+claude mcp add patina -- /path/to/patina --mcp
+```
+
+Every registry command is an MCP tool, plus `screenshot` (the canvas or a
+slide region as an image) and `wait`. Agents read state and annotations as
+JSON and GeoJSON, and their changes go into the same undo history and action
+log as yours. [docs/mcp.md](docs/mcp.md) has the tool list.
+
 ### Checking performance
 
 `patina SLIDE --bench` pans across the slide at full resolution for 8 seconds
@@ -89,8 +115,8 @@ with no blank tiles after the first frame.
 
 | Crate | What it holds |
 | --- | --- |
-| `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides. No GUI or file-format dependencies, so it builds for wasm32. |
-| `crates/patina-api` | The small, stable surface extensions build against: `Command`, `Registry`, `Extension` and the `Viewer` interface commands drive. |
+| `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides; annotations (shapes, classes, undo, geometry operations through `geo`) and QuPath-compatible GeoJSON. No GUI or file-format dependencies, so it builds for wasm32. |
+| `crates/patina-api` | The small, stable surface extensions build against: `Command` (optionally with JSON arguments and results), `Registry`, `Extension`, `Tool` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
 | `crates/patina-remote` | A `TileSource` that reads from a Patina server over HTTP, behind the encoded-tile cache. |
 | `crates/patina-app` | The eframe/egui desktop viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. |
