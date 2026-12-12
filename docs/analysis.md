@@ -200,4 +200,5 @@ python3 scripts/compare-stardist.py --models ~/patina-models --model stardist-fl
 
 - Cellpose as a whole-cell model is next, as a follow-up.
 - GPU inference and training.
-- Object classifiers beyond one measurement, and measurement maps.
+- Object classifiers beyond one measurement, and measurement maps. (Marker
+  gating and phenotype rules for multiplex are in [multiplex.md](multiplex.md).)

@@ -34,6 +34,21 @@ impl patina_api::Extension for MultiplexCommands {
     }
 }
 
+/// Colours for new phenotypes: distinct on a dark slide and on white
+/// (Tableau 10, brightened).
+const PHENOTYPE_COLORS: [[u8; 3]; 10] = [
+    [78, 154, 255],
+    [255, 157, 40],
+    [80, 220, 100],
+    [240, 70, 70],
+    [190, 130, 255],
+    [255, 120, 200],
+    [60, 220, 220],
+    [230, 220, 60],
+    [190, 140, 100],
+    [200, 200, 200],
+];
+
 // ---- helpers ----
 
 fn channel_names(v: &dyn Viewer) -> Vec<String> {
@@ -363,7 +378,8 @@ fn register(r: &mut Registry) {
             json!({"type": "object", "properties": {
                 "names": {"type": "array", "items": {"type": "string"}, "description": "One name per channel"},
                 "markers_csv": {"type": "string", "description": "Or the path of an MCMICRO markers.csv (channel_number, cycle_number, marker_name, …) or a file with one name per line"},
-                "markers_text": {"type": "string", "description": "Or the same contents as text"}
+                "markers_text": {"type": "string", "description": "Or the same contents as text"},
+                "cycle": {"type": "integer", "description": "Use only this cycle's rows of the markers file, for an image of one cycle"}
             }}),
             |v, args| {
                 let count = channel_names(v).len();
@@ -377,7 +393,13 @@ fn register(r: &mut Registry) {
                 };
                 let (names, rows) = match text {
                     Some(t) => {
-                        let rows = markers::parse_markers_csv(&t)?;
+                        let mut rows = markers::parse_markers_csv(&t)?;
+                        if let Some(c) = args["cycle"].as_u64() {
+                            rows = markers::cycle_rows(&rows, c as u32);
+                            if rows.is_empty() {
+                                return Err(format!("the markers file has no cycle {c}"));
+                            }
+                        }
                         (markers::names_for(&rows, count)?, Some(rows))
                     }
                     None => (str_list(&args["names"]), None),
@@ -556,7 +578,12 @@ fn register(r: &mut Registry) {
                     }
                     Some(_) => return Err("color is [r, g, b]".into()),
                     None => old.as_ref().and_then(|o| o.color).or_else(|| {
-                        Some(patina_core::channels::palette_color(g.phenotypes.len()))
+                        let used: Vec<[u8; 3]> = g.phenotypes.iter().filter_map(|p| p.color).collect();
+                        PHENOTYPE_COLORS
+                            .iter()
+                            .find(|c| !used.contains(c))
+                            .copied()
+                            .or(Some(PHENOTYPE_COLORS[g.phenotypes.len() % PHENOTYPE_COLORS.len()]))
                     }),
                 };
                 let list = |key: &str, old: Option<&Vec<String>>| {

@@ -260,6 +260,21 @@ pub fn names_for(rows: &[MarkerRow], count: usize) -> Result<Vec<String>, String
         .collect()
 }
 
+/// The rows of one cycle, renumbered from channel 0: for a file that holds
+/// a single cycle of a multi-cycle `markers.csv` (MCMICRO's raw cycles).
+pub fn cycle_rows(rows: &[MarkerRow], cycle: u32) -> Vec<MarkerRow> {
+    let mut out: Vec<MarkerRow> = rows
+        .iter()
+        .filter(|r| r.cycle == Some(cycle))
+        .cloned()
+        .collect();
+    out.sort_by_key(|r| r.channel);
+    for (i, r) in out.iter_mut().enumerate() {
+        r.channel = i;
+    }
+    out
+}
+
 /// The nuclear channel to segment on: the earliest cycle's DAPI, Hoechst or
 /// DNA channel (the first cycle has the least tissue loss), else 0.
 pub fn nuclear_channel(names: &[String]) -> usize {
@@ -338,6 +353,12 @@ mod tests {
         assert!(names_for(&rows, 10).is_err());
         assert!(names_for(&rows[1..], 12).unwrap_err().contains("channel 1"));
         assert_eq!(nuclear_channel(&names), 0);
+        let c3 = cycle_rows(&rows, 3);
+        assert_eq!(
+            names_for(&c3, 4).unwrap(),
+            ["DNA_3", "FDX1", "CD357", "CD1D"]
+        );
+        assert!(cycle_rows(&rows, 9).is_empty());
     }
 
     #[test]

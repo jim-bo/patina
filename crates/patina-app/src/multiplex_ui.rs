@@ -439,6 +439,9 @@ pub fn panel(
 
     // Histogram of the selected marker, with its threshold; click or drag
     // to move the threshold.
+    if st.selected.is_none() {
+        st.selected = g.markers.first().map(|m| m.marker.clone());
+    }
     if let Some(name) = st.selected.clone()
         && let Some(m) = g
             .markers
