@@ -5,12 +5,14 @@ mod actions;
 mod annotate;
 mod automation;
 mod builtin;
+mod channels_ui;
 mod decode;
 mod loader;
 #[cfg(not(target_arch = "wasm32"))]
 mod mcp;
 mod objects;
 mod overview;
+mod readout;
 mod render;
 mod viewer;
 

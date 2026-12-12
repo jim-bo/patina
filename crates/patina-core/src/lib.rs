@@ -18,6 +18,7 @@ pub mod channels;
 pub mod display;
 pub mod error;
 pub mod geojson;
+pub mod histogram;
 pub mod project;
 pub mod source;
 pub mod synthetic;
@@ -28,6 +29,7 @@ pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
 pub use channels::{ChannelDisplay, ChannelInfo, Channels, PixelType, composite};
 pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};
+pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};
 pub use project::{
     AnnotationSet, MemoryStore, ProjectId, ProjectInfo, ProjectStore, SlideId, SlideRef,
 };

@@ -16,6 +16,11 @@
 //! pan DX DY             # screen points
 //! adjust B C G          # brightness, contrast, gamma
 //! channel I on|off|toggle
+//! channel-range I MIN MAX   # display range in the image's own units
+//! channel-color I RRGGBB
+//! range auto|min-max|full [I]   # every channel, or channel I
+//! hover X Y             # move the pointer, for the pixel readout
+//! pixel X Y             # JSON: raw values at level-0 pixel X Y
 //! layer overview|scale-bar|slide-panel|adjust-panel on|off
 //! run COMMAND-ID [JSON] # any registered command, e.g. view.zoom-in, or
 //!                       # run objects.add {"rectangle": [0, 0, 500, 300], "class": "Tumor"}
@@ -46,6 +51,11 @@ pub enum Cmd {
     Pan(f64, f64),
     Adjust(f32, f32, f32),
     Channel(usize, Toggle),
+    ChannelRange(usize, f32, f32),
+    ChannelColor(usize, [u8; 3]),
+    Range(patina_core::RangePreset, Option<usize>),
+    Pixel(f64, f64),
+    Hover(f32, f32),
     Layer(patina_api::Layer, bool),
     /// A registry command with JSON arguments (`{}` when none are given).
     Run(String, serde_json::Value),
@@ -116,6 +126,37 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
             };
             Cmd::Channel(i, t)
         }
+        "channel-range" => Cmd::ChannelRange(
+            num(w.next(), "channel index")?,
+            num(w.next(), "min")?,
+            num(w.next(), "max")?,
+        ),
+        "channel-color" => {
+            let i = num(w.next(), "channel index")?;
+            // No leading #: that starts a comment.
+            let hex = w.next().ok_or("missing colour")?;
+            let v = u32::from_str_radix(hex, 16)
+                .ok()
+                .filter(|_| hex.len() == 6)
+                .ok_or_else(|| format!("colour {hex}: use RRGGBB"))?;
+            Cmd::ChannelColor(i, [(v >> 16) as u8, (v >> 8) as u8, v as u8])
+        }
+        "range" => {
+            use patina_core::RangePreset;
+            let p = match w.next() {
+                Some("auto") => RangePreset::Auto,
+                Some("min-max") => RangePreset::MinMax,
+                Some("full") => RangePreset::Full,
+                o => return Err(format!("range {o:?}: use auto, min-max or full")),
+            };
+            let ch = w
+                .next()
+                .map(|c| num(Some(c), "channel index"))
+                .transpose()?;
+            Cmd::Range(p, ch)
+        }
+        "pixel" => Cmd::Pixel(num(w.next(), "x")?, num(w.next(), "y")?),
+        "hover" => Cmd::Hover(num(w.next(), "x")?, num(w.next(), "y")?),
         "layer" => {
             use patina_api::Layer;
             let layer = match w.next() {
@@ -259,6 +300,7 @@ pub fn input_frames(cmd: &Cmd) -> Vec<Vec<Event>> {
             vec![],
             vec![],
         ],
+        Cmd::Hover(x, y) => vec![vec![Event::PointerMoved(Pos2::new(x, y))], vec![], vec![]],
         Cmd::Key(key, modifiers) => {
             let ev = |pressed| Event::Key {
                 key,
@@ -288,7 +330,7 @@ mod tests {
     #[test]
     fn parses_a_script() {
         let s = parse_script(
-            "# demo\nopen http://127.0.0.1:7171/slides/demo\nzoom 4\n\nchannel 2 off\nkey O ctrl\ndrag 1 2 3 4 # pan\nscreenshot out/a b.png\nquit\n",
+            "# demo\nopen http://127.0.0.1:7171/slides/demo\nzoom 4\n\nchannel 2 off\nkey O ctrl\ndrag 1 2 3 4 # pan\nchannel-range 1 100 4000.5\nchannel-color 2 FF0080\nrange auto\nrange min-max 3\npixel 10 20\nscreenshot out/a b.png\nquit\n",
         )
         .unwrap();
         assert_eq!(
@@ -299,6 +341,11 @@ mod tests {
                 Cmd::Channel(2, Toggle::Off),
                 Cmd::Key(Key::O, Modifiers::CTRL),
                 Cmd::Drag(1.0, 2.0, 3.0, 4.0),
+                Cmd::ChannelRange(1, 100.0, 4000.5),
+                Cmd::ChannelColor(2, [255, 0, 0x80]),
+                Cmd::Range(patina_core::RangePreset::Auto, None),
+                Cmd::Range(patina_core::RangePreset::MinMax, Some(3)),
+                Cmd::Pixel(10.0, 20.0),
                 Cmd::Screenshot("out/a b.png".into()),
                 Cmd::Quit,
             ]

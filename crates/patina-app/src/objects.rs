@@ -859,6 +859,85 @@ pub fn register(r: &mut Registry) {
         .describe("Add a classification, or recolour an existing one."),
     );
 
+    // ---- Channels (multichannel slides) ----
+    r.add(
+        Command::with_args(
+            "image.set-channel",
+            "Set channel display",
+            Menu::Image,
+            json!({"type": "object", "properties": {
+                "index": {"type": "integer", "description": "Channel index, from 0 (see state.get channels)."},
+                "visible": {"type": "boolean"},
+                "color": {"description": "\"#rrggbb\" or [r, g, b]."},
+                "min": {"type": "number", "description": "Display minimum, in the image's own units (0-65535 for 16-bit)."},
+                "max": {"type": "number", "description": "Display maximum, in the image's own units."},
+                "gamma": {"type": "number", "description": "Per-channel gamma (1 = linear)."},
+                "range": {"type": "string", "enum": ["auto", "min-max", "full"], "description": "Set min and max from a preset instead: auto saturates 0.1% at each end."}
+            }, "required": ["index"]}),
+            |v, args| {
+                let i = args["index"].as_u64().ok_or("index is required")? as usize;
+                if let Some(p) = args["range"].as_str() {
+                    let preset = match p {
+                        "auto" => patina_api::RangePreset::Auto,
+                        "min-max" => patina_api::RangePreset::MinMax,
+                        "full" => patina_api::RangePreset::Full,
+                        o => return Err(format!("range {o}: use auto, min-max or full")),
+                    };
+                    v.apply_range_preset(preset, Some(i))?;
+                }
+                let mut d = v.channel_displays();
+                if d.is_empty() {
+                    return Err("this slide has no separate channels".into());
+                }
+                let n = d.len();
+                let c = d.get_mut(i).ok_or_else(|| format!("no channel {i}; the slide has {n}"))?;
+                if let Some(b) = args["visible"].as_bool() {
+                    c.visible = b;
+                }
+                if let Some(col) = color_arg(&args["color"])? {
+                    c.color = col;
+                }
+                if let Some(x) = args["min"].as_f64() {
+                    c.min = x as f32;
+                }
+                if let Some(x) = args["max"].as_f64() {
+                    c.max = x as f32;
+                }
+                if let Some(x) = args["gamma"].as_f64() {
+                    c.gamma = x as f32;
+                }
+                v.set_channel_displays(d)?;
+                let c = &v.channel_displays()[i];
+                Ok(json!({ "index": i, "visible": c.visible, "color": c.color, "min": c.min, "max": c.max, "gamma": c.gamma }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Change one channel's visibility, colour, display range or gamma on a multichannel slide."),
+    );
+    r.add(
+        Command::with_args(
+            "image.pixel",
+            "Pixel values",
+            Menu::Image,
+            json!({"type": "object", "properties": {
+                "x": {"type": "number", "description": "Level-0 slide pixel x."},
+                "y": {"type": "number", "description": "Level-0 slide pixel y."}
+            }, "required": ["x", "y"]}),
+            |v, args| {
+                let x = args["x"].as_f64().ok_or("x is required")?;
+                let y = args["y"].as_f64().ok_or("y is required")?;
+                Ok(json!(v.pixel_values(x, y)?))
+            },
+        )
+        .hidden()
+        .read_only()
+        .needs_slide()
+        .describe(
+            "Raw values at a level-0 pixel: one per channel, or R, G, B for brightfield slides.",
+        ),
+    );
+
     // ---- Reads (never logged, never undone) ----
     r.add(
         Command::with_args("state.get", "Viewer state", Menu::View, json!({"type": "object"}), |v, _| {

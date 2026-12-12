@@ -58,6 +58,11 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `center X Y`, `pan DX DY` | Move to level-0 pixels, or by screen points |
 | `adjust B C G` | Brightness, contrast, gamma |
 | `channel I on\|off\|toggle` | Show or hide a channel of a multichannel slide |
+| `channel-range I MIN MAX` | Set a channel's display range, in the image's own units |
+| `channel-color I RRGGBB` | Set a channel's colour (no `#`, which starts a comment) |
+| `range auto\|min-max\|full [I]` | Apply a range preset to every channel, or to channel I |
+| `hover X Y` | Move the pointer, for the pixel readout |
+| `pixel X Y` | Raw values at level-0 pixel X Y, one per channel, as JSON |
 | `layer overview\|scale-bar\|slide-panel\|adjust-panel on\|off` | Show or hide a part of the UI |
 | `run COMMAND-ID [JSON]` | Run a registered command, such as `view.zoom-in`, with optional JSON arguments: `run objects.add {"rectangle": [0, 0, 500, 300], "class": "Tumor"}`. The reply carries the command's result |
 | `capture [X0 Y0 X1 Y1]` | The canvas as base64 PNG in the JSON reply; with a region, fit it first and restore the view after |
@@ -65,7 +70,7 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `click X Y`, `drag X0 Y0 X1 Y1`, `scroll X Y DY` | Pointer input in window points |
 | `wait`, `sleep MS` | Wait until everything visible has loaded, or a fixed time |
 | `screenshot OUT.png` | Wait, then save the window |
-| `state` | The view as JSON: slide, viewport, level, channels, layers |
+| `state` | The view as JSON: slide, viewport, level, channels (colour, range, visibility), channel statistics, the pixel under the pointer, layers |
 | `commands` | Every registered command as JSON: id, label, description, menu, shortcuts, enabled |
 | `quit` | Close the app |
 

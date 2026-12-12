@@ -271,3 +271,34 @@ fn agents_add_annotations_capture_regions_and_round_trip_geojson() {
     assert_eq!(count(&h), 2);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn agents_set_channel_display_and_read_pixels() {
+    let options = StartOptions {
+        demo_multiplex: true,
+        zoom: Some(30.0),
+        ..Default::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(SIZE)
+        .with_pixels_per_point(1.0)
+        .wgpu()
+        .build_eframe(move |cc| ViewerApp::new(cc, options));
+    settle(&mut h);
+    h.state_mut().automate(Cmd::Run(
+        "image.set-channel".into(),
+        json!({"index": 1, "visible": false, "color": "#00ffff", "min": 100, "max": 2000}),
+    ));
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["channels"][1]["visible"], false, "{st}");
+    h.state_mut().automate(Cmd::Run(
+        "image.set-channel".into(),
+        json!({"index": 99, "visible": false}),
+    ));
+    h.state_mut().automate(Cmd::Run(
+        "image.pixel".into(),
+        json!({"x": 30000, "y": 20000}),
+    ));
+    settle(&mut h);
+}

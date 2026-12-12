@@ -38,12 +38,26 @@ wait
 state
 screenshot e2e-out/06-multiplex-channels-off.png
 
+# Channel display: ranges, colours, presets, keys and the pixel readout.
+channel 0 on
+channel 3 on
+channel-range 1 600 5000
+channel-color 2 FFFFFF
+range full 4
+key 6
+hover 400 300
+wait
+pixel 30000 20000
+state
+screenshot e2e-out/07-multiplex-channel-display.png
+range auto
+
 # The same demo slide served by patina-server over HTTP.
 open http://127.0.0.1:7171/slides/demo
 zoom 8
 wait
 state
-screenshot e2e-out/07-remote.png
+screenshot e2e-out/08-remote.png
 
 # Annotations: an agent-style add, a hand-drawn rectangle, undo, export.
 demo
@@ -54,7 +68,7 @@ drag 500 300 600 380
 run view.fill-annotations
 wait
 state
-screenshot e2e-out/08-annotations.png
+screenshot e2e-out/09-annotations.png
 key Z cmd
 run objects.get
 run file.export-annotations {"path": "e2e-out/annotations.geojson"}
