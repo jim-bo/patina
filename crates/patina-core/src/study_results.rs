@@ -1402,10 +1402,23 @@ mod tests {
         let reader = cells(&[(0.0, 0.0, true), (21.0, 0.0, true), (100.0, 0.0, true)]);
         assert_eq!(edit_effort(&ai, &reader), (1, 1, 1, 1));
         let mut d = crate::Detections::new();
-        d.append(&[], vec![(crate::Detection { cell: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], nucleus: vec![[2.0, 2.0], [8.0, 2.0], [8.0, 8.0]], ..Default::default() }, vec![])]);
+        d.append(
+            &[],
+            vec![(
+                crate::Detection {
+                    cell: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+                    nucleus: vec![[2.0, 2.0], [8.0, 2.0], [8.0, 8.0]],
+                    ..Default::default()
+                },
+                vec![],
+            )],
+        );
         let a = cells_answer(&d, Some([0.0, 0.0, 100.0, 100.0])).unwrap();
         assert_eq!(features(&a).len(), 1);
-        assert_eq!(features(&cells_answer(&d, Some([50.0, 50.0, 10.0, 10.0])).unwrap()).len(), 0);
+        assert_eq!(
+            features(&cells_answer(&d, Some([50.0, 50.0, 10.0, 10.0])).unwrap()).len(),
+            0
+        );
     }
 
     #[test]

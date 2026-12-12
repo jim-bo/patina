@@ -221,6 +221,13 @@ pub trait TileSource: MaybeSendSync {
     fn cache_stats(&self) -> Option<CacheStats> {
         None
     }
+
+    /// Where an encoded RGB tile can be fetched over HTTP, for sources that
+    /// live on a server. The browser build fetches these asynchronously
+    /// (and lets the browser cache them) instead of polling [`Self::tile`].
+    fn tile_url(&self, _key: TileKey) -> Option<String> {
+        None
+    }
 }
 
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
@@ -244,6 +251,10 @@ impl<T: TileSource + ?Sized> TileSource for Arc<T> {
 
     fn cache_stats(&self) -> Option<CacheStats> {
         (**self).cache_stats()
+    }
+
+    fn tile_url(&self, key: TileKey) -> Option<String> {
+        (**self).tile_url(key)
     }
 }
 

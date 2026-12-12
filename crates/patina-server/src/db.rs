@@ -14,7 +14,7 @@ use patina_core::{GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo}
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = r#"
 CREATE TABLE meta (
@@ -43,7 +43,9 @@ CREATE TABLE token (
     name TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     last_used_at TEXT,
-    expires_at TEXT
+    expires_at TEXT,
+    -- Browser sessions end after this many seconds unused (schema 2).
+    idle_secs INTEGER
 );
 CREATE TABLE grp (
     id INTEGER PRIMARY KEY,
@@ -252,10 +254,20 @@ impl Db {
                     |r| r.get(0),
                 )
                 .map_err(db)?;
-            if v.parse::<i64>().unwrap_or(0) > SCHEMA_VERSION {
+            let v = v.parse::<i64>().unwrap_or(0);
+            if v > SCHEMA_VERSION {
                 return Err(PatinaError::Unsupported(format!(
                     "the server database was made by a newer Patina (schema {v})"
                 )));
+            }
+            if v < 2 {
+                conn.execute_batch(
+                    "BEGIN;
+                     ALTER TABLE token ADD COLUMN idle_secs INTEGER;
+                     UPDATE meta SET value = '2' WHERE key = 'schema_version';
+                     COMMIT;",
+                )
+                .map_err(db)?;
             }
         }
         study_db::create(&conn).map_err(db)?;
@@ -378,10 +390,31 @@ impl Db {
     // ---- tokens ----
 
     pub fn add_token(&self, user: i64, hash: &str, name: &str) -> Result<()> {
+        self.add_session(user, hash, name, None, None)
+    }
+
+    /// A token that ends at `expires_at` (RFC 3339), or after `idle_secs`
+    /// unused, such as a browser session.
+    pub fn add_session(
+        &self,
+        user: i64,
+        hash: &str,
+        name: &str,
+        expires_at: Option<&str>,
+        idle_secs: Option<u64>,
+    ) -> Result<()> {
         self.with(|c| {
             c.execute(
-                "INSERT INTO token (user_id, hash, name, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![user, hash, name, now()],
+                "INSERT INTO token (user_id, hash, name, created_at, expires_at, idle_secs)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    user,
+                    hash,
+                    name,
+                    now(),
+                    expires_at,
+                    idle_secs.map(|s| s as i64)
+                ],
             )
         })?;
         Ok(())
@@ -396,7 +429,11 @@ impl Db {
                     "SELECT u.id, u.login, u.display_name, u.is_admin, u.disabled
                      FROM token t JOIN user u ON u.id = t.user_id
                      WHERE t.hash = ?1 AND u.disabled = 0
-                       AND (t.expires_at IS NULL OR t.expires_at > ?2)",
+                       AND (t.expires_at IS NULL OR t.expires_at > ?2)
+                       AND (t.idle_secs IS NULL
+                            OR strftime('%s', ?2)
+                               - strftime('%s', COALESCE(t.last_used_at, t.created_at))
+                               < t.idle_secs)",
                     params![hash, t],
                     user_row,
                 )

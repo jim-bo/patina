@@ -189,32 +189,35 @@ impl Extension for ProjectCommands {
                 Menu::File,
                 obj(
                     json!({
-                        "path": {"type": "string", "description": "The new project file (*.patina)"},
-                        "name": {"type": "string"}
+                        "name": {"type": "string"},
+                        "path": {"type": "string", "description": "Without the slide library only: the new project file (*.patina)"}
                     }),
                     &[],
                 ),
                 |v, args| {
-                    let Some(path) = opt_str(args, "path") else {
+                    let path = opt_str(args, "path");
+                    let name = opt_str(args, "name").or_else(|| {
+                        path.as_deref().map(|p| {
+                            std::path::Path::new(p)
+                                .file_stem()
+                                .map_or("Project".into(), |s| s.to_string_lossy().into_owned())
+                        })
+                    });
+                    let Some(name) = name else {
                         v.request_project_dialog("new");
                         return Ok(Value::Null);
                     };
-                    let name = opt_str(args, "name").unwrap_or_else(|| {
-                        std::path::Path::new(&path)
-                            .file_stem()
-                            .map_or("Project".into(), |s| s.to_string_lossy().into_owned())
-                    });
-                    v.open_project(&path, Some(&name))
+                    v.open_project(path.as_deref().unwrap_or(""), Some(&name))
                 },
             )
-            .describe("Create a project file (one SQLite file, *.patina) and open it. Slides stay where they are."),
+            .describe("Create a project and open it. With the slide library (the normal desktop app) it is made in the library and only `name` is needed; use project.export to write it to a file. Slides stay where they are."),
         );
         r.add(
             Command::with_args(
                 "project.open",
                 "Open project…",
                 Menu::File,
-                obj(json!({"path": {"type": "string"}}), &[]),
+                obj(json!({"path": {"type": "string", "description": "A project in the library (id or name), or a project file (*.patina) to import and open"}}), &[]),
                 |v, args| {
                     let Some(path) = opt_str(args, "path") else {
                         v.request_project_dialog("open");
@@ -224,7 +227,35 @@ impl Extension for ProjectCommands {
                 },
             )
             .shortcut(cmd_shift, Key::O)
-            .describe("Open a project file and show its browser."),
+            .describe("Open a project and show its browser: one of the library's projects by id or name (see project.recent), or a project file, which is imported into the library the first time (the file is not changed)."),
+        );
+        r.add(
+            Command::with_args(
+                "library.open",
+                "Slide library",
+                Menu::File,
+                json!({"type": "object"}),
+                |v, _| v.open_library(),
+            )
+            .shortcut(cmd_shift, Key::L)
+            .describe("Show the slide library: every slide opened or added on this computer, wherever it is, with the projects that hold them."),
+        );
+        r.add(
+            Command::with_args(
+                "project.export",
+                "Save project as file…",
+                Menu::File,
+                obj(json!({"path": {"type": "string", "description": "The new project file (*.patina); it must not exist"}}), &[]),
+                |v, args| {
+                    let Some(path) = opt_str(args, "path") else {
+                        v.request_project_dialog("export");
+                        return Ok(Value::Null);
+                    };
+                    v.export_project(&path)
+                },
+            )
+            .needs_project()
+            .describe("Write the open project to a standalone project file, to share or back up: slides (paths beside the file stored relative to it), datasets, tags, metadata, display settings, annotations and detections. Slide files are not copied."),
         );
         r.add(
             Command::new("project.close", "Close project", Menu::File, |v| {
@@ -260,6 +291,10 @@ impl Extension for ProjectCommands {
                     if paths.is_empty() {
                         v.request_project_dialog("add-slides");
                         return Ok(Value::Null);
+                    }
+                    if v.project().is_none() {
+                        // Nothing open: slides go into the library.
+                        v.open_library()?;
                     }
                     let ctx = project(v)?;
                     let (store, p) = &ctx;
@@ -309,9 +344,15 @@ impl Extension for ProjectCommands {
                     changed(v, json!({ "added": ids.len(), "ids": ids }))
                 },
             )
-            .needs_project()
             .requires(Permission::Organise)
-            .describe("Add slide files or folders to the open project, optionally into a dataset and with tags. Files are not copied or moved."),
+            .describe("Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide."),
+        );
+        r.add(
+            Command::new("project.add-folder", "Add folder of slides…", Menu::File, |v| {
+                v.request_project_dialog("add-folder")
+            })
+            .requires(Permission::Organise)
+            .describe("Pick a folder and add every slide in it and its subfolders, or the folder itself if it is an OME-Zarr image."),
         );
         r.add(
             Command::with_args(
@@ -352,6 +393,8 @@ impl Extension for ProjectCommands {
             .requires(Permission::Organise)
             .describe("Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import."),
         );
+        // QuPath projects are files on this computer.
+        #[cfg(not(target_arch = "wasm32"))]
         r.add(
             Command::with_args(
                 "project.import-qupath",
@@ -476,11 +519,11 @@ impl Extension for ProjectCommands {
                 "Recent projects",
                 Menu::File,
                 json!({"type": "object"}),
-                |v, _| Ok(json!(v.recent_projects())),
+                |v, _| Ok(v.recent_projects()),
             )
             .read_only()
             .hidden()
-            .describe("Recently opened project files, newest first."),
+            .describe("The slide library's projects, last opened first: id, name, slide and dataset counts."),
         );
 
         // ---- Browser state ----

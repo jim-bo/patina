@@ -6,9 +6,10 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina serve [--help]   run a Patina server on this computer (one account)
 
   SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
-                        or a project file (*.patina)
+                        or a project file (*.patina), imported into the slide library
   URL                   a slide on a patina-server, e.g. http://127.0.0.1:7171/slides/demo
-  --project FILE        open a project file (*.patina)
+  --project NAME|FILE   open a project in the slide library by name, or import
+                        and open a project file (*.patina)
   --models DIR          also look for analysis models (*.json cards) here
   --demo                open the generated demo slide
   --demo-multiplex      open a generated 6-channel, 16-bit multiplex slide
@@ -178,8 +179,8 @@ fn main() -> eframe::Result {
     Ok(())
 }
 
+/// The browser build (`trunk build` in this crate; see web/index.html).
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    // The browser entry point arrives with the web build (Phase 5). The
-    // library already compiles for wasm32; CI checks that.
+    patina_app::web::start();
 }

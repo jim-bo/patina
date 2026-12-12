@@ -318,19 +318,33 @@ pub trait Viewer {
         None
     }
 
-    /// Open a project file, or create one named `create` at `path`.
+    /// Open a project, or create one named `create`. With the slide
+    /// library, `path` is a project in it (id or name) or a project file to
+    /// import, and new projects are made in the library; without it,
+    /// `path` is a project file, created at `path` with `create`.
     /// Returns the project's details as JSON.
     fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
         let _ = (path, create);
         Err("projects are not available here".into())
     }
 
+    /// Open the whole slide library in the browser.
+    fn open_library(&mut self) -> Result<Value, String> {
+        Err("the slide library is not available here".into())
+    }
+
+    /// Write the open project to a standalone project file at `path`.
+    fn export_project(&mut self, path: &str) -> Result<Value, String> {
+        let _ = path;
+        Err("projects are not available here".into())
+    }
+
     /// Close the open project, saving first.
     fn close_project(&mut self) {}
 
-    /// Recently opened project files, newest first.
-    fn recent_projects(&self) -> Vec<String> {
-        Vec::new()
+    /// The library's projects, last opened first, as JSON.
+    fn recent_projects(&self) -> Value {
+        Value::Array(Vec::new())
     }
 
     /// Open one of the project's slides in the viewer, with its saved
@@ -395,7 +409,7 @@ pub trait Viewer {
     fn reload_display(&mut self) {}
 
     /// Ask the app to show a project dialog: `new`, `open`, `add-slides`,
-    /// `import-csv`, `import-qupath` or `relink`.
+    /// `add-folder`, `export`, `import-csv`, `import-qupath` or `relink`.
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
     }
@@ -568,6 +582,32 @@ pub trait Viewer {
         let _ = args;
         Err("the lens is not available here".into())
     }
+
+    // ---- Phase 7: comparing slides ----
+
+    /// Panes, links, registrations, overlays and the lens, where the
+    /// viewer supports them.
+    fn compare(&mut self) -> Option<&mut dyn Compare> {
+        None
+    }
+
+    fn compare_ref(&self) -> Option<&dyn Compare> {
+        None
+    }
+}
+
+/// Comparing slides (Phase 7): several panes, links between them,
+/// registrations, registered overlays and the registered-image lens.
+///
+/// One entry point keeps this crate small: `op` names the operation (the
+/// part of the command id after its namespace, such as `layout`, `open`,
+/// `link`, `run`, `landmark-add`, `overlay`, `lens`) and `args` is the
+/// command's JSON arguments. See `patina-app`'s `compare_cmds` for the
+/// list and their schemas.
+pub trait Compare {
+    /// Layout, panes, link, overlays, lens and registrations as JSON.
+    fn compare_state(&self) -> Value;
+    fn compare_op(&mut self, op: &str, args: &Value) -> CommandResult;
 }
 
 /// Top-level menus a command can appear in.

@@ -28,6 +28,8 @@ use crate::readout::{self, Readout};
 use crate::render::TileRenderer;
 use crate::wand::WandReader;
 
+mod compare;
+
 /// Most tile textures kept on the GPU. 512 x 512 RGBA with mipmaps is about
 /// 1.4 MB each, so this is roughly 540 MB at worst.
 const MAX_TEXTURES: usize = 384;
@@ -67,9 +69,10 @@ pub struct StartOptions {
     /// A project file to open on start (`--project`, or a `.patina` file
     /// given as the target).
     pub project: Option<String>,
-    /// Patina's settings folder: the recent-projects list and the scratch
-    /// project that keeps slides opened without a project. `None` (the
-    /// default, and what tests use) keeps neither.
+    /// Patina's settings folder, which holds the slide library
+    /// (`library.db`): every slide opened or added, and the projects as
+    /// collections of them. `None` (the default, and what most tests use)
+    /// has no library: projects are files opened on their own.
     pub config_dir: Option<std::path::PathBuf>,
     /// More folders to look in for model cards (`--models`), before
     /// `PATINA_MODELS` and the per-user model folder.
@@ -85,6 +88,10 @@ pub fn automation_failed() -> bool {
 
 /// An automation command and where to send its reply (socket clients).
 type AutoJob = (Cmd, Option<Sender<String>>);
+
+/// Sends automation commands, each with a channel for its reply, to the
+/// viewer (see [`ViewerApp::agent_channel`]).
+pub type AgentSender = Sender<(Cmd, Option<Sender<String>>)>;
 
 #[derive(Default)]
 struct Automation {
@@ -369,7 +376,6 @@ const BENCH_SPEED: f64 = 1200.0;
 
 /// Everything commands can reach. Kept apart from the [`Registry`] so a
 /// command can borrow it mutably while the registry is borrowed.
-#[cfg(not(target_arch = "wasm32"))]
 fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
     servers
         .find(server)
@@ -418,9 +424,12 @@ struct State {
     /// A project dialog to show (`new`, `open`, `add-slides`, ...).
     project_dialog: Option<String>,
     /// See [`StartOptions::config_dir`].
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     config_dir: Option<std::path::PathBuf>,
-    /// Recently opened project files, newest first.
-    recent: Vec<String>,
+    /// The slide library, when there is a settings folder.
+    library: Option<crate::project::Library>,
+    /// The name being typed for a new project in the library.
+    new_project: Option<String>,
     /// Detectors from the registry.
     detectors: Vec<Arc<dyn Detector>>,
     /// The detection running in the background.
@@ -442,17 +451,17 @@ struct State {
     #[cfg(not(target_arch = "wasm32"))]
     models_dialog: Option<crate::models::ModelsDraft>,
     /// Signed-in servers and `patina serve`'s.
-    #[cfg(not(target_arch = "wasm32"))]
     servers: crate::servers::Servers,
     /// The sign-in dialog, when open.
     sign_in: Option<SignInDraft>,
     /// The start screen's chosen source: `None` for this computer, else a
     /// server's URL.
-    #[cfg(not(target_arch = "wasm32"))]
     start_source: Option<String>,
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+    /// Phase 7: more panes, links, registrations, overlay and lens.
+    compare: compare::CompareState,
     /// The compartment measurement running in the background.
     measure: Option<crate::multiplex_ui::MeasureRun>,
     /// The measure dialog, when open.
@@ -498,15 +507,16 @@ impl State {
 
     /// Open a slide file or, for `http(s)://` targets, a server slide.
     fn open_target(&mut self, target: &str) {
-        // A slide file opened with no project open keeps its annotations
-        // and display settings in the scratch project.
-        if self.config_dir.is_some()
+        // A slide file goes into the library (or the library project that
+        // is open), so its annotations and display settings are kept and
+        // it shows up there next time.
+        if self.library.is_some()
             && crate::project::is_local_file(target)
-            && self.project.as_ref().is_none_or(|p| p.scratch)
+            && self.project.as_ref().is_none_or(|p| p.in_library)
         {
-            match self.open_in_scratch(target) {
+            match self.open_in_library(target) {
                 Ok(()) => return,
-                Err(e) => log::warn!("scratch project: {e}; opening {target} without it"),
+                Err(e) => log::warn!("library: {e}; opening {target} without it"),
             }
         }
         match crate::project::open_uri(target) {
@@ -515,43 +525,41 @@ impl State {
         }
     }
 
-    /// Open a slide file through the scratch project, adding it the first
-    /// time, so its annotations and display settings are kept.
-    fn open_in_scratch(&mut self, target: &str) -> Result<(), String> {
-        let dir = self.config_dir.clone().ok_or("no settings folder")?;
-        if !self.project.as_ref().is_some_and(|p| p.scratch) {
-            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            let path = crate::project::scratch_path(&dir);
-            let create = (!path.exists()).then_some("Slides opened without a project");
-            let mut session =
-                crate::project::open_local(&path.to_string_lossy(), create, &self.actor())?;
-            session.scratch = true;
+    /// Open a slide file through the library, adding it the first time:
+    /// to the library project that is open, or else to the library alone.
+    fn open_in_library(&mut self, target: &str) -> Result<(), String> {
+        let lib = self.library.clone().ok_or("no library")?;
+        if !self.project.as_ref().is_some_and(|p| p.in_library) {
+            let mut session = lib.session(crate::project::LIBRARY_ID)?;
             session.browser = false;
+            self.close_project();
             self.project = Some(session);
         }
         let uri = std::fs::canonicalize(target)
             .map_or_else(|_| target.to_owned(), |p| p.to_string_lossy().into_owned());
-        let p = self.project.as_mut().expect("scratch is open");
-        let id = match p.slides.iter().find(|s| s.uri == uri) {
-            Some(s) => s.id.clone(),
-            None => {
-                let name = std::path::Path::new(&uri)
-                    .file_name()
-                    .map_or_else(|| uri.clone(), |n| n.to_string_lossy().into_owned());
-                let id = crate::loader::block_on(p.store.add_slide(
-                    &p.id,
-                    patina_core::NewSlide {
-                        name,
-                        uri,
-                        ..Default::default()
-                    },
-                ))
-                .map_err(|e| e.to_string())?;
-                p.refresh();
-                id
-            }
-        };
+        let p = self.project.as_mut().expect("a library session is open");
+        let name = std::path::Path::new(&uri)
+            .file_name()
+            .map_or_else(|| uri.clone(), |n| n.to_string_lossy().into_owned());
+        let id = crate::loader::block_on(p.store.add_slide(
+            &p.id,
+            patina_core::NewSlide {
+                name,
+                uri,
+                ..Default::default()
+            },
+        ))
+        .map_err(|e| e.to_string())?;
+        p.refresh();
+        self.refresh_library();
         self.open_project_slide(&id)
+    }
+
+    /// Reload the library's project list for the start screen.
+    fn refresh_library(&mut self) {
+        if let Some(l) = &mut self.library {
+            l.refresh();
+        }
     }
 
     /// The open slide's display settings.
@@ -1003,6 +1011,11 @@ impl State {
             "selected_detection": s.detections.selected(),
             "analysis": self.analysis_status()["state"],
             "project": self.project_json(),
+            "compare": if self.compare.active() || !self.compare.registrations.is_empty() {
+                self.compare_json()
+            } else {
+                serde_json::Value::Null
+            },
         })
     }
 
@@ -1023,7 +1036,8 @@ impl State {
             "browser": p.browser,
             "query": p.query,
             "reading": p.busy(),
-            "scratch": p.scratch,
+            "library": p.library_view,
+            "in_library": p.in_library,
         })
     }
 
@@ -1061,6 +1075,14 @@ impl crate::study::StudyHost for State {
 }
 
 impl Viewer for State {
+    fn compare(&mut self) -> Option<&mut dyn patina_api::Compare> {
+        Some(self)
+    }
+
+    fn compare_ref(&self) -> Option<&dyn patina_api::Compare> {
+        Some(self)
+    }
+
     fn has_slide(&self) -> bool {
         self.slide.is_some()
     }
@@ -1256,33 +1278,66 @@ impl Viewer for State {
     fn project(&self) -> Option<(Arc<dyn patina_core::ProjectStore>, String)> {
         self.project
             .as_ref()
-            .filter(|p| !p.scratch)
             .map(|p| (p.store.clone(), p.id.clone()))
     }
 
-    fn recent_projects(&self) -> Vec<String> {
-        self.recent.clone()
+    fn recent_projects(&self) -> Value {
+        match &self.library {
+            Some(l) => serde_json::to_value(&l.projects).unwrap_or_default(),
+            None => Value::Array(Vec::new()),
+        }
     }
 
     fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
-        let session = crate::project::open_local(path, create, &self.actor())?;
+        let (session, imported) = match &self.library {
+            // With a library, projects live in it: a new one is made
+            // there, and a project file is imported (once) and opened.
+            Some(lib) => {
+                let (id, imported) = match create {
+                    Some(name) => (lib.create(name)?, None),
+                    None => lib.resolve(path)?,
+                };
+                (lib.session(&id)?, imported)
+            }
+            None => (
+                crate::project::open_local(path, create, &self.actor())?,
+                None,
+            ),
+        };
         self.close_project();
-        let info = serde_json::json!({
+        let mut info = serde_json::json!({
             "id": session.id,
             "name": session.info.name,
-            "path": path,
+            "path": session.path,
+            "library": session.in_library,
             "slides": session.slides.len(),
             "datasets": session.datasets.len(),
         });
-        self.project = Some(session);
-        if let Some(dir) = &self.config_dir {
-            self.recent = crate::project::remember_project(dir, path);
+        if let Some(r) = imported {
+            info["imported"] = r;
         }
+        self.project = Some(session);
+        self.refresh_library();
         Ok(info)
+    }
+
+    fn open_library(&mut self) -> Result<Value, String> {
+        self.open_project(crate::project::LIBRARY_ID, None)
+    }
+
+    fn export_project(&mut self, path: &str) -> Result<Value, String> {
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let export = p
+            .export
+            .clone()
+            .ok_or("only a project on this computer can be saved as a project file")?;
+        self.project_autosave(f64::INFINITY, true);
+        export(path)
     }
 
     fn close_project(&mut self) {
         self.project_autosave(f64::INFINITY, true);
+        self.refresh_library();
         if self.project.take().is_some_and(|p| p.open.is_some()) {
             // The slide belonged to the project; close it too.
             self.slide = None;
@@ -1391,13 +1446,11 @@ impl Viewer for State {
     }
 
     fn project_browser_visible(&self) -> bool {
-        self.project
-            .as_ref()
-            .is_some_and(|p| p.browser && !p.scratch)
+        self.project.as_ref().is_some_and(|p| p.browser)
     }
 
     fn show_project_browser(&mut self, show: bool) {
-        if let Some(p) = self.project.as_mut().filter(|p| !p.scratch) {
+        if let Some(p) = self.project.as_mut() {
             // With no slide open there is nothing else to show.
             p.browser = show || self.slide.is_none();
         }
@@ -1435,12 +1488,20 @@ impl Viewer for State {
     fn project_access(&self) -> Option<patina_core::Access> {
         self.project
             .as_ref()
-            .filter(|p| !p.scratch && !p.access.is_local())
+            .filter(|p| !p.access.is_local())
             .map(|p| p.access.clone())
     }
 
     fn request_sign_in(&mut self) {
-        self.sign_in.get_or_insert_with(SignInDraft::default);
+        let home = if cfg!(target_arch = "wasm32") {
+            self.servers.entries.first().map(|e| e.url.clone())
+        } else {
+            None
+        };
+        let d = self.sign_in.get_or_insert_with(SignInDraft::default);
+        if let Some(url) = home {
+            d.url = url;
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1448,12 +1509,10 @@ impl Viewer for State {
         crate::study::run(self, op, args)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn servers(&self) -> Value {
         self.servers.to_json()
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn sign_in(&mut self, url: &str, login: &str, password: &str) -> Result<Value, String> {
         let e = self.servers.sign_in(url, login, password)?;
         let j = e.to_json();
@@ -1461,7 +1520,6 @@ impl Viewer for State {
         Ok(j)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn sign_out(&mut self, server: &str) -> Result<(), String> {
         let url = self.servers.find(server).map(|e| e.url.clone());
         if url.is_some() && self.project.as_ref().and_then(|p| p.server_url.clone()) == url {
@@ -1470,12 +1528,10 @@ impl Viewer for State {
         self.servers.sign_out(server)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_store(&self, server: &str) -> Result<Arc<dyn patina_core::ProjectStore>, String> {
         Ok(self.servers.store(server)?)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_projects(&mut self, server: &str) -> Result<Value, String> {
         let e = self.servers.refresh(server)?;
         Ok(Value::Array(
@@ -1486,7 +1542,6 @@ impl Viewer for State {
         ))
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn create_server_project(
         &mut self,
         server: &str,
@@ -1501,7 +1556,6 @@ impl Viewer for State {
         Ok(crate::servers::project_json(e, &p))
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn open_server_project(&mut self, server: &str, project: &str) -> Result<Value, String> {
         let e = self
             .servers
@@ -1902,18 +1956,14 @@ impl ViewerApp {
                 readout: None,
                 project: None,
                 project_dialog: None,
-                recent: options
-                    .config_dir
-                    .as_deref()
-                    .map(crate::project::recent_projects)
-                    .unwrap_or_default(),
+                library: None,
+                new_project: None,
                 config_dir: options.config_dir.clone(),
-                #[cfg(not(target_arch = "wasm32"))]
                 servers: crate::servers::Servers::load(options.config_dir.as_deref(), &cc.egui_ctx),
                 sign_in: None,
-                #[cfg(not(target_arch = "wasm32"))]
                 start_source: None,
                 ann_baseline: None,
+                compare: compare::CompareState::default(),
                 detectors: Vec::new(),
                 analysis: None,
                 last_analysis: Value::Null,
@@ -1976,6 +2026,17 @@ impl ViewerApp {
                 rrx.recv().map_err(|_| "the viewer has closed".to_owned())
             });
             app.auto.rx = Some(rx);
+        }
+        if let Some(dir) = &options.config_dir {
+            match crate::project::Library::open(dir, &app.state.actor()) {
+                Ok((lib, imported)) => {
+                    if imported.as_array().is_some_and(|a| !a.is_empty()) {
+                        log::info!("library: imported {imported}");
+                    }
+                    app.state.library = Some(lib);
+                }
+                Err(e) => app.state.notice = Some(format!("Slide library: {e}")),
+            }
         }
         if let Some(p) = &options.project
             && let Err(e) = app.state.open_project(p, None)
@@ -2114,7 +2175,7 @@ impl ViewerApp {
                     });
                 }
                 let mut toggle_browser = false;
-                if let Some(p) = self.state.project.as_ref().filter(|p| !p.scratch) {
+                if let Some(p) = self.state.project.as_ref() {
                     ui.separator();
                     ui.label(&p.info.name);
                     if self.state.slide.is_some() {
@@ -2411,7 +2472,15 @@ impl ViewerApp {
     /// The start screen: a list of sources on the left ("This computer"
     /// and each server), and what the chosen one holds.
     fn start_screen(&mut self, ui: &mut egui::Ui) {
-        #[cfg(not(target_arch = "wasm32"))]
+        // The browser build has one source: the server the page came from.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(server) = self.state.servers.entries.first() {
+            egui::CentralPanel::default().show(ui, |ui| {
+                crate::project_ui::server_projects(ui, server, &mut self.pending);
+            });
+            self.idle_frames = self.idle_frames.saturating_add(1);
+            return;
+        }
         {
             let st = &mut self.state;
             let mut choose = None;
@@ -2439,9 +2508,41 @@ impl ViewerApp {
             }
         }
         egui::CentralPanel::default().show(ui, |ui| {
-            crate::project_ui::start_screen(ui, &self.state.recent, &mut self.pending);
+            crate::project_ui::start_screen(ui, self.state.library.as_ref(), &mut self.pending);
         });
         self.idle_frames = self.idle_frames.saturating_add(1);
+    }
+
+    /// The name of a new project in the library.
+    fn new_project_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut name) = self.state.new_project.take() else {
+            return;
+        };
+        let mut keep = !crate::dialog::escape(ctx);
+        crate::dialog::window("New project", ctx)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.weak("The project is kept in the slide library. Use Save project as file… to share it.");
+                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name"));
+                r.request_focus();
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.horizontal(|ui| {
+                    let ok = !name.trim().is_empty();
+                    if (ui.add_enabled(ok, crate::theme::primary_button("Create")).clicked() || enter) && ok {
+                        self.pending.push((
+                            "project.new",
+                            serde_json::json!({ "name": name.trim() }),
+                        ));
+                        keep = false;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        keep = false;
+                    }
+                });
+            });
+        if keep {
+            self.state.new_project = Some(name);
+        }
     }
 
     fn sign_in_dialog(&mut self, ctx: &egui::Context) {
@@ -2531,9 +2632,27 @@ impl ViewerApp {
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
-        let screen_e = response.rect;
-        painter.rect_filled(screen_e, 0.0, crate::theme::tokens::BG_CANVAS);
+        // With several panes the main slide is pane 0, the first cell.
+        let multi = self.state.compare.pane_count() > 1;
+        let sense = if multi {
+            Sense::hover()
+        } else {
+            Sense::click_and_drag()
+        };
+        let (full_response, painter) = ui.allocate_painter(ui.available_size(), sense);
+        painter.rect_filled(full_response.rect, 0.0, crate::theme::tokens::BG_CANVAS);
+        let pane_rects = self.compare_layout(full_response.rect);
+        let response = if multi {
+            ui.interact(
+                pane_rects[0],
+                ui.scope_id().with("compare-pane-0"),
+                Sense::click_and_drag(),
+            )
+        } else {
+            full_response
+        };
+        let screen_e = pane_rects[0];
+        let painter = painter.with_clip_rect(screen_e.union(pane_rects[pane_rects.len() - 1]));
         let st = &mut self.state;
         st.screen = to_rect(screen_e);
         st.ppp = f64::from(ctx.pixels_per_point());
@@ -2789,6 +2908,9 @@ impl ViewerApp {
         renderer.evict(MAX_TEXTURES, |k| k.level == coarsest);
 
         painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
+        let overlay_loaded = self.compare_paint_overlay(&painter, screen_e);
+        let st = &mut self.state;
+        let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
         let opts = annotate::PaintOptions {
@@ -2848,6 +2970,10 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::ScaleBar) {
             draw_scale_bar(&painter, screen_e, &info, &vp);
         }
+        let hover_pos = hover;
+        let compare_lens_loaded = self.compare_paint_pane0_extras(&painter, screen_e, hover_pos);
+        let st = &mut self.state;
+        let Some(s) = &mut st.slide else { return };
         if let (Some(r), Some(t)) = (overview_rect, &s.overview) {
             draw_overview(&painter, r, t, &info, &vp, screen);
         }
@@ -2857,6 +2983,12 @@ impl ViewerApp {
             || st.analysis.is_some()
             || st.measure.is_some()
             || lens_busy;
+        let panes = if st.compare.active() {
+            self.compare_paint_panes(ui, &pane_rects, &response)
+        } else {
+            compare::PanesFrame { loaded: true }
+        };
+        let all_loaded = all_loaded && overlay_loaded && compare_lens_loaded && panes.loaded;
         let dt = ctx.input(|i| i.unstable_dt);
         if self.options.bench {
             self.bench_frame(&ctx, all_loaded, holes, dt);
@@ -2872,8 +3004,11 @@ impl ViewerApp {
     /// have loaded and stayed so for a few frames. Tests and automation wait
     /// on this.
     pub fn is_settled(&self) -> bool {
+        if self.state.servers.busy() {
+            return false;
+        }
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.servers.busy() || self.state.download.is_some() {
+        if self.state.download.is_some() {
             return false;
         }
         self.idle_frames >= 3
@@ -2907,6 +3042,17 @@ impl ViewerApp {
             .iter()
             .map(patina_api::Command::describe_json)
             .collect()
+    }
+
+    /// A way for an embedding, such as the browser build's `window.patina`
+    /// and WebMCP tools, to run automation commands on the UI thread. Each
+    /// command comes with a channel for its one-line JSON reply, and counts
+    /// as an agent's in the undo history and action log. Replaces any
+    /// earlier channel.
+    pub fn agent_channel(&mut self) -> AgentSender {
+        let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
+        self.auto.rx = Some(rx);
+        tx
     }
 
     /// The last message shown, if any, for tests.
@@ -3552,7 +3698,6 @@ impl ViewerApp {
 
     /// The files in one of the open server project's slide folders (or
     /// the folders themselves, for `None`).
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_files(&self, dir: Option<&str>) -> Result<Vec<crate::project::FileEntryUi>, String> {
         let url = self
             .state
@@ -3574,7 +3719,6 @@ impl ViewerApp {
 
     /// Pick slides from the server's slide folders; "Add" goes on to the
     /// usual add-slides dialog (dataset and tags).
-    #[cfg(not(target_arch = "wasm32"))]
     fn server_files_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut f) = self
             .state
@@ -3688,7 +3832,60 @@ impl ViewerApp {
     #[cfg(not(target_arch = "wasm32"))]
     fn project_dialog(&mut self, kind: &str) {
         let patina = [patina_project::EXTENSION];
+        // Adding slides with nothing open adds them to the library.
+        if matches!(kind, "add-slides" | "add-folder")
+            && self.state.project.is_none()
+            && self.state.library.is_some()
+            && let Err(e) = self.state.open_library()
+        {
+            self.state.notice = Some(e);
+            return;
+        }
         match kind {
+            "new" if self.state.library.is_some() => {
+                self.state.new_project = Some(String::new());
+            }
+            "export" => {
+                let name = self
+                    .state
+                    .project
+                    .as_ref()
+                    .map_or("project".to_owned(), |p| p.info.name.clone());
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Patina project", &patina)
+                    .set_title("Save project as file")
+                    .set_file_name(format!("{name}.patina"))
+                    .save_file()
+                {
+                    let path = path.with_extension(patina_project::EXTENSION);
+                    self.invoke_ui("project.export", &serde_json::json!({ "path": path }));
+                }
+            }
+            "add-folder" => {
+                if let Some(dir) = rfd::FileDialog::new()
+                    .set_title("Add every slide in a folder and its subfolders")
+                    .pick_folder()
+                {
+                    // A folder picked inside an OME-Zarr image adds the image.
+                    let dir = enclosing_zarr(&dir);
+                    let paths =
+                        crate::project::expand_slide_paths(&[dir.to_string_lossy().into_owned()]);
+                    if paths.is_empty() {
+                        self.state.notice =
+                            Some(format!("No slide files found in {}", dir.display()));
+                    } else if let Some(p) = &mut self.state.project {
+                        p.ui.add_dialog = Some(crate::project::AddDialog {
+                            paths,
+                            dataset: match &p.query.filter.scope {
+                                patina_core::Scope::Dataset(d) => d.clone(),
+                                _ => String::new(),
+                            },
+                            new_dataset: String::new(),
+                            tags: String::new(),
+                        });
+                    }
+                }
+            }
             "new" => {
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("Patina project", &patina)
@@ -3723,22 +3920,20 @@ impl ViewerApp {
                 let files = rfd::FileDialog::new()
                     .add_filter("Slides", &exts)
                     .add_filter("All files", &["*"])
+                    .set_title(
+                        "Add slides (for a folder or an OME-Zarr image, use Add folder of slides)",
+                    )
                     .pick_files()
                     .unwrap_or_default();
-                let paths: Vec<String> = if files.is_empty() {
-                    // Cancelled: offer a folder instead.
-                    rfd::FileDialog::new()
-                        .set_title("Add every slide in a folder")
-                        .pick_folder()
-                        .into_iter()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .collect()
-                } else {
-                    files
-                        .iter()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .collect()
-                };
+                // A file picked inside an OME-Zarr image (its zarr.json or
+                // .zattrs) adds the whole image.
+                let mut paths: Vec<String> = Vec::new();
+                for f in &files {
+                    let p = enclosing_zarr(f).to_string_lossy().into_owned();
+                    if !paths.contains(&p) {
+                        paths.push(p);
+                    }
+                }
                 if let (false, Some(p)) = (paths.is_empty(), &mut self.state.project) {
                     p.ui.add_dialog = Some(crate::project::AddDialog {
                         paths,
@@ -3831,15 +4026,31 @@ impl ViewerApp {
 
 /// The nearest `.zarr` folder holding `path` (or `path` itself), so picking
 /// or dropping any file or sub-folder of an OME-Zarr image opens the image.
-/// Other paths come back unchanged.
+/// An image folder without the `.zarr` name is found by its Zarr metadata
+/// (`.zattrs`, `.zgroup` or `zarr.json`): the topmost folder of the run
+/// that has it. Other paths come back unchanged.
 pub fn enclosing_zarr(path: &std::path::Path) -> std::path::PathBuf {
-    path.ancestors()
-        .find(|p| {
-            p.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("zarr"))
-        })
-        .unwrap_or(path)
-        .to_path_buf()
+    if let Some(z) = path.ancestors().find(|p| {
+        p.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zarr"))
+    }) {
+        return z.to_path_buf();
+    }
+    let has_meta = |p: &std::path::Path| {
+        p.is_dir()
+            && [".zattrs", ".zgroup", "zarr.json"]
+                .iter()
+                .any(|f| p.join(f).is_file())
+    };
+    let mut top = None;
+    for a in path.ancestors() {
+        if has_meta(a) {
+            top = Some(a);
+        } else if top.is_some() {
+            break;
+        }
+    }
+    top.unwrap_or(path).to_path_buf()
 }
 
 /// Channels named in the status bar readout; the rest are in `state`.
@@ -4113,14 +4324,13 @@ impl eframe::App for ViewerApp {
         if let Some(kind) = self.state.project_dialog.take() {
             self.project_dialog(&kind);
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if self.state.servers.busy() {
             self.state.servers.poll();
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         if let Some(p) = &mut self.state.project {
             p.poll(&ctx);
-            if !p.scratch && (p.browser || self.state.slide.is_none()) {
+            if p.browser || self.state.slide.is_none() {
                 p.browser = true;
             }
         }
@@ -4166,7 +4376,7 @@ impl eframe::App for ViewerApp {
         }
         self.url_dialog(&ctx);
         self.sign_in_dialog(&ctx);
-        #[cfg(not(target_arch = "wasm32"))]
+        self.new_project_dialog(&ctx);
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         self.state.poll_measure();

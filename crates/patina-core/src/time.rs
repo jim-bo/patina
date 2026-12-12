@@ -1,18 +1,24 @@
 //! Timestamps without a date library.
 
 /// The current UTC time as RFC 3339, such as `2026-12-12T15:04:05Z`.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn now_rfc3339() -> Option<String> {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs() as i64;
-    Some(rfc3339(secs))
+    now_secs().map(rfc3339)
+}
+
+/// Seconds since the Unix epoch.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn now_secs() -> Option<i64> {
+    Some(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs() as i64,
+    )
 }
 
 /// No clock in the browser build yet.
 #[cfg(target_arch = "wasm32")]
-pub fn now_rfc3339() -> Option<String> {
+pub fn now_secs() -> Option<i64> {
     None
 }
 

@@ -52,6 +52,9 @@ impl AnalysisRun {
         // The detector sees the slide as the viewer shows it, with a
         // project's channel names and pixel size, so measurements are named
         // after the channels on screen.
+        // Sources are `Send + Sync` on native targets; the browser build has
+        // one thread, where the trait asks for neither.
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
         let s: Arc<dyn patina_core::TileSource> =
             Arc::new(patina_core::WithInfo::new(source.clone(), info));
         let (p, r, d) = (progress.clone(), region.clone(), detector.clone());
