@@ -8,6 +8,12 @@
 //! This crate is kept small on purpose; changes here are deliberate. Phase 1
 //! has commands only. Tools, panels and importers join in later phases.
 //!
+//! The registry is also how agents and scripts drive the app: every action
+//! should be a command here, never UI-only, so the `--automation` protocol
+//! and the planned MCP server (`patina --mcp`) can list and run it. Give
+//! each command a [`Command::describe`] sentence; it becomes the tool
+//! description agents read.
+//!
 //! ```
 //! use patina_api::{Command, Extension, Menu, Registry, Viewer};
 //!
@@ -114,6 +120,8 @@ type Action = Box<dyn Fn(&mut dyn Viewer) + Send + Sync>;
 pub struct Command {
     pub id: &'static str,
     pub label: &'static str,
+    /// One sentence on what the command does, for agents and tooltips.
+    pub description: &'static str,
     pub menu: Menu,
     /// Keyboard shortcuts; the first is shown in menus.
     pub shortcuts: Vec<KeyboardShortcut>,
@@ -136,6 +144,7 @@ impl Command {
         Self {
             id,
             label,
+            description: "",
             menu,
             shortcuts: Vec::new(),
             needs_slide: false,
@@ -147,6 +156,12 @@ impl Command {
     /// Add a keyboard shortcut. Call again for alternatives.
     pub fn shortcut(mut self, modifiers: Modifiers, key: Key) -> Self {
         self.shortcuts.push(KeyboardShortcut::new(modifiers, key));
+        self
+    }
+
+    /// Set the description agents and tooltips show.
+    pub fn describe(mut self, description: &'static str) -> Self {
+        self.description = description;
         self
     }
 

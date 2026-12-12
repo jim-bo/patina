@@ -64,9 +64,15 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `wait`, `sleep MS` | Wait until everything visible has loaded, or a fixed time |
 | `screenshot OUT.png` | Wait, then save the window |
 | `state` | The view as JSON: slide, viewport, level, channels, layers |
+| `commands` | Every registered command as JSON: id, label, description, menu, shortcuts, enabled |
 | `quit` | Close the app |
 
 `annotate` is reserved and returns an error until Phase 2 adds annotations.
+
+This protocol is the seed of the planned MCP server (`patina --mcp`, Phase 2):
+`commands` lists what the registry can do, `run` calls any of it, and `state`
+is the structured read. New features add registry commands rather than
+UI-only actions, so agents get them for free.
 
 CI's `e2e` job starts `patina-server --demo`, runs
 [e2e/viewer.txt](../e2e/viewer.txt) under Xvfb with Mesa's software Vulkan,

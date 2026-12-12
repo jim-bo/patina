@@ -24,6 +24,7 @@
 //! sleep MS
 //! screenshot OUT.png    # waits first
 //! state                 # JSON: slide, viewport, level, channels, layers
+//! commands              # JSON: every registered command, with descriptions
 //! quit
 //! ```
 
@@ -53,6 +54,7 @@ pub enum Cmd {
     Sleep(f64),
     Screenshot(std::path::PathBuf),
     State,
+    Commands,
     Quit,
 }
 
@@ -151,6 +153,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "sleep" => Cmd::Sleep(num(w.next(), "milliseconds")?),
         "screenshot" if !rest.is_empty() => Cmd::Screenshot(rest.into()),
         "state" => Cmd::State,
+        "commands" => Cmd::Commands,
         "quit" | "exit" => Cmd::Quit,
         "annotate" => return Err("annotations arrive in Phase 2".into()),
         _ => return Err(format!("unknown command: {line}")),

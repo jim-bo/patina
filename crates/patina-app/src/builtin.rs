@@ -34,26 +34,31 @@ impl Extension for Builtins {
             Command::new("file.open", "Open slide…", Menu::File, |v| {
                 v.request_open_file()
             })
-            .shortcut(cmd, Key::O),
+            .shortcut(cmd, Key::O)
+            .describe("Show the file dialog and open a slide file."),
         );
         r.add(
             Command::new("file.open-url", "Open from server…", Menu::File, |v| {
                 v.request_open_url()
             })
-            .shortcut(cmd, Key::L),
+            .shortcut(cmd, Key::L)
+            .describe("Ask for a Patina server or slide URL and open it."),
         );
-        r.add(Command::new(
-            "file.demo",
-            "Open demo slide",
-            Menu::File,
-            |v| v.open_demo(),
-        ));
-        r.add(Command::new(
-            "file.demo-multiplex",
-            "Open multiplex demo slide",
-            Menu::File,
-            |v| v.open_demo_multiplex(),
-        ));
+        r.add(
+            Command::new("file.demo", "Open demo slide", Menu::File, |v| {
+                v.open_demo()
+            })
+            .describe("Open the generated H&E-like demo slide."),
+        );
+        r.add(
+            Command::new(
+                "file.demo-multiplex",
+                "Open multiplex demo slide",
+                Menu::File,
+                |v| v.open_demo_multiplex(),
+            )
+            .describe("Open the generated 6-channel, 16-bit multiplex demo slide."),
+        );
 
         // View
         r.add(
@@ -62,26 +67,30 @@ impl Extension for Builtins {
             })
             .shortcut(none, Key::Plus)
             .shortcut(none, Key::Equals)
-            .needs_slide(),
+            .needs_slide()
+            .describe("Zoom in 1.5 times about the centre of the view."),
         );
         r.add(
             Command::new("view.zoom-out", "Zoom out", Menu::View, |v| {
                 v.zoom_by(1.0 / ZOOM_STEP)
             })
             .shortcut(none, Key::Minus)
-            .needs_slide(),
+            .needs_slide()
+            .describe("Zoom out 1.5 times about the centre of the view."),
         );
         r.add(
             Command::new("view.fit", "Fit slide", Menu::View, |v| v.zoom_to_fit())
                 .shortcut(none, Key::Num0)
-                .needs_slide(),
+                .needs_slide()
+                .describe("Zoom out to show the whole slide."),
         );
         r.add(
             Command::new("view.native", "Actual pixels (1:1)", Menu::View, |v| {
                 v.zoom_to_native()
             })
             .shortcut(none, Key::Num1)
-            .needs_slide(),
+            .needs_slide()
+            .describe("Zoom to one slide pixel per screen pixel."),
         );
         for (id, label, key, dx, dy) in [
             ("view.pan-left", "Pan left", Key::ArrowLeft, -PAN_STEP, 0.0),
@@ -99,7 +108,8 @@ impl Extension for Builtins {
                 Command::new(id, label, Menu::View, move |v| v.pan_by_fraction(dx, dy))
                     .shortcut(none, key)
                     .needs_slide()
-                    .hidden(),
+                    .hidden()
+                    .describe("Pan a quarter of the view."),
             );
         }
         r.add(
@@ -109,7 +119,8 @@ impl Extension for Builtins {
                 Menu::View,
                 toggle(Layer::Overview),
             )
-            .shortcut(none, Key::O),
+            .shortcut(none, Key::O)
+            .describe("Show or hide the overview map."),
         );
         r.add(
             Command::new(
@@ -118,7 +129,8 @@ impl Extension for Builtins {
                 Menu::View,
                 toggle(Layer::ScaleBar),
             )
-            .shortcut(none, Key::B),
+            .shortcut(none, Key::B)
+            .describe("Show or hide the scale bar."),
         );
         r.add(
             Command::new(
@@ -127,7 +139,8 @@ impl Extension for Builtins {
                 Menu::View,
                 toggle(Layer::SlidePanel),
             )
-            .shortcut(none, Key::I),
+            .shortcut(none, Key::I)
+            .describe("Show or hide the slide details panel."),
         );
 
         // Image
@@ -138,13 +151,15 @@ impl Extension for Builtins {
                 Menu::Image,
                 toggle(Layer::AdjustPanel),
             )
-            .shortcut(none, Key::A),
+            .shortcut(none, Key::A)
+            .describe("Show or hide the brightness, contrast and gamma panel."),
         );
         r.add(
             Command::new("image.reset", "Reset display", Menu::Image, |v| {
                 v.set_display_adjust(DisplayAdjust::IDENTITY);
             })
-            .shortcut(none, Key::R),
+            .shortcut(none, Key::R)
+            .describe("Reset brightness, contrast and gamma to unchanged."),
         );
     }
 }

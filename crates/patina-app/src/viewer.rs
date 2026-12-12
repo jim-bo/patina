@@ -1066,7 +1066,7 @@ impl ViewerApp {
                 self.auto.queue.clear();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-        } else if let (Cmd::State, None, Ok(v)) = (cmd, &reply, &result) {
+        } else if let (Cmd::State | Cmd::Commands, None, Ok(v)) = (cmd, &reply, &result) {
             println!("{v}");
         }
         if let Some(tx) = reply {
@@ -1143,6 +1143,26 @@ impl ViewerApp {
                 }
             }
             Cmd::State => return Ok(st.state_json()),
+            Cmd::Commands => {
+                let list: Vec<_> = self
+                    .registry
+                    .commands()
+                    .iter()
+                    .map(|c| {
+                        serde_json::json!({
+                            "id": c.id,
+                            "label": c.label,
+                            "description": c.description,
+                            "menu": c.menu.title(),
+                            "shortcuts": c.shortcuts.iter()
+                                .map(|s| self.state.ctx.format_shortcut(s))
+                                .collect::<Vec<_>>(),
+                            "enabled": c.enabled(&self.state),
+                        })
+                    })
+                    .collect();
+                return Ok(serde_json::Value::Array(list));
+            }
             Cmd::Quit => {}
             Cmd::Wait
             | Cmd::Sleep(_)
