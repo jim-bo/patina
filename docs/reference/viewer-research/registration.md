@@ -61,9 +61,12 @@ alignment.
    greyscale H&E and fits a partial affine transform, falling back to the
    haematoxylin channel.
    Pure Rust, runs in seconds on thumbnails.
-5. **Non-rigid later.** Either a Rust B-spline or demons solver on a coarse
-   grid, or run VALIS as an optional Python sidecar and import its output.
-   Decide after the affine path is in use.
+5. **Non-rigid in Rust** (decided 2026-12-12). Reimplement VALIS's approach
+   locally in Rust rather than calling Python: VALIS is MIT licensed, so its
+   method can be ported with credit. It depends on OpenCV, SimpleITK and
+   PyTorch, so the port means writing the feature matching, rigid fit and
+   non-rigid displacement field in Rust, checked against VALIS output on the
+   same slide pairs.
 6. **Test data.** ACROBAT and ANHIR provide landmarks for error measurement;
    an Orion-style same-section H&E and IF pair tests the cell-level case.
    Check each dataset's licence before adding it to the test corpus.
@@ -71,4 +74,4 @@ alignment.
 ## Patina
 
 **Later, Phase 7 (Compare).** Import, landmarks and automatic rigid and
-affine in Phase 7; non-rigid decided after.
+affine in Phase 7; non-rigid as a Rust port of VALIS's method.

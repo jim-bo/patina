@@ -199,7 +199,8 @@ Gate: a 2x2 layout of four real slides stays at 60 fps with no blank tiles
 on the reference Mac; on a public landmark set (ACROBAT or ANHIR), automatic
 affine plus landmarks matches the published affine baselines; an agent can
 open two slides, register them and screenshot the lens through MCP alone.
-Non-rigid (own solver or VALIS sidecar) is decided at the end of the phase.
+Non-rigid is a Rust port of VALIS's method (decided 2026-12-12), at the end of
+the phase or just after it.
 
 **Phase 8, Explore (about 6 to 8 weeks), after Phase 4 and Multiplex.**
 
@@ -228,10 +229,12 @@ HistoSearch-style "find similar regions".
 
 - 2026-12-12: Compare (Phase 7) comes before Explore (Phase 8), since
   Compare needs no cell detection.
+- 2026-12-12: registration stays in Rust. Non-rigid comes from a local
+  Rust reimplementation of VALIS's approach (VALIS is MIT licensed; credit
+  it in the code and docs), not a Python sidecar. VALIS depends on OpenCV,
+  SimpleITK and PyTorch, so this is a port of the method, not vendored code.
 
 ## Open questions for the owner
 
-- Non-rigid registration: write a Rust solver, or run VALIS as an optional
-  Python sidecar?
 - Which public paired-slide dataset should join the test corpus (ACROBAT,
   ANHIR, an Orion same-section pair)?
