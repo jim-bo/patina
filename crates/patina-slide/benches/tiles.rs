@@ -12,10 +12,9 @@
 //!   the coarsest level). File read + decode + crop to RGBA: what the viewer
 //!   pays for a tile it has not seen. The OS page cache is warm, so this is
 //!   not a cold-disk number.
-//! - `tile_encoded`: the same tiles' compressed bytes, not decoded. The gap
-//!   between this and `tile_cold` is roughly the decode cost. For formats
-//!   whose stored tiles do not line up with the 512 px grid (NDPI, some
-//!   TIFFs) this includes a lossless JPEG crop.
+//! - `stored_tile`: tiles exactly as the file stores them (their own size,
+//!   no re-tiling), caches off: `encoded` reads the compressed bytes only,
+//!   `decoded` also decodes them. The gap is the codec's cost.
 //! - `tile_warm`: the same tile again with caches on: the cost of a cache hit.
 //!
 //! Run: `cargo bench -p patina-slide --bench tiles`. Filter with a slide id,
@@ -93,6 +92,9 @@ fn bench_tiles(c: &mut Criterion) {
                 continue;
             }
         };
+        // Stored tiles first: they work for multichannel 16-bit images too.
+        bench_stored(c, &id, &path);
+
         let probe = centre_keys(&cold, 0)[0];
         if let Err(e) = cold.read_tile(probe) {
             // Multichannel images have no RGBA display path yet.
@@ -120,22 +122,7 @@ fn bench_tiles(c: &mut Criterion) {
         }
         group.finish();
 
-        let mut group = c.benchmark_group("tile_encoded");
-        group.throughput(Throughput::Elements(1));
         let keys = centre_keys(&cold, 0);
-        if cold.read_tile_encoded(keys[0]).is_ok() {
-            let mut i = 0;
-            group.bench_function(format!("{id}/level0"), |b| {
-                b.iter(|| {
-                    i = (i + 1) % keys.len();
-                    cold.read_tile_encoded(black_box(keys[i])).unwrap()
-                })
-            });
-        } else {
-            eprintln!("{id}: raw tile reads not supported, skipping tile_encoded");
-        }
-        group.finish();
-
         let mut group = c.benchmark_group("tile_warm");
         group.throughput(Throughput::Elements(1));
         let key = keys[0];
@@ -145,6 +132,70 @@ fn bench_tiles(c: &mut Criterion) {
         });
         group.finish();
     }
+}
+
+/// Stored tiles as the file holds them (any size, no re-tiling): the
+/// compressed bytes alone, and the same tiles decoded. The difference is the
+/// codec's cost.
+fn bench_stored(c: &mut Criterion, id: &str, path: &std::path::Path) {
+    use wsi_rs::{CacheConfig, Slide, SlideOpenOptions, TileLayout, TileRequest};
+
+    let cache = CacheConfig::deterministic()
+        .with_shared_tile_bytes(0)
+        .with_display_tile_bytes(0);
+    let Ok(slide) =
+        Slide::open_with_options(path, SlideOpenOptions::default().with_cache_config(cache))
+    else {
+        return;
+    };
+    let Some(level) = slide
+        .dataset()
+        .scenes
+        .first()
+        .and_then(|s| s.series.first())
+        .and_then(|s| s.levels.first())
+    else {
+        return;
+    };
+    let TileLayout::Regular {
+        tile_width,
+        tile_height,
+        tiles_across,
+        tiles_down,
+    } = level.tile_layout
+    else {
+        eprintln!("{id}: level 0 has no regular stored-tile grid, skipping stored benches");
+        return;
+    };
+    let (cc, cr) = (tiles_across as i64 / 2, tiles_down as i64 / 2);
+    let reqs: Vec<TileRequest> = (-4..4)
+        .flat_map(|dr| (-4..4).map(move |dc| (cc + dc, cr + dr)))
+        .filter(|&(c, r)| c >= 0 && r >= 0 && (c as u64) < tiles_across && (r as u64) < tiles_down)
+        .map(|(c, r)| TileRequest::new(0usize, 0usize, 0u32, c, r))
+        .collect();
+    if reqs.is_empty() || slide.read_tile(&reqs[0]).is_err() {
+        return;
+    }
+    let name = format!("{id}/{tile_width}x{tile_height}");
+    let mut group = c.benchmark_group("stored_tile");
+    group.throughput(Throughput::Elements(1));
+    if slide.read_raw_compressed_tile(&reqs[0]).is_ok() {
+        let mut i = 0;
+        group.bench_function(format!("{name}/encoded"), |b| {
+            b.iter(|| {
+                i = (i + 1) % reqs.len();
+                slide.read_raw_compressed_tile(black_box(&reqs[i])).unwrap()
+            })
+        });
+    }
+    let mut i = 0;
+    group.bench_function(format!("{name}/decoded"), |b| {
+        b.iter(|| {
+            i = (i + 1) % reqs.len();
+            slide.read_tile(black_box(&reqs[i])).unwrap()
+        })
+    });
+    group.finish();
 }
 
 criterion_group! {

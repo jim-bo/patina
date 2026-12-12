@@ -123,26 +123,6 @@ impl WsiSlide {
         }
         Ok(Tile::rgba(cw, ch, out))
     }
-
-    /// Read a tile's compressed bytes as stored, without decoding. Lets the
-    /// benchmarks separate file reading from decoding.
-    pub fn read_tile_encoded(&self, key: TileKey) -> Result<Vec<u8>> {
-        self.info.check_key(key)?;
-        let req = TileViewRequest::new(
-            0usize,
-            0usize,
-            key.level,
-            key.col as i64,
-            key.row as i64,
-            TILE_SIZE,
-            TILE_SIZE,
-        );
-        let raw = self
-            .slide
-            .read_raw_compressed_display_tile(&req)
-            .map_err(backend)?;
-        Ok(raw.data().to_vec())
-    }
 }
 
 #[async_trait]
