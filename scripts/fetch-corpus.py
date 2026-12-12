@@ -10,11 +10,18 @@ Slides with `generate` are not downloaded; scripts/make-generated-samples.py
 builds them. This script still lists them in the index so the test reports a
 missing generator instead of silently skipping the row.
 
-Standard library only (Python 3.11+ for tomllib).
+Standard library only. Python 3.11+ uses tomllib; older Pythons (macOS's
+/usr/bin/python3 is 3.9) use a small built-in reader for this manifest.
 
     python3 scripts/fetch-corpus.py                 # core tier
     python3 scripts/fetch-corpus.py --tier extended # core and extended
+    python3 scripts/fetch-corpus.py --tier large    # big real slides, local only
     python3 scripts/fetch-corpus.py --index-only    # rewrite index.json only
+
+The "large" tier (several GB of full-size slides and real multiplex images)
+is never run in CI. Downloads only fetch the chosen tier, but index.json
+always lists every slide already on disk, so a later core run still tests
+the large slides you fetched once.
 
 Exits non-zero when a core-tier download fails, so CI notices a broken URL.
 """
@@ -29,7 +36,7 @@ import os
 import shutil
 import sys
 import time
-import tomllib
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -37,7 +44,36 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "test-corpus" / "corpus.toml"
 DEFAULT_OUT = ROOT / "test-data" / "corpus"
-TIERS = {"core": ["core"], "extended": ["core", "extended"]}
+TIERS = {
+    "core": ["core"],
+    "extended": ["core", "extended"],
+    "large": ["large"],
+    "all": ["core", "extended", "large"],
+}
+
+
+def load_manifest(text: str) -> dict:
+    try:
+        import tomllib
+
+        return tomllib.loads(text)
+    except ModuleNotFoundError:
+        pass
+    # Minimal reader for this file: [[slide]] tables of key = "string".
+    slides: list[dict] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line == "[[slide]]":
+            slides.append({})
+            continue
+        key, _, value = line.partition("=")
+        value = value.strip()
+        if not (value.startswith('"') and value.count('"') >= 2):
+            raise ValueError(f"unsupported manifest line: {raw}")
+        slides[-1][key.strip()] = json.loads(value[: value.index('"', 1) + 1])
+    return {"slide": slides}
 
 
 def sha256_of(path: Path) -> str:
@@ -48,7 +84,7 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def download(url: str, dest: Path) -> None:
+def download(url: str, dest: Path, quiet_missing: bool = False) -> None:
     tmp = dest.with_name(dest.name + ".part")
     last: Exception | None = None
     for attempt in range(4):
@@ -58,6 +94,13 @@ def download(url: str, dest: Path) -> None:
                 shutil.copyfileobj(r, f, 1 << 20)
             tmp.replace(dest)
             return
+        except urllib.error.HTTPError as e:
+            if quiet_missing and e.code in (403, 404):
+                tmp.unlink(missing_ok=True)
+                raise FileNotFoundError(url) from e
+            last = e
+            print(f"  attempt {attempt + 1} failed: {e}", file=sys.stderr)
+            time.sleep(2**attempt)
         except Exception as e:  # noqa: BLE001 - report and retry any failure
             last = e
             print(f"  attempt {attempt + 1} failed: {e}", file=sys.stderr)
@@ -75,6 +118,55 @@ def safe_extract(zip_path: Path, dest: Path) -> None:
             if not target.is_relative_to(dest_resolved):
                 raise RuntimeError(f"unsafe path in zip: {member.filename}")
         z.extractall(dest)
+
+
+def fetch_json(url: str) -> dict | None:
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "patina-test-corpus"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404):
+            return None
+        raise
+
+
+def download_zarr(url: str, dest: Path) -> None:
+    """Copy a Zarr v2 OME-NGFF image over plain HTTP, guided by its metadata
+    (no bucket listing needed). Missing chunks are fill values and skipped."""
+    import itertools
+
+    url = url.rstrip("/")
+    tmp = dest.with_name(dest.name + ".part")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    attrs = fetch_json(f"{url}/.zattrs") or {}
+    (tmp / ".zattrs").write_text(json.dumps(attrs))
+    (tmp / ".zgroup").write_text(json.dumps(fetch_json(f"{url}/.zgroup") or {"zarr_format": 2}))
+    paths = [d["path"] for m in attrs.get("multiscales", []) for d in m["datasets"]]
+    if not paths:
+        raise RuntimeError("no multiscales datasets in .zattrs")
+    for p in paths:
+        meta = fetch_json(f"{url}/{p}/.zarray")
+        if meta is None:
+            raise RuntimeError(f"missing {p}/.zarray")
+        (tmp / p).mkdir(parents=True, exist_ok=True)
+        (tmp / p / ".zarray").write_text(json.dumps(meta))
+        sep = meta.get("dimension_separator", ".")
+        grid = [range(-(-n // c)) for n, c in zip(meta["shape"], meta["chunks"])]
+        count = 0
+        for idx in itertools.product(*grid):
+            key = sep.join(map(str, idx))
+            out = tmp / p / key
+            out.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                download(f"{url}/{p}/{key}", out, quiet_missing=True)
+                count += 1
+            except FileNotFoundError:
+                pass
+        print(f"  {p}: {count} chunks")
+    shutil.rmtree(dest, ignore_errors=True)
+    tmp.rename(dest)
 
 
 def resolve_file(folder: Path, pattern: str) -> Path | None:
@@ -97,7 +189,12 @@ def fetch_one(slide: dict, out: Path, index_only: bool) -> dict:
         folder.mkdir(parents=True, exist_ok=True)
         url = slide["url"]
         name = url.rsplit("/", 1)[-1]
-        if slide.get("archive") == "zip":
+        if slide.get("archive") == "zarr":
+            dest = folder / slide["file"]
+            if not dest.exists():
+                print(f"[{sid}] downloading Zarr {url}")
+                download_zarr(url, dest)
+        elif slide.get("archive") == "zip":
             marker = folder / ".extracted"
             if not marker.exists():
                 zpath = folder / name
@@ -148,17 +245,20 @@ def main() -> int:
     ap.add_argument("--index-only", action="store_true", help="only rewrite index.json")
     args = ap.parse_args()
 
-    manifest = tomllib.loads(MANIFEST.read_text())
+    manifest = load_manifest(MANIFEST.read_text(encoding="utf-8"))
     tiers = TIERS[args.tier]
-    slides = [s for s in manifest["slide"] if s["tier"] in tiers]
+    wanted = {s["id"] for s in manifest["slide"] if s["tier"] in tiers}
     if args.only:
-        slides = [s for s in slides if s["id"] in args.only]
+        wanted &= set(args.only)
     args.out.mkdir(parents=True, exist_ok=True)
 
     entries, core_failures = [], []
-    for slide in slides:
+    for slide in manifest["slide"]:
+        selected = slide["id"] in wanted
+        if not selected and not (args.out / slide["id"]).exists():
+            continue
         try:
-            entry = fetch_one(slide, args.out, args.index_only)
+            entry = fetch_one(slide, args.out, args.index_only or not selected)
         except Exception as e:  # noqa: BLE001 - keep going, report at the end
             print(f"[{slide['id']}] ERROR {e}", file=sys.stderr)
             entry = {k: slide.get(k) for k in ("id", "format", "codec", "tier", "expect", "url", "generate")}

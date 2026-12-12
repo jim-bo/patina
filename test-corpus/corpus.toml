@@ -9,10 +9,11 @@
 #   id        unique, used as the folder name
 #   format    human name shown in the matrix
 #   codec     compression of the pyramid tiles
-#   tier      "core" runs on every PR (Linux only); "extended" runs weekly
+#   tier      "core" runs on every PR (Linux only); "extended" runs weekly;
+#             "large" is full-size slides fetched by hand, never in CI
 #   url       download URL, or omitted when `generate` builds the file
 #   sha256    checked after download when present
-#   archive   "zip" when the download must be unpacked
+#   archive   "zip" to unpack; "zarr" to copy an OME-Zarr over HTTP
 #   file      path of the slide inside the slide's folder; may be a glob
 #   generate  built locally by scripts/make-generated-samples.py
 #   expect    "pass": must open and read; "fail": must not open (a format
@@ -214,3 +215,105 @@ url = "https://downloads.openmicroscopy.org/images/OME-TIFF/2016-06/sub-resoluti
 file = "LuCa-7color_Scan1.ome.tiff"
 # Opening may work while the RGBA display path refuses 5 channels.
 expect = "unknown"
+
+# --------------------------------------------------------------- large tier
+#
+# Full-size real slides, several GB in all. Never downloaded in CI. Fetch them
+# once on your own machine:
+#
+#     python3 scripts/fetch-corpus.py --tier large
+#
+# After that every corpus test and benchmark run on that machine includes
+# them. Sizes are approximate.
+
+[[slide]]
+id = "large-aperio-cmu1"
+format = "Aperio SVS (full slide, ~180 MB)"
+codec = "JPEG"
+tier = "large"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1.svs"
+sha256 = "00a3d54482cd707abf254fe69dccc8d06b8ff757a1663f1290c23418c480eb30"
+file = "CMU-1.svs"
+expect = "pass"
+
+[[slide]]
+id = "large-hamamatsu-os2"
+format = "Hamamatsu NDPI (full slide, ~1 GB)"
+codec = "JPEG"
+tier = "large"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Hamamatsu/OS-2.ndpi"
+file = "OS-2.ndpi"
+expect = "pass"
+
+[[slide]]
+id = "large-dicom-jp2k"
+format = "DICOM WSI (JPEG 2000)"
+codec = "JPEG 2000"
+tier = "large"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/CMU-1-JP2K-33005.zip"
+archive = "zip"
+file = "**/DCM_0.dcm"
+expect = "pass"
+
+[[slide]]
+id = "large-hamamatsu-vms"
+format = "Hamamatsu VMS"
+codec = "JPEG"
+tier = "large"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Hamamatsu-vms/CMU-1.zip"
+sha256 = "bc63f85e3de63711fd649e70ab605ef1bf81bc2e2ca2ae82e295dfaa19fddfcd"
+archive = "zip"
+file = "**/*.vms"
+expect = "pass"
+
+[[slide]]
+id = "large-ome-tiff-leica2"
+format = "OME-TIFF (brightfield, Bio-Formats, 5 images)"
+codec = "unknown"
+tier = "large"
+url = "https://downloads.openmicroscopy.org/images/OME-TIFF/2016-06/sub-resolutions/Brightfield/Leica-2/Leica-2.ome.tiff"
+file = "Leica-2.ome.tiff"
+expect = "unknown"
+
+# Real multiplex: the rest of MCMICRO exemplar-001's CyCIF cycles (cycle 6 is
+# in the core tier) and exemplar-002, a larger CyCIF tissue.
+
+[[slide]]
+id = "large-cycif-001-cycle-07"
+format = "OME-TIFF CyCIF (exemplar-001, cycle 7)"
+codec = "unknown"
+tier = "large"
+url = "https://mcmicro.s3.amazonaws.com/exemplars/001/exemplar-001/raw/exemplar-001-cycle-07.ome.tiff"
+file = "exemplar-001-cycle-07.ome.tiff"
+expect = "unknown"
+
+[[slide]]
+id = "large-cycif-001-cycle-08"
+format = "OME-TIFF CyCIF (exemplar-001, cycle 8)"
+codec = "unknown"
+tier = "large"
+url = "https://mcmicro.s3.amazonaws.com/exemplars/001/exemplar-001/raw/exemplar-001-cycle-08.ome.tiff"
+file = "exemplar-001-cycle-08.ome.tiff"
+expect = "unknown"
+
+[[slide]]
+id = "large-cycif-002-cycle-01"
+format = "OME-TIFF CyCIF (exemplar-002, cycle 1)"
+codec = "unknown"
+tier = "large"
+url = "https://mcmicro.s3.amazonaws.com/exemplars/002/exemplar-002/raw/exemplar-002-cycle-01.ome.tiff"
+file = "exemplar-002-cycle-01.ome.tiff"
+expect = "unknown"
+
+# Real OME-Zarr from the Image Data Resource (OME-NGFF v0.4, 2 channels,
+# 16-bit, 3D). Copied chunk by chunk over HTTPS.
+
+[[slide]]
+id = "large-ome-zarr-idr0062"
+format = "OME-Zarr / NGFF v0.4 (IDR 6001240, 2 ch, 3D)"
+codec = "Blosc"
+tier = "large"
+url = "https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr"
+archive = "zarr"
+file = "6001240.zarr"
+expect = "fail"

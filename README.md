@@ -77,6 +77,16 @@ PATINA_CORPUS_DIR=test-data/corpus cargo test -p patina-slide --test corpus -- -
 PATINA_CORPUS_DIR=test-data/corpus cargo bench -p patina-slide --bench tiles
 ```
 
+Full-size real slides (whole SVS and NDPI scans, DICOM, more CyCIF cycles, a
+real OME-Zarr from the IDR) are in the `large` tier, several GB, never run in
+CI. Fetch them once on your own machine; every later corpus test and benchmark
+there picks them up (anything not downloaded is skipped):
+
+```sh
+python3 scripts/fetch-corpus.py --tier large
+PATINA_CORPUS_DIR=$PWD/test-data/corpus cargo test --release -p patina-slide --test corpus -- --nocapture
+```
+
 The corpus test prints a format-support matrix and fails if a slide expected
 to open does not. CI runs the core tier on Linux for every PR; the extended
 tier and the benchmarks run weekly (and on PRs that touch them).
