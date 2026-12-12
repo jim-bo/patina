@@ -60,7 +60,7 @@ pub fn browser(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         if p.slides.is_empty() {
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
-                ui.label("This project has no slides yet.");
+                ui.label(format!("This {} has no slides yet.", p.words().container));
                 ui.label("Drop slide files or folders here, or use File > Add slides….");
                 let why = p.check(Action::Organise).err();
                 if ui
@@ -100,6 +100,17 @@ fn tree_row(ui: &mut Ui, selected: bool, text: String) -> egui::Response {
 }
 
 fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    let w = p.words();
+    if p.in_library && !p.library_view {
+        if ui
+            .button("Library")
+            .on_hover_text("Every slide on this computer, and all projects")
+            .clicked()
+        {
+            pending.push(("library.open", json!({})));
+        }
+        ui.add_space(2.0);
+    }
     ui.heading(&p.info.name);
     if p.is_remote() {
         ui.weak(RichText::new(source_line(p)).small())
@@ -122,20 +133,23 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.strong("Datasets");
+        ui.strong(w.groups);
         ui.add_space(ui.available_width() - 24.0);
         let why = p.check(Action::Organise).err();
         if ui
             .add_enabled(why.is_none(), egui::Button::new("+").small())
-            .on_hover_text("New dataset")
+            .on_hover_text(format!("New {}", w.group_lc))
             .on_disabled_hover_text(why.unwrap_or_default())
             .clicked()
         {
-            p.ui.new_dataset = "New dataset".into();
+            p.ui.new_dataset = format!("New {}", w.group_lc);
         }
     });
     if !p.ui.new_dataset.is_empty() {
-        let r = ui.add(egui::TextEdit::singleline(&mut p.ui.new_dataset).hint_text("Dataset name"));
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut p.ui.new_dataset)
+                .hint_text(format!("{} name", w.group)),
+        );
         if r.lost_focus() {
             if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !p.ui.new_dataset.trim().is_empty()
             {
@@ -177,6 +191,9 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         if r.clicked() {
             new_scope = Some(Scope::Dataset(d.id.clone()));
         }
+        if p.library_view && r.double_clicked() {
+            pending.push(("project.open", json!({ "path": d.id })));
+        }
         if let Some(dragged) = r.dnd_release_payload::<DraggedSlides>() {
             // Drop adds; hold Shift to move out of the dataset shown.
             if ui.input(|i| i.modifiers.shift)
@@ -198,13 +215,20 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 ui.weak(why);
                 ui.disable();
             }
+            if p.library_view && ui.button("Open project").clicked() {
+                pending.push(("project.open", json!({ "path": d.id })));
+                ui.close();
+            }
             if ui.button("Rename").clicked() {
                 p.ui.renaming = Some((d.id.clone(), d.name.clone()));
                 ui.close();
             }
             if ui
-                .button("Delete dataset (slides stay)")
-                .on_hover_text("Slides in no other dataset move to Unsorted")
+                .button(format!("Delete {} (slides stay)", w.group_lc))
+                .on_hover_text(format!(
+                    "Slides in no other {} move to {}",
+                    w.group_lc, w.ungrouped
+                ))
                 .clicked()
             {
                 pending.push(("project.delete-dataset", json!({ "dataset": d.id })));
@@ -216,7 +240,7 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     if tree_row(
         ui,
         scope == Scope::Unsorted,
-        format!("Unsorted ({unsorted})"),
+        format!("{} ({unsorted})", w.ungrouped),
     )
     .clicked()
     {
@@ -463,7 +487,7 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
         ui.disable();
     }
     if !p.datasets.is_empty() {
-        ui.menu_button("Add to dataset", |ui| {
+        ui.menu_button(format!("Add to {}", p.words().group_lc), |ui| {
             for d in &p.datasets {
                 if ui.button(&d.name).clicked() {
                     pending.push(("project.link", json!({ "dataset": d.id, "slides": sel })));
@@ -471,7 +495,7 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
                 }
             }
         });
-        ui.menu_button("Move to dataset", |ui| {
+        ui.menu_button(format!("Move to {}", p.words().group_lc), |ui| {
             for d in &p.datasets {
                 if ui.button(&d.name).clicked() {
                     pending.push(("project.move", json!({ "dataset": d.id, "slides": sel })));
@@ -481,7 +505,9 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
         });
     }
     if let Scope::Dataset(d) = &p.query.filter.scope
-        && ui.button("Remove from this dataset").clicked()
+        && ui
+            .button(format!("Remove from this {}", p.words().group_lc))
+            .clicked()
     {
         pending.push(("project.unlink", json!({ "dataset": d, "slides": sel })));
         ui.close();
@@ -496,7 +522,10 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
         ui.close();
     }
     ui.separator();
-    if ui.button("Remove from project…").clicked() {
+    if ui
+        .button(format!("Remove from {}…", p.words().container))
+        .clicked()
+    {
         p.ui.confirm_remove = Some(p.selection.clone());
         ui.close();
     }
@@ -665,7 +694,7 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             .num_columns(3 + keys.len())
             .show(ui, |ui| {
                 ui.strong("Name");
-                ui.strong("Datasets");
+                ui.strong(p.words().groups);
                 ui.strong("Tags");
                 for k in &keys {
                     ui.strong(k);
@@ -717,7 +746,11 @@ fn details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
 }
 
 fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
-    ui.heading("Project");
+    ui.heading(if p.library_view { "Library" } else { "Project" });
+    if p.library_view {
+        ui.weak("Every slide opened or added on this computer, wherever the file is. Projects are collections of these slides; a slide in several projects keeps one set of tags, metadata and annotations.");
+        ui.add_space(4.0);
+    }
     egui::Grid::new("project-fields")
         .num_columns(2)
         .show(ui, |ui| {
@@ -739,6 +772,11 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 ui.label(&p.access.owner);
                 ui.end_row();
             }
+            if p.in_library && !p.library_view {
+                ui.label("Kept in");
+                ui.label("The slide library");
+                ui.end_row();
+            }
             if let Some(path) = &p.path {
                 ui.label("File");
                 let name = std::path::Path::new(path)
@@ -750,7 +788,7 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             ui.label("Slides");
             ui.label(p.slides.len().to_string());
             ui.end_row();
-            ui.label("Datasets");
+            ui.label(p.words().groups);
             ui.label(p.datasets.len().to_string());
             ui.end_row();
             ui.label("Created");
@@ -768,6 +806,11 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     for (label, id, action) in [
         ("Add slides…", "project.add-slides", Action::Organise),
         (
+            "Add folder of slides…",
+            "project.add-folder",
+            Action::Organise,
+        ),
+        (
             "Import metadata from CSV…",
             "project.import-csv",
             Action::Organise,
@@ -779,7 +822,7 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         ),
         ("Relink moved slides…", "project.relink", Action::Manage),
     ] {
-        if p.is_remote() && id == "project.import-qupath" {
+        if (p.is_remote() || p.library_view) && id == "project.import-qupath" {
             continue;
         }
         let why = p.check(action).err();
@@ -790,6 +833,14 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         {
             pending.push((id, json!({})));
         }
+    }
+    if p.export.is_some()
+        && ui
+            .button("Save project as file…")
+            .on_hover_text("Write this project to a .patina file to share or back up. Slide files are not copied.")
+            .clicked()
+    {
+        pending.push(("project.export", json!({})));
     }
     if p.busy() {
         ui.horizontal(|ui| {
@@ -938,16 +989,17 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
             ));
         }
 
-        section(ui, "Datasets");
+        let w = p.words();
+        section(ui, w.groups);
         ui.horizontal_wrapped(|ui| {
             if s.datasets.is_empty() {
-                ui.weak("Unsorted");
+                ui.weak(w.ungrouped);
             }
             for d in &s.datasets {
                 if let Some(ds) = p.datasets.iter().find(|x| &x.id == d)
                     && ui
                         .button(format!("{}  ×", ds.name))
-                        .on_hover_text("Remove from this dataset")
+                        .on_hover_text(format!("Remove from this {}", w.group_lc))
                         .clicked()
                 {
                     pending.push(("project.unlink", json!({ "dataset": d, "slides": [id] })));
@@ -1136,10 +1188,10 @@ fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>)
         ui.weak(why);
         ui.disable();
     }
-    section(ui, "Datasets");
+    section(ui, p.words().groups);
     ui.horizontal_wrapped(|ui| {
         let ds = p.datasets.clone();
-        ui.menu_button("Add to dataset", |ui| {
+        ui.menu_button(format!("Add to {}", p.words().group_lc), |ui| {
             for d in &ds {
                 if ui.button(&d.name).clicked() {
                     pending.push((
@@ -1150,7 +1202,7 @@ fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>)
                 }
             }
         });
-        ui.menu_button("Move to dataset", |ui| {
+        ui.menu_button(format!("Move to {}", p.words().group_lc), |ui| {
             for d in &ds {
                 if ui.button(&d.name).clicked() {
                     pending.push((
@@ -1178,13 +1230,17 @@ fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>)
         }
     });
     ui.add_space(8.0);
-    if ui.button("Remove from project…").clicked() {
+    if ui
+        .button(format!("Remove from {}…", p.words().container))
+        .clicked()
+    {
         p.ui.confirm_remove = Some(ids);
     }
 }
 
 /// The add-slides, CSV preview, relink and remove dialogs.
 pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
+    let w = p.words();
     if let Some(d) = &mut p.ui.add_dialog {
         let mut close = false;
         egui::Window::new(format!("Add {} slides", d.paths.len()))
@@ -1200,22 +1256,26 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                 }
                 ui.add_space(6.0);
                 egui::Grid::new("add-fields").num_columns(2).show(ui, |ui| {
-                    ui.label("Dataset");
+                    ui.label(w.group);
                     let current = p
                         .datasets
                         .iter()
                         .find(|x| x.id == d.dataset)
-                        .map_or("None (Unsorted)".to_owned(), |x| x.name.clone());
+                        .map_or(format!("None ({})", w.ungrouped), |x| x.name.clone());
                     egui::ComboBox::from_id_salt("add-dataset")
                         .selected_text(current)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut d.dataset, String::new(), "None (Unsorted)");
+                            ui.selectable_value(
+                                &mut d.dataset,
+                                String::new(),
+                                format!("None ({})", w.ungrouped),
+                            );
                             for x in &p.datasets {
                                 ui.selectable_value(&mut d.dataset, x.id.clone(), &x.name);
                             }
                         });
                     ui.end_row();
-                    ui.label("or new dataset");
+                    ui.label(format!("or new {}", w.group_lc));
                     ui.text_edit_singleline(&mut d.new_dataset);
                     ui.end_row();
                     ui.label("Tags");
@@ -1358,17 +1418,25 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
 
     if let Some(ids) = &p.ui.confirm_remove {
         let mut close = false;
-        egui::Window::new("Remove from project")
+        let w = p.words();
+        egui::Window::new(format!("Remove from {}", w.container))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 ui.label(format!(
-                    "Remove {} slide{} from the project?",
+                    "Remove {} slide{} from the {}?",
                     ids.len(),
-                    if ids.len() == 1 { "" } else { "s" }
+                    if ids.len() == 1 { "" } else { "s" },
+                    w.container
                 ));
-                ui.weak("The slide files are not touched. Annotations go to the project trash.");
+                ui.weak(if p.library_view {
+                    "The slide files are not touched. The slides leave every project, and their annotations go to the library trash."
+                } else if p.in_library {
+                    "The slide files are not touched, and the slides stay in the library with their annotations."
+                } else {
+                    "The slide files are not touched. Annotations go to the project trash."
+                });
                 ui.horizontal(|ui| {
                     if ui.button("Remove").clicked() {
                         pending.push(("project.remove-slides", json!({ "slides": list(ids) })));
@@ -1385,49 +1453,70 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 }
 
-/// What shows with nothing open: ways in, and the recent projects.
-pub fn start_screen(ui: &mut Ui, recent: &[String], pending: &mut Vec<Edit>) {
+/// What shows with nothing open: ways in, and the library's projects.
+pub fn start_screen(
+    ui: &mut Ui,
+    library: Option<&crate::project::Library>,
+    pending: &mut Vec<Edit>,
+) {
     ui.add_space(60.0);
     ui.vertical_centered(|ui| {
         ui.heading("Patina");
         ui.weak("Open a slide, drop one here, or start a project.");
         ui.add_space(16.0);
+        let mut buttons = vec![
+            ("Open a slide…", "file.open"),
+            ("Try the demo slide", "file.demo"),
+        ];
+        if library.is_some() {
+            buttons.push(("Slide library", "library.open"));
+        }
+        buttons.push(("New project…", "project.new"));
+        buttons.push(("Open project file…", "project.open"));
         ui.horizontal(|ui| {
             // Centre the row of buttons.
-            let width = 470.0;
+            let width = if library.is_some() { 600.0 } else { 500.0 };
             ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-            for (label, id) in [
-                ("Open a slide…", "file.open"),
-                ("Try the demo slide", "file.demo"),
-                ("New project…", "project.new"),
-                ("Open project…", "project.open"),
-            ] {
+            for (label, id) in buttons {
                 if ui.button(label).clicked() {
                     pending.push((id, json!({})));
                 }
             }
         });
         ui.add_space(24.0);
-        if recent.is_empty() {
+        let Some(lib) = library else { return };
+        ui.weak(format!(
+            "The library holds {} slide{}.",
+            lib.slides,
+            if lib.slides == 1 { "" } else { "s" }
+        ));
+        ui.add_space(8.0);
+        if lib.projects.is_empty() {
             return;
         }
-        ui.strong("Recent projects");
+        ui.strong("Projects");
         ui.add_space(4.0);
-        for path in recent {
-            let p = std::path::Path::new(path);
-            let name = p
-                .file_stem()
-                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-            let exists = p.exists();
-            let r = ui
-                .add_enabled(exists, egui::Button::new(name).frame(false))
-                .on_hover_text(path)
-                .on_disabled_hover_text(format!("{path} (not found)"));
+        for p in lib.projects.iter().take(12) {
+            let r = ui.add(egui::Button::new(&p.name).frame(false));
             if r.clicked() {
-                pending.push(("project.open", json!({ "path": path })));
+                pending.push(("project.open", json!({ "path": p.id })));
             }
-            ui.weak(RichText::new(path).small());
+            let mut line = format!("{} slide{}", p.slides, if p.slides == 1 { "" } else { "s" });
+            if p.datasets > 0 {
+                line += &format!(
+                    ", {} dataset{}",
+                    p.datasets,
+                    if p.datasets == 1 { "" } else { "s" }
+                );
+            }
+            if let Some(at) = p.opened_at.as_deref().and_then(|t| t.get(..10)) {
+                line += &format!(" · opened {at}");
+            }
+            ui.weak(RichText::new(line).small());
             ui.add_space(4.0);
+        }
+        if lib.projects.len() > 12 {
+            ui.weak(format!("{} more in the library", lib.projects.len() - 12));
         }
     });
 }

@@ -10,9 +10,11 @@ bar, adjusts brightness, contrast and gamma, and shows the label and macro
 images. You can draw and edit annotations with QuPath's tools (rectangle,
 ellipse, line, polygon, polyline, brush, points), classify them, undo, and
 move them in and out as QuPath-compatible GeoJSON. AI agents can drive all of
-it over MCP (`patina --mcp`). Projects keep slides, datasets, tags, key-value
-metadata (with CSV and QuPath project import), annotations and display
-settings in one SQLite file, with a browser laid out like OMERO.web; see
+it over MCP (`patina --mcp`). One slide library per computer indexes every
+slide you open or add, wherever it lives, with tags, key-value metadata (with
+CSV and QuPath project import), annotations and display settings; projects
+are collections in it, with datasets and a browser laid out like OMERO.web,
+and can be saved as a single `.patina` file to share; see
 [docs/projects.md](docs/projects.md). It reads multichannel images
 (fluorescence and multiplexed imaging) as well as brightfield. Cell
 detection runs StarDist (H&E and fluorescence) in pure Rust, grows cells,
@@ -141,7 +143,7 @@ with no blank tiles after the first frame.
 | `crates/patina-remote` | The server from the client side: `HttpSource`, a `TileSource` over HTTP(S) behind the encoded-tile cache, and `ServerStore`, a server's projects behind `ProjectStore`. |
 | `crates/patina-analysis` | Cell detection: StarDist and Cellpose-SAM built natively (candle) from the weights their authors publish, downloaded from a built-in catalogue; tiling with seam handling, cell expansion, shape and intensity measurements, H&E colour deconvolution, model cards and folders. ONNX models through tract. Native only. |
 | `extensions/example` | An example extension (a threshold detector and a command), built into the app with `--features ext-example`. |
-| `crates/patina-project` | Local projects: a `ProjectStore` backed by one SQLite file per project (bundled SQLite), and the QuPath `project.qpproj` reader. |
+| `crates/patina-project` | The slide library and project files: a `ProjectStore` backed by SQLite (bundled), one library per computer holding every slide with projects as collections, standalone `.patina` project files to import and export, and the QuPath `project.qpproj` reader. |
 | `crates/patina-app` | The eframe/egui desktop viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. |
 | `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log; `patina-server` and `patina serve`. The desktop app never needs it. |
 

@@ -314,19 +314,33 @@ pub trait Viewer {
         None
     }
 
-    /// Open a project file, or create one named `create` at `path`.
+    /// Open a project, or create one named `create`. With the slide
+    /// library, `path` is a project in it (id or name) or a project file to
+    /// import, and new projects are made in the library; without it,
+    /// `path` is a project file, created at `path` with `create`.
     /// Returns the project's details as JSON.
     fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
         let _ = (path, create);
         Err("projects are not available here".into())
     }
 
+    /// Open the whole slide library in the browser.
+    fn open_library(&mut self) -> Result<Value, String> {
+        Err("the slide library is not available here".into())
+    }
+
+    /// Write the open project to a standalone project file at `path`.
+    fn export_project(&mut self, path: &str) -> Result<Value, String> {
+        let _ = path;
+        Err("projects are not available here".into())
+    }
+
     /// Close the open project, saving first.
     fn close_project(&mut self) {}
 
-    /// Recently opened project files, newest first.
-    fn recent_projects(&self) -> Vec<String> {
-        Vec::new()
+    /// The library's projects, last opened first, as JSON.
+    fn recent_projects(&self) -> Value {
+        Value::Array(Vec::new())
     }
 
     /// Open one of the project's slides in the viewer, with its saved
@@ -391,7 +405,7 @@ pub trait Viewer {
     fn reload_display(&mut self) {}
 
     /// Ask the app to show a project dialog: `new`, `open`, `add-slides`,
-    /// `import-csv`, `import-qupath` or `relink`.
+    /// `add-folder`, `export`, `import-csv`, `import-qupath` or `relink`.
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
     }
