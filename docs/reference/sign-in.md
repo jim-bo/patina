@@ -222,8 +222,9 @@ Account rules that apply to every provider:
   automatic e-mail match.
 - Per provider: `allow_signup` (create users on first sign-in, as OMERO's
   LDAP does), an allow-list (tenant ids, `hd` domains, or a required group
-  or role), and `disable_passwords` so a site can make SSO the only way in
-  except for a break-glass administrator.
+  or role). Password accounts stay available next to SSO by default, for
+  people with no SSO (see Decided); a site that wants SSO only can still set
+  `disable_passwords`, which keeps one break-glass administrator.
 
 ## Mapping IdP groups to Patina groups
 
@@ -350,7 +351,8 @@ it first.
 4. Group and role mapping with managed memberships and `sync_on_login`.
 5. Refresh with rotation; tokens in the OS credential store.
 6. Server-side device flow for the CLI and remote tools.
-7. Later, on request: SCIM, back-channel logout, DPoP.
+7. Optional password for the local app and `patina serve`.
+8. Later, on request: SCIM, back-channel logout, DPoP.
 
 **Gate:** the same Keycloak account, and the same Entra ID account, sign in
 to the desktop app on macOS and Windows and to the browser build, land in the
@@ -364,11 +366,21 @@ token is stored in a plain file on macOS or Windows.
   built and tested is Keycloak, using the generic OIDC path with no
   Keycloak-specific code, so Entra ID, Google and others follow as
   configuration. The weekly Keycloak CI job above is part of the first step.
+- 2026-12-12: **Passwords stay a normal option.** Password accounts remain
+  available alongside SSO on every server, for people whose institution has
+  no single sign-on. A server may also run with passwords only.
+- 2026-12-12: **The local app may have an optional password.** The desktop
+  app with no server, and `patina serve` on one's own computer, can be
+  protected by a password the user sets (off by default). Still to design:
+  an unlock screen only keeps out someone using the app, not someone reading
+  the project files on disk, so real protection needs the project database
+  encrypted with a key derived from the password (for example SQLCipher)
+  or kept in the OS credential store. Slide files themselves stay where they
+  are and are not encrypted by Patina.
 
 ## Open questions
 
-- Should a site that turns on SSO keep password accounts for anyone other
-  than a break-glass administrator?
+- Local app password: an unlock screen only, or encrypted project files too?
 - Session length defaults: hospitals often require re-authentication after
   a fixed time; is 12 hours idle and 7 days absolute right?
 - Must any site use SAML with no broker available? If so, Patina would need
