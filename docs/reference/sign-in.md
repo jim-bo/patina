@@ -358,10 +358,15 @@ groups their roles map to, and lose access within one token lifetime after
 being disabled at the IdP; no client secret ships in the desktop app, and no
 token is stored in a plain file on macOS or Windows.
 
+## Decided
+
+- 2026-12-12: **Keycloak first, through generic OIDC.** The first provider
+  built and tested is Keycloak, using the generic OIDC path with no
+  Keycloak-specific code, so Entra ID, Google and others follow as
+  configuration. The weekly Keycloak CI job above is part of the first step.
+
 ## Open questions
 
-- Which identity providers matter first: the hospital's own (likely Entra ID
-  or Keycloak), Google for small labs, or a research federation?
 - Should a site that turns on SSO keep password accounts for anyone other
   than a break-glass administrator?
 - Session length defaults: hospitals often require re-authentication after
