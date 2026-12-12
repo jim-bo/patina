@@ -439,6 +439,37 @@ pub trait Viewer {
     fn request_analysis_dialog(&mut self, kind: &str) {
         let _ = kind;
     }
+
+    /// The data folder (where downloaded models go): its path, where the
+    /// choice came from (`env`, `settings` or `default`) and the model
+    /// folders searched.
+    fn data_folder(&self) -> Value {
+        Value::Null
+    }
+
+    /// Choose the data folder (kept in the settings); `None` goes back to
+    /// the default.
+    fn set_data_folder(&mut self, path: Option<String>) -> Result<Value, String> {
+        let _ = path;
+        Err("settings are not available here".into())
+    }
+
+    /// Start downloading models (`names`, or all on offer) from `source`
+    /// (a URL or folder; default the Patina models release) into the
+    /// model folder, in the background.
+    fn start_model_download(
+        &mut self,
+        names: Vec<String>,
+        source: Option<String>,
+    ) -> Result<Value, String> {
+        let _ = (names, source);
+        Err("downloading models is not available here".into())
+    }
+
+    /// The running or last model download.
+    fn model_download_status(&self) -> Value {
+        Value::Null
+    }
 }
 
 /// Top-level menus a command can appear in.

@@ -11,11 +11,12 @@
 //!   measured cells. It implements [`patina_core::Detector`], the trait
 //!   extensions implement too.
 //!
-//! Models are not bundled. `scripts/export-stardist-onnx.py` writes the
-//! StarDist H&E and fluorescence models with their cards; put them in
-//! [`model::user_model_dir`] or a folder named by `PATINA_MODELS`.
+//! Models are not bundled. [`fetch::install`] downloads them (with a
+//! checksum check) into [`model::user_model_dir`], inside the data folder
+//! the person can choose; `scripts/export-stardist-onnx.py` makes them.
 
 pub mod detect;
+pub mod fetch;
 pub mod image;
 pub mod measure;
 pub mod memory;
@@ -24,7 +25,7 @@ pub mod net;
 pub mod stardist;
 
 pub use detect::StarDistDetector;
-pub use model::{ModelCard, find_models, model_dirs};
+pub use model::{ModelCard, data_dir, find_models, model_dirs, set_data_dir, user_model_dir};
 
 use std::sync::Arc;
 

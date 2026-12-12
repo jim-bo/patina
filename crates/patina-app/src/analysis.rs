@@ -244,6 +244,100 @@ fn register(r: &mut Registry) {
         ),
     );
     r.add(
+        Command::new(
+            "analysis.models",
+            "Download models…",
+            Menu::Analyze,
+            |v| v.request_analysis_dialog("models"),
+        )
+        .describe("Open the dialog to download detection models and choose the data folder."),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.models-available",
+            "Models available to download",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "source": {"type": "string", "description": "A URL or folder with models.json; default the Patina models release (or PATINA_MODELS_URL)"}
+            }}),
+            |_v, args| {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::models::available(args["source"].as_str().map(str::to_owned))
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = args;
+                    Err("not available in the browser".into())
+                }
+            },
+        )
+        .read_only()
+        .hidden()
+        .describe("List the models a source offers, with licences, sizes and whether each is installed."),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.download-models",
+            "Download models",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "models": {"type": "array", "items": {"type": "string"}, "description": "Model names; default all on offer"},
+                "source": {"type": "string", "description": "A URL or folder with models.json; default the Patina models release"}
+            }}),
+            |v, args| {
+                let names = args["models"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+                    .unwrap_or_default();
+                v.start_model_download(names, args["source"].as_str().map(str::to_owned))
+            },
+        )
+        .hidden()
+        .describe(
+            "Download models into the data folder's models folder in the background, checking \
+             each file's SHA-256. Poll analysis.download-status or call wait; new models then \
+             appear in analysis.detectors.",
+        ),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.download-status",
+            "Model download status",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {}}),
+            |v, _| Ok(v.model_download_status()),
+        )
+        .read_only()
+        .hidden()
+        .describe("Progress of the running model download, or the outcome of the last one."),
+    );
+    r.add(
+        Command::with_args(
+            "settings.data-folder",
+            "Data folder",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "Absolute path of the new data folder (created if missing)"},
+                "reset": {"type": "boolean", "description": "Go back to the default folder"}
+            }}),
+            |v, args| {
+                if args["reset"].as_bool() == Some(true) {
+                    v.set_data_folder(None)
+                } else if let Some(p) = args["path"].as_str() {
+                    v.set_data_folder(Some(p.to_owned()))
+                } else {
+                    Ok(v.data_folder())
+                }
+            },
+        )
+        .hidden()
+        .describe(
+            "Get or set the data folder, where Patina keeps downloaded models (in its models \
+             folder). PATINA_DATA_DIR overrides it.",
+        ),
+    );
+    r.add(
         Command::with_args(
             "analysis.status",
             "Analysis status",
@@ -929,9 +1023,10 @@ pub fn dialog(
         .show(ctx, |ui| {
             if detectors.is_empty() {
                 ui.label("No detection models are installed.");
-                ui.label(
-                    "Export the StarDist models with scripts/export-stardist-onnx.py into one of:",
-                );
+                if ui.button("Download models…").clicked() {
+                    run = Some(("analysis.models", json!({})));
+                }
+                ui.weak("Or put model files (.onnx with their .json card) in one of:");
                 for f in model_folders() {
                     ui.monospace(f);
                 }

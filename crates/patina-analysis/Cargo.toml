@@ -20,6 +20,10 @@ geo.workspace = true
 # with GPU support) can sit behind the same Network trait later.
 tract-onnx = "0.23"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Downloading models (HTTPS, the system's trusted certificates and proxy
+# settings, so it works behind hospital proxies) and checking them.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+sha2 = "0.10"
 
 [lints]
 workspace = true

@@ -293,3 +293,104 @@ fn the_example_extension_adds_a_detector_and_a_command() {
     let counts = run(&mut h, "example.class-counts", json!({}));
     assert!(counts["total"].as_u64().unwrap() > 0, "{counts}");
 }
+
+/// A folder laid out like the models release: the tiny model and its
+/// manifest.
+fn model_source(dir: &std::path::Path) -> std::path::PathBuf {
+    use patina_analysis::fetch::{FileEntry, Manifest, Offer, sha256_file};
+    let src = dir.join("release");
+    std::fs::create_dir_all(&src).unwrap();
+    let mut files = Vec::new();
+    for f in ["tiny-stardist.json", "tiny-stardist.onnx"] {
+        std::fs::copy(models().join(f), src.join(f)).unwrap();
+        files.push(FileEntry {
+            name: f.into(),
+            size: std::fs::metadata(src.join(f)).unwrap().len(),
+            sha256: sha256_file(&src.join(f)).unwrap(),
+        });
+    }
+    let m = Manifest {
+        version: 1,
+        models: vec![Offer {
+            name: "tiny-stardist".into(),
+            title: "Tiny test model".into(),
+            licence: "CC0-1.0".into(),
+            training_data_licence: String::new(),
+            files,
+        }],
+    };
+    std::fs::write(src.join("models.json"), serde_json::to_string(&m).unwrap()).unwrap();
+    src
+}
+
+#[test]
+fn models_download_into_the_chosen_data_folder() {
+    let dir = temp_dir("download");
+    let src = model_source(&dir);
+    let data = dir.join("my data");
+    // No --models here: the model must come from the download.
+    let options = StartOptions {
+        config_dir: Some(dir.join("config")),
+        ..Default::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(SIZE)
+        .with_pixels_per_point(1.0)
+        .wgpu()
+        .build_eframe(move |cc| ViewerApp::new(cc, options));
+    settle(&mut h);
+
+    let f = run(
+        &mut h,
+        "settings.data-folder",
+        json!({ "path": data.to_str().unwrap() }),
+    );
+    assert_eq!(f["from"], "settings", "{f}");
+    assert!(
+        f["models"]
+            .as_str()
+            .unwrap()
+            .starts_with(data.to_str().unwrap())
+    );
+    // The choice is saved in the settings.
+    let saved = std::fs::read_to_string(dir.join("config/settings.json")).unwrap();
+    assert!(saved.contains("my data"), "{saved}");
+
+    let offer = run(
+        &mut h,
+        "analysis.models-available",
+        json!({ "source": src.to_str().unwrap() }),
+    );
+    assert_eq!(offer["models"][0]["name"], "tiny-stardist");
+    assert_eq!(offer["models"][0]["installed"], false);
+
+    let started = run(
+        &mut h,
+        "analysis.download-models",
+        json!({ "source": src.to_str().unwrap() }),
+    );
+    assert_eq!(started["state"], "running", "{started}");
+    settle(&mut h);
+    let status = run(&mut h, "analysis.download-status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    assert!(data.join("models/tiny-stardist.onnx").is_file());
+    let list = run(&mut h, "analysis.detectors", json!({}));
+    assert!(
+        list["detectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["id"] == "tiny-stardist"),
+        "{list}"
+    );
+
+    // The dialog opens from the Analyze menu.
+    h.get_by_label("Analyze").click();
+    h.run_steps(2);
+    h.get_by_label_contains("Download models").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Download").is_some());
+
+    run(&mut h, "settings.data-folder", json!({ "reset": true }));
+    std::fs::remove_dir_all(dir).ok();
+}

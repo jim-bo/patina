@@ -101,22 +101,51 @@ pub fn model_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// The per-user model folder: `~/Library/Application Support/Patina/models`
-/// on macOS, `%APPDATA%\Patina\models` on Windows and
-/// `$XDG_DATA_HOME/patina/models` (or `~/.local/share/patina/models`)
-/// elsewhere.
-pub fn user_model_dir() -> Option<PathBuf> {
+/// The data folder chosen in the app's settings, if any. Set by the app
+/// at start and when the person changes it.
+static DATA_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Use `dir` as the data folder (`None` goes back to the default).
+/// `PATINA_DATA_DIR` still wins, so tests and deployments can pin it.
+pub fn set_data_dir(dir: Option<PathBuf>) {
+    *DATA_DIR.write().unwrap_or_else(|e| e.into_inner()) = dir;
+}
+
+/// Where Patina keeps what it downloads (models now; sample data later):
+/// `PATINA_DATA_DIR`, else the folder chosen in the settings, else
+/// [`default_data_dir`].
+pub fn data_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("PATINA_DATA_DIR").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(d));
+    }
+    if let Some(d) = DATA_DIR.read().unwrap_or_else(|e| e.into_inner()).clone() {
+        return Some(d);
+    }
+    default_data_dir()
+}
+
+/// The platform's usual place: `~/Library/Application Support/Patina` on
+/// macOS, `%LOCALAPPDATA%\Patina` on Windows (data that need not roam),
+/// `$XDG_DATA_HOME/patina` (or `~/.local/share/patina`) elsewhere.
+pub fn default_data_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        return home.map(|h| h.join("Library/Application Support/Patina/models"));
+        return home.map(|h| h.join("Library/Application Support/Patina"));
     }
     if cfg!(windows) {
-        return std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Patina\\models"));
+        return std::env::var_os("LOCALAPPDATA")
+            .or_else(|| std::env::var_os("APPDATA"))
+            .map(|a| PathBuf::from(a).join("Patina"));
     }
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| home.map(|h| h.join(".local/share")))
-        .map(|d| d.join("patina/models"))
+        .map(|d| d.join("patina"))
+}
+
+/// The per-user model folder, where downloads go: `models` in [`data_dir`].
+pub fn user_model_dir() -> Option<PathBuf> {
+    data_dir().map(|d| d.join("models"))
 }
 
 /// Every model card in `dirs`. The first card with a name wins; cards

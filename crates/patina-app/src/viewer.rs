@@ -426,6 +426,14 @@ struct State {
     analysis_file: Option<String>,
     /// The measurement table's view options.
     table: TableUi,
+    /// The model download running in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    download: Option<crate::models::Download>,
+    /// The outcome of the last model download.
+    last_download: Value,
+    /// The Download models dialog, when open.
+    #[cfg(not(target_arch = "wasm32"))]
+    models_dialog: Option<crate::models::ModelsDraft>,
 }
 
 impl State {
@@ -647,6 +655,56 @@ impl State {
 
     /// Collect a finished detection run, putting its objects on the slide
     /// it ran on.
+    /// Pick up models installed since start (downloads, a new data
+    /// folder): a detector for each new card, replacing any with its id.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn rescan_models(&mut self) {
+        for d in patina_analysis::installed_detectors() {
+            match self.detectors.iter_mut().find(|x| x.id() == d.id()) {
+                Some(x) => *x = d,
+                None => self.detectors.push(d),
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_download(&mut self) {
+        let Some(d) = &mut self.download else {
+            return;
+        };
+        let Some(result) = d.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let d = self.download.take().expect("checked");
+        let secs = d.started.elapsed().as_secs_f64();
+        self.last_download = match result {
+            Ok(offers) => {
+                let names: Vec<&str> = offers.iter().map(|o| o.name.as_str()).collect();
+                self.notice = Some(format!("Installed models: {}", names.join(", ")));
+                self.rescan_models();
+                serde_json::json!({
+                    "state": "done", "models": names, "folder": d.dest.display().to_string(),
+                    "source": d.source, "seconds": secs,
+                })
+            }
+            Err(e) => {
+                let cancelled = e == patina_core::analysis::CANCELLED;
+                self.notice = Some(if cancelled {
+                    "Model download cancelled".into()
+                } else {
+                    format!("Model download failed: {e}")
+                });
+                serde_json::json!({
+                    "state": if cancelled { "cancelled" } else { "failed" },
+                    "error": if cancelled { Value::Null } else { Value::String(e) },
+                    "source": d.source, "seconds": secs,
+                })
+            }
+        };
+    }
+
     fn poll_analysis(&mut self) {
         let Some(run) = &mut self.analysis else {
             return;
@@ -1233,8 +1291,70 @@ impl Viewer for State {
                 .is_some_and(|s| !s.info().channels.is_rgb());
             let names = self.channel_names();
             self.analysis_dialog = Some(DetectDraft::new(&self.detectors, multi, &names));
+        } else if kind == "models" {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.models_dialog = Some(crate::models::ModelsDraft::new(&self.ctx));
+            }
         } else {
             self.analysis_file = Some(kind.to_owned());
+        }
+    }
+
+    fn data_folder(&self) -> Value {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::models::data_folder_json(self.config_dir.as_deref())
+        }
+        #[cfg(target_arch = "wasm32")]
+        Value::Null
+    }
+
+    fn set_data_folder(&mut self, path: Option<String>) -> Result<Value, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let v = crate::models::set_data_folder(self.config_dir.as_deref(), path)?;
+            self.rescan_models();
+            Ok(v)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = path;
+            Err("settings are not available in the browser".into())
+        }
+    }
+
+    fn start_model_download(
+        &mut self,
+        names: Vec<String>,
+        source: Option<String>,
+    ) -> Result<Value, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if self.download.is_some() {
+                return Err("a model download is already running".into());
+            }
+            let d = crate::models::Download::start(&self.ctx, names, source)?;
+            let status = d.status();
+            self.download = Some(d);
+            Ok(status)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (names, source);
+            Err("downloading models is not available in the browser".into())
+        }
+    }
+
+    fn model_download_status(&self) -> Value {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(d) = &self.download {
+            return d.status();
+        }
+        if self.last_download.is_null() {
+            json_state("idle")
+        } else {
+            self.last_download.clone()
         }
     }
 
@@ -1359,6 +1479,10 @@ impl ViewerApp {
             hidden.insert(Layer::AdjustPanel);
             hidden.insert(Layer::AnnotationPanel);
         }
+        // The data folder (where downloaded models live) before the
+        // registry looks for models.
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::models::apply_settings(options.config_dir.as_deref());
         let mut app = Self {
             registry: crate::extensions::registry(),
             state: State {
@@ -1403,6 +1527,11 @@ impl ViewerApp {
                 analysis_dialog: None,
                 analysis_file: None,
                 table: TableUi::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                download: None,
+                last_download: Value::Null,
+                #[cfg(not(target_arch = "wasm32"))]
+                models_dialog: None,
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -2168,6 +2297,10 @@ impl ViewerApp {
     /// have loaded and stayed so for a few frames. Tests and automation wait
     /// on this.
     pub fn is_settled(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.download.is_some() {
+            return false;
+        }
         self.idle_frames >= 3
     }
 
@@ -2334,6 +2467,19 @@ impl ViewerApp {
 
     /// The cell detection dialog and the detection file dialogs.
     fn analysis_dialogs(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(d) = self.state.models_dialog.take() {
+            let folder = crate::models::data_folder_json(self.state.config_dir.as_deref());
+            let status = self
+                .state
+                .download
+                .as_ref()
+                .map(crate::models::Download::status);
+            let (keep, run) =
+                crate::models::dialog(ctx, d, &folder, status.as_ref(), &self.state.last_download);
+            self.state.models_dialog = keep;
+            self.pending.extend(run);
+        }
         if let Some(d) = self.state.analysis_dialog.take() {
             let names = self.state.channel_names();
             let region = analysis::region_name(&self.state);
@@ -3183,6 +3329,8 @@ impl eframe::App for ViewerApp {
         }
         self.url_dialog(&ctx);
         self.state.poll_analysis();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.poll_download();
         self.analysis_dialogs(&ctx);
         if let Some(p) = &mut self.state.project {
             crate::project_ui::dialogs(&ctx, p, &mut self.pending);

@@ -15,35 +15,57 @@ do all of it.
 | StarDist `2D_versatile_he` | H&E brightfield | `stardist-he` | BSD-3-Clause ([Zenodo 11127229](https://zenodo.org/records/11127229)) | MoNuSeg 2018 (CC BY-NC-SA 4.0) and TNBC |
 | StarDist `2D_versatile_fluo` | DAPI / Hoechst | `stardist-fluo` | BSD-3-Clause ([Zenodo 6348085](https://zenodo.org/records/6348085)) | DSB 2018 subset (CC0) |
 
-The weights are not in this repository or in the installers. The H&E
+The weights are not in this repository or in the installers; the app
+downloads them (below). The H&E
 model's training data carries a non-commercial licence; check that it suits
 your use. Patina records the model, its licence and its SHA-256 with every
 run, so exports say which model made them.
 
 ### Installing the models
 
-`scripts/export-stardist-onnx.py` downloads each model's bioimage.io package
-from Zenodo, rebuilds the network with the `stardist` Python package,
-converts it to ONNX with tf2onnx, checks the ONNX output against Keras, and
-writes `<name>.onnx` with a `<name>.json` model card (thresholds, pixel
-size, tile size, licence, citation):
+**Analyze > Download models…** lists the models on offer with their size
+and licences, downloads the ones you tick into the data folder, checks each
+file's size and SHA-256 against the manifest, and makes them available
+right away. Nothing is installed if a check fails. Agents and scripts use
+`analysis.models-available`, `analysis.download-models` and
+`analysis.download-status`.
+
+The files come from the `models-v1` release of this repository, which
+`.github/workflows/models.yml` makes by hand (Actions > Models > Run
+workflow): it runs `scripts/export-stardist-onnx.py`, writes `models.json`
+with `scripts/make-models-manifest.py`, and uploads both with the StarDist
+licence. To download from somewhere else, such as a mirror inside a
+hospital network or a folder copied onto a machine with no internet, set
+`PATINA_MODELS_URL` to a URL or folder with the same files, or pass
+`source` to the commands. Downloads use the system's trusted certificates
+and the usual `HTTPS_PROXY` settings.
+
+To make the files yourself:
 
 ```sh
 python3.11 -m venv /tmp/sd && . /tmp/sd/bin/activate
 pip install "stardist>=0.9" tensorflow-cpu tf2onnx onnxruntime pyyaml
 python3 scripts/export-stardist-onnx.py --out ~/patina-models
+python3 scripts/make-models-manifest.py ~/patina-models   # only to serve them as a source
 ```
 
-Patina looks for model cards (`*.json` next to their `.onnx`) in, in order:
+### Where models and data live
 
-1. folders given with `patina --models DIR` (repeatable),
-2. `PATINA_MODELS` (a path list),
-3. the per-user model folder: `~/Library/Application Support/Patina/models`
-   on macOS, `%APPDATA%\Patina\models` on Windows,
-   `$XDG_DATA_HOME/patina/models` (or `~/.local/share/patina/models`) on
-   Linux.
+The **data folder** is where Patina keeps what it downloads; models go in
+its `models` folder. It is, in order:
 
-Analyze > Cell detection names these folders while no model is installed.
+1. `PATINA_DATA_DIR`, if set (handy for shared or managed machines),
+2. the folder chosen in Download models > Change…, or with
+   `settings.data-folder {"path": ...}`, saved in `settings.json` in the
+   settings folder,
+3. the default: `~/Library/Application Support/Patina` on macOS,
+   `%LOCALAPPDATA%\Patina` on Windows, `$XDG_DATA_HOME/patina` (or
+   `~/.local/share/patina`) on Linux.
+
+Patina also finds model cards (`*.json` next to their `.onnx`) in folders
+given with `patina --models DIR` and in `PATINA_MODELS` (a path list), before
+the data folder. Analyze > Cell detection offers the download while no model
+is installed.
 
 ### Inference
 
@@ -123,6 +145,7 @@ Without a pixel size on the slide, lengths and areas are in pixels (`px`,
 | --- | --- |
 | `analysis.detectors` | The detectors this build has, whether each can run, its parameters, and the model folders |
 | `analysis.detect` | Start detection on an `annotation` (default: the selected one), a `rect` `[x, y, w, h]` or the `whole_slide`, with a `detector` id and `params` |
+| `analysis.models-available`, `analysis.download-models`, `analysis.download-status`, `settings.data-folder` | Models on offer, downloading them in the background, and the data folder they go in |
 | `analysis.status`, `analysis.cancel` | Progress of the running detection (or the outcome of the last one); stop it |
 | `detections.summary` | Count, classes, runs, and mean, std, min, max of every measurement |
 | `detections.table` | Rows of the measurement table (`offset`, `limit` up to 1000, `columns`) |
@@ -176,5 +199,5 @@ python3 scripts/compare-stardist.py --models ~/patina-models --model stardist-fl
 ## Not yet
 
 - Cellpose as a whole-cell model is next, as a follow-up.
-- GPU inference, model download from inside the app, and training.
+- GPU inference and training.
 - Object classifiers beyond one measurement, and measurement maps.
