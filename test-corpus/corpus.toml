@@ -166,9 +166,9 @@ expect = "pass"
 
 [[slide]]
 id = "ventana-bif"
-format = "Ventana BIF"
+format = "Ventana BIF (2.7 GB)"
 codec = "JPEG"
-tier = "extended"
+tier = "large"
 url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Ventana/OS-2.bif"
 sha256 = "8c0bcfe258574e1ec5640d280f9c5b664b76840f52b9cdcd321ec690c113dbd2"
 file = "OS-2.bif"
@@ -187,8 +187,8 @@ expect = "pass"
 
 [[slide]]
 id = "zeiss-zvi"
-format = "Zeiss ZVI"
-codec = "JPEG"
+format = "Zeiss ZVI (3 ch, 16-bit)"
+codec = "unknown"
 tier = "extended"
 url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Zeiss/Zeiss-1-Merged.zvi"
 sha256 = "507a59a0a22e7a51ee8f19f82bdfe9291e10f49dd73d2f552a6d9b5b516fc72a"
@@ -208,13 +208,14 @@ expect = "pass"
 
 [[slide]]
 id = "ome-tiff-fluorescence"
-format = "OME-TIFF (fluorescence, 5 channels)"
+format = "OME-TIFF (fluorescence, 5 channels, 2.1 GB)"
 codec = "unknown"
-tier = "extended"
+tier = "large"
 url = "https://downloads.openmicroscopy.org/images/OME-TIFF/2016-06/sub-resolutions/Fluorescence/LuCa-7color_Scan1.ome.tiff"
+sha256 = "50cc938e259673c4e62385ceb49c8707cead252566932bf47ed20f2afc5614f0"
 file = "LuCa-7color_Scan1.ome.tiff"
-# Opening may work while the RGBA display path refuses 5 channels.
-expect = "unknown"
+# wsi-rs 0.9.2 rejects it as an untiled (striped) OME-TIFF.
+expect = "fail"
 
 # --------------------------------------------------------------- large tier
 #

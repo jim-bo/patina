@@ -117,7 +117,7 @@ fn read(source: &dyn TileSource, key: TileKey) -> Result<Vec<u8>, String> {
 /// Open with wsi-rs directly: channel count, sample type, and a stored tile
 /// of the first and last channel at level 0.
 fn probe_native(path: &Path) -> Result<Native, String> {
-    use wsi_rs::{PlaneIdx, PlaneSelection, SampleType, Slide, TileRequest};
+    use wsi_rs::{PlaneIdx, PlaneSelection, SampleType, Slide, TileLayout, TileRequest};
 
     let slide = Slide::open(path).map_err(|e| format!("open: {e}"))?;
     let series = slide
@@ -133,29 +133,40 @@ fn probe_native(path: &Path) -> Result<Native, String> {
         SampleType::Float32 => "float32",
         _ => "other",
     };
-    let mut read = 0;
+    // Brightfield RGB is covered by the display path; only probe stored
+    // per-channel tiles where the display path cannot show the data.
+    if channels == 1 && sample == "8-bit" {
+        return Ok(Native {
+            channels,
+            sample,
+            planes: Ok(0),
+        });
+    }
+    // The centre tile of level 0: corner tiles may be absent in sparse files.
+    let (col, row) = match series.levels.first().map(|l| &l.tile_layout) {
+        Some(TileLayout::Regular {
+            tiles_across,
+            tiles_down,
+            ..
+        }) => ((*tiles_across / 2) as i64, (*tiles_down / 2) as i64),
+        _ => (0, 0),
+    };
     let mut planes = Ok(0);
     let last = series.axes.c.max(1) - 1;
     for c in if last == 0 { vec![0] } else { vec![0, last] } {
         let req = TileRequest::builder(0usize, 0usize, 0u32)
-            .tile(0, 0)
+            .tile(col, row)
             .plane(PlaneIdx::new(PlaneSelection::new(0, c, 0)))
             .build()
             .map_err(|e| format!("request: {e}"))?;
-        match slide.read_tile(&req) {
-            Ok(t) if t.width() > 0 && t.height() > 0 => read += 1,
-            Ok(_) => {
-                planes = Err(format!("channel {c}: empty tile"));
-                break;
-            }
-            Err(e) => {
-                planes = Err(format!("channel {c}: {e}"));
-                break;
-            }
+        planes = match slide.read_tile(&req) {
+            Ok(t) if t.width() > 0 && t.height() > 0 => planes.map(|n| n + 1),
+            Ok(_) => Err(format!("channel {c}: empty tile")),
+            Err(e) => Err(format!("channel {c}: {e}")),
+        };
+        if planes.is_err() {
+            break;
         }
-    }
-    if planes.is_ok() {
-        planes = Ok(read);
     }
     Ok(Native {
         channels,
@@ -287,6 +298,7 @@ fn corpus_format_matrix() {
             Outcome::Pass(s) => {
                 let n = &s.native;
                 let planes = match &n.planes {
+                    Ok(0) => "–".to_string(),
                     Ok(k) => format!("✅ {k} read"),
                     Err(e) => format!("❌ {}", cell(e)),
                 };

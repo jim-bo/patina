@@ -63,7 +63,7 @@ cargo check -p patina-core -p patina-app --lib --target wasm32-unknown-unknown
 
 `test-corpus/corpus.toml` lists public test slides in every format we care
 about (SVS, NDPI, MRXS, generic TIFF, OME-TIFF, OME-Zarr and, in the extended
-tier, Philips, Leica, Ventana, DICOM, Zeiss and Olympus), plus multiplex
+tier, Philips, Leica SCN, DICOM, Zeiss and Olympus), plus multiplex
 immunofluorescence: a raw CyCIF cycle and a synthetic 12-channel 16-bit
 OME-TIFF and OME-Zarr. They are downloaded or generated,
 never committed:
