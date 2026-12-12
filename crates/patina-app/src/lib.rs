@@ -8,6 +8,7 @@ mod automation;
 mod builtin;
 mod channels_ui;
 mod decode;
+mod dialog;
 mod extensions;
 mod lens;
 mod loader;
@@ -19,6 +20,7 @@ mod multiplex;
 mod multiplex_ui;
 mod objects;
 mod overview;
+mod prefs;
 mod project;
 #[cfg(not(target_arch = "wasm32"))]
 mod project_cmds;
@@ -29,6 +31,7 @@ mod render;
 mod server_cmds;
 #[cfg(not(target_arch = "wasm32"))]
 mod servers;
+mod toasts;
 mod viewer;
 mod wand;
 

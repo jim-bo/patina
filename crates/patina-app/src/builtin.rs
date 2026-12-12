@@ -121,7 +121,8 @@ impl Extension for Builtins {
                 Menu::File,
                 |v| v.request_open_folder(),
             )
-            .shortcut(cmd | shift, Key::O)
+            // Shift+Cmd+O is Open project, as in QuPath.
+            .shortcut(cmd | Modifiers::ALT, Key::O)
             .describe("Show a folder dialog and open an OME-Zarr (.zarr) folder."),
         );
         r.add(
@@ -342,5 +343,24 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.slide-panel" => Some(Layer::SlidePanel),
         "image.adjust-panel" => Some(Layer::AdjustPanel),
         other => crate::objects::toggled_layer(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    #[test]
+    fn no_two_commands_share_a_shortcut() {
+        let r = crate::extensions::registry();
+        let mut seen: HashMap<String, &str> = HashMap::new();
+        for c in r.commands() {
+            for sc in &c.shortcuts {
+                let key = format!("{:?}+{:?}", sc.modifiers, sc.logical_key);
+                if let Some(other) = seen.insert(key.clone(), c.id) {
+                    panic!("{key} is on both {other} and {}", c.id);
+                }
+            }
+        }
     }
 }
