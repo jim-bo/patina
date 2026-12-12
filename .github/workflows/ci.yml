@@ -57,6 +57,18 @@ jobs:
           [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
           # github.workspace is a native path; $PWD in Git Bash on Windows is /d/... and Rust cannot open it.
           echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
+      # OME-TIFF and OME-Zarr layouts written by tifffile and zarr-python,
+      # with checksums of what those libraries read, for
+      # crates/patina-slide/tests/ome_fixtures.rs. A few MB; made in seconds.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make OME fixtures
+        shell: bash
+        run: |
+          python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
+          python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
+          echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
       - name: Upload snapshot diffs

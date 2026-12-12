@@ -3624,12 +3624,19 @@ name = "patina-slide"
 version = "0.0.1"
 dependencies = [
  "async-trait",
+ "flate2",
  "patina-core",
  "pollster",
+ "roxmltree",
+ "serde",
  "serde_json",
+ "sha2",
  "tempfile",
+ "weezl",
  "wsi-rs",
  "zarrs",
+ "zstd 0.13.6",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -869,38 +869,4 @@ mod tests {
             }
         }
     }
-
-    /// Images written by the Python `zarr`/`ome-zarr` libraries (blosc v0.4
-    /// and Zarr v3 v0.5), when `PATINA_ZARR_EXTRA` lists their paths,
-    /// separated by `:`.
-    #[test]
-    fn extra_python_written_images() {
-        let Some(list) = std::env::var_os("PATINA_ZARR_EXTRA") else {
-            return;
-        };
-        for p in std::env::split_paths(&list) {
-            let s = OmeZarrSlide::open(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-            let info = s.info().clone();
-            eprintln!("{}: {:?}", p.display(), info);
-            for level in 0..info.levels.len() as u32 {
-                let (cols, rows) = info.tile_grid(level).unwrap();
-                for (c, r) in [(0, 0), (cols - 1, rows - 1)] {
-                    s.read_tile(TileKey::new(level, c, r)).unwrap();
-                }
-            }
-            // Level-0 sample checked against numpy: "c,y,x,value".
-            if let Ok(spec) = std::env::var("PATINA_ZARR_EXTRA_EXPECT") {
-                let v: Vec<u64> = spec.split(',').map(|s| s.parse().unwrap()).collect();
-                let key = TileKey::new(0, v[2] / 512, v[1] / 512);
-                let t = s.read_channels(key, &[v[0] as u32]).unwrap();
-                let i = ((v[1] % 512) * u64::from(t.width) + v[2] % 512) as usize;
-                assert_eq!(
-                    u64::from(sample(&planes(&t)[0], i)),
-                    v[3],
-                    "{}",
-                    p.display()
-                );
-            }
-        }
-    }
 }
