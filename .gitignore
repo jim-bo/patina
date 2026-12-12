@@ -3,3 +3,9 @@
 *.ndpi
 *.mrxs
 /test-data/
+# Snapshot test output: kittest writes these next to a failing snapshot.
+*.new.png
+*.diff.png
+*.old.png
+# Automation screenshots.
+/e2e-out/

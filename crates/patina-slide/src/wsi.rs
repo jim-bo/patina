@@ -62,6 +62,9 @@ impl WsiSlide {
             microns_per_pixel: mpp,
             vendor,
             associated,
+            // wsi-rs hands back display RGB. Reading OME-TIFF channels as
+            // separate planes is part of the multiplex phase.
+            channels: patina_core::Channels::Rgb,
         };
         Ok(Self { slide, info })
     }

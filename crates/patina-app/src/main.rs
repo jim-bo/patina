@@ -1,4 +1,22 @@
-//! `patina [SLIDE] [--demo] [--zoom F] [--screenshot OUT.png]`
+//! `patina [SLIDE | URL] [--demo] [--zoom F] [--brightness B] [--contrast C]
+//! [--gamma G] [--no-panel] [--bench] [--screenshot OUT.png]`
+
+#[cfg(not(target_arch = "wasm32"))]
+const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
+
+  SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
+  URL                   a slide on a patina-server, e.g. http://127.0.0.1:7171/slides/demo
+  --demo                open the generated demo slide
+  --demo-multiplex      open a generated 6-channel, 16-bit multiplex slide
+  --zoom F              start at F times the fit zoom
+  --brightness B        start with brightness B (-1 to 1)
+  --contrast C          start with contrast C (0 to 4, 1 = unchanged)
+  --gamma G             start with gamma G (0.1 to 5, 1 = unchanged)
+  --no-panel            start with the side panel hidden
+  --bench               pan at full resolution for 8 s and print frame times
+  --screenshot OUT.png  save the window once every visible tile has loaded, then quit
+  --automation FILE     run automation commands from FILE, then quit (see docs/automation.md)
+  --automation-port N   take automation commands on 127.0.0.1:N, one per line, JSON replies";
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
@@ -10,34 +28,86 @@ fn main() -> eframe::Result {
     .init();
 
     let mut opts = StartOptions::default();
+    let mut adjust = patina_core::DisplayAdjust::default();
     let mut args = std::env::args_os().skip(1);
+    let num = |args: &mut dyn Iterator<Item = std::ffi::OsString>, name: &str| -> f64 {
+        args.next()
+            .and_then(|v| v.to_str()?.parse().ok())
+            .unwrap_or_else(|| {
+                eprintln!("{name} needs a number\n\n{USAGE}");
+                std::process::exit(2);
+            })
+    };
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--demo") => opts.demo = true,
-            Some("--zoom") => {
-                opts.zoom = args.next().and_then(|v| v.to_str()?.parse().ok());
-            }
+            Some("--demo-multiplex") => opts.demo_multiplex = true,
+            Some("--zoom") => opts.zoom = Some(num(&mut args, "--zoom")),
+            Some("--brightness") => adjust.brightness = num(&mut args, "--brightness") as f32,
+            Some("--contrast") => adjust.contrast = num(&mut args, "--contrast") as f32,
+            Some("--gamma") => adjust.gamma = num(&mut args, "--gamma") as f32,
+            Some("--no-panel") => opts.no_panel = true,
+            Some("--bench") => opts.bench = true,
             Some("--screenshot") => opts.screenshot = args.next().map(Into::into),
+            Some("--automation") => {
+                let Some(path) = args.next() else {
+                    eprintln!("--automation needs a script file\n\n{USAGE}");
+                    std::process::exit(2);
+                };
+                let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+                    eprintln!("{}: {e}", path.to_string_lossy());
+                    std::process::exit(2);
+                });
+                match patina_app::parse_script(&text) {
+                    Ok(mut cmds) => {
+                        // A script always ends by quitting.
+                        cmds.push(patina_app::AutomationCmd::Quit);
+                        opts.script = cmds;
+                    }
+                    Err(e) => {
+                        eprintln!("{}: {e}", path.to_string_lossy());
+                        std::process::exit(2);
+                    }
+                }
+            }
+            Some("--automation-port") => {
+                opts.automation_port = Some(num(&mut args, "--automation-port") as u16);
+            }
             Some("-h" | "--help") => {
-                println!("Usage: patina [SLIDE] [--demo] [--zoom FACTOR] [--screenshot OUT.png]");
+                println!("{USAGE}");
                 return Ok(());
             }
-            _ => opts.path = Some(arg.into()),
+            _ => opts.target = Some(arg.to_string_lossy().into_owned()),
         }
     }
+    opts.adjust = Some(adjust);
 
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Patina")
             .with_inner_size([1280.0, 800.0])
             .with_drag_and_drop(true),
+        // The tile renderer draws inside egui's render pass and assumes
+        // these defaults: wgpu, no MSAA, no depth buffer.
+        renderer: eframe::Renderer::Wgpu,
+        multisampling: 0,
+        depth_buffer: 0,
         ..Default::default()
     };
+    let mut native = native;
+    if opts.bench {
+        // --bench measures how fast frames can be made, not the display rate.
+        native.wgpu_options.surface.present_mode = egui_wgpu::wgpu::PresentMode::AutoNoVsync;
+    }
     eframe::run_native(
         "Patina",
         native,
         Box::new(move |cc| Ok(Box::new(ViewerApp::new(cc, opts)))),
-    )
+    )?;
+    if patina_app::automation_failed() {
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 #[cfg(target_arch = "wasm32")]

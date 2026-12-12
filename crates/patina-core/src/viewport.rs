@@ -153,6 +153,61 @@ impl Viewport {
 
     /// Tiles of `level` that intersect `screen`, nearest the centre first.
     pub fn visible_tiles(&self, info: &SlideInfo, level: u32, screen: Rect) -> Vec<VisibleTile> {
+        self.tiles_with_margin(info, level, screen, 0)
+    }
+
+    /// Tiles worth loading before they are needed: the ring `margin` tiles
+    /// beyond the screen at `level`, then the visible tiles one level
+    /// coarser (what a zoom-out shows first). Visible tiles at `level` are
+    /// not included.
+    pub fn prefetch_tiles(
+        &self,
+        info: &SlideInfo,
+        level: u32,
+        screen: Rect,
+        margin: u64,
+    ) -> Vec<TileKey> {
+        let visible: std::collections::HashSet<TileKey> = self
+            .visible_tiles(info, level, screen)
+            .iter()
+            .map(|t| t.key)
+            .collect();
+        let mut out: Vec<TileKey> = self
+            .tiles_with_margin(info, level, screen, margin)
+            .into_iter()
+            .map(|t| t.key)
+            .filter(|k| !visible.contains(k))
+            .collect();
+        if level < info.coarsest_level() {
+            out.extend(
+                self.visible_tiles(info, level + 1, screen)
+                    .into_iter()
+                    .map(|t| t.key),
+            );
+        }
+        out
+    }
+
+    /// The tile of `level` that contains the centre of `key`, for finding
+    /// a coarser stand-in while `key` loads.
+    pub fn parent_at(info: &SlideInfo, key: TileKey, level: u32) -> Option<TileKey> {
+        let from = info.levels.get(key.level as usize)?;
+        let to = info.levels.get(level as usize)?;
+        let ts = f64::from(info.tile_size);
+        let cx = (key.col as f64 + 0.5) * ts * from.downsample;
+        let cy = (key.row as f64 + 0.5) * ts * from.downsample;
+        let span = ts * to.downsample;
+        let k = TileKey::new(level, (cx / span) as u64, (cy / span) as u64);
+        info.check_key(k).ok().map(|()| k)
+    }
+
+    fn tiles_with_margin(
+        &self,
+        info: &SlideInfo,
+        level: u32,
+        screen: Rect,
+        margin: u64,
+    ) -> Vec<VisibleTile> {
         let Some(l) = info.levels.get(level as usize) else {
             return Vec::new();
         };
@@ -164,10 +219,10 @@ impl Viewport {
         let vis = self.visible_slide_rect(screen);
         // Level-0 extent of one tile at this level.
         let span = ts * ds;
-        let c0 = (vis.min.x / span).floor().max(0.0) as u64;
-        let r0 = (vis.min.y / span).floor().max(0.0) as u64;
-        let c1 = ((vis.max.x / span).ceil().max(0.0) as u64).min(cols);
-        let r1 = ((vis.max.y / span).ceil().max(0.0) as u64).min(rows);
+        let c0 = ((vis.min.x / span).floor().max(0.0) as u64).saturating_sub(margin);
+        let r0 = ((vis.min.y / span).floor().max(0.0) as u64).saturating_sub(margin);
+        let c1 = ((vis.max.x / span).ceil().max(0.0) as u64 + margin).min(cols);
+        let r1 = ((vis.max.y / span).ceil().max(0.0) as u64 + margin).min(rows);
         let mut out = Vec::new();
         for row in r0..r1 {
             for col in c0..c1 {
@@ -232,6 +287,7 @@ mod tests {
             microns_per_pixel: None,
             vendor: None,
             associated: vec![],
+            channels: Default::default(),
         }
     }
 
@@ -287,5 +343,44 @@ mod tests {
         }
         // The first tile is the one under the centre.
         assert_eq!(tiles[0].key, TileKey::new(0, 8, 4));
+    }
+
+    #[test]
+    fn prefetch_is_a_ring_plus_the_next_level() {
+        let i = info();
+        let v = Viewport {
+            center: Vec2::new(2100.0, 1100.0),
+            zoom: 1.0,
+        };
+        let visible: Vec<TileKey> = v
+            .visible_tiles(&i, 0, screen())
+            .iter()
+            .map(|t| t.key)
+            .collect();
+        let pre = v.prefetch_tiles(&i, 0, screen(), 1);
+        assert!(pre.iter().all(|k| !visible.contains(k)));
+        let ring: Vec<_> = pre.iter().filter(|k| k.level == 0).collect();
+        let coarser: Vec<_> = pre.iter().filter(|k| k.level == 1).collect();
+        assert!(!ring.is_empty() && !coarser.is_empty());
+        // The ring sits right outside the visible block.
+        let (vc0, vc1) = (
+            visible.iter().map(|k| k.col).min().unwrap(),
+            visible.iter().map(|k| k.col).max().unwrap(),
+        );
+        assert!(ring.iter().all(|k| k.col + 1 >= vc0 && k.col <= vc1 + 1));
+    }
+
+    #[test]
+    fn parent_tile_contains_child_centre() {
+        let i = info();
+        // Level 0 tile (9, 5) covers x 2304..2560; level 1 tiles span 1024.
+        assert_eq!(
+            Viewport::parent_at(&i, TileKey::new(0, 9, 5), 1),
+            Some(TileKey::new(1, 2, 1))
+        );
+        assert_eq!(
+            Viewport::parent_at(&i, TileKey::new(0, 9, 5), 2),
+            Some(TileKey::new(2, 0, 0))
+        );
     }
 }

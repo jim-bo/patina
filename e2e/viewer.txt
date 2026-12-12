@@ -1,0 +1,46 @@
+# End-to-end check of the real app, run under xvfb in CI:
+#   patina --automation e2e/viewer.txt
+# Screenshots land in e2e-out/. Needs `patina-server --demo` on port 7171.
+
+# Local demo slide: fit, then zoom with the keyboard and mouse.
+demo
+screenshot e2e-out/01-demo-fit.png
+key Plus
+key Plus
+scroll 500 400 600
+wait
+screenshot e2e-out/02-demo-zoomed.png
+
+# Drag pans; the arrow key pans too.
+drag 600 400 300 250
+key ArrowRight
+wait
+state
+screenshot e2e-out/03-demo-panned.png
+
+# Commands from the registry, and display adjustments.
+run view.native
+adjust 0.05 1.5 0.8
+layer slide-panel off
+wait
+screenshot e2e-out/04-demo-native-adjusted.png
+adjust 0 1 1
+layer slide-panel on
+
+# Multiplex demo: 6 channels, 16-bit; hide two channels.
+demo-multiplex
+zoom 30
+wait
+screenshot e2e-out/05-multiplex.png
+channel 0 off
+channel 3 off
+wait
+state
+screenshot e2e-out/06-multiplex-channels-off.png
+
+# The same demo slide served by patina-server over HTTP.
+open http://127.0.0.1:7171/slides/demo
+zoom 8
+wait
+state
+screenshot e2e-out/07-remote.png
