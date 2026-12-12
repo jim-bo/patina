@@ -1,15 +1,17 @@
 //! Format-support matrix: opens every slide of the public test corpus through
-//! `patina_slide::open` (wsi-rs) and reads a few tiles from each.
+//! `patina_slide::open` (wsi-rs, or Patina's own OME-TIFF and OME-Zarr
+//! readers) and reads a few tiles from each.
 //!
 //! `scripts/fetch-corpus.py` downloads the corpus and writes `index.json`;
 //! point `PATINA_CORPUS_DIR` at its folder. The test is skipped when the
 //! variable is unset, so `cargo test` works offline.
 //!
 //! Each slide's result is checked against the manifest's `expect`:
-//! `pass` must open and read (as RGBA display tiles, or for multichannel and
-//! 16-bit images at least as stored per-channel tiles), `fail` must be rejected (a format wsi-rs does
-//! not read yet; if it starts working the test says so and the manifest
-//! should change), `unknown` is only reported. A markdown table is written to
+//! `pass` must open and read (as RGBA display tiles or per-channel planes,
+//! or for multichannel and 16-bit images at least as stored per-channel
+//! tiles in wsi-rs), `fail` must be rejected (a format Patina does not read
+//! yet; if it starts working the test says so and the manifest should
+//! change), `unknown` is only reported. A markdown table is written to
 //! `PATINA_CORPUS_REPORT` (default `target/corpus-report.md`) and printed.
 
 use std::fmt::Write as _;
@@ -108,6 +110,17 @@ fn read(source: &dyn TileSource, key: TileKey) -> Result<Vec<u8>, String> {
     match tile.data {
         TileData::Rgba8(px) if px.len() == w as usize * h as usize * 4 => Ok(px),
         TileData::Rgba8(px) => Err(format!("tile {key:?} has {} bytes", px.len())),
+        // Multichannel slides: one plane per channel.
+        TileData::Channels {
+            pixel_type, planes, ..
+        } => {
+            let want = w as usize * h as usize * pixel_type.bytes();
+            match planes.iter().find(|p| p.len() != want) {
+                Some(p) => Err(format!("tile {key:?} has a {}-byte plane", p.len())),
+                None if planes.is_empty() => Err(format!("tile {key:?} has no planes")),
+                None => Ok(planes.concat()),
+            }
+        }
         // Encoded and multi-channel tiles are not RGBA display tiles.
         #[allow(unreachable_patterns)]
         _ => Err(format!("tile {key:?} is not decoded RGBA")),
@@ -176,11 +189,28 @@ fn probe_native(path: &Path) -> Result<Native, String> {
 }
 
 fn check(path: &Path) -> Result<Summary, String> {
-    let native = probe_native(path)?;
-    Ok(Summary {
-        native,
-        display: check_display(path),
-    })
+    let display = check_display(path);
+    let native = match (probe_native(path), &display) {
+        (Ok(n), _) => n,
+        // wsi-rs cannot open it (striped OME-TIFF, OME-Zarr); describe it
+        // from what Patina's own reader reports.
+        (Err(_), Ok(d)) => Native {
+            channels: if d.info.channels.is_rgb() {
+                1
+            } else {
+                d.info.channels.count() as u32
+            },
+            sample: match d.info.channels.pixel_type() {
+                patina_core::PixelType::U8 => "8-bit",
+                patina_core::PixelType::U16 => "16-bit",
+                patina_core::PixelType::F32 => "float32",
+                patina_core::PixelType::U32 => "other",
+            },
+            planes: Ok(0),
+        },
+        (Err(e), Err(_)) => return Err(e),
+    };
+    Ok(Summary { native, display })
 }
 
 /// Open a slide and read, on every level, the first, centre and last tile.
@@ -263,7 +293,7 @@ fn corpus_format_matrix() {
     let mut report = String::new();
     writeln!(
         report,
-        "# Format-support matrix\n\nwsi-rs via `patina_slide::open`, corpus tier `{}`.\n",
+        "# Format-support matrix\n\n`patina_slide::open`, corpus tier `{}`.\n",
         index.tier
     )
     .unwrap();
