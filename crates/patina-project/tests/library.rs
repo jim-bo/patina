@@ -177,6 +177,8 @@ fn export_and_import_round_trip() {
     assert_eq!(opened.id(), p);
     let got = block_on(opened.get_slide(&p, &s)).unwrap();
     assert_eq!(got.uri, inside);
+    // Windows will not move a folder holding an open file.
+    drop(opened);
 
     // Move the folder; another library imports it from its new place.
     let moved = dir.join("moved");
