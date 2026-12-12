@@ -4,7 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use patina_core::{LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource};
-use wsi_rs::{Slide, TileViewRequest, WsiError};
+use wsi_rs::{CacheConfig, Slide, SlideOpenOptions, TileViewRequest, WsiError};
 
 /// Display-grid tile size. wsi-rs re-tiles to any grid, whatever the file
 /// stores, so the viewer always sees square 512-pixel tiles.
@@ -22,7 +22,23 @@ fn backend(e: WsiError) -> PatinaError {
 
 impl WsiSlide {
     pub fn open(path: &Path) -> Result<Self> {
-        let slide = Slide::open(path).map_err(backend)?;
+        Self::from_slide(path, Slide::open(path).map_err(backend)?)
+    }
+
+    /// Open with wsi-rs's tile caches turned off, so every read decodes
+    /// from the file. For benchmarks; the viewer wants [`Self::open`].
+    pub fn open_uncached(path: &Path) -> Result<Self> {
+        let cache = CacheConfig::deterministic()
+            .with_shared_tile_bytes(0)
+            .with_display_tile_bytes(0);
+        let options = SlideOpenOptions::default().with_cache_config(cache);
+        Self::from_slide(
+            path,
+            Slide::open_with_options(path, options).map_err(backend)?,
+        )
+    }
+
+    fn from_slide(path: &Path, slide: Slide) -> Result<Self> {
         let ds = slide.dataset();
         let series = ds
             .scenes
@@ -106,6 +122,26 @@ impl WsiSlide {
             out.extend_from_slice(&raw[start..start + cw as usize * 4]);
         }
         Ok(Tile::rgba(cw, ch, out))
+    }
+
+    /// Read a tile's compressed bytes as stored, without decoding. Lets the
+    /// benchmarks separate file reading from decoding.
+    pub fn read_tile_encoded(&self, key: TileKey) -> Result<Vec<u8>> {
+        self.info.check_key(key)?;
+        let req = TileViewRequest::new(
+            0usize,
+            0usize,
+            key.level,
+            key.col as i64,
+            key.row as i64,
+            TILE_SIZE,
+            TILE_SIZE,
+        );
+        let raw = self
+            .slide
+            .read_raw_compressed_display_tile(&req)
+            .map_err(backend)?;
+        Ok(raw.data().to_vec())
     }
 }
 

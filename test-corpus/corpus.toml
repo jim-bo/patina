@@ -1,0 +1,179 @@
+# Public test slides for Patina.
+#
+# Nothing here is committed to git: `scripts/fetch-corpus.py` downloads each
+# slide into `test-data/corpus/` (ignored by git) and CI caches that folder.
+# The integration test `crates/patina-slide/tests/corpus.rs` then opens every
+# slide through wsi-rs and writes the format-support matrix.
+#
+# Fields
+#   id        unique, used as the folder name
+#   format    human name shown in the matrix
+#   codec     compression of the pyramid tiles
+#   tier      "core" runs on every PR (Linux only); "extended" runs weekly
+#   url       download URL, or omitted when `generate` builds the file
+#   sha256    checked after download when present
+#   archive   "zip" when the download must be unpacked
+#   file      path of the slide inside the slide's folder; may be a glob
+#   generate  built locally by scripts/make-generated-samples.py
+#   expect    "pass": must open and read; "fail": must not open (a format
+#             wsi-rs does not read); "unknown": report only
+#
+# Sources: OpenSlide test data (CC0 or freely redistributable, see
+# https://openslide.cs.cmu.edu/download/openslide-testdata/) and the OME-TIFF
+# sample images (https://ome-model.readthedocs.io/en/stable/ome-tiff/data.html).
+# The SHA-256 values for OpenSlide files come from wsi-rs's own public parity
+# corpus.
+
+# ---------------------------------------------------------------- core tier
+
+[[slide]]
+id = "aperio-small"
+format = "Aperio SVS"
+codec = "JPEG"
+tier = "core"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs"
+file = "CMU-1-Small-Region.svs"
+expect = "pass"
+
+[[slide]]
+id = "aperio-jp2k"
+format = "Aperio SVS"
+codec = "JPEG 2000"
+tier = "core"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/JP2K-33003-1.svs"
+sha256 = "6205ccf75a8fa6c32df7c5c04b7377398971a490fb6b320d50d91f7ba6a0e6fd"
+file = "JP2K-33003-1.svs"
+expect = "pass"
+
+[[slide]]
+id = "hamamatsu-ndpi"
+format = "Hamamatsu NDPI"
+codec = "JPEG"
+tier = "core"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Hamamatsu/CMU-1.ndpi"
+sha256 = "edf4a1ccf395c7000ae93ad3b44c07d97043810e00be0c1d167dd09bbe436e46"
+file = "CMU-1.ndpi"
+expect = "pass"
+
+[[slide]]
+id = "mirax"
+format = "3DHISTECH MIRAX (MRXS)"
+codec = "JPEG"
+tier = "core"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Mirax/CMU-1.zip"
+sha256 = "d9fb29b7d52318a2e61ae9f259449330cab2118026874ea33ff64fe677db3daf"
+archive = "zip"
+file = "**/*.mrxs"
+expect = "pass"
+
+[[slide]]
+id = "generic-tiff"
+format = "Generic tiled TIFF"
+codec = "JPEG"
+tier = "core"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Generic-TIFF/CMU-1.tiff"
+sha256 = "73a7e89bc15576587c3d68e55d9bf92f09690280166240b48ff4b48230b13bcd"
+file = "CMU-1.tiff"
+expect = "pass"
+
+[[slide]]
+id = "ome-tiff-leica"
+format = "OME-TIFF (brightfield, Bio-Formats export)"
+codec = "unknown"
+tier = "core"
+url = "https://downloads.openmicroscopy.org/images/OME-TIFF/2016-06/sub-resolutions/Brightfield/Leica-1/Leica-1.ome.tiff"
+file = "Leica-1.ome.tiff"
+expect = "pass"
+
+[[slide]]
+id = "ome-tiff-generated"
+format = "OME-TIFF (tifffile, SubIFD pyramid)"
+codec = "JPEG"
+tier = "core"
+generate = "ome-tiff"
+file = "generated.ome.tiff"
+expect = "pass"
+
+[[slide]]
+id = "ome-zarr-generated"
+format = "OME-Zarr / NGFF v0.4"
+codec = "none"
+tier = "core"
+generate = "ome-zarr"
+file = "generated.ome.zarr"
+# wsi-rs has no Zarr reader. Patina will need its own OME-Zarr TileSource.
+expect = "fail"
+
+# ------------------------------------------------------------ extended tier
+
+[[slide]]
+id = "philips-tiff"
+format = "Philips TIFF"
+codec = "JPEG"
+tier = "extended"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Philips-TIFF/Philips-4.tiff"
+sha256 = "6a743d3bbf721a63f1fc2920f41ddcca43571346665114c6827e63efe034a0b0"
+file = "Philips-4.tiff"
+expect = "pass"
+
+[[slide]]
+id = "leica-scn"
+format = "Leica SCN"
+codec = "JPEG"
+tier = "extended"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Leica/Leica-1.scn"
+sha256 = "63a3c00fef5215497a9725cf19092a93f7f5ff855ce8561af74b087631831a97"
+file = "Leica-1.scn"
+expect = "pass"
+
+[[slide]]
+id = "ventana-bif"
+format = "Ventana BIF"
+codec = "JPEG"
+tier = "extended"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Ventana/OS-2.bif"
+sha256 = "8c0bcfe258574e1ec5640d280f9c5b664b76840f52b9cdcd321ec690c113dbd2"
+file = "OS-2.bif"
+expect = "pass"
+
+[[slide]]
+id = "dicom-3dhistech"
+format = "DICOM WSI"
+codec = "JPEG"
+tier = "extended"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/3DHISTECH-1.zip"
+sha256 = "f7306843363c08ab86539f52acbe492917c440df50231d06b9b2e1657ac9e6a8"
+archive = "zip"
+file = "**/*.dcm"
+expect = "pass"
+
+[[slide]]
+id = "zeiss-zvi"
+format = "Zeiss ZVI"
+codec = "JPEG"
+tier = "extended"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Zeiss/Zeiss-1-Merged.zvi"
+sha256 = "507a59a0a22e7a51ee8f19f82bdfe9291e10f49dd73d2f552a6d9b5b516fc72a"
+file = "Zeiss-1-Merged.zvi"
+expect = "pass"
+
+[[slide]]
+id = "olympus-vsi"
+format = "Olympus VSI"
+codec = "JPEG"
+tier = "extended"
+url = "https://openslide.cs.cmu.edu/download/openslide-testdata/Olympus/OS-1.zip"
+sha256 = "a273c82158b97554f1286146a841998ff1e05fd0dcb987a9feb81a18c9f3e1be"
+archive = "zip"
+file = "**/*.vsi"
+expect = "pass"
+
+[[slide]]
+id = "ome-tiff-fluorescence"
+format = "OME-TIFF (fluorescence, 5 channels)"
+codec = "unknown"
+tier = "extended"
+url = "https://downloads.openmicroscopy.org/images/OME-TIFF/2016-06/sub-resolutions/Fluorescence/LuCa-7color_Scan1.ome.tiff"
+file = "LuCa-7color_Scan1.ome.tiff"
+# Opening may work while the RGBA display path refuses 5 channels.
+expect = "unknown"
