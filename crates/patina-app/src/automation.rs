@@ -164,6 +164,8 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
                 Some("scale-bar") => Layer::ScaleBar,
                 Some("slide-panel") => Layer::SlidePanel,
                 Some("adjust-panel") => Layer::AdjustPanel,
+                Some("detections") => Layer::Detections,
+                Some("measurements") => Layer::MeasurementPanel,
                 o => return Err(format!("unknown layer {o:?}")),
             };
             let on = match w.next() {

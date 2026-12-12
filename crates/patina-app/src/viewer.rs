@@ -7,16 +7,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use egui::{Color32, Pos2, Rect as ERect, Sense, TextureHandle, Vec2 as EVec2};
-use patina_api::{Annotations, CommandResult, Layer, Menu, Registry, Tool, Value, Viewer};
+use patina_api::{
+    Annotations, CommandResult, Detections, Detector, Layer, Menu, Region, Registry, Tool, Value,
+    Viewer,
+};
 use patina_core::{
     ChannelDisplay, ChannelStats, Channels, DisplayAdjust, RangePreset, Rect, SlideInfo,
     SyntheticSource, Tile, TileKey, TileSource, Vec2, Viewport,
 };
 
 use crate::actions::{self, ActionLog, Source};
+use crate::analysis::{self, AnalysisRun, DetectDraft, TableUi};
 use crate::annotate::{self, Interaction, PropsDraft};
 use crate::automation::{self, Cmd, Toggle};
-use crate::builtin::{Builtins, toggled_layer};
+use crate::builtin::toggled_layer;
 use crate::decode::Decoded;
 use crate::loader::{Job, TileLoader, block_on};
 use crate::overview;
@@ -67,6 +71,9 @@ pub struct StartOptions {
     /// project that keeps slides opened without a project. `None` (the
     /// default, and what tests use) keeps neither.
     pub config_dir: Option<std::path::PathBuf>,
+    /// More folders to look in for model cards (`--models`), before
+    /// `PATINA_MODELS` and the per-user model folder.
+    pub models: Vec<std::path::PathBuf>,
 }
 
 static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
@@ -135,6 +142,8 @@ struct OpenSlide {
     associated: Vec<(String, TextureHandle)>,
     /// This slide's annotations, selection and undo history.
     annotations: Annotations,
+    /// Detected nuclei and cells with their measurements.
+    detections: Detections,
 }
 
 impl OpenSlide {
@@ -164,6 +173,7 @@ impl OpenSlide {
             source,
             displays,
             annotations: Annotations::new(actions::id_seed()),
+            detections: Detections::new(),
             generation: 0,
             overview_dirty: false,
             stats: None,
@@ -359,6 +369,13 @@ const BENCH_SPEED: f64 = 1200.0;
 
 /// Everything commands can reach. Kept apart from the [`Registry`] so a
 /// command can borrow it mutably while the registry is borrowed.
+#[cfg(not(target_arch = "wasm32"))]
+fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
+    servers
+        .find(server)
+        .map_or_else(|| server.to_owned(), |e| e.url.clone())
+}
+
 struct State {
     ctx: egui::Context,
     slide: Option<OpenSlide>,
@@ -404,6 +421,47 @@ struct State {
     config_dir: Option<std::path::PathBuf>,
     /// Recently opened project files, newest first.
     recent: Vec<String>,
+    /// Detectors from the registry.
+    detectors: Vec<Arc<dyn Detector>>,
+    /// The detection running in the background.
+    analysis: Option<AnalysisRun>,
+    /// The outcome of the last detection, for `analysis.status`.
+    last_analysis: Value,
+    /// The cell detection dialog, when open.
+    analysis_dialog: Option<DetectDraft>,
+    /// A detection file dialog to show (`export-csv`, ...).
+    analysis_file: Option<String>,
+    /// The measurement table's view options.
+    table: TableUi,
+    /// The model download running in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    download: Option<crate::models::Download>,
+    /// The outcome of the last model download.
+    last_download: Value,
+    /// The Download models dialog, when open.
+    #[cfg(not(target_arch = "wasm32"))]
+    models_dialog: Option<crate::models::ModelsDraft>,
+    /// Signed-in servers and `patina serve`'s.
+    #[cfg(not(target_arch = "wasm32"))]
+    servers: crate::servers::Servers,
+    /// The sign-in dialog, when open.
+    sign_in: Option<SignInDraft>,
+    /// The start screen's chosen source: `None` for this computer, else a
+    /// server's URL.
+    #[cfg(not(target_arch = "wasm32"))]
+    start_source: Option<String>,
+    /// The open server slide's annotations as last accepted, to undo
+    /// changes the user's access does not allow.
+    ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+}
+
+/// The sign-in dialog's fields.
+#[derive(Default, Clone)]
+pub struct SignInDraft {
+    pub url: String,
+    pub login: String,
+    pub password: String,
+    pub error: Option<String>,
 }
 
 impl State {
@@ -517,7 +575,67 @@ impl State {
     /// Save the open project slide's annotations and display settings if
     /// they changed. Changes wait `delay` seconds (so a slider drag is one
     /// save) unless `force`.
+    /// On a server project, undo any annotation change the user's access
+    /// does not allow (whatever made it: a tool, a command or an agent),
+    /// and say why. The server would refuse the save anyway; this keeps
+    /// the screen honest.
+    fn guard_annotations(&mut self) {
+        let Some(access) = self.project_access() else {
+            self.ann_baseline = None;
+            return;
+        };
+        let Some(s) = &mut self.slide else { return };
+        let generation = s.annotations.generation();
+        let Some((seen, base)) = &self.ann_baseline else {
+            self.ann_baseline = Some((generation, s.annotations.all().to_vec()));
+            return;
+        };
+        if generation == *seen {
+            return;
+        }
+        let owner = |a: &patina_core::Annotation| a.owner.clone().or_else(|| a.author.clone());
+        let current = s.annotations.all();
+        let mut refusal = None;
+        for a in current {
+            let r = match base.iter().find(|b| b.id == a.id) {
+                None => access.check(patina_core::Action::Annotate),
+                Some(old) if old != a => access.check_annotation(owner(old).as_deref()),
+                Some(_) => Ok(()),
+            };
+            if let Err(why) = r {
+                refusal = Some(why);
+                break;
+            }
+        }
+        if refusal.is_none() {
+            for old in base {
+                if !current.iter().any(|a| a.id == old.id)
+                    && let Err(why) = access.check_annotation(owner(old).as_deref())
+                {
+                    refusal = Some(why);
+                    break;
+                }
+            }
+        }
+        match refusal {
+            Some(why) => {
+                let base = base.clone();
+                // Put back the accepted state, selection kept where it can be.
+                let selected = s.annotations.selected_ids().to_vec();
+                let classes = s.annotations.classes().to_vec();
+                s.annotations.load(base.clone(), classes);
+                s.annotations.select(&selected);
+                // The baseline may hold changes not saved yet, so the
+                // next autosave writes it.
+                self.ann_baseline = Some((s.annotations.generation(), base));
+                self.notice = Some(why);
+            }
+            None => self.ann_baseline = Some((generation, current.to_vec())),
+        }
+    }
+
     fn project_autosave(&mut self, now: f64, force: bool) {
+        self.guard_annotations();
         let display = self.display_settings();
         let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
             return;
@@ -530,7 +648,11 @@ impl State {
                 let saved = open.saved_display.as_ref().map(|d| d.adjust);
                 saved != Some(self.adjust)
             });
-        if generation == open.saved_generation && !display_changed {
+        let det_generation = s.detections.generation();
+        if generation == open.saved_generation
+            && !display_changed
+            && det_generation == open.saved_detections
+        {
             open.dirty_since = None;
             return;
         }
@@ -552,9 +674,28 @@ impl State {
                     open.saved_generation = generation;
                     p.dirty = true;
                 }
+                Err(patina_core::PatinaError::Forbidden(why)) => {
+                    error = Some(format!("Not saved: {why}"))
+                }
                 Err(e) => error = Some(format!("Could not save annotations: {e}")),
             }
         }
+        // Detections are kept only where the user may annotate.
+        if det_generation != open.saved_detections && p.access.allows(patina_core::Action::Annotate)
+        {
+            let data = (!s.detections.is_empty()).then(|| s.detections.encode());
+            match crate::loader::block_on(p.store.save_detections(&p.id, &open.slide, data)) {
+                Ok(()) => {
+                    open.saved_detections = det_generation;
+                    p.dirty = true;
+                }
+                Err(e) => {
+                    open.saved_detections = det_generation;
+                    error = Some(format!("Could not save detections: {e}"));
+                }
+            }
+        }
+        let display_changed = display_changed && p.access.allows(patina_core::Action::Organise);
         if display_changed {
             match crate::loader::block_on(p.store.save_display(
                 &p.id,
@@ -597,6 +738,130 @@ impl State {
     }
 
     /// The view as JSON, for automation clients.
+    fn channel_names(&self) -> Vec<String> {
+        match self.slide.as_ref().map(|s| &s.info().channels) {
+            Some(Channels::Multi { channels, .. }) => {
+                channels.iter().map(|c| c.name.clone()).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Collect a finished detection run, putting its objects on the slide
+    /// it ran on.
+    /// Pick up models installed since start (downloads, a new data
+    /// folder): a detector for each new card, replacing any with its id.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn rescan_models(&mut self) {
+        for d in patina_analysis::installed_detectors() {
+            match self.detectors.iter_mut().find(|x| x.id() == d.id()) {
+                Some(x) => *x = d,
+                None => self.detectors.push(d),
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_download(&mut self) {
+        let Some(d) = &mut self.download else {
+            return;
+        };
+        let Some(result) = d.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let d = self.download.take().expect("checked");
+        let secs = d.started.elapsed().as_secs_f64();
+        self.last_download = match result {
+            Ok(offers) => {
+                let names: Vec<&str> = offers.iter().map(|o| o.name.as_str()).collect();
+                self.notice = Some(format!("Installed models: {}", names.join(", ")));
+                self.rescan_models();
+                serde_json::json!({
+                    "state": "done", "models": names, "folder": d.dest.display().to_string(),
+                    "source": d.source, "seconds": secs,
+                })
+            }
+            Err(e) => {
+                let cancelled = e == patina_core::analysis::CANCELLED;
+                self.notice = Some(if cancelled {
+                    "Model download cancelled".into()
+                } else {
+                    format!("Model download failed: {e}")
+                });
+                serde_json::json!({
+                    "state": if cancelled { "cancelled" } else { "failed" },
+                    "error": if cancelled { Value::Null } else { Value::String(e) },
+                    "source": d.source, "seconds": secs,
+                })
+            }
+        };
+    }
+
+    fn poll_analysis(&mut self) {
+        let Some(run) = &mut self.analysis else {
+            return;
+        };
+        let Some(result) = run.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let run = self.analysis.take().expect("checked");
+        let secs = run.started.elapsed().as_secs_f64();
+        match result {
+            Ok(out) => {
+                let same = self
+                    .slide
+                    .as_ref()
+                    .is_some_and(|s| Arc::ptr_eq(&s.source, &run.source));
+                let summary = out.run.clone();
+                if same {
+                    let s = self.slide.as_mut().expect("checked");
+                    let n = analysis::apply(&mut s.detections, &run.region, out);
+                    self.notice = Some(format!("{}: {n} objects in {secs:.1} s", run.label));
+                    self.hidden.remove(&Layer::Detections);
+                    self.hidden.remove(&Layer::MeasurementPanel);
+                    self.log.push(
+                        self.actor,
+                        "analysis.finished",
+                        &serde_json::json!({ "detector": run.detector }),
+                        &Ok(serde_json::json!({ "objects": n, "seconds": secs })),
+                        actions::now_rfc3339(),
+                    );
+                } else {
+                    self.notice = Some(format!(
+                        "{} finished after the slide was closed; results dropped",
+                        run.label
+                    ));
+                }
+                self.last_analysis = serde_json::json!({
+                    "state": if same { "done" } else { "dropped" },
+                    "detector": run.detector,
+                    "region": run.region.bounds,
+                    "parent": run.region.parent,
+                    "seconds": secs,
+                    "run": summary,
+                });
+            }
+            Err(e) => {
+                let cancelled = e == patina_core::analysis::CANCELLED;
+                self.notice = Some(if cancelled {
+                    format!("{} cancelled", run.label)
+                } else {
+                    format!("{} failed: {e}", run.label)
+                });
+                self.last_analysis = serde_json::json!({
+                    "state": if cancelled { "cancelled" } else { "failed" },
+                    "detector": run.detector,
+                    "error": if cancelled { Value::Null } else { Value::String(e) },
+                    "seconds": secs,
+                });
+            }
+        }
+    }
+
     fn state_json(&self) -> serde_json::Value {
         let Some(s) = &self.slide else {
             return serde_json::json!({ "slide": null, "project": self.project_json() });
@@ -660,6 +925,9 @@ impl State {
             "redo": s.annotations.redo_label(),
             "gpu_tiles": self.renderer.as_ref().map_or(0, TileRenderer::len),
             "tile_errors": s.failed.len(),
+            "detections": s.detections.len(),
+            "selected_detection": s.detections.selected(),
+            "analysis": self.analysis_status()["state"],
             "project": self.project_json(),
         })
     }
@@ -852,6 +1120,10 @@ impl Viewer for State {
     }
 
     fn actor(&self) -> String {
+        // On a server everything is recorded as the signed-in user.
+        if let Some(a) = self.project_access() {
+            return a.user;
+        }
         match self.actor {
             Source::User => self.user.clone(),
             other => other.name().to_owned(),
@@ -929,11 +1201,17 @@ impl Viewer for State {
         let slide = slide.to_owned();
         let record =
             crate::loader::block_on(store.get_slide(&id, &slide)).map_err(|e| e.to_string())?;
-        let source = crate::project::open_uri(&record.uri)
+        let source = p
+            .open_slide(&record.uri)
             .map_err(|e| format!("Could not open {}: {e}", record.name))?;
         let saved = crate::loader::block_on(store.load_annotations(&id, &slide))
             .map_err(|e| e.to_string())?;
         let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
+        let detections = match crate::loader::block_on(store.load_detections(&id, &slide)) {
+            Ok(Some(bytes)) => Some(patina_core::Detections::decode(&bytes)?),
+            Ok(None) => None,
+            Err(e) => return Err(format!("Could not read detections: {e}")),
+        };
         self.open_source(source);
         let s = self.slide.as_mut().expect("just opened");
         s.apply_record(&record);
@@ -945,7 +1223,11 @@ impl Viewer for State {
             let (anns, classes) = patina_core::geojson::parse(features)?;
             s.annotations.load(anns, classes);
         }
+        if let Some(d) = detections {
+            s.detections = d;
+        }
         let generation = s.annotations.generation();
+        let saved_detections = s.detections.generation();
         self.apply_display(display);
         let saved_display = self.display_settings();
         if let Some(p) = &mut self.project {
@@ -953,12 +1235,15 @@ impl Viewer for State {
                 slide: slide.clone(),
                 revision: saved.revision,
                 saved_generation: generation,
+                saved_detections,
                 saved_display,
                 dirty_since: None,
             });
             p.browser = false;
             p.selection = vec![slide];
         }
+        self.ann_baseline = None;
+        self.guard_annotations();
         Ok(())
     }
 
@@ -1050,6 +1335,221 @@ impl Viewer for State {
         self.project_dialog = Some(kind.to_owned());
     }
 
+    fn project_access(&self) -> Option<patina_core::Access> {
+        self.project
+            .as_ref()
+            .filter(|p| !p.scratch && !p.access.is_local())
+            .map(|p| p.access.clone())
+    }
+
+    fn request_sign_in(&mut self) {
+        self.sign_in.get_or_insert_with(SignInDraft::default);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn servers(&self) -> Value {
+        self.servers.to_json()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sign_in(&mut self, url: &str, login: &str, password: &str) -> Result<Value, String> {
+        let e = self.servers.sign_in(url, login, password)?;
+        let j = e.to_json();
+        self.start_source = Some(e.url.clone());
+        Ok(j)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sign_out(&mut self, server: &str) -> Result<(), String> {
+        let url = self.servers.find(server).map(|e| e.url.clone());
+        if url.is_some() && self.project.as_ref().and_then(|p| p.server_url.clone()) == url {
+            self.close_project();
+        }
+        self.servers.sign_out(server)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_store(&self, server: &str) -> Result<Arc<dyn patina_core::ProjectStore>, String> {
+        Ok(self.servers.store(server)?)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_projects(&mut self, server: &str) -> Result<Value, String> {
+        let e = self.servers.refresh(server)?;
+        Ok(Value::Array(
+            e.projects
+                .iter()
+                .map(|p| crate::servers::project_json(e, p))
+                .collect(),
+        ))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn create_server_project(
+        &mut self,
+        server: &str,
+        name: &str,
+        group: Option<&str>,
+    ) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let p = store
+            .create_project(name, "", group)
+            .map_err(|e| e.to_string())?;
+        let e = self.servers.refresh(server)?;
+        Ok(crate::servers::project_json(e, &p))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_server_project(&mut self, server: &str, project: &str) -> Result<Value, String> {
+        let e = self
+            .servers
+            .find(server)
+            .ok_or_else(|| format!("no server {server}; sign in first"))?;
+        let id = e
+            .projects
+            .iter()
+            .find(|p| p.info.id == project)
+            .or_else(|| e.projects.iter().find(|p| p.info.name == project))
+            .map_or_else(|| project.to_owned(), |p| p.info.id.clone());
+        let session = crate::project::open_server(e, &id)?;
+        self.close_project();
+        let info = serde_json::json!({
+            "id": session.id,
+            "name": session.info.name,
+            "server": session.server_url,
+            "slides": session.slides.len(),
+            "datasets": session.datasets.len(),
+            "access": crate::server_cmds::access_json(&session.access),
+        });
+        self.project = Some(session);
+        self.start_source = Some(e_url(server, &self.servers));
+        Ok(info)
+    }
+
+    fn detections(&self) -> Option<&Detections> {
+        self.slide.as_ref().map(|s| &s.detections)
+    }
+
+    fn detections_mut(&mut self) -> Option<&mut Detections> {
+        self.slide.as_mut().map(|s| &mut s.detections)
+    }
+
+    fn detectors(&self) -> Vec<Arc<dyn Detector>> {
+        self.detectors.clone()
+    }
+
+    fn start_detection(
+        &mut self,
+        detector: Arc<dyn Detector>,
+        region: Region,
+        params: Value,
+    ) -> Result<Value, String> {
+        if let Some(a) = &self.analysis {
+            return Err(format!(
+                "{} is still running; cancel it first (analysis.cancel)",
+                a.label
+            ));
+        }
+        let s = self.slide.as_ref().ok_or("no slide open")?;
+        if region.width() <= 0.0 || region.height() <= 0.0 {
+            return Err("the region is empty".into());
+        }
+        let run = AnalysisRun::start(&self.ctx, detector, s.source.clone(), region, params);
+        let status = run.status();
+        self.notice = Some(format!("{}: starting", run.label));
+        self.analysis = Some(run);
+        Ok(status)
+    }
+
+    fn analysis_status(&self) -> Value {
+        match &self.analysis {
+            Some(a) => a.status(),
+            None if self.last_analysis.is_null() => json_state("idle"),
+            None => self.last_analysis.clone(),
+        }
+    }
+
+    fn cancel_analysis(&mut self) {
+        if let Some(a) = &self.analysis {
+            a.progress.cancel();
+        }
+    }
+
+    fn request_analysis_dialog(&mut self, kind: &str) {
+        if kind == "detect" {
+            let multi = self
+                .slide
+                .as_ref()
+                .is_some_and(|s| !s.info().channels.is_rgb());
+            let names = self.channel_names();
+            self.analysis_dialog = Some(DetectDraft::new(&self.detectors, multi, &names));
+        } else if kind == "models" {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.models_dialog = Some(crate::models::ModelsDraft::new(&self.ctx));
+            }
+        } else {
+            self.analysis_file = Some(kind.to_owned());
+        }
+    }
+
+    fn data_folder(&self) -> Value {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::models::data_folder_json(self.config_dir.as_deref())
+        }
+        #[cfg(target_arch = "wasm32")]
+        Value::Null
+    }
+
+    fn set_data_folder(&mut self, path: Option<String>) -> Result<Value, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let v = crate::models::set_data_folder(self.config_dir.as_deref(), path)?;
+            self.rescan_models();
+            Ok(v)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = path;
+            Err("settings are not available in the browser".into())
+        }
+    }
+
+    fn start_model_download(
+        &mut self,
+        names: Vec<String>,
+        source: Option<String>,
+    ) -> Result<Value, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if self.download.is_some() {
+                return Err("a model download is already running".into());
+            }
+            let d = crate::models::Download::start(&self.ctx, names, source)?;
+            let status = d.status();
+            self.download = Some(d);
+            Ok(status)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (names, source);
+            Err("downloading models is not available in the browser".into())
+        }
+    }
+
+    fn model_download_status(&self) -> Value {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(d) = &self.download {
+            return d.status();
+        }
+        if self.last_download.is_null() {
+            json_state("idle")
+        } else {
+            self.last_download.clone()
+        }
+    }
+
     fn channel_displays(&self) -> Vec<ChannelDisplay> {
         self.slide
             .as_ref()
@@ -1119,6 +1619,10 @@ impl Viewer for State {
 }
 
 /// Keep a display usable: a non-empty window and a positive gamma.
+fn json_state(state: &str) -> Value {
+    serde_json::json!({ "state": state })
+}
+
 fn sanitise(mut d: ChannelDisplay) -> ChannelDisplay {
     if d.max.partial_cmp(&d.min) != Some(std::cmp::Ordering::Greater) {
         d.max = d.min + f32::EPSILON.max(d.min.abs() * 1e-6);
@@ -1155,6 +1659,9 @@ impl ViewerApp {
         let mut hidden = HashSet::new();
         // QuPath draws annotations as outlines until fill is turned on.
         hidden.insert(Layer::AnnotationFill);
+        hidden.insert(Layer::DetectionFill);
+        // The measurement table opens when a detection run finishes.
+        hidden.insert(Layer::MeasurementPanel);
         if options.headless {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
@@ -1164,11 +1671,12 @@ impl ViewerApp {
             hidden.insert(Layer::AdjustPanel);
             hidden.insert(Layer::AnnotationPanel);
         }
+        // The data folder (where downloaded models live) before the
+        // registry looks for models.
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::models::apply_settings(options.config_dir.as_deref());
         let mut app = Self {
-            #[cfg(not(target_arch = "wasm32"))]
-            registry: Registry::with(&[&Builtins, &crate::project_cmds::ProjectCommands]),
-            #[cfg(target_arch = "wasm32")]
-            registry: Registry::with(&[&Builtins]),
+            registry: crate::extensions::registry(),
             state: State {
                 ctx: cc.egui_ctx.clone(),
                 slide: None,
@@ -1205,6 +1713,23 @@ impl ViewerApp {
                     .map(crate::project::recent_projects)
                     .unwrap_or_default(),
                 config_dir: options.config_dir.clone(),
+                #[cfg(not(target_arch = "wasm32"))]
+                servers: crate::servers::Servers::load(options.config_dir.as_deref(), &cc.egui_ctx),
+                sign_in: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                start_source: None,
+                ann_baseline: None,
+                detectors: Vec::new(),
+                analysis: None,
+                last_analysis: Value::Null,
+                analysis_dialog: None,
+                analysis_file: None,
+                table: TableUi::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                download: None,
+                last_download: Value::Null,
+                #[cfg(not(target_arch = "wasm32"))]
+                models_dialog: None,
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -1218,6 +1743,11 @@ impl ViewerApp {
             headless: options.headless,
             quit: false,
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        for d in patina_analysis::detectors_in(&options.models) {
+            app.registry.add_detector(d);
+        }
+        app.state.detectors = app.registry.detectors().to_vec();
         app.auto
             .queue
             .extend(options.script.iter().cloned().map(|c| (c, None)));
@@ -1364,7 +1894,13 @@ impl ViewerApp {
                             if let Some(t) = crate::objects::tool_of(c.id) {
                                 b = b.selected(self.state.tool == t);
                             }
-                            if ui.add_enabled(c.enabled(&self.state), b).clicked() {
+                            let why = c.disabled_reason(&self.state);
+                            let r = ui.add_enabled(why.is_none(), b);
+                            let r = match &why {
+                                Some(w) => r.on_disabled_hover_text(w),
+                                None => r,
+                            };
+                            if r.clicked() {
                                 run = Some(c.id);
                                 ui.close();
                             }
@@ -1441,6 +1977,21 @@ impl ViewerApp {
                 if s.loader.busy() {
                     ui.separator();
                     ui.spinner();
+                }
+                if let Some(a) = &self.state.analysis {
+                    ui.separator();
+                    let (done, total) = a.progress.counts();
+                    ui.add(
+                        egui::ProgressBar::new(a.progress.fraction())
+                            .desired_width(160.0)
+                            .text(format!("{} {done}/{total} tiles", a.label)),
+                    );
+                    if ui.button("Cancel").clicked() {
+                        a.progress.cancel();
+                    }
+                } else if !s.detections.is_empty() {
+                    ui.separator();
+                    ui.label(format!("{} detections", s.detections.len()));
                 }
                 if let Some(e) = &s.first_error {
                     ui.separator();
@@ -1637,6 +2188,97 @@ impl ViewerApp {
         }
     }
 
+    /// The start screen: a list of sources on the left ("This computer"
+    /// and each server), and what the chosen one holds.
+    fn start_screen(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let st = &mut self.state;
+            let mut choose = None;
+            egui::Panel::left("sources")
+                .resizable(false)
+                .default_size(220.0)
+                .show(ui, |ui| {
+                    choose = crate::project_ui::sources(
+                        ui,
+                        &st.servers,
+                        st.start_source.as_deref(),
+                        &mut self.pending,
+                    );
+                });
+            if let Some(c) = choose {
+                st.start_source = c;
+            }
+            let source = st.start_source.as_deref().and_then(|u| st.servers.find(u));
+            if let Some(server) = source {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    crate::project_ui::server_projects(ui, server, &mut self.pending);
+                });
+                self.idle_frames = self.idle_frames.saturating_add(1);
+                return;
+            }
+        }
+        egui::CentralPanel::default().show(ui, |ui| {
+            crate::project_ui::start_screen(ui, &self.state.recent, &mut self.pending);
+        });
+        self.idle_frames = self.idle_frames.saturating_add(1);
+    }
+
+    fn sign_in_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut d) = self.state.sign_in.take() else {
+            return;
+        };
+        let mut open = true;
+        let mut go = false;
+        egui::Window::new("Sign in to a server")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_TOP, [0.0, 120.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                egui::Grid::new("sign-in").num_columns(2).show(ui, |ui| {
+                    ui.label("Server");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut d.url)
+                            .hint_text("https://patina.example.org")
+                            .desired_width(280.0),
+                    );
+                    ui.end_row();
+                    ui.label("Login");
+                    ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0));
+                    ui.end_row();
+                    ui.label("Password");
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut d.password)
+                            .password(true)
+                            .desired_width(280.0),
+                    );
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        go = true;
+                    }
+                    ui.end_row();
+                });
+                if let Some(e) = &d.error {
+                    ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+                }
+                ui.weak("The server is remembered; your password is not.");
+                if ui.button("Sign in").clicked() {
+                    go = true;
+                }
+            });
+        if go {
+            let args =
+                serde_json::json!({ "url": d.url, "login": d.login, "password": d.password });
+            match self.invoke("server.sign-in", &args, Source::User) {
+                Ok(_) => return,
+                Err(e) => d.error = Some(e),
+            }
+        }
+        if open {
+            self.state.sign_in = Some(d);
+        }
+    }
+
     fn url_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut url) = self.state.url_dialog.take() else {
             return;
@@ -1771,6 +2413,23 @@ impl ViewerApp {
             out
         };
         self.pending.extend(tools.edits);
+        // A click on a detection (and no annotation) selects it in the
+        // measurement table, as in QuPath.
+        if response.clicked()
+            && st.tool == Tool::Move
+            && !st.hidden.contains(&Layer::Detections)
+            && !s.detections.is_empty()
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let q = vp.screen_to_slide(to_vec(p), screen);
+            let tol = 4.0 / vp.zoom;
+            if s.annotations.hit_test([q.x, q.y], tol).is_none() {
+                let hit = s.detections.hit_test([q.x as f32, q.y as f32]);
+                if hit != s.detections.selected() {
+                    s.detections.select(hit);
+                }
+            }
+        }
         if response.hovered() && st.tool != Tool::Move {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
@@ -1887,6 +2546,17 @@ impl ViewerApp {
             fill: !st.hidden.contains(&Layer::AnnotationFill),
             names: !st.hidden.contains(&Layer::AnnotationNames),
         };
+        if !st.hidden.contains(&Layer::Detections) {
+            analysis::paint(
+                &painter,
+                &s.detections,
+                s.annotations.classes(),
+                &vp,
+                screen,
+                !st.hidden.contains(&Layer::DetectionFill),
+                st.draw.opacity,
+            );
+        }
         let hover = ctx.input(|i| i.pointer.hover_pos());
         annotate::paint(
             &painter,
@@ -1905,7 +2575,7 @@ impl ViewerApp {
             draw_overview(&painter, r, t, &info, &vp, screen);
         }
 
-        let loading = s.loader.busy() || s.jobs_pending();
+        let loading = s.loader.busy() || s.jobs_pending() || st.analysis.is_some();
         let dt = ctx.input(|i| i.unstable_dt);
         self.stats.push(dt);
         if self.options.bench {
@@ -1922,6 +2592,10 @@ impl ViewerApp {
     /// have loaded and stayed so for a few frames. Tests and automation wait
     /// on this.
     pub fn is_settled(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.servers.busy() || self.state.download.is_some() {
+            return false;
+        }
         self.idle_frames >= 3
     }
 
@@ -1953,6 +2627,11 @@ impl ViewerApp {
             .iter()
             .map(patina_api::Command::describe_json)
             .collect()
+    }
+
+    /// The message shown in the status bar, if any, for tests.
+    pub fn notice(&self) -> Option<&str> {
+        self.state.notice.as_deref()
     }
 
     /// The annotations of the open slide, for tests.
@@ -2067,6 +2746,81 @@ impl ViewerApp {
                 let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp);
                 self.pending.extend(edits);
             });
+    }
+
+    /// The measurement table, under the canvas.
+    fn measurement_panel(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        if st.hidden.contains(&Layer::MeasurementPanel) {
+            return;
+        }
+        let Some(s) = &st.slide else { return };
+        egui::Panel::bottom("measurements")
+            .resizable(true)
+            .default_size(200.0)
+            .min_size(80.0)
+            .show(ui, |ui| {
+                let edits = analysis::panel(ui, &s.detections, &mut st.table);
+                self.pending.extend(edits);
+            });
+    }
+
+    /// The cell detection dialog and the detection file dialogs.
+    fn analysis_dialogs(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(d) = self.state.models_dialog.take() {
+            let folder = crate::models::data_folder_json(self.state.config_dir.as_deref());
+            let status = self
+                .state
+                .download
+                .as_ref()
+                .map(crate::models::Download::status);
+            let (keep, run) =
+                crate::models::dialog(ctx, d, &folder, status.as_ref(), &self.state.last_download);
+            self.state.models_dialog = keep;
+            self.pending.extend(run);
+        }
+        if let Some(d) = self.state.analysis_dialog.take() {
+            let names = self.state.channel_names();
+            let region = analysis::region_name(&self.state);
+            let (keep, run) = analysis::dialog(ctx, d, &self.state.detectors, &names, region);
+            self.state.analysis_dialog = keep;
+            self.pending.extend(run);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(kind) = self.state.analysis_file.take() {
+            let stem = self
+                .state
+                .slide
+                .as_ref()
+                .map(|s| {
+                    std::path::Path::new(&s.info().name)
+                        .file_stem()
+                        .map_or_else(|| "slide".to_owned(), |x| x.to_string_lossy().into_owned())
+                })
+                .unwrap_or_else(|| "slide".into());
+            let picked = match kind.as_str() {
+                "export-csv" => rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name(format!("{stem}-measurements.csv"))
+                    .save_file()
+                    .map(|p| ("detections.export-csv", p)),
+                "export-geojson" => rfd::FileDialog::new()
+                    .add_filter("GeoJSON", &["geojson"])
+                    .set_file_name(format!("{stem}-cells.geojson"))
+                    .save_file()
+                    .map(|p| ("detections.export-geojson", p)),
+                "import-geojson" => rfd::FileDialog::new()
+                    .add_filter("GeoJSON", &["geojson", "json"])
+                    .pick_file()
+                    .map(|p| ("detections.import-geojson", p)),
+                _ => None,
+            };
+            if let Some((id, p)) = picked {
+                self.pending
+                    .push((id, serde_json::json!({ "path": p.to_string_lossy() })));
+            }
+        }
     }
 
     /// The properties dialog and the import and export file dialogs.
@@ -2447,6 +3201,141 @@ impl ViewerApp {
         }
     }
 
+    /// The files in one of the open server project's slide folders (or
+    /// the folders themselves, for `None`).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_files(&self, dir: Option<&str>) -> Result<Vec<crate::project::FileEntryUi>, String> {
+        let url = self
+            .state
+            .project
+            .as_ref()
+            .and_then(|p| p.server_url.clone())
+            .ok_or("this project is not on a server")?;
+        let store = self.state.servers.store(&url)?;
+        let entries = store.list_files(dir).map_err(|e| e.to_string())?;
+        Ok(entries
+            .into_iter()
+            .map(|e| crate::project::FileEntryUi {
+                name: e.name,
+                path: e.path,
+                dir: e.dir,
+            })
+            .collect())
+    }
+
+    /// Pick slides from the server's slide folders; "Add" goes on to the
+    /// usual add-slides dialog (dataset and tags).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_files_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut f) = self
+            .state
+            .project
+            .as_mut()
+            .and_then(|p| p.ui.server_files.take())
+        else {
+            return;
+        };
+        let mut open = true;
+        let mut go_to: Option<Option<String>> = None;
+        let mut up = false;
+        let mut add = false;
+        egui::Window::new("Add slides from the server")
+            .collapsible(false)
+            .default_width(460.0)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if !f.back.is_empty() && ui.button("Up").clicked() {
+                        up = true;
+                    }
+                    ui.label(f.dir.as_deref().unwrap_or("Slide folders"));
+                });
+                if let Some(e) = &f.error {
+                    ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+                }
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        if f.entries.is_empty() && f.error.is_none() {
+                            ui.weak("Nothing here.");
+                        }
+                        for e in &f.entries {
+                            if e.dir {
+                                if ui.selectable_label(false, format!("{}/", e.name)).clicked() {
+                                    go_to = Some(Some(e.path.clone()));
+                                }
+                            } else {
+                                let mut on = f.chosen.contains(&e.path);
+                                if ui.checkbox(&mut on, &e.name).changed() {
+                                    if on {
+                                        f.chosen.push(e.path.clone());
+                                    } else {
+                                        f.chosen.retain(|c| c != &e.path);
+                                    }
+                                }
+                            }
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let files: Vec<String> = f
+                        .entries
+                        .iter()
+                        .filter(|e| !e.dir)
+                        .map(|e| e.path.clone())
+                        .collect();
+                    if !files.is_empty() && ui.button("Tick all here").clicked() {
+                        for p in files {
+                            if !f.chosen.contains(&p) {
+                                f.chosen.push(p);
+                            }
+                        }
+                    }
+                    add = ui
+                        .add_enabled(
+                            !f.chosen.is_empty(),
+                            egui::Button::new(format!("Add {} slides…", f.chosen.len())),
+                        )
+                        .clicked();
+                });
+            });
+        if up {
+            go_to = f.back.last().cloned();
+        }
+        if let Some(dir) = go_to {
+            match self.server_files(dir.as_deref()) {
+                Ok(e) => {
+                    f.entries = e;
+                    if up {
+                        f.back.pop();
+                    } else {
+                        f.back.push(f.dir.take());
+                    }
+                    f.dir = dir;
+                    f.error = None;
+                }
+                Err(e) => f.error = Some(e),
+            }
+        }
+        let Some(p) = &mut self.state.project else {
+            return;
+        };
+        if add {
+            p.ui.add_dialog = Some(crate::project::AddDialog {
+                paths: std::mem::take(&mut f.chosen),
+                dataset: match &p.query.filter.scope {
+                    patina_core::Scope::Dataset(d) => d.clone(),
+                    _ => String::new(),
+                },
+                new_dataset: String::new(),
+                tags: String::new(),
+            });
+        } else if open {
+            p.ui.server_files = Some(f);
+        }
+    }
+
     /// Native file dialogs for project actions; each ends in a command.
     #[cfg(not(target_arch = "wasm32"))]
     fn project_dialog(&mut self, kind: &str) {
@@ -2468,6 +3357,17 @@ impl ViewerApp {
                     .pick_file()
                 {
                     self.invoke_ui("project.open", &serde_json::json!({ "path": path }));
+                }
+            }
+            "add-slides" if self.state.project.as_ref().is_some_and(|p| p.is_remote()) => {
+                let files = self.server_files(None);
+                if let Some(p) = &mut self.state.project {
+                    let mut f = crate::project::ServerFiles::default();
+                    match files {
+                        Ok(e) => f.entries = e,
+                        Err(e) => f.error = Some(e),
+                    }
+                    p.ui.server_files = Some(f);
                 }
             }
             "add-slides" => {
@@ -2833,6 +3733,11 @@ impl eframe::App for ViewerApp {
         if let Some(kind) = self.state.project_dialog.take() {
             self.project_dialog(&kind);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.servers.busy() {
+            self.state.servers.poll();
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if let Some(p) = &mut self.state.project {
             p.poll(&ctx);
             if !p.scratch && (p.browser || self.state.slide.is_none()) {
@@ -2860,19 +3765,25 @@ impl eframe::App for ViewerApp {
         } else {
             self.toolbar(ui);
             self.status_bar(ui);
+            self.measurement_panel(ui);
             self.annotation_panel(ui);
             self.side_panel(ui);
             self.annotation_dialogs(&ctx);
             if self.state.slide.is_none() {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    crate::project_ui::start_screen(ui, &self.state.recent, &mut self.pending);
-                });
+                self.start_screen(ui);
                 self.idle_frames = self.idle_frames.saturating_add(1);
             } else {
                 egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
             }
         }
         self.url_dialog(&ctx);
+        self.sign_in_dialog(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.server_files_dialog(&ctx);
+        self.state.poll_analysis();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.poll_download();
+        self.analysis_dialogs(&ctx);
         if let Some(p) = &mut self.state.project {
             crate::project_ui::dialogs(&ctx, p, &mut self.pending);
             if let Some(d) = p.ui.csv_dialog.as_ref().filter(|d| d.refresh) {

@@ -7,7 +7,9 @@ members = [
     "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-project",
+    "crates/patina-analysis",
     "crates/patina-app",
+    "extensions/example",
 ]
 default-members = [
     "crates/patina-core",
@@ -16,6 +18,7 @@ default-members = [
     "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-project",
+    "crates/patina-analysis",
     "crates/patina-app",
 ]
 
@@ -25,7 +28,7 @@ edition = "2024"
 # wsi-rs needs Rust 1.99 or newer.
 rust-version = "1.99"
 repository = "https://github.com/jim-bo/patina"
-# No licence has been chosen yet, so there is no `license` field.
+license = "MIT"
 publish = false
 
 [workspace.dependencies]
@@ -34,6 +37,8 @@ patina-slide = { path = "crates/patina-slide" }
 patina-api = { path = "crates/patina-api" }
 patina-remote = { path = "crates/patina-remote" }
 patina-project = { path = "crates/patina-project" }
+patina-server = { path = "crates/patina-server" }
+patina-analysis = { path = "crates/patina-analysis" }
 
 async-trait = "0.1.89"
 thiserror = "2"

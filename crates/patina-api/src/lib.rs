@@ -8,7 +8,10 @@
 //! This crate is kept small on purpose; changes here are deliberate. Commands
 //! can take JSON arguments and return JSON results ([`Command::with_args`]),
 //! which is how scripts and agents pass coordinates, ids and file paths.
-//! Panels and importers join in later phases.
+//! Analysis joins through [`Detector`] ([`Registry::add_detector`]): work
+//! that reads tiles and returns detections with measurements. Panels and
+//! importers join in later phases. See `EXTENDING.md` at the repository
+//! root for a walk-through.
 //!
 //! The registry is also how agents and scripts drive the app: every action
 //! should be a command here, never UI-only, so the `--automation` protocol
@@ -44,10 +47,13 @@ use std::fmt;
 use std::sync::Arc;
 
 pub use egui::{Key, KeyboardShortcut, Modifiers};
+pub use patina_core::analysis::CANCELLED;
+pub use patina_core::detection;
 pub use patina_core::project::{DisplaySettings, ProjectId, ProjectStore, SlideQuery};
 pub use patina_core::{
-    Annotation, Annotations, ChannelDisplay, ChannelStats, DisplayAdjust, PathClass, PixelType,
-    RangePreset, Rect, Shape, SlideInfo, Viewport,
+    Annotation, Annotations, ChannelDisplay, ChannelStats, Detection, Detections, Detector,
+    DetectorOutput, DisplayAdjust, PathClass, PixelType, Progress, RangePreset, Rect, Region,
+    Shape, SlideInfo, TileSource, Viewport,
 };
 pub use serde_json::{Value, json};
 
@@ -145,6 +151,12 @@ pub enum Layer {
     AnnotationFill,
     /// Annotation names drawn on the slide.
     AnnotationNames,
+    /// Detected nuclei and cells drawn over the slide.
+    Detections,
+    /// Detections filled with their class colour.
+    DetectionFill,
+    /// The measurement table of the detections.
+    MeasurementPanel,
 }
 
 /// The viewer as commands see it.
@@ -383,6 +395,138 @@ pub trait Viewer {
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
     }
+
+    // ---- Phase 5: servers ----
+
+    /// What the user may do in the open project. `None` for a local
+    /// project (or none), where everything is allowed.
+    fn project_access(&self) -> Option<patina_core::Access> {
+        None
+    }
+
+    /// The servers the app knows, with their sign-in state, as JSON.
+    fn servers(&self) -> Value {
+        Value::Array(Vec::new())
+    }
+
+    /// Sign in to a server and remember it. Returns the server as JSON.
+    fn sign_in(&mut self, url: &str, login: &str, password: &str) -> Result<Value, String> {
+        let _ = (url, login, password);
+        Err("servers are not available here".into())
+    }
+
+    /// Sign out of a server and forget its token.
+    fn sign_out(&mut self, server: &str) -> Result<(), String> {
+        let _ = server;
+        Err("servers are not available here".into())
+    }
+
+    /// A signed-in server's store, by URL or name.
+    fn server_store(&self, server: &str) -> Result<Arc<dyn ProjectStore>, String> {
+        let _ = server;
+        Err("servers are not available here".into())
+    }
+
+    /// The projects on a server, with group, owner and access, as JSON.
+    fn server_projects(&mut self, server: &str) -> Result<Value, String> {
+        let _ = server;
+        Err("servers are not available here".into())
+    }
+
+    /// Create a project on a server, in `group` or the user's only group.
+    fn create_server_project(
+        &mut self,
+        server: &str,
+        name: &str,
+        group: Option<&str>,
+    ) -> Result<Value, String> {
+        let _ = (server, name, group);
+        Err("servers are not available here".into())
+    }
+
+    /// Open a server project, as `open_project` opens a file.
+    fn open_server_project(&mut self, server: &str, project: &str) -> Result<Value, String> {
+        let _ = (server, project);
+        Err("servers are not available here".into())
+    }
+
+    /// Ask the app to show its sign-in dialog.
+    fn request_sign_in(&mut self) {}
+
+    // ---- Phase 4: analysis ----
+
+    /// The open slide's detections; `None` with no slide open.
+    fn detections(&self) -> Option<&Detections> {
+        None
+    }
+
+    fn detections_mut(&mut self) -> Option<&mut Detections> {
+        None
+    }
+
+    /// The detectors extensions registered, in registration order.
+    fn detectors(&self) -> Vec<Arc<dyn Detector>> {
+        Vec::new()
+    }
+
+    /// Start `detector` on `region` of the open slide in the background.
+    /// When it finishes, detections whose centroid is in the region are
+    /// replaced by the new ones. Returns what was started as JSON.
+    fn start_detection(
+        &mut self,
+        detector: Arc<dyn Detector>,
+        region: Region,
+        params: Value,
+    ) -> Result<Value, String> {
+        let _ = (detector, region, params);
+        Err("analysis is not available here".into())
+    }
+
+    /// The running or last analysis: detector, progress, outcome.
+    fn analysis_status(&self) -> Value {
+        Value::Null
+    }
+
+    /// Stop the running analysis, if any.
+    fn cancel_analysis(&mut self) {}
+
+    /// Ask the app to show the analysis dialog for a detector, or a file
+    /// dialog to export or import detections: `detect`, `export-csv`,
+    /// `export-geojson` or `import-geojson`.
+    fn request_analysis_dialog(&mut self, kind: &str) {
+        let _ = kind;
+    }
+
+    /// The data folder (where downloaded models go): its path, where the
+    /// choice came from (`env`, `settings` or `default`) and the model
+    /// folders searched.
+    fn data_folder(&self) -> Value {
+        Value::Null
+    }
+
+    /// Choose the data folder (kept in the settings); `None` goes back to
+    /// the default.
+    fn set_data_folder(&mut self, path: Option<String>) -> Result<Value, String> {
+        let _ = path;
+        Err("settings are not available here".into())
+    }
+
+    /// Start downloading models (`names`, or all on offer) from `source`
+    /// (a URL or folder; default the Patina models release) into the
+    /// model folder, in the background.
+    fn start_model_download(
+        &mut self,
+        names: Vec<String>,
+        source: Option<String>,
+    ) -> Result<Value, String> {
+        let _ = (names, source);
+        Err("downloading models is not available here".into())
+    }
+
+    /// The running or last model download.
+    fn model_download_status(&self) -> Value {
+        Value::Null
+    }
 }
 
 /// Top-level menus a command can appear in.
@@ -394,16 +538,18 @@ pub enum Menu {
     Tools,
     Image,
     Objects,
+    Analyze,
 }
 
 impl Menu {
-    pub const ALL: [Menu; 6] = [
+    pub const ALL: [Menu; 7] = [
         Menu::File,
         Menu::Edit,
         Menu::View,
         Menu::Tools,
         Menu::Image,
         Menu::Objects,
+        Menu::Analyze,
     ];
 
     pub fn title(self) -> &'static str {
@@ -414,6 +560,7 @@ impl Menu {
             Menu::Tools => "Tools",
             Menu::Image => "Image",
             Menu::Objects => "Objects",
+            Menu::Analyze => "Analyze",
         }
     }
 }
@@ -439,6 +586,8 @@ pub struct Command {
     pub needs_slide: bool,
     /// Disabled while no project is open.
     pub needs_project: bool,
+    /// On a server, disabled unless the user's access allows this.
+    pub requires: Option<patina_core::Action>,
     /// Left out of menus (still reachable by shortcut).
     pub hidden: bool,
     /// Only reads state; never logged or undone.
@@ -466,6 +615,7 @@ impl Command {
             shortcuts: Vec::new(),
             needs_slide: false,
             needs_project: false,
+            requires: None,
             hidden: false,
             read_only: false,
             params: None,
@@ -524,9 +674,29 @@ impl Command {
         self
     }
 
+    /// Needs the open project, if it is on a server, to allow `action`.
+    /// Local projects, and slides opened with no project, allow everything.
+    pub fn requires(mut self, action: patina_core::Action) -> Self {
+        self.requires = Some(action);
+        self
+    }
+
     pub fn enabled(&self, viewer: &dyn Viewer) -> bool {
-        (!self.needs_slide || viewer.has_slide())
-            && (!self.needs_project || viewer.project().is_some())
+        self.disabled_reason(viewer).is_none()
+    }
+
+    /// Why the command cannot run now, for greyed-out menu entries.
+    pub fn disabled_reason(&self, viewer: &dyn Viewer) -> Option<String> {
+        if self.needs_slide && !viewer.has_slide() {
+            return Some(format!("{} needs an open slide", self.id));
+        }
+        if self.needs_project && viewer.project().is_none() {
+            return Some(format!("{} needs an open project", self.id));
+        }
+        if let (Some(action), Some(access)) = (self.requires, viewer.project_access()) {
+            return access.check(action).err();
+        }
+        None
     }
 
     /// Run the command if it is enabled. Returns whether it ran.
@@ -543,13 +713,8 @@ impl Command {
     /// Run with arguments and return the result. Plain commands ignore
     /// `args` and return `null`.
     pub fn call(&self, viewer: &mut dyn Viewer, args: &Value) -> CommandResult {
-        if !self.enabled(viewer) {
-            let what = if self.needs_slide && !viewer.has_slide() {
-                "an open slide"
-            } else {
-                "an open project"
-            };
-            return Err(format!("{} needs {what}", self.id));
+        if let Some(why) = self.disabled_reason(viewer) {
+            return Err(why);
         }
         match &self.action {
             Action::Plain(f) => {
@@ -569,6 +734,7 @@ impl Command {
             "menu": self.menu.title(),
             "needs_slide": self.needs_slide,
             "needs_project": self.needs_project,
+            "requires": self.requires,
             "read_only": self.read_only,
             "params": self.params,
         })
@@ -587,10 +753,28 @@ impl fmt::Debug for Command {
 }
 
 /// Everything extensions have registered.
-#[derive(Default, Debug)]
+#[derive(Default)]
 pub struct Registry {
     commands: Vec<Command>,
+    detectors: Vec<Arc<dyn Detector>>,
     extensions: Vec<&'static str>,
+}
+
+impl fmt::Debug for Registry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Registry")
+            .field("commands", &self.commands)
+            .field(
+                "detectors",
+                &self
+                    .detectors
+                    .iter()
+                    .map(|d| d.id().to_owned())
+                    .collect::<Vec<_>>(),
+            )
+            .field("extensions", &self.extensions)
+            .finish()
+    }
 }
 
 impl Registry {
@@ -612,6 +796,26 @@ impl Registry {
         } else {
             self.commands.push(command);
         }
+    }
+
+    /// Add a detector: analysis that reads tiles and writes detections.
+    /// It becomes a choice of the `analysis.detect` command, its menu
+    /// dialog and the MCP tool. A later detector with the same id replaces
+    /// the earlier one.
+    pub fn add_detector(&mut self, detector: Arc<dyn Detector>) {
+        if let Some(d) = self.detectors.iter_mut().find(|d| d.id() == detector.id()) {
+            *d = detector;
+        } else {
+            self.detectors.push(detector);
+        }
+    }
+
+    pub fn detectors(&self) -> &[Arc<dyn Detector>] {
+        &self.detectors
+    }
+
+    pub fn detector(&self, id: &str) -> Option<&Arc<dyn Detector>> {
+        self.detectors.iter().find(|d| d.id() == id)
     }
 
     pub fn get(&self, id: &str) -> Option<&Command> {

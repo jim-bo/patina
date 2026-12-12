@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [[bin]]
@@ -16,6 +17,10 @@ default = ["headless"]
 # `patina --headless`: run the viewer with no window in an offscreen wgpu
 # harness (the one the UI tests use).
 headless = ["dep:egui_kittest"]
+# Compiled-in extensions (see EXTENDING.md). `ext-example` adds the example
+# extension in extensions/example: a threshold nucleus detector and a
+# per-class summary command.
+ext-example = ["dep:patina-ext-example"]
 
 [dependencies]
 patina-core.workspace = true
@@ -28,6 +33,7 @@ egui-wgpu = "0.37"
 bytemuck = { version = "1", features = ["derive"] }
 log.workspace = true
 serde_json.workspace = true
+serde.workspace = true
 # JPEG and PNG decoding for remote tiles, and the screenshot writer.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
@@ -38,8 +44,13 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
 patina-remote.workspace = true
+# `patina serve`: the optional server, run on this computer.
+patina-server.workspace = true
 patina-project.workspace = true
+patina-analysis.workspace = true
+patina-ext-example = { path = "../../extensions/example", optional = true }
 pollster.workspace = true
+tempfile = "3"
 rfd.workspace = true
 env_logger.workspace = true
 egui_kittest = { version = "0.37", features = ["wgpu", "eframe"], optional = true }
@@ -49,3 +60,5 @@ workspace = true
 
 [dev-dependencies]
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot", "eframe"] }
+pollster.workspace = true
+tempfile = "3"

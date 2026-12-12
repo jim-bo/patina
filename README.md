@@ -4,7 +4,7 @@ Patina is an open-source whole-slide image viewer and annotator for digital
 pathology, written in Rust. It aims to do what QuPath does for viewing and
 annotating slides, in a single fast binary for macOS, Windows and Linux.
 
-**Status: Phase 3 (projects).** It opens slides from disk or
+**Status: Phase 4 (analysis, toward v0.1).** It opens slides from disk or
 from a Patina server, pans and zooms on the GPU with an overview map and scale
 bar, adjusts brightness, contrast and gamma, and shows the label and macro
 images. You can draw and edit annotations with QuPath's tools (rectangle,
@@ -14,8 +14,11 @@ it over MCP (`patina --mcp`). Projects keep slides, datasets, tags, key-value
 metadata (with CSV and QuPath project import), annotations and display
 settings in one SQLite file, with a browser laid out like OMERO.web; see
 [docs/projects.md](docs/projects.md). It reads multichannel images
-(fluorescence and multiplexed imaging) as well as brightfield. Analysis comes
-in later phases.
+(fluorescence and multiplexed imaging) as well as brightfield. Cell
+detection runs StarDist (H&E and fluorescence) in pure Rust, grows cells,
+measures shape and per-channel intensity with QuPath's measurement names, and
+exports CSV and QuPath GeoJSON; see [docs/analysis.md](docs/analysis.md).
+Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
 
@@ -82,8 +85,23 @@ needed.
 
 ### From a server
 
-The server is optional; the app never needs it. The Phase 1 prototype serves
-slides over plain HTTP so remote viewing can be tested:
+The server is optional; the app never needs it. It adds accounts, groups with
+OMERO-style permission levels (private, read-only, read-annotate,
+read-write), shared projects, annotation history and an audit log, over
+HTTPS. A lab runs it centrally, or you run it on your own computer:
+
+```sh
+patina serve                                                # one account, http://127.0.0.1:7272
+patina-server --data /srv/patina user add alice --admin     # a shared server: see docs/server.md
+patina-server --data /srv/patina --addr 0.0.0.0:7171 --slides /data/slides --tls-cert cert.pem --tls-key key.pem
+```
+
+In the app, **Sign in to a server…** on the start screen adds the server to
+the Sources list; its projects open in the same browser as local ones, with
+what your group's level forbids greyed out and the reason on hover.
+[docs/server.md](docs/server.md) covers groups, permissions, the app and the
+API. The Phase 1 prototype still serves
+plain slide files with no accounts, for quick remote viewing:
 
 ```sh
 cargo run --release -p patina-server -- --demo slide.svs   # prints the slide URLs
@@ -91,8 +109,7 @@ cargo run --release -p patina-app -- http://127.0.0.1:7171/slides/demo
 ```
 
 Remote tiles arrive as JPEG and are kept encoded in a 256 MB cache, so
-revisiting a region does not touch the network. Accounts, groups and projects
-come with the real server in Phase 5.
+revisiting a region does not touch the network.
 
 ### Driving it from an AI agent
 
@@ -121,10 +138,12 @@ with no blank tiles after the first frame.
 | `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides; annotations (shapes, classes, undo, geometry operations through `geo`) and QuPath-compatible GeoJSON. No GUI or file-format dependencies, so it builds for wasm32. |
 | `crates/patina-api` | The small, stable surface extensions build against: `Command` (optionally with JSON arguments and results), `Registry`, `Extension`, `Tool` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
-| `crates/patina-remote` | A `TileSource` that reads from a Patina server over HTTP, behind the encoded-tile cache. |
+| `crates/patina-remote` | The server from the client side: `HttpSource`, a `TileSource` over HTTP(S) behind the encoded-tile cache, and `ServerStore`, a server's projects behind `ProjectStore`. |
+| `crates/patina-analysis` | Cell detection: StarDist through tract (pure-Rust ONNX), tiling with seam handling, cell expansion, shape and intensity measurements, H&E colour deconvolution, model cards and folders. Native only. |
+| `extensions/example` | An example extension (a threshold detector and a command), built into the app with `--features ext-example`. |
 | `crates/patina-project` | Local projects: a `ProjectStore` backed by one SQLite file per project (bundled SQLite), and the QuPath `project.qpproj` reader. |
 | `crates/patina-app` | The eframe/egui desktop viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. |
-| `crates/patina-server` | The prototype tile server (axum). The desktop app never needs it. |
+| `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log; `patina-server` and `patina serve`. The desktop app never needs it. |
 
 Two design rules from the plan are already in place:
 
@@ -132,13 +151,15 @@ Two design rules from the plan are already in place:
   are async traits, so a remote server and a browser client are new
   implementations, not a rewrite.
 - **The server is optional.** The desktop app sees projects only through
-  `ProjectStore`. The local SQLite store (`patina-project`) drives the
-  project browser today; a remote store (Phase 5) will drive the same UI.
+  `ProjectStore`: the local SQLite store (`patina-project`) and
+  `ServerStore` (`patina-remote`) for a server, so both open in the same
+  project browser. The permission rules live in `patina_core::access`,
+  shared by the server and the app.
 
 Extensions are compile-time crates against `patina-api`, not runtime plugins.
 The built-in commands in `crates/patina-app/src/builtin.rs` register through
-the same `Registry` an extension uses, so they double as the example. The
-extension guide comes in Phase 4.
+the same `Registry` an extension uses. [EXTENDING.md](EXTENDING.md) walks
+through `extensions/example`, which adds a command and a cell detector.
 
 ### Multichannel images
 
@@ -239,4 +260,23 @@ yet; [packaging/README.md](packaging/README.md) explains how to open them.
 
 ## Licence
 
-Not chosen yet.
+Patina is released under the [MIT licence](LICENSE). Contributions are
+accepted under the same licence.
+
+Some material in the repository or used by the app comes from elsewhere and
+keeps its own licence:
+
+- **QuPath documentation images** in
+  [docs/reference/images/qupath/](docs/reference/images/qupath/) are
+  CC BY 4.0, © QuPath docs authors. They are not covered by the MIT licence;
+  [docs/reference/ATTRIBUTION.md](docs/reference/ATTRIBUTION.md) lists each
+  file and its source.
+- **Analysis models** are not stored in the repository; *Analyze > Download
+  models* fetches them. The StarDist weights are BSD-3-Clause. The H&E
+  model was trained on MoNuSeg (CC BY-NC-SA 4.0), so check that suits your
+  use. Patina shows each model's licence before download (see
+  [docs/analysis.md](docs/analysis.md)).
+- **Dependencies** are permissively licensed (MIT, Apache-2.0, BSD and
+  similar). CI runs `cargo deny check licenses` against the list in
+  [deny.toml](deny.toml). egui bundles fonts under the SIL Open Font
+  Licence and the Ubuntu Font Licence.

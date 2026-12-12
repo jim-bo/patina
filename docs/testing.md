@@ -31,6 +31,11 @@ the slide canvas (a custom wgpu paint callback) is drawn exactly as in the app.
   `name.diff.png` beside the snapshot; CI uploads them as `snapshot-diffs-*`.
 - Accept intended changes with `UPDATE_SNAPSHOTS=1 cargo test -p patina-app
   --test ui`, then look at the new PNGs before committing them.
+- Build harnesses with `.wgpu_setup(common::shared_gpu())`
+  (`tests/common/mod.rs`), never `.wgpu()`. Every harness in a test binary
+  then renders on one wgpu device made once per process. `.wgpu()` makes a
+  device per harness, and with tests on parallel threads that crashed Mesa
+  lavapipe (SIGSEGV) and Windows (access violation) at random in CI.
 
 Snapshots are compared on Linux only, where they were made (Mesa lavapipe).
 macOS and Windows run the same interactions and render, but skip the image

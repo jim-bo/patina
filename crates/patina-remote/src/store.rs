@@ -1,0 +1,963 @@
+//! [`ServerStore`]: projects on a Patina server, behind [`ProjectStore`].
+//!
+//! The desktop app treats a server project like a local one: the same
+//! trait, the same browser, the same tools. What differs is that the server
+//! checks every call against the signed-in user's group permission level;
+//! [`ProjectStore::access`] reports what is allowed, so the app can grey out
+//! the rest with the reason, and a refused call comes back as
+//! [`PatinaError::Forbidden`] with the same reason.
+//!
+//! Slides come back with `uri` set to their URL on the server;
+//! [`ServerStore::open_slide`] opens one with the user's token.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use patina_core::project::{
+    AnnotationSet, Dataset, DatasetId, DisplaySettings, NewSlide, ProjectId, ProjectInfo,
+    ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+};
+use patina_core::{
+    Access, CachedSource, GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo, TileSource,
+};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{CACHE_BYTES, HttpSource};
+
+/// How to reach a server.
+#[derive(Debug, Clone, Default)]
+pub struct ConnectOptions {
+    /// Trust only this CA certificate (PEM), as for a server with a
+    /// self-signed certificate. By default the operating system's trust
+    /// store decides, so a hospital's own CA works once IT has installed it.
+    pub ca_pem: Option<Vec<u8>>,
+}
+
+/// What a server says about itself, before sign-in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerInfo {
+    pub name: String,
+    pub version: String,
+    pub sign_in: Vec<String>,
+    pub single_user: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct User {
+    pub id: i64,
+    pub login: String,
+    pub display_name: String,
+    pub admin: bool,
+    #[serde(default)]
+    pub disabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: i64,
+    pub name: String,
+    pub description: String,
+    pub level: PermissionLevel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Membership {
+    pub group: Group,
+    pub role: GroupRole,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Me {
+    pub user: User,
+    pub groups: Vec<Membership>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    pub login: String,
+    pub display_name: String,
+    pub role: GroupRole,
+}
+
+/// A project as a server lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerProject {
+    #[serde(flatten)]
+    pub info: ProjectInfo,
+    pub group: Group,
+    pub owner: String,
+    pub access: Access,
+}
+
+/// A file or folder in the server's slide folders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileEntry {
+    pub name: String,
+    pub path: String,
+    pub dir: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    pub id: i64,
+    pub at: String,
+    pub actor: String,
+    pub action: String,
+    pub project: Option<String>,
+    pub target: Option<String>,
+    pub detail: Value,
+}
+
+/// Percent-encode one path segment.
+fn seg(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+use crate::http_err;
+
+/// Biggest JSON reply read (a slide's annotations can be large).
+const MAX_BODY: u64 = 1 << 30;
+
+pub(crate) fn agent(opts: &ConnectOptions) -> Result<ureq::Agent> {
+    use ureq::tls::{Certificate, RootCerts, TlsConfig};
+    let roots = match &opts.ca_pem {
+        Some(pem) => RootCerts::new_with_certs(&[
+            Certificate::from_pem(pem).map_err(|e| http_err(format!("CA certificate: {e}")))?
+        ]),
+        None => RootCerts::PlatformVerifier,
+    };
+    // ring rather than aws-lc-rs: it builds everywhere without cmake or NASM.
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let tls = TlsConfig::builder()
+        .root_certs(roots)
+        .unversioned_rustls_crypto_provider(provider)
+        .build();
+    Ok(ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(60)))
+        .http_status_as_error(false)
+        .tls_config(tls)
+        .build()
+        .into())
+}
+
+/// Turn a non-2xx reply into the error the server meant.
+fn status_error(status: u16, body: &str) -> PatinaError {
+    let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    let msg = v["message"]
+        .as_str()
+        .map_or_else(|| body.trim().to_owned(), str::to_owned);
+    match status {
+        401 => PatinaError::Unauthorized(msg),
+        403 => PatinaError::Forbidden(msg),
+        404 => PatinaError::NotFound(msg),
+        409 => PatinaError::Conflict {
+            expected: v["expected"].as_u64().unwrap_or(0),
+            actual: v["actual"].as_u64().unwrap_or(0),
+        },
+        501 => PatinaError::Unsupported(msg),
+        _ => PatinaError::Backend(format!("server answered {status}: {msg}")),
+    }
+}
+
+/// One HTTP call. `body` is JSON or, for `put_bytes`, raw.
+fn call(
+    agent: &ureq::Agent,
+    method: &str,
+    url: &str,
+    token: Option<&str>,
+    body: Option<Vec<u8>>,
+    content_type: &str,
+) -> Result<(u16, Vec<u8>)> {
+    let auth = token.map(|t| format!("Bearer {t}"));
+    macro_rules! with_auth {
+        ($req:expr) => {{
+            let r = $req;
+            match &auth {
+                Some(a) => r.header("Authorization", a),
+                None => r,
+            }
+        }};
+    }
+    let body = body.unwrap_or_default();
+    let resp = match method {
+        "GET" => with_auth!(agent.get(url)).call(),
+        "DELETE" => with_auth!(agent.delete(url)).call(),
+        "POST" => with_auth!(agent.post(url))
+            .content_type(content_type)
+            .send(&body[..]),
+        "PUT" => with_auth!(agent.put(url))
+            .content_type(content_type)
+            .send(&body[..]),
+        "PATCH" => with_auth!(agent.patch(url))
+            .content_type(content_type)
+            .send(&body[..]),
+        m => return Err(http_err(format!("unknown method {m}"))),
+    };
+    let mut resp = resp.map_err(http_err)?;
+    let status = resp.status().as_u16();
+    let bytes = resp
+        .body_mut()
+        .with_config()
+        .limit(MAX_BODY)
+        .read_to_vec()
+        .map_err(http_err)?;
+    if !(200..300).contains(&status) {
+        return Err(status_error(status, &String::from_utf8_lossy(&bytes)));
+    }
+    Ok((status, bytes))
+}
+
+/// A GET returning the content type and body.
+pub(crate) fn call_get(
+    agent: &ureq::Agent,
+    url: &str,
+    token: Option<&str>,
+) -> Result<(Option<String>, Vec<u8>)> {
+    let mut req = agent.get(url);
+    if let Some(t) = token {
+        req = req.header("Authorization", format!("Bearer {t}"));
+    }
+    let mut resp = req.call().map_err(http_err)?;
+    let status = resp.status().as_u16();
+    let ctype = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let bytes = resp
+        .body_mut()
+        .with_config()
+        .limit(MAX_BODY)
+        .read_to_vec()
+        .map_err(http_err)?;
+    if !(200..300).contains(&status) {
+        return Err(status_error(status, &String::from_utf8_lossy(&bytes)));
+    }
+    Ok((ctype, bytes))
+}
+
+fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    serde_json::from_slice(bytes).map_err(|e| http_err(format!("unexpected reply: {e}")))
+}
+
+/// The server's description, without signing in.
+pub fn server_info(url: &str, opts: &ConnectOptions) -> Result<ServerInfo> {
+    let a = agent(opts)?;
+    let url = format!("{}/api/v1/server", url.trim_end_matches('/'));
+    parse(&call(&a, "GET", &url, None, None, "")?.1)
+}
+
+/// A signed-in connection to a Patina server.
+pub struct ServerStore {
+    base: String,
+    name: String,
+    token: String,
+    me: Me,
+    agent: ureq::Agent,
+}
+
+#[derive(Deserialize)]
+struct LoginReply {
+    token: String,
+}
+
+#[derive(Deserialize)]
+struct Count {
+    count: usize,
+}
+
+#[derive(Deserialize)]
+struct Created {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Saved {
+    revision: u64,
+}
+
+impl ServerStore {
+    /// Sign in with a login and password.
+    pub fn login(url: &str, login: &str, password: &str, opts: &ConnectOptions) -> Result<Self> {
+        let agent = agent(opts)?;
+        let base = url.trim_end_matches('/').to_owned();
+        let body = json!({ "login": login, "password": password, "client": client_name() });
+        let (_, bytes) = call(
+            &agent,
+            "POST",
+            &format!("{base}/api/v1/auth/login"),
+            None,
+            Some(body.to_string().into_bytes()),
+            "application/json",
+        )?;
+        let r: LoginReply = parse(&bytes)?;
+        Self::connect(base, r.token, agent)
+    }
+
+    /// Use a token from an earlier sign-in.
+    pub fn with_token(url: &str, token: &str, opts: &ConnectOptions) -> Result<Self> {
+        Self::connect(
+            url.trim_end_matches('/').to_owned(),
+            token.to_owned(),
+            agent(opts)?,
+        )
+    }
+
+    /// Sign in to the server `patina serve` runs on this computer, with the
+    /// token it wrote to `local-token` in `data_dir`.
+    pub fn local(url: &str, data_dir: &std::path::Path) -> Result<Self> {
+        let token = std::fs::read_to_string(data_dir.join("local-token"))?;
+        Self::with_token(url, token.trim(), &ConnectOptions::default())
+    }
+
+    fn connect(base: String, token: String, agent: ureq::Agent) -> Result<Self> {
+        let info: ServerInfo = parse(
+            &call(
+                &agent,
+                "GET",
+                &format!("{base}/api/v1/server"),
+                None,
+                None,
+                "",
+            )?
+            .1,
+        )?;
+        let me: Me = parse(
+            &call(
+                &agent,
+                "GET",
+                &format!("{base}/api/v1/me"),
+                Some(&token),
+                None,
+                "",
+            )?
+            .1,
+        )?;
+        Ok(Self {
+            base,
+            name: info.name,
+            token,
+            me,
+            agent,
+        })
+    }
+
+    pub fn url(&self) -> &str {
+        &self.base
+    }
+
+    /// The sign-in token, for keeping in the system keychain.
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// The signed-in user and their groups, as of sign-in.
+    pub fn me(&self) -> &Me {
+        &self.me
+    }
+
+    pub fn login_name(&self) -> &str {
+        &self.me.user.login
+    }
+
+    fn req<T: DeserializeOwned>(&self, method: &str, path: &str, body: Option<Value>) -> Result<T> {
+        let bytes = self.raw(method, path, body)?;
+        parse(&bytes)
+    }
+
+    fn raw(&self, method: &str, path: &str, body: Option<Value>) -> Result<Vec<u8>> {
+        let url = format!("{}/api/v1{path}", self.base);
+        Ok(call(
+            &self.agent,
+            method,
+            &url,
+            Some(&self.token),
+            body.map(|b| b.to_string().into_bytes()),
+            "application/json",
+        )?
+        .1)
+    }
+
+    fn unit(&self, method: &str, path: &str, body: Option<Value>) -> Result<()> {
+        self.raw(method, path, body).map(|_| ())
+    }
+
+    fn absolute(&self, uri: &mut String) {
+        if uri.starts_with('/') {
+            *uri = format!("{}{uri}", self.base);
+        }
+    }
+
+    /// Open a slide of this server (its `uri` from [`ProjectStore`] calls)
+    /// with the user's token, behind an encoded-tile cache.
+    pub fn open_slide(&self, uri: &str) -> Result<Arc<dyn TileSource>> {
+        let src = HttpSource::connect_with(uri, self.agent.clone(), Some(self.token.clone()))?;
+        Ok(Arc::new(CachedSource::new(src, CACHE_BYTES)))
+    }
+
+    /// Revoke the token.
+    pub fn logout(&self) -> Result<()> {
+        self.unit("POST", "/auth/logout", None)
+    }
+
+    pub fn refresh_me(&mut self) -> Result<&Me> {
+        self.me = self.req("GET", "/me", None)?;
+        Ok(&self.me)
+    }
+
+    /// Projects with their group, owner and the user's access.
+    pub fn server_projects(&self) -> Result<Vec<ServerProject>> {
+        self.req("GET", "/projects", None)
+    }
+
+    /// Create a project in `group`, or the user's only group.
+    pub fn create_project(
+        &self,
+        name: &str,
+        description: &str,
+        group: Option<&str>,
+    ) -> Result<ServerProject> {
+        self.req(
+            "POST",
+            "/projects",
+            Some(json!({ "name": name, "description": description, "group": group })),
+        )
+    }
+
+    /// Move a project to another group.
+    pub fn move_project(&self, project: &str, group: &str) -> Result<ServerProject> {
+        self.req(
+            "PATCH",
+            &format!("/projects/{}", seg(project)),
+            Some(json!({ "group": group })),
+        )
+    }
+
+    /// Delete a project (the server keeps the file in its trash folder).
+    pub fn delete_project(&self, project: &str) -> Result<()> {
+        self.unit("DELETE", &format!("/projects/{}", seg(project)), None)
+    }
+
+    /// Browse the server's slide folders; `None` lists the folders.
+    pub fn list_files(&self, dir: Option<&str>) -> Result<Vec<FileEntry>> {
+        match dir {
+            None => self.req("GET", "/files", None),
+            Some(d) => self.req("GET", &format!("/files?dir={}", seg(d)), None),
+        }
+    }
+
+    /// The audit log, newest first: one project's, or (admins) all.
+    pub fn audit_log(&self, project: Option<&str>, limit: usize) -> Result<Vec<AuditEntry>> {
+        let mut q = format!("/audit?limit={limit}");
+        if let Some(p) = project {
+            q.push_str(&format!("&project={}", seg(p)));
+        }
+        self.req("GET", &q, None)
+    }
+
+    // ---- administration ----
+
+    pub fn users(&self) -> Result<Vec<User>> {
+        self.req("GET", "/users", None)
+    }
+
+    pub fn create_user(&self, login: &str, password: &str, admin: bool) -> Result<User> {
+        self.req(
+            "POST",
+            "/users",
+            Some(json!({ "login": login, "password": password, "admin": admin })),
+        )
+    }
+
+    pub fn groups(&self) -> Result<Vec<Group>> {
+        self.req("GET", "/groups", None)
+    }
+
+    pub fn create_group(&self, name: &str, level: PermissionLevel) -> Result<Group> {
+        self.req(
+            "POST",
+            "/groups",
+            Some(json!({ "name": name, "level": level })),
+        )
+    }
+
+    pub fn set_group_level(&self, group: i64, level: PermissionLevel) -> Result<Group> {
+        self.req(
+            "PATCH",
+            &format!("/groups/{group}"),
+            Some(json!({ "level": level })),
+        )
+    }
+
+    pub fn members(&self, group: i64) -> Result<Vec<Member>> {
+        self.req("GET", &format!("/groups/{group}/members"), None)
+    }
+
+    pub fn set_member(&self, group: i64, login: &str, role: GroupRole) -> Result<()> {
+        self.unit(
+            "PUT",
+            &format!("/groups/{group}/members/{}", seg(login)),
+            Some(json!({ "role": role })),
+        )
+    }
+
+    pub fn remove_member(&self, group: i64, login: &str) -> Result<()> {
+        self.unit(
+            "DELETE",
+            &format!("/groups/{group}/members/{}", seg(login)),
+            None,
+        )
+    }
+
+    fn p(project: &str) -> String {
+        format!("/projects/{}", seg(project))
+    }
+
+    fn s(project: &str, slide: &str) -> String {
+        format!("/projects/{}/slides/{}", seg(project), seg(slide))
+    }
+}
+
+fn client_name() -> String {
+    format!(
+        "Patina {} on {}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS
+    )
+}
+
+#[async_trait]
+impl ProjectStore for ServerStore {
+    fn display_name(&self) -> &str {
+        &self.name
+    }
+
+    async fn list_projects(&self) -> Result<Vec<ProjectInfo>> {
+        Ok(self
+            .server_projects()?
+            .into_iter()
+            .map(|p| p.info)
+            .collect())
+    }
+
+    async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>> {
+        let mut v: Vec<SlideRef> =
+            self.req("GET", &format!("{}/slides", Self::p(project)), None)?;
+        for s in &mut v {
+            self.absolute(&mut s.uri);
+        }
+        Ok(v)
+    }
+
+    async fn load_annotations(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<AnnotationSet> {
+        self.req(
+            "GET",
+            &format!("{}/annotations", Self::s(project, slide)),
+            None,
+        )
+    }
+
+    async fn save_annotations(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        features: Value,
+        base_revision: u64,
+    ) -> Result<u64> {
+        let r: Saved = self.req(
+            "PUT",
+            &format!("{}/annotations", Self::s(project, slide)),
+            Some(json!({ "features": features, "base_revision": base_revision })),
+        )?;
+        Ok(r.revision)
+    }
+
+    async fn update_project(
+        &self,
+        project: &ProjectId,
+        name: Option<String>,
+        description: Option<String>,
+    ) -> Result<ProjectInfo> {
+        let p: ServerProject = self.req(
+            "PATCH",
+            &Self::p(project),
+            Some(json!({ "name": name, "description": description })),
+        )?;
+        Ok(p.info)
+    }
+
+    async fn list_datasets(&self, project: &ProjectId) -> Result<Vec<Dataset>> {
+        self.req("GET", &format!("{}/datasets", Self::p(project)), None)
+    }
+
+    async fn create_dataset(
+        &self,
+        project: &ProjectId,
+        name: &str,
+        description: &str,
+    ) -> Result<Dataset> {
+        self.req(
+            "POST",
+            &format!("{}/datasets", Self::p(project)),
+            Some(json!({ "name": name, "description": description })),
+        )
+    }
+
+    async fn update_dataset(
+        &self,
+        project: &ProjectId,
+        dataset: &DatasetId,
+        name: Option<String>,
+        description: Option<String>,
+    ) -> Result<Dataset> {
+        self.req(
+            "PATCH",
+            &format!("{}/datasets/{}", Self::p(project), seg(dataset)),
+            Some(json!({ "name": name, "description": description })),
+        )
+    }
+
+    async fn delete_dataset(&self, project: &ProjectId, dataset: &DatasetId) -> Result<()> {
+        self.unit(
+            "DELETE",
+            &format!("{}/datasets/{}", Self::p(project), seg(dataset)),
+            None,
+        )
+    }
+
+    async fn link_slides(
+        &self,
+        project: &ProjectId,
+        dataset: &DatasetId,
+        slides: &[SlideId],
+    ) -> Result<usize> {
+        let c: Count = self.req(
+            "POST",
+            &format!("{}/datasets/{}/link", Self::p(project), seg(dataset)),
+            Some(json!({ "slides": slides })),
+        )?;
+        Ok(c.count)
+    }
+
+    async fn unlink_slides(
+        &self,
+        project: &ProjectId,
+        dataset: &DatasetId,
+        slides: &[SlideId],
+    ) -> Result<usize> {
+        let c: Count = self.req(
+            "POST",
+            &format!("{}/datasets/{}/unlink", Self::p(project), seg(dataset)),
+            Some(json!({ "slides": slides })),
+        )?;
+        Ok(c.count)
+    }
+
+    async fn add_slide(&self, project: &ProjectId, slide: NewSlide) -> Result<SlideId> {
+        let c: Created = self.req(
+            "POST",
+            &format!("{}/slides", Self::p(project)),
+            Some(serde_json::to_value(&slide).map_err(http_err)?),
+        )?;
+        Ok(c.id)
+    }
+
+    async fn get_slide(&self, project: &ProjectId, slide: &SlideId) -> Result<Slide> {
+        let mut s: Slide = self.req("GET", &Self::s(project, slide), None)?;
+        self.absolute(&mut s.uri);
+        Ok(s)
+    }
+
+    async fn query_slides(&self, project: &ProjectId, query: &SlideQuery) -> Result<Vec<Slide>> {
+        let mut v: Vec<Slide> = self.req(
+            "POST",
+            &format!("{}/slides/query", Self::p(project)),
+            Some(serde_json::to_value(query).map_err(http_err)?),
+        )?;
+        for s in &mut v {
+            self.absolute(&mut s.uri);
+        }
+        Ok(v)
+    }
+
+    async fn update_slide(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        update: SlideUpdate,
+    ) -> Result<Slide> {
+        let mut s: Slide = self.req(
+            "PATCH",
+            &Self::s(project, slide),
+            Some(serde_json::to_value(&update).map_err(http_err)?),
+        )?;
+        self.absolute(&mut s.uri);
+        Ok(s)
+    }
+
+    async fn remove_slides(&self, project: &ProjectId, slides: &[SlideId]) -> Result<usize> {
+        let c: Count = self.req(
+            "POST",
+            &format!("{}/slides/remove", Self::p(project)),
+            Some(json!({ "slides": slides })),
+        )?;
+        Ok(c.count)
+    }
+
+    async fn list_tags(&self, project: &ProjectId) -> Result<Vec<Tag>> {
+        self.req("GET", &format!("{}/tags", Self::p(project)), None)
+    }
+
+    async fn update_tag(
+        &self,
+        project: &ProjectId,
+        tag: &str,
+        name: Option<String>,
+        description: Option<String>,
+        colour: Option<Option<String>>,
+    ) -> Result<Tag> {
+        let mut body = json!({ "name": name, "description": description });
+        if let Some(c) = colour {
+            body["colour"] = c.map_or(Value::Null, Value::String);
+        }
+        self.req(
+            "PATCH",
+            &format!("{}/tags/{}", Self::p(project), seg(tag)),
+            Some(body),
+        )
+    }
+
+    async fn delete_tag(&self, project: &ProjectId, tag: &str) -> Result<()> {
+        self.unit(
+            "DELETE",
+            &format!("{}/tags/{}", Self::p(project), seg(tag)),
+            None,
+        )
+    }
+
+    async fn tag_slides(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        add: &[String],
+        remove: &[String],
+    ) -> Result<()> {
+        self.unit(
+            "POST",
+            &format!("{}/tags/apply", Self::p(project)),
+            Some(json!({ "slides": slides, "add": add, "remove": remove })),
+        )
+    }
+
+    async fn set_metadata(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        source: &str,
+        pairs: &[(String, String)],
+    ) -> Result<()> {
+        self.unit(
+            "POST",
+            &format!("{}/metadata/set", Self::p(project)),
+            Some(json!({ "slides": slides, "source": source, "pairs": pairs })),
+        )
+    }
+
+    async fn remove_metadata(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        source: Option<&str>,
+        keys: &[String],
+    ) -> Result<usize> {
+        let c: Count = self.req(
+            "POST",
+            &format!("{}/metadata/remove", Self::p(project)),
+            Some(json!({ "slides": slides, "source": source, "keys": keys })),
+        )?;
+        Ok(c.count)
+    }
+
+    async fn replace_metadata_source(
+        &self,
+        project: &ProjectId,
+        source: &str,
+        rows: &[(SlideId, Vec<(String, String)>)],
+    ) -> Result<()> {
+        self.unit(
+            "PUT",
+            &format!("{}/metadata/sources/{}", Self::p(project), seg(source)),
+            Some(json!({ "rows": rows })),
+        )
+    }
+
+    async fn load_display(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<DisplaySettings>> {
+        self.req("GET", &format!("{}/display", Self::s(project, slide)), None)
+    }
+
+    async fn save_display(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        settings: Option<&DisplaySettings>,
+    ) -> Result<()> {
+        self.unit(
+            "PUT",
+            &format!("{}/display", Self::p(project)),
+            Some(json!({ "slides": slides, "settings": settings })),
+        )
+    }
+
+    async fn thumbnail(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<Vec<u8>>> {
+        match self.raw(
+            "GET",
+            &format!("{}/thumbnail", Self::s(project, slide)),
+            None,
+        ) {
+            Ok(png) => Ok(Some(png)),
+            Err(PatinaError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn set_thumbnail(&self, project: &ProjectId, slide: &SlideId, png: &[u8]) -> Result<()> {
+        let url = format!("{}/api/v1{}/thumbnail", self.base, Self::s(project, slide));
+        call(
+            &self.agent,
+            "PUT",
+            &url,
+            Some(&self.token),
+            Some(png.to_vec()),
+            "image/png",
+        )?;
+        Ok(())
+    }
+
+    async fn load_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        match self.raw(
+            "GET",
+            &format!("{}/detections", Self::s(project, slide)),
+            None,
+        ) {
+            Ok(data) => Ok(Some(data)),
+            Err(PatinaError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn save_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        let url = format!("{}/api/v1{}/detections", self.base, Self::s(project, slide));
+        let method = if data.is_some() { "PUT" } else { "DELETE" };
+        call(
+            &self.agent,
+            method,
+            &url,
+            Some(&self.token),
+            data,
+            "application/octet-stream",
+        )?;
+        Ok(())
+    }
+
+    async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {
+        self.req("GET", &format!("{}/trash", Self::p(project)), None)
+    }
+
+    async fn relink(&self, project: &ProjectId, from: &str, to: &str) -> Result<usize> {
+        let c: Count = self.req(
+            "POST",
+            &format!("{}/relink", Self::p(project)),
+            Some(json!({ "from": from, "to": to })),
+        )?;
+        Ok(c.count)
+    }
+
+    async fn access(&self, project: &ProjectId) -> Result<Access> {
+        self.req("GET", &format!("{}/access", Self::p(project)), None)
+    }
+
+    async fn annotation_revisions(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Vec<RevisionInfo>> {
+        self.req(
+            "GET",
+            &format!("{}/annotations/revisions", Self::s(project, slide)),
+            None,
+        )
+    }
+
+    async fn annotations_at(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        revision: u64,
+    ) -> Result<AnnotationSet> {
+        self.req(
+            "GET",
+            &format!(
+                "{}/annotations/revisions/{revision}",
+                Self::s(project, slide)
+            ),
+            None,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segments_are_encoded() {
+        assert_eq!(seg("H&E slides/1"), "H%26E%20slides%2F1");
+        assert_eq!(seg("abc-1.2_~"), "abc-1.2_~");
+    }
+
+    #[test]
+    fn errors_map_back() {
+        assert!(
+            matches!(status_error(403, r#"{"error":"forbidden","message":"no"}"#), PatinaError::Forbidden(m) if m == "no")
+        );
+        assert!(matches!(
+            status_error(
+                409,
+                r#"{"error":"conflict","message":"x","expected":1,"actual":2}"#
+            ),
+            PatinaError::Conflict {
+                expected: 1,
+                actual: 2
+            }
+        ));
+        assert!(matches!(status_error(401, "plain"), PatinaError::Unauthorized(m) if m == "plain"));
+    }
+}

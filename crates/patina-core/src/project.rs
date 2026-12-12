@@ -484,6 +484,17 @@ impl AnnotationSet {
     }
 }
 
+/// One saved revision of a slide's annotations, as kept by a store that
+/// keeps history (the server).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevisionInfo {
+    pub revision: u64,
+    pub saved_by: String,
+    pub saved_at: String,
+    /// How many features the revision holds.
+    pub features: usize,
+}
+
 fn unsupported<T>(what: &str) -> Result<T> {
     Err(PatinaError::Unsupported(format!(
         "this project store has no {what}"
@@ -520,6 +531,28 @@ pub trait ProjectStore: MaybeSendSync {
         features: serde_json::Value,
         base_revision: u64,
     ) -> Result<u64>;
+
+    // ---- Phase 4: detections ----
+
+    /// The slide's stored detections, in [`crate::Detections::encode`]
+    /// form, or `None` when there are none.
+    async fn load_detections(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    /// Replace the slide's stored detections; `None` deletes them.
+    async fn save_detections(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        unsupported("detection storage")
+    }
 
     // ---- Phase 3: organising a project ----
 
@@ -714,6 +747,33 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("a trash")
     }
 
+    // ---- Phase 5: permissions and history ----
+
+    /// What the signed-in user may do in `project`. Local stores allow
+    /// everything; the server answers from the project's group.
+    async fn access(&self, _project: &ProjectId) -> Result<crate::Access> {
+        Ok(crate::Access::local(""))
+    }
+
+    /// Earlier revisions of a slide's annotations, newest first.
+    async fn annotation_revisions(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<Vec<RevisionInfo>> {
+        unsupported("annotation history")
+    }
+
+    /// A slide's annotations as they were at `revision`.
+    async fn annotations_at(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _revision: u64,
+    ) -> Result<AnnotationSet> {
+        unsupported("annotation history")
+    }
+
     /// Point slides whose path starts with `from` at `to` instead, for files
     /// that moved. Returns how many changed.
     async fn relink(&self, _project: &ProjectId, _from: &str, _to: &str) -> Result<usize> {
@@ -726,6 +786,7 @@ struct MemoryProject {
     info: Option<ProjectInfo>,
     slides: Vec<SlideRef>,
     annotations: BTreeMap<SlideId, AnnotationSet>,
+    detections: BTreeMap<SlideId, Vec<u8>>,
 }
 
 /// An in-memory [`ProjectStore`] for tests and for the viewer before local
@@ -817,6 +878,35 @@ impl ProjectStore for MemoryStore {
         p.annotations
             .insert(slide.clone(), AnnotationSet { revision, features });
         Ok(revision)
+    }
+
+    async fn load_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        let projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        Ok(p.detections.get(slide).cloned())
+    }
+
+    async fn save_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        match data {
+            Some(d) => p.detections.insert(slide.clone(), d),
+            None => p.detections.remove(slide),
+        };
+        Ok(())
     }
 }
 

@@ -2,14 +2,18 @@
 //! build share it.
 
 mod actions;
+mod analysis;
 mod annotate;
 mod automation;
 mod builtin;
 mod channels_ui;
 mod decode;
+mod extensions;
 mod loader;
 #[cfg(not(target_arch = "wasm32"))]
 mod mcp;
+#[cfg(not(target_arch = "wasm32"))]
+mod models;
 mod objects;
 mod overview;
 mod project;
@@ -18,6 +22,10 @@ mod project_cmds;
 mod project_ui;
 mod readout;
 mod render;
+#[cfg(not(target_arch = "wasm32"))]
+mod server_cmds;
+#[cfg(not(target_arch = "wasm32"))]
+mod servers;
 mod viewer;
 mod wand;
 
