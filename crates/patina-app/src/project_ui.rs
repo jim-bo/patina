@@ -617,16 +617,23 @@ fn paint_card(
     }
     let text_rect =
         egui::Rect::from_min_max(egui::pos2(rect.min.x, img_rect.max.y + 3.0), rect.max);
-    let galley = painter.layout(
-        slide.name.clone(),
-        egui::FontId::proportional(12.0),
-        if selected {
-            visuals.strong_text_color()
-        } else {
-            visuals.text_color()
-        },
-        text_rect.width(),
-    );
+    // One line, shortened in the middle so the extension and the end of
+    // the name (often a cycle or region number) stay visible; the full
+    // name is on hover.
+    let font = egui::FontId::proportional(12.0);
+    let colour = if selected {
+        visuals.strong_text_color()
+    } else {
+        visuals.text_color()
+    };
+    let name = elide_middle(&slide.name, text_rect.width(), |t| {
+        ui.fonts_mut(|f| {
+            f.layout_no_wrap(t.to_owned(), font.clone(), colour)
+                .size()
+                .x
+        })
+    });
+    let galley = painter.layout_no_wrap(name, font, colour);
     let pos = egui::pos2(
         text_rect.center().x - galley.size().x.min(text_rect.width()) / 2.0,
         text_rect.min.y,
@@ -634,6 +641,31 @@ fn paint_card(
     painter
         .with_clip_rect(text_rect)
         .galley(pos, galley, Color32::WHITE);
+}
+
+/// `text` shortened with an ellipsis in the middle until `width(text)`
+/// fits in `max`.
+fn elide_middle(text: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
+    if width(text) <= max {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut keep = chars.len();
+    while keep > 2 {
+        keep -= 1;
+        // The end gets the extra character: it holds the extension.
+        let head = keep / 2;
+        let tail = keep - head;
+        let t: String = chars[..head]
+            .iter()
+            .chain(['…'].iter())
+            .chain(chars[chars.len() - tail..].iter())
+            .collect();
+        if width(&t) <= max {
+            return t;
+        }
+    }
+    "…".to_owned()
 }
 
 fn card_interact(
@@ -660,13 +692,57 @@ fn card_interact(
     r.context_menu(|ui| slide_menu(ui, p, &slide.id, pending));
 }
 
+/// The reader's keys in the order people read them, before any others.
+const READER_KEYS: [&str; 6] = [
+    "Width",
+    "Height",
+    "Channels",
+    "Levels",
+    "Microns per pixel",
+    "Vendor",
+];
+
+/// The metadata columns of the list view: the reader's keys first, in a
+/// sensible order, then the rest alphabetically, at most eight.
+fn list_keys(p: &Session) -> Vec<String> {
+    let all = p.keys();
+    let mut keys: Vec<String> = READER_KEYS
+        .iter()
+        .filter_map(|r| all.iter().find(|k| k.eq_ignore_ascii_case(r)).cloned())
+        .collect();
+    for k in all {
+        if !keys.iter().any(|x| x.eq_ignore_ascii_case(&k)) {
+            keys.push(k);
+        }
+    }
+    keys.truncate(8);
+    keys
+}
+
 fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
-    let keys: Vec<String> = p.keys().into_iter().take(4).collect();
+    let keys = list_keys(p);
     let mut open = None;
+    // Grid row 0 is the header; a selected slide shades its whole row,
+    // not only the name.
+    let selected_rows: Vec<usize> = p
+        .visible
+        .iter()
+        .enumerate()
+        .filter(|(_, idx)| p.selection.contains(&p.slides[**idx].id))
+        .map(|(row, _)| row + 1)
+        .collect();
     egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
         egui::Grid::new("slide-list")
-            .striped(true)
             .num_columns(3 + keys.len())
+            .with_row_color(move |row, style| {
+                if selected_rows.contains(&row) {
+                    Some(style.visuals.selection.bg_fill)
+                } else if row % 2 == 0 && row > 0 {
+                    Some(style.visuals.faint_bg_color)
+                } else {
+                    None
+                }
+            })
             .show(ui, |ui| {
                 ui.strong("Name");
                 ui.strong("Datasets");
@@ -696,7 +772,18 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                     ui.label(ds.join(", "));
                     ui.label(slide.tags.join(", "));
                     for k in &keys {
-                        ui.label(slide.value(k).unwrap_or(""));
+                        let v = slide.value(k).unwrap_or("");
+                        // Numbers right-aligned so their digits line up.
+                        if v.parse::<f64>().is_ok() {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(v);
+                                },
+                            );
+                        } else {
+                            ui.label(v);
+                        }
                     }
                     ui.end_row();
                 }
@@ -1073,7 +1160,12 @@ fn kv_section(
                     ui.label(&kv.value);
                     ui.horizontal(|ui| {
                         ui.weak(RichText::new(&kv.source).small());
-                        if ui.small_button("×").on_hover_text("Remove").clicked() {
+                        // What the slide reader found (width, levels...)
+                        // is a fact about the file: it comes back on the
+                        // next read, so it has no remove button.
+                        if kv.source != patina_core::SOURCE_READER
+                            && ui.small_button("×").on_hover_text("Remove").clicked()
+                        {
                             pending.push((
                             "project.remove-metadata",
                             json!({ "slides": list(ids), "keys": [kv.key], "source": kv.source }),
@@ -1383,19 +1475,38 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 }
 
-/// What shows with nothing open: ways in, and the recent projects.
-pub fn start_screen(ui: &mut Ui, recent: &[String], pending: &mut Vec<Edit>) {
-    ui.add_space(60.0);
+/// What the start screen lists.
+pub struct Recent<'a> {
+    pub projects: &'a [String],
+    /// Project names by path, where known.
+    pub names: &'a std::collections::BTreeMap<String, String>,
+    pub slides: &'a [String],
+}
+
+/// What shows with nothing open: ways in, then recent projects and recent
+/// slides side by side.
+pub fn start_screen(ui: &mut Ui, recent: &Recent<'_>, pending: &mut Vec<Edit>) {
+    let any = !recent.projects.is_empty() || !recent.slides.is_empty();
+    // Sit a little above the middle when there is nothing recent to show.
+    ui.add_space(if any {
+        48.0
+    } else {
+        (ui.available_height() * 0.28).max(48.0)
+    });
     ui.vertical_centered(|ui| {
-        ui.heading("Patina");
+        ui.label(RichText::new("Patina").size(28.0).strong());
+        ui.add_space(2.0);
         ui.weak("Open a slide, drop one here, or start a project.");
-        ui.add_space(16.0);
+        ui.add_space(18.0);
         ui.horizontal(|ui| {
             // Centre the row of buttons.
-            let width = 470.0;
+            let width = 520.0;
             ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            let open = ui.add(crate::theme::primary_button("Open a slide…"));
+            if open.clicked() {
+                pending.push(("file.open", json!({})));
+            }
             for (label, id) in [
-                ("Open a slide…", "file.open"),
                 ("Try the demo slide", "file.demo"),
                 ("New project…", "project.new"),
                 ("Open project…", "project.open"),
@@ -1405,29 +1516,67 @@ pub fn start_screen(ui: &mut Ui, recent: &[String], pending: &mut Vec<Edit>) {
                 }
             }
         });
-        ui.add_space(24.0);
-        if recent.is_empty() {
-            return;
+    });
+    if !any {
+        return;
+    }
+    ui.add_space(32.0);
+    let col = 320.0;
+    let gap = 32.0;
+    let both = !recent.projects.is_empty() && !recent.slides.is_empty();
+    let total = if both { 2.0 * col + gap } else { col };
+    ui.horizontal_top(|ui| {
+        ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
+        if !recent.projects.is_empty() {
+            ui.vertical(|ui| {
+                ui.set_width(col);
+                ui.strong("Recent projects");
+                ui.add_space(4.0);
+                for path in recent.projects {
+                    let p = std::path::Path::new(path);
+                    let stem = p
+                        .file_stem()
+                        .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                    let name = recent.names.get(path).cloned().unwrap_or(stem);
+                    recent_entry(ui, &name, path, p.exists(), || {
+                        pending.push(("project.open", json!({ "path": path })));
+                    });
+                }
+            });
         }
-        ui.strong("Recent projects");
-        ui.add_space(4.0);
-        for path in recent {
-            let p = std::path::Path::new(path);
-            let name = p
-                .file_stem()
-                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-            let exists = p.exists();
-            let r = ui
-                .add_enabled(exists, egui::Button::new(name).frame(false))
-                .on_hover_text(path)
-                .on_disabled_hover_text(format!("{path} (not found)"));
-            if r.clicked() {
-                pending.push(("project.open", json!({ "path": path })));
-            }
-            ui.weak(RichText::new(path).small());
-            ui.add_space(4.0);
+        if both {
+            ui.add_space(gap);
+        }
+        if !recent.slides.is_empty() {
+            ui.vertical(|ui| {
+                ui.set_width(col);
+                ui.strong("Recent slides");
+                ui.add_space(4.0);
+                for path in recent.slides {
+                    let p = std::path::Path::new(path);
+                    let name = p
+                        .file_name()
+                        .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                    recent_entry(ui, &name, path, p.exists(), || {
+                        pending.push(("file.open-path", json!({ "target": path })));
+                    });
+                }
+            });
         }
     });
+}
+
+/// One recent item: its name as a link-like button, the path underneath.
+fn recent_entry(ui: &mut Ui, name: &str, path: &str, exists: bool, open: impl FnOnce()) {
+    let r = ui
+        .add_enabled(exists, egui::Button::new(name).frame(false))
+        .on_hover_text(path)
+        .on_disabled_hover_text(format!("{path} (not found)"));
+    if r.clicked() {
+        open();
+    }
+    ui.add(egui::Label::new(RichText::new(path).small().weak()).truncate());
+    ui.add_space(6.0);
 }
 
 /// The list of sources on the start screen: this computer, then each
@@ -1561,4 +1710,16 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
                 }
             });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn long_names_keep_both_ends() {
+        let w = |t: &str| t.chars().count() as f32;
+        assert_eq!(super::elide_middle("short.tif", 20.0, w), "short.tif");
+        let e = super::elide_middle("exemplar-001-cycle-08.ome.tiff", 16.0, w);
+        assert_eq!(e.chars().count(), 16);
+        assert!(e.starts_with("exempl") && e.ends_with("ome.tiff"), "{e}");
+    }
 }

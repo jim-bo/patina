@@ -505,9 +505,14 @@ fn scan_slide(
     if let Some(m) = info.microns_per_pixel {
         pairs.push(("Microns per pixel".into(), format!("{m:.4}")));
     }
-    if let Channels::Multi { channels, .. } = &info.channels {
-        pairs.push(("Channels".into(), channels.len().to_string()));
-    }
+    // RGB slides say so, rather than leave the column blank.
+    pairs.push((
+        "Channels".into(),
+        match &info.channels {
+            Channels::Multi { channels, .. } => channels.len().to_string(),
+            Channels::Rgb => "RGB".into(),
+        },
+    ));
     block_on(store.set_metadata(project, std::slice::from_ref(id), SOURCE_READER, &pairs))
         .map_err(|e| e.to_string())?;
     let png = thumbnail_png(source.as_ref())?;
@@ -597,27 +602,65 @@ const RECENT_LIMIT: usize = 10;
 
 /// Recently opened project files in `dir`'s list, newest first.
 pub fn recent_projects(dir: &std::path::Path) -> Vec<String> {
-    std::fs::read_to_string(dir.join("recent-projects.json"))
+    read_list(dir, "recent-projects.json")
+}
+
+/// Put `path` at the top of the recent projects in `dir`, remember its
+/// project name for the start screen, and return the new list.
+pub fn remember_project(dir: &std::path::Path, path: &str, name: &str) -> Vec<String> {
+    let path = std::fs::canonicalize(path)
+        .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned());
+    let mut names = recent_project_names(dir);
+    names.insert(path.clone(), name.to_owned());
+    let list = push_front(dir, "recent-projects.json", path);
+    names.retain(|k, _| list.contains(k));
+    write_json(dir, "recent-project-names.json", &names);
+    list
+}
+
+/// Project names by path, as last seen, so the start screen can show
+/// "Lung study" rather than the file name.
+pub fn recent_project_names(dir: &std::path::Path) -> std::collections::BTreeMap<String, String> {
+    std::fs::read_to_string(dir.join("recent-project-names.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
-/// Put `path` at the top of the recent projects in `dir`, and return the
-/// new list.
-pub fn remember_project(dir: &std::path::Path, path: &str) -> Vec<String> {
+/// Slide files recently opened outside a project, newest first.
+pub fn recent_slides(dir: &std::path::Path) -> Vec<String> {
+    read_list(dir, "recent-slides.json")
+}
+
+/// Put a slide file at the top of the recent slides and return the list.
+pub fn remember_slide(dir: &std::path::Path, path: &str) -> Vec<String> {
     let path = std::fs::canonicalize(path)
         .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned());
-    let mut list = recent_projects(dir);
-    list.retain(|p| *p != path);
-    list.insert(0, path);
+    push_front(dir, "recent-slides.json", path)
+}
+
+fn read_list(dir: &std::path::Path, file: &str) -> Vec<String> {
+    std::fs::read_to_string(dir.join(file))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn push_front(dir: &std::path::Path, file: &str, item: String) -> Vec<String> {
+    let mut list = read_list(dir, file);
+    list.retain(|p| *p != item);
+    list.insert(0, item);
     list.truncate(RECENT_LIMIT);
+    write_json(dir, file, &list);
+    list
+}
+
+fn write_json(dir: &std::path::Path, file: &str, value: &impl serde::Serialize) {
     let _ = std::fs::create_dir_all(dir);
     let _ = std::fs::write(
-        dir.join("recent-projects.json"),
-        serde_json::to_string_pretty(&list).unwrap_or_default(),
+        dir.join(file),
+        serde_json::to_string_pretty(value).unwrap_or_default(),
     );
-    list
 }
 
 /// The file that keeps slides opened without a project.
