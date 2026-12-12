@@ -1,0 +1,98 @@
+# Reference specs: QuPath and OMERO
+
+These pages describe what [QuPath](https://qupath.github.io) and
+[OMERO](https://www.openmicroscopy.org/omero/) do, feature by feature, and
+how their interfaces look and behave, so we can decide what Patina should
+build and when. They are a reference, not a promise: Patina is not trying to
+be compatible with either product, except where a page says so (for example
+QuPath-style GeoJSON).
+
+**Design stance:** both tools are mature and their UX has been tested by many
+users. Patina should borrow their interaction design heavily (channel
+toggles, display range controls, toolbar order, keyboard shortcuts, dialog
+patterns) and only depart where there is a clear reason, which the pages
+note. The two `ux-patterns.md` pages are the starting point for UI work.
+
+Researched December 2026 against QuPath v0.7.x (docs at commit `1e5537b`,
+source read for dialog behaviour) and OMERO 5.6 (docs at commit `45ef386`,
+user guides at `master`).
+
+## How each feature is written up
+
+Every feature has three parts:
+
+- **What it is**: a short description in our own words.
+- **How users use it**: the typical workflow, so we can design the UX.
+- **Patina**: a suggested priority and the phase it maps to.
+
+### Priority labels
+
+| Label | Meaning |
+| --- | --- |
+| **MVP (P1–P4)** | Needed for v0.1. The phase number says where it lands. |
+| **Later (M)** | The multiplex phase that follows the MVP (CODEX/CyCIF). |
+| **Later (P5)** | The optional server and web phase. |
+| **Later** | Worth doing after v0.1, no phase yet. |
+| **Skip** | Out of scope, or replaced by a different Patina design. |
+
+### Phases (from the plan doc)
+
+| Phase | Scope |
+| --- | --- |
+| P0 Spike | Done. Workspace, async `TileSource` and `ProjectStore`, egui viewer. |
+| P1 Viewer | Tile cache, overview, scale bar, contrast and gamma, command registry. |
+| P2 Annotate | Drawing tools, object model, classes, GeoJSON. |
+| P3 Projects | Project > dataset > slide, SQLite store, metadata. |
+| P4 Analysis, v0.1 | Cell detection, measurements, classifiers, ONNX models. |
+| M Multiplex | Channel-heavy viewing and per-marker analysis. |
+| P5 Server and web | Accounts, groups and permissions, server annotations, WASM client. |
+
+The plan itself lives in the project's plan doc; if this table and the plan
+disagree, the plan wins.
+
+## QuPath
+
+| Area | Page |
+| --- | --- |
+| Overview and summary of priorities | [qupath/README.md](qupath/README.md) |
+| **UX patterns: controls, keys, layouts** | [qupath/ux-patterns.md](qupath/ux-patterns.md) |
+| Viewer | [qupath/viewer.md](qupath/viewer.md) |
+| Annotations and drawing tools | [qupath/annotations.md](qupath/annotations.md) |
+| Objects and the object hierarchy | [qupath/object-hierarchy.md](qupath/object-hierarchy.md) |
+| Detection and cell segmentation | [qupath/detection.md](qupath/detection.md) |
+| Classifiers | [qupath/classifiers.md](qupath/classifiers.md) |
+| Measurements | [qupath/measurements.md](qupath/measurements.md) |
+| Scripting and automation | [qupath/scripting.md](qupath/scripting.md) |
+| Projects | [qupath/projects.md](qupath/projects.md) |
+| Import and export | [qupath/import-export.md](qupath/import-export.md) |
+| Multiplex and channels | [qupath/multiplex.md](qupath/multiplex.md) |
+| Extensions | [qupath/extensions.md](qupath/extensions.md) |
+
+## OMERO
+
+| Area | Page |
+| --- | --- |
+| Overview and summary of priorities | [omero/README.md](omero/README.md) |
+| **UX patterns: controls, layouts** | [omero/ux-patterns.md](omero/ux-patterns.md) |
+| Data model | [omero/data-model.md](omero/data-model.md) |
+| Users, groups and permissions | [omero/permissions.md](omero/permissions.md) |
+| Web client and OMERO.iviewer | [omero/web-viewer.md](omero/web-viewer.md) |
+| ROIs | [omero/rois.md](omero/rois.md) |
+| Import | [omero/import.md](omero/import.md) |
+| APIs | [omero/apis.md](omero/apis.md) |
+| OMERO.figure and other apps | [omero/figure-and-apps.md](omero/figure-and-apps.md) |
+
+## Screenshots and licences
+
+- **QuPath** documentation is licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and its
+  screenshots use slides that are CC0, CC BY 4.0 or freely distributable. We
+  copied a set of 28 into [images/qupath/](images/qupath/), some scaled down
+  to 1200 px wide. Every copied file, its source and its licence are listed in
+  [ATTRIBUTION.md](ATTRIBUTION.md).
+- **OMERO** documentation and user guides are under a BSD-style licence
+  (University of Dundee and Open Microscopy Environment), and their screenshots
+  show third-party sample data. We do not copy them. OMERO pages embed images by
+  linking to the files in the public `ome/*` GitHub repositories, with the
+  source named under each image.
+- Text is our own summary. Short quotes are marked as quotes.
