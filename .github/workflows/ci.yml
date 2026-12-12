@@ -42,6 +42,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # The UI tests (crates/patina-app/tests/ui.rs) render with wgpu. On
+      # Linux that is Mesa's software Vulkan, which is also what the
+      # committed snapshots were made with.
+      - name: Install Mesa
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - name: Cache test slide
         uses: actions/cache@v4
         with:
@@ -56,6 +64,13 @@ jobs:
           echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
+      - name: Upload snapshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-diffs-${{ matrix.os }}
+          path: crates/patina-app/tests/snapshots/
+          if-no-files-found: ignore
 
   # Format-support matrix: every core-tier slide in test-corpus/corpus.toml
   # opened through wsi-rs. Linux only, to keep macOS and Windows minutes for
@@ -158,6 +173,38 @@ jobs:
           path: screenshots/
           if-no-files-found: warn
 
+  # End to end: the real release app under Xvfb, driven by a script that
+  # opens local, multiplex and server-hosted slides, clicks, drags, scrolls,
+  # presses keys and saves screenshots. Fails if any step fails. Also prints
+  # the pan benchmark (software rendering, so the numbers are only a smoke
+  # test; run `patina --bench` on real hardware for the 60 fps gate).
+  e2e:
+    name: end to end (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Xvfb and Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
+      - run: cargo build --release -p patina-app -p patina-server
+      - name: Run the automation script
+        run: |
+          target/release/patina-server --demo &
+          for i in $(seq 1 50); do curl -fs http://127.0.0.1:7171/slides >/dev/null && break; sleep 0.2; done
+          timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --automation e2e/viewer.txt
+          ls -la e2e-out
+      - name: Pan benchmark
+        run: timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --demo --bench
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: e2e-out/
+          if-no-files-found: warn
+
   # Keeps the browser build possible: the core crate and the viewer library
   # must compile for wasm32. Slide files (wsi-rs) are native only.
   wasm:
@@ -169,4 +216,4 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p patina-core -p patina-app --lib --target wasm32-unknown-unknown
+      - run: cargo check -p patina-core -p patina-api -p patina-app --lib --target wasm32-unknown-unknown

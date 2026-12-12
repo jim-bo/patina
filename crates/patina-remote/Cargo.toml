@@ -1,0 +1,19 @@
+[package]
+name = "patina-remote"
+description = "Remote slides for Patina: a TileSource that reads tiles from a Patina server over HTTP."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-core.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Plain HTTP only for the prototype; HTTPS (rustls) comes with the real server in Phase 5.
+ureq = { version = "3", default-features = false, features = ["gzip"] }
+
+[lints]
+workspace = true

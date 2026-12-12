@@ -4,39 +4,74 @@ Patina is an open-source whole-slide image viewer and annotator for digital
 pathology, written in Rust. It aims to do what QuPath does for viewing and
 annotating slides, in a single fast binary for macOS, Windows and Linux.
 
-**Status: Phase 0 (spike).** It opens a slide and pans and zooms. Annotation,
-projects and analysis come in later phases.
+**Status: Phase 1 (viewer).** It opens slides from disk or from a Patina
+server, pans and zooms on the GPU with an overview map and scale bar, adjusts
+brightness, contrast and gamma, and shows the label and macro images. The core
+is ready for multichannel images (fluorescence and multiplexed imaging).
+Annotation, projects and analysis come in later phases.
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
 
 ## Try it
 
 ```sh
-cargo run --release -p patina-app                 # empty window: open a slide or the demo slide
-cargo run --release -p patina-app -- slide.svs    # open a slide file
-cargo run --release -p patina-app -- --demo       # a generated slide, no file needed
+cargo run --release -p patina-app                       # empty window: File menu to open a slide
+cargo run --release -p patina-app -- slide.svs          # open a slide file
+cargo run --release -p patina-app -- --demo             # a generated H&E-like slide, no file needed
+cargo run --release -p patina-app -- --demo-multiplex   # a generated 6-channel, 16-bit slide
 ```
 
-Drag to pan. Scroll, pinch or press `+` and `-` to zoom. Double-click zooms in;
-`0` or **Fit** shows the whole slide. You can also drop a slide file on the
-window.
+Drag to pan, scroll or pinch to zoom, double-click to zoom in. Click or drag in
+the overview map to jump. Every action is a command in the menus, with a
+shortcut:
+
+| Key | Command |
+| --- | --- |
+| `+` / `-` | Zoom in / out |
+| `0` | Fit the slide |
+| `1` | Actual pixels (one slide pixel per screen pixel) |
+| Arrow keys | Pan a quarter screen |
+| `O` / `B` / `I` | Overview map / scale bar / slide details |
+| `A` / `R` | Brightness and contrast panel / reset the display |
+| `Ctrl+O` (`Cmd+O`) | Open a slide |
+| `Ctrl+L` (`Cmd+L`) | Open from a server |
 
 Patina reads slides with [wsi-rs](https://github.com/frames-sg/wsi-rs), a
 pure-Rust reader for Aperio SVS, Hamamatsu NDPI, MIRAX, Philips TIFF, OME-TIFF,
 DICOM WSI and more, so there is no C library to install. Rust 1.99 or newer is
 needed.
 
-`--screenshot out.png` saves the window once every visible tile has loaded and
-then quits; `--zoom F` starts at F times the fit zoom. CI uses both.
+### From a server
+
+The server is optional; the app never needs it. The Phase 1 prototype serves
+slides over plain HTTP so remote viewing can be tested:
+
+```sh
+cargo run --release -p patina-server -- --demo slide.svs   # prints the slide URLs
+cargo run --release -p patina-app -- http://127.0.0.1:7171/slides/demo
+```
+
+Remote tiles arrive as JPEG and are kept encoded in a 256 MB cache, so
+revisiting a region does not touch the network. Accounts, groups and projects
+come with the real server in Phase 5.
+
+### Checking performance
+
+`patina SLIDE --bench` pans across the slide at full resolution for 8 seconds
+with vsync off, then prints the mean and 95th-percentile frame times and how
+many frames showed a blank tile. The Phase 1 gate is 60 fps on a laptop GPU
+with no blank tiles after the first frame.
 
 ## Workspace
 
 | Crate | What it holds |
 | --- | --- |
-| `crates/patina-core` | The `TileSource` and `ProjectStore` traits, slide and tile types, viewport maths and a synthetic slide. No GUI or file-format dependencies, so it builds for wasm32. |
+| `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides. No GUI or file-format dependencies, so it builds for wasm32. |
+| `crates/patina-api` | The small, stable surface extensions build against: `Command`, `Registry`, `Extension` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
-| `crates/patina-app` | The eframe/egui desktop viewer (`patina` binary). Tiles load on worker threads; coarser levels draw underneath while sharper tiles arrive. |
-| `crates/patina-server` | A placeholder for the optional server (Phase 5). The desktop app never needs it. |
+| `crates/patina-remote` | A `TileSource` that reads from a Patina server over HTTP, behind the encoded-tile cache. |
+| `crates/patina-app` | The eframe/egui desktop viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. |
+| `crates/patina-server` | The prototype tile server (axum). The desktop app never needs it. |
 
 Two design rules from the plan are already in place:
 
@@ -47,16 +82,28 @@ Two design rules from the plan are already in place:
   `ProjectStore`. A local store (SQLite, Phase 3) and a remote store (Phase 5)
   will drive the same UI.
 
-Extensions will be compile-time crates against small traits and a registry,
-not runtime plugins. The registry arrives in Phase 1 and the extension guide in
-Phase 4.
+Extensions are compile-time crates against `patina-api`, not runtime plugins.
+The built-in commands in `crates/patina-app/src/builtin.rs` register through
+the same `Registry` an extension uses, so they double as the example. The
+extension guide comes in Phase 4.
+
+### Multichannel images
+
+`SlideInfo.channels` is either RGB brightfield or N intensity channels with a
+pixel type (8, 16 or 32-bit integer, or float) and per-channel names,
+wavelengths and colours. Tiles can carry one plane per channel, and
+`TileSource::tile_channels` reads only the channels on screen, which matters
+for 40 to 60-channel CODEX or CyCIF images. The viewer blends visible
+channels additively. Channel colours, ranges and toggles in the UI, GPU
+blending and large OME-TIFF and OME-Zarr files are the multiplex phase after
+the MVP.
 
 ## Development
 
 ```sh
 cargo test --workspace
 PATINA_TEST_SLIDE=/path/to/CMU-1-Small-Region.svs cargo test -p patina-slide
-cargo check -p patina-core -p patina-app --lib --target wasm32-unknown-unknown
+cargo check -p patina-core -p patina-api -p patina-app --lib --target wasm32-unknown-unknown
 ```
 
 ### Test slides and benchmarks
@@ -97,11 +144,45 @@ and is skipped when `PATINA_TEST_SLIDE` is unset. CI downloads it, runs the
 tests on all three platforms, checks the wasm32 build, and saves screenshots of
 the app as build artifacts.
 
+### Testing the app end to end
+
+[docs/testing.md](docs/testing.md) has the details. In short:
+
+- **UI tests** (`crates/patina-app/tests/ui.rs`) run the real `ViewerApp` in
+  [egui_kittest](https://crates.io/crates/egui_kittest). They find menus and
+  labels through the accessibility tree, click, drag and press keys, and
+  compare wgpu-rendered frames with the PNGs in `tests/snapshots/` within a
+  tolerance. A mismatch writes `NAME.diff.png`; `UPDATE_SNAPSHOTS=1 cargo test`
+  accepts new images.
+- **Automation** drives the real release app: `patina --automation
+  script.txt` runs commands such as `open`, `zoom`, `drag`, `key`,
+  `channel 2 off` and `screenshot out.png`, and `patina
+  --automation-port 7878` takes the same commands over a local socket with JSON
+  replies. CI runs [e2e/viewer.txt](e2e/viewer.txt) under Xvfb against a local
+  `patina-server` and uploads the screenshots.
+
 ### Known constraint
 
 egui is pinned to 0.37. wsi-rs 0.9.2 pins `fearless_simd = 1.0.0` and egui 0.38
 needs `fearless_simd ^1.1`, so the two cannot share a build until wsi-rs moves
 to a newer `jxr`.
+
+## Releases
+
+Release builds run only when a version tag is pushed, never on pull requests
+or branch pushes, because macOS Actions minutes are expensive:
+
+```sh
+git tag v0.1.0-rc.1 && git push origin v0.1.0-rc.1   # pre-release
+git tag v0.1.0      && git push origin v0.1.0        # release
+```
+
+The [Release workflow](.github/workflows/release.yml) builds a universal macOS
+`.dmg` (arm64 and x86_64), a Windows `.zip` and a Linux AppImage and tarball,
+and attaches them to a GitHub Release. A tag with a suffix such as `-rc.1`
+becomes a pre-release. You can also run the workflow by hand from the Actions
+tab to build one or all platforms without releasing. The builds are not signed
+yet; [packaging/README.md](packaging/README.md) explains how to open them.
 
 ## Licence
 

@@ -1,0 +1,171 @@
+name: Release
+
+# Release builds are expensive (macOS minutes cost 10x on a private repo), so
+# this workflow never runs on pull requests or branch pushes. It runs only:
+#   - when a version tag such as v0.1.0 or v0.1.0-rc.1 is pushed, which builds
+#     all platforms and publishes a GitHub Release (a pre-release when the tag
+#     has a suffix like -rc.1);
+#   - by hand from the Actions tab (workflow_dispatch), which builds the chosen
+#     platforms and keeps the files as workflow artifacts without releasing.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platforms to build (macOS costs 10x the minutes)
+        type: choice
+        default: all
+        options: [all, linux, windows, macos]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version=${GITHUB_REF_NAME#v}
+            if [ "${version%%-*}" != "$crate" ]; then
+              echo "::warning::Tag $GITHUB_REF_NAME does not match workspace version $crate"
+            fi
+          else
+            version="$crate-dev.${GITHUB_SHA::7}"
+          fi
+          case "$version" in *-*) pre=true ;; *) pre=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "Version $version (pre-release: $pre)"
+
+  linux:
+    name: linux x86_64 (tarball, AppImage)
+    needs: version
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'linux'
+    # Oldest supported Ubuntu, so the binary runs on older glibc.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: packaging/linux/build-linux.sh "${{ needs.version.outputs.version }}" dist
+      - name: Smoke test
+        run: |
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP"/patina-*/patina --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: windows x86_64 (zip)
+    needs: version
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'windows'
+    runs-on: windows-latest
+    env:
+      # Link the C runtime statically so users need no VC++ redistributable.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --profile dist --locked -p patina-app
+      - name: Package
+        shell: bash
+        run: |
+          # TODO(signing): sign patina.exe here (signtool or Azure Trusted
+          # Signing) once there is a code-signing certificate.
+          # TODO(msi): an installer (cargo-wix) can be added later; a zip
+          # needs no install rights, which suits hospital machines.
+          name="patina-${{ needs.version.outputs.version }}-windows-x86_64"
+          mkdir -p "stage/$name" dist
+          cp target/dist/patina.exe packaging/README.md "stage/$name/"
+          (cd stage && 7z a -tzip "../dist/$name.zip" "$name")
+          ./target/dist/patina.exe --help
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macos universal (dmg)
+    needs: version
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'macos'
+    # One Apple-silicon runner (macos-latest is arm64) builds both architectures and joins them, so
+    # macOS minutes (billed at 10x) are spent on a single job.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - name: Build
+        run: packaging/macos/build-dmg.sh "${{ needs.version.outputs.version }}" dist
+      - name: Smoke test
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/patina-dmg" -nobrowse
+          "$RUNNER_TEMP/patina-dmg/Patina.app/Contents/MacOS/patina" --help
+          hdiutil detach "$RUNNER_TEMP/patina-dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish GitHub Release
+    needs: [version, linux, windows, macos]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          flags=(--verify-tag --generate-notes --title "Patina ${{ needs.version.outputs.version }}"
+                 --notes "Unsigned build: see the install notes in packaging/README.md for how to open it on macOS and Windows.")
+          if [ "${{ needs.version.outputs.prerelease }}" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          # A re-run finds the release already there and only re-uploads.
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

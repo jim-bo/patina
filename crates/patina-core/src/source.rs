@@ -3,7 +3,9 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::{MaybeSendSync, PatinaError, Result};
+use std::sync::Arc;
+
+use crate::{CacheStats, Channels, MaybeSendSync, PatinaError, PixelType, Result};
 
 /// One level of a slide's resolution pyramid.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +34,10 @@ pub struct SlideInfo {
     pub vendor: Option<String>,
     /// Names of associated images, such as `label`, `macro` and `thumbnail`.
     pub associated: Vec<String>,
+    /// RGB brightfield, or N intensity channels with their pixel type and
+    /// names. Older JSON without this field reads as RGB.
+    #[serde(default)]
+    pub channels: Channels,
 }
 
 impl SlideInfo {
@@ -131,6 +137,14 @@ pub enum TileData {
     Rgba8(Vec<u8>),
     /// A complete encoded image.
     Encoded { format: TileFormat, bytes: Vec<u8> },
+    /// Separate intensity planes for multichannel slides. `planes[i]` holds
+    /// channel `channels[i]`: `width * height` samples of `pixel_type`,
+    /// little-endian, row-major.
+    Channels {
+        pixel_type: PixelType,
+        channels: Vec<u32>,
+        planes: Vec<Vec<u8>>,
+    },
 }
 
 /// One tile as returned by a [`TileSource`].
@@ -172,6 +186,63 @@ pub trait TileSource: MaybeSendSync {
     /// Read one tile of the regular grid described by [`SlideInfo::tile_size`].
     async fn tile(&self, key: TileKey) -> Result<Tile>;
 
+    /// Read only some channels of a tile. Multiplexed slides can have 60 or
+    /// more channels, and a viewer shows a few at a time, so sources that
+    /// store channels separately should override this. The default reads the
+    /// whole tile and keeps the requested planes; RGB tiles come back whole.
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        let mut tile = self.tile(key).await?;
+        if let TileData::Channels {
+            channels: have,
+            planes,
+            ..
+        } = &mut tile.data
+        {
+            let mut kept_c = Vec::new();
+            let mut kept_p = Vec::new();
+            for want in channels {
+                let i = have
+                    .iter()
+                    .position(|c| c == want)
+                    .ok_or_else(|| PatinaError::NotFound(format!("channel {want}")))?;
+                kept_c.push(*want);
+                kept_p.push(std::mem::take(&mut planes[i]));
+            }
+            *have = kept_c;
+            *planes = kept_p;
+        }
+        Ok(tile)
+    }
+
     /// Read an associated image such as `label` or `macro`.
     async fn associated(&self, name: &str) -> Result<Tile>;
+
+    /// Statistics of the tile cache in front of this source, if it has one.
+    fn cache_stats(&self) -> Option<CacheStats> {
+        None
+    }
+}
+
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+impl<T: TileSource + ?Sized> TileSource for Arc<T> {
+    fn info(&self) -> &SlideInfo {
+        (**self).info()
+    }
+
+    async fn tile(&self, key: TileKey) -> Result<Tile> {
+        (**self).tile(key).await
+    }
+
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        (**self).tile_channels(key, channels).await
+    }
+
+    async fn associated(&self, name: &str) -> Result<Tile> {
+        (**self).associated(name).await
+    }
+
+    fn cache_stats(&self) -> Option<CacheStats> {
+        (**self).cache_stats()
+    }
 }

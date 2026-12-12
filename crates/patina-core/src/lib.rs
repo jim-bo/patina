@@ -12,12 +12,18 @@
 //! * [`ProjectStore`]: where projects and annotations live (a local SQLite
 //!   file, or a server).
 
+pub mod cache;
+pub mod channels;
+pub mod display;
 pub mod error;
 pub mod project;
 pub mod source;
 pub mod synthetic;
 pub mod viewport;
 
+pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
+pub use channels::{ChannelDisplay, ChannelInfo, Channels, PixelType, composite};
+pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};
 pub use project::{
     AnnotationSet, MemoryStore, ProjectId, ProjectInfo, ProjectStore, SlideId, SlideRef,

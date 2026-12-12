@@ -1,60 +1,139 @@
-//! The slide viewer: a canvas that pans and zooms over tiled slides.
+//! The slide viewer: a canvas that pans and zooms over tiled slides, with an
+//! overview map, scale bar, display adjustments and a side panel.
 
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 
-use egui::{Color32, Pos2, Rect as ERect, Sense, TextureHandle, TextureOptions, Vec2 as EVec2};
+use egui::{Color32, Pos2, Rect as ERect, Sense, TextureHandle, Vec2 as EVec2};
+use patina_api::{Layer, Menu, Registry, Viewer};
 use patina_core::{
-    Rect, SlideInfo, SyntheticSource, TileData, TileKey, TileSource, Vec2, Viewport,
+    ChannelDisplay, Channels, DisplayAdjust, Rect, SlideInfo, SyntheticSource, TileKey, TileSource,
+    Vec2, Viewport,
 };
 
-use crate::loader::TileLoader;
+use crate::automation::{self, Cmd, Toggle};
+use crate::builtin::{Builtins, toggled_layer};
+use crate::decode::Decoded;
+use crate::loader::{Job, TileLoader};
+use crate::overview;
+use crate::render::TileRenderer;
 
 /// Most tile textures kept on the GPU. 512 x 512 RGBA with mipmaps is about
-/// 1.4 MB each, so this is roughly 450 MB at worst.
-const MAX_TEXTURES: usize = 320;
+/// 1.4 MB each, so this is roughly 540 MB at worst.
+const MAX_TEXTURES: usize = 384;
+
+/// Tiles of prefetch ring around the screen.
+const PREFETCH_MARGIN: u64 = 1;
 
 /// How the app starts.
 #[derive(Debug, Default, Clone)]
 pub struct StartOptions {
-    /// A slide file to open on start.
-    pub path: Option<PathBuf>,
+    /// A slide file or server URL to open on start.
+    pub target: Option<String>,
     /// Open the generated demo slide on start.
     pub demo: bool,
+    /// Open the generated multiplex (6-channel, 16-bit) demo slide on start.
+    pub demo_multiplex: bool,
     /// Zoom relative to "fit whole slide" for the first view.
     pub zoom: Option<f64>,
+    /// Display adjustments to start with.
+    pub adjust: Option<DisplayAdjust>,
+    /// Hide the side panel on start.
+    pub no_panel: bool,
     /// Save a screenshot here once every visible tile has loaded, then quit.
     /// Used by CI and for documentation.
-    pub screenshot: Option<PathBuf>,
+    pub screenshot: Option<std::path::PathBuf>,
+    /// Pan across the slide at full resolution for a few seconds, print
+    /// frame-time and blank-tile statistics, then quit.
+    pub bench: bool,
+    /// Automation commands to run, in order (from `--automation FILE`).
+    pub script: Vec<Cmd>,
+    /// Take automation commands on this local TCP port.
+    pub automation_port: Option<u16>,
 }
 
-struct CachedTile {
-    texture: TextureHandle,
-    last_used: u64,
+static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// True once a scripted automation command has failed; `main` exits non-zero.
+pub fn automation_failed() -> bool {
+    AUTOMATION_FAILED.load(Ordering::Relaxed)
 }
 
-/// One open slide and everything cached for it.
+/// An automation command and where to send its reply (socket clients).
+type AutoJob = (Cmd, Option<Sender<String>>);
+
+#[derive(Default)]
+struct Automation {
+    queue: VecDeque<AutoJob>,
+    current: Option<(AutoJob, f64)>,
+    input: VecDeque<Vec<egui::Event>>,
+    rx: Option<Receiver<AutoJob>>,
+    shot_requested: bool,
+    shot_done: Arc<AtomicBool>,
+    shot_error: Arc<std::sync::Mutex<Option<String>>>,
+}
+
+impl Automation {
+    fn active(&self) -> bool {
+        !self.queue.is_empty() || self.current.is_some() || !self.input.is_empty()
+    }
+}
+
+type AssocResult = Vec<(String, Result<Decoded, String>)>;
+
+/// One open slide and everything loaded for it.
 struct OpenSlide {
     source: Arc<dyn TileSource>,
+    /// Colours and ranges for multichannel slides; empty for RGB.
+    displays: Vec<ChannelDisplay>,
     loader: TileLoader,
-    tiles: HashMap<TileKey, CachedTile>,
     failed: HashSet<TileKey>,
     viewport: Option<Viewport>,
-    frame: u64,
     first_error: Option<String>,
+    overview_job: Option<Job<Result<Decoded, String>>>,
+    overview: Option<TextureHandle>,
+    assoc_job: Option<Job<AssocResult>>,
+    associated: Vec<(String, TextureHandle)>,
 }
 
 impl OpenSlide {
     fn new(source: Arc<dyn TileSource>, ctx: &egui::Context) -> Self {
+        let displays = ChannelDisplay::defaults(&source.info().channels);
+        Self::new_with(source, displays, ctx)
+    }
+
+    fn new_with(
+        source: Arc<dyn TileSource>,
+        displays: Vec<ChannelDisplay>,
+        ctx: &egui::Context,
+    ) -> Self {
+        let s1 = source.clone();
+        let d1 = displays.clone();
+        let overview_job = Job::spawn(ctx, move || overview::build_overview(s1.as_ref(), &d1));
+        let s2 = source.clone();
+        let assoc_job = Job::spawn(ctx, move || {
+            ["label", "macro"]
+                .into_iter()
+                .filter(|n| s2.info().associated.iter().any(|a| a == n))
+                .map(|n| {
+                    let d = overview::associated(s2.as_ref(), n).map(|d| overview::shrink(d, 512));
+                    (n.to_owned(), d)
+                })
+                .collect()
+        });
         Self {
-            loader: TileLoader::new(source.clone(), ctx.clone()),
+            loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
             source,
-            tiles: HashMap::new(),
+            displays,
             failed: HashSet::new(),
             viewport: None,
-            frame: 0,
             first_error: None,
+            overview_job: Some(overview_job),
+            overview: None,
+            assoc_job: Some(assoc_job),
+            associated: Vec::new(),
         }
     }
 
@@ -62,151 +141,407 @@ impl OpenSlide {
         self.source.info()
     }
 
-    /// Upload tiles that finished loading.
-    fn receive(&mut self, ctx: &egui::Context) {
-        for (key, result) in self.loader.drain() {
-            match result {
-                Ok(tile) => {
-                    let TileData::Rgba8(px) = &tile.data else {
-                        // Encoded tiles arrive with remote sources (Phase 1+).
-                        self.failed.insert(key);
-                        continue;
-                    };
-                    let image = egui::ColorImage::from_rgba_unmultiplied(
-                        [tile.width as usize, tile.height as usize],
-                        px,
-                    );
-                    let options = TextureOptions {
-                        mipmap_mode: Some(egui::TextureFilter::Linear),
-                        ..TextureOptions::LINEAR
-                    };
-                    let texture = ctx.load_texture(
-                        format!("tile-{}-{}-{}", key.level, key.col, key.row),
-                        image,
-                        options,
-                    );
-                    self.tiles.insert(
-                        key,
-                        CachedTile {
-                            texture,
-                            last_used: self.frame,
-                        },
-                    );
-                }
-                Err(e) => {
-                    log::warn!("tile {key:?}: {e}");
-                    self.first_error.get_or_insert_with(|| e.to_string());
-                    self.failed.insert(key);
+    /// Re-read tiles with new channel displays. The multiplex phase moves
+    /// channel blending to the GPU so this becomes instant.
+    fn set_displays(&mut self, displays: Vec<ChannelDisplay>, ctx: &egui::Context) {
+        let viewport = self.viewport;
+        let mut fresh = OpenSlide::new_with(self.source.clone(), displays, ctx);
+        fresh.viewport = viewport;
+        fresh.associated = std::mem::take(&mut self.associated);
+        fresh.assoc_job = None;
+        *self = fresh;
+    }
+
+    fn poll_jobs(&mut self, ctx: &egui::Context) {
+        if let Some(r) = self.overview_job.as_mut().and_then(Job::take) {
+            self.overview_job = None;
+            match r {
+                Ok(d) => self.overview = Some(overview::texture(ctx, "overview", &d)),
+                Err(e) => log::warn!("no overview: {e}"),
+            }
+        }
+        if let Some(list) = self.assoc_job.as_mut().and_then(Job::take) {
+            self.assoc_job = None;
+            for (name, r) in list {
+                match r {
+                    Ok(d) => {
+                        let t = overview::texture(ctx, &name, &d);
+                        self.associated.push((name, t));
+                    }
+                    Err(e) => log::warn!("associated image {name}: {e}"),
                 }
             }
         }
     }
 
-    /// Drop the least recently drawn textures beyond the budget, keeping the
-    /// coarsest level so there is always something to draw.
-    fn evict(&mut self) {
-        if self.tiles.len() <= MAX_TEXTURES {
-            return;
+    fn jobs_pending(&self) -> bool {
+        self.overview_job.is_some() || self.assoc_job.is_some()
+    }
+}
+
+/// Rolling frame-time statistics for the status bar.
+#[derive(Default)]
+struct FrameStats {
+    dts: VecDeque<f32>,
+}
+
+impl FrameStats {
+    fn push(&mut self, dt: f32) {
+        if self.dts.len() == 120 {
+            self.dts.pop_front();
         }
-        let coarsest = self.info().coarsest_level();
-        let mut keys: Vec<(u64, TileKey)> = self
-            .tiles
-            .iter()
-            .filter(|(k, _)| k.level != coarsest)
-            .map(|(k, t)| (t.last_used, *k))
-            .collect();
-        keys.sort_unstable();
-        let excess = self.tiles.len() - MAX_TEXTURES;
-        for (_, k) in keys.into_iter().take(excess) {
-            self.tiles.remove(&k);
+        self.dts.push_back(dt);
+    }
+
+    fn mean_ms(&self) -> f32 {
+        if self.dts.is_empty() {
+            return 0.0;
+        }
+        self.dts.iter().sum::<f32>() / self.dts.len() as f32 * 1000.0
+    }
+}
+
+/// `--bench`: pan at full resolution and count frames that showed a hole.
+#[derive(Default)]
+struct Bench {
+    start: Option<f64>,
+    dir: f64,
+    dts: Vec<f32>,
+    hole_frames: u32,
+    done: bool,
+}
+
+const BENCH_SECONDS: f64 = 8.0;
+/// Pan speed in screen points per second.
+const BENCH_SPEED: f64 = 1200.0;
+
+/// Everything commands can reach. Kept apart from the [`Registry`] so a
+/// command can borrow it mutably while the registry is borrowed.
+struct State {
+    ctx: egui::Context,
+    slide: Option<OpenSlide>,
+    renderer: Option<TileRenderer>,
+    adjust: DisplayAdjust,
+    hidden: HashSet<Layer>,
+    /// Last canvas rect in points, and the display scale.
+    screen: Rect,
+    ppp: f64,
+    frame: u64,
+    want_open_file: bool,
+    url_dialog: Option<String>,
+    notice: Option<String>,
+}
+
+impl State {
+    fn open_source(&mut self, source: Arc<dyn TileSource>) {
+        self.notice = None;
+        if let Some(r) = &mut self.renderer {
+            r.clear();
+        }
+        self.slide = Some(OpenSlide::new(source, &self.ctx));
+    }
+
+    /// Open a slide file or, for `http(s)://` targets, a server slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_target(&mut self, target: &str) {
+        let result = if patina_remote::is_url(target) {
+            patina_remote::open(target)
+        } else {
+            patina_slide::open(target)
+        };
+        match result {
+            Ok(source) => self.open_source(source),
+            Err(e) => self.notice = Some(format!("Could not open {target}: {e}")),
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn open_target(&mut self, target: &str) {
+        self.notice = Some(format!(
+            "Opening {target} is not available in the browser yet"
+        ));
+    }
+
+    fn set_channel(&mut self, index: usize, t: Toggle) -> Result<(), String> {
+        let s = self.slide.as_mut().ok_or("no slide open")?;
+        let mut displays = s.displays.clone();
+        let d = displays
+            .get_mut(index)
+            .ok_or_else(|| format!("no channel {index}"))?;
+        d.visible = match t {
+            Toggle::On => true,
+            Toggle::Off => false,
+            Toggle::Flip => !d.visible,
+        };
+        s.set_displays(displays, &self.ctx);
+        if let Some(r) = &mut self.renderer {
+            r.clear();
+        }
+        Ok(())
+    }
+
+    /// The view as JSON, for automation clients.
+    fn state_json(&self) -> serde_json::Value {
+        let Some(s) = &self.slide else {
+            return serde_json::json!({ "slide": null });
+        };
+        let info = s.info();
+        let vp = s.viewport;
+        let channels: Vec<_> = match &info.channels {
+            Channels::Rgb => Vec::new(),
+            Channels::Multi { channels, .. } => channels
+                .iter()
+                .zip(&s.displays)
+                .map(|(c, d)| serde_json::json!({ "name": c.name, "visible": d.visible }))
+                .collect(),
+        };
+        serde_json::json!({
+            "slide": info.name,
+            "width": info.width(),
+            "height": info.height(),
+            "levels": info.levels.len(),
+            "center": vp.map(|v| [v.center.x, v.center.y]),
+            "zoom": vp.map(|v| v.zoom),
+            "level": vp.map(|v| v.level(info, self.ppp)),
+            "visible_rect": vp.map(|v| {
+                let r = v.visible_slide_rect(self.screen);
+                [r.min.x, r.min.y, r.max.x, r.max.y]
+            }),
+            "canvas": [self.screen.min.x, self.screen.min.y, self.screen.max.x, self.screen.max.y],
+            "adjust": [self.adjust.brightness, self.adjust.contrast, self.adjust.gamma],
+            "channels": channels,
+            "hidden_layers": self.hidden.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>(),
+            "gpu_tiles": self.renderer.as_ref().map_or(0, TileRenderer::len),
+            "tile_errors": s.failed.len(),
+        })
+    }
+
+    fn with_viewport(&mut self, f: impl FnOnce(&mut Viewport, &SlideInfo, Rect, f64)) {
+        let (screen, ppp) = (self.screen, self.ppp);
+        if let Some(s) = &mut self.slide {
+            let info = s.source.info().clone();
+            let vp = s
+                .viewport
+                .get_or_insert_with(|| Viewport::fit(&info, screen));
+            f(vp, &info, screen, ppp);
+            vp.clamp_to_slide(&info);
         }
     }
 }
 
+impl Viewer for State {
+    fn has_slide(&self) -> bool {
+        self.slide.is_some()
+    }
+
+    fn slide_info(&self) -> Option<&SlideInfo> {
+        self.slide.as_ref().map(OpenSlide::info)
+    }
+
+    fn viewport(&self) -> Option<Viewport> {
+        self.slide.as_ref().and_then(|s| s.viewport)
+    }
+
+    fn set_viewport(&mut self, viewport: Viewport) {
+        self.with_viewport(|vp, _, _, _| *vp = viewport);
+    }
+
+    fn zoom_by(&mut self, factor: f64) {
+        self.with_viewport(|vp, info, screen, _| vp.zoom_at(screen.center(), factor, info, screen));
+    }
+
+    fn zoom_to_fit(&mut self) {
+        self.with_viewport(|vp, info, screen, _| *vp = Viewport::fit(info, screen));
+    }
+
+    fn zoom_to_native(&mut self) {
+        self.with_viewport(|vp, info, screen, ppp| {
+            let factor = (1.0 / ppp) / vp.zoom;
+            vp.zoom_at(screen.center(), factor, info, screen);
+        });
+    }
+
+    fn pan_by_fraction(&mut self, fx: f64, fy: f64) {
+        self.with_viewport(|vp, _, screen, _| {
+            vp.pan_by_screen(Vec2::new(-fx * screen.width(), -fy * screen.height()));
+        });
+    }
+
+    fn display_adjust(&self) -> DisplayAdjust {
+        self.adjust
+    }
+
+    fn set_display_adjust(&mut self, adjust: DisplayAdjust) {
+        self.adjust = adjust.clamped();
+    }
+
+    fn layer_visible(&self, layer: Layer) -> bool {
+        !self.hidden.contains(&layer)
+    }
+
+    fn set_layer_visible(&mut self, layer: Layer, visible: bool) {
+        if visible {
+            self.hidden.remove(&layer);
+        } else {
+            self.hidden.insert(layer);
+        }
+    }
+
+    fn open_demo(&mut self) {
+        self.open_source(Arc::new(SyntheticSource::demo()));
+    }
+
+    fn open_demo_multiplex(&mut self) {
+        self.open_source(Arc::new(SyntheticSource::demo_multiplex()));
+    }
+
+    fn request_open_file(&mut self) {
+        self.want_open_file = true;
+    }
+
+    fn request_open_url(&mut self) {
+        self.url_dialog
+            .get_or_insert_with(|| "http://127.0.0.1:7171".to_owned());
+    }
+
+    fn notify(&mut self, message: String) {
+        self.notice = Some(message);
+    }
+}
+
 pub struct ViewerApp {
-    slide: Option<OpenSlide>,
-    status: Option<String>,
+    registry: Registry,
+    state: State,
     options: StartOptions,
-    screenshot_requested: bool,
+    stats: FrameStats,
+    bench: Bench,
+    auto: Automation,
+    /// Frames in a row with every visible tile loaded and nothing pending.
     idle_frames: u32,
 }
 
 impl ViewerApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: StartOptions) -> Self {
+        let renderer = cc.wgpu_render_state.as_ref().map(TileRenderer::new);
+        if renderer.is_none() {
+            log::error!("Patina needs the wgpu renderer; slides cannot be drawn");
+        }
+        let mut hidden = HashSet::new();
+        if options.no_panel {
+            hidden.insert(Layer::SlidePanel);
+            hidden.insert(Layer::AdjustPanel);
+        }
         let mut app = Self {
-            slide: None,
-            status: None,
+            registry: Registry::with(&[&Builtins]),
+            state: State {
+                ctx: cc.egui_ctx.clone(),
+                slide: None,
+                renderer,
+                adjust: options.adjust.unwrap_or_default().clamped(),
+                hidden,
+                screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
+                ppp: 1.0,
+                frame: 0,
+                want_open_file: false,
+                url_dialog: None,
+                notice: None,
+            },
             options: options.clone(),
-            screenshot_requested: false,
+            stats: FrameStats::default(),
+            bench: Bench {
+                dir: 1.0,
+                ..Default::default()
+            },
+            auto: Automation::default(),
             idle_frames: 0,
         };
-        if let Some(path) = options.path {
-            app.open_path(path, &cc.egui_ctx);
+        app.auto
+            .queue
+            .extend(options.script.iter().cloned().map(|c| (c, None)));
+        if let (Some(path), false) = (&options.screenshot, options.bench) {
+            app.auto
+                .queue
+                .push_back((Cmd::Screenshot(path.clone()), None));
+            app.auto.queue.push_back((Cmd::Quit, None));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(port) = options.automation_port {
+            app.auto.rx = Some(spawn_automation_server(port, cc.egui_ctx.clone()));
+        }
+        if let Some(t) = &options.target {
+            app.state.open_target(t);
+        } else if options.demo_multiplex {
+            app.state.open_demo_multiplex();
         } else if options.demo {
-            app.open_source(Arc::new(SyntheticSource::demo()), &cc.egui_ctx);
+            app.state.open_demo();
         }
         app
     }
 
-    fn open_source(&mut self, source: Arc<dyn TileSource>, ctx: &egui::Context) {
-        self.status = None;
-        self.slide = Some(OpenSlide::new(source, ctx));
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
-    fn open_path(&mut self, path: PathBuf, ctx: &egui::Context) {
-        match patina_slide::open(&path) {
-            Ok(source) => self.open_source(source, ctx),
-            Err(e) => self.status = Some(format!("Could not open {}: {e}", path.display())),
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    fn open_path(&mut self, path: PathBuf, _ctx: &egui::Context) {
-        self.status = Some(format!(
-            "Opening local files is not available in the browser: {}",
-            path.display()
-        ));
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn pick_file(&mut self, ctx: &egui::Context) {
+    fn pick_file(&mut self) {
         let exts: Vec<&str> = patina_slide::supported_extensions().to_vec();
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("Slides", &exts)
             .add_filter("All files", &["*"])
             .pick_file()
         {
-            self.open_path(path, ctx);
+            self.state.open_target(&path.to_string_lossy());
         }
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::top("top").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.strong("Patina");
-                ui.separator();
-                #[cfg(not(target_arch = "wasm32"))]
-                if ui.button("Open slide…").clicked() {
-                    let ctx = ui.ctx().clone();
-                    self.pick_file(&ctx);
+    #[cfg(target_arch = "wasm32")]
+    fn pick_file(&mut self) {
+        self.state.notice = Some("Opening local files is not available in the browser".into());
+    }
+
+    /// Run commands whose shortcut was pressed, unless a text field has focus.
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let mut fire = Vec::new();
+        for c in self.registry.commands() {
+            for sc in &c.shortcuts {
+                if ctx.input_mut(|i| i.consume_shortcut(sc)) {
+                    fire.push(c.id);
                 }
-                if ui.button("Demo slide").clicked() {
-                    let ctx = ui.ctx().clone();
-                    self.open_source(Arc::new(SyntheticSource::demo()), &ctx);
+            }
+        }
+        for id in fire {
+            self.registry.run(id, &mut self.state);
+        }
+    }
+
+    fn menu_bar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::top("menu").show(ui, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                for menu in Menu::ALL {
+                    ui.menu_button(menu.title(), |ui| {
+                        let mut run = None;
+                        for c in self.registry.in_menu(menu) {
+                            let mut b = egui::Button::new(c.label);
+                            if let Some(sc) = c.shortcuts.first() {
+                                b = b.shortcut_text(ui.ctx().format_shortcut(sc));
+                            }
+                            if let Some(layer) = toggled_layer(c.id) {
+                                b = b.selected(self.state.layer_visible(layer));
+                            }
+                            if ui.add_enabled(c.enabled(&self.state), b).clicked() {
+                                run = Some(c.id);
+                                ui.close();
+                            }
+                        }
+                        if let Some(id) = run {
+                            self.registry.run(id, &mut self.state);
+                        }
+                    });
                 }
-                if let Some(s) = &mut self.slide {
-                    if ui
-                        .button("Fit")
-                        .on_hover_text("Show the whole slide (0)")
-                        .clicked()
-                    {
-                        s.viewport = None;
-                    }
+                if let Some(s) = &self.state.slide {
                     ui.separator();
-                    ui.label(&s.info().name);
+                    ui.strong(&s.info().name);
                 }
-                if let Some(msg) = &self.status {
+                if let Some(msg) = &self.state.notice {
                     ui.separator();
                     ui.colored_label(Color32::from_rgb(220, 80, 80), msg);
                 }
@@ -215,8 +550,10 @@ impl ViewerApp {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let Some(s) = &self.slide else { return };
-        let ppp = f64::from(ui.ctx().pixels_per_point());
+        let ppp = self.state.ppp;
+        let mean = self.stats.mean_ms();
+        let gpu_tiles = self.state.renderer.as_ref().map_or(0, TileRenderer::len);
+        let Some(s) = &self.state.slide else { return };
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal(|ui| {
                 let info = s.info();
@@ -232,14 +569,20 @@ impl ViewerApp {
                     ui.separator();
                     ui.label(format!("zoom {:.1}%", v.zoom * ppp * 100.0));
                 }
-                if let Some(mpp) = info.microns_per_pixel {
-                    ui.separator();
-                    ui.label(format!("{mpp:.3} µm/px"));
+                ui.separator();
+                ui.label(format!("{mean:.1} ms/frame"))
+                    .on_hover_text("Mean frame time over the last 120 frames");
+                ui.separator();
+                let mut tiles = format!("{gpu_tiles} tiles on GPU");
+                if let Some(c) = s.source.cache_stats() {
+                    tiles += &format!(
+                        ", {} cached ({:.0} of {:.0} MB)",
+                        c.tiles,
+                        c.used_bytes as f64 / 1e6,
+                        c.budget_bytes as f64 / 1e6
+                    );
                 }
-                if let Some(vendor) = &info.vendor {
-                    ui.separator();
-                    ui.label(vendor);
-                }
+                ui.label(tiles);
                 if s.loader.busy() {
                     ui.separator();
                     ui.spinner();
@@ -252,28 +595,226 @@ impl ViewerApp {
         });
     }
 
+    fn side_panel(&mut self, ui: &mut egui::Ui) {
+        let show_slide = self.state.layer_visible(Layer::SlidePanel);
+        let show_adjust = self.state.layer_visible(Layer::AdjustPanel);
+        if self.state.slide.is_none() || !(show_slide || show_adjust) {
+            return;
+        }
+        egui::Panel::right("side")
+            .resizable(true)
+            .default_size(280.0)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if show_adjust {
+                        self.adjust_section(ui);
+                        ui.separator();
+                    }
+                    if show_slide {
+                        self.slide_section(ui);
+                    }
+                });
+            });
+    }
+
+    fn adjust_section(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Display");
+        let mut a = self.state.adjust;
+        egui::Grid::new("adjust").num_columns(2).show(ui, |ui| {
+            ui.label("Brightness");
+            ui.add(egui::Slider::new(
+                &mut a.brightness,
+                DisplayAdjust::BRIGHTNESS_RANGE,
+            ));
+            ui.end_row();
+            ui.label("Contrast");
+            ui.add(egui::Slider::new(
+                &mut a.contrast,
+                DisplayAdjust::CONTRAST_RANGE,
+            ));
+            ui.end_row();
+            ui.label("Gamma");
+            ui.add(egui::Slider::new(&mut a.gamma, DisplayAdjust::GAMMA_RANGE).logarithmic(true));
+            ui.end_row();
+        });
+        if ui
+            .add_enabled(!a.is_identity(), egui::Button::new("Reset"))
+            .clicked()
+        {
+            a = DisplayAdjust::IDENTITY;
+        }
+        self.state.set_display_adjust(a);
+    }
+
+    fn slide_section(&mut self, ui: &mut egui::Ui) {
+        let Some(s) = &self.state.slide else { return };
+        let info = s.info();
+        ui.heading("Slide");
+        egui::Grid::new("slide-info").num_columns(2).show(ui, |ui| {
+            ui.label("Name");
+            ui.label(&info.name);
+            ui.end_row();
+            ui.label("Size");
+            ui.label(format!("{} × {} px", info.width(), info.height()));
+            ui.end_row();
+            if let Some(mpp) = info.microns_per_pixel {
+                ui.label("Pixel size");
+                ui.label(format!("{mpp:.4} µm"));
+                ui.end_row();
+                ui.label("Area");
+                ui.label(format!(
+                    "{:.1} × {:.1} mm",
+                    info.width() as f64 * mpp / 1000.0,
+                    info.height() as f64 * mpp / 1000.0
+                ));
+                ui.end_row();
+            }
+            if let Some(v) = &info.vendor {
+                ui.label("Vendor");
+                ui.label(v);
+                ui.end_row();
+            }
+            ui.label("Levels");
+            ui.label(info.levels.len().to_string());
+            ui.end_row();
+            ui.label("Channels");
+            ui.label(match &info.channels {
+                Channels::Rgb => "RGB brightfield".to_owned(),
+                Channels::Multi {
+                    pixel_type,
+                    channels,
+                } => format!("{} × {pixel_type:?}", channels.len()),
+            });
+            ui.end_row();
+        });
+        if let Channels::Multi { channels, .. } = &info.channels {
+            // Read-only for now; the multiplex phase adds colour, range and
+            // visibility controls here.
+            egui::CollapsingHeader::new("Channels")
+                .default_open(true)
+                .show(ui, |ui| {
+                    for (c, d) in channels.iter().zip(&s.displays) {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(EVec2::splat(12.0), Sense::hover());
+                            let [cr, cg, cb] = d.color;
+                            let col = if d.visible {
+                                Color32::from_rgb(cr, cg, cb)
+                            } else {
+                                Color32::from_gray(70)
+                            };
+                            ui.painter().rect_filled(r, 2.0, col);
+                            let mut text = egui::RichText::new(&c.name);
+                            if !d.visible {
+                                text = text.weak();
+                            }
+                            ui.label(text);
+                            if let Some(nm) = c.emission_nm {
+                                ui.weak(format!("{nm:.0} nm"));
+                            }
+                        });
+                    }
+                });
+        }
+        egui::CollapsingHeader::new("Pyramid levels")
+            .default_open(false)
+            .show(ui, |ui| {
+                egui::Grid::new("levels").striped(true).show(ui, |ui| {
+                    for (i, l) in info.levels.iter().enumerate() {
+                        ui.label(i.to_string());
+                        ui.label(format!("{} × {}", l.width, l.height));
+                        ui.label(format!("{:.2}×", l.downsample));
+                        ui.end_row();
+                    }
+                });
+            });
+        for (name, tex) in &s.associated {
+            ui.add_space(6.0);
+            ui.strong(capitalise(name));
+            let w = ui.available_width().min(260.0);
+            let size = tex.size_vec2();
+            let scale = w / size.x.max(1.0);
+            ui.image((tex.id(), size * scale));
+        }
+        if s.assoc_job.is_some() {
+            ui.spinner();
+        }
+    }
+
+    fn url_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut url) = self.state.url_dialog.take() else {
+            return;
+        };
+        let mut open = true;
+        let mut go = false;
+        egui::Window::new("Open from server")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.label("Server or slide URL, from patina-server:");
+                let r = ui.add(egui::TextEdit::singleline(&mut url).desired_width(360.0));
+                r.request_focus();
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    go = true;
+                }
+                if ui.button("Open").clicked() {
+                    go = true;
+                }
+            });
+        if go {
+            self.state.open_target(url.trim());
+        } else if open {
+            self.state.url_dialog = Some(url);
+        }
+    }
+
     fn canvas(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let screen_e = response.rect;
         painter.rect_filled(screen_e, 0.0, Color32::from_gray(32));
+        let st = &mut self.state;
+        st.screen = to_rect(screen_e);
+        st.ppp = f64::from(ctx.pixels_per_point());
+        st.frame += 1;
+        let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
 
-        let Some(s) = &mut self.slide else {
+        let Some(s) = &mut st.slide else {
+            self.idle_frames = self.idle_frames.saturating_add(1);
             painter.text(
                 screen_e.center(),
                 egui::Align2::CENTER_CENTER,
-                "Open a slide, drop one here, or try the demo slide.",
+                "Open a slide, drop one here, or try the demo slide (File menu).",
                 egui::FontId::proportional(18.0),
                 Color32::from_gray(180),
             );
             return;
         };
-        s.frame += 1;
-        s.receive(&ctx);
+        let Some(renderer) = &mut st.renderer else {
+            painter.text(
+                screen_e.center(),
+                egui::Align2::CENTER_CENTER,
+                "No wgpu renderer: Patina cannot draw slides on this system.",
+                egui::FontId::proportional(18.0),
+                Color32::from_rgb(220, 80, 80),
+            );
+            return;
+        };
+        s.poll_jobs(&ctx);
 
-        let screen = to_rect(screen_e);
+        // Upload tiles that finished loading.
+        for (key, result) in s.loader.drain() {
+            match result {
+                Ok(d) => renderer.upload(key, &d, frame),
+                Err(e) => {
+                    log::warn!("tile {key:?}: {e}");
+                    s.first_error.get_or_insert(e);
+                    s.failed.insert(key);
+                }
+            }
+        }
+
         let info = s.info().clone();
-        let ppp = f64::from(ctx.pixels_per_point());
         let mut vp = *s.viewport.get_or_insert_with(|| {
             let mut v = Viewport::fit(&info, screen);
             if let Some(z) = self.options.zoom.take() {
@@ -282,8 +823,29 @@ impl ViewerApp {
             v
         });
 
+        // The overview takes clicks before the canvas does.
+        let overview_rect = s
+            .overview
+            .as_ref()
+            .filter(|_| !st.hidden.contains(&Layer::Overview))
+            .map(|t| overview_rect(screen_e, t.size_vec2()));
+        let mut overview_dragging = false;
+        if let Some(r) = overview_rect {
+            let resp = ui.interact(r, ui.scope_id().with("overview"), Sense::click_and_drag());
+            if let Some(p) = resp
+                .interact_pointer_pos()
+                .filter(|_| resp.is_pointer_button_down_on())
+            {
+                vp.center = Vec2::new(
+                    f64::from((p.x - r.min.x) / r.width()) * info.width() as f64,
+                    f64::from((p.y - r.min.y) / r.height()) * info.height() as f64,
+                );
+                overview_dragging = true;
+            }
+        }
+
         // Input: drag to pan, scroll or pinch to zoom at the pointer.
-        if response.dragged() {
+        if response.dragged() && !overview_dragging {
             let d = response.drag_delta();
             vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
         }
@@ -307,21 +869,18 @@ impl ViewerApp {
                 .map_or(screen.center(), to_vec);
             vp.zoom_at(anchor, 2.0, &info, screen);
         }
-        let (zoom_in, zoom_out, fit) = ctx.input(|i| {
-            (
-                i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals),
-                i.key_pressed(egui::Key::Minus),
-                i.key_pressed(egui::Key::Num0),
-            )
-        });
-        if zoom_in {
-            vp.zoom_at(screen.center(), 1.5, &info, screen);
-        }
-        if zoom_out {
-            vp.zoom_at(screen.center(), 1.0 / 1.5, &info, screen);
-        }
-        if fit {
-            vp = Viewport::fit(&info, screen);
+
+        // --bench drives the view itself once the first screen has loaded.
+        let bench_on = self.options.bench && self.bench.start.is_some() && !self.bench.done;
+        if bench_on {
+            let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
+            vp.pan_by_screen(Vec2::new(-self.bench.dir * BENCH_SPEED * dt, 0.0));
+            let half_w = screen.width() / 2.0 / vp.zoom;
+            if vp.center.x + half_w >= info.width() as f64 {
+                self.bench.dir = -1.0;
+            } else if vp.center.x - half_w <= 0.0 {
+                self.bench.dir = 1.0;
+            }
         }
         vp.clamp_to_slide(&info);
         s.viewport = Some(vp);
@@ -330,57 +889,332 @@ impl ViewerApp {
         // tiles show underneath while sharper ones load.
         let target = vp.level(&info, ppp);
         let coarsest = info.coarsest_level();
-        let uv = ERect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        let mut quads = Vec::new();
         let mut missing_target = Vec::new();
         let mut missing_coarse = Vec::new();
-        let painter = painter.with_clip_rect(screen_e);
+        let mut holes = 0usize;
         for level in (target..=coarsest).rev() {
             for t in vp.visible_tiles(&info, level, screen) {
-                if let Some(c) = s.tiles.get_mut(&t.key) {
-                    c.last_used = s.frame;
-                    painter.image(c.texture.id(), to_erect(t.screen_rect), uv, Color32::WHITE);
-                } else if !s.failed.contains(&t.key) {
-                    if level == target {
-                        missing_target.push(t.key);
-                    } else if level == coarsest {
-                        missing_coarse.push(t.key);
-                    }
+                if renderer.touch(&t.key, frame) {
+                    quads.push((t.key, to_erect(t.screen_rect)));
+                    continue;
+                }
+                if level == target
+                    && !(target + 1..=coarsest).any(|l| {
+                        Viewport::parent_at(&info, t.key, l).is_some_and(|p| renderer.contains(&p))
+                    })
+                {
+                    holes += 1;
+                }
+                if s.failed.contains(&t.key) {
+                    continue;
+                }
+                if level == target {
+                    missing_target.push(t.key);
+                } else if level == coarsest {
+                    missing_coarse.push(t.key);
                 }
             }
         }
         // The coarsest level is tiny and is the fallback for everything else,
-        // so load it first.
-        missing_coarse.extend(missing_target);
-        let all_loaded = missing_coarse.is_empty();
-        s.loader.set_wanted(missing_coarse);
-        s.evict();
+        // so load it first, then the screen, then the prefetch ring.
+        let all_loaded = missing_coarse.is_empty() && missing_target.is_empty();
+        let mut wanted = missing_coarse;
+        wanted.extend(missing_target);
+        wanted.extend(
+            vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN)
+                .into_iter()
+                .filter(|k| !renderer.contains(k) && !s.failed.contains(k)),
+        );
+        s.loader.set_wanted(wanted);
+        renderer.evict(MAX_TEXTURES, |k| k.level == coarsest);
 
-        draw_scale_bar(&painter, screen_e, &info, &vp);
+        painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
 
-        self.handle_screenshot(&ctx, all_loaded);
-    }
+        let painter = painter.with_clip_rect(screen_e);
+        if !st.hidden.contains(&Layer::ScaleBar) {
+            draw_scale_bar(&painter, screen_e, &info, &vp);
+        }
+        if let (Some(r), Some(t)) = (overview_rect, &s.overview) {
+            draw_overview(&painter, r, t, &info, &vp, screen);
+        }
 
-    /// For `--screenshot`: once nothing is loading for a few frames, capture
-    /// the window and quit.
-    fn handle_screenshot(&mut self, ctx: &egui::Context, all_loaded: bool) {
-        let Some(path) = self.options.screenshot.clone() else {
-            return;
-        };
-        let busy = self.slide.as_ref().is_some_and(|s| s.loader.busy());
-        if all_loaded && !busy {
-            self.idle_frames += 1;
+        let loading = s.loader.busy() || s.jobs_pending();
+        let dt = ctx.input(|i| i.unstable_dt);
+        self.stats.push(dt);
+        if self.options.bench {
+            self.bench_frame(&ctx, all_loaded, holes, dt);
+        }
+        if all_loaded && !loading {
+            self.idle_frames = self.idle_frames.saturating_add(1);
         } else {
             self.idle_frames = 0;
         }
+    }
+
+    /// True when every visible tile, the overview and the associated images
+    /// have loaded and stayed so for a few frames. Tests and automation wait
+    /// on this.
+    pub fn is_settled(&self) -> bool {
+        self.idle_frames >= 3
+    }
+
+    /// The current view, for tests.
+    pub fn viewport(&self) -> Option<Viewport> {
+        self.state.viewport()
+    }
+
+    /// The view as JSON, as the automation `state` command reports it.
+    pub fn state_json(&self) -> serde_json::Value {
+        self.state.state_json()
+    }
+
+    /// Queue an automation command, as a script line would.
+    pub fn automate(&mut self, cmd: Cmd) {
+        self.auto.queue.push_back((cmd, None));
+    }
+
+    /// True while automation commands are queued or running.
+    pub fn automation_busy(&self) -> bool {
+        self.auto.active()
+    }
+
+    /// Run queued automation commands; called at the start of every frame.
+    fn step_automation(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.auto.rx {
+            self.auto.queue.extend(rx.try_iter());
+        }
+        loop {
+            if let Some(((cmd, _), started)) = &self.auto.current {
+                let now = ctx.input(|i| i.time);
+                let done = match cmd {
+                    Cmd::Wait => self.is_settled(),
+                    Cmd::Sleep(ms) => (now - started) * 1000.0 >= *ms,
+                    Cmd::Screenshot(path) => {
+                        if !self.auto.shot_requested && self.is_settled() {
+                            self.auto.shot_requested = true;
+                            self.auto.shot_done.store(false, Ordering::Relaxed);
+                            let (done, err, path) = (
+                                self.auto.shot_done.clone(),
+                                self.auto.shot_error.clone(),
+                                path.clone(),
+                            );
+                            ctx.request_screenshot(move |image| {
+                                if let Err(e) = save_screenshot(&path, &image) {
+                                    *err.lock().expect("shot error lock") = Some(e);
+                                }
+                                done.store(true, Ordering::Relaxed);
+                            });
+                        }
+                        self.auto.shot_requested && self.auto.shot_done.load(Ordering::Relaxed)
+                    }
+                    _ => self.auto.input.is_empty(),
+                };
+                if !done {
+                    break;
+                }
+                let ((cmd, reply), _) = self.auto.current.take().expect("current command");
+                let mut result = Ok(serde_json::Value::Null);
+                if matches!(cmd, Cmd::Screenshot(_)) {
+                    self.auto.shot_requested = false;
+                    if let Some(e) = self.auto.shot_error.lock().expect("lock").take() {
+                        result = Err(e);
+                    }
+                }
+                self.finish(ctx, &cmd, reply, result);
+                continue;
+            }
+            let Some((cmd, reply)) = self.auto.queue.pop_front() else {
+                break;
+            };
+            self.idle_frames = 0;
+            let frames = automation::input_frames(&cmd);
+            if !frames.is_empty() {
+                self.auto.input.extend(frames);
+            }
+            match cmd {
+                Cmd::Wait | Cmd::Sleep(_) | Cmd::Screenshot(_) => {
+                    let now = ctx.input(|i| i.time);
+                    self.auto.current = Some(((cmd, reply), now));
+                }
+                Cmd::Key(..) | Cmd::Click(..) | Cmd::Drag(..) | Cmd::Scroll(..) => {
+                    self.auto.current = Some(((cmd, reply), 0.0));
+                }
+                cmd => {
+                    let result = self.execute(&cmd);
+                    self.finish(ctx, &cmd, reply, result);
+                }
+            }
+        }
+        if self.auto.active() {
+            ctx.request_repaint();
+        }
+    }
+
+    fn finish(
+        &mut self,
+        ctx: &egui::Context,
+        cmd: &Cmd,
+        reply: Option<Sender<String>>,
+        result: Result<serde_json::Value, String>,
+    ) {
+        if let Err(e) = &result {
+            log::error!("automation: {cmd:?}: {e}");
+            if reply.is_none() {
+                // A failed script stops: later steps would test the wrong thing.
+                AUTOMATION_FAILED.store(true, Ordering::Relaxed);
+                self.auto.queue.clear();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        } else if let (Cmd::State | Cmd::Commands, None, Ok(v)) = (cmd, &reply, &result) {
+            println!("{v}");
+        }
+        if let Some(tx) = reply {
+            let _ = tx.send(automation::reply(result));
+        }
+        if matches!(cmd, Cmd::Quit) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// Commands that finish in one step.
+    fn execute(&mut self, cmd: &Cmd) -> Result<serde_json::Value, String> {
+        let st = &mut self.state;
+        let need = |st: &State| {
+            if st.has_slide() {
+                Ok(())
+            } else {
+                Err("no slide open".to_owned())
+            }
+        };
+        match cmd {
+            Cmd::Open(t) => {
+                st.notice = None;
+                st.open_target(t);
+                if let Some(n) = st.notice.clone() {
+                    return Err(n);
+                }
+            }
+            Cmd::Demo => st.open_demo(),
+            Cmd::DemoMultiplex => st.open_demo_multiplex(),
+            Cmd::Fit => {
+                need(st)?;
+                st.zoom_to_fit();
+            }
+            Cmd::ZoomNative => {
+                need(st)?;
+                st.zoom_to_native();
+            }
+            Cmd::Zoom(f) => {
+                need(st)?;
+                let f = *f;
+                st.with_viewport(|vp, info, screen, _| {
+                    vp.zoom = Viewport::fit(info, screen).zoom * f;
+                });
+            }
+            Cmd::ZoomBy(f) => {
+                need(st)?;
+                st.zoom_by(*f);
+            }
+            Cmd::Center(x, y) => {
+                need(st)?;
+                let (x, y) = (*x, *y);
+                st.with_viewport(|vp, _, _, _| vp.center = Vec2::new(x, y));
+            }
+            Cmd::Pan(dx, dy) => {
+                need(st)?;
+                let (dx, dy) = (*dx, *dy);
+                st.with_viewport(|vp, _, _, _| vp.pan_by_screen(Vec2::new(-dx, -dy)));
+            }
+            Cmd::Adjust(b, c, g) => st.set_display_adjust(DisplayAdjust {
+                brightness: *b,
+                contrast: *c,
+                gamma: *g,
+            }),
+            Cmd::Channel(i, t) => st.set_channel(*i, *t)?,
+            Cmd::Layer(l, on) => st.set_layer_visible(*l, *on),
+            Cmd::Run(id) => {
+                let c = self
+                    .registry
+                    .get(id)
+                    .ok_or_else(|| format!("no command {id}"))?;
+                if !c.run(&mut self.state) {
+                    return Err(format!("{id} is disabled"));
+                }
+            }
+            Cmd::State => return Ok(st.state_json()),
+            Cmd::Commands => {
+                let list: Vec<_> = self
+                    .registry
+                    .commands()
+                    .iter()
+                    .map(|c| {
+                        serde_json::json!({
+                            "id": c.id,
+                            "label": c.label,
+                            "description": c.description,
+                            "menu": c.menu.title(),
+                            "shortcuts": c.shortcuts.iter()
+                                .map(|s| self.state.ctx.format_shortcut(s))
+                                .collect::<Vec<_>>(),
+                            "enabled": c.enabled(&self.state),
+                        })
+                    })
+                    .collect();
+                return Ok(serde_json::Value::Array(list));
+            }
+            Cmd::Quit => {}
+            Cmd::Wait
+            | Cmd::Sleep(_)
+            | Cmd::Screenshot(_)
+            | Cmd::Key(..)
+            | Cmd::Click(..)
+            | Cmd::Drag(..)
+            | Cmd::Scroll(..) => unreachable!("multi-frame command"),
+        }
+        Ok(serde_json::Value::Null)
+    }
+
+    fn bench_frame(&mut self, ctx: &egui::Context, all_loaded: bool, holes: usize, dt: f32) {
         ctx.request_repaint();
-        if self.idle_frames >= 3 && !self.screenshot_requested {
-            self.screenshot_requested = true;
-            let ctx2 = ctx.clone();
-            ctx.request_screenshot(move |image| {
-                save_screenshot(&path, &image);
-                ctx2.send_viewport_cmd(egui::ViewportCommand::Close);
-                ctx2.request_repaint();
-            });
+        let now = ctx.input(|i| i.time);
+        let b = &mut self.bench;
+        match b.start {
+            None if all_loaded => {
+                b.start = Some(now);
+                self.state.zoom_to_native();
+            }
+            None => {}
+            Some(t0) if !b.done => {
+                b.dts.push(dt);
+                if holes > 0 {
+                    b.hole_frames += 1;
+                }
+                if now - t0 >= BENCH_SECONDS {
+                    b.done = true;
+                    let mut sorted = b.dts.clone();
+                    sorted.sort_by(f32::total_cmp);
+                    let n = sorted.len().max(1);
+                    let mean = sorted.iter().sum::<f32>() / n as f32;
+                    let p95 = sorted[(n * 95 / 100).min(n - 1)];
+                    let worst = sorted.last().copied().unwrap_or(0.0);
+                    println!(
+                        "bench: {n} frames in {BENCH_SECONDS} s, mean {:.1} fps, mean {:.2} ms, p95 {:.2} ms, worst {:.2} ms, frames with blank tiles: {}",
+                        1.0 / mean.max(1e-6),
+                        mean * 1000.0,
+                        p95 * 1000.0,
+                        worst * 1000.0,
+                        b.hole_frames
+                    );
+                    if let Some(path) = &self.options.screenshot {
+                        self.auto
+                            .queue
+                            .push_back((Cmd::Screenshot(path.clone()), None));
+                    }
+                    self.auto.queue.push_back((Cmd::Quit, None));
+                }
+            }
+            Some(_) => {}
         }
     }
 
@@ -391,48 +1225,122 @@ impl ViewerApp {
             .map(|f| f.path().to_path_buf())
             .find(|p| !p.as_os_str().is_empty())
         {
-            self.open_path(path, ctx);
+            self.state.open_target(&path.to_string_lossy());
         }
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn save_screenshot(path: &std::path::Path, image: &egui::ColorImage) {
-    let [w, h] = image.size;
-    let bytes: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
-    match image::RgbaImage::from_raw(w as u32, h as u32, bytes) {
-        Some(img) => match img.save(path) {
-            Ok(()) => log::info!("saved screenshot to {}", path.display()),
-            Err(e) => log::error!("could not save screenshot: {e}"),
-        },
-        None => log::error!("screenshot buffer has the wrong size"),
-    }
+fn capitalise(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
 }
 
-#[cfg(target_arch = "wasm32")]
-fn save_screenshot(_path: &std::path::Path, _image: &egui::ColorImage) {}
+/// Where the overview sits: top-right, at most 220 points on its long edge.
+fn overview_rect(screen: ERect, image: EVec2) -> ERect {
+    let s = 220.0 / image.x.max(image.y).max(1.0);
+    let size = image * s;
+    let min = Pos2::new(screen.max.x - size.x - 12.0, screen.min.y + 12.0);
+    ERect::from_min_size(min, size)
+}
+
+fn draw_overview(
+    painter: &egui::Painter,
+    r: ERect,
+    tex: &TextureHandle,
+    info: &SlideInfo,
+    vp: &Viewport,
+    screen: Rect,
+) {
+    painter.rect_filled(r.expand(4.0), 4.0, Color32::from_black_alpha(160));
+    let uv = ERect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    painter.image(tex.id(), r, uv, Color32::WHITE);
+    let vis = vp.visible_slide_rect(screen);
+    let (w, h) = (info.width() as f64, info.height() as f64);
+    let map = |v: Vec2| {
+        Pos2::new(
+            r.min.x + (v.x / w) as f32 * r.width(),
+            r.min.y + (v.y / h) as f32 * r.height(),
+        )
+    };
+    let view = ERect::from_min_max(map(vis.min), map(vis.max)).intersect(r);
+    painter.rect_stroke(
+        view,
+        0.0,
+        egui::Stroke::new(1.5, Color32::from_rgb(255, 200, 0)),
+        egui::StrokeKind::Middle,
+    );
+}
+
+fn save_screenshot(path: &std::path::Path, image: &egui::ColorImage) -> Result<(), String> {
+    let [w, h] = image.size;
+    let bytes: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
+    let img = image::RgbaImage::from_raw(w as u32, h as u32, bytes)
+        .ok_or("screenshot buffer has the wrong size")?;
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    img.save(path)
+        .map_err(|e| format!("could not save {}: {e}", path.display()))?;
+    log::info!("saved screenshot to {}", path.display());
+    Ok(())
+}
+
+/// Accept automation commands on 127.0.0.1:`port`, one per line, replying
+/// with one line of JSON each.
+#[cfg(not(target_arch = "wasm32"))]
+fn spawn_automation_server(port: u16, ctx: egui::Context) -> Receiver<AutoJob> {
+    use std::io::{BufRead, BufReader, Write};
+    let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
+    std::thread::spawn(move || {
+        let listener = match std::net::TcpListener::bind(("127.0.0.1", port)) {
+            Ok(l) => l,
+            Err(e) => {
+                log::error!("automation port {port}: {e}");
+                return;
+            }
+        };
+        log::info!("automation listening on 127.0.0.1:{port}");
+        for stream in listener.incoming().flatten() {
+            let (tx, ctx) = (tx.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let Ok(read) = stream.try_clone() else { return };
+                let mut out = stream;
+                for line in BufReader::new(read).lines() {
+                    let Ok(line) = line else { break };
+                    let answer = match automation::parse(&line) {
+                        Ok(None) => continue,
+                        Err(e) => automation::reply(Err(e)),
+                        Ok(Some(cmd)) => {
+                            let (rtx, rrx) = std::sync::mpsc::channel();
+                            if tx.send((cmd, Some(rtx))).is_err() {
+                                break;
+                            }
+                            ctx.request_repaint();
+                            match rrx.recv() {
+                                Ok(r) => r,
+                                Err(_) => break,
+                            }
+                        }
+                    };
+                    if writeln!(out, "{answer}").is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    rx
+}
 
 /// A scale bar in the bottom-left corner, when the slide's pixel size is known.
 fn draw_scale_bar(painter: &egui::Painter, screen: ERect, info: &SlideInfo, vp: &Viewport) {
     let Some(mpp) = info.microns_per_pixel else {
         return;
     };
-    // Microns per screen point, then pick a round length near 120 points.
-    let um_per_pt = mpp / vp.zoom;
-    let target = 120.0 * um_per_pt;
-    let base = 10f64.powf(target.log10().floor());
-    let mut len = base;
-    for step in [2.0, 5.0] {
-        if base * step <= target {
-            len = base * step;
-        }
-    }
-    let px = (len / um_per_pt) as f32;
-    let label = if len >= 1000.0 {
-        format!("{} mm", len / 1000.0)
-    } else {
-        format!("{len} µm")
-    };
+    let (len, label) = scale_bar_length(mpp / vp.zoom, 120.0);
+    let px = (len / (mpp / vp.zoom)) as f32;
     let origin = screen.left_bottom() + EVec2::new(16.0, -16.0);
     let bg = ERect::from_min_max(
         origin + EVec2::new(-8.0, -28.0),
@@ -452,6 +1360,27 @@ fn draw_scale_bar(painter: &egui::Painter, screen: ERect, info: &SlideInfo, vp: 
     );
 }
 
+/// A round length (1, 2 or 5 times a power of ten) in microns that is at
+/// most `target_pts` points long, with its label.
+pub fn scale_bar_length(um_per_pt: f64, target_pts: f64) -> (f64, String) {
+    let target = target_pts * um_per_pt;
+    let base = 10f64.powf(target.log10().floor());
+    let mut len = base;
+    for step in [2.0, 5.0] {
+        if base * step <= target {
+            len = base * step;
+        }
+    }
+    let label = if len >= 1000.0 {
+        format!("{} mm", len / 1000.0)
+    } else if len >= 1.0 {
+        format!("{len} µm")
+    } else {
+        format!("{} nm", (len * 1000.0).round())
+    };
+    (len, label)
+}
+
 fn to_vec(p: Pos2) -> Vec2 {
     Vec2::new(f64::from(p.x), f64::from(p.y))
 }
@@ -468,11 +1397,39 @@ fn to_erect(r: Rect) -> ERect {
 }
 
 impl eframe::App for ViewerApp {
+    /// Feed injected automation input to egui, one batch per frame.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(events) = self.auto.input.pop_front() {
+            raw_input.events.extend(events);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.step_automation(&ctx);
         self.handle_drops(&ctx);
-        self.top_bar(ui);
+        self.shortcuts(&ctx);
+        if std::mem::take(&mut self.state.want_open_file) {
+            self.pick_file();
+        }
+        self.menu_bar(ui);
         self.status_bar(ui);
+        self.side_panel(ui);
+        self.url_dialog(&ctx);
         egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scale_bar_length;
+
+    #[test]
+    fn scale_bar_picks_round_lengths() {
+        // 0.5 µm per point: 120 points is 60 µm, so 50 µm.
+        assert_eq!(scale_bar_length(0.5, 120.0), (50.0, "50 µm".into()));
+        // 20 µm per point: 2400 µm, so 2 mm.
+        assert_eq!(scale_bar_length(20.0, 120.0), (2000.0, "2 mm".into()));
+        assert_eq!(scale_bar_length(0.004, 120.0).1, "200 nm");
     }
 }

@@ -2,13 +2,17 @@
 resolver = "3"
 members = [
     "crates/patina-core",
+    "crates/patina-api",
     "crates/patina-slide",
+    "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-app",
 ]
 default-members = [
     "crates/patina-core",
+    "crates/patina-api",
     "crates/patina-slide",
+    "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-app",
 ]
@@ -25,6 +29,8 @@ publish = false
 [workspace.dependencies]
 patina-core = { path = "crates/patina-core" }
 patina-slide = { path = "crates/patina-slide" }
+patina-api = { path = "crates/patina-api" }
+patina-remote = { path = "crates/patina-remote" }
 
 async-trait = "0.1.89"
 thiserror = "2"
@@ -47,3 +53,10 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Used only by the release workflow (.github/workflows/release.yml): a
+# smaller, stripped binary. Everyday builds keep the plain release profile.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+strip = true

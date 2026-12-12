@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Patina
+GenericName=Whole-slide image viewer
+Comment=View and annotate digital pathology slides
+Exec=patina %F
+Icon=patina
+Terminal=false
+Categories=Graphics;Viewer;Science;MedicalSoftware;

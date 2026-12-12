@@ -1,0 +1,81 @@
+# Testing Patina
+
+Three layers, from fastest to most realistic. All run in CI.
+
+## 1. Unit tests
+
+`cargo test --workspace`. Viewport maths, the tile cache, prefetching,
+display adjustments (including a check that the WGSL shader formula matches
+the Rust reference), channel compositing, the automation script parser, and a
+round trip through the prototype server and HTTP client.
+
+## 2. UI tests with snapshots
+
+`crates/patina-app/tests/ui.rs` runs the real `ViewerApp` inside
+[egui_kittest](https://crates.io/crates/egui_kittest) with a wgpu renderer, so
+the slide canvas (a custom wgpu paint callback) is drawn exactly as in the app.
+
+- Widgets are found through AccessKit, the accessibility tree:
+  `h.get_by_label("File").click()`, `h.query_by_label("CD8")`.
+- Input is real egui events: key presses, pointer drags over several frames.
+- Tiles load on worker threads, so tests call `settle()`, which steps frames
+  until `ViewerApp::is_settled()` (every visible tile, the overview and the
+  label images loaded).
+- `snapshot(&mut h, "name")` compares the frame with
+  `tests/snapshots/name.png`. The tolerance allows small per-pixel
+  differences on up to 0.2% of pixels, because software rasterisers differ a
+  little between Mesa versions. A failure writes `name.new.png` and
+  `name.diff.png` beside the snapshot; CI uploads them as `snapshot-diffs-*`.
+- Accept intended changes with `UPDATE_SNAPSHOTS=1 cargo test -p patina-app
+  --test ui`, then look at the new PNGs before committing them.
+
+Snapshots are compared on Linux only, where they were made (Mesa lavapipe).
+macOS and Windows run the same interactions and render, but skip the image
+comparison. Set `PATINA_SKIP_SNAPSHOTS=1` to skip it on Linux too, for example
+on a machine with a different GPU.
+
+## 3. End to end with `--automation`
+
+The release binary takes scripted commands, either from a file or a local
+socket. Input commands inject real pointer and keyboard events, so they go
+through the same code as a person using the app.
+
+```sh
+patina --automation e2e/viewer.txt           # run a script, then quit
+patina --demo --automation-port 7878 &       # or listen on a socket
+printf 'zoom 4\nstate\nscreenshot /tmp/a.png\n' | nc 127.0.0.1 7878
+```
+
+Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
+`{"ok":false,"error":"..."}`. A failing script step stops the script and
+`patina` exits with status 1.
+
+| Command | What it does |
+| --- | --- |
+| `open PATH-OR-URL`, `demo`, `demo-multiplex` | Open a slide |
+| `fit`, `zoom-native`, `zoom F`, `zoom-by F` | Zoom (`zoom F` is F times the fit zoom) |
+| `center X Y`, `pan DX DY` | Move to level-0 pixels, or by screen points |
+| `adjust B C G` | Brightness, contrast, gamma |
+| `channel I on\|off\|toggle` | Show or hide a channel of a multichannel slide |
+| `layer overview\|scale-bar\|slide-panel\|adjust-panel on\|off` | Show or hide a part of the UI |
+| `run COMMAND-ID` | Run a registered command, such as `view.zoom-in` |
+| `key NAME [ctrl\|shift\|alt\|cmd]...` | Press a key, such as `key Plus` or `key O cmd` |
+| `click X Y`, `drag X0 Y0 X1 Y1`, `scroll X Y DY` | Pointer input in window points |
+| `wait`, `sleep MS` | Wait until everything visible has loaded, or a fixed time |
+| `screenshot OUT.png` | Wait, then save the window |
+| `state` | The view as JSON: slide, viewport, level, channels, layers |
+| `commands` | Every registered command as JSON: id, label, description, menu, shortcuts, enabled |
+| `quit` | Close the app |
+
+`annotate` is reserved and returns an error until Phase 2 adds annotations.
+
+This protocol is the seed of the planned MCP server (`patina --mcp`, Phase 2):
+`commands` lists what the registry can do, `run` calls any of it, and `state`
+is the structured read. New features add registry commands rather than
+UI-only actions, so agents get them for free.
+
+CI's `e2e` job starts `patina-server --demo`, runs
+[e2e/viewer.txt](../e2e/viewer.txt) under Xvfb with Mesa's software Vulkan,
+and uploads the screenshots as `e2e-screenshots`. The same job prints the
+`--bench` pan benchmark; on software rendering those numbers are only a smoke
+test.
