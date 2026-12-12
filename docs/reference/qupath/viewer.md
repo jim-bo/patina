@@ -62,7 +62,9 @@ Sources: [Viewing images](https://qupath.readthedocs.io/en/stable/docs/starting/
 
 - **Patina:** **Later** (after v0.1). High value for pathologists, but not
   needed for a first single-slide workflow. Design the viewer as a widget that
-  can be instantiated more than once from the start.
+  can be instantiated more than once from the start. Proposed for Phase 7
+  (Compare) with registration-aware linking: see
+  [../viewer-research/synced-panes.md](../viewer-research/synced-panes.md).
 
 ### Mini viewer
 

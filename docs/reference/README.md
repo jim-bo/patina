@@ -46,9 +46,19 @@ Every feature has three parts:
 | P4 Analysis, v0.1 | Cell detection, measurements, classifiers, ONNX models. |
 | M Multiplex | Channel-heavy viewing and per-marker analysis. |
 | P5 Server and web | Accounts, groups and permissions, server annotations, WASM client. |
+| P6 Reader studies | Blinded multi-reader studies and AI-assisted reading. |
+| P7 Compare | Proposed: multi-pane layouts, linked navigation, registration, registered layers and the lens. |
+| P8 Explore | Proposed: linked statistics views, selections, populations, density maps. |
 
 The plan itself lives in the project's plan doc; if this table and the plan
 disagree, the plan wins.
+
+## Viewer research: synced panes, lens, linked statistics
+
+[viewer-research/](viewer-research/README.md) surveys multi-pane viewers,
+lens (magnifying-glass) views over other channels or registered images, and
+linked statistics views, from the Sorger lab, Gehlenborg lab and other
+papers in the knowledge base, and proposes Phases 7 and 8.
 
 ## Projects: OMERO and QuPath compared
 
