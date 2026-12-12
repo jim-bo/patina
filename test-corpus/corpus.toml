@@ -104,6 +104,37 @@ file = "generated.ome.zarr"
 # wsi-rs has no Zarr reader. Patina will need its own OME-Zarr TileSource.
 expect = "fail"
 
+# Multiplex immunofluorescence (CODEX / CyCIF style): many channels, 16-bit.
+
+[[slide]]
+id = "multiplex-ome-tiff-generated"
+format = "OME-TIFF multiplex (synthetic, 12 ch)"
+codec = "zlib"
+tier = "core"
+generate = "multiplex-ome-tiff"
+file = "multiplex.ome.tiff"
+expect = "pass"
+
+[[slide]]
+id = "multiplex-ome-zarr-generated"
+format = "OME-Zarr multiplex (synthetic, 12 ch)"
+codec = "zlib"
+tier = "core"
+generate = "multiplex-ome-zarr"
+file = "multiplex.ome.zarr"
+expect = "fail"
+
+[[slide]]
+id = "cycif-exemplar-001"
+format = "OME-TIFF CyCIF (MCMICRO exemplar-001, cycle 6)"
+codec = "unknown"
+tier = "core"
+# One raw cycle from the Laboratory of Systems Pharmacology's MCMICRO
+# exemplar: 4 channels, 16-bit, several overlapping fields of view.
+url = "https://mcmicro.s3.amazonaws.com/exemplars/001/exemplar-001/raw/exemplar-001-cycle-06.ome.tiff"
+file = "exemplar-001-cycle-06.ome.tiff"
+expect = "unknown"
+
 # ------------------------------------------------------------ extended tier
 
 [[slide]]

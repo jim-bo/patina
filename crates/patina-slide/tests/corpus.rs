@@ -6,7 +6,8 @@
 //! variable is unset, so `cargo test` works offline.
 //!
 //! Each slide's result is checked against the manifest's `expect`:
-//! `pass` must open and read, `fail` must be rejected (a format wsi-rs does
+//! `pass` must open and read (as RGBA display tiles, or for multichannel and
+//! 16-bit images at least as stored per-channel tiles), `fail` must be rejected (a format wsi-rs does
 //! not read yet; if it starts working the test says so and the manifest
 //! should change), `unknown` is only reported. A markdown table is written to
 //! `PATINA_CORPUS_REPORT` (default `target/corpus-report.md`) and printed.
@@ -42,7 +43,40 @@ enum Outcome {
     Fail(String),
 }
 
+/// What wsi-rs itself reports, below Patina's RGBA display path.
+struct Native {
+    channels: u32,
+    sample: &'static str,
+    /// Planes (channels) read as stored tiles, or why that failed.
+    planes: Result<usize, String>,
+}
+
 struct Summary {
+    native: Native,
+    /// Patina's RGBA display tiles; may fail for multichannel images until
+    /// Patina's multichannel `TileSource` path lands.
+    display: Result<Display, String>,
+}
+
+impl Summary {
+    fn multichannel(&self) -> bool {
+        self.native.channels > 1 || self.native.sample != "8-bit"
+    }
+
+    fn channels_label(&self) -> String {
+        if self.native.channels == 1 && self.native.sample == "8-bit" {
+            "RGB".into()
+        } else {
+            self.native.channels.to_string()
+        }
+    }
+
+    fn readable(&self) -> bool {
+        self.display.is_ok() || (self.multichannel() && self.native.planes.is_ok())
+    }
+}
+
+struct Display {
     info: SlideInfo,
     open_ms: f64,
     tiles_read: usize,
@@ -80,8 +114,66 @@ fn read(source: &dyn TileSource, key: TileKey) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Open a slide and read, on every level, the first, centre and last tile.
+/// Open with wsi-rs directly: channel count, sample type, and a stored tile
+/// of the first and last channel at level 0.
+fn probe_native(path: &Path) -> Result<Native, String> {
+    use wsi_rs::{PlaneIdx, PlaneSelection, SampleType, Slide, TileRequest};
+
+    let slide = Slide::open(path).map_err(|e| format!("open: {e}"))?;
+    let series = slide
+        .dataset()
+        .scenes
+        .first()
+        .and_then(|s| s.series.first())
+        .ok_or("no image series")?;
+    let channels = series.axes.c.max(series.channels.len() as u32).max(1);
+    let sample = match series.sample_type {
+        SampleType::Uint8 => "8-bit",
+        SampleType::Uint16 => "16-bit",
+        SampleType::Float32 => "float32",
+        _ => "other",
+    };
+    let mut read = 0;
+    let mut planes = Ok(0);
+    let last = series.axes.c.max(1) - 1;
+    for c in if last == 0 { vec![0] } else { vec![0, last] } {
+        let req = TileRequest::builder(0usize, 0usize, 0u32)
+            .tile(0, 0)
+            .plane(PlaneIdx::new(PlaneSelection::new(0, c, 0)))
+            .build()
+            .map_err(|e| format!("request: {e}"))?;
+        match slide.read_tile(&req) {
+            Ok(t) if t.width() > 0 && t.height() > 0 => read += 1,
+            Ok(_) => {
+                planes = Err(format!("channel {c}: empty tile"));
+                break;
+            }
+            Err(e) => {
+                planes = Err(format!("channel {c}: {e}"));
+                break;
+            }
+        }
+    }
+    if planes.is_ok() {
+        planes = Ok(read);
+    }
+    Ok(Native {
+        channels,
+        sample,
+        planes,
+    })
+}
+
 fn check(path: &Path) -> Result<Summary, String> {
+    let native = probe_native(path)?;
+    Ok(Summary {
+        native,
+        display: check_display(path),
+    })
+}
+
+/// Open a slide and read, on every level, the first, centre and last tile.
+fn check_display(path: &Path) -> Result<Display, String> {
     let start = Instant::now();
     let source = patina_slide::open(path).map_err(|e| format!("open: {e}"))?;
     let open_ms = start.elapsed().as_secs_f64() * 1e3;
@@ -132,7 +224,7 @@ fn check(path: &Path) -> Result<Summary, String> {
         }
     }
 
-    Ok(Summary {
+    Ok(Display {
         info,
         open_ms,
         tiles_read,
@@ -166,10 +258,14 @@ fn corpus_format_matrix() {
     .unwrap();
     writeln!(
         report,
-        "| Slide | Format | Codec | Size | Expected | Result | Levels | Level 0 | MPP | Associated | Open | Notes |"
+        "| Slide | Format | Codec | Size | Channels | Depth | Expected | Result | RGBA display | Native planes | Levels | Level 0 | MPP | Associated | Open | Notes |"
     )
     .unwrap();
-    writeln!(report, "|---|---|---|---|---|---|---|---|---|---|---|---|").unwrap();
+    writeln!(
+        report,
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+    )
+    .unwrap();
 
     let mut problems = Vec::new();
     for e in &index.slides {
@@ -188,32 +284,59 @@ fn corpus_format_matrix() {
             .unwrap_or_default();
         let codec = e.codec.clone().unwrap_or_default();
         let row = match &outcome {
-            Outcome::Pass(s) => format!(
-                "| {} | {} | {} | {} | {} | ✅ pass | {} | {}×{} | {} | {}/{} | {:.0} ms | {} tiles read{} |",
-                e.id,
-                cell(&e.format),
-                codec,
-                size,
-                e.expect,
-                s.info.levels.len(),
-                s.info.width(),
-                s.info.height(),
-                s.info
-                    .microns_per_pixel
-                    .map(|m| format!("{m:.3}"))
-                    .unwrap_or_else(|| "–".into()),
-                s.associated_ok,
-                s.info.associated.len(),
-                s.open_ms,
-                s.tiles_read,
-                s.info
-                    .vendor
-                    .as_deref()
-                    .map(|v| format!(", vendor {v}"))
-                    .unwrap_or_default(),
-            ),
+            Outcome::Pass(s) => {
+                let n = &s.native;
+                let planes = match &n.planes {
+                    Ok(k) => format!("✅ {k} read"),
+                    Err(e) => format!("❌ {}", cell(e)),
+                };
+                let result = if s.readable() { "✅ pass" } else { "❌ fail" };
+                match &s.display {
+                    Ok(d) => format!(
+                        "| {} | {} | {} | {} | {} | {} | {} | {} | ✅ | {} | {} | {}×{} | {} | {}/{} | {:.0} ms | {} tiles read{} |",
+                        e.id,
+                        cell(&e.format),
+                        codec,
+                        size,
+                        s.channels_label(),
+                        n.sample,
+                        e.expect,
+                        result,
+                        planes,
+                        d.info.levels.len(),
+                        d.info.width(),
+                        d.info.height(),
+                        d.info
+                            .microns_per_pixel
+                            .map(|m| format!("{m:.3}"))
+                            .unwrap_or_else(|| "–".into()),
+                        d.associated_ok,
+                        d.info.associated.len(),
+                        d.open_ms,
+                        d.tiles_read,
+                        d.info
+                            .vendor
+                            .as_deref()
+                            .map(|v| format!(", vendor {v}"))
+                            .unwrap_or_default(),
+                    ),
+                    Err(msg) => format!(
+                        "| {} | {} | {} | {} | {} | {} | {} | {} | ❌ | {} | | | | | | {} |",
+                        e.id,
+                        cell(&e.format),
+                        codec,
+                        size,
+                        s.channels_label(),
+                        n.sample,
+                        e.expect,
+                        result,
+                        planes,
+                        cell(msg)
+                    ),
+                }
+            }
             Outcome::Fail(msg) => format!(
-                "| {} | {} | {} | {} | {} | ❌ fail | | | | | | {} |",
+                "| {} | {} | {} | {} | | | {} | ❌ fail | | | | | | | | {} |",
                 e.id,
                 cell(&e.format),
                 codec,
@@ -222,7 +345,7 @@ fn corpus_format_matrix() {
                 cell(msg)
             ),
             Outcome::Missing(msg) => format!(
-                "| {} | {} | {} | | {} | ⚠️ {} | | | | | | |",
+                "| {} | {} | {} | | | | {} | ⚠️ {} | | | | | | | | |",
                 e.id,
                 cell(&e.format),
                 codec,
@@ -237,7 +360,13 @@ fn corpus_format_matrix() {
             (Outcome::Fail(msg), "pass") => {
                 problems.push(format!("{}: expected to pass, failed: {msg}", e.id))
             }
-            (Outcome::Pass(_), "fail") => problems.push(format!(
+            (Outcome::Pass(s), "pass") if !s.readable() => problems.push(format!(
+                "{}: expected to pass; display: {}; native: {}",
+                e.id,
+                s.display.as_ref().err().map_or("ok", String::as_str),
+                s.native.planes.as_ref().err().map_or("ok", String::as_str),
+            )),
+            (Outcome::Pass(s), "fail") if s.readable() => problems.push(format!(
                 "{}: expected to fail but now passes; set expect = \"pass\" in test-corpus/corpus.toml",
                 e.id
             )),

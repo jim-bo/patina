@@ -93,6 +93,12 @@ fn bench_tiles(c: &mut Criterion) {
                 continue;
             }
         };
+        let probe = centre_keys(&cold, 0)[0];
+        if let Err(e) = cold.read_tile(probe) {
+            // Multichannel images have no RGBA display path yet.
+            eprintln!("skipping {id}: {e}");
+            continue;
+        }
         let warm = WsiSlide::open(&path).expect("open with cache");
         let coarsest = cold.info().coarsest_level();
 
