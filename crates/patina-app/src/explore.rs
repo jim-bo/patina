@@ -1166,7 +1166,7 @@ fn register(r: &mut Registry) {
                 let job = if background {
                     match v.spawn_embedding(job) {
                         Ok(status) => return Ok(status),
-                        Err(job) => job,
+                        Err(job) => *job,
                     }
                 } else {
                     job

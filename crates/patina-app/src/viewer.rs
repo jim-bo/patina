@@ -1736,13 +1736,13 @@ impl Viewer for State {
     fn spawn_embedding(
         &mut self,
         job: patina_core::explore::EmbeddingJob,
-    ) -> Result<Value, patina_core::explore::EmbeddingJob> {
+    ) -> Result<Value, Box<patina_core::explore::EmbeddingJob>> {
         let Some(s) = self.slide.as_ref() else {
-            return Err(job);
+            return Err(Box::new(job));
         };
         if self.embed.is_some() {
             // One at a time: compute this one at once instead.
-            return Err(job);
+            return Err(Box::new(job));
         }
         let spec = patina_core::explore::EmbeddingJob {
             x: patina_core::explore::Matrix {

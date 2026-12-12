@@ -348,10 +348,8 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     let peak = d["peak"].as_array().unwrap();
     let (px, py) = (peak[0].as_f64().unwrap(), peak[1].as_f64().unwrap());
     assert!(
-        px >= RECT[0] - 500.0
-            && px <= RECT[0] + RECT[2] + 500.0
-            && py >= RECT[1] - 500.0
-            && py <= RECT[1] + RECT[3] + 500.0,
+        (RECT[0] - 500.0..=RECT[0] + RECT[2] + 500.0).contains(&px)
+            && (RECT[1] - 500.0..=RECT[1] + RECT[3] + 500.0).contains(&py),
         "peak inside the detected region: {d}"
     );
     assert!(d["max"].as_f64().unwrap() > 0.0);

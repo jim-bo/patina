@@ -505,8 +505,8 @@ pub trait Viewer {
     fn spawn_embedding(
         &mut self,
         job: patina_core::explore::EmbeddingJob,
-    ) -> Result<Value, patina_core::explore::EmbeddingJob> {
-        Err(job)
+    ) -> Result<Value, Box<patina_core::explore::EmbeddingJob>> {
+        Err(Box::new(job))
     }
 
     fn detections_mut(&mut self) -> Option<&mut Detections> {
