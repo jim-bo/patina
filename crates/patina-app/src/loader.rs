@@ -14,7 +14,13 @@ use patina_core::{ChannelDisplay, TileKey, TileSource};
 
 use crate::decode::{Decoded, decode};
 
-pub type Loaded = (TileKey, Result<Decoded, String>);
+/// A finished tile: its key, the display generation it was blended with
+/// (see [`TileLoader::set_displays`]) and the pixels or an error.
+pub type Loaded = (TileKey, u64, Result<Decoded, String>);
+
+/// Channel displays tagged with a generation number that goes up on every
+/// change, so the viewer can tell tiles blended with old settings apart.
+type Displays = (u64, Arc<Vec<ChannelDisplay>>);
 
 /// Read and decode one tile. For multichannel slides only the visible
 /// channels are read.
@@ -74,7 +80,7 @@ mod native {
     use std::collections::{HashSet, VecDeque};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{Receiver, Sender, channel};
-    use std::sync::{Condvar, Mutex};
+    use std::sync::{Condvar, Mutex, RwLock};
     use std::thread::JoinHandle;
 
     #[derive(Default)]
@@ -85,6 +91,7 @@ mod native {
 
     struct Shared {
         queue: Mutex<Queue>,
+        displays: RwLock<Displays>,
         cv: Condvar,
         stop: AtomicBool,
     }
@@ -102,9 +109,9 @@ mod native {
             displays: Vec<ChannelDisplay>,
             ctx: egui::Context,
         ) -> Self {
-            let displays = Arc::new(displays);
             let shared = Arc::new(Shared {
                 queue: Mutex::new(Queue::default()),
+                displays: RwLock::new((0, Arc::new(displays))),
                 cv: Condvar::new(),
                 stop: AtomicBool::new(false),
             });
@@ -118,10 +125,9 @@ mod native {
                     let source = source.clone();
                     let tx = tx.clone();
                     let ctx = ctx.clone();
-                    let displays = displays.clone();
                     std::thread::Builder::new()
                         .name(format!("patina-tile-{i}"))
-                        .spawn(move || worker(&shared, source.as_ref(), &displays, &tx, &ctx))
+                        .spawn(move || worker(&shared, source.as_ref(), &tx, &ctx))
                         .expect("spawn tile worker")
                 })
                 .collect();
@@ -145,6 +151,19 @@ mod native {
             }
         }
 
+        /// Blend tiles read from now on with `displays`, tagged with
+        /// `generation`. Queued tiles are dropped; the viewer asks again.
+        pub fn set_displays(&self, generation: u64, displays: Vec<ChannelDisplay>) {
+            *self.shared.displays.write().expect("displays lock") =
+                (generation, Arc::new(displays));
+            self.shared
+                .queue
+                .lock()
+                .expect("loader lock")
+                .wanted
+                .clear();
+        }
+
         /// True while any tile is queued or being read.
         pub fn busy(&self) -> bool {
             let q = self.shared.queue.lock().expect("loader lock");
@@ -157,13 +176,7 @@ mod native {
         }
     }
 
-    fn worker(
-        shared: &Shared,
-        source: &dyn TileSource,
-        displays: &[ChannelDisplay],
-        tx: &Sender<Loaded>,
-        ctx: &egui::Context,
-    ) {
+    fn worker(shared: &Shared, source: &dyn TileSource, tx: &Sender<Loaded>, ctx: &egui::Context) {
         loop {
             let key = {
                 let mut q = shared.queue.lock().expect("loader lock");
@@ -178,8 +191,9 @@ mod native {
                     q = shared.cv.wait(q).expect("loader lock");
                 }
             };
-            let result = load(source, key, displays);
-            let sent = tx.send((key, result));
+            let (generation, displays) = shared.displays.read().expect("displays lock").clone();
+            let result = load(source, key, &displays);
+            let sent = tx.send((key, generation, result));
             shared
                 .queue
                 .lock()
@@ -217,7 +231,7 @@ mod web {
 
     pub struct TileLoader {
         source: Arc<dyn TileSource>,
-        displays: Vec<ChannelDisplay>,
+        displays: RefCell<Displays>,
         ctx: egui::Context,
         wanted: RefCell<Vec<TileKey>>,
     }
@@ -230,7 +244,7 @@ mod web {
         ) -> Self {
             Self {
                 source,
-                displays,
+                displays: RefCell::new((0, Arc::new(displays))),
                 ctx,
                 wanted: RefCell::new(Vec::new()),
             }
@@ -238,6 +252,11 @@ mod web {
 
         pub fn set_wanted(&self, keys: Vec<TileKey>) {
             *self.wanted.borrow_mut() = keys;
+        }
+
+        pub fn set_displays(&self, generation: u64, displays: Vec<ChannelDisplay>) {
+            *self.displays.borrow_mut() = (generation, Arc::new(displays));
+            self.wanted.borrow_mut().clear();
         }
 
         pub fn busy(&self) -> bool {
@@ -248,8 +267,9 @@ mod web {
             let mut wanted = self.wanted.borrow_mut();
             let n = wanted.len().min(PER_FRAME);
             let mut out = Vec::new();
+            let (generation, displays) = self.displays.borrow().clone();
             for key in wanted.drain(..n) {
-                out.push((key, load(self.source.as_ref(), key, &self.displays)));
+                out.push((key, generation, load(self.source.as_ref(), key, &displays)));
             }
             if !wanted.is_empty() {
                 self.ctx.request_repaint();

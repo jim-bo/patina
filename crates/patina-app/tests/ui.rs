@@ -159,17 +159,29 @@ fn display_adjustments_and_panels() {
     assert!(h.query_by_label("Brightness").is_some());
 }
 
-#[test]
-fn multiplex_channels_toggle() {
-    let mut h = harness(StartOptions {
+fn multiplex() -> StartOptions {
+    StartOptions {
         demo_multiplex: true,
         zoom: Some(30.0),
         ..Default::default()
-    });
+    }
+}
+
+#[test]
+fn multiplex_channels_toggle() {
+    let mut h = harness(multiplex());
     settle(&mut h);
     for name in ["DAPI", "CD3", "CD8", "CD20", "PanCK", "CD68"] {
-        assert!(h.query_by_label(name).is_some(), "{name} missing");
+        assert!(h.query_all_by_label(name).count() >= 1, "{name} missing");
     }
+    // Statistics arrived and every channel got the Auto range.
+    let st = h.state().state_json();
+    assert_eq!(st["channel_stats"].as_array().unwrap().len(), 6);
+    let max = st["channels"][1]["max"].as_f64().unwrap();
+    assert!(max < 65_535.0 && max > 1000.0, "{max}");
+    // Default colours: DAPI blue, CD3 at 520 nm green.
+    assert_eq!(st["channels"][0]["color"], "0000ff");
+    assert_eq!(st["channels"][1]["color"], "00ff00");
     snapshot(&mut h, "multiplex");
 
     h.state_mut()
@@ -179,4 +191,86 @@ fn multiplex_channels_toggle() {
     assert_eq!(st["channels"][0]["visible"], false);
     assert_eq!(st["channels"][1]["visible"], true);
     snapshot(&mut h, "multiplex_dapi_off");
+
+    // Key 1 toggles channel 1 back on, as in QuPath; key 2 hides CD3.
+    h.key_press(egui::Key::Num1);
+    h.key_press(egui::Key::Num2);
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["channels"][0]["visible"], true);
+    assert_eq!(st["channels"][1]["visible"], false);
+
+    // Clicking a channel's coloured button toggles it (OMERO.iviewer).
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "CD3")
+        .click();
+    settle(&mut h);
+    assert_eq!(h.state().state_json()["channels"][1]["visible"], true);
+}
+
+#[test]
+fn channel_ranges_and_presets() {
+    let mut h = harness(multiplex());
+    settle(&mut h);
+    let auto = h.state().state_json();
+
+    // The Full range button runs image.full-range.
+    h.get_by_label("Full range").click();
+    settle(&mut h);
+    let st = h.state().state_json();
+    for c in st["channels"].as_array().unwrap() {
+        assert_eq!(
+            (c["min"].as_f64(), c["max"].as_f64()),
+            (Some(0.0), Some(65_535.0))
+        );
+    }
+
+    // Min/Max uses each channel's data range.
+    h.state_mut()
+        .automate(Cmd::Run("image.min-max-range".into()));
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["channels"][2]["max"], st["channel_stats"][2]["max"]);
+
+    // Ranges and colours through automation, one channel at a time.
+    h.state_mut().automate(Cmd::ChannelRange(2, 500.0, 9000.0));
+    h.state_mut()
+        .automate(Cmd::ChannelColor(2, [255, 255, 255]));
+    h.state_mut()
+        .automate(Cmd::Range(patina_core::RangePreset::Auto, Some(0)));
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["channels"][2]["min"], 500.0);
+    assert_eq!(st["channels"][2]["max"], 9000.0);
+    assert_eq!(st["channels"][2]["color"], "ffffff");
+    assert_eq!(st["channels"][0]["max"], auto["channels"][0]["max"]);
+    assert_eq!(st["selected_channel"], 0);
+    snapshot(&mut h, "multiplex_ranges");
+}
+
+#[test]
+fn cursor_readout_shows_channel_values() {
+    let mut h = harness(multiplex());
+    settle(&mut h);
+    h.event(egui::Event::PointerMoved(egui::pos2(300.0, 300.0)));
+    settle(&mut h);
+    let st = h.state().state_json();
+    let cur = &st["cursor"];
+    let values = cur["values"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no readout values: {st}"));
+    assert_eq!(values.len(), 6);
+    // The same pixel read at full resolution through the API.
+    let (x, y) = (cur["x"].as_f64().unwrap(), cur["y"].as_f64().unwrap());
+    assert!(x > 0.0 && y > 0.0);
+    assert!(h.query_all_by_label_contains("x ").count() >= 1);
+    snapshot(&mut h, "multiplex_readout");
+
+    // Brightfield shows R, G, B.
+    let mut h = harness(demo());
+    settle(&mut h);
+    h.event(egui::Event::PointerMoved(egui::pos2(300.0, 300.0)));
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["cursor"]["values"].as_array().unwrap().len(), 3);
+    assert!(h.query_all_by_label_contains("RGB ").count() >= 1);
 }

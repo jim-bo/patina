@@ -29,12 +29,35 @@ shortcut:
 | --- | --- |
 | `+` / `-` | Zoom in / out |
 | `0` | Fit the slide |
-| `1` | Actual pixels (one slide pixel per screen pixel) |
+| `Ctrl+0` (`Cmd+0`) | Actual pixels (one slide pixel per screen pixel) |
+| `1` to `9` | Show or hide channel 1 to 9 (multichannel slides, as in QuPath) |
 | Arrow keys | Pan a quarter screen |
 | `O` / `B` / `I` | Overview map / scale bar / slide details |
 | `A` / `R` | Brightness and contrast panel / reset the display |
 | `Ctrl+O` (`Cmd+O`) | Open a slide |
 | `Ctrl+L` (`Cmd+L`) | Open from a server |
+
+### Channels
+
+Multichannel slides (fluorescence, CODEX, CyCIF) get a row per channel in the
+Display panel, after OMERO.iviewer: click the coloured name to show or hide
+the channel, right-click it or use the swatch for its colour, and set its
+display range with the min and max fields or the two-handle slider. Above the
+rows is a histogram of the channel last changed; below them **Auto**
+(saturate 0.1% at each end, QuPath's default), **Min/Max** and **Full range**
+apply to every channel. Ranges are set to Auto when a slide opens, from a
+level of about one megapixel, so this is quick on any slide size.
+
+Default colours follow QuPath and OMERO: the colour stored in the file first,
+then the name (nuclear stains such as DAPI or Hoechst in blue, a fluorophore
+such as `Opal 570` or `AF647` by its emission), then the emission wavelength
+(blue below 500 nm and green to 560 nm as in OMERO; Patina then uses yellow,
+red, magenta and cyan rather than OMERO's all-red), then QuPath's palette by
+channel number. A single channel is white.
+
+The status bar shows the pixel under the pointer: its position, and the raw
+value of each visible channel in its colour (R, G, B for brightfield), read
+from the pyramid level on screen.
 
 Patina reads slides with [wsi-rs](https://github.com/frames-sg/wsi-rs), a
 pure-Rust reader for Aperio SVS, Hamamatsu NDPI, MIRAX, Philips TIFF, OME-TIFF,

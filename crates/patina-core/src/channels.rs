@@ -117,38 +117,139 @@ pub struct ChannelDisplay {
     pub visible: bool,
 }
 
-/// Colours for channels without a stored colour or wavelength.
-const PALETTE: [[u8; 3]; 8] = [
-    [0, 110, 255],
-    [0, 255, 0],
+/// QuPath's first six channel colours, used by index when nothing else is
+/// known, so a slide without metadata looks the same as in QuPath.
+const PALETTE: [[u8; 3]; 6] = [
     [255, 0, 0],
-    [255, 0, 255],
-    [0, 255, 255],
-    [255, 255, 0],
-    [255, 128, 0],
-    [255, 255, 255],
+    [0, 255, 0],
+    [0, 0, 255],
+    [255, 224, 0],
+    [0, 224, 224],
+    [255, 0, 224],
 ];
 
-/// An approximate display colour for an emission wavelength.
+const BLUE: [u8; 3] = [0, 0, 255];
+
+/// The colour for channel `index` from QuPath's palette: six fixed colours,
+/// then hues stepping 128° per channel, a little darker every ten channels.
+pub fn palette_color(index: usize) -> [u8; 3] {
+    if let Some(c) = PALETTE.get(index) {
+        return *c;
+    }
+    let i = index % 360;
+    let hue = ((i * 128) % 360) as f64 / 360.0;
+    let sv = 1.0 - (i / 10) as f64 / 20.0;
+    hsv_to_rgb(hue, sv, sv)
+}
+
+fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [u8; 3] {
+    let h6 = (h * 6.0).rem_euclid(6.0);
+    let f = h6 - h6.floor();
+    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
+    let (r, g, b) = match h6 as u32 {
+        0 => (v, t, p),
+        1 => (q, v, p),
+        2 => (p, v, t),
+        3 => (p, q, v),
+        4 => (t, p, v),
+        _ => (v, p, q),
+    };
+    [r, g, b].map(|c| (c * 255.0).round() as u8)
+}
+
+/// A display colour for an emission wavelength. The band edges at 500 and
+/// 560 nm are OMERO's; OMERO then shows everything from 560 nm as red,
+/// which turns most of a multiplex panel red, so Patina splits that into
+/// yellow, red, magenta and cyan.
 pub fn wavelength_color(nm: f64) -> [u8; 3] {
     match nm {
-        x if x < 470.0 => [0, 110, 255],
-        x if x < 540.0 => [0, 255, 0],
-        x if x < 590.0 => [255, 255, 0],
-        x if x < 640.0 => [255, 128, 0],
-        x if x < 700.0 => [255, 0, 0],
-        _ => [255, 0, 255],
+        x if x < 500.0 => BLUE,
+        x if x < 560.0 => [0, 255, 0],
+        x if x < 600.0 => [255, 224, 0],
+        x if x < 660.0 => [255, 0, 0],
+        x if x < 700.0 => [255, 0, 224],
+        _ => [0, 224, 224],
+    }
+}
+
+/// Nuclear stains, after QuPath's list for finding the nucleus channel.
+const NUCLEAR: [&str; 4] = ["dapi", "hoechst", "nucle", "haematoxylin"];
+
+/// Fluorophores in channel names and their emission peaks in nanometres,
+/// so `CD8 (Opal 570)` or `AF647` get the colour of their wavelength.
+const FLUOROPHORES: [(&str, f64); 22] = [
+    ("fitc", 520.0),
+    ("gfp", 510.0),
+    ("af488", 520.0),
+    ("alexa 488", 520.0),
+    ("alexa488", 520.0),
+    ("opal 480", 500.0),
+    ("opal 520", 535.0),
+    ("opal 540", 555.0),
+    ("tritc", 575.0),
+    ("cy3", 570.0),
+    ("af555", 565.0),
+    ("af568", 600.0),
+    ("opal 570", 590.0),
+    ("opal 620", 640.0),
+    ("texas red", 615.0),
+    ("af594", 617.0),
+    ("cy5", 670.0),
+    ("af647", 668.0),
+    ("opal 650", 670.0),
+    ("opal 690", 695.0),
+    ("cy7", 780.0),
+    ("opal 780", 780.0),
+];
+
+/// A colour implied by a channel's name: blue for nuclear stains, else the
+/// wavelength colour of a fluorophore named in it.
+pub fn name_color(name: &str) -> Option<[u8; 3]> {
+    let n = name.to_lowercase().replace(['_', '-'], " ");
+    let compact = n.replace(' ', "");
+    if NUCLEAR.iter().any(|k| n.contains(k)) || n.contains("hematoxylin") {
+        return Some(BLUE);
+    }
+    FLUOROPHORES
+        .iter()
+        .find(|(k, _)| n.contains(k) || compact.contains(&k.replace(' ', "")))
+        .map(|(_, nm)| wavelength_color(*nm))
+}
+
+impl ChannelInfo {
+    /// The name to show: the stored name, or `Channel N` (from 1), as in
+    /// QuPath.
+    pub fn label(&self, index: usize) -> String {
+        if self.name.trim().is_empty() {
+            format!("Channel {}", index + 1)
+        } else {
+            self.name.clone()
+        }
     }
 }
 
 impl ChannelDisplay {
-    /// A starting display for channel `index`: its stored colour, else one
-    /// from its wavelength, else a palette colour; full intensity range.
-    pub fn default_for(info: &ChannelInfo, index: usize, pixel_type: PixelType) -> Self {
+    /// A starting display for channel `index` of `count`. The colour is, in
+    /// order: the one stored in the file (vendor colours are deliberate), a
+    /// nuclear stain or fluorophore in the name, the emission wavelength,
+    /// white for a single-channel image, then QuPath's palette by index.
+    pub fn default_for(
+        info: &ChannelInfo,
+        index: usize,
+        count: usize,
+        pixel_type: PixelType,
+    ) -> Self {
         let color = info
             .color
+            .or_else(|| name_color(&info.name))
             .or_else(|| info.emission_nm.map(wavelength_color))
-            .unwrap_or(PALETTE[index % PALETTE.len()]);
+            .unwrap_or_else(|| {
+                if count == 1 {
+                    [255, 255, 255]
+                } else {
+                    palette_color(index)
+                }
+            });
         Self {
             color,
             min: 0.0,
@@ -172,7 +273,7 @@ impl ChannelDisplay {
             } => channels
                 .iter()
                 .enumerate()
-                .map(|(i, c)| Self::default_for(c, i, *pixel_type))
+                .map(|(i, c)| Self::default_for(c, i, channels.len(), *pixel_type))
                 .collect(),
         }
     }
@@ -260,26 +361,41 @@ mod tests {
     }
 
     #[test]
-    fn colours_come_from_file_then_wavelength_then_palette() {
+    fn colours_come_from_file_then_name_then_wavelength_then_palette() {
+        let d = |c: &ChannelInfo, i, n| ChannelDisplay::default_for(c, i, n, PixelType::U16).color;
         let mut c = ChannelInfo {
-            name: "DAPI".into(),
-            emission_nm: Some(461.0),
+            name: "CD8".into(),
+            emission_nm: Some(520.0),
             ..Default::default()
         };
-        assert_eq!(
-            ChannelDisplay::default_for(&c, 3, PixelType::U16).color,
-            [0, 110, 255]
-        );
+        assert_eq!(d(&c, 3, 4), [0, 255, 0]);
+        // A fluorophore in the name wins over a missing or odd wavelength.
+        c.name = "CD8 (Opal 650)".into();
+        assert_eq!(d(&c, 3, 4), [255, 0, 224]);
+        c.name = "DAPI".into();
+        assert_eq!(d(&c, 3, 4), [0, 0, 255]);
         c.color = Some([1, 2, 3]);
-        assert_eq!(
-            ChannelDisplay::default_for(&c, 3, PixelType::U16).color,
-            [1, 2, 3]
-        );
+        assert_eq!(d(&c, 3, 4), [1, 2, 3]);
+        // Nothing known: QuPath's palette, or white for a single channel.
         let none = ChannelInfo::default();
-        assert_eq!(
-            ChannelDisplay::default_for(&none, 1, PixelType::U8).color,
-            PALETTE[1]
-        );
+        assert_eq!(d(&none, 0, 4), [255, 0, 0]);
+        assert_eq!(d(&none, 4, 5), [0, 224, 224]);
+        assert_eq!(d(&none, 0, 1), [255, 255, 255]);
+        assert_eq!(none.label(2), "Channel 3");
+    }
+
+    #[test]
+    fn names_and_palette() {
+        assert_eq!(name_color("Hoechst 33342"), Some([0, 0, 255]));
+        assert_eq!(name_color("Nuclei"), Some([0, 0, 255]));
+        assert_eq!(name_color("AF-488"), Some([0, 255, 0]));
+        assert_eq!(name_color("Cy5"), Some([255, 0, 224]));
+        assert_eq!(name_color("PanCK"), None);
+        // From the seventh channel, hues step by 128°: 6 × 128 = 768, so 48°.
+        assert_eq!(palette_color(6), [255, 204, 0]);
+        assert_eq!(palette_color(7), [0, 255, 238]);
+        let many: std::collections::HashSet<_> = (0..12).map(palette_color).collect();
+        assert_eq!(many.len(), 12);
     }
 
     #[test]

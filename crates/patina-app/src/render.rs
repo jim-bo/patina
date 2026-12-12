@@ -75,6 +75,8 @@ struct GpuTile {
     _texture: wgpu::Texture,
     bind_group: wgpu::BindGroup,
     last_used: u64,
+    /// The channel-display generation the tile was blended with.
+    generation: u64,
 }
 
 /// GPU textures for one open slide, plus the pipeline that draws them.
@@ -184,6 +186,14 @@ impl TileRenderer {
         self.tiles.contains_key(key)
     }
 
+    /// True if the tile is on the GPU and was blended with display
+    /// generation `generation` or later.
+    pub fn is_current(&self, key: &TileKey, generation: u64) -> bool {
+        self.tiles
+            .get(key)
+            .is_some_and(|t| t.generation >= generation)
+    }
+
     pub fn len(&self) -> usize {
         self.tiles.len()
     }
@@ -199,7 +209,16 @@ impl TileRenderer {
         }
     }
 
-    pub fn upload(&mut self, key: TileKey, tile: &Decoded, frame: u64) {
+    /// Upload a tile blended with display generation `generation`, unless a
+    /// newer one is already there.
+    pub fn upload(&mut self, key: TileKey, tile: &Decoded, frame: u64, generation: u64) {
+        if self
+            .tiles
+            .get(&key)
+            .is_some_and(|t| t.generation > generation)
+        {
+            return;
+        }
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("patina_tile"),
             size: wgpu::Extent3d {
@@ -257,6 +276,7 @@ impl TileRenderer {
                 _texture: texture,
                 bind_group,
                 last_used: frame,
+                generation,
             },
         );
     }

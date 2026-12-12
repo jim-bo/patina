@@ -41,7 +41,9 @@
 use std::fmt;
 
 pub use egui::{Key, KeyboardShortcut, Modifiers};
-pub use patina_core::{DisplayAdjust, SlideInfo, Viewport};
+pub use patina_core::{
+    ChannelDisplay, ChannelStats, DisplayAdjust, PixelType, RangePreset, SlideInfo, Viewport,
+};
 
 /// Optional parts of the viewer that commands can show or hide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,7 +54,8 @@ pub enum Layer {
     ScaleBar,
     /// The side panel with slide details, label and macro images.
     SlidePanel,
-    /// The side panel with brightness, contrast and gamma.
+    /// The side panel with channel display ranges, brightness, contrast and
+    /// gamma.
     AdjustPanel,
 }
 
@@ -92,6 +95,26 @@ pub trait Viewer {
     fn request_open_url(&mut self);
     /// Show a short message in the status bar.
     fn notify(&mut self, message: String);
+
+    /// How each channel of a multichannel slide is shown, in channel order.
+    /// Empty for RGB slides and when no slide is open.
+    fn channel_displays(&self) -> Vec<ChannelDisplay>;
+    /// Replace the channel displays. Must have one entry per channel;
+    /// returns an error otherwise or when no multichannel slide is open.
+    fn set_channel_displays(&mut self, displays: Vec<ChannelDisplay>) -> Result<(), String>;
+    /// Intensity statistics per channel, once they have been read from a
+    /// low-resolution level. `None` while loading and for RGB slides.
+    fn channel_stats(&self) -> Option<Vec<ChannelStats>>;
+    /// Set the display range of one channel, or every channel for `None`,
+    /// from a preset. Auto and Min/Max read statistics first if needed.
+    fn apply_range_preset(
+        &mut self,
+        preset: RangePreset,
+        channel: Option<usize>,
+    ) -> Result<(), String>;
+    /// Raw values at level-0 pixel (`x`, `y`), one per channel (R, G, B for
+    /// RGB slides), read from the full-resolution level.
+    fn pixel_values(&self, x: f64, y: f64) -> Result<Vec<f32>, String>;
 }
 
 /// Top-level menus a command can appear in.
@@ -300,6 +323,21 @@ mod tests {
         fn request_open_file(&mut self) {}
         fn request_open_url(&mut self) {}
         fn notify(&mut self, _: String) {}
+        fn channel_displays(&self) -> Vec<ChannelDisplay> {
+            Vec::new()
+        }
+        fn set_channel_displays(&mut self, _: Vec<ChannelDisplay>) -> Result<(), String> {
+            Err("no channels".into())
+        }
+        fn channel_stats(&self) -> Option<Vec<ChannelStats>> {
+            None
+        }
+        fn apply_range_preset(&mut self, _: RangePreset, _: Option<usize>) -> Result<(), String> {
+            Err("no channels".into())
+        }
+        fn pixel_values(&self, _: f64, _: f64) -> Result<Vec<f32>, String> {
+            Err("no slide".into())
+        }
     }
 
     #[test]

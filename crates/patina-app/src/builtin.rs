@@ -3,7 +3,7 @@
 //! example of writing one.
 
 use patina_api::{
-    Command, DisplayAdjust, Extension, Key, Layer, Menu, Modifiers, Registry, Viewer,
+    Command, DisplayAdjust, Extension, Key, Layer, Menu, Modifiers, RangePreset, Registry, Viewer,
 };
 
 /// Fraction of the canvas an arrow key pans.
@@ -12,6 +12,79 @@ const PAN_STEP: f64 = 0.25;
 const ZOOM_STEP: f64 = 1.5;
 
 pub struct Builtins;
+
+/// Keys 1 to 9 toggle channels 1 to 9, as in QuPath.
+const CHANNEL_KEYS: [Key; 9] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+    Key::Num7,
+    Key::Num8,
+    Key::Num9,
+];
+
+const CHANNEL_IDS: [&str; 9] = [
+    "image.channel-1",
+    "image.channel-2",
+    "image.channel-3",
+    "image.channel-4",
+    "image.channel-5",
+    "image.channel-6",
+    "image.channel-7",
+    "image.channel-8",
+    "image.channel-9",
+];
+
+const CHANNEL_LABELS: [&str; 9] = [
+    "Toggle channel 1",
+    "Toggle channel 2",
+    "Toggle channel 3",
+    "Toggle channel 4",
+    "Toggle channel 5",
+    "Toggle channel 6",
+    "Toggle channel 7",
+    "Toggle channel 8",
+    "Toggle channel 9",
+];
+
+const CHANNEL_DESCS: [&str; 9] = [
+    "Show or hide channel 1 of a multichannel slide.",
+    "Show or hide channel 2 of a multichannel slide.",
+    "Show or hide channel 3 of a multichannel slide.",
+    "Show or hide channel 4 of a multichannel slide.",
+    "Show or hide channel 5 of a multichannel slide.",
+    "Show or hide channel 6 of a multichannel slide.",
+    "Show or hide channel 7 of a multichannel slide.",
+    "Show or hide channel 8 of a multichannel slide.",
+    "Show or hide channel 9 of a multichannel slide.",
+];
+
+/// Change every channel display with `f`, then report a failure (such as
+/// no multichannel slide) in the status bar.
+fn edit_channels(v: &mut dyn Viewer, f: impl Fn(usize, &mut patina_api::ChannelDisplay)) {
+    let mut d = v.channel_displays();
+    if d.is_empty() {
+        v.notify("This slide has no separate channels".into());
+        return;
+    }
+    for (i, c) in d.iter_mut().enumerate() {
+        f(i, c);
+    }
+    if let Err(e) = v.set_channel_displays(d) {
+        v.notify(e);
+    }
+}
+
+fn preset(p: RangePreset) -> impl Fn(&mut dyn Viewer) + Send + Sync {
+    move |v: &mut dyn Viewer| {
+        if let Err(e) = v.apply_range_preset(p, None) {
+            v.notify(e);
+        }
+    }
+}
 
 fn toggle(layer: Layer) -> impl Fn(&mut dyn Viewer) + Send + Sync {
     move |v: &mut dyn Viewer| {
@@ -85,10 +158,11 @@ impl Extension for Builtins {
                 .describe("Zoom out to show the whole slide."),
         );
         r.add(
+            // 1 to 9 toggle channels, so 1:1 is Cmd/Ctrl+0, as in Preview.
             Command::new("view.native", "Actual pixels (1:1)", Menu::View, |v| {
                 v.zoom_to_native()
             })
-            .shortcut(none, Key::Num1)
+            .shortcut(cmd, Key::Num0)
             .needs_slide()
             .describe("Zoom to one slide pixel per screen pixel."),
         );
@@ -161,6 +235,85 @@ impl Extension for Builtins {
             .shortcut(none, Key::R)
             .describe("Reset brightness, contrast and gamma to unchanged."),
         );
+
+        // Channels of multichannel (fluorescence, multiplex) slides.
+        r.add(
+            Command::new(
+                "image.auto-range",
+                "Auto range",
+                Menu::Image,
+                preset(RangePreset::Auto),
+            )
+            .needs_slide()
+            .describe("Set every channel's display range so 0.1% of pixels saturate at each end."),
+        );
+        r.add(
+            Command::new(
+                "image.min-max-range",
+                "Min/Max range",
+                Menu::Image,
+                preset(RangePreset::MinMax),
+            )
+            .needs_slide()
+            .describe("Set every channel's display range to its smallest and largest value."),
+        );
+        r.add(
+            Command::new(
+                "image.full-range",
+                "Full range",
+                Menu::Image,
+                preset(RangePreset::Full),
+            )
+            .needs_slide()
+            .describe(
+                "Set every channel's display range to the whole pixel type, such as 0 to 65535.",
+            ),
+        );
+        r.add(
+            Command::new(
+                "image.channels-show-all",
+                "Show all channels",
+                Menu::Image,
+                |v| edit_channels(v, |_, c| c.visible = true),
+            )
+            .needs_slide()
+            .describe("Show every channel of a multichannel slide."),
+        );
+        r.add(
+            Command::new(
+                "image.channels-hide-all",
+                "Hide all channels",
+                Menu::Image,
+                |v| edit_channels(v, |_, c| c.visible = false),
+            )
+            .needs_slide()
+            .describe("Hide every channel of a multichannel slide."),
+        );
+        for (n, (((id, label), key), desc)) in CHANNEL_IDS
+            .into_iter()
+            .zip(CHANNEL_LABELS)
+            .zip(CHANNEL_KEYS)
+            .zip(CHANNEL_DESCS)
+            .enumerate()
+        {
+            r.add(
+                Command::new(id, label, Menu::Image, move |v| {
+                    if v.channel_displays().len() <= n {
+                        v.notify(format!("This slide has no channel {}", n + 1));
+                        return;
+                    }
+                    edit_channels(v, |i, c| {
+                        if i == n {
+                            c.visible = !c.visible;
+                        }
+                    });
+                })
+                .shortcut(none, key)
+                .needs_slide()
+                .hidden()
+                .describe(desc),
+            );
+        }
     }
 }
 
