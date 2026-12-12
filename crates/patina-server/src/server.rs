@@ -1980,5 +1980,8 @@ pub fn app(server: Arc<Server>) -> Router {
         .layer(header("x-frame-options", "DENY"))
         .layer(header("x-content-type-options", "nosniff"))
         .layer(header("referrer-policy", "same-origin"))
+        // The browser version's wasm (about 9 MB) and JSON shrink a lot;
+        // the default predicate leaves images (tiles) and small replies alone.
+        .layer(tower_http::compression::CompressionLayer::new())
         .layer(tower_http::trace::TraceLayer::new_for_http())
 }

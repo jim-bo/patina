@@ -287,6 +287,11 @@ fn serves_the_web_bundle_with_safe_headers() {
     assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
     let r = send("GET", &format!("{}/app.wasm", t.url), &[], None);
     assert_eq!(r.header("content-type"), Some("application/wasm"));
+    // Big files are compressed for clients that ask (ureq here does not
+    // decode gzip, so only the negotiation is checked).
+    std::fs::write(web.path().join("big.js"), "x".repeat(4096)).unwrap();
+    let r = send("GET", &format!("{}/big.js", t.url), &[], None);
+    assert_eq!(r.header("vary"), Some("accept-encoding"));
     // The API still answers, and unknown API paths are not the web page.
     let r = send("GET", &format!("{}/api/v1/server", t.url), &[], None);
     assert_eq!(r.json()["name"], "Test");

@@ -16,7 +16,7 @@ axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["trace", "fs", "set-header"] }
+tower-http = { version = "0.6", features = ["trace", "fs", "set-header", "compression-gzip"] }
 moka = { version = "0.12", features = ["sync"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 argon2 = "0.5"
