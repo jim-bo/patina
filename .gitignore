@@ -9,3 +9,4 @@
 *.old.png
 # Automation screenshots.
 /e2e-out/
+__pycache__/

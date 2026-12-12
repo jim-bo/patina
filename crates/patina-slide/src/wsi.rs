@@ -4,7 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use patina_core::{LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource};
-use wsi_rs::{Slide, TileViewRequest, WsiError};
+use wsi_rs::{CacheConfig, Slide, SlideOpenOptions, TileViewRequest, WsiError};
 
 /// Display-grid tile size. wsi-rs re-tiles to any grid, whatever the file
 /// stores, so the viewer always sees square 512-pixel tiles.
@@ -22,7 +22,23 @@ fn backend(e: WsiError) -> PatinaError {
 
 impl WsiSlide {
     pub fn open(path: &Path) -> Result<Self> {
-        let slide = Slide::open(path).map_err(backend)?;
+        Self::from_slide(path, Slide::open(path).map_err(backend)?)
+    }
+
+    /// Open with wsi-rs's tile caches turned off, so every read decodes
+    /// from the file. For benchmarks; the viewer wants [`Self::open`].
+    pub fn open_uncached(path: &Path) -> Result<Self> {
+        let cache = CacheConfig::deterministic()
+            .with_shared_tile_bytes(0)
+            .with_display_tile_bytes(0);
+        let options = SlideOpenOptions::default().with_cache_config(cache);
+        Self::from_slide(
+            path,
+            Slide::open_with_options(path, options).map_err(backend)?,
+        )
+    }
+
+    fn from_slide(path: &Path, slide: Slide) -> Result<Self> {
         let ds = slide.dataset();
         let series = ds
             .scenes
