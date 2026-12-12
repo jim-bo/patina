@@ -71,6 +71,23 @@ egui is pinned to 0.37. wsi-rs 0.9.2 pins `fearless_simd = 1.0.0` and egui 0.38
 needs `fearless_simd ^1.1`, so the two cannot share a build until wsi-rs moves
 to a newer `jxr`.
 
+## Releases
+
+Release builds run only when a version tag is pushed, never on pull requests
+or branch pushes, because macOS Actions minutes are expensive:
+
+```sh
+git tag v0.1.0-rc.1 && git push origin v0.1.0-rc.1   # pre-release
+git tag v0.1.0      && git push origin v0.1.0        # release
+```
+
+The [Release workflow](.github/workflows/release.yml) builds a universal macOS
+`.dmg` (arm64 and x86_64), a Windows `.zip` and a Linux AppImage and tarball,
+and attaches them to a GitHub Release. A tag with a suffix such as `-rc.1`
+becomes a pre-release. You can also run the workflow by hand from the Actions
+tab to build one or all platforms without releasing. The builds are not signed
+yet; [packaging/README.md](packaging/README.md) explains how to open them.
+
 ## Licence
 
 Not chosen yet.
