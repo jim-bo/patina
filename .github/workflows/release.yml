@@ -1,17 +1,26 @@
 name: Release
 
-# Release builds are expensive (macOS minutes cost 10x on a private repo), so
-# this workflow never runs on pull requests or branch pushes. It runs only:
+# Release builds are expensive, so this workflow never runs on pull requests
+# or branch pushes. It runs only:
 #   - when a version tag such as v0.1.0 or v0.1.0-rc.1 is pushed, which builds
 #     all platforms and publishes a GitHub Release (a pre-release when the tag
 #     has a suffix like -rc.1);
 #   - by hand from the Actions tab (workflow_dispatch), which builds the chosen
-#     platforms and keeps the files as workflow artifacts without releasing.
+#     platforms and keeps the files as workflow artifacts without releasing;
+#   - weekly on main (schedule), which builds all platforms without releasing.
+#
+# Build cache: a tag run can only restore caches saved on the default branch,
+# never its own or another tag's. So the scheduled and manual runs on main
+# save a cache of the compiled dependencies (per platform, release settings),
+# and tag runs restore it and recompile only what changed since. To warm it
+# right before a release, run this workflow by hand on main.
 on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+-*"
+  schedule:
+    - cron: "41 5 * * 1" # Mondays 05:41 UTC
   workflow_dispatch:
     inputs:
       platforms:
@@ -59,12 +68,16 @@ jobs:
   linux:
     name: linux x86_64 (tarball, AppImage)
     needs: version
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'linux'
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'linux'
     # Oldest supported Ubuntu, so the binary runs on older glibc.
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         run: packaging/linux/build-linux.sh "${{ needs.version.outputs.version }}" dist
       - name: Smoke test
@@ -81,7 +94,7 @@ jobs:
   windows:
     name: windows x86_64 (zip)
     needs: version
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'windows'
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'windows'
     runs-on: windows-latest
     env:
       # Link the C runtime statically so users need no VC++ redistributable.
@@ -89,6 +102,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         run: cargo build --profile dist --locked -p patina-app
       - name: Package
@@ -114,7 +131,7 @@ jobs:
   macos:
     name: macos universal (dmg)
     needs: version
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'macos'
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos'
     # One Apple-silicon runner (macos-latest is arm64) builds both architectures and joins them, so
     # macOS minutes (billed at 10x) are spent on a single job.
     runs-on: macos-latest
@@ -123,6 +140,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         run: packaging/macos/build-dmg.sh "${{ needs.version.outputs.version }}" dist
       - name: Smoke test

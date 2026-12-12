@@ -165,6 +165,49 @@ fn polygon_by_clicks_brush_and_points() {
 }
 
 #[test]
+fn enter_finishes_a_polygon_and_escape_closes_dialogs() {
+    let mut h = harness();
+    let c = center(&h);
+    h.key_press(Key::P);
+    h.run_steps(2);
+    for d in [(-60.0, -40.0), (60.0, -40.0), (60.0, 40.0), (0.0, 80.0)] {
+        click(&mut h, c + egui::vec2(d.0, d.1));
+    }
+    // Backspace takes back the last vertex, Enter closes the polygon; the
+    // Enter shortcut (properties) does not also fire.
+    h.key_press(Key::Backspace);
+    h.run_steps(2);
+    assert_eq!(count(&h), 0, "Backspace must not delete anything");
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    assert_eq!(count(&h), 1, "{}", h.state().state_json());
+    let poly = h.state().annotations().unwrap().all()[0].clone();
+    assert_eq!(poly.shape.vertex_count(), 3);
+    assert!(h.query_by_label("Annotation properties").is_none());
+
+    // Now Enter edits the new (selected) polygon's properties, and Escape
+    // closes the dialog without dropping the polygon or the selection.
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    assert!(h.query_by_label("Annotation properties").is_some());
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert!(h.query_by_label("Annotation properties").is_none());
+    assert_eq!(count(&h), 1);
+    let set = h.state().annotations().unwrap();
+    assert!(set.is_selected(&poly.id));
+
+    // Escape while drawing drops the shape.
+    click(&mut h, c + egui::vec2(-100.0, 100.0));
+    click(&mut h, c + egui::vec2(-50.0, 100.0));
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    assert_eq!(count(&h), 1);
+}
+
+#[test]
 fn move_tool_selects_and_drags() {
     let mut h = harness();
     let c = center(&h);

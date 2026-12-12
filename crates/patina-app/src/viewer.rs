@@ -457,6 +457,10 @@ struct State {
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+    /// Viewer choices kept between sessions (the overview's corner).
+    prefs: crate::prefs::Prefs,
+    /// Messages on screen, newest last.
+    toasts: crate::toasts::Toasts,
 }
 
 /// The sign-in dialog's fields.
@@ -1039,6 +1043,9 @@ impl Viewer for State {
             self.hidden.remove(&layer);
         } else {
             self.hidden.insert(layer);
+        }
+        if layer == Layer::Overview {
+            self.prefs.set_overview_visible(visible);
         }
     }
 
@@ -1715,6 +1722,15 @@ impl ViewerApp {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
         }
+        // Headless runs neither read nor change the person's choices.
+        let prefs = crate::prefs::Prefs::load(if options.headless {
+            None
+        } else {
+            options.config_dir.as_deref()
+        });
+        if !prefs.overview_visible() {
+            hidden.insert(Layer::Overview);
+        }
         if options.no_panel || options.headless {
             hidden.insert(Layer::SlidePanel);
             hidden.insert(Layer::AdjustPanel);
@@ -1776,6 +1792,8 @@ impl ViewerApp {
                 last_download: Value::Null,
                 #[cfg(not(target_arch = "wasm32"))]
                 models_dialog: None,
+                prefs,
+                toasts: crate::toasts::Toasts::default(),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -1989,10 +2007,6 @@ impl ViewerApp {
                 if toggle_browser {
                     self.invoke_ui("project.browser", &Value::Object(Default::default()));
                 }
-                if let Some(msg) = &self.state.notice {
-                    ui.separator();
-                    ui.colored_label(Color32::from_rgb(220, 80, 80), msg);
-                }
             });
         });
     }
@@ -2018,8 +2032,11 @@ impl ViewerApp {
                     ui.label(format!("zoom {:.1}%", v.zoom * ppp * 100.0));
                 }
                 ui.separator();
-                ui.label(format!("{mean:.1} ms/frame"))
-                    .on_hover_text("Mean frame time over the last 120 frames");
+                if mean > 0.0 {
+                    ui.label(format!("{mean:.1} ms/frame")).on_hover_text(
+                        "Time to build and draw a frame, averaged over the last 120 frames. Idle time between frames is not counted.",
+                    );
+                }
                 ui.separator();
                 let mut tiles = format!("{gpu_tiles} tiles on GPU");
                 if let Some(c) = s.source.cache_stats() {
@@ -2235,9 +2252,11 @@ impl ViewerApp {
         for (name, tex) in &s.associated {
             ui.add_space(6.0);
             ui.strong(capitalise(name));
+            // Fit within 260 × 180 points: tall macro images would
+            // otherwise push the rest of the panel out of sight.
             let w = ui.available_width().min(260.0);
             let size = tex.size_vec2();
-            let scale = w / size.x.max(1.0);
+            let scale = (w / size.x.max(1.0)).min(180.0 / size.y.max(1.0));
             ui.image((tex.id(), size * scale));
         }
         if s.assoc_job.is_some() {
@@ -2286,11 +2305,9 @@ impl ViewerApp {
         let Some(mut name) = self.state.new_project.take() else {
             return;
         };
-        let mut keep = true;
-        egui::Window::new("New project")
-            .collapsible(false)
+        let mut keep = !crate::dialog::escape(ctx);
+        crate::dialog::window("New project", ctx)
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 ui.weak("The project is kept in the slide library. Use Save project as file… to share it.");
                 let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name"));
@@ -2305,7 +2322,7 @@ impl ViewerApp {
                         ));
                         keep = false;
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    if ui.button("Cancel").clicked() {
                         keep = false;
                     }
                 });
@@ -2319,10 +2336,9 @@ impl ViewerApp {
         let Some(mut d) = self.state.sign_in.take() else {
             return;
         };
-        let mut open = true;
+        let mut open = !crate::dialog::escape(ctx);
         let mut go = false;
-        egui::Window::new("Sign in to a server")
-            .collapsible(false)
+        crate::dialog::window("Sign in to a server", ctx)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 120.0])
             .open(&mut open)
@@ -2374,10 +2390,9 @@ impl ViewerApp {
         let Some(mut url) = self.state.url_dialog.take() else {
             return;
         };
-        let mut open = true;
+        let mut open = !crate::dialog::escape(ctx);
         let mut go = false;
-        egui::Window::new("Open from server")
-            .collapsible(false)
+        crate::dialog::window("Open from server", ctx)
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
@@ -2458,10 +2473,38 @@ impl ViewerApp {
             .overview
             .as_ref()
             .filter(|_| !st.hidden.contains(&Layer::Overview))
-            .map(|t| overview_rect(screen_e, t.size_vec2()));
+            .map(|t| {
+                let bar = !st.hidden.contains(&Layer::ScaleBar) && info.microns_per_pixel.is_some();
+                overview_rect(screen_e, t.size_vec2(), st.prefs.overview_corner(), bar)
+            });
         let mut overview_dragging = false;
         if let Some(r) = overview_rect {
-            let resp = ui.interact(r, ui.scope_id().with("overview"), Sense::click_and_drag());
+            let resp = ui
+                .interact(r, ui.scope_id().with("overview"), Sense::click_and_drag())
+                .on_hover_text("Click or drag to move the view. Right-click to move or hide the overview (Shift+O).");
+            let mut hide = false;
+            resp.context_menu(|ui| {
+                ui.label(egui::RichText::new("Overview corner").weak());
+                let now = st.prefs.overview_corner();
+                for c in crate::prefs::Corner::ALL {
+                    if ui.radio(now == c, c.label()).clicked() {
+                        st.prefs.set_overview_corner(c);
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                if ui
+                    .add(egui::Button::new("Hide overview").shortcut_text("Shift+O"))
+                    .clicked()
+                {
+                    hide = true;
+                    ui.close();
+                }
+            });
+            if hide {
+                st.hidden.insert(Layer::Overview);
+                st.prefs.set_overview_visible(false);
+            }
             if let Some(p) = resp
                 .interact_pointer_pos()
                 .filter(|_| resp.is_pointer_button_down_on())
@@ -2668,7 +2711,6 @@ impl ViewerApp {
 
         let loading = s.loader.busy() || s.jobs_pending() || st.analysis.is_some();
         let dt = ctx.input(|i| i.unstable_dt);
-        self.stats.push(dt);
         if self.options.bench {
             self.bench_frame(&ctx, all_loaded, holes, dt);
         }
@@ -2720,9 +2762,9 @@ impl ViewerApp {
             .collect()
     }
 
-    /// The message shown in the status bar, if any, for tests.
+    /// The last message shown, if any, for tests.
     pub fn notice(&self) -> Option<&str> {
-        self.state.notice.as_deref()
+        self.state.notice.as_deref().or(self.state.toasts.last())
     }
 
     /// The annotations of the open slide, for tests.
@@ -2748,6 +2790,12 @@ impl ViewerApp {
     }
 
     /// True once `quit` has run (or a script failed).
+    /// The next frame's injected input (automation `key`, `click`, `drag`
+    /// and so on), if any.
+    pub fn take_input_frame(&mut self) -> Option<Vec<egui::Event>> {
+        self.auto.input.pop_front()
+    }
+
     pub fn quit_requested(&self) -> bool {
         self.quit
     }
@@ -3326,12 +3374,11 @@ impl ViewerApp {
         else {
             return;
         };
-        let mut open = true;
+        let mut open = !crate::dialog::escape(ctx);
         let mut go_to: Option<Option<String>> = None;
         let mut up = false;
         let mut add = false;
-        egui::Window::new("Add slides from the server")
-            .collapsible(false)
+        crate::dialog::window("Add slides from the server", ctx)
             .default_width(460.0)
             .open(&mut open)
             .show(ctx, |ui| {
@@ -3705,12 +3752,28 @@ fn capitalise(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Where the overview sits: top-right, at most 220 points on its long edge.
-fn overview_rect(screen: ERect, image: EVec2) -> ERect {
+/// Where the overview sits: in the chosen corner, at most 220 points on its
+/// long edge, and above the scale bar when both are at the bottom left.
+fn overview_rect(
+    screen: ERect,
+    image: EVec2,
+    corner: crate::prefs::Corner,
+    scale_bar: bool,
+) -> ERect {
+    use crate::prefs::Corner;
+    const MARGIN: f32 = 12.0;
     let s = 220.0 / image.x.max(image.y).max(1.0);
     let size = image * s;
-    let min = Pos2::new(screen.max.x - size.x - 12.0, screen.min.y + 12.0);
-    ERect::from_min_size(min, size)
+    let x = match corner {
+        Corner::TopLeft | Corner::BottomLeft => screen.min.x + MARGIN,
+        Corner::TopRight | Corner::BottomRight => screen.max.x - size.x - MARGIN,
+    };
+    let y = match corner {
+        Corner::TopLeft | Corner::TopRight => screen.min.y + MARGIN,
+        Corner::BottomLeft if scale_bar => screen.max.y - size.y - MARGIN - 48.0,
+        Corner::BottomLeft | Corner::BottomRight => screen.max.y - size.y - MARGIN,
+    };
+    ERect::from_min_size(Pos2::new(x, y), size)
 }
 
 fn draw_overview(
@@ -3870,18 +3933,24 @@ impl eframe::App for ViewerApp {
         self.state.project_autosave(f64::INFINITY, true);
     }
 
-    /// Feed injected automation input to egui, one batch per frame.
+    /// Feed injected automation input to egui, one batch per frame. The
+    /// headless driver has no eframe loop to call this, so it takes the
+    /// batches with [`ViewerApp::take_input_frame`] instead.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        if let Some(events) = self.auto.input.pop_front() {
+        if let Some(events) = self.take_input_frame() {
             raw_input.events.extend(events);
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // Time spent building and drawing the last frame, without the idle
+        // wait between frames.
+        if let Some(cpu) = frame.info().cpu_usage {
+            self.stats.push(cpu);
+        }
         self.step_automation(&ctx);
         self.handle_drops(&ctx);
-        self.shortcuts(&ctx);
         if std::mem::take(&mut self.state.want_open_file) {
             self.pick_file();
         }
@@ -3950,10 +4019,17 @@ impl eframe::App for ViewerApp {
                 self.preview_csv(path, column);
             }
         }
+        // Keyboard shortcuts after the canvas and dialogs, so a polygon being
+        // drawn takes Enter and an open dialog takes Escape first.
+        self.shortcuts(&ctx);
         for (id, args) in std::mem::take(&mut self.pending) {
             self.invoke_ui(id, &args);
         }
         let now = ctx.input(|i| i.time);
+        if let Some(n) = self.state.notice.take() {
+            self.state.toasts.push(n, now);
+        }
+        self.state.toasts.show(&ctx, now);
         self.state.project_autosave(now, false);
         if self
             .state

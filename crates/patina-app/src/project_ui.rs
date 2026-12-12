@@ -1242,11 +1242,9 @@ fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>)
 pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     let w = p.words();
     if let Some(d) = &mut p.ui.add_dialog {
-        let mut close = false;
-        egui::Window::new(format!("Add {} slides", d.paths.len()))
-            .collapsible(false)
+        let mut close = crate::dialog::escape(ctx);
+        crate::dialog::window(format!("Add {} slides", d.paths.len()), ctx)
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 for path in d.paths.iter().take(6) {
                     ui.label(RichText::new(path).small());
@@ -1307,10 +1305,8 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
 
     if let Some(d) = &mut p.ui.csv_dialog {
         d.refresh = false;
-        let mut close = false;
-        egui::Window::new("Import metadata from CSV")
-            .collapsible(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+        let mut close = crate::dialog::escape(ctx);
+        crate::dialog::window("Import metadata from CSV", ctx)
             .default_width(420.0)
             .show(ctx, |ui| {
                 ui.label(RichText::new(&d.path).small());
@@ -1390,25 +1386,22 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 
     if let Some((from, to)) = &mut p.ui.relink_dialog {
-        let mut close = false;
-        egui::Window::new("Relink moved slides")
-            .collapsible(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.label("Slides whose path starts with");
-                ui.add(egui::TextEdit::singleline(from).desired_width(360.0));
-                ui.label("now live under");
-                ui.add(egui::TextEdit::singleline(to).desired_width(360.0));
-                ui.horizontal(|ui| {
-                    if ui.button("Relink").clicked() {
-                        pending.push(("project.relink", json!({ "from": from, "to": to })));
-                        close = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        close = true;
-                    }
-                });
+        let mut close = crate::dialog::escape(ctx);
+        crate::dialog::window("Relink moved slides", ctx).show(ctx, |ui| {
+            ui.label("Slides whose path starts with");
+            ui.add(egui::TextEdit::singleline(from).desired_width(360.0));
+            ui.label("now live under");
+            ui.add(egui::TextEdit::singleline(to).desired_width(360.0));
+            ui.horizontal(|ui| {
+                if ui.button("Relink").clicked() {
+                    pending.push(("project.relink", json!({ "from": from, "to": to })));
+                    close = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
             });
+        });
         if close {
             p.ui.relink_dialog = None;
             // Try reading the relinked slides again.
@@ -1417,12 +1410,10 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 
     if let Some(ids) = &p.ui.confirm_remove {
-        let mut close = false;
+        let mut close = crate::dialog::escape(ctx);
         let w = p.words();
-        egui::Window::new(format!("Remove from {}", w.container))
-            .collapsible(false)
+        crate::dialog::window(format!("Remove from {}", w.container), ctx)
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 ui.label(format!(
                     "Remove {} slide{} from the {}?",
