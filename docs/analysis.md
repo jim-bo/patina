@@ -1,53 +1,51 @@
 # Cell detection and measurements
 
-Patina finds nuclei with [StarDist](https://github.com/stardist/stardist),
-grows a cell around each one, and measures shape and per-channel intensity,
-with the same measurement names QuPath uses. It works on brightfield H&E and
-on fluorescence or multiplex images (a nuclear channel such as DAPI), runs in
+Patina finds nuclei with [StarDist](https://github.com/stardist/stardist)
+and grows a cell around each one, or finds whole cells with
+[Cellpose-SAM](https://github.com/MouseLand/cellpose), and measures shape
+and per-channel intensity, with the same measurement names QuPath uses. It
+works on brightfield H&E and on fluorescence or multiplex images, runs in
 the background with progress and cancel, and keeps the results with the
 project. Everything is a registry command, so scripts and AI agents (MCP) can
 do all of it.
 
 ## Models
 
-| Model | For | Card name | Weights | Training data |
+| Model | For | Card name | Weights (from their authors) | Training data |
 | --- | --- | --- | --- | --- |
-| StarDist `2D_versatile_he` | H&E brightfield | `stardist-he` | BSD-3-Clause ([Zenodo 11127229](https://zenodo.org/records/11127229)) | MoNuSeg 2018 (CC BY-NC-SA 4.0) and TNBC |
-| StarDist `2D_versatile_fluo` | DAPI / Hoechst | `stardist-fluo` | BSD-3-Clause ([Zenodo 6348085](https://zenodo.org/records/6348085)) | DSB 2018 subset (CC0) |
+| StarDist `2D_versatile_he` | H&E nuclei | `stardist-he` | BSD-3-Clause, 5.8 MB ([Zenodo 11127229](https://zenodo.org/records/11127229)) | MoNuSeg 2018 (CC BY-NC-SA 4.0) and TNBC |
+| StarDist `2D_versatile_fluo` | DAPI / Hoechst nuclei | `stardist-fluo` | BSD-3-Clause, 5.8 MB ([Zenodo 6348085](https://zenodo.org/records/6348085)) | DSB 2018 subset (CC0) |
+| Cellpose-SAM (`cpsam`) | Whole cells, brightfield or fluorescence | `cellpose-sam` | BSD-3-Clause, 1.2 GB ([Hugging Face mouseland/cellpose-sam](https://huggingface.co/mouseland/cellpose-sam)) | Cellpose-SAM training set; includes datasets under non-commercial licences (TissueNet, LIVECell CC BY-NC 4.0) |
 
-The weights are not in this repository or in the installers; the app
-downloads them (below). The H&E
-model's training data carries a non-commercial licence; check that it suits
-your use. Patina records the model, its licence and its SHA-256 with every
-run, so exports say which model made them.
+Patina hosts no model files: the weights are not in this repository, the
+installers or any Patina release. The app downloads them from where their
+authors publish them and builds the networks from those files on your
+computer (below). Some training data carries non-commercial licences; check
+that it suits your use. Patina records the model, its licence and its
+SHA-256 with every run, so exports say which model made them.
 
 ### Installing the models
 
-**Analyze > Download models…** lists the models on offer with their size
-and licences, downloads the ones you tick into the data folder, checks each
-file's size and SHA-256 against the manifest, and makes them available
-right away. Nothing is installed if a check fails. Agents and scripts use
+**Analyze > Download models…** lists the models with their size and
+licences, downloads the ones you tick into the data folder, checks each
+file's size and SHA-256 against Patina's built-in catalogue
+(`crates/patina-analysis/src/catalogue.json`), writes each model's card
+beside its weights, and makes them available right away. Nothing is
+installed if a check fails. Agents and scripts use
 `analysis.models-available`, `analysis.download-models` and
-`analysis.download-status`.
+`analysis.download-status`; `cargo run --release -p patina-analysis
+--example fetch_models -- DIR [NAME...]` does the same from a terminal.
 
-The files come from the `models-v1` release of this repository, which
-`.github/workflows/models.yml` makes by hand (Actions > Models > Run
-workflow): it runs `scripts/export-stardist-onnx.py`, writes `models.json`
-with `scripts/make-models-manifest.py`, and uploads both with the StarDist
-licence. To download from somewhere else, such as a mirror inside a
-hospital network or a folder copied onto a machine with no internet, set
-`PATINA_MODELS_URL` to a URL or folder with the same files, or pass
-`source` to the commands. Downloads use the system's trusted certificates
-and the usual `HTTPS_PROXY` settings.
-
-To make the files yourself:
-
-```sh
-python3.11 -m venv /tmp/sd && . /tmp/sd/bin/activate
-pip install "stardist>=0.9" tensorflow-cpu tf2onnx onnxruntime pyyaml
-python3 scripts/export-stardist-onnx.py --out ~/patina-models
-python3 scripts/make-models-manifest.py ~/patina-models   # only to serve them as a source
-```
+The catalogue pins each file: StarDist's `stardist_weights.h5` from its
+Zenodo record (as the BioImage Model Zoo publishes it), and Cellpose-SAM's
+`cpsam` at a fixed Hugging Face commit. For a machine with no internet, or
+a mirror inside a hospital network, put the files under the catalogue's
+names (`stardist-he.h5`, `stardist-fluo.h5`, `cellpose-sam.pt`) in a folder
+or at a URL and set `PATINA_MODELS_URL` to it (or pass `source` to the
+commands); they are checked against the catalogue just the same. A source
+with its own `models.json` offers its own models. Downloads use the
+system's trusted certificates and the usual `HTTPS_PROXY` settings. CI never
+downloads models.
 
 ### Where models and data live
 
@@ -62,27 +60,41 @@ its `models` folder. It is, in order:
    `%LOCALAPPDATA%\Patina` on Windows, `$XDG_DATA_HOME/patina` (or
    `~/.local/share/patina`) on Linux.
 
-Patina also finds model cards (`*.json` next to their `.onnx`) in folders
+Patina also finds model cards (`*.json` next to their weights) in folders
 given with `patina --models DIR` and in `PATINA_MODELS` (a path list), before
 the data folder. Analyze > Cell detection offers the download while no model
 is installed.
 
 ### Inference
 
-Models run through [tract](https://github.com/sonos/tract), a pure-Rust ONNX
-engine, so there is no native runtime to install and the installers stay
-self-contained. It runs on the CPU, using every core: about 0.7 s per
-512 × 512 tile per core on a cloud container, so a 2 × 2 mm region at
-0.5 µm/px (about 70 tiles) takes a few seconds on a laptop. A GPU backend
-(ONNX Runtime through `ort`) can sit behind the same `Network` trait later.
+Patina builds each network from its weights file as published, with
+[candle](https://github.com/huggingface/candle), a pure-Rust ML library, so
+nothing is converted beforehand and there is no runtime to install:
+
+- **StarDist**: the U-Net of the `stardist` package, read from the Keras
+  HDF5 file by a pure-Rust HDF5 reader. Its outputs match the TensorFlow
+  model's to 2e-4. About 0.6 s per 512 × 512 tile on 4 cloud cores.
+- **Cellpose-SAM**: Segment Anything's ViT-L image encoder with Cellpose's
+  8-pixel patches and readout, read from the PyTorch file. Its outputs match
+  PyTorch's to 4e-5 per tile. It is large (300 million parameters): about
+  5 s per 256 × 256 tile on 4 cloud cores (PyTorch takes about 1 s there),
+  so a 1 × 1 mm region of 12 µm cells (about 40 tiles) takes a few minutes.
+  On macOS, candle uses Apple's Accelerate framework.
+
+Any ONNX model with a card (`"format": "onnx"`) runs through
+[tract](https://github.com/sonos/tract). A GPU backend can sit behind the
+same `Network` trait later.
 
 ## Running it
 
 1. Open a slide and draw (or select) an area annotation.
-2. **Analyze > Cell detection…** Choose the model (H&E for brightfield,
-   fluorescence for multichannel; the nuclear channel defaults to DAPI or
-   Hoechst by name), the pixel size to run at, the probability threshold
-   and how far to grow cells. Tick **Whole slide** to skip the annotation.
+2. **Analyze > Cell detection…** Choose the model. For StarDist (H&E for
+   brightfield, fluorescence for multichannel; the nuclear channel defaults
+   to DAPI or Hoechst by name) set the pixel size to run at, the
+   probability threshold and how far to grow cells. For Cellpose-SAM set the
+   typical cell diameter, the cytoplasm (or membrane) and nuclear channels
+   on fluorescence slides, and the cell probability and flow thresholds.
+   Tick **Whole slide** to skip the annotation.
 3. **Run.** The status bar shows progress with a Cancel button; you can keep
    panning. Cancelling leaves the detections as they were.
 
@@ -93,6 +105,8 @@ zoomed in, centroid dots when zoomed out). **D** shows or hides them, **G**
 fills them by class, and **View > Measurement table** opens the table.
 
 ### How the pipeline works
+
+StarDist:
 
 - The region is read at the model's pixel size (0.5 µm for H&E, 1 µm by
   default for fluorescence) in 512-pixel tiles with 64 pixels of overlap,
@@ -110,6 +124,27 @@ fills them by class, and **View > Measurement table** opens the table.
 - H&E images are separated into hematoxylin and eosin optical density with
   QuPath's default stain vectors before measuring.
 
+Cellpose-SAM, following `CellposeModel.eval` in Cellpose 4 step by step:
+
+- The region is read where a typical cell (the diameter you give, 12 µm by
+  default) is 30 pixels across, as Cellpose rescales images, in blocks of
+  1,024 pixels with 64 pixels of context (cut at the slide's edges, where
+  the network sees zero padding as in Cellpose). A block keeps the cells
+  whose centre is in its core, so cells on a seam are found once.
+- Brightfield slides go in as R, G and B; fluorescence as the cytoplasm (or
+  membrane) channel and, optionally, the nuclear channel. Each is
+  normalised to its 1st and 99th percentile over the region.
+- Each block is padded and cut into overlapping 256-pixel tiles whose
+  outputs (Y flow, X flow, cell probability) are averaged with tapered
+  weights.
+- Pixels above the cell probability threshold follow the flows for 200
+  steps; masks grow from where they converge, masks whose flows disagree
+  with the network's (flow error above the threshold) are dropped, holes
+  are filled and masks under 15 pixels dropped. This port gives masks
+  identical to Python's for the same network output.
+- Each mask becomes an outline along its pixel edges. Cells are whole-cell
+  detections (no separate nucleus).
+
 ### Measurements
 
 For each object, named as QuPath names them:
@@ -121,6 +156,10 @@ For each object, named as QuPath names them:
 - per channel (`Hematoxylin OD` and `Eosin OD` for H&E):
   `Nucleus: <channel> mean`, `std`, `min`, `max`; `Cytoplasm: <channel>
   mean`, `std`; `Cell: <channel> mean`, `std`, `min`, `max`
+
+Cellpose-SAM cells carry `Cell probability` (the mean over the cell), the
+shape measurements without a prefix (`Area µm^2`, ...) and `<channel> mean`,
+`std`, `min`, `max` over the cell.
 
 Without a pixel size on the slide, lengths and areas are in pixels (`px`,
 `px^2`).
@@ -164,7 +203,7 @@ The Phase 4 gate asks that the model's output matches the same model run in
 Python. `scripts/compare-stardist.py` runs `stardist`'s
 `predict_instances` and Patina's `detect_image` example on the same image
 and matches nuclei at IoU ≥ 0.5. On the test images shipped with each
-model's bioimage.io package (December 2026):
+model's bioimage.io package (December 2026, with the network built from the Keras weights):
 
 | Model | Objects (Python / Patina) | Away from the edges: F1, mean IoU | Identical polygons |
 | --- | --- | --- | --- |
@@ -184,13 +223,42 @@ python3 scripts/compare-stardist.py --models ~/patina-models --model stardist-he
 python3 scripts/compare-stardist.py --models ~/patina-models --model stardist-fluo
 ```
 
+`scripts/compare-cellpose.py` does the same for Cellpose-SAM against
+`CellposeModel.eval` (Cellpose 4.2, float32) with the same weights file. On
+the Cellpose gallery image `img02.png` (467 × 349, cells about 30 px across;
+December 2026):
+
+| Input | Cells (Python / Patina) | F1 | Mean IoU of matched cells |
+| --- | --- | --- | --- |
+| RGB (brightfield path) | 100 / 100 | 1.000 | 0.9998 |
+| Cytoplasm G, nuclear B | 103 / 103 | 1.000 | 1.000 |
+
+Given the same network output, Patina's mask step (flow following, seeds,
+flow error check, hole filling) gives label images identical to Python's,
+pixel for pixel. The network itself agrees with PyTorch to 4 × 10⁻⁵ per
+tile. Regions wider than 1,024 analysis pixels are cut into blocks, which
+Python does not do, so cells near block seams can differ slightly there.
+
+```sh
+pip install "cellpose>=4,<5" pillow
+python3 scripts/compare-cellpose.py --models ~/patina-models --rgb
+python3 scripts/compare-cellpose.py --models ~/patina-models --channel G --nuclear B
+```
+
 ## Testing
 
 - `crates/patina-analysis/tests/pipeline.rs` runs the whole pipeline (tiling,
   seams, ONNX through tract, cells, measurements, cancel) on a synthetic
   image with a tiny fixed-weight model in `tests/fixtures`
   (`scripts/make-test-model.py`), so CI needs no weights. With
-  `PATINA_TEST_MODELS` set to the export folder it also runs the real models.
+  `PATINA_TEST_MODELS` set to a model folder it also runs the real StarDist
+  models.
+- `crates/patina-analysis/tests/cellpose.rs` runs the Cellpose pipeline
+  (blocks, tiles, flows, masks, outlines, measurements, cancel) with a
+  stand-in network, since the real weights are 1.2 GB.
+- `fetch.rs` tests install from a local folder and check the catalogue;
+  CI never downloads models. To check the catalogue's addresses by hand,
+  run the `fetch_models` example.
 - `crates/patina-app/tests/analysis.rs` drives the app: the menu and dialog,
   a run, the table, classify, export and import, cancel, and detections
   saved with a project.

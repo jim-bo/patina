@@ -1,5 +1,5 @@
-//! Model cards: the JSON file next to each ONNX model that says what it is,
-//! how to feed it and where it came from.
+//! Model cards: the JSON file next to each model's weights that says what
+//! it is, how to feed it and where it came from.
 
 use std::path::{Path, PathBuf};
 
@@ -14,30 +14,77 @@ pub enum InputKind {
     /// One nuclear channel (DAPI, Hoechst) of a fluorescence or multiplex
     /// slide.
     Nuclear,
+    /// Up to three channels (Cellpose-SAM): R, G and B of a brightfield
+    /// slide, or a cytoplasm or membrane channel and, optionally, a nuclear
+    /// channel of a fluorescence slide.
+    #[serde(rename = "cyto_nuclear")]
+    CytoNuclear,
 }
 
-/// `<name>.json` beside `<name>.onnx`, as written by
-/// `scripts/export-stardist-onnx.py`.
+/// How a model's weights file is stored, which says how Patina builds the
+/// network from it. Patina reads each format as its authors publish it,
+/// so nothing is converted or hosted elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WeightsFormat {
+    /// An ONNX graph, run by tract (your own or converted models).
+    #[default]
+    Onnx,
+    /// StarDist's Keras weights (`stardist_weights.h5`), built as the
+    /// StarDist U-Net.
+    KerasH5,
+    /// A PyTorch state dict; for `cellpose` models, Cellpose-SAM.
+    Pytorch,
+}
+
+/// `<name>.json` beside the model's weights. Patina writes the cards of the
+/// models it downloads from their catalogue entries; a card of your own
+/// can describe an ONNX model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelCard {
     pub name: String,
     pub title: String,
-    /// `stardist` is the only kind so far.
+    /// `stardist` or `cellpose`.
     pub kind: String,
-    /// The ONNX file, relative to the card.
+    /// The weights file, relative to the card.
     pub file: String,
+    #[serde(default)]
+    pub format: WeightsFormat,
     #[serde(default)]
     pub sha256: Option<String>,
     pub input: InputKind,
     pub channels_in: usize,
     /// The pixel size the model was trained at; slides are read at this
-    /// resolution.
+    /// resolution. (Cellpose reads at the size that makes cells
+    /// `diam_mean` pixels across instead.)
+    #[serde(default = "one")]
     pub pixel_size_um: f64,
     #[serde(default = "two")]
     pub grid: [usize; 2],
+    #[serde(default = "rays")]
     pub n_rays: usize,
+    #[serde(default = "half")]
     pub prob_threshold: f32,
+    #[serde(default = "nms")]
     pub nms_threshold: f32,
+    /// Cellpose: cell diameter in pixels the model was trained at.
+    #[serde(default = "diam")]
+    pub diam_mean: f64,
+    /// Cellpose: default cell diameter in µm.
+    #[serde(default = "cell_um")]
+    pub default_diameter_um: f64,
+    /// Cellpose: tile overlap as a fraction of the tile.
+    #[serde(default = "tenth")]
+    pub tile_overlap_fraction: f64,
+    /// Cellpose: cell probability (logit) threshold.
+    #[serde(default)]
+    pub cellprob_threshold: f32,
+    /// Cellpose: largest flow error a mask may have.
+    #[serde(default = "flow")]
+    pub flow_threshold: f32,
+    /// Cellpose: smallest mask kept, in pixels at the analysis resolution.
+    #[serde(default = "min_size")]
+    pub min_size: usize,
     #[serde(default = "default_percentiles")]
     pub normalize_percentiles: [f64; 2],
     #[serde(default = "default_tile")]
@@ -59,6 +106,33 @@ pub struct ModelCard {
     pub dir: PathBuf,
 }
 
+fn one() -> f64 {
+    1.0
+}
+fn rays() -> usize {
+    32
+}
+fn half() -> f32 {
+    0.5
+}
+fn nms() -> f32 {
+    0.4
+}
+fn diam() -> f64 {
+    30.0
+}
+fn cell_um() -> f64 {
+    12.0
+}
+fn tenth() -> f64 {
+    0.1
+}
+fn flow() -> f32 {
+    0.4
+}
+fn min_size() -> usize {
+    15
+}
 fn two() -> [usize; 2] {
     [2, 2]
 }
@@ -82,8 +156,8 @@ impl ModelCard {
         Ok(card)
     }
 
-    /// The ONNX file.
-    pub fn onnx_path(&self) -> PathBuf {
+    /// The weights file.
+    pub fn weights_path(&self) -> PathBuf {
         self.dir.join(&self.file)
     }
 }
@@ -191,9 +265,10 @@ mod tests {
         let found = find_models(&[a.clone(), b]);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title, "M");
-        assert_eq!(found[0].onnx_path(), a.join("m.onnx"));
+        assert_eq!(found[0].weights_path(), a.join("m.onnx"));
         assert_eq!(found[0].tile_size, 512);
         assert_eq!(found[0].grid, [2, 2]);
+        assert_eq!(found[0].format, WeightsFormat::Onnx);
         std::fs::remove_dir_all(&base).ok();
     }
 }
