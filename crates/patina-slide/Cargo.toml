@@ -1,0 +1,19 @@
+[package]
+name = "patina-slide"
+description = "Local slide files for Patina: TileSource implementations backed by slide-reading libraries."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-core.workspace = true
+async-trait.workspace = true
+wsi-rs.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+
+[lints]
+workspace = true

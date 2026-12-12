@@ -1,0 +1,132 @@
+//! [`TileSource`] backed by wsi-rs.
+
+use std::path::Path;
+
+use async_trait::async_trait;
+use patina_core::{LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource};
+use wsi_rs::{Slide, TileViewRequest, WsiError};
+
+/// Display-grid tile size. wsi-rs re-tiles to any grid, whatever the file
+/// stores, so the viewer always sees square 512-pixel tiles.
+pub const TILE_SIZE: u32 = 512;
+
+/// A slide file opened with wsi-rs. Reads the first scene and series.
+pub struct WsiSlide {
+    slide: Slide,
+    info: SlideInfo,
+}
+
+fn backend(e: WsiError) -> PatinaError {
+    PatinaError::Backend(e.to_string())
+}
+
+impl WsiSlide {
+    pub fn open(path: &Path) -> Result<Self> {
+        let slide = Slide::open(path).map_err(backend)?;
+        let ds = slide.dataset();
+        let series = ds
+            .scenes
+            .first()
+            .and_then(|s| s.series.first())
+            .ok_or_else(|| PatinaError::Unsupported("slide has no image series".into()))?;
+        let levels: Vec<LevelInfo> = series
+            .levels
+            .iter()
+            .map(|l| LevelInfo {
+                width: l.dimensions.0,
+                height: l.dimensions.1,
+                downsample: l.downsample,
+            })
+            .collect();
+        if levels.is_empty() {
+            return Err(PatinaError::Unsupported(
+                "slide has no pyramid levels".into(),
+            ));
+        }
+        let mpp = ds
+            .properties
+            .get("openslide.mpp-x")
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0);
+        let vendor = ds.properties.get("openslide.vendor").map(str::to_owned);
+        let mut associated: Vec<String> = ds.associated_images.keys().cloned().collect();
+        associated.sort();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        let info = SlideInfo {
+            name,
+            levels,
+            tile_size: TILE_SIZE,
+            microns_per_pixel: mpp,
+            vendor,
+            associated,
+        };
+        Ok(Self { slide, info })
+    }
+
+    /// Read a tile synchronously. The async trait method calls this.
+    pub fn read_tile(&self, key: TileKey) -> Result<Tile> {
+        self.info.check_key(key)?;
+        let (_, _, w, h) = self
+            .info
+            .tile_bounds(key)
+            .ok_or(PatinaError::TileOutOfRange {
+                level: key.level,
+                col: key.col,
+                row: key.row,
+            })?;
+        let req = TileViewRequest::new(
+            0usize,
+            0usize,
+            key.level,
+            key.col as i64,
+            key.row as i64,
+            TILE_SIZE,
+            TILE_SIZE,
+        );
+        let rgba = self
+            .slide
+            .read_display_tile(&req)
+            .map_err(backend)?
+            .into_rgba()
+            .map_err(backend)?;
+        let (tw, th) = rgba.dimensions();
+        let raw = rgba.into_raw();
+        if (tw, th) == (w, h) {
+            return Ok(Tile::rgba(w, h, raw));
+        }
+        // Edge tiles may come back padded to the full grid size; crop them to
+        // the part inside the level.
+        let (cw, ch) = (w.min(tw), h.min(th));
+        let mut out = Vec::with_capacity(cw as usize * ch as usize * 4);
+        for row in 0..ch as usize {
+            let start = row * tw as usize * 4;
+            out.extend_from_slice(&raw[start..start + cw as usize * 4]);
+        }
+        Ok(Tile::rgba(cw, ch, out))
+    }
+}
+
+#[async_trait]
+impl TileSource for WsiSlide {
+    fn info(&self) -> &SlideInfo {
+        &self.info
+    }
+
+    async fn tile(&self, key: TileKey) -> Result<Tile> {
+        self.read_tile(key)
+    }
+
+    async fn associated(&self, name: &str) -> Result<Tile> {
+        let img = self
+            .slide
+            .read_associated(name)
+            .map_err(backend)?
+            .into_rgba()
+            .map_err(backend)?;
+        let (w, h) = img.dimensions();
+        Ok(Tile::rgba(w, h, img.into_raw()))
+    }
+}

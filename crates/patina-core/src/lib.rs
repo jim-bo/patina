@@ -1,0 +1,41 @@
+//! Core types and traits for Patina.
+//!
+//! This crate holds everything the viewer, the future server and the future
+//! browser build share. It never depends on egui, wgpu or a slide-reading
+//! library, so it compiles for `wasm32-unknown-unknown` and can be tested
+//! headless.
+//!
+//! The two traits that keep the optional server and the web build cheap are
+//! both async and live here:
+//!
+//! * [`TileSource`]: where pixels come from (a local file, a server, OME-Zarr).
+//! * [`ProjectStore`]: where projects and annotations live (a local SQLite
+//!   file, or a server).
+
+pub mod error;
+pub mod project;
+pub mod source;
+pub mod synthetic;
+pub mod viewport;
+
+pub use error::{PatinaError, Result};
+pub use project::{
+    AnnotationSet, MemoryStore, ProjectId, ProjectInfo, ProjectStore, SlideId, SlideRef,
+};
+pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource};
+pub use synthetic::SyntheticSource;
+pub use viewport::{Rect, Vec2, Viewport, VisibleTile};
+
+/// `Send + Sync` on native targets and nothing on wasm32, where futures and
+/// handles are single-threaded.
+#[cfg(not(target_arch = "wasm32"))]
+pub trait MaybeSendSync: Send + Sync {}
+#[cfg(not(target_arch = "wasm32"))]
+impl<T: Send + Sync + ?Sized> MaybeSendSync for T {}
+
+/// `Send + Sync` on native targets and nothing on wasm32, where futures and
+/// handles are single-threaded.
+#[cfg(target_arch = "wasm32")]
+pub trait MaybeSendSync {}
+#[cfg(target_arch = "wasm32")]
+impl<T: ?Sized> MaybeSendSync for T {}
