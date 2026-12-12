@@ -12,6 +12,10 @@ mod loader;
 mod mcp;
 mod objects;
 mod overview;
+mod project;
+#[cfg(not(target_arch = "wasm32"))]
+mod project_cmds;
+mod project_ui;
 mod readout;
 mod render;
 mod viewer;

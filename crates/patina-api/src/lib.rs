@@ -41,8 +41,10 @@
 //! ```
 
 use std::fmt;
+use std::sync::Arc;
 
 pub use egui::{Key, KeyboardShortcut, Modifiers};
+pub use patina_core::project::{DisplaySettings, ProjectId, ProjectStore, SlideQuery};
 pub use patina_core::{
     Annotation, Annotations, ChannelDisplay, ChannelStats, DisplayAdjust, PathClass, PixelType,
     RangePreset, Rect, Shape, SlideInfo, Viewport,
@@ -292,6 +294,90 @@ pub trait Viewer {
     fn action_log(&self) -> Value {
         Value::Array(Vec::new())
     }
+
+    // ---- Phase 3: projects ----
+
+    /// The open project: its store and id.
+    fn project(&self) -> Option<(Arc<dyn ProjectStore>, ProjectId)> {
+        None
+    }
+
+    /// Open a project file, or create one named `create` at `path`.
+    /// Returns the project's details as JSON.
+    fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
+        let _ = (path, create);
+        Err("projects are not available here".into())
+    }
+
+    /// Close the open project, saving first.
+    fn close_project(&mut self) {}
+
+    /// Open one of the project's slides in the viewer, with its saved
+    /// annotations and display settings.
+    fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {
+        let _ = slide;
+        Err("projects are not available here".into())
+    }
+
+    /// The project slide open in the viewer, if any.
+    fn open_project_slide_id(&self) -> Option<String> {
+        None
+    }
+
+    /// Project data changed: views reload, and new slides get their
+    /// thumbnails and file details read in the background.
+    fn project_changed(&mut self) {}
+
+    /// Slides selected in the project browser, by id.
+    fn project_selection(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn set_project_selection(&mut self, ids: Vec<String>) {
+        let _ = ids;
+    }
+
+    /// The project browser's current tree node, filters and order.
+    fn project_query(&self) -> SlideQuery {
+        SlideQuery::default()
+    }
+
+    fn set_project_query(&mut self, query: SlideQuery) {
+        let _ = query;
+    }
+
+    fn project_browser_visible(&self) -> bool {
+        false
+    }
+
+    /// Show the project browser in place of the slide, or go back.
+    fn show_project_browser(&mut self, show: bool) {
+        let _ = show;
+    }
+
+    /// Display settings copied with "Copy display settings".
+    fn display_clipboard(&self) -> Option<DisplaySettings> {
+        None
+    }
+
+    fn set_display_clipboard(&mut self, settings: Option<DisplaySettings>) {
+        let _ = settings;
+    }
+
+    /// The open slide's display settings as they are now.
+    fn current_display(&self) -> Option<DisplaySettings> {
+        None
+    }
+
+    /// Re-read the open slide's display settings from the project, after
+    /// they were changed there.
+    fn reload_display(&mut self) {}
+
+    /// Ask the app to show a project dialog: `new`, `open`, `add-slides`,
+    /// `import-csv`, `import-qupath` or `relink`.
+    fn request_project_dialog(&mut self, kind: &str) {
+        let _ = kind;
+    }
 }
 
 /// Top-level menus a command can appear in.
@@ -346,6 +432,8 @@ pub struct Command {
     pub shortcuts: Vec<KeyboardShortcut>,
     /// Disabled while no slide is open.
     pub needs_slide: bool,
+    /// Disabled while no project is open.
+    pub needs_project: bool,
     /// Left out of menus (still reachable by shortcut).
     pub hidden: bool,
     /// Only reads state; never logged or undone.
@@ -372,6 +460,7 @@ impl Command {
             menu,
             shortcuts: Vec::new(),
             needs_slide: false,
+            needs_project: false,
             hidden: false,
             read_only: false,
             params: None,
@@ -425,8 +514,14 @@ impl Command {
         self
     }
 
+    pub fn needs_project(mut self) -> Self {
+        self.needs_project = true;
+        self
+    }
+
     pub fn enabled(&self, viewer: &dyn Viewer) -> bool {
-        !self.needs_slide || viewer.has_slide()
+        (!self.needs_slide || viewer.has_slide())
+            && (!self.needs_project || viewer.project().is_some())
     }
 
     /// Run the command if it is enabled. Returns whether it ran.
@@ -444,7 +539,12 @@ impl Command {
     /// `args` and return `null`.
     pub fn call(&self, viewer: &mut dyn Viewer, args: &Value) -> CommandResult {
         if !self.enabled(viewer) {
-            return Err(format!("{} needs an open slide", self.id));
+            let what = if self.needs_slide && !viewer.has_slide() {
+                "an open slide"
+            } else {
+                "an open project"
+            };
+            return Err(format!("{} needs {what}", self.id));
         }
         match &self.action {
             Action::Plain(f) => {
@@ -463,6 +563,7 @@ impl Command {
             "description": self.description,
             "menu": self.menu.title(),
             "needs_slide": self.needs_slide,
+            "needs_project": self.needs_project,
             "read_only": self.read_only,
             "params": self.params,
         })

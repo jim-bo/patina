@@ -58,6 +58,9 @@ pub fn tools(commands: &[Value]) -> Vec<Value> {
             if c["needs_slide"].as_bool() == Some(true) {
                 desc += " Needs an open slide.";
             }
+            if c["needs_project"].as_bool() == Some(true) {
+                desc += " Needs an open project.";
+            }
             let schema = match &c["params"] {
                 Value::Null => json!({ "type": "object", "properties": {} }),
                 p => p.clone(),

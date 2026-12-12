@@ -5,7 +5,9 @@
 const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
 
   SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
+                        or a project file (*.patina)
   URL                   a slide on a patina-server, e.g. http://127.0.0.1:7171/slides/demo
+  --project FILE        open a project file (*.patina)
   --demo                open the generated demo slide
   --demo-multiplex      open a generated 6-channel, 16-bit multiplex slide
   --zoom F              start at F times the fit zoom
@@ -46,6 +48,13 @@ fn main() -> eframe::Result {
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--demo") => opts.demo = true,
+            Some("--project") => {
+                let Some(p) = args.next() else {
+                    eprintln!("--project needs a project file\n\n{USAGE}");
+                    std::process::exit(2);
+                };
+                opts.project = Some(p.to_string_lossy().into_owned());
+            }
             Some("--demo-multiplex") => opts.demo_multiplex = true,
             Some("--zoom") => opts.zoom = Some(num(&mut args, "--zoom")),
             Some("--brightness") => adjust.brightness = num(&mut args, "--brightness") as f32,

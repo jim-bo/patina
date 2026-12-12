@@ -1,0 +1,45 @@
+# End-to-end check of projects (Phase 3), run under xvfb in CI:
+#   patina --automation e2e/project.txt
+# Creates e2e-out/project.patina, which must not exist yet.
+
+# A project with both demo slides in a dataset, tagged, with CSV metadata.
+run project.new {"path": "e2e-out/project.patina", "name": "E2E project"}
+run project.add-slides {"paths": ["patina:demo", "patina:demo-multiplex"], "dataset": "Demo", "tags": ["e2e"]}
+run project.import-csv {"path": "e2e/project-metadata.csv", "dry_run": true}
+run project.import-csv {"path": "e2e/project-metadata.csv"}
+run project.create-dataset {"name": "Lung", "slides": ["Demo slide"]}
+run project.tag {"slides": ["Demo multiplex"], "add": ["multiplex"]}
+wait
+state
+screenshot e2e-out/10-project-browser.png
+
+# Stacked filters: a tag and a numeric key.
+run project.filter {"filter": {"tags": ["e2e"], "metadata": [{"key": "age", "op": ">", "value": "50"}]}}
+wait
+screenshot e2e-out/11-project-filtered.png
+run project.filter {}
+
+# Open a slide from the project, annotate it and change its display.
+run project.open-slide {"slide": "Demo slide"}
+zoom 6
+run objects.add {"rectangle": [50000, 30000, 6000, 4000], "class": "Tumor", "name": "Saved in the project"}
+adjust 0.05 1.3 1
+wait
+screenshot e2e-out/12-project-slide.png
+run project.copy-display
+run project.paste-display {"dataset": "Demo"}
+
+# Close and reopen: annotations, metadata and display settings come back.
+run project.close
+run project.open {"path": "e2e-out/project.patina"}
+run project.slide {"slide": "Demo slide"}
+run project.open-slide {"slide": "Demo multiplex"}
+wait
+state
+screenshot e2e-out/13-project-reopened.png
+
+# Deleting a dataset keeps its slides.
+run project.delete-dataset {"dataset": "Demo"}
+run project.info
+run project.trash
+run state.action-log

@@ -1,0 +1,1029 @@
+//! Project commands: create and open projects, add slides, organise them
+//! into datasets, tag them, set and import metadata, filter, and copy
+//! display settings. Every project action is a command here, so the
+//! browser, scripts and agents (over MCP) share one path and one action log.
+
+use std::sync::Arc;
+
+use patina_api::{Command, Extension, Key, Menu, Modifiers, Registry, Value, Viewer, json};
+use patina_core::metadata_csv;
+use patina_core::project::{
+    DisplaySettings, NewSlide, ProjectId, ProjectStore, SOURCE_USER, SlideQuery, SlideUpdate,
+};
+
+use crate::loader::block_on;
+use crate::project::{expand_slide_paths, slide_json};
+
+pub struct ProjectCommands;
+
+type Ctx = (Arc<dyn ProjectStore>, ProjectId);
+
+fn project(v: &dyn Viewer) -> Result<Ctx, String> {
+    v.project().ok_or_else(|| "no project is open".to_owned())
+}
+
+fn e(err: patina_core::PatinaError) -> String {
+    err.to_string()
+}
+
+fn str_list(v: &Value) -> Vec<String> {
+    match v {
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|x| match x {
+                Value::String(s) => Some(s.clone()),
+                Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            })
+            .collect(),
+        Value::String(s) => vec![s.clone()],
+        Value::Number(n) => vec![n.to_string()],
+        _ => Vec::new(),
+    }
+}
+
+/// The slides named in `args.slides` (ids or exact names), or else the
+/// browser's selection, or else the open slide.
+fn slides(v: &dyn Viewer, (store, p): &Ctx, args: &Value) -> Result<Vec<String>, String> {
+    let named = str_list(&args["slides"]);
+    let ids = if named.is_empty() {
+        let sel = v.project_selection();
+        if sel.is_empty() {
+            v.open_project_slide_id().into_iter().collect()
+        } else {
+            sel
+        }
+    } else {
+        let all = block_on(store.query_slides(p, &SlideQuery::default())).map_err(e)?;
+        named
+            .iter()
+            .map(|n| {
+                all.iter()
+                    .find(|s| &s.id == n)
+                    .or_else(|| all.iter().find(|s| &s.name == n))
+                    .map(|s| s.id.clone())
+                    .ok_or_else(|| format!("no slide {n} in the project"))
+            })
+            .collect::<Result<_, _>>()?
+    };
+    if ids.is_empty() {
+        return Err("no slides given or selected".into());
+    }
+    Ok(ids)
+}
+
+/// A dataset by id or name.
+fn dataset(ctx: &Ctx, key: &Value) -> Result<String, String> {
+    let k = str_list(key)
+        .pop()
+        .ok_or("a dataset id or name is required")?;
+    let all = block_on(ctx.0.list_datasets(&ctx.1)).map_err(e)?;
+    all.iter()
+        .find(|d| d.id == k)
+        .or_else(|| all.iter().find(|d| d.name.eq_ignore_ascii_case(&k)))
+        .map(|d| d.id.clone())
+        .ok_or_else(|| format!("no dataset {k}"))
+}
+
+fn opt_str(args: &Value, key: &str) -> Option<String> {
+    args[key].as_str().map(str::to_owned)
+}
+
+fn changed(v: &mut dyn Viewer, result: Value) -> Result<Value, String> {
+    v.project_changed();
+    Ok(result)
+}
+
+const SLIDES: &str = "Slide ids or names; defaults to the browser selection, then the open slide";
+
+fn slides_schema() -> Value {
+    json!({"type": "array", "items": {"type": "string"}, "description": SLIDES})
+}
+
+fn obj(props: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": props, "required": required})
+}
+
+fn query_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "A SlideQuery. filter.scope is \"all\", \"unsorted\", {\"dataset\": id} or {\"tag\": name}; filter.metadata conditions compare numbers as numbers.",
+        "properties": {
+            "filter": {"type": "object", "properties": {
+                "scope": {},
+                "name": {"type": "string", "description": "Text the name contains"},
+                "tags": {"type": "array", "items": {"type": "string"}, "description": "Tags the slide must all have"},
+                "metadata": {"type": "array", "items": {"type": "object", "properties": {
+                    "key": {"type": "string"},
+                    "op": {"enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"]},
+                    "value": {"type": "string"}
+                }, "required": ["key", "op"]}}
+            }},
+            "sort_by": {"type": "string", "description": "name, added, or a metadata key"},
+            "descending": {"type": "boolean"}
+        }
+    })
+}
+
+fn parse_query(args: &Value) -> Result<SlideQuery, String> {
+    let q = if args.get("query").is_some() {
+        &args["query"]
+    } else {
+        args
+    };
+    serde_json::from_value(q.clone()).map_err(|e| format!("bad query: {e}"))
+}
+
+fn info_json(ctx: &Ctx) -> Result<Value, String> {
+    let (store, p) = ctx;
+    let info = block_on(store.list_projects())
+        .map_err(e)?
+        .into_iter()
+        .find(|i| &i.id == p)
+        .ok_or("project not found")?;
+    let slides = block_on(store.query_slides(p, &SlideQuery::default())).map_err(e)?;
+    let datasets = block_on(store.list_datasets(p)).map_err(e)?;
+    let tags = block_on(store.list_tags(p)).map_err(e)?;
+    Ok(json!({
+        "id": info.id,
+        "name": info.name,
+        "description": info.description,
+        "created_by": info.details.created_by,
+        "created_at": info.details.created_at,
+        "slides": slides.len(),
+        "unsorted": slides.iter().filter(|s| s.datasets.is_empty()).count(),
+        "datasets": datasets,
+        "tags": tags,
+    }))
+}
+
+/// Display settings to copy: the open slide's live ones, or a slide's
+/// saved ones.
+fn display_of(v: &dyn Viewer, ctx: &Ctx, slide: Option<&str>) -> Result<DisplaySettings, String> {
+    match slide {
+        Some(s) if v.open_project_slide_id().as_deref() != Some(s) => {
+            block_on(ctx.0.load_display(&ctx.1, &s.to_owned()))
+                .map_err(e)?
+                .ok_or_else(|| "that slide has default display settings".into())
+        }
+        _ => v
+            .current_display()
+            .ok_or_else(|| "open a slide to copy its display settings".into()),
+    }
+}
+
+impl Extension for ProjectCommands {
+    fn name(&self) -> &'static str {
+        "projects"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        let cmd = Modifiers::COMMAND;
+        let cmd_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+
+        r.add(
+            Command::with_args(
+                "project.new",
+                "New project…",
+                Menu::File,
+                obj(
+                    json!({
+                        "path": {"type": "string", "description": "The new project file (*.patina)"},
+                        "name": {"type": "string"}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    let Some(path) = opt_str(args, "path") else {
+                        v.request_project_dialog("new");
+                        return Ok(Value::Null);
+                    };
+                    let name = opt_str(args, "name").unwrap_or_else(|| {
+                        std::path::Path::new(&path)
+                            .file_stem()
+                            .map_or("Project".into(), |s| s.to_string_lossy().into_owned())
+                    });
+                    v.open_project(&path, Some(&name))
+                },
+            )
+            .describe("Create a project file (one SQLite file, *.patina) and open it. Slides stay where they are."),
+        );
+        r.add(
+            Command::with_args(
+                "project.open",
+                "Open project…",
+                Menu::File,
+                obj(json!({"path": {"type": "string"}}), &[]),
+                |v, args| {
+                    let Some(path) = opt_str(args, "path") else {
+                        v.request_project_dialog("open");
+                        return Ok(Value::Null);
+                    };
+                    v.open_project(&path, None)
+                },
+            )
+            .shortcut(cmd_shift, Key::O)
+            .describe("Open a project file and show its browser."),
+        );
+        r.add(
+            Command::new("project.close", "Close project", Menu::File, |v| {
+                v.close_project()
+            })
+            .needs_project()
+            .describe("Save and close the open project."),
+        );
+        r.add(
+            Command::new("project.browser", "Project browser", Menu::File, |v| {
+                let show = !v.project_browser_visible();
+                v.show_project_browser(show);
+            })
+            .needs_project()
+            .shortcut(cmd_shift, Key::P)
+            .describe("Switch between the project browser and the open slide."),
+        );
+        r.add(
+            Command::with_args(
+                "project.add-slides",
+                "Add slides…",
+                Menu::File,
+                obj(
+                    json!({
+                        "paths": {"type": "array", "items": {"type": "string"}, "description": "Slide files, .zarr folders, or folders to search"},
+                        "dataset": {"type": "string", "description": "Dataset id or name to put them in; created if it does not exist"},
+                        "tags": {"type": "array", "items": {"type": "string"}}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    let paths = str_list(&args["paths"]);
+                    if paths.is_empty() {
+                        v.request_project_dialog("add-slides");
+                        return Ok(Value::Null);
+                    }
+                    let ctx = project(v)?;
+                    let (store, p) = &ctx;
+                    let files = expand_slide_paths(&paths);
+                    if files.is_empty() {
+                        return Err("no slide files found there".into());
+                    }
+                    let mut ids = Vec::new();
+                    for f in &files {
+                        let name = std::path::Path::new(f)
+                            .file_name()
+                            .map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned());
+                        let name = match f.as_str() {
+                            crate::project::DEMO_URI => "Demo slide".into(),
+                            crate::project::DEMO_MULTIPLEX_URI => "Demo multiplex".into(),
+                            _ => name,
+                        };
+                        ids.push(
+                            block_on(store.add_slide(
+                                p,
+                                NewSlide {
+                                    name,
+                                    uri: f.clone(),
+                                    ..Default::default()
+                                },
+                            ))
+                            .map_err(e)?,
+                        );
+                    }
+                    if let Some(d) = opt_str(args, "dataset").filter(|d| !d.is_empty()) {
+                        let id = match dataset(&ctx, &json!(d)) {
+                            Ok(id) => id,
+                            Err(_) => block_on(store.create_dataset(p, &d, "")).map_err(e)?.id,
+                        };
+                        block_on(store.link_slides(p, &id, &ids)).map_err(e)?;
+                    }
+                    let tags = str_list(&args["tags"]);
+                    if !tags.is_empty() {
+                        block_on(store.tag_slides(p, &ids, &tags, &[])).map_err(e)?;
+                    }
+                    changed(v, json!({ "added": ids.len(), "ids": ids }))
+                },
+            )
+            .needs_project()
+            .describe("Add slide files or folders to the open project, optionally into a dataset and with tags. Files are not copied or moved."),
+        );
+        r.add(
+            Command::with_args(
+                "project.import-csv",
+                "Import metadata from CSV…",
+                Menu::File,
+                obj(
+                    json!({
+                        "path": {"type": "string"},
+                        "column": {"type": "string", "description": "The column naming slides; by default the one that matches most"},
+                        "dry_run": {"type": "boolean", "description": "Only report what would match"}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    let Some(path) = opt_str(args, "path") else {
+                        v.request_project_dialog("import-csv");
+                        return Ok(Value::Null);
+                    };
+                    let (store, p) = project(v)?;
+                    let text = std::fs::read_to_string(&path).map_err(|err| format!("{path}: {err}"))?;
+                    let column = opt_str(args, "column");
+                    let dry = args["dry_run"].as_bool().unwrap_or(false);
+                    let plan = block_on(metadata_csv::import(
+                        store.as_ref(),
+                        &p,
+                        &path,
+                        &text,
+                        column.as_deref(),
+                        dry,
+                    ))
+                    .map_err(e)?;
+                    let out = serde_json::to_value(&plan).unwrap_or(Value::Null);
+                    if dry { Ok(out) } else { changed(v, out) }
+                },
+            )
+            .needs_project()
+            .describe("Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import."),
+        );
+        r.add(
+            Command::with_args(
+                "project.import-qupath",
+                "Import QuPath project…",
+                Menu::File,
+                obj(
+                    json!({
+                        "qpproj": {"type": "string", "description": "project.qpproj or its folder"},
+                        "path": {"type": "string", "description": "A new Patina project file to create; without it, import into the open project"}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    let Some(qp) = opt_str(args, "qpproj") else {
+                        v.request_project_dialog("import-qupath");
+                        return Ok(Value::Null);
+                    };
+                    let qp = std::path::PathBuf::from(qp);
+                    if let Some(path) = opt_str(args, "path") {
+                        let (name, _) = patina_project::qupath::read(&qp).map_err(e)?;
+                        v.open_project(&path, Some(&name))?;
+                    }
+                    let (store, p) = project(v)?;
+                    let report = block_on(patina_project::qupath::import(store.as_ref(), &p, &qp))
+                        .map_err(e)?;
+                    changed(v, serde_json::to_value(&report).unwrap_or(Value::Null))
+                },
+            )
+            .describe("Import a QuPath project's images, names, descriptions, metadata and tags (not its objects; export those as GeoJSON)."),
+        );
+        r.add(
+            Command::with_args(
+                "project.relink",
+                "Relink moved slides…",
+                Menu::File,
+                obj(
+                    json!({"from": {"type": "string"}, "to": {"type": "string"}}),
+                    &[],
+                ),
+                |v, args| {
+                    let (Some(from), Some(to)) = (opt_str(args, "from"), opt_str(args, "to")) else {
+                        v.request_project_dialog("relink");
+                        return Ok(Value::Null);
+                    };
+                    let (store, p) = project(v)?;
+                    let n = block_on(store.relink(&p, &from, &to)).map_err(e)?;
+                    changed(v, json!({ "relinked": n }))
+                },
+            )
+            .needs_project()
+            .describe("Point slides whose path starts with one prefix at another, for slide files that moved."),
+        );
+
+        // ---- Reading ----
+        r.add(
+            Command::with_args(
+                "project.info",
+                "Project info",
+                Menu::File,
+                json!({"type": "object"}),
+                |v, _| info_json(&project(v)?),
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("The open project: name, slide count, datasets and tags."),
+        );
+        r.add(
+            Command::with_args(
+                "project.list-slides",
+                "List slides",
+                Menu::File,
+                query_schema(),
+                |v, args| {
+                    let (store, p) = project(v)?;
+                    let q = parse_query(args)?;
+                    let slides = block_on(store.query_slides(&p, &q)).map_err(e)?;
+                    Ok(json!({
+                        "count": slides.len(),
+                        "slides": slides.iter().map(slide_json).collect::<Vec<_>>(),
+                    }))
+                },
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("The project's slides that pass a filter (dataset, unsorted or tag node; name text; tags; key-value conditions such as age > 60), sorted by name, date added or a key."),
+        );
+        r.add(
+            Command::with_args(
+                "project.slide",
+                "Slide details",
+                Menu::File,
+                obj(json!({"slide": {"type": "string"}}), &["slide"]),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let id = slides(v, &ctx, &json!({"slides": args["slide"]}))?.remove(0);
+                    let s = block_on(ctx.0.get_slide(&ctx.1, &id)).map_err(e)?;
+                    Ok(slide_json(&s))
+                },
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("Everything the project records about one slide."),
+        );
+        r.add(
+            Command::with_args("project.trash", "Project trash", Menu::File, json!({"type": "object"}), |v, _| {
+                let (store, p) = project(v)?;
+                let t = block_on(store.list_trash(&p)).map_err(e)?;
+                Ok(serde_json::to_value(t).unwrap_or(Value::Null))
+            })
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("What was removed from the project (slides with their annotations, datasets, tags), kept for recovery."),
+        );
+        r.add(
+            Command::with_args(
+                "project.recent",
+                "Recent projects",
+                Menu::File,
+                json!({"type": "object"}),
+                |_, _| Ok(json!(crate::project::recent_projects())),
+            )
+            .read_only()
+            .hidden()
+            .describe("Recently opened project files, newest first."),
+        );
+
+        // ---- Browser state ----
+        r.add(
+            Command::with_args(
+                "project.open-slide",
+                "Open slide from project",
+                Menu::File,
+                obj(json!({"slide": {"type": "string"}}), &["slide"]),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let id = slides(v, &ctx, &json!({"slides": args["slide"]}))?.remove(0);
+                    v.open_project_slide(&id)?;
+                    Ok(json!({ "slide": id }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Open one of the project's slides in the viewer with its saved annotations and display settings."),
+        );
+        r.add(
+            Command::with_args(
+                "project.filter",
+                "Filter slides",
+                Menu::File,
+                query_schema(),
+                |v, args| {
+                    let q = parse_query(args)?;
+                    v.set_project_query(q.clone());
+                    v.show_project_browser(true);
+                    let (store, p) = project(v)?;
+                    let n = block_on(store.query_slides(&p, &q)).map_err(e)?.len();
+                    Ok(json!({ "count": n }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Set the project browser's tree node, filters and order (empty arguments clear them)."),
+        );
+        r.add(
+            Command::with_args(
+                "project.select",
+                "Select slides",
+                Menu::File,
+                obj(json!({"slides": slides_schema()}), &["slides"]),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let ids = if str_list(&args["slides"]).is_empty() {
+                        Vec::new()
+                    } else {
+                        slides(v, &ctx, args)?
+                    };
+                    v.set_project_selection(ids.clone());
+                    Ok(json!({ "selected": ids }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Select slides in the project browser; later commands act on the selection by default."),
+        );
+
+        // ---- Editing ----
+        r.add(
+            Command::with_args(
+                "project.update",
+                "Edit project",
+                Menu::File,
+                obj(
+                    json!({"name": {"type": "string"}, "description": {"type": "string"}}),
+                    &[],
+                ),
+                |v, args| {
+                    let (store, p) = project(v)?;
+                    let i = block_on(store.update_project(
+                        &p,
+                        opt_str(args, "name"),
+                        opt_str(args, "description"),
+                    ))
+                    .map_err(e)?;
+                    changed(v, serde_json::to_value(i).unwrap_or(Value::Null))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Rename the project or change its description."),
+        );
+        r.add(
+            Command::with_args(
+                "project.update-slide",
+                "Edit slide",
+                Menu::File,
+                obj(
+                    json!({
+                        "slide": {"type": "string"},
+                        "name": {"type": "string"},
+                        "description": {"type": "string"},
+                        "pixel_size": {"description": "[x, y] microns per pixel, a number for both, or null to reset to the file's value"},
+                        "channel_names": {"type": "array", "items": {"type": "string"}}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let target = if args["slide"].is_null() { json!({}) } else { json!({"slides": args["slide"]}) };
+                    let id = slides(v, &ctx, &target)?.remove(0);
+                    let pixel_size = match args.get("pixel_size") {
+                        None => None,
+                        Some(Value::Null) => Some(None),
+                        Some(Value::Number(n)) => {
+                            let x = n.as_f64().ok_or("bad pixel size")?;
+                            Some(Some([x, x]))
+                        }
+                        Some(Value::Array(a)) if a.len() == 2 => Some(Some([
+                            a[0].as_f64().ok_or("bad pixel size")?,
+                            a[1].as_f64().ok_or("bad pixel size")?,
+                        ])),
+                        Some(_) => return Err("pixel_size is [x, y], a number or null".into()),
+                    };
+                    if let Some(Some([x, y])) = pixel_size
+                        && !(x > 0.0 && y > 0.0)
+                    {
+                        return Err("pixel sizes must be positive".into());
+                    }
+                    let update = SlideUpdate {
+                        name: opt_str(args, "name"),
+                        description: opt_str(args, "description"),
+                        pixel_size,
+                        channel_names: args.get("channel_names").map(str_list),
+                        ..Default::default()
+                    };
+                    let s = block_on(ctx.0.update_slide(&ctx.1, &id, update)).map_err(e)?;
+                    changed(v, slide_json(&s))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Change a slide's name, description, pixel size (or reset it) or channel names."),
+        );
+        r.add(
+            Command::with_args(
+                "project.remove-slides",
+                "Remove from project",
+                Menu::File,
+                obj(json!({"slides": slides_schema()}), &[]),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let ids = slides(v, &ctx, args)?;
+                    if v.open_project_slide_id().is_some_and(|o| ids.contains(&o)) {
+                        return Err("close the slide before removing it from the project".into());
+                    }
+                    let n = block_on(ctx.0.remove_slides(&ctx.1, &ids)).map_err(e)?;
+                    changed(v, json!({ "removed": n }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Remove slides from the project. Their annotations go to the project trash; slide files are never touched."),
+        );
+
+        // ---- Datasets ----
+        r.add(
+            Command::with_args(
+                "project.datasets",
+                "Datasets",
+                Menu::File,
+                json!({"type": "object"}),
+                |v, _| {
+                    let (store, p) = project(v)?;
+                    Ok(
+                        serde_json::to_value(block_on(store.list_datasets(&p)).map_err(e)?)
+                            .unwrap_or(Value::Null),
+                    )
+                },
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("The project's datasets with slide counts."),
+        );
+        r.add(
+            Command::with_args(
+                "project.create-dataset",
+                "New dataset",
+                Menu::File,
+                obj(
+                    json!({"name": {"type": "string"}, "description": {"type": "string"}, "slides": slides_schema()}),
+                    &["name"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let name = opt_str(args, "name").ok_or("a name is required")?;
+                    let d = block_on(ctx.0.create_dataset(&ctx.1, &name, &opt_str(args, "description").unwrap_or_default()))
+                        .map_err(e)?;
+                    if !str_list(&args["slides"]).is_empty() {
+                        let ids = slides(v, &ctx, args)?;
+                        block_on(ctx.0.link_slides(&ctx.1, &d.id, &ids)).map_err(e)?;
+                    }
+                    changed(v, serde_json::to_value(d).unwrap_or(Value::Null))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Create a dataset, optionally with slides in it."),
+        );
+        r.add(
+            Command::with_args(
+                "project.update-dataset",
+                "Edit dataset",
+                Menu::File,
+                obj(
+                    json!({"dataset": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"}}),
+                    &["dataset"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let id = dataset(&ctx, &args["dataset"])?;
+                    let d = block_on(ctx.0.update_dataset(&ctx.1, &id, opt_str(args, "name"), opt_str(args, "description")))
+                        .map_err(e)?;
+                    changed(v, serde_json::to_value(d).unwrap_or(Value::Null))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Rename a dataset or change its description."),
+        );
+        r.add(
+            Command::with_args(
+                "project.delete-dataset",
+                "Delete dataset",
+                Menu::File,
+                obj(json!({"dataset": {"type": "string"}}), &["dataset"]),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let id = dataset(&ctx, &args["dataset"])?;
+                    block_on(ctx.0.delete_dataset(&ctx.1, &id)).map_err(e)?;
+                    changed(v, json!({ "deleted": id }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Delete a dataset. Its slides stay in the project, in their other datasets or Unsorted."),
+        );
+        r.add(
+            Command::with_args(
+                "project.link",
+                "Add to dataset",
+                Menu::File,
+                obj(
+                    json!({"dataset": {"type": "string"}, "slides": slides_schema()}),
+                    &["dataset"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let id = dataset(&ctx, &args["dataset"])?;
+                    let ids = slides(v, &ctx, args)?;
+                    let n = block_on(ctx.0.link_slides(&ctx.1, &id, &ids)).map_err(e)?;
+                    changed(v, json!({ "linked": n }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Put slides in a dataset as well as any they are already in."),
+        );
+        r.add(
+            Command::with_args(
+                "project.unlink",
+                "Remove from dataset",
+                Menu::File,
+                obj(
+                    json!({"dataset": {"type": "string"}, "slides": slides_schema()}),
+                    &["dataset"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let id = dataset(&ctx, &args["dataset"])?;
+                    let ids = slides(v, &ctx, args)?;
+                    let n = block_on(ctx.0.unlink_slides(&ctx.1, &id, &ids)).map_err(e)?;
+                    changed(v, json!({ "unlinked": n }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Take slides out of a dataset; they stay in the project."),
+        );
+        r.add(
+            Command::with_args(
+                "project.move",
+                "Move to dataset",
+                Menu::File,
+                obj(
+                    json!({"dataset": {"type": "string", "description": "Target dataset"}, "from": {"type": "string", "description": "Dataset to take them out of; by default every other one"}, "slides": slides_schema()}),
+                    &["dataset"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let to = dataset(&ctx, &args["dataset"])?;
+                    let ids = slides(v, &ctx, args)?;
+                    block_on(ctx.0.link_slides(&ctx.1, &to, &ids)).map_err(e)?;
+                    let from: Vec<String> = if args["from"].is_null() {
+                        block_on(ctx.0.list_datasets(&ctx.1))
+                            .map_err(e)?
+                            .into_iter()
+                            .map(|d| d.id)
+                            .filter(|d| d != &to)
+                            .collect()
+                    } else {
+                        vec![dataset(&ctx, &args["from"])?]
+                    };
+                    for f in from {
+                        block_on(ctx.0.unlink_slides(&ctx.1, &f, &ids)).map_err(e)?;
+                    }
+                    changed(v, json!({ "moved": ids.len() }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Move slides into a dataset, out of the one named in from (or out of every other)."),
+        );
+
+        // ---- Tags ----
+        r.add(
+            Command::with_args(
+                "project.tags",
+                "Tags",
+                Menu::File,
+                json!({"type": "object"}),
+                |v, _| {
+                    let (store, p) = project(v)?;
+                    Ok(
+                        serde_json::to_value(block_on(store.list_tags(&p)).map_err(e)?)
+                            .unwrap_or(Value::Null),
+                    )
+                },
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("The project's tags with slide counts."),
+        );
+        r.add(
+            Command::with_args(
+                "project.tag",
+                "Tag slides",
+                Menu::File,
+                obj(
+                    json!({
+                        "slides": slides_schema(),
+                        "add": {"type": "array", "items": {"type": "string"}},
+                        "remove": {"type": "array", "items": {"type": "string"}}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let ids = slides(v, &ctx, args)?;
+                    let (add, remove) = (str_list(&args["add"]), str_list(&args["remove"]));
+                    if add.is_empty() && remove.is_empty() {
+                        return Err("give tags to add or remove".into());
+                    }
+                    block_on(ctx.0.tag_slides(&ctx.1, &ids, &add, &remove)).map_err(e)?;
+                    changed(v, json!({ "slides": ids.len() }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe(
+                "Add and remove tags (by name) on slides; new tag names are created project-wide.",
+            ),
+        );
+        r.add(
+            Command::with_args(
+                "project.update-tag",
+                "Edit tag",
+                Menu::File,
+                obj(
+                    json!({"tag": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"}, "colour": {"type": ["string", "null"], "description": "RRGGBB"}}),
+                    &["tag"],
+                ),
+                |v, args| {
+                    let (store, p) = project(v)?;
+                    let tag = opt_str(args, "tag").ok_or("a tag is required")?;
+                    let colour = args.get("colour").map(|c| c.as_str().map(|s| s.trim_start_matches('#').to_owned()));
+                    let t = block_on(store.update_tag(&p, &tag, opt_str(args, "name"), opt_str(args, "description"), colour))
+                        .map_err(e)?;
+                    changed(v, serde_json::to_value(t).unwrap_or(Value::Null))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Rename a tag or change its description or colour (created if missing)."),
+        );
+        r.add(
+            Command::with_args(
+                "project.delete-tag",
+                "Delete tag",
+                Menu::File,
+                obj(json!({"tag": {"type": "string"}}), &["tag"]),
+                |v, args| {
+                    let (store, p) = project(v)?;
+                    let tag = opt_str(args, "tag").ok_or("a tag is required")?;
+                    block_on(store.delete_tag(&p, &tag)).map_err(e)?;
+                    changed(v, json!({ "deleted": tag }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Delete a tag from the project and every slide."),
+        );
+
+        // ---- Key-value metadata ----
+        r.add(
+            Command::with_args(
+                "project.set-metadata",
+                "Set metadata",
+                Menu::File,
+                obj(
+                    json!({
+                        "slides": slides_schema(),
+                        "pairs": {"description": "{\"key\": \"value\"} or [[key, value], ...]"},
+                        "source": {"type": "string", "description": "Defaults to user"}
+                    }),
+                    &["pairs"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let ids = slides(v, &ctx, args)?;
+                    let pairs: Vec<(String, String)> = match &args["pairs"] {
+                        Value::Object(m) => m
+                            .iter()
+                            .map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_owned)))
+                            .collect(),
+                        Value::Array(a) => a
+                            .iter()
+                            .filter_map(|p| {
+                                let k = p.get(0)?.as_str()?.to_owned();
+                                let v = p.get(1)?;
+                                Some((k, v.as_str().map_or_else(|| v.to_string(), str::to_owned)))
+                            })
+                            .collect(),
+                        _ => return Err("pairs is an object or a list of [key, value]".into()),
+                    };
+                    let source = opt_str(args, "source").unwrap_or_else(|| SOURCE_USER.into());
+                    block_on(ctx.0.set_metadata(&ctx.1, &ids, &source, &pairs)).map_err(e)?;
+                    changed(v, json!({ "slides": ids.len(), "pairs": pairs.len() }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Set key-value pairs on slides (one value per key per source; source defaults to user)."),
+        );
+        r.add(
+            Command::with_args(
+                "project.remove-metadata",
+                "Remove metadata",
+                Menu::File,
+                obj(
+                    json!({"slides": slides_schema(), "keys": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string", "description": "Only from this source; by default every source"}}),
+                    &["keys"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let ids = slides(v, &ctx, args)?;
+                    let keys = str_list(&args["keys"]);
+                    let source = opt_str(args, "source");
+                    let n = block_on(ctx.0.remove_metadata(&ctx.1, &ids, source.as_deref(), &keys)).map_err(e)?;
+                    changed(v, json!({ "removed": n }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .describe("Remove keys from slides."),
+        );
+
+        // ---- Display settings ----
+        r.add(
+            Command::with_args(
+                "project.copy-display",
+                "Copy display settings",
+                Menu::Image,
+                obj(json!({"slide": {"type": "string", "description": "Copy a saved slide's settings instead of the open slide's"}}), &[]),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let d = display_of(v, &ctx, args["slide"].as_str())?;
+                    let out = serde_json::to_value(&d).unwrap_or(Value::Null);
+                    v.set_display_clipboard(Some(d));
+                    Ok(out)
+                },
+            )
+            .shortcut(cmd_shift, Key::C)
+            .needs_project()
+            .describe("Copy the open slide's brightness, contrast, gamma and channel colours and ranges."),
+        );
+        r.add(
+            Command::with_args(
+                "project.paste-display",
+                "Paste display settings",
+                Menu::Image,
+                obj(
+                    json!({"slides": slides_schema(), "dataset": {"type": "string", "description": "Apply to every slide in this dataset"}}),
+                    &[],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let d = v.display_clipboard().ok_or("copy display settings first")?;
+                    let ids = if args["dataset"].is_null() {
+                        slides(v, &ctx, args)?
+                    } else {
+                        let id = dataset(&ctx, &args["dataset"])?;
+                        block_on(ctx.0.query_slides(
+                            &ctx.1,
+                            &SlideQuery {
+                                filter: patina_core::SlideFilter {
+                                    scope: patina_core::Scope::Dataset(id),
+                                    ..Default::default()
+                                },
+                                ..Default::default()
+                            },
+                        ))
+                        .map_err(e)?
+                        .into_iter()
+                        .map(|s| s.id)
+                        .collect()
+                    };
+                    block_on(ctx.0.save_display(&ctx.1, &ids, Some(&d))).map_err(e)?;
+                    if v.open_project_slide_id().is_some_and(|o| ids.contains(&o)) {
+                        v.reload_display();
+                    }
+                    changed(v, json!({ "slides": ids.len() }))
+                },
+            )
+            .shortcut(cmd_shift, Key::V)
+            .needs_project()
+            .describe("Apply copied display settings to slides, or to every slide in a dataset. Channel settings apply to slides with the same number of channels."),
+        );
+        r.add(
+            Command::with_args(
+                "project.reset-display",
+                "Reset saved display settings",
+                Menu::Image,
+                obj(json!({"slides": slides_schema()}), &[]),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let ids = slides(v, &ctx, args)?;
+                    block_on(ctx.0.save_display(&ctx.1, &ids, None)).map_err(e)?;
+                    if v.open_project_slide_id().is_some_and(|o| ids.contains(&o)) {
+                        v.reload_display();
+                    }
+                    changed(v, json!({ "slides": ids.len() }))
+                },
+            )
+            .needs_project()
+            .describe("Go back to default display settings on slides."),
+        );
+        let _ = cmd;
+    }
+}
