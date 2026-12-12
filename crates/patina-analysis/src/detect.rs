@@ -51,6 +51,7 @@ impl StarDistDetector {
         let what = match card.input {
             InputKind::Rgb => "brightfield H&E",
             InputKind::Nuclear => "a nuclear channel (DAPI, Hoechst) of fluorescence or multiplex",
+            InputKind::CytoNuclear => "cells",
         };
         Self {
             id: card.name.clone(),
@@ -140,6 +141,9 @@ impl StarDistDetector {
                         .ok_or_else(|| format!("no channel named {s:?}; channels: {names:?}"))?,
                     _ => nuclear_channel(&names),
                 })
+            }
+            InputKind::CytoNuclear => {
+                return Err(format!("{} is not a StarDist model", card.title));
             }
         };
         let f = |k: &str| params[k].as_f64();
@@ -267,7 +271,7 @@ impl Detector for StarDistDetector {
         let in_bands: Vec<u32> = p.channel.map(|c| vec![c as u32]).unwrap_or_default();
         let (bands, fill) = match card.input {
             InputKind::Rgb => (Bands::All, 255.0),
-            InputKind::Nuclear => (Bands::Some(&in_bands), 0.0),
+            InputKind::Nuclear | InputKind::CytoNuclear => (Bands::Some(&in_bands), 0.0),
         };
         // Percentiles over the whole region, read small enough to be quick
         // (exact for regions up to 2048 analysis pixels on a side).

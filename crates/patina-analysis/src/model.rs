@@ -14,6 +14,10 @@ pub enum InputKind {
     /// One nuclear channel (DAPI, Hoechst) of a fluorescence or multiplex
     /// slide.
     Nuclear,
+    /// A cytoplasm or membrane channel and, optionally, a nuclear channel
+    /// (Cellpose). Brightfield slides give their grey level as the first.
+    #[serde(rename = "cyto_nuclear")]
+    CytoNuclear,
 }
 
 /// `<name>.json` beside `<name>.onnx`, as written by
@@ -22,7 +26,7 @@ pub enum InputKind {
 pub struct ModelCard {
     pub name: String,
     pub title: String,
-    /// `stardist` is the only kind so far.
+    /// `stardist` or `cellpose`.
     pub kind: String,
     /// The ONNX file, relative to the card.
     pub file: String,
@@ -31,13 +35,36 @@ pub struct ModelCard {
     pub input: InputKind,
     pub channels_in: usize,
     /// The pixel size the model was trained at; slides are read at this
-    /// resolution.
+    /// resolution. (Cellpose reads at the size that makes cells
+    /// `diam_mean` pixels across instead.)
+    #[serde(default = "one")]
     pub pixel_size_um: f64,
     #[serde(default = "two")]
     pub grid: [usize; 2],
+    #[serde(default = "rays")]
     pub n_rays: usize,
+    #[serde(default = "half")]
     pub prob_threshold: f32,
+    #[serde(default = "nms")]
     pub nms_threshold: f32,
+    /// Cellpose: cell diameter in pixels the model was trained at.
+    #[serde(default = "diam")]
+    pub diam_mean: f64,
+    /// Cellpose: default cell diameter in µm.
+    #[serde(default = "cell_um")]
+    pub default_diameter_um: f64,
+    /// Cellpose: tile overlap as a fraction of the tile.
+    #[serde(default = "tenth")]
+    pub tile_overlap_fraction: f64,
+    /// Cellpose: cell probability (logit) threshold.
+    #[serde(default)]
+    pub cellprob_threshold: f32,
+    /// Cellpose: largest flow error a mask may have.
+    #[serde(default = "flow")]
+    pub flow_threshold: f32,
+    /// Cellpose: smallest mask kept, in pixels at the analysis resolution.
+    #[serde(default = "min_size")]
+    pub min_size: usize,
     #[serde(default = "default_percentiles")]
     pub normalize_percentiles: [f64; 2],
     #[serde(default = "default_tile")]
@@ -59,6 +86,33 @@ pub struct ModelCard {
     pub dir: PathBuf,
 }
 
+fn one() -> f64 {
+    1.0
+}
+fn rays() -> usize {
+    32
+}
+fn half() -> f32 {
+    0.5
+}
+fn nms() -> f32 {
+    0.4
+}
+fn diam() -> f64 {
+    30.0
+}
+fn cell_um() -> f64 {
+    12.0
+}
+fn tenth() -> f64 {
+    0.1
+}
+fn flow() -> f32 {
+    0.4
+}
+fn min_size() -> usize {
+    15
+}
 fn two() -> [usize; 2] {
     [2, 2]
 }
