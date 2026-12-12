@@ -71,6 +71,15 @@ project models side by side and proposes the Phase 3 scope.
 Keycloak, Entra ID and Google) for the desktop app, the browser build and
 headless tools, and proposes a later phase.
 
+## Built-in AI
+
+[built-in-ai.md](built-in-ai.md) designs an embedded AI layer: provider
+profiles (Claude, OpenAI, Gemini, local OpenAI-compatible servers), keys in
+the OS keychain or server secrets, an in-app agent that drives Patina through
+the command registry with the user's permissions, PHI gating by locality,
+audit and budgets, and how it relates to external MCP agents. Proposes
+Phase 11.
+
 ## QuPath
 
 | Area | Page |

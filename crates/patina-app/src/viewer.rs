@@ -1708,6 +1708,7 @@ pub struct ViewerApp {
 
 impl ViewerApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: StartOptions) -> Self {
+        crate::theme::install(&cc.egui_ctx);
         let renderer = cc.wgpu_render_state.as_ref().map(TileRenderer::new);
         if renderer.is_none() {
             log::error!("Patina needs the wgpu renderer; slides cannot be drawn");
@@ -2020,24 +2021,37 @@ impl ViewerApp {
             ui.horizontal(|ui| {
                 let info = s.info();
                 ui.label(format!("{} × {} px", info.width(), info.height()));
+                // What a pathologist reads first: the magnification. The
+                // renderer's numbers (level, tiles, frame time) move to a
+                // hover so they are there for bug reports but not in the way.
+                let mut details = Vec::new();
                 if let Some(v) = &s.viewport {
                     let level = v.level(info, ppp);
+                    let screen_zoom = v.zoom * ppp;
                     ui.separator();
-                    ui.label(format!(
-                        "level {level} of {} (downsample {:.1})",
+                    match info.microns_per_pixel.filter(|m| *m > 0.0) {
+                        Some(mpp) => {
+                            let mag = 10.0 * screen_zoom / mpp;
+                            ui.label(format!("{}×", format_mag(mag))).on_hover_text(format!(
+                                "Equivalent objective magnification (40× is 0.25 µm per pixel). Zoom {:.1}%",
+                                screen_zoom * 100.0
+                            ));
+                        }
+                        None => {
+                            ui.label(format!("zoom {:.1}%", screen_zoom * 100.0));
+                        }
+                    }
+                    details.push(format!(
+                        "Pyramid level {level} of {} (downsample {:.1})",
                         info.levels.len(),
                         info.levels[level as usize].downsample
                     ));
-                    ui.separator();
-                    ui.label(format!("zoom {:.1}%", v.zoom * ppp * 100.0));
                 }
-                ui.separator();
                 if mean > 0.0 {
-                    ui.label(format!("{mean:.1} ms/frame")).on_hover_text(
-                        "Time to build and draw a frame, averaged over the last 120 frames. Idle time between frames is not counted.",
-                    );
+                    details.push(format!(
+                        "{mean:.1} ms per frame (time to build and draw, idle time not counted)"
+                    ));
                 }
-                ui.separator();
                 let mut tiles = format!("{gpu_tiles} tiles on GPU");
                 if let Some(c) = s.source.cache_stats() {
                     tiles += &format!(
@@ -2047,7 +2061,10 @@ impl ViewerApp {
                         c.budget_bytes as f64 / 1e6
                     );
                 }
-                ui.label(tiles);
+                details.push(tiles);
+                ui.separator();
+                ui.label(crate::icons::icon(crate::icons::INFO).weak())
+                    .on_hover_text(details.join("\n"));
                 if s.loader.busy() {
                     ui.separator();
                     ui.spinner();
@@ -2069,7 +2086,7 @@ impl ViewerApp {
                 }
                 if let Some(e) = &s.first_error {
                     ui.separator();
-                    ui.colored_label(Color32::from_rgb(220, 80, 80), format!("tile error: {e}"));
+                    ui.colored_label(crate::theme::tokens::ERROR, format!("tile error: {e}"));
                 }
                 // Brightfield values fit on this row. The row stays the same
                 // either way, so the canvas never jumps as the pointer
@@ -2315,7 +2332,7 @@ impl ViewerApp {
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 ui.horizontal(|ui| {
                     let ok = !name.trim().is_empty();
-                    if (ui.add_enabled(ok, egui::Button::new("Create")).clicked() || enter) && ok {
+                    if (ui.add_enabled(ok, crate::theme::primary_button("Create")).clicked() || enter) && ok {
                         self.pending.push((
                             "project.new",
                             serde_json::json!({ "name": name.trim() }),
@@ -2366,12 +2383,14 @@ impl ViewerApp {
                     ui.end_row();
                 });
                 if let Some(e) = &d.error {
-                    ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+                    ui.colored_label(crate::theme::tokens::ERROR, e);
                 }
                 ui.weak("The server is remembered; your password is not.");
-                if ui.button("Sign in").clicked() {
-                    go = true;
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(crate::theme::primary_button("Sign in")).clicked() {
+                        go = true;
+                    }
+                });
             });
         if go {
             let args =
@@ -2402,9 +2421,11 @@ impl ViewerApp {
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     go = true;
                 }
-                if ui.button("Open").clicked() {
-                    go = true;
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(crate::theme::primary_button("Open")).clicked() {
+                        go = true;
+                    }
+                });
             });
         if go {
             self.state.open_target(url.trim());
@@ -2417,7 +2438,7 @@ impl ViewerApp {
         let ctx = ui.ctx().clone();
         let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let screen_e = response.rect;
-        painter.rect_filled(screen_e, 0.0, Color32::from_gray(32));
+        painter.rect_filled(screen_e, 0.0, crate::theme::tokens::BG_CANVAS);
         let st = &mut self.state;
         st.screen = to_rect(screen_e);
         st.ppp = f64::from(ctx.pixels_per_point());
@@ -2441,7 +2462,7 @@ impl ViewerApp {
                 egui::Align2::CENTER_CENTER,
                 "No wgpu renderer: Patina cannot draw slides on this system.",
                 egui::FontId::proportional(18.0),
-                Color32::from_rgb(220, 80, 80),
+                crate::theme::tokens::ERROR,
             );
             return;
         };
@@ -3389,7 +3410,7 @@ impl ViewerApp {
                     ui.label(f.dir.as_deref().unwrap_or("Slide folders"));
                 });
                 if let Some(e) = &f.error {
-                    ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+                    ui.colored_label(crate::theme::tokens::ERROR, e);
                 }
                 ui.separator();
                 egui::ScrollArea::vertical()
@@ -3752,6 +3773,16 @@ fn capitalise(s: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A magnification for the status bar: whole numbers from 10×, one
+/// decimal below.
+fn format_mag(m: f64) -> String {
+    if m >= 9.95 {
+        format!("{m:.0}")
+    } else {
+        format!("{m:.1}")
+    }
+}
+
 /// Where the overview sits: in the chosen corner, at most 220 points on its
 /// long edge, and above the scale bar when both are at the bottom left.
 fn overview_rect(
@@ -3990,7 +4021,10 @@ impl eframe::App for ViewerApp {
                 ctx.request_repaint_after(std::time::Duration::from_millis(50));
             }
         } else {
-            self.toolbar(ui);
+            // The drawing tools mean nothing on the start screen.
+            if self.state.slide.is_some() {
+                self.toolbar(ui);
+            }
             self.status_bar(ui);
             self.measurement_panel(ui);
             self.annotation_panel(ui);
