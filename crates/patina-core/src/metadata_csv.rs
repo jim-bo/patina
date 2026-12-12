@@ -258,9 +258,7 @@ pub async fn import(
     dry_run: bool,
 ) -> Result<Plan> {
     let csv = parse(text).map_err(PatinaError::Backend)?;
-    let slides = store
-        .query_slides(project, &SlideQuery::default())
-        .await?;
+    let slides = store.query_slides(project, &SlideQuery::default()).await?;
     let plan = plan(&csv, &slides, file_name, column).map_err(PatinaError::Backend)?;
     if !dry_run {
         store

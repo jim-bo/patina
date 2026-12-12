@@ -745,6 +745,21 @@ impl Annotations {
         id
     }
 
+    /// Replace every annotation with `items`, as when a slide's saved
+    /// annotations are loaded. Not an undo step: undo and redo are cleared.
+    pub fn load(&mut self, items: Vec<Annotation>, classes: Vec<PathClass>) {
+        for c in classes {
+            if !self.classes.iter().any(|k| k.name == c.name) {
+                self.classes.push(c);
+            }
+        }
+        self.items = items;
+        self.selected.clear();
+        self.undo.clear();
+        self.redo.clear();
+        self.generation += 1;
+    }
+
     /// Add many annotations as one undo step, adding unknown classes to the
     /// class list. Returns the ids.
     pub fn add_many(

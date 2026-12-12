@@ -126,12 +126,16 @@ pub fn read(path: &Path) -> Result<(String, Vec<Entry>)> {
     let v: Value = serde_json::from_str(&text)
         .map_err(|e| PatinaError::Backend(format!("{}: {e}", file.display())))?;
     let images = v["images"].as_array().ok_or_else(|| {
-        PatinaError::Backend(format!("{}: no images list; is it a QuPath project?", file.display()))
+        PatinaError::Backend(format!(
+            "{}: no images list; is it a QuPath project?",
+            file.display()
+        ))
     })?;
     let dir = file.parent().unwrap_or(Path::new("."));
-    let name = dir
-        .file_name()
-        .map_or_else(|| "QuPath project".into(), |n| n.to_string_lossy().into_owned());
+    let name = dir.file_name().map_or_else(
+        || "QuPath project".into(),
+        |n| n.to_string_lossy().into_owned(),
+    );
     // Where QuPath last saved the project, to fix up moved projects.
     let old_dir = v["uri"]
         .as_str()
@@ -168,7 +172,12 @@ pub fn read(path: &Path) -> Result<(String, Vec<Entry>)> {
             .unwrap_or_default();
         let tags = img["tags"]
             .as_array()
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default();
         let name = img["imageName"].as_str().map_or_else(
             || {
@@ -193,11 +202,7 @@ pub fn read(path: &Path) -> Result<(String, Vec<Entry>)> {
 
 /// Add a QuPath project's images to `project`, with their names,
 /// descriptions, metadata (under [`SOURCE`]) and tags.
-pub async fn import(
-    store: &dyn ProjectStore,
-    project: &ProjectId,
-    path: &Path,
-) -> Result<Report> {
+pub async fn import(store: &dyn ProjectStore, project: &ProjectId, path: &Path) -> Result<Report> {
     let (name, entries) = read(path)?;
     let mut report = Report {
         project_name: name,
@@ -218,7 +223,9 @@ pub async fn import(
             .await?;
         let ids = [id];
         if !e.metadata.is_empty() {
-            store.set_metadata(project, &ids, SOURCE, &e.metadata).await?;
+            store
+                .set_metadata(project, &ids, SOURCE, &e.metadata)
+                .await?;
         }
         if !e.tags.is_empty() {
             store.tag_slides(project, &ids, &e.tags, &[]).await?;
@@ -237,7 +244,10 @@ mod tests {
 
     #[test]
     fn decodes_file_uris() {
-        assert_eq!(uri_to_path("file:/data/my%20slide.svs"), "/data/my slide.svs");
+        assert_eq!(
+            uri_to_path("file:/data/my%20slide.svs"),
+            "/data/my slide.svs"
+        );
         assert_eq!(uri_to_path("file:///data/a.svs"), "/data/a.svs");
         assert_eq!(uri_to_path("file:/C:/x/a%25.svs"), "C:/x/a%.svs");
         assert_eq!(uri_to_path("https://h/x"), "https://h/x");

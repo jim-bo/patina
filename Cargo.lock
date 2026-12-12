@@ -3858,6 +3858,7 @@ dependencies = [
  "log",
  "patina-api",
  "patina-core",
+ "patina-project",
  "patina-remote",
  "patina-slide",
  "pollster",

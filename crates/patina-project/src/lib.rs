@@ -19,8 +19,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide, ProjectId,
-    ProjectInfo, ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag,
-    TrashEntry,
+    ProjectInfo, ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::{PatinaError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -187,10 +186,7 @@ impl LocalStore {
                 Ok((r.get(0)?, r.get(1)?))
             })
             .map_err(|e| {
-                PatinaError::Backend(format!(
-                    "{} is not a Patina project: {e}",
-                    path.display()
-                ))
+                PatinaError::Backend(format!("{} is not a Patina project: {e}", path.display()))
             })?;
         if version > SCHEMA_VERSION {
             return Err(PatinaError::Unsupported(format!(
@@ -233,7 +229,10 @@ impl LocalStore {
         .map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
-            base: path.as_deref().and_then(Path::parent).map(Path::to_path_buf),
+            base: path
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf),
             path,
             uuid,
             actor: Mutex::new(user.to_owned()),
@@ -526,7 +525,8 @@ fn new_uuid() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    let mut x = t ^ u64::from(std::process::id()).rotate_left(29) ^ N.fetch_add(1, Ordering::Relaxed);
+    let mut x =
+        t ^ u64::from(std::process::id()).rotate_left(29) ^ N.fetch_add(1, Ordering::Relaxed);
     let mut next = || {
         x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = x;
@@ -572,11 +572,7 @@ impl ProjectStore for LocalStore {
 
     async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>> {
         self.check(project)?;
-        Ok(self
-            .all_slides(None)?
-            .iter()
-            .map(Slide::as_ref)
-            .collect())
+        Ok(self.all_slides(None)?.iter().map(Slide::as_ref).collect())
     }
 
     async fn load_annotations(
@@ -682,7 +678,10 @@ impl ProjectStore for LocalStore {
         let t = now();
         self.with(|c| {
             if let Some(n) = &name {
-                c.execute("UPDATE project SET name = ?1, updated_at = ?2", params![n, t])?;
+                c.execute(
+                    "UPDATE project SET name = ?1, updated_at = ?2",
+                    params![n, t],
+                )?;
             }
             if let Some(d) = &description {
                 c.execute(
@@ -830,8 +829,8 @@ impl ProjectStore for LocalStore {
             let tx = c.transaction()?;
             let mut n = 0;
             {
-                let mut st =
-                    tx.prepare("DELETE FROM dataset_slide WHERE dataset_id = ?1 AND slide_id = ?2")?;
+                let mut st = tx
+                    .prepare("DELETE FROM dataset_slide WHERE dataset_id = ?1 AND slide_id = ?2")?;
                 for id in &ids {
                     n += st.execute(params![d, id])?;
                 }
@@ -910,11 +909,19 @@ impl ProjectStore for LocalStore {
         let t = now();
         self.with(|c| {
             let tx = c.transaction()?;
-            if let Some(n) = update.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+            if let Some(n) = update
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+            {
                 tx.execute("UPDATE slide SET name = ?2 WHERE id = ?1", params![id, n])?;
             }
             if let Some(d) = &update.description {
-                tx.execute("UPDATE slide SET description = ?2 WHERE id = ?1", params![id, d])?;
+                tx.execute(
+                    "UPDATE slide SET description = ?2 WHERE id = ?1",
+                    params![id, d],
+                )?;
             }
             if let Some(r) = &update.reader {
                 tx.execute("UPDATE slide SET reader = ?2 WHERE id = ?1", params![id, r])?;
@@ -956,7 +963,10 @@ impl ProjectStore for LocalStore {
                     )?;
                 }
             }
-            tx.execute("UPDATE slide SET updated_at = ?2 WHERE id = ?1", params![id, t])?;
+            tx.execute(
+                "UPDATE slide SET updated_at = ?2 WHERE id = ?1",
+                params![id, t],
+            )?;
             tx.commit()
         })?;
         self.get_slide(project, slide).await
@@ -1228,8 +1238,10 @@ impl ProjectStore for LocalStore {
         let id = parse_id(slide, "slide")?;
         Ok(self
             .with(|c| {
-                c.query_row("SELECT thumbnail FROM slide WHERE id = ?1", [id], |r| r.get(0))
-                    .optional()
+                c.query_row("SELECT thumbnail FROM slide WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                })
+                .optional()
             })?
             .flatten())
     }

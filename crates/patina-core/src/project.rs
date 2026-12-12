@@ -280,7 +280,10 @@ impl KvCondition {
             Op::Exists => values.next().is_some(),
             Op::Ne => {
                 let vs: Vec<_> = values.collect();
-                vs.is_empty() || vs.iter().all(|v| compare(v, &self.value) != Some(Ordering::Equal))
+                vs.is_empty()
+                    || vs
+                        .iter()
+                        .all(|v| compare(v, &self.value) != Some(Ordering::Equal))
             }
             op => values.any(|v| match op {
                 Op::Contains => v.to_lowercase().contains(&self.value.to_lowercase()),

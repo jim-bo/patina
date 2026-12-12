@@ -1,0 +1,1282 @@
+//! The project browser, laid out like OMERO.web: a tree of datasets,
+//! Unsorted and tags on the left; a thumbnail grid or list with stackable
+//! filters in the centre; the selection's details on the right.
+//!
+//! Filters, sorting and selection are view state and change directly.
+//! Everything that changes the project is queued as a registry command, so
+//! it is logged and an agent could do the same.
+
+use egui::{Color32, RichText, Sense, Ui};
+use patina_api::{Value, json};
+use patina_core::project::{KvCondition, Op, Scope, Slide};
+
+use crate::annotate::Edit;
+use crate::project::Session;
+
+const ERROR: Color32 = Color32::from_rgb(220, 80, 80);
+
+/// Payload when slides are dragged onto a dataset or tag.
+#[derive(Clone)]
+struct DraggedSlides(Vec<String>);
+
+fn list(items: &[String]) -> Value {
+    Value::Array(items.iter().cloned().map(Value::String).collect())
+}
+
+fn split_commas(s: &str) -> Vec<String> {
+    s.split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn colour_of(hex: Option<&str>) -> Color32 {
+    let rgb = hex.and_then(|h| {
+        let v = u32::from_str_radix(h.trim_start_matches('#'), 16).ok()?;
+        Some(Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
+    });
+    rgb.unwrap_or(Color32::from_gray(150))
+}
+
+/// The browser: tree, grid and details.
+pub fn browser(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    egui::Panel::left("project-tree")
+        .resizable(true)
+        .default_size(210.0)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| tree(ui, p, pending));
+        });
+    egui::Panel::right("project-details")
+        .resizable(true)
+        .default_size(300.0)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| details(ui, p, pending));
+        });
+    egui::CentralPanel::default().show(ui, |ui| {
+        filter_bar(ui, p);
+        ui.separator();
+        if p.slides.is_empty() {
+            ui.add_space(40.0);
+            ui.vertical_centered(|ui| {
+                ui.label("This project has no slides yet.");
+                ui.label("Drop slide files or folders here, or use File > Add slides….");
+                if ui.button("Add slides…").clicked() {
+                    pending.push(("project.add-slides", json!({})));
+                }
+            });
+        } else if p.visible.is_empty() {
+            ui.add_space(20.0);
+            ui.vertical_centered(|ui| ui.weak("No slides match these filters."));
+        } else if p.ui.list {
+            slide_list(ui, p, pending);
+        } else {
+            slide_grid(ui, p, pending);
+        }
+    });
+}
+
+fn tree_row(ui: &mut Ui, selected: bool, text: String) -> egui::Response {
+    ui.selectable_label(selected, text)
+}
+
+fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    ui.heading(&p.info.name);
+    if let Some(e) = &p.last_error {
+        ui.colored_label(ERROR, e);
+    }
+    ui.add_space(4.0);
+    let scope = p.query.filter.scope.clone();
+    let mut new_scope = None;
+    if tree_row(
+        ui,
+        scope == Scope::All,
+        format!("All slides ({})", p.slides.len()),
+    )
+    .clicked()
+    {
+        new_scope = Some(Scope::All);
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.strong("Datasets");
+        ui.add_space(ui.available_width() - 24.0);
+        if ui.small_button("+").on_hover_text("New dataset").clicked() {
+            p.ui.new_dataset = "New dataset".into();
+        }
+    });
+    if !p.ui.new_dataset.is_empty() {
+        let r = ui.add(egui::TextEdit::singleline(&mut p.ui.new_dataset).hint_text("Dataset name"));
+        if r.lost_focus() {
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !p.ui.new_dataset.trim().is_empty()
+            {
+                let mut args = json!({ "name": p.ui.new_dataset.trim() });
+                if !p.selection.is_empty() {
+                    args["slides"] = list(&p.selection);
+                }
+                pending.push(("project.create-dataset", args));
+            }
+            p.ui.new_dataset.clear();
+        }
+    }
+    let datasets = p.datasets.clone();
+    for d in &datasets {
+        if let Some((id, draft)) = &mut p.ui.renaming
+            && *id == d.id
+        {
+            let r = ui.text_edit_singleline(draft);
+            r.request_focus();
+            if r.lost_focus() {
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    pending.push((
+                        "project.update-dataset",
+                        json!({ "dataset": d.id, "name": draft.trim() }),
+                    ));
+                }
+                p.ui.renaming = None;
+            }
+            continue;
+        }
+        let selected = scope == Scope::Dataset(d.id.clone());
+        let r = tree_row(ui, selected, format!("📁 {} ({})", d.name, d.slide_count));
+        let r = if d.description.is_empty() {
+            r
+        } else {
+            r.on_hover_text(&d.description)
+        };
+        if r.clicked() {
+            new_scope = Some(Scope::Dataset(d.id.clone()));
+        }
+        if let Some(dragged) = r.dnd_release_payload::<DraggedSlides>() {
+            // Drop adds; hold Shift to move out of the dataset shown.
+            if ui.input(|i| i.modifiers.shift)
+                && let Scope::Dataset(from) = &scope
+            {
+                pending.push((
+                    "project.move",
+                    json!({ "dataset": d.id, "from": from, "slides": list(&dragged.0) }),
+                ));
+            } else {
+                pending.push((
+                    "project.link",
+                    json!({ "dataset": d.id, "slides": list(&dragged.0) }),
+                ));
+            }
+        }
+        r.context_menu(|ui| {
+            if ui.button("Rename").clicked() {
+                p.ui.renaming = Some((d.id.clone(), d.name.clone()));
+                ui.close();
+            }
+            if ui
+                .button("Delete dataset (slides stay)")
+                .on_hover_text("Slides in no other dataset move to Unsorted")
+                .clicked()
+            {
+                pending.push(("project.delete-dataset", json!({ "dataset": d.id })));
+                ui.close();
+            }
+        });
+    }
+    let unsorted = p.unsorted_count();
+    if tree_row(
+        ui,
+        scope == Scope::Unsorted,
+        format!("Unsorted ({unsorted})"),
+    )
+    .clicked()
+    {
+        new_scope = Some(Scope::Unsorted);
+    }
+    ui.add_space(6.0);
+    ui.strong("Tags");
+    if p.tags.is_empty() {
+        ui.weak("No tags yet");
+    }
+    let tags = p.tags.clone();
+    for t in &tags {
+        let selected = matches!(&scope, Scope::Tag(n) if n.eq_ignore_ascii_case(&t.name));
+        let r = ui
+            .horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot.center(), 4.0, colour_of(t.colour.as_deref()));
+                tree_row(ui, selected, format!("{} ({})", t.name, t.slide_count))
+            })
+            .inner;
+        if r.clicked() {
+            new_scope = Some(Scope::Tag(t.name.clone()));
+        }
+        if let Some(dragged) = r.dnd_release_payload::<DraggedSlides>() {
+            pending.push((
+                "project.tag",
+                json!({ "slides": list(&dragged.0), "add": [t.name] }),
+            ));
+        }
+        r.context_menu(|ui| {
+            if ui.button("Delete tag").clicked() {
+                pending.push(("project.delete-tag", json!({ "tag": t.name })));
+                ui.close();
+            }
+        });
+    }
+    if let Some(s) = new_scope {
+        p.query.filter.scope = s;
+        p.apply_query();
+    }
+}
+
+fn filter_bar(ui: &mut Ui, p: &mut Session) {
+    let mut changed = false;
+    let keys = p.keys();
+    ui.horizontal_wrapped(|ui| {
+        let mut name = p.query.filter.name.clone().unwrap_or_default();
+        if ui
+            .add(
+                egui::TextEdit::singleline(&mut name)
+                    .hint_text("Filter by name")
+                    .desired_width(160.0),
+            )
+            .changed()
+        {
+            p.query.filter.name = (!name.is_empty()).then_some(name);
+            changed = true;
+        }
+        let tag_names: Vec<String> = p.tags.iter().map(|t| t.name.clone()).collect();
+        let free_tags: Vec<&String> = tag_names
+            .iter()
+            .filter(|t| {
+                !p.query
+                    .filter
+                    .tags
+                    .iter()
+                    .any(|x| x.eq_ignore_ascii_case(t))
+            })
+            .collect();
+        if !free_tags.is_empty() {
+            ui.menu_button("+ Tag", |ui| {
+                for t in free_tags {
+                    if ui.button(t).clicked() {
+                        p.query.filter.tags.push(t.clone());
+                        changed = true;
+                        ui.close();
+                    }
+                }
+            });
+        }
+        if !keys.is_empty()
+            && ui
+                .button("+ Key")
+                .on_hover_text("Filter on a metadata key")
+                .clicked()
+        {
+            p.query.filter.metadata.push(KvCondition {
+                key: keys[0].clone(),
+                op: Op::Eq,
+                value: String::new(),
+            });
+            changed = true;
+        }
+        ui.separator();
+        ui.label("Sort");
+        let current = p.query.sort_by.clone().unwrap_or_else(|| "name".into());
+        let label = match current.as_str() {
+            "name" => "Name".to_owned(),
+            "added" => "Date added".to_owned(),
+            k => k.to_owned(),
+        };
+        egui::ComboBox::from_id_salt("sort")
+            .selected_text(label)
+            .show_ui(ui, |ui| {
+                for (k, l) in [("name", "Name"), ("added", "Date added")] {
+                    if ui.selectable_label(current == k, l).clicked() {
+                        p.query.sort_by = Some(k.into());
+                        changed = true;
+                    }
+                }
+                for k in &keys {
+                    if ui.selectable_label(&current == k, k).clicked() {
+                        p.query.sort_by = Some(k.clone());
+                        changed = true;
+                    }
+                }
+            });
+        let arrow = if p.query.descending { "⬇" } else { "⬆" };
+        if ui
+            .button(arrow)
+            .on_hover_text("Reverse the order")
+            .clicked()
+        {
+            p.query.descending = !p.query.descending;
+            changed = true;
+        }
+        ui.separator();
+        ui.selectable_value(&mut p.ui.list, false, "Grid");
+        ui.selectable_value(&mut p.ui.list, true, "List");
+        if !p.ui.list {
+            ui.add(egui::Slider::new(&mut p.ui.thumb_size, 80.0..=256.0).show_value(false))
+                .on_hover_text("Thumbnail size");
+        }
+        ui.weak(format!("{} of {}", p.visible.len(), p.slides.len()));
+    });
+    // The stacked conditions, one chip each.
+    let mut remove_tag = None;
+    let mut remove_cond = None;
+    if !p.query.filter.tags.is_empty() || !p.query.filter.metadata.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            for (i, t) in p.query.filter.tags.iter().enumerate() {
+                if ui.button(format!("tag: {t}  ✕")).clicked() {
+                    remove_tag = Some(i);
+                }
+            }
+            for (i, c) in p.query.filter.metadata.iter_mut().enumerate() {
+                ui.group(|ui| {
+                    egui::ComboBox::from_id_salt(("kv-key", i))
+                        .selected_text(&c.key)
+                        .show_ui(ui, |ui| {
+                            for k in &keys {
+                                if ui.selectable_label(&c.key == k, k).clicked() {
+                                    c.key = k.clone();
+                                    changed = true;
+                                }
+                            }
+                        });
+                    egui::ComboBox::from_id_salt(("kv-op", i))
+                        .width(40.0)
+                        .selected_text(c.op.symbol())
+                        .show_ui(ui, |ui| {
+                            for op in Op::ALL {
+                                if ui.selectable_label(c.op == op, op.symbol()).clicked() {
+                                    c.op = op;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    if c.op != Op::Exists
+                        && ui
+                            .add(egui::TextEdit::singleline(&mut c.value).desired_width(70.0))
+                            .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui.small_button("✕").clicked() {
+                        remove_cond = Some(i);
+                    }
+                });
+            }
+        });
+    }
+    if let Some(i) = remove_tag {
+        p.query.filter.tags.remove(i);
+        changed = true;
+    }
+    if let Some(i) = remove_cond {
+        p.query.filter.metadata.remove(i);
+        changed = true;
+    }
+    if changed {
+        p.apply_query();
+    }
+}
+
+/// Click, Ctrl/Cmd-click and Shift-click selection.
+fn click_select(ui: &Ui, p: &mut Session, id: &str) {
+    let m = ui.input(|i| i.modifiers);
+    if m.shift
+        && let Some(anchor) = &p.ui.anchor
+    {
+        let order: Vec<&str> = p.visible.iter().map(|&i| p.slides[i].id.as_str()).collect();
+        if let (Some(a), Some(b)) = (
+            order.iter().position(|x| x == anchor),
+            order.iter().position(|x| *x == id),
+        ) {
+            let (lo, hi) = (a.min(b), a.max(b));
+            p.selection = order[lo..=hi].iter().map(|s| (*s).to_owned()).collect();
+            return;
+        }
+    }
+    if m.command {
+        if let Some(pos) = p.selection.iter().position(|s| s == id) {
+            p.selection.remove(pos);
+        } else {
+            p.selection.push(id.to_owned());
+        }
+    } else {
+        p.selection = vec![id.to_owned()];
+    }
+    p.ui.anchor = Some(id.to_owned());
+}
+
+/// The menu on a slide: open, datasets, display settings, remove.
+fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
+    if !p.selection.iter().any(|s| s == id) {
+        p.selection = vec![id.to_owned()];
+    }
+    let sel = list(&p.selection);
+    if p.selection.len() == 1 && ui.button("Open").clicked() {
+        pending.push(("project.open-slide", json!({ "slide": id })));
+        ui.close();
+    }
+    if !p.datasets.is_empty() {
+        ui.menu_button("Add to dataset", |ui| {
+            for d in &p.datasets {
+                if ui.button(&d.name).clicked() {
+                    pending.push(("project.link", json!({ "dataset": d.id, "slides": sel })));
+                    ui.close();
+                }
+            }
+        });
+        ui.menu_button("Move to dataset", |ui| {
+            for d in &p.datasets {
+                if ui.button(&d.name).clicked() {
+                    pending.push(("project.move", json!({ "dataset": d.id, "slides": sel })));
+                    ui.close();
+                }
+            }
+        });
+    }
+    if let Scope::Dataset(d) = &p.query.filter.scope
+        && ui.button("Remove from this dataset").clicked()
+    {
+        pending.push(("project.unlink", json!({ "dataset": d, "slides": sel })));
+        ui.close();
+    }
+    ui.separator();
+    if p.selection.len() == 1 && ui.button("Copy display settings").clicked() {
+        pending.push(("project.copy-display", json!({ "slide": id })));
+        ui.close();
+    }
+    if p.display_clipboard.is_some() && ui.button("Paste display settings").clicked() {
+        pending.push(("project.paste-display", json!({ "slides": sel })));
+        ui.close();
+    }
+    if ui.button("Reset display settings").clicked() {
+        pending.push(("project.reset-display", json!({ "slides": sel })));
+        ui.close();
+    }
+    ui.separator();
+    if ui.button("Remove from project…").clicked() {
+        p.ui.confirm_remove = Some(p.selection.clone());
+        ui.close();
+    }
+}
+
+fn slide_grid(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    let size = p.ui.thumb_size;
+    let gap = 10.0;
+    let card = egui::vec2(size, size + 22.0);
+    let cols = (((ui.available_width() + gap) / (card.x + gap)).floor() as usize).max(1);
+    let rows = p.visible.len().div_ceil(cols);
+    let ctx = ui.ctx().clone();
+    let mut budget = 12;
+    let mut open = None;
+    egui::ScrollArea::vertical().auto_shrink(false).show_rows(
+        ui,
+        card.y + gap,
+        rows,
+        |ui, range| {
+            for row in range {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for col in 0..cols {
+                        let Some(&i) = p.visible.get(row * cols + col) else {
+                            break;
+                        };
+                        let slide = p.slides[i].clone();
+                        let selected = p.selection.contains(&slide.id);
+                        let (rect, r) = ui.allocate_exact_size(card, Sense::click_and_drag());
+                        r.widget_info(|| {
+                            egui::WidgetInfo::selected(
+                                egui::Role::Button,
+                                true,
+                                selected,
+                                &slide.name,
+                            )
+                        });
+                        if ui.is_rect_visible(rect) {
+                            paint_card(ui, p, &ctx, &slide, rect, selected, &mut budget);
+                        }
+                        card_interact(ui, p, &slide, &r, pending, &mut open);
+                    }
+                });
+                ui.add_space(gap);
+            }
+        },
+    );
+    if let Some(id) = open {
+        pending.push(("project.open-slide", json!({ "slide": id })));
+    }
+}
+
+fn paint_card(
+    ui: &Ui,
+    p: &mut Session,
+    ctx: &egui::Context,
+    slide: &Slide,
+    rect: egui::Rect,
+    selected: bool,
+    budget: &mut usize,
+) {
+    let painter = ui.painter();
+    let img_rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), rect.width()));
+    let visuals = ui.visuals();
+    painter.rect_filled(img_rect, 4.0, visuals.extreme_bg_color);
+    if let Some(t) = p.thumbnail(ctx, slide, budget) {
+        let [w, h] = t.size().map(|v| v as f32);
+        let s = (img_rect.width() - 8.0) / w.max(h);
+        let r = egui::Rect::from_center_size(img_rect.center(), egui::vec2(w * s, h * s));
+        painter.image(
+            t.id(),
+            r,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    } else if let Some(err) = p.unreadable.get(&slide.id) {
+        let _ = err;
+        painter.text(
+            img_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "missing",
+            egui::FontId::proportional(13.0),
+            ERROR,
+        );
+    } else {
+        painter.text(
+            img_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "…",
+            egui::FontId::proportional(18.0),
+            visuals.weak_text_color(),
+        );
+    }
+    if selected {
+        painter.rect_stroke(
+            img_rect,
+            4.0,
+            egui::Stroke::new(2.5, visuals.selection.stroke.color),
+            egui::StrokeKind::Inside,
+        );
+    }
+    // Tag dots in the corner.
+    for (k, t) in slide.tags.iter().take(5).enumerate() {
+        let colour = p
+            .tags
+            .iter()
+            .find(|x| &x.name == t)
+            .map_or(Color32::from_gray(150), |x| colour_of(x.colour.as_deref()));
+        painter.circle_filled(
+            img_rect.right_top() + egui::vec2(-9.0 - 11.0 * k as f32, 9.0),
+            4.0,
+            colour,
+        );
+    }
+    let text_rect =
+        egui::Rect::from_min_max(egui::pos2(rect.min.x, img_rect.max.y + 3.0), rect.max);
+    let galley = painter.layout(
+        slide.name.clone(),
+        egui::FontId::proportional(12.0),
+        if selected {
+            visuals.strong_text_color()
+        } else {
+            visuals.text_color()
+        },
+        text_rect.width(),
+    );
+    let pos = egui::pos2(
+        text_rect.center().x - galley.size().x.min(text_rect.width()) / 2.0,
+        text_rect.min.y,
+    );
+    painter
+        .with_clip_rect(text_rect)
+        .galley(pos, galley, Color32::WHITE);
+}
+
+fn card_interact(
+    ui: &Ui,
+    p: &mut Session,
+    slide: &Slide,
+    r: &egui::Response,
+    pending: &mut Vec<Edit>,
+    open: &mut Option<String>,
+) {
+    if r.double_clicked() {
+        *open = Some(slide.id.clone());
+    } else if r.clicked() {
+        click_select(ui, p, &slide.id);
+    }
+    if r.drag_started() {
+        if !p.selection.contains(&slide.id) {
+            p.selection = vec![slide.id.clone()];
+        }
+        r.dnd_set_drag_payload(DraggedSlides(p.selection.clone()));
+    }
+    let name = slide.name.clone();
+    let r = r.clone().on_hover_text(name);
+    r.context_menu(|ui| slide_menu(ui, p, &slide.id, pending));
+}
+
+fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    let keys: Vec<String> = p.keys().into_iter().take(4).collect();
+    let mut open = None;
+    egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+        egui::Grid::new("slide-list")
+            .striped(true)
+            .num_columns(3 + keys.len())
+            .show(ui, |ui| {
+                ui.strong("Name");
+                ui.strong("Datasets");
+                ui.strong("Tags");
+                for k in &keys {
+                    ui.strong(k);
+                }
+                ui.end_row();
+                for idx in p.visible.clone() {
+                    let slide = p.slides[idx].clone();
+                    let selected = p.selection.contains(&slide.id);
+                    let r = ui.add(
+                        egui::Button::selectable(selected, &slide.name)
+                            .sense(Sense::click_and_drag()),
+                    );
+                    card_interact(ui, p, &slide, &r, pending, &mut open);
+                    let ds: Vec<&str> = slide
+                        .datasets
+                        .iter()
+                        .filter_map(|d| {
+                            p.datasets
+                                .iter()
+                                .find(|x| &x.id == d)
+                                .map(|x| x.name.as_str())
+                        })
+                        .collect();
+                    ui.label(ds.join(", "));
+                    ui.label(slide.tags.join(", "));
+                    for k in &keys {
+                        ui.label(slide.value(k).unwrap_or(""));
+                    }
+                    ui.end_row();
+                }
+            });
+    });
+    if let Some(id) = open {
+        pending.push(("project.open-slide", json!({ "slide": id })));
+    }
+}
+
+fn details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    match p.selection.len() {
+        0 => project_details(ui, p, pending),
+        1 => {
+            let id = p.selection[0].clone();
+            if let Some(s) = p.slide(&id).cloned() {
+                slide_details(ui, p, &s, pending);
+            }
+        }
+        n => many_details(ui, p, n, pending),
+    }
+}
+
+fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    ui.heading("Project");
+    egui::Grid::new("project-fields")
+        .num_columns(2)
+        .show(ui, |ui| {
+            ui.label("Name");
+            ui.label(&p.info.name);
+            ui.end_row();
+            if let Some(path) = &p.path {
+                ui.label("File");
+                ui.label(RichText::new(path).small()).on_hover_text(path);
+                ui.end_row();
+            }
+            ui.label("Slides");
+            ui.label(p.slides.len().to_string());
+            ui.end_row();
+            ui.label("Datasets");
+            ui.label(p.datasets.len().to_string());
+            ui.end_row();
+            ui.label("Created");
+            ui.label(format!(
+                "{} by {}",
+                p.info.details.created_at.get(..10).unwrap_or(""),
+                p.info.details.created_by
+            ));
+            ui.end_row();
+        });
+    if !p.info.description.is_empty() {
+        ui.label(&p.info.description);
+    }
+    ui.add_space(8.0);
+    for (label, id) in [
+        ("Add slides…", "project.add-slides"),
+        ("Import metadata from CSV…", "project.import-csv"),
+        ("Import QuPath project…", "project.import-qupath"),
+        ("Relink moved slides…", "project.relink"),
+    ] {
+        if ui.button(label).clicked() {
+            pending.push((id, json!({})));
+        }
+    }
+    if p.busy() {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.weak("Reading new slides");
+        });
+    }
+    ui.add_space(8.0);
+    ui.weak("Select a slide to see its details. Double-click to open it.");
+}
+
+fn section(ui: &mut Ui, title: &str) {
+    ui.add_space(8.0);
+    ui.strong(title);
+}
+
+fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit>) {
+    if p.ui.draft_for.as_deref() != Some(&s.id) {
+        p.ui.draft_for = Some(s.id.clone());
+        p.ui.name.clone_from(&s.name);
+        p.ui.description.clone_from(&s.description);
+        p.ui.pixel_size = s.pixel_size.map_or(String::new(), |[x, y]| {
+            if (x - y).abs() < 1e-12 {
+                format!("{x}")
+            } else {
+                format!("{x}, {y}")
+            }
+        });
+        p.ui.channel_names = s.channel_names.join(", ");
+    }
+    ui.horizontal(|ui| {
+        ui.heading("Slide");
+        if ui.button("Open").clicked() {
+            pending.push(("project.open-slide", json!({ "slide": s.id })));
+        }
+    });
+    let id = s.id.clone();
+    egui::Grid::new("slide-fields")
+        .num_columns(2)
+        .show(ui, |ui| {
+            ui.label("Name");
+            let r = ui.text_edit_singleline(&mut p.ui.name);
+            if r.lost_focus() && p.ui.name.trim() != s.name && !p.ui.name.trim().is_empty() {
+                pending.push((
+                    "project.update-slide",
+                    json!({ "slide": id, "name": p.ui.name.trim() }),
+                ));
+            }
+            ui.end_row();
+            ui.label("Path");
+            ui.vertical(|ui| {
+                ui.label(RichText::new(&s.uri).small())
+                    .on_hover_text(&s.uri);
+                if let Some(e) = p.unreadable.get(&s.id) {
+                    ui.colored_label(ERROR, RichText::new(format!("Cannot read: {e}")).small());
+                }
+            });
+            ui.end_row();
+            if let Some(r) = &s.reader {
+                ui.label("Reader");
+                ui.label(r);
+                ui.end_row();
+            }
+            if let Some(sr) = s.series {
+                ui.label("Series");
+                ui.label(sr.to_string());
+                ui.end_row();
+            }
+            ui.label("Pixel size");
+            ui.horizontal(|ui| {
+                let r =
+                    ui.add(egui::TextEdit::singleline(&mut p.ui.pixel_size).desired_width(80.0));
+                ui.label("µm");
+                if r.lost_focus() {
+                    let v: Vec<f64> =
+                        p.ui.pixel_size
+                            .split([',', ' '])
+                            .filter_map(|t| t.trim().parse().ok())
+                            .collect();
+                    let new = match v.as_slice() {
+                        [x] => Some([*x, *x]),
+                        [x, y] => Some([*x, *y]),
+                        _ => None,
+                    };
+                    if let Some(n) = new
+                        && Some(n) != s.pixel_size
+                    {
+                        pending.push((
+                            "project.update-slide",
+                            json!({ "slide": id, "pixel_size": n }),
+                        ));
+                    }
+                }
+                if s.pixel_size_overridden
+                    && ui
+                        .small_button("Reset")
+                        .on_hover_text("Use the file's pixel size")
+                        .clicked()
+                {
+                    pending.push((
+                        "project.update-slide",
+                        json!({ "slide": id, "pixel_size": null }),
+                    ));
+                    p.ui.draft_for = None;
+                }
+            });
+            ui.end_row();
+            if !s.channel_names.is_empty() {
+                ui.label("Channels");
+                let r = ui.text_edit_singleline(&mut p.ui.channel_names);
+                if r.lost_focus() {
+                    let names = split_commas(&p.ui.channel_names);
+                    if names != s.channel_names && names.len() == s.channel_names.len() {
+                        pending.push((
+                            "project.update-slide",
+                            json!({ "slide": id, "channel_names": names }),
+                        ));
+                    }
+                }
+                ui.end_row();
+            }
+            ui.label("Added");
+            ui.label(format!(
+                "{} by {}",
+                s.details.created_at.get(..10).unwrap_or(""),
+                s.details.created_by
+            ));
+            ui.end_row();
+        });
+    ui.label("Description");
+    let r = ui.add(
+        egui::TextEdit::multiline(&mut p.ui.description)
+            .desired_rows(2)
+            .desired_width(f32::INFINITY),
+    );
+    if r.lost_focus() && p.ui.description != s.description {
+        pending.push((
+            "project.update-slide",
+            json!({ "slide": id, "description": p.ui.description }),
+        ));
+    }
+
+    section(ui, "Datasets");
+    ui.horizontal_wrapped(|ui| {
+        if s.datasets.is_empty() {
+            ui.weak("Unsorted");
+        }
+        for d in &s.datasets {
+            if let Some(ds) = p.datasets.iter().find(|x| &x.id == d)
+                && ui
+                    .button(format!("{}  ✕", ds.name))
+                    .on_hover_text("Remove from this dataset")
+                    .clicked()
+            {
+                pending.push(("project.unlink", json!({ "dataset": d, "slides": [id] })));
+            }
+        }
+        let others: Vec<_> = p
+            .datasets
+            .iter()
+            .filter(|d| !s.datasets.contains(&d.id))
+            .collect();
+        if !others.is_empty() {
+            ui.menu_button("+", |ui| {
+                for d in others {
+                    if ui.button(&d.name).clicked() {
+                        pending.push(("project.link", json!({ "dataset": d.id, "slides": [id] })));
+                        ui.close();
+                    }
+                }
+            });
+        }
+    });
+
+    tags_section(ui, p, std::slice::from_ref(&s.id), &s.tags, pending);
+    kv_section(ui, p, Some(s), std::slice::from_ref(&s.id), pending);
+
+    if !s.annotation_counts.is_empty() {
+        section(ui, "Annotations");
+        egui::Grid::new("ann-counts").num_columns(2).show(ui, |ui| {
+            for (class, n) in &s.annotation_counts {
+                ui.label(if class.is_empty() {
+                    "Unclassified"
+                } else {
+                    class
+                });
+                ui.label(n.to_string());
+                ui.end_row();
+            }
+        });
+    }
+}
+
+fn tags_section(
+    ui: &mut Ui,
+    p: &mut Session,
+    ids: &[String],
+    tags: &[String],
+    pending: &mut Vec<Edit>,
+) {
+    section(ui, "Tags");
+    ui.horizontal_wrapped(|ui| {
+        for t in tags {
+            if ui
+                .button(format!("{t}  ✕"))
+                .on_hover_text("Remove tag")
+                .clicked()
+            {
+                pending.push(("project.tag", json!({ "slides": list(ids), "remove": [t] })));
+            }
+        }
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut p.ui.new_tag)
+                .hint_text("Add tag")
+                .desired_width(90.0),
+        );
+        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            let add = split_commas(&p.ui.new_tag);
+            if !add.is_empty() {
+                pending.push(("project.tag", json!({ "slides": list(ids), "add": add })));
+            }
+            p.ui.new_tag.clear();
+        }
+        let free: Vec<&String> = p
+            .tags
+            .iter()
+            .map(|t| &t.name)
+            .filter(|n| !tags.iter().any(|x| x.eq_ignore_ascii_case(n)))
+            .collect();
+        if !free.is_empty() {
+            ui.menu_button("▾", |ui| {
+                for n in free {
+                    if ui.button(n).clicked() {
+                        pending.push(("project.tag", json!({ "slides": list(ids), "add": [n] })));
+                        ui.close();
+                    }
+                }
+            });
+        }
+    });
+}
+
+fn kv_section(
+    ui: &mut Ui,
+    p: &mut Session,
+    slide: Option<&Slide>,
+    ids: &[String],
+    pending: &mut Vec<Edit>,
+) {
+    section(ui, "Key-value pairs");
+    if let Some(s) = slide {
+        if s.metadata.is_empty() {
+            ui.weak("None yet");
+        }
+        egui::Grid::new("kv")
+            .num_columns(3)
+            .striped(true)
+            .show(ui, |ui| {
+                for kv in &s.metadata {
+                    ui.label(&kv.key);
+                    ui.label(&kv.value);
+                    ui.horizontal(|ui| {
+                        ui.weak(RichText::new(&kv.source).small());
+                        if ui.small_button("✕").on_hover_text("Remove").clicked() {
+                            pending.push((
+                            "project.remove-metadata",
+                            json!({ "slides": list(ids), "keys": [kv.key], "source": kv.source }),
+                        ));
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+    }
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut p.ui.new_key)
+                .hint_text("Key")
+                .desired_width(80.0),
+        );
+        ui.add(
+            egui::TextEdit::singleline(&mut p.ui.new_value)
+                .hint_text("Value")
+                .desired_width(90.0),
+        );
+        if ui.button("Add").clicked() && !p.ui.new_key.trim().is_empty() {
+            let mut pairs = serde_json::Map::new();
+            pairs.insert(
+                p.ui.new_key.trim().to_owned(),
+                Value::String(p.ui.new_value.clone()),
+            );
+            pending.push((
+                "project.set-metadata",
+                json!({ "slides": list(ids), "pairs": pairs }),
+            ));
+            p.ui.new_key.clear();
+            p.ui.new_value.clear();
+        }
+    });
+}
+
+fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>) {
+    ui.heading(format!("{n} slides selected"));
+    let ids = p.selection.clone();
+    // Tags any selected slide has.
+    let mut tags: Vec<String> = Vec::new();
+    for id in &ids {
+        if let Some(s) = p.slide(id) {
+            for t in &s.tags {
+                if !tags.contains(t) {
+                    tags.push(t.clone());
+                }
+            }
+        }
+    }
+    tags_section(ui, p, &ids, &tags, pending);
+    kv_section(ui, p, None, &ids, pending);
+    section(ui, "Datasets");
+    ui.horizontal_wrapped(|ui| {
+        let ds = p.datasets.clone();
+        ui.menu_button("Add to dataset", |ui| {
+            for d in &ds {
+                if ui.button(&d.name).clicked() {
+                    pending.push((
+                        "project.link",
+                        json!({ "dataset": d.id, "slides": list(&ids) }),
+                    ));
+                    ui.close();
+                }
+            }
+        });
+        ui.menu_button("Move to dataset", |ui| {
+            for d in &ds {
+                if ui.button(&d.name).clicked() {
+                    pending.push((
+                        "project.move",
+                        json!({ "dataset": d.id, "slides": list(&ids) }),
+                    ));
+                    ui.close();
+                }
+            }
+        });
+    });
+    section(ui, "Display settings");
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(
+                p.display_clipboard.is_some(),
+                egui::Button::new("Paste to all"),
+            )
+            .clicked()
+        {
+            pending.push(("project.paste-display", json!({ "slides": list(&ids) })));
+        }
+        if ui.button("Reset all").clicked() {
+            pending.push(("project.reset-display", json!({ "slides": list(&ids) })));
+        }
+    });
+    ui.add_space(8.0);
+    if ui.button("Remove from project…").clicked() {
+        p.ui.confirm_remove = Some(ids);
+    }
+}
+
+/// The add-slides, CSV preview, relink and remove dialogs.
+pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
+    if let Some(d) = &mut p.ui.add_dialog {
+        let mut close = false;
+        egui::Window::new(format!("Add {} slides", d.paths.len()))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                for path in d.paths.iter().take(6) {
+                    ui.label(RichText::new(path).small());
+                }
+                if d.paths.len() > 6 {
+                    ui.weak(format!("and {} more", d.paths.len() - 6));
+                }
+                ui.add_space(6.0);
+                egui::Grid::new("add-fields").num_columns(2).show(ui, |ui| {
+                    ui.label("Dataset");
+                    let current = p
+                        .datasets
+                        .iter()
+                        .find(|x| x.id == d.dataset)
+                        .map_or("None (Unsorted)".to_owned(), |x| x.name.clone());
+                    egui::ComboBox::from_id_salt("add-dataset")
+                        .selected_text(current)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut d.dataset, String::new(), "None (Unsorted)");
+                            for x in &p.datasets {
+                                ui.selectable_value(&mut d.dataset, x.id.clone(), &x.name);
+                            }
+                        });
+                    ui.end_row();
+                    ui.label("or new dataset");
+                    ui.text_edit_singleline(&mut d.new_dataset);
+                    ui.end_row();
+                    ui.label("Tags");
+                    ui.add(egui::TextEdit::singleline(&mut d.tags).hint_text("comma separated"));
+                    ui.end_row();
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Add").clicked() {
+                        let dataset = if d.new_dataset.trim().is_empty() {
+                            d.dataset.clone()
+                        } else {
+                            d.new_dataset.trim().to_owned()
+                        };
+                        pending.push((
+                            "project.add-slides",
+                            json!({ "paths": list(&d.paths), "dataset": dataset, "tags": split_commas(&d.tags) }),
+                        ));
+                        close = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            p.ui.add_dialog = None;
+        }
+    }
+
+    if let Some(d) = &mut p.ui.csv_dialog {
+        d.refresh = false;
+        let mut close = false;
+        egui::Window::new("Import metadata from CSV")
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .default_width(420.0)
+            .show(ctx, |ui| {
+                ui.label(RichText::new(&d.path).small());
+                match &d.plan {
+                    Err(e) => {
+                        ui.colored_label(ERROR, e);
+                    }
+                    Ok(plan) => {
+                        ui.horizontal(|ui| {
+                            ui.label("Slides are named in column");
+                            let current = plan["match_column"].as_str().unwrap_or("").to_owned();
+                            egui::ComboBox::from_id_salt("csv-column")
+                                .selected_text(&current)
+                                .show_ui(ui, |ui| {
+                                    for h in &d.headers {
+                                        if ui.selectable_label(*h == current, h).clicked() {
+                                            d.column = Some(h.clone());
+                                            d.refresh = true;
+                                        }
+                                    }
+                                });
+                            ui.weak(format!("(by {})", plan["match_by"].as_str().unwrap_or("")));
+                        });
+                        let matched = plan["matched"].as_array().map_or(0, Vec::len);
+                        let rows = plan["unmatched_rows"]
+                            .as_array()
+                            .cloned()
+                            .unwrap_or_default();
+                        let slides = plan["unmatched_slides"].as_array().map_or(0, Vec::len);
+                        let keys: Vec<&str> = plan["keys"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(Value::as_str).collect())
+                            .unwrap_or_default();
+                        ui.label(format!(
+                            "{matched} rows match a slide; {} keys: {}",
+                            keys.len(),
+                            keys.join(", ")
+                        ));
+                        if !rows.is_empty() {
+                            let names: Vec<&str> =
+                                rows.iter().take(8).filter_map(Value::as_str).collect();
+                            ui.colored_label(
+                                ERROR,
+                                format!("{} rows match no slide: {}", rows.len(), names.join(", ")),
+                            );
+                        }
+                        if slides > 0 {
+                            ui.weak(format!("{slides} slides have no row"));
+                        }
+                        ui.weak(format!(
+                            "Pairs are saved under {}, replacing an earlier import of this file.",
+                            plan["source"].as_str().unwrap_or("")
+                        ));
+                    }
+                }
+                ui.horizontal(|ui| {
+                    let ok = d
+                        .plan
+                        .as_ref()
+                        .is_ok_and(|p| p["matched"].as_array().is_some_and(|m| !m.is_empty()));
+                    if ui.add_enabled(ok, egui::Button::new("Import")).clicked() {
+                        let mut args = json!({ "path": d.path });
+                        if let Some(c) = &d.column {
+                            args["column"] = c.clone().into();
+                        }
+                        pending.push(("project.import-csv", args));
+                        close = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            p.ui.csv_dialog = None;
+        }
+    }
+
+    if let Some((from, to)) = &mut p.ui.relink_dialog {
+        let mut close = false;
+        egui::Window::new("Relink moved slides")
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.label("Slides whose path starts with");
+                ui.add(egui::TextEdit::singleline(from).desired_width(360.0));
+                ui.label("now live under");
+                ui.add(egui::TextEdit::singleline(to).desired_width(360.0));
+                ui.horizontal(|ui| {
+                    if ui.button("Relink").clicked() {
+                        pending.push(("project.relink", json!({ "from": from, "to": to })));
+                        close = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            p.ui.relink_dialog = None;
+            // Try reading the relinked slides again.
+            p.unreadable.clear();
+        }
+    }
+
+    if let Some(ids) = &p.ui.confirm_remove {
+        let mut close = false;
+        egui::Window::new("Remove from project")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.label(format!(
+                    "Remove {} slide{} from the project?",
+                    ids.len(),
+                    if ids.len() == 1 { "" } else { "s" }
+                ));
+                ui.weak("The slide files are not touched. Annotations go to the project trash.");
+                ui.horizontal(|ui| {
+                    if ui.button("Remove").clicked() {
+                        pending.push(("project.remove-slides", json!({ "slides": list(ids) })));
+                        close = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            p.ui.confirm_remove = None;
+        }
+    }
+}

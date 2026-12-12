@@ -59,6 +59,9 @@ pub struct StartOptions {
     pub mcp: bool,
     /// No window: a driver steps and renders frames (`--headless`).
     pub headless: bool,
+    /// A project file to open on start (`--project`, or a `.patina` file
+    /// given as the target).
+    pub project: Option<String>,
 }
 
 static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
@@ -98,6 +101,9 @@ type StatsResult = Result<Vec<ChannelStats>, String>;
 /// One open slide and everything loaded for it.
 struct OpenSlide {
     source: Arc<dyn TileSource>,
+    /// The source's details, with a project's pixel-size and channel-name
+    /// edits applied.
+    info: SlideInfo,
     /// Colours and ranges for multichannel slides; empty for RGB.
     displays: Vec<ChannelDisplay>,
     /// Goes up on every display change; tiles on the GPU blended with an
@@ -149,6 +155,7 @@ impl OpenSlide {
         });
         Self {
             loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
+            info: source.info().clone(),
             source,
             displays,
             annotations: Annotations::new(actions::id_seed()),
@@ -170,7 +177,26 @@ impl OpenSlide {
     }
 
     fn info(&self) -> &SlideInfo {
-        self.source.info()
+        &self.info
+    }
+
+    /// Apply a project's pixel size and channel names to the slide's
+    /// details.
+    fn apply_record(&mut self, slide: &patina_core::Slide) {
+        let mut info = self.source.info().clone();
+        if slide.pixel_size_overridden
+            && let Some([x, y]) = slide.pixel_size
+        {
+            info.microns_per_pixel = Some((x + y) / 2.0);
+        }
+        if let Channels::Multi { channels, .. } = &mut info.channels
+            && slide.channel_names.len() == channels.len()
+        {
+            for (c, n) in channels.iter_mut().zip(&slide.channel_names) {
+                c.name.clone_from(n);
+            }
+        }
+        self.info = info;
     }
 
     /// Blend tiles with new channel displays. Tiles already on screen stay
@@ -360,10 +386,19 @@ struct State {
     channel_filter: String,
     /// The pixel under the cursor, refreshed every frame.
     readout: Option<Readout>,
+    /// The open project, with its browser.
+    project: Option<crate::project::Session>,
+    /// A project dialog to show (`new`, `open`, `add-slides`, ...).
+    project_dialog: Option<String>,
 }
 
 impl State {
     fn open_source(&mut self, source: Arc<dyn TileSource>) {
+        self.project_autosave(f64::INFINITY, true);
+        if let Some(p) = &mut self.project {
+            p.open = None;
+            p.browser = false;
+        }
         self.notice = None;
         if let Some(r) = &mut self.renderer {
             r.clear();
@@ -374,26 +409,105 @@ impl State {
     }
 
     /// Open a slide file or, for `http(s)://` targets, a server slide.
-    #[cfg(not(target_arch = "wasm32"))]
     fn open_target(&mut self, target: &str) {
-        let result = if patina_remote::is_url(target) {
-            patina_remote::open(target)
-        } else {
-            patina_slide::open(target)
-        };
-        match result {
+        match crate::project::open_uri(target) {
             Ok(source) => self.open_source(source),
             Err(e) => self.notice = Some(format!("Could not open {target}: {e}")),
         }
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn open_target(&mut self, target: &str) {
-        self.notice = Some(format!(
-            "Opening {target} is not available in the browser yet"
-        ));
+    /// The open slide's display settings.
+    fn display_settings(&self) -> Option<patina_core::DisplaySettings> {
+        let s = self.slide.as_ref()?;
+        Some(patina_core::DisplaySettings {
+            adjust: self.adjust,
+            channels: s.displays.clone(),
+        })
     }
 
+    /// Apply saved display settings to the open slide. Channel settings
+    /// apply only when the channel count matches.
+    fn apply_display(&mut self, d: Option<patina_core::DisplaySettings>) {
+        let Some(s) = &mut self.slide else { return };
+        match d {
+            Some(d) => {
+                self.adjust = d.adjust.clamped();
+                if !d.channels.is_empty() && d.channels.len() == s.displays.len() {
+                    s.set_displays(d.channels.into_iter().map(sanitise).collect());
+                    s.displays_edited = true;
+                }
+            }
+            None => {
+                self.adjust = DisplayAdjust::IDENTITY;
+                let defaults = ChannelDisplay::defaults(&s.info().channels);
+                s.set_displays(defaults);
+                s.displays_edited = false;
+                // Auto ranges come back once statistics are read again.
+                if let Some(st) = s.stats.take() {
+                    s.stats_arrived(st);
+                }
+            }
+        }
+    }
+
+    /// Save the open project slide's annotations and display settings if
+    /// they changed. Changes wait `delay` seconds (so a slider drag is one
+    /// save) unless `force`.
+    fn project_autosave(&mut self, now: f64, force: bool) {
+        let display = self.display_settings();
+        let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
+            return;
+        };
+        let Some(open) = &mut p.open else { return };
+        let generation = s.annotations.generation();
+        let display_changed = display.is_some()
+            && display != open.saved_display
+            && (s.displays_edited || {
+                let saved = open.saved_display.as_ref().map(|d| d.adjust);
+                saved != Some(self.adjust)
+            });
+        if generation == open.saved_generation && !display_changed {
+            open.dirty_since = None;
+            return;
+        }
+        let since = *open.dirty_since.get_or_insert(now);
+        if !force && now - since < 1.0 {
+            return;
+        }
+        let mut error = None;
+        if generation != open.saved_generation {
+            let features = patina_core::geojson::export(&s.annotations);
+            match crate::loader::block_on(p.store.save_annotations(
+                &p.id,
+                &open.slide,
+                features,
+                open.revision,
+            )) {
+                Ok(rev) => {
+                    open.revision = rev;
+                    open.saved_generation = generation;
+                    p.dirty = true;
+                }
+                Err(e) => error = Some(format!("Could not save annotations: {e}")),
+            }
+        }
+        if display_changed {
+            match crate::loader::block_on(p.store.save_display(
+                &p.id,
+                std::slice::from_ref(&open.slide),
+                display.as_ref(),
+            )) {
+                Ok(()) => open.saved_display = display,
+                Err(e) => error = Some(format!("Could not save display settings: {e}")),
+            }
+        }
+        open.dirty_since = None;
+        if let Some(e) = error {
+            // Stop retrying every frame; the next change tries again.
+            open.saved_generation = generation;
+            self.notice = Some(e);
+        }
+    }
     /// Change one channel's display with `f`.
     fn edit_channel(
         &mut self,
@@ -421,7 +535,7 @@ impl State {
     /// The view as JSON, for automation clients.
     fn state_json(&self) -> serde_json::Value {
         let Some(s) = &self.slide else {
-            return serde_json::json!({ "slide": null });
+            return serde_json::json!({ "slide": null, "project": self.project_json() });
         };
         let info = s.info();
         let vp = s.viewport;
@@ -481,13 +595,34 @@ impl State {
             "redo": s.annotations.redo_label(),
             "gpu_tiles": self.renderer.as_ref().map_or(0, TileRenderer::len),
             "tile_errors": s.failed.len(),
+            "project": self.project_json(),
+        })
+    }
+
+    fn project_json(&self) -> serde_json::Value {
+        let Some(p) = &self.project else {
+            return serde_json::Value::Null;
+        };
+        serde_json::json!({
+            "id": p.id,
+            "name": p.info.name,
+            "path": p.path,
+            "slides": p.slides.len(),
+            "datasets": p.datasets.len(),
+            "tags": p.tags.len(),
+            "shown": p.visible.len(),
+            "selected": p.selection,
+            "open_slide": p.open.as_ref().map(|o| &o.slide),
+            "browser": p.browser,
+            "query": p.query,
+            "reading": p.busy(),
         })
     }
 
     fn with_viewport(&mut self, f: impl FnOnce(&mut Viewport, &SlideInfo, Rect, f64)) {
         let (screen, ppp) = (self.screen, self.ppp);
         if let Some(s) = &mut self.slide {
-            let info = s.source.info().clone();
+            let info = s.info().clone();
             let vp = s
                 .viewport
                 .get_or_insert_with(|| Viewport::fit(&info, screen));
@@ -643,6 +778,162 @@ impl Viewer for State {
     fn action_log(&self) -> Value {
         self.log.to_json()
     }
+    fn project(&self) -> Option<(Arc<dyn patina_core::ProjectStore>, String)> {
+        self.project
+            .as_ref()
+            .map(|p| (p.store.clone(), p.id.clone()))
+    }
+
+    fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
+        let session = crate::project::open_local(path, create, &self.user)?;
+        self.close_project();
+        let info = serde_json::json!({
+            "id": session.id,
+            "name": session.info.name,
+            "path": path,
+            "slides": session.slides.len(),
+            "datasets": session.datasets.len(),
+        });
+        self.project = Some(session);
+        Ok(info)
+    }
+
+    fn close_project(&mut self) {
+        self.project_autosave(f64::INFINITY, true);
+        if self.project.take().is_some_and(|p| p.open.is_some()) {
+            // The slide belonged to the project; close it too.
+            self.slide = None;
+            if let Some(r) = &mut self.renderer {
+                r.clear();
+            }
+        }
+    }
+
+    fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let (store, id) = (p.store.clone(), p.id.clone());
+        let slide = slide.to_owned();
+        let record =
+            crate::loader::block_on(store.get_slide(&id, &slide)).map_err(|e| e.to_string())?;
+        let source = crate::project::open_uri(&record.uri)
+            .map_err(|e| format!("Could not open {}: {e}", record.name))?;
+        let saved = crate::loader::block_on(store.load_annotations(&id, &slide))
+            .map_err(|e| e.to_string())?;
+        let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
+        self.open_source(source);
+        let s = self.slide.as_mut().expect("just opened");
+        s.apply_record(&record);
+        let features = &saved.features;
+        if features["features"]
+            .as_array()
+            .is_some_and(|f| !f.is_empty())
+        {
+            let (anns, classes) = patina_core::geojson::parse(features)?;
+            s.annotations.load(anns, classes);
+        }
+        let generation = s.annotations.generation();
+        self.apply_display(display);
+        let saved_display = self.display_settings();
+        if let Some(p) = &mut self.project {
+            p.open = Some(crate::project::OpenEntry {
+                slide: slide.clone(),
+                revision: saved.revision,
+                saved_generation: generation,
+                saved_display,
+                dirty_since: None,
+            });
+            p.browser = false;
+            p.selection = vec![slide];
+        }
+        Ok(())
+    }
+
+    fn open_project_slide_id(&self) -> Option<String> {
+        self.project
+            .as_ref()?
+            .open
+            .as_ref()
+            .map(|o| o.slide.clone())
+    }
+
+    fn project_changed(&mut self) {
+        let Some(p) = &mut self.project else { return };
+        p.refresh();
+        // Pixel size or channel names of the open slide may have changed.
+        if let (Some(o), Some(s)) = (&p.open, &mut self.slide)
+            && let Some(rec) = p.slides.iter().find(|r| r.id == o.slide)
+        {
+            s.apply_record(rec);
+        }
+    }
+
+    fn project_selection(&self) -> Vec<String> {
+        self.project
+            .as_ref()
+            .map(|p| p.selection.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_project_selection(&mut self, ids: Vec<String>) {
+        if let Some(p) = &mut self.project {
+            p.selection = ids;
+        }
+    }
+
+    fn project_query(&self) -> patina_core::SlideQuery {
+        self.project
+            .as_ref()
+            .map(|p| p.query.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_project_query(&mut self, query: patina_core::SlideQuery) {
+        if let Some(p) = &mut self.project {
+            p.query = query;
+            p.apply_query();
+        }
+    }
+
+    fn project_browser_visible(&self) -> bool {
+        self.project.as_ref().is_some_and(|p| p.browser)
+    }
+
+    fn show_project_browser(&mut self, show: bool) {
+        if let Some(p) = &mut self.project {
+            // With no slide open there is nothing else to show.
+            p.browser = show || self.slide.is_none();
+        }
+    }
+
+    fn display_clipboard(&self) -> Option<patina_core::DisplaySettings> {
+        self.project.as_ref()?.display_clipboard.clone()
+    }
+
+    fn set_display_clipboard(&mut self, settings: Option<patina_core::DisplaySettings>) {
+        if let Some(p) = &mut self.project {
+            p.display_clipboard = settings;
+        }
+    }
+
+    fn current_display(&self) -> Option<patina_core::DisplaySettings> {
+        self.display_settings()
+    }
+
+    fn reload_display(&mut self) {
+        let Some(p) = &self.project else { return };
+        let Some(o) = &p.open else { return };
+        let d = crate::loader::block_on(p.store.load_display(&p.id, &o.slide)).unwrap_or(None);
+        self.apply_display(d);
+        let now = self.display_settings();
+        if let Some(o) = self.project.as_mut().and_then(|p| p.open.as_mut()) {
+            o.saved_display = now;
+        }
+    }
+
+    fn request_project_dialog(&mut self, kind: &str) {
+        self.project_dialog = Some(kind.to_owned());
+    }
+
     fn channel_displays(&self) -> Vec<ChannelDisplay> {
         self.slide
             .as_ref()
@@ -758,6 +1049,9 @@ impl ViewerApp {
             hidden.insert(Layer::AnnotationPanel);
         }
         let mut app = Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            registry: Registry::with(&[&Builtins, &crate::project_cmds::ProjectCommands]),
+            #[cfg(target_arch = "wasm32")]
             registry: Registry::with(&[&Builtins]),
             state: State {
                 ctx: cc.egui_ctx.clone(),
@@ -784,6 +1078,8 @@ impl ViewerApp {
                 selected_channel: 0,
                 channel_filter: String::new(),
                 readout: None,
+                project: None,
+                project_dialog: None,
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -823,8 +1119,19 @@ impl ViewerApp {
             });
             app.auto.rx = Some(rx);
         }
+        if let Some(p) = &options.project
+            && let Err(e) = app.state.open_project(p, None)
+        {
+            app.state.notice = Some(e);
+        }
         if let Some(t) = &options.target {
-            app.state.open_target(t);
+            if t.ends_with(".patina") {
+                if let Err(e) = app.state.open_project(t, None) {
+                    app.state.notice = Some(e);
+                }
+            } else {
+                app.state.open_target(t);
+            }
         } else if options.demo_multiplex {
             app.state.open_demo_multiplex();
         } else if options.demo {
@@ -875,6 +1182,9 @@ impl ViewerApp {
             return Err(format!("no command {id}"));
         };
         self.state.actor = source;
+        if let Some(p) = &self.state.project {
+            p.set_actor(&self.state.actor());
+        }
         let result = c.call(&mut self.state, args);
         self.state.actor = Source::User;
         if !c.read_only {
@@ -1917,13 +2227,172 @@ impl ViewerApp {
     }
 
     fn handle_drops(&mut self, ctx: &egui::Context) {
-        let dropped = ctx.input(|i| i.raw.dropped_files.clone());
-        if let Some(path) = dropped
-            .iter()
-            .map(|f| f.path().to_path_buf())
-            .find(|p| !p.as_os_str().is_empty())
-        {
-            self.state.open_target(&path.to_string_lossy());
+        let dropped: Vec<String> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect()
+        });
+        let Some(first) = dropped.first().cloned() else {
+            return;
+        };
+        if first.ends_with(".patina") {
+            self.invoke_ui("project.open", &serde_json::json!({ "path": first }));
+        } else if first.ends_with(".qpproj") {
+            if self.state.project.is_some() {
+                self.invoke_ui(
+                    "project.import-qupath",
+                    &serde_json::json!({ "qpproj": first }),
+                );
+            } else {
+                self.state.notice = Some(
+                    "Create or open a project first, then drop the QuPath project on it".into(),
+                );
+            }
+        } else if self.state.project_browser_visible() {
+            // Dropped on the browser: add to the project.
+            self.invoke_ui(
+                "project.add-slides",
+                &serde_json::json!({ "paths": dropped }),
+            );
+        } else {
+            self.state.open_target(&first);
+        }
+    }
+
+    /// Native file dialogs for project actions; each ends in a command.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn project_dialog(&mut self, kind: &str) {
+        let patina = [patina_project::EXTENSION];
+        match kind {
+            "new" => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Patina project", &patina)
+                    .set_file_name("project.patina")
+                    .save_file()
+                {
+                    let path = path.with_extension(patina_project::EXTENSION);
+                    self.invoke_ui("project.new", &serde_json::json!({ "path": path }));
+                }
+            }
+            "open" => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Patina project", &patina)
+                    .pick_file()
+                {
+                    self.invoke_ui("project.open", &serde_json::json!({ "path": path }));
+                }
+            }
+            "add-slides" => {
+                let exts: Vec<&str> = patina_slide::supported_extensions().to_vec();
+                let files = rfd::FileDialog::new()
+                    .add_filter("Slides", &exts)
+                    .add_filter("All files", &["*"])
+                    .pick_files()
+                    .unwrap_or_default();
+                let paths: Vec<String> = if files.is_empty() {
+                    // Cancelled: offer a folder instead.
+                    rfd::FileDialog::new()
+                        .set_title("Add every slide in a folder")
+                        .pick_folder()
+                        .into_iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect()
+                } else {
+                    files
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect()
+                };
+                if let (false, Some(p)) = (paths.is_empty(), &mut self.state.project) {
+                    p.ui.add_dialog = Some(crate::project::AddDialog {
+                        paths,
+                        dataset: match &p.query.filter.scope {
+                            patina_core::Scope::Dataset(d) => d.clone(),
+                            _ => String::new(),
+                        },
+                        new_dataset: String::new(),
+                        tags: String::new(),
+                    });
+                }
+            }
+            "import-csv" => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv", "tsv", "txt"])
+                    .pick_file()
+                {
+                    let path = path.to_string_lossy().into_owned();
+                    self.preview_csv(path, None);
+                }
+            }
+            "import-qupath" => {
+                if let Some(qp) = rfd::FileDialog::new()
+                    .add_filter("QuPath project", &["qpproj"])
+                    .pick_file()
+                {
+                    if self.state.project.is_some() {
+                        self.invoke_ui(
+                            "project.import-qupath",
+                            &serde_json::json!({ "qpproj": qp }),
+                        );
+                    } else if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Patina project", &patina)
+                        .set_title("Save the new Patina project as")
+                        .set_file_name("project.patina")
+                        .save_file()
+                    {
+                        let path = path.with_extension(patina_project::EXTENSION);
+                        self.invoke_ui(
+                            "project.import-qupath",
+                            &serde_json::json!({ "qpproj": qp, "path": path }),
+                        );
+                    }
+                }
+            }
+            "relink" => {
+                if let Some(p) = &mut self.state.project {
+                    let from = p
+                        .slides
+                        .iter()
+                        .find(|s| p.unreadable.contains_key(&s.id))
+                        .and_then(|s| std::path::Path::new(&s.uri).parent())
+                        .map(|d| d.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    p.ui.relink_dialog = Some((from.clone(), from));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn project_dialog(&mut self, _kind: &str) {
+        self.state.notice = Some("Projects are not available in the browser yet".into());
+    }
+
+    /// Dry-run a CSV import and show the preview.
+    pub(crate) fn preview_csv(&mut self, path: String, column: Option<String>) {
+        let mut args = serde_json::json!({ "path": path, "dry_run": true });
+        if let Some(c) = &column {
+            args["column"] = c.clone().into();
+        }
+        let plan = self.invoke("project.import-csv", &args, Source::User);
+        let headers = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| patina_core::metadata_csv::parse(&t).ok())
+            .map(|c| c.headers)
+            .unwrap_or_default();
+        if let Some(p) = &mut self.state.project {
+            p.ui.csv_dialog = Some(crate::project::CsvDialog {
+                path,
+                column,
+                headers,
+                plan,
+                refresh: false,
+            });
         }
     }
 }
@@ -2141,6 +2610,11 @@ fn to_erect(r: Rect) -> ERect {
 }
 
 impl eframe::App for ViewerApp {
+    /// Save the open project slide before the window closes.
+    fn on_exit(&mut self) {
+        self.state.project_autosave(f64::INFINITY, true);
+    }
+
     /// Feed injected automation input to egui, one batch per frame.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         if let Some(events) = self.auto.input.pop_front() {
@@ -2156,16 +2630,62 @@ impl eframe::App for ViewerApp {
         if std::mem::take(&mut self.state.want_open_file) {
             self.pick_file();
         }
+        if let Some(kind) = self.state.project_dialog.take() {
+            self.project_dialog(&kind);
+        }
+        if let Some(p) = &mut self.state.project {
+            p.poll(&ctx);
+            if p.browser || self.state.slide.is_none() {
+                p.browser = true;
+            }
+        }
         self.menu_bar(ui);
-        self.toolbar(ui);
-        self.status_bar(ui);
-        self.annotation_panel(ui);
-        self.side_panel(ui);
+        if self.state.project_browser_visible() {
+            if let Some(p) = &mut self.state.project {
+                crate::project_ui::browser(ui, p, &mut self.pending);
+            }
+            let busy = self
+                .state
+                .project
+                .as_ref()
+                .is_some_and(|p| p.busy() || p.dirty);
+            self.idle_frames = if busy {
+                0
+            } else {
+                self.idle_frames.saturating_add(1)
+            };
+            if busy {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        } else {
+            self.toolbar(ui);
+            self.status_bar(ui);
+            self.annotation_panel(ui);
+            self.side_panel(ui);
+            self.annotation_dialogs(&ctx);
+            egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+        }
         self.url_dialog(&ctx);
-        self.annotation_dialogs(&ctx);
-        egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+        if let Some(p) = &mut self.state.project {
+            crate::project_ui::dialogs(&ctx, p, &mut self.pending);
+            if let Some(d) = p.ui.csv_dialog.as_ref().filter(|d| d.refresh) {
+                let (path, column) = (d.path.clone(), d.column.clone());
+                self.preview_csv(path, column);
+            }
+        }
         for (id, args) in std::mem::take(&mut self.pending) {
             self.invoke_ui(id, &args);
+        }
+        let now = ctx.input(|i| i.time);
+        self.state.project_autosave(now, false);
+        if self
+            .state
+            .project
+            .as_ref()
+            .and_then(|p| p.open.as_ref())
+            .is_some_and(|o| o.dirty_since.is_some())
+        {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
     }
 }

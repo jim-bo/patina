@@ -42,14 +42,29 @@ fn gate_100_slides_csv_tag_and_filter_fast() {
     let dir = temp_dir("gate");
     let store = LocalStore::create(dir.join("gate.patina"), "Gate", "tester").unwrap();
     let p = store.id().to_owned();
-    let ids: Vec<String> = (0..100).map(|i| add(&store, &p, &format!("case-{i:03}"))).collect();
+    let ids: Vec<String> = (0..100)
+        .map(|i| add(&store, &p, &format!("case-{i:03}")))
+        .collect();
 
     let mut csv = String::from("file,age,grade,site\n");
     for i in 0..100 {
-        csv += &format!("case-{i:03}.svs,{},{},{}\n", 30 + i % 50, i % 3 + 1, ["lung", "colon"][i % 2]);
+        csv += &format!(
+            "case-{i:03}.svs,{},{},{}\n",
+            30 + i % 50,
+            i % 3 + 1,
+            ["lung", "colon"][i % 2]
+        );
     }
     let started = Instant::now();
-    let plan = block_on(metadata_csv::import(&store, &p, "clinical.csv", &csv, None, false)).unwrap();
+    let plan = block_on(metadata_csv::import(
+        &store,
+        &p,
+        "clinical.csv",
+        &csv,
+        None,
+        false,
+    ))
+    .unwrap();
     assert_eq!(plan.matched.len(), 100);
     assert!(plan.unmatched_rows.is_empty());
 
@@ -134,10 +149,19 @@ fn deleting_a_dataset_keeps_every_slide() {
     let b = add(&store, &p, "b");
     let tumour = block_on(store.create_dataset(&p, "Tumour", "")).unwrap();
     let train = block_on(store.create_dataset(&p, "Training", "")).unwrap();
-    assert_eq!(block_on(store.link_slides(&p, &tumour.id, &[a.clone(), b.clone()])).unwrap(), 2);
-    assert_eq!(block_on(store.link_slides(&p, &train.id, &[a.clone()])).unwrap(), 1);
+    assert_eq!(
+        block_on(store.link_slides(&p, &tumour.id, &[a.clone(), b.clone()])).unwrap(),
+        2
+    );
+    assert_eq!(
+        block_on(store.link_slides(&p, &train.id, std::slice::from_ref(&a))).unwrap(),
+        1
+    );
     // Linking twice is a no-op.
-    assert_eq!(block_on(store.link_slides(&p, &train.id, &[a.clone()])).unwrap(), 0);
+    assert_eq!(
+        block_on(store.link_slides(&p, &train.id, std::slice::from_ref(&a))).unwrap(),
+        0
+    );
 
     block_on(store.delete_dataset(&p, &tumour.id)).unwrap();
     let all = block_on(store.query_slides(&p, &SlideQuery::default())).unwrap();
@@ -155,7 +179,10 @@ fn deleting_a_dataset_keeps_every_slide() {
     .unwrap();
     assert_eq!(unsorted.len(), 1);
     assert_eq!(unsorted[0].id, b);
-    assert_eq!(block_on(store.get_slide(&p, &a)).unwrap().datasets, [train.id.clone()]);
+    assert_eq!(
+        block_on(store.get_slide(&p, &a)).unwrap().datasets,
+        std::slice::from_ref(&train.id)
+    );
     assert!(slide_file.exists());
     // Removing a slide never touches the file either, and keeps a copy of
     // its annotations in the trash.
@@ -168,13 +195,19 @@ fn deleting_a_dataset_keeps_every_slide() {
         0,
     ))
     .unwrap();
-    assert_eq!(block_on(store.remove_slides(&p, &[a.clone()])).unwrap(), 1);
+    assert_eq!(
+        block_on(store.remove_slides(&p, std::slice::from_ref(&a))).unwrap(),
+        1
+    );
     assert!(slide_file.exists());
     let trash = block_on(store.list_trash(&p)).unwrap();
     assert_eq!(trash.len(), 2);
     assert_eq!(trash[1].kind, "slide");
     assert_eq!(
-        trash[1].payload["annotations"]["features"]["features"].as_array().unwrap().len(),
+        trash[1].payload["annotations"]["features"]["features"]
+            .as_array()
+            .unwrap()
+            .len(),
         1
     );
     std::fs::remove_dir_all(dir).ok();
@@ -198,7 +231,7 @@ fn everything_survives_closing_and_reopening() {
             },
         ))
         .unwrap();
-        block_on(store.tag_slides(&p, &[id.clone()], &["done".into()], &[])).unwrap();
+        block_on(store.tag_slides(&p, std::slice::from_ref(&id), &["done".into()], &[])).unwrap();
         block_on(store.update_slide(
             &p,
             &id,
@@ -225,7 +258,7 @@ fn everything_survives_closing_and_reopening() {
                 2
             ],
         };
-        block_on(store.save_display(&p, &[id.clone()], Some(&settings))).unwrap();
+        block_on(store.save_display(&p, std::slice::from_ref(&id), Some(&settings))).unwrap();
         block_on(store.save_annotations(
             &p,
             &id,
@@ -252,10 +285,19 @@ fn everything_survives_closing_and_reopening() {
     assert!(!s.details.created_at.is_empty());
     let d = block_on(store.load_display(&p, &id)).unwrap().unwrap();
     assert_eq!(d.adjust.brightness, 0.1);
-    assert_eq!(block_on(store.load_annotations(&p, &id)).unwrap().revision, 1);
+    assert_eq!(
+        block_on(store.load_annotations(&p, &id)).unwrap().revision,
+        1
+    );
     // A stale save is a conflict.
     let err = block_on(store.save_annotations(&p, &id, serde_json::json!({}), 0)).unwrap_err();
-    assert!(matches!(err, PatinaError::Conflict { expected: 0, actual: 1 }));
+    assert!(matches!(
+        err,
+        PatinaError::Conflict {
+            expected: 0,
+            actual: 1
+        }
+    ));
     // Reset the pixel size to the file's value.
     let s = block_on(store.update_slide(
         &p,
@@ -286,8 +328,14 @@ fn relinks_moved_files_by_prefix() {
         },
     ))
     .unwrap();
-    assert_eq!(block_on(store.relink(&p, "/data/", "/mnt/nas/")).unwrap(), 2);
-    assert_eq!(block_on(store.get_slide(&p, &a)).unwrap().uri, "/mnt/nas/a.svs");
+    assert_eq!(
+        block_on(store.relink(&p, "/data/", "/mnt/nas/")).unwrap(),
+        2
+    );
+    assert_eq!(
+        block_on(store.get_slide(&p, &a)).unwrap().uri,
+        "/mnt/nas/a.svs"
+    );
 }
 
 #[test]
@@ -297,12 +345,18 @@ fn tags_are_project_wide_and_case_insensitive() {
     let a = add(&store, &p, "a");
     let b = add(&store, &p, "b");
     block_on(store.tag_slides(&p, &[a.clone(), b.clone()], &["Tumour".into()], &[])).unwrap();
-    block_on(store.tag_slides(&p, &[b.clone()], &["tumour".into(), "QC".into()], &[])).unwrap();
+    block_on(store.tag_slides(
+        &p,
+        std::slice::from_ref(&b),
+        &["tumour".into(), "QC".into()],
+        &[],
+    ))
+    .unwrap();
     let tags = block_on(store.list_tags(&p)).unwrap();
     assert_eq!(tags.len(), 2);
     assert_eq!(tags[0].name, "QC");
     assert_eq!(tags[1].slide_count, 2);
-    block_on(store.tag_slides(&p, &[a.clone()], &[], &["TUMOUR".into()])).unwrap();
+    block_on(store.tag_slides(&p, std::slice::from_ref(&a), &[], &["TUMOUR".into()])).unwrap();
     assert!(block_on(store.get_slide(&p, &a)).unwrap().tags.is_empty());
     block_on(store.update_tag(&p, "QC", None, None, Some(Some("ff8800".into())))).unwrap();
     block_on(store.delete_tag(&p, "qc")).unwrap();
