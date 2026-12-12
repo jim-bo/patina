@@ -47,3 +47,10 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Used only by the release workflow (.github/workflows/release.yml): a
+# smaller, stripped binary. Everyday builds keep the plain release profile.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+strip = true
