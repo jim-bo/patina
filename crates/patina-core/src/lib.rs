@@ -42,13 +42,13 @@ pub use error::{PatinaError, Result};
 pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};
 pub use project::{
     AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, KvCondition,
-    MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore, RevisionInfo, SOURCE_READER,
-    SOURCE_USER, Scope, Slide, SlideFilter, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId,
-    TrashEntry,
+    MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore, RegistrationId,
+    RegistrationRecord, RevisionInfo, SOURCE_READER, SOURCE_USER, Scope, Slide, SlideFilter,
+    SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId, TrashEntry,
 };
 pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource};
 pub use synthetic::SyntheticSource;
-pub use transform::{DisplacementField, Transform};
+pub use transform::{DisplacementField, PointPair, Transform};
 pub use viewport::{Rect, Vec2, Viewport, VisibleTile};
 
 /// `Send + Sync` on native targets and nothing on wasm32, where futures and

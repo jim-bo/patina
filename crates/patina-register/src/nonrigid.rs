@@ -135,7 +135,10 @@ pub fn flow(fixed: &Gray, moving: &Gray, opts: FlowOptions) -> Flow {
     let mut fp = vec![f];
     let mut mp = vec![m];
     let mut cp = vec![conf];
-    while fp.last().is_some_and(|g| g.width.min(g.height) / 2 >= opts.min_size) {
+    while fp
+        .last()
+        .is_some_and(|g| g.width.min(g.height) / 2 >= opts.min_size)
+    {
         let nf = fp.last().map(Gray::half).unwrap_or_else(|| unreachable!());
         let nm = mp.last().map(Gray::half).unwrap_or_else(|| unreachable!());
         let nc = cp.last().map(Gray::half).unwrap_or_else(|| unreachable!());
@@ -156,7 +159,14 @@ pub fn flow(fixed: &Gray, moving: &Gray, opts: FlowOptions) -> Flow {
     u
 }
 
-fn demons_level(f: &Gray, m: &Gray, conf: &Gray, u: &mut Flow, iterations: usize, opts: FlowOptions) {
+fn demons_level(
+    f: &Gray,
+    m: &Gray,
+    conf: &Gray,
+    u: &mut Flow,
+    iterations: usize,
+    opts: FlowOptions,
+) {
     let (w, h) = (f.width, f.height);
     let (fgx, fgy) = f.gradients();
     let (mgx, mgy) = m.gradients();

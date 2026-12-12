@@ -102,7 +102,12 @@ fn non_rigid_recovers_a_bump() {
 
 #[test]
 fn landmark_fit_reports_residuals() {
-    let pts = [(100.0, 100.0), (900.0, 150.0), (500.0, 800.0), (1200.0, 900.0)];
+    let pts = [
+        (100.0, 100.0),
+        (900.0, 150.0),
+        (500.0, 800.0),
+        (1200.0, 900.0),
+    ];
     let pairs: Vec<patina_register::PointPair> = pts
         .iter()
         .map(|&(x, y)| {

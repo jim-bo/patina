@@ -60,36 +60,81 @@ fn check(region: &str, fixed: &str, moving: &str, method: Method, median_um: f64
         return;
     };
     assert!(fit::median(&e) < median_um, "median {} um", fit::median(&e));
-    assert!(fit::quantile(&e, 0.9) < p90_um, "p90 {} um", fit::quantile(&e, 0.9));
+    assert!(
+        fit::quantile(&e, 0.9) < p90_um,
+        "p90 {} um",
+        fit::quantile(&e, 0.9)
+    );
 }
 
 #[test]
 fn tile_he_to_warped_he() {
-    check("orion-crc01-tile", "he.ome.tif", "he-warped.ome.tif", Method::NonRigid, 0.65, 1.3);
+    check(
+        "orion-crc01-tile",
+        "he.ome.tif",
+        "he-warped.ome.tif",
+        Method::NonRigid,
+        0.65,
+        1.3,
+    );
 }
 
 #[test]
 fn tile_if_to_warped_he() {
-    check("orion-crc01-tile", "if.ome.tif", "he-warped.ome.tif", Method::NonRigid, 1.3, 2.6);
+    check(
+        "orion-crc01-tile",
+        "if.ome.tif",
+        "he-warped.ome.tif",
+        Method::NonRigid,
+        1.3,
+        2.6,
+    );
 }
 
 #[test]
 fn tile_same_section_he_to_if() {
-    check("orion-crc01-tile", "if.ome.tif", "he.ome.tif", Method::Similarity, 2.0, 4.0);
+    check(
+        "orion-crc01-tile",
+        "if.ome.tif",
+        "he.ome.tif",
+        Method::Similarity,
+        2.0,
+        4.0,
+    );
 }
 
 #[test]
 fn whole_he_to_warped_he() {
-    check("orion-crc01-whole", "he.ome.tif", "he-warped.ome.tif", Method::NonRigid, 20.8, 41.6);
+    check(
+        "orion-crc01-whole",
+        "he.ome.tif",
+        "he-warped.ome.tif",
+        Method::NonRigid,
+        20.8,
+        41.6,
+    );
 }
 
 #[test]
 fn whole_if_to_warped_he() {
-    check("orion-crc01-whole", "if.ome.tif", "he-warped.ome.tif", Method::NonRigid, 41.6, 83.2);
+    check(
+        "orion-crc01-whole",
+        "if.ome.tif",
+        "he-warped.ome.tif",
+        Method::NonRigid,
+        41.6,
+        83.2,
+    );
 }
 
 #[test]
 fn whole_same_section_he_to_if() {
-    check("orion-crc01-whole", "if.ome.tif", "he.ome.tif", Method::Similarity, 20.8, 41.6);
+    check(
+        "orion-crc01-whole",
+        "if.ome.tif",
+        "he.ome.tif",
+        Method::Similarity,
+        20.8,
+        41.6,
+    );
 }
-

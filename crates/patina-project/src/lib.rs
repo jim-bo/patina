@@ -19,7 +19,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide, ProjectId,
-    ProjectInfo, ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+    ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::{PatinaError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -220,6 +220,15 @@ impl LocalStore {
             "CREATE TABLE IF NOT EXISTS detection_set (
                 slide_id INTEGER PRIMARY KEY REFERENCES slide(id) ON DELETE CASCADE,
                 data BLOB NOT NULL,
+                created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS registration (
+                id INTEGER PRIMARY KEY,
+                fixed_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+                moving_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+                method TEXT NOT NULL,
+                json TEXT NOT NULL,
+                revision INTEGER NOT NULL,
                 created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             );",
         )
@@ -1356,6 +1365,87 @@ impl ProjectStore for LocalStore {
             }
         }
         Ok(n)
+    }
+
+    async fn list_registrations(&self, project: &ProjectId) -> Result<Vec<RegistrationRecord>> {
+        self.check(project)?;
+        let rows: Vec<(i64, String, i64, String, String, String)> = self.with(|c| {
+            let mut st = c.prepare(
+                "SELECT id, json, revision, created_by, created_at, updated_at
+                 FROM registration ORDER BY id",
+            )?;
+            st.query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+            })?
+            .collect()
+        })?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (id, json, rev, by, at, up) in rows {
+            let mut r: RegistrationRecord = serde_json::from_str(&json).map_err(|e| {
+                PatinaError::Backend(format!("registration {id} is unreadable: {e}"))
+            })?;
+            r.id = id.to_string();
+            r.revision = rev as u64;
+            r.created_by = by;
+            r.created_at = at;
+            r.updated_at = up;
+            out.push(r);
+        }
+        Ok(out)
+    }
+
+    async fn save_registration(
+        &self,
+        project: &ProjectId,
+        record: &RegistrationRecord,
+    ) -> Result<RegistrationRecord> {
+        self.check(project)?;
+        let fixed = parse_id(&record.fixed, "slide")?;
+        let moving = parse_id(&record.moving, "slide")?;
+        let (actor, t) = (self.actor(), now());
+        let mut stored = record.clone();
+        stored.id = String::new();
+        let json = serde_json::to_string(&stored)
+            .map_err(|e| PatinaError::Backend(format!("registration: {e}")))?;
+        let id = if record.id.is_empty() {
+            self.with(|c| {
+                c.execute(
+                    "INSERT INTO registration
+                     (fixed_id, moving_id, method, json, revision, created_by, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6, ?6)",
+                    params![fixed, moving, record.method, json, actor, t],
+                )?;
+                Ok(c.last_insert_rowid())
+            })?
+        } else {
+            let id = parse_id(&record.id, "registration")?;
+            let n = self.with(|c| {
+                c.execute(
+                    "UPDATE registration SET fixed_id = ?2, moving_id = ?3, method = ?4, json = ?5,
+                     revision = revision + 1, updated_at = ?6 WHERE id = ?1",
+                    params![id, fixed, moving, record.method, json, t],
+                )
+            })?;
+            if n == 0 {
+                return Err(PatinaError::NotFound(format!("registration {id}")));
+            }
+            id
+        };
+        self.list_registrations(project)
+            .await?
+            .into_iter()
+            .find(|r| r.id == id.to_string())
+            .ok_or_else(|| PatinaError::NotFound(format!("registration {id}")))
+    }
+
+    async fn delete_registration(&self, project: &ProjectId, id: &RegistrationId) -> Result<()> {
+        self.check(project)?;
+        let key = parse_id(id, "registration")?;
+        let n = self.with(|c| c.execute("DELETE FROM registration WHERE id = ?1", [key]))?;
+        if n == 0 {
+            return Err(PatinaError::NotFound(format!("registration {id}")));
+        }
+        Ok(())
     }
 }
 

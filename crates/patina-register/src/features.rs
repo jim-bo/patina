@@ -270,7 +270,13 @@ mod tests {
     fn blobs(w: usize, h: usize, seed: u64) -> Gray {
         let mut r = Rng::new(seed);
         let centres: Vec<(f64, f64, f64)> = (0..250)
-            .map(|_| (r.unit() * w as f64, r.unit() * h as f64, 2.0 + r.unit() * 5.0))
+            .map(|_| {
+                (
+                    r.unit() * w as f64,
+                    r.unit() * h as f64,
+                    2.0 + r.unit() * 5.0,
+                )
+            })
             .collect();
         Gray::from_fn(w, h, |x, y| {
             let mut v = 0.0;

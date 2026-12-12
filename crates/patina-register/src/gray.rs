@@ -229,7 +229,9 @@ impl Gray {
 
 /// Threads to use for per-row work.
 fn threads() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get()).min(16)
+    std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(16)
 }
 
 /// Fill a `width` x `height` buffer row by row, rows split across threads.

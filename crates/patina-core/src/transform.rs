@@ -134,6 +134,13 @@ impl DisplacementField {
     }
 }
 
+/// A matched point on two slides, in level-0 pixels: a landmark.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PointPair {
+    pub moving: [f64; 2],
+    pub fixed: [f64; 2],
+}
+
 /// How a moving slide's level-0 pixels map into the fixed slide's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -294,7 +301,11 @@ mod tests {
         let a = similarity(2.0, 0.3, 5.0, 7.0);
         let b = [1.0, 0.2, -3.0, 0.1, 0.9, 4.0];
         let p = Vec2::new(10.0, -20.0);
-        assert!(close(apply(&compose(&b, &a), p), apply(&b, apply(&a, p)), 1e-9));
+        assert!(close(
+            apply(&compose(&b, &a), p),
+            apply(&b, apply(&a, p)),
+            1e-9
+        ));
         let t = Transform::affine(a).then(Transform::affine(b));
         assert!(close(t.forward(p), apply(&b, apply(&a, p)), 1e-9));
     }
@@ -310,7 +321,11 @@ mod tests {
             affine: similarity(1.0, 0.1, 20.0, 10.0),
             field,
         };
-        for p in [Vec2::new(50.0, 60.0), Vec2::new(250.0, 310.0), Vec2::new(390.0, 20.0)] {
+        for p in [
+            Vec2::new(50.0, 60.0),
+            Vec2::new(250.0, 310.0),
+            Vec2::new(390.0, 20.0),
+        ] {
             let q = t.forward(p);
             assert!(close(t.inverse(q).unwrap(), p, 1e-3), "{p:?}");
         }

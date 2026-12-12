@@ -22,6 +22,7 @@ pub mod preprocess;
 
 use std::time::Instant;
 
+pub use patina_core::PointPair;
 use patina_core::transform::{Affine, apply, compose, invert};
 use patina_core::{DisplacementField, PatinaError, TileSource, Transform, Vec2};
 use serde::{Deserialize, Serialize};
@@ -106,13 +107,6 @@ impl Default for Options {
     }
 }
 
-/// A matched point on both slides, in level-0 pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct PointPair {
-    pub moving: [f64; 2],
-    pub fixed: [f64; 2],
-}
-
 /// The outcome of [`register`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Registration {
@@ -151,8 +145,14 @@ pub fn fit_landmarks(pairs: &[PointPair], model: Model) -> Result<(Affine, Vec<f
             pairs.len()
         ));
     }
-    let src: Vec<Vec2> = pairs.iter().map(|p| Vec2::new(p.moving[0], p.moving[1])).collect();
-    let dst: Vec<Vec2> = pairs.iter().map(|p| Vec2::new(p.fixed[0], p.fixed[1])).collect();
+    let src: Vec<Vec2> = pairs
+        .iter()
+        .map(|p| Vec2::new(p.moving[0], p.moving[1]))
+        .collect();
+    let dst: Vec<Vec2> = pairs
+        .iter()
+        .map(|p| Vec2::new(p.fixed[0], p.fixed[1]))
+        .collect();
     let m = fit::fit(model, &src, &dst).ok_or("the landmarks are degenerate (all in a line?)")?;
     let r = fit::residuals(&m, &src, &dst);
     Ok((m, r))
@@ -254,7 +254,10 @@ pub fn register(
         .filter(|(_, k)| **k)
         .map(|((s, d), _)| (lift(*s, m.downsample), lift(*d, f.downsample)))
         .collect();
-    let unit_scale = match (fixed.info().microns_per_pixel, moving.info().microns_per_pixel) {
+    let unit_scale = match (
+        fixed.info().microns_per_pixel,
+        moving.info().microns_per_pixel,
+    ) {
         (Some(u), Some(_)) if u > 0.0 => Some(u),
         _ => None,
     };
@@ -295,9 +298,8 @@ pub fn register(
             prepare_pair(fixed, moving, opts.non_rigid_dim, opts)?
         };
         let (dsf, dsm) = (f2.downsample, m2.downsample);
-        let inv = invert(&rigid_l0).ok_or_else(|| {
-            PatinaError::Backend("the rigid transform is singular".into())
-        })?;
+        let inv = invert(&rigid_l0)
+            .ok_or_else(|| PatinaError::Backend("the rigid transform is singular".into()))?;
         // Rigidly aligned moving image on the fixed grid.
         let moving_rigid = m2.image.warp(f2.image.width, f2.image.height, 0.0, |x, y| {
             let p = apply(&inv, Vec2::new((x + 0.5) * dsf, (y + 0.5) * dsf));

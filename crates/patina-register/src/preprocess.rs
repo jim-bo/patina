@@ -25,7 +25,9 @@ use crate::gray::Gray;
 pub enum Modality {
     Brightfield,
     /// Fluorescence, with the channel used for registration.
-    Fluorescence { channel: u32 },
+    Fluorescence {
+        channel: u32,
+    },
 }
 
 /// A slide read and processed for registration.
@@ -283,7 +285,9 @@ pub fn norm_img_stats(g: &Gray, mask: &[bool], target: &[f64; 5]) -> Gray {
         }
     }
     let map = |v: f64| -> f64 {
-        let i = pairs.partition_point(|p| p.0 <= v).clamp(1, pairs.len() - 1);
+        let i = pairs
+            .partition_point(|p| p.0 <= v)
+            .clamp(1, pairs.len() - 1);
         let (a, b) = (pairs[i - 1], pairs[i]);
         let t = ((v - a.0) / (b.0 - a.0).max(1e-9)).clamp(0.0, 1.0);
         a.1 + t * (b.1 - a.1)

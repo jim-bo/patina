@@ -51,14 +51,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let text = std::fs::read_to_string(csv)?;
         let mut errs = Vec::new();
         for line in text.lines().skip(1) {
-            let v: Vec<f64> = line.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            let v: Vec<f64> = line
+                .split(',')
+                .filter_map(|s| s.trim().parse().ok())
+                .collect();
             if v.len() == 4 {
                 let q = reg.transform.forward(Vec2::new(v[0], v[1]));
                 errs.push((q.x - v[2]).hypot(q.y - v[3]) * um);
                 if std::env::var("PATINA_DEBUG").is_ok() {
-                    let p = reg.transform.inverse(Vec2::new(v[2], v[3])).unwrap_or(Vec2::new(0.0, 0.0));
+                    let p = reg
+                        .transform
+                        .inverse(Vec2::new(v[2], v[3]))
+                        .unwrap_or(Vec2::new(0.0, 0.0));
                     let inv_err = (p.x - v[0]).hypot(p.y - v[1]) * um;
-                    eprintln!("{:8.1} {:8.1} -> err {:.1} um, inverse err {:.1} um", v[2], v[3], errs[errs.len() - 1], inv_err);
+                    eprintln!(
+                        "{:8.1} {:8.1} -> err {:.1} um, inverse err {:.1} um",
+                        v[2],
+                        v[3],
+                        errs[errs.len() - 1],
+                        inv_err
+                    );
                 }
             }
         }
@@ -71,11 +83,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut errs = Vec::new();
         for i in 1..10 {
             for j in 1..10 {
-                let p = Vec2::new(info.width() as f64 * i as f64 / 10.0, info.height() as f64 * j as f64 / 10.0);
+                let p = Vec2::new(
+                    info.width() as f64 * i as f64 / 10.0,
+                    info.height() as f64 * j as f64 / 10.0,
+                );
                 let q = reg.transform.forward(p);
                 errs.push((q.x - p.x).hypot(q.y - p.y) * um);
                 if std::env::var("PATINA_DEBUG").is_ok() {
-                    eprintln!("{:8.1} {:8.1} -> err {:.1} um", p.x, p.y, errs[errs.len() - 1]);
+                    eprintln!(
+                        "{:8.1} {:8.1} -> err {:.1} um",
+                        p.x,
+                        p.y,
+                        errs[errs.len() - 1]
+                    );
                 }
             }
         }

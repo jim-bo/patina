@@ -124,7 +124,9 @@ impl Tissue {
 /// committed because the images' licence is not stated).
 pub fn orion_dir() -> Option<PathBuf> {
     let candidates = [
-        std::env::var("PATINA_REGISTRATION_DATA").ok().map(PathBuf::from),
+        std::env::var("PATINA_REGISTRATION_DATA")
+            .ok()
+            .map(PathBuf::from),
         Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test-data/registration")),
     ];
     candidates
