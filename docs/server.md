@@ -99,8 +99,8 @@ refuses updates and deletes of its rows.
 
 ## In the desktop app
 
-The start screen lists **Sources**: *This computer* (local projects and
-recent files) and each server you have signed in to, with `patina serve`'s
+The start screen lists **Sources**: *This computer* (the slide library and
+its projects) and each server you have signed in to, with `patina serve`'s
 server added automatically when it is running on this computer. **Sign in
 to a server…** asks for the address, login and password; the server and a
 sign-in token are remembered in `servers.json` in the settings folder, the
@@ -156,7 +156,8 @@ Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
 - **PHI status.** Each slide has a `phi` flag in `server.db` (default
   `unknown`), recorded but not enforced: which states exist, who may certify
   them and what each one gates (sharing, export, cloud AI) is still being
-  designed.
+  designed. A proposal is in
+  [reference/phi-checks.md](reference/phi-checks.md).
 - **Postgres.** The plan suggested sqlx with SQLite or Postgres. The server
   uses rusqlite, like local projects, so a server project file is the same
   file the desktop writes; a Postgres back end can come when one server

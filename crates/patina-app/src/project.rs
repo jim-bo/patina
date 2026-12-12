@@ -22,6 +22,12 @@ use crate::overview;
 pub const DEMO_URI: &str = "patina:demo";
 pub const DEMO_MULTIPLEX_URI: &str = "patina:demo-multiplex";
 
+/// The id that opens the whole slide library as a project.
+#[cfg(not(target_arch = "wasm32"))]
+pub use patina_project::LIBRARY_ID;
+#[cfg(target_arch = "wasm32")]
+pub const LIBRARY_ID: &str = "library";
+
 /// Longest edge of a stored thumbnail, in pixels.
 pub const THUMB_PX: u32 = 256;
 
@@ -52,6 +58,9 @@ pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
 
 /// Records who makes the next changes in a store.
 pub type ActorSetter = Box<dyn Fn(&str) + Send + Sync>;
+
+/// Writes the open project to a project file at the path given.
+pub type Exporter = Arc<dyn Fn(&str) -> Result<serde_json::Value, String> + Send + Sync>;
 
 /// Opens a project's slides; server projects need the sign-in token.
 pub type Opener = Arc<dyn Fn(&str) -> Result<Arc<dyn TileSource>, String> + Send + Sync>;
@@ -197,9 +206,14 @@ pub struct Session {
     /// Data changed in the store; reload before the next frame.
     pub dirty: bool,
     pub last_error: Option<String>,
-    /// The hidden project that keeps slides opened without a project: no
-    /// browser, and project commands do not see it.
-    pub scratch: bool,
+    /// The whole slide library rather than one project: its projects show
+    /// where a project's datasets do.
+    pub library_view: bool,
+    /// The project lives in the slide library (as opposed to a project file
+    /// opened on its own, or a server).
+    pub in_library: bool,
+    /// Writes the project to a standalone project file.
+    pub export: Option<Exporter>,
     /// What the user may do here. Local projects allow everything.
     pub access: patina_core::Access,
     /// Where the project lives: "This computer" or a server's name.
@@ -210,7 +224,44 @@ pub struct Session {
     pub opener: Option<Opener>,
 }
 
+/// What the browser calls things: a project's datasets, or the library's
+/// projects.
+#[derive(Clone, Copy)]
+pub struct Words {
+    /// "Dataset" or "Project".
+    pub group: &'static str,
+    /// "Datasets" or "Projects".
+    pub groups: &'static str,
+    /// "dataset" or "project".
+    pub group_lc: &'static str,
+    /// "Unsorted" or "Not in a project".
+    pub ungrouped: &'static str,
+    /// "project" or "library": what holds the slides.
+    pub container: &'static str,
+}
+
 impl Session {
+    /// The browser's words for this session.
+    pub fn words(&self) -> Words {
+        if self.library_view {
+            Words {
+                group: "Project",
+                groups: "Projects",
+                group_lc: "project",
+                ungrouped: "Not in a project",
+                container: "library",
+            }
+        } else {
+            Words {
+                group: "Dataset",
+                groups: "Datasets",
+                group_lc: "dataset",
+                ungrouped: "Unsorted",
+                container: "project",
+            }
+        }
+    }
+
     pub fn new(
         store: Arc<dyn ProjectStore>,
         id: ProjectId,
@@ -244,7 +295,9 @@ impl Session {
             local_thumbs: HashMap::new(),
             dirty: true,
             last_error: None,
-            scratch: false,
+            library_view: false,
+            in_library: false,
+            export: None,
             access: patina_core::Access::local(""),
             source: "This computer".into(),
             server_url: None,
@@ -597,35 +650,17 @@ pub fn default_config_dir() -> Option<std::path::PathBuf> {
     None
 }
 
-/// Most projects kept in the recent list.
-const RECENT_LIMIT: usize = 10;
-
-/// Recently opened project files in `dir`'s list, newest first.
-pub fn recent_projects(dir: &std::path::Path) -> Vec<String> {
-    read_list(dir, "recent-projects.json")
-}
-
-/// Put `path` at the top of the recent projects in `dir`, remember its
-/// project name for the start screen, and return the new list.
-pub fn remember_project(dir: &std::path::Path, path: &str, name: &str) -> Vec<String> {
-    let path = std::fs::canonicalize(path)
-        .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned());
-    let mut names = recent_project_names(dir);
-    names.insert(path.clone(), name.to_owned());
-    let list = push_front(dir, "recent-projects.json", path);
-    names.retain(|k, _| list.contains(k));
-    write_json(dir, "recent-project-names.json", &names);
-    list
-}
-
-/// Project names by path, as last seen, so the start screen can show
-/// "Lung study" rather than the file name.
-pub fn recent_project_names(dir: &std::path::Path) -> std::collections::BTreeMap<String, String> {
-    std::fs::read_to_string(dir.join("recent-project-names.json"))
+/// Project files listed in the settings folder's `recent-projects.json`
+/// (written by Patina before the library), newest first.
+pub fn recent_project_files(dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("recent-projects.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
+
+/// Most slides kept in the recent list.
+const RECENT_LIMIT: usize = 10;
 
 /// Slide files recently opened outside a project, newest first.
 pub fn recent_slides(dir: &std::path::Path) -> Vec<String> {
@@ -663,9 +698,161 @@ fn write_json(dir: &std::path::Path, file: &str, value: &impl serde::Serialize) 
     );
 }
 
-/// The file that keeps slides opened without a project.
-pub fn scratch_path(dir: &std::path::Path) -> std::path::PathBuf {
-    dir.join("scratch.patina")
+/// A project in the library, as the start screen lists it.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct LibraryProject {
+    pub id: String,
+    pub name: String,
+    pub slides: usize,
+    pub datasets: usize,
+    pub opened_at: Option<String>,
+}
+
+/// The slide library: one store in the settings folder that indexes every
+/// slide opened or added, wherever it is, with projects as collections of
+/// those slides.
+#[derive(Clone)]
+pub struct Library {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub store: Arc<patina_project::LocalStore>,
+    /// The projects, last opened first, for the start screen.
+    pub projects: Vec<LibraryProject>,
+    /// How many slides the library holds.
+    pub slides: usize,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Library {
+    /// Open the library in `dir`, creating it the first time. A new library
+    /// takes in what older Patina kept: the scratch project's slides and
+    /// every project file in the recent list, which stay as they are.
+    /// Returns what was imported, if anything.
+    pub fn open(dir: &std::path::Path, user: &str) -> Result<(Self, serde_json::Value), String> {
+        let path = dir.join(patina_project::LIBRARY_FILE);
+        let new = !path.exists();
+        let store =
+            patina_project::LocalStore::open_library(&path, user).map_err(|e| e.to_string())?;
+        let mut imported = Vec::new();
+        if new {
+            let scratch = dir.join("scratch.patina");
+            if scratch.is_file() {
+                match store.import_file(&scratch, false) {
+                    Ok(r) => imported.push(serde_json::json!({ "file": scratch, "report": r })),
+                    Err(e) => log::warn!("library: {e}"),
+                }
+            }
+            for file in recent_project_files(dir) {
+                if !std::path::Path::new(&file).is_file() {
+                    continue;
+                }
+                match store.import_file(std::path::Path::new(&file), true) {
+                    Ok(r) => imported.push(serde_json::json!({ "file": file, "report": r })),
+                    Err(e) => log::warn!("library: {e}"),
+                }
+            }
+        }
+        let mut lib = Self {
+            store: Arc::new(store),
+            projects: Vec::new(),
+            slides: 0,
+        };
+        lib.refresh();
+        Ok((lib, serde_json::Value::Array(imported)))
+    }
+
+    /// Reload the project list.
+    pub fn refresh(&mut self) {
+        self.slides = self.store.slide_count().unwrap_or(0);
+        self.projects = self
+            .store
+            .projects()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| LibraryProject {
+                id: p.id,
+                name: p.name,
+                slides: p.slides,
+                datasets: p.datasets,
+                opened_at: p.opened_at,
+            })
+            .collect();
+    }
+
+    /// The project a `project.open` argument names: the library itself, a
+    /// project file to import (or that is already imported), or a project
+    /// in the library by id or name. Also returns what an import did.
+    pub fn resolve(&self, target: &str) -> Result<(String, Option<serde_json::Value>), String> {
+        if target == LIBRARY_ID {
+            return Ok((target.to_owned(), None));
+        }
+        let path = std::path::Path::new(target);
+        if path.is_file() {
+            let r = self
+                .store
+                .import_file(path, true)
+                .map_err(|e| e.to_string())?;
+            let id = r
+                .projects
+                .first()
+                .cloned()
+                .ok_or_else(|| format!("{target} holds no project"))?;
+            return Ok((id, Some(serde_json::to_value(&r).unwrap_or_default())));
+        }
+        match self.store.find_project(target).map_err(|e| e.to_string())? {
+            Some(id) => Ok((id, None)),
+            None => Err(format!("no project or project file called {target}")),
+        }
+    }
+
+    /// Add an empty project.
+    pub fn create(&self, name: &str) -> Result<String, String> {
+        self.store
+            .create_project(name, "")
+            .map(|p| p.id)
+            .map_err(|e| e.to_string())
+    }
+
+    /// A session on one of the library's projects, or on the whole library.
+    pub fn session(&self, project: &str) -> Result<Session, String> {
+        let store = self.store.clone();
+        let s2 = store.clone();
+        let mut s = Session::new(
+            store.clone(),
+            project.to_owned(),
+            None,
+            Some(Box::new(move |a: &str| s2.set_actor(a))),
+        )?;
+        s.in_library = true;
+        s.library_view = project == LIBRARY_ID;
+        if !s.library_view {
+            let _ = store.mark_opened(project);
+            let (store, id) = (store.clone(), project.to_owned());
+            s.export = Some(Arc::new(move |path: &str| {
+                store
+                    .export_project(&id, std::path::Path::new(path))
+                    .map(|r| serde_json::to_value(r).unwrap_or_default())
+                    .map_err(|e| e.to_string())
+            }));
+        }
+        Ok(s)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Library {
+    pub fn open(_dir: &std::path::Path, _user: &str) -> Result<(Self, serde_json::Value), String> {
+        Err("the slide library is not available in the browser".into())
+    }
+    pub fn refresh(&mut self) {}
+    pub fn resolve(&self, _target: &str) -> Result<(String, Option<serde_json::Value>), String> {
+        Err("the slide library is not available in the browser".into())
+    }
+    pub fn create(&self, _name: &str) -> Result<String, String> {
+        Err("the slide library is not available in the browser".into())
+    }
+    pub fn session(&self, _project: &str) -> Result<Session, String> {
+        Err("the slide library is not available in the browser".into())
+    }
 }
 
 /// True for a slide on this computer, as opposed to a URL or a demo slide.
@@ -686,12 +873,19 @@ pub fn open_local(path: &str, create: Option<&str>, user: &str) -> Result<Sessio
     let store = Arc::new(store);
     let id = store.id().to_owned();
     let s2 = store.clone();
-    Session::new(
-        store,
-        id,
+    let mut s = Session::new(
+        store.clone(),
+        id.clone(),
         Some(path.to_owned()),
         Some(Box::new(move |a: &str| s2.set_actor(a))),
-    )
+    )?;
+    s.export = Some(Arc::new(move |path: &str| {
+        store
+            .export_project(&id, std::path::Path::new(path))
+            .map(|r| serde_json::to_value(r).unwrap_or_default())
+            .map_err(|e| e.to_string())
+    }));
+    Ok(s)
 }
 
 /// Open a project on a signed-in server.
@@ -721,8 +915,23 @@ pub fn open_local(_path: &str, _create: Option<&str>, _user: &str) -> Result<Ses
     Err("local projects are not available in the browser".into())
 }
 
+/// True for a folder that is one OME-Zarr image: named `*.zarr`, or with
+/// Zarr metadata (`.zattrs`, `.zgroup` or `zarr.json`) at its top.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_zarr_folder(p: &std::path::Path) -> bool {
+    p.is_dir()
+        && (p
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zarr"))
+            || [".zattrs", ".zgroup", "zarr.json"]
+                .iter()
+                .any(|f| p.join(f).is_file()))
+}
+
 /// Files under `paths` that look like slides: files with a slide
-/// extension, and `.zarr` folders (not looked inside).
+/// extension, and OME-Zarr folders (not looked inside). Folders are
+/// searched recursively. Local paths come back absolute, so the same file
+/// is always the same slide in the library.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
     use std::path::Path;
@@ -739,10 +948,15 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
         let mut entries: Vec<_> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
         entries.sort();
         for p in entries {
-            let zarr = p
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("zarr"));
-            if p.is_dir() && !zarr {
+            let hidden = p
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+            if hidden {
+                continue;
+            }
+            if is_zarr_folder(&p) {
+                out.push(p.to_string_lossy().into_owned());
+            } else if p.is_dir() {
                 if depth < 8 {
                     walk(&p, out, is_slide, depth + 1);
                 }
@@ -751,19 +965,23 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
             }
         }
     }
+    let absolute = |p: String| {
+        if is_local_file(&p) {
+            std::fs::canonicalize(&p).map_or(p, |c| c.to_string_lossy().into_owned())
+        } else {
+            p
+        }
+    };
     let mut out = Vec::new();
     for p in paths {
         let path = Path::new(p);
-        let zarr = path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("zarr"));
-        if path.is_dir() && !zarr {
+        if path.is_dir() && !is_zarr_folder(path) {
             walk(path, &mut out, &is_slide, 0);
         } else {
             out.push(p.clone());
         }
     }
-    out
+    out.into_iter().map(absolute).collect()
 }
 
 #[cfg(target_arch = "wasm32")]

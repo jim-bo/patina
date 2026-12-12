@@ -1,13 +1,23 @@
-# Projects
+# The slide library and projects
 
-A Patina project is one file, `NAME.patina`, that keeps everything you do
-with a set of slides: which slides belong to it, how they are grouped, their
-tags and metadata, each slide's annotations and display settings. The slide
-files stay where they are. Patina never moves, changes or deletes them.
+Patina keeps one **slide library** on your computer: a single database in
+Patina's settings folder that indexes every slide you have opened or added,
+wherever the file lives, with its tags, metadata, annotations and display
+settings. **Projects** are collections of those slides, organised into
+datasets. A slide can be in any number of projects and is still one record:
+tag it, annotate it or change its display settings in one project and every
+other project sees the same. It works like a Lightroom catalog: one place
+that knows everything, with collections inside it.
 
-The project file is SQLite, so it is a single file you can copy, back up or
-open with any SQLite tool. Slide paths inside the project's folder are stored
-relative to it, so a project folder with its slides can move as a whole.
+A project can still be saved as a standalone file, `NAME.patina`, to share
+or back up, and a `.patina` file someone gives you is imported into your
+library when you open it. The slide files stay where they are. Patina never
+moves, copies, changes or deletes them.
+
+The library and project files are SQLite, so each is a single file you can
+copy, back up or open with any SQLite tool. Inside a project file, slide
+paths in the file's folder are stored relative to it, so a project folder
+with its slides can move as a whole.
 
 The design, and how it compares with OMERO and QuPath, is in
 [reference/projects-compared.md](reference/projects-compared.md).
@@ -17,25 +27,74 @@ The design, and how it compares with OMERO and QuPath, is in
 ## Starting
 
 With nothing open, Patina shows a start screen: open a slide, try the demo
-slide, create a project or open one, and a list of the last ten projects you
-opened. A project whose file has moved or gone shows greyed out, with its
-path on hover.
+slide, open the slide library, create a project, open a project file, and
+the library's projects, last opened first, with their slide counts.
 
-### Slides opened without a project
+### Where the library is
 
-A slide file opened with no project open (File > Open slide…, drag and drop,
-or `patina SLIDE`) goes into a scratch project, `scratch.patina` in Patina's
-settings folder. Its annotations and display settings are saved there the
-same way as in any project, so opening the same file again later brings them
-back. The scratch project stays out of the way: it has no browser, it is not
-in the recent list, and `project.*` commands treat it as "no project open".
-Open or create a real project to organise slides; slides opened while a real
-project is open are not added to either.
+The library is `library.db` in Patina's settings folder:
+`PATINA_CONFIG_DIR` if set, otherwise `~/.config/patina` (or
+`$XDG_CONFIG_HOME/patina`) on Linux, `~/Library/Application Support/Patina`
+on macOS and `%APPDATA%\Patina` on Windows. Back it up like any other file
+(with Patina closed).
 
-The settings folder is `PATINA_CONFIG_DIR` if set, otherwise
-`~/.config/patina` (or `$XDG_CONFIG_HOME/patina`) on Linux,
-`~/Library/Application Support/Patina` on macOS and `%APPDATA%\Patina` on
-Windows. It also holds `recent-projects.json`.
+### Slides opened on their own
+
+A slide file opened with File > Open slide…, drag and drop, or `patina
+SLIDE` goes into the library (or, if a project from the library is open,
+into that project). Its annotations and display settings are saved the same
+way as in any project, so opening the same file again later brings them
+back, and it shows in File > Slide library (Ctrl/Cmd+Shift+L) under "Not in
+a project" until you put it in one.
+
+### Upgrading from an older Patina
+
+Before the library, each project was its own file, slides opened on their
+own went into `scratch.patina` in the settings folder, and the start screen
+listed `recent-projects.json`. The first time a newer Patina starts, it
+creates the library and imports the scratch project's slides and every
+project file in that recent list that still exists. The old files are read,
+never changed, and can be deleted once you are happy. Any other project file
+is imported when you open it.
+
+## The library view
+
+![The slide library](screenshots/library-browser.png)
+
+File > Slide library shows every slide on this computer in the same browser
+as a project, with the projects where a project's datasets go:
+
+- **All slides**, each **project** with its slide count, and **Not in a
+  project**. Drop slides on a project to add them to it, double-click a
+  project (or right-click > Open project) to open it, right-click to rename
+  or delete it. Deleting a project never removes its slides from the
+  library; the project goes to the library trash.
+- Add slides or a whole folder here to index them without putting them in a
+  project.
+- **Remove from library** forgets a slide everywhere: it leaves every
+  project, and its record, annotations and display settings go to the
+  library trash. The file is not touched.
+
+Inside a project, the **Library** button at the top of the tree goes back.
+**Remove from project** takes a slide out of that project only; it stays in
+the library with everything recorded about it.
+
+## Sharing a project
+
+- **Save project as file…** (`project.export`) writes the open project to a
+  new `.patina` file: its slides, datasets, tags, metadata, display
+  settings, annotations, detections and thumbnails. It never overwrites a
+  file. Save it next to the slides (or in a folder above them) and the paths
+  are stored relative to it, so the whole folder can be zipped and sent.
+- **Open project file…** (`project.open` with a path) imports a `.patina`
+  file into the library and opens it. The file is read, never changed;
+  files from older Patina versions are upgraded in memory. The project keeps
+  its id, so opening the same file again opens the project already in the
+  library instead of importing it twice. Slides the library already has (the
+  same file) are not added again: the project gets the existing slide, keeps
+  the library's tags, values and annotations, and adds what the file has
+  that the library does not. Annotations that differ go to the library trash
+  (`project.trash`), so nothing is lost.
 
 ## Organising slides
 
@@ -44,7 +103,9 @@ Windows. It also holds `recent-projects.json`.
   dataset"). Slides in no dataset show under **Unsorted**. Deleting a
   dataset never removes its slides; they stay in their other datasets or go
   to Unsorted.
-- **Tags** are project-wide labels. Add them to one slide or a whole
+- **Tags** are labels in the library; a project lists the tags its slides
+  use. Renaming a tag renames it everywhere; deleting one in a project takes
+  it off that project's slides (and deletes it once no slide has it). Add them to one slide or a whole
   selection, drag slides onto a tag in the tree, or click a tag to see its
   slides.
 - **Key-value pairs** are free metadata per slide. Each pair records its
@@ -58,8 +119,8 @@ Windows. It also holds `recent-projects.json`.
 
 ## The browser
 
-File > New project… or Open project… (Ctrl/Cmd+Shift+O) shows the project
-browser, laid out like OMERO.web:
+File > New project… asks for a name and opens the new, empty project;
+opening a project shows its browser, laid out like OMERO.web:
 
 - **Left:** All slides, the datasets, Unsorted and the tags, with counts.
   Right-click a dataset to rename or delete it. Drop slides on a dataset to
@@ -91,8 +152,9 @@ quit. A crash loses at most that last second.
 
 Annotations use the revision check from Phase 1: a save based on an older
 revision than the stored one is refused rather than overwriting someone
-else's work. Removing a slide from the project puts its record, annotations
-and display settings in the project trash (`project.trash` lists it).
+else's work. Removing a slide from a project, deleting a dataset, project or
+tag, and import conflicts are recorded in the trash (`project.trash` lists
+it; in the library view it lists everything).
 
 ## Display settings
 
@@ -105,10 +167,15 @@ it. Channel settings apply only to slides with the same number of channels.
 
 ## Importing
 
-- **Slides:** File > Add slides… takes files or a folder (searched for
-  slide files; `.zarr` folders count as one slide). Pick a dataset or name a
-  new one and add tags in the same step. Dropping files on the browser adds
-  them too.
+- **Slides:** File > Add slides… takes files; File > Add folder of slides…
+  takes a folder and finds every slide in it and its subfolders (hidden
+  folders are skipped). An OME-Zarr image counts as one slide, whether its
+  folder is named `.zarr` or just holds Zarr metadata (`.zattrs` or
+  `zarr.json`); picking a folder or file inside one adds the whole image.
+  Pick a dataset or name a new one and add tags in the same step. Dropping
+  files or folders on the browser adds them too. With nothing open, slides
+  are added to the library. A file the library already knows is the same
+  slide, never a copy.
 - **Metadata from CSV:** File > Import metadata from CSV… One column names
   the slides, by slide name or file name, with or without the extension;
   Patina picks the column that matches the most slides and shows a preview of
@@ -132,9 +199,11 @@ then the open slide.
 
 | Command | What it does |
 | --- | --- |
-| `project.new`, `project.open`, `project.close` | Create (`path`, `name`), open (`path`) or close a project |
-| `project.info`, `project.recent` | Name, counts, datasets and tags; recently opened projects |
-| `project.add-slides` | `paths` (files or folders), optional `dataset` (created if new) and `tags` |
+| `project.new`, `project.open`, `project.close` | Create (`name`) in the library, open (`path`: a library project's id or name, or a `.patina` file to import) or close a project |
+| `library.open` | Open the whole library: every slide, with the projects as its groups |
+| `project.export` | Write the open project to a new `.patina` file (`path`) |
+| `project.info`, `project.recent` | Name, counts, datasets and tags; the library's projects, last opened first |
+| `project.add-slides` | `paths` (files or folders, searched recursively), optional `dataset` (created if new) and `tags`; into the library if no project is open |
 | `project.list-slides`, `project.slide` | Slides that pass a query, or one slide with everything recorded about it |
 | `project.filter`, `project.select` | Set the browser's tree node, filters and order; select slides |
 | `project.open-slide` | Open a slide with its saved annotations and display settings |
@@ -166,15 +235,37 @@ A query looks like this, and every part is optional:
 ```
 
 `scope` is `"all"`, `"unsorted"`, `{"dataset": ID}` or `{"tag": NAME}`.
+In the library view, every command works on the whole library and the
+"datasets" are its projects: `{"dataset": PROJECT_ID}` is a project's
+slides, `"unsorted"` the slides in no project, `project.link` and
+`project.unlink` put slides into or take them out of a project, and
+`project.create-dataset` makes a project.
+
+Without a settings folder (`StartOptions::config_dir` is `None`, as in most
+tests) there is no library: `project.new` with a `path` creates a project
+file and `project.open` opens one directly, as before.
 
 ## For developers
 
 `ProjectStore` in `patina-core` is the interface: the Phase 3 calls
 (datasets, tags, key-values, `query_slides`, display settings, thumbnails,
-trash, relink) have default bodies that return `Unsupported`, so the future
-server store (Phase 5) can implement them one at a time. `patina-project`
-holds the SQLite store (`LocalStore`, schema version 1) and the QuPath
-reader. The CSV import and the filter logic live in `patina-core`, so a
+trash, relink) have default bodies that return `Unsupported`, so a store can
+implement them one at a time. The server (`ServerStore`) and the desktop
+use the same trait, so the browser works the same on both.
+
+`patina-project` holds the SQLite store, `LocalStore`, for both kinds of
+file. Schema version 2 holds any number of projects: `project_slide` says
+which slides each project holds, datasets belong to a project, and every
+slide-level table (files, tags, key-values, display settings, annotations,
+detections) hangs off the slide, so it is shared by every project that holds
+it. A store opened as the library also answers to the pseudo-project
+`library` (`LIBRARY_ID`), whose "datasets" are the projects. A project file
+is the same schema with one project. `LocalStore::open` upgrades version 1
+files (one project per file) in place, which is what the server does with
+its project files; `import_file` reads a copy in memory and leaves the file
+alone. `import_file` and `export_project` (in `transfer.rs`) copy a project
+between stores, joining slides by their main file. The QuPath reader lives
+there too. The CSV import and the filter logic live in `patina-core`, so a
 server can reuse them.
 
 ## Not yet
@@ -184,3 +275,7 @@ server can reuse them.
   [reference/projects-compared.md](reference/projects-compared.md).
 - Multi-image files are added as their first image; Patina's readers do not
   list series yet, so there is nothing to group.
+- Restoring from the trash is by hand (its entries hold what was removed);
+  there is no Restore button yet.
+- The library is per computer. Sharing between people is by project files,
+  or through a Patina server.
