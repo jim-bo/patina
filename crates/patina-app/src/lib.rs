@@ -32,6 +32,10 @@ mod render;
 mod server_cmds;
 #[cfg(not(target_arch = "wasm32"))]
 mod servers;
+#[cfg(not(target_arch = "wasm32"))]
+mod study;
+#[cfg(not(target_arch = "wasm32"))]
+mod study_ui;
 mod theme;
 mod toasts;
 mod viewer;

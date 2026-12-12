@@ -457,6 +457,15 @@ pub trait Viewer {
     /// Ask the app to show its sign-in dialog.
     fn request_sign_in(&mut self) {}
 
+    // ---- Phase 6: reader studies ----
+
+    /// Run a reader-study operation (`open`, `start`, `answer`, `submit`,
+    /// ...; see the `study.*` commands) on the app's study session.
+    fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("reader studies are not available here".into())
+    }
+
     // ---- Phase 4: analysis ----
 
     /// The open slide's detections; `None` with no slide open.

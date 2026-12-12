@@ -465,6 +465,9 @@ struct State {
     prefs: crate::prefs::Prefs,
     /// Messages on screen, newest last.
     toasts: crate::toasts::Toasts,
+    /// The open reader study and the case being read.
+    #[cfg(not(target_arch = "wasm32"))]
+    study: Option<crate::study::StudySession>,
 }
 
 /// The sign-in dialog's fields.
@@ -1037,6 +1040,26 @@ impl State {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl crate::study::StudyHost for State {
+    fn study_slot(&mut self) -> &mut Option<crate::study::StudySession> {
+        &mut self.study
+    }
+
+    fn study_slot_ref(&self) -> Option<&crate::study::StudySession> {
+        self.study.as_ref()
+    }
+
+    fn study_store(&self, server: &str) -> Result<Arc<patina_remote::ServerStore>, String> {
+        self.servers.store(server)
+    }
+
+    fn open_study_source(&mut self, source: Arc<dyn TileSource>) {
+        self.close_project();
+        self.open_source(source);
+    }
+}
+
 impl Viewer for State {
     fn has_slide(&self) -> bool {
         self.slide.is_some()
@@ -1418,6 +1441,11 @@ impl Viewer for State {
 
     fn request_sign_in(&mut self) {
         self.sign_in.get_or_insert_with(SignInDraft::default);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        crate::study::run(self, op, args)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1903,6 +1931,8 @@ impl ViewerApp {
                 lens: crate::lens::Lens::new(cc.wgpu_render_state.as_ref().map(TileRenderer::new)),
                 prefs,
                 toasts: crate::toasts::Toasts::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                study: None,
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -4120,6 +4150,10 @@ impl eframe::App for ViewerApp {
             self.status_bar(ui);
             self.measurement_panel(ui);
             self.annotation_panel(ui);
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(sess) = &self.state.study {
+                crate::study_ui::panel(ui, sess, &mut self.pending);
+            }
             self.gating_panel(ui);
             self.side_panel(ui);
             self.annotation_dialogs(&ctx);
@@ -4136,6 +4170,17 @@ impl eframe::App for ViewerApp {
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         self.state.poll_measure();
+        #[cfg(not(target_arch = "wasm32"))]
+        if self
+            .state
+            .study
+            .as_ref()
+            .is_some_and(|s| s.current.is_some())
+        {
+            crate::study::tick(&mut self.state);
+            // The panel's clock.
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.state.poll_download();
         self.analysis_dialogs(&ctx);

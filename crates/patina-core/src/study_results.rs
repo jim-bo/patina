@@ -220,16 +220,12 @@ pub fn derive_answers(form: &[crate::study::Question], answers: &mut Map<String,
     }
 }
 
-/// An AI read of a case from stored detections (with their gating): the
-/// cells inside the case region, each with the gating's calls, for the
-/// form's cells question, and the derived percentages. This is how AI arms
-/// use detector output until models run in the study itself.
-pub fn ai_read_from_detections(
-    study: &Study,
-    case: &Case,
-    dets: &crate::Detections,
-    model: &crate::study::AiModel,
-) -> Result<Read, String> {
+/// A cells answer from detections: the cells whose centre is inside
+/// `region` (all when `None`), each with its positivity calls from the
+/// detections' gating under `properties.calls`. The gating itself rides
+/// along as a `gating` member, so a reader's draft can be reopened with
+/// its thresholds.
+pub fn cells_answer(dets: &crate::Detections, region: Option<[f64; 4]>) -> Result<Value, String> {
     let gating = dets.gating.clone().unwrap_or_default();
     let calls = if gating.markers.is_empty() {
         None
@@ -240,7 +236,7 @@ pub fn ai_read_from_detections(
     let fc = dets.to_geojson(&[]);
     for (i, f) in features(&fc).iter().enumerate() {
         let c = dets.centroid(i);
-        if let Some([x, y, w, h]) = case.region {
+        if let Some([x, y, w, h]) = region {
             let (cx, cy) = (f64::from(c[0]), f64::from(c[1]));
             if cx < x || cy < y || cx >= x + w || cy >= y + h {
                 continue;
@@ -264,16 +260,31 @@ pub fn ai_read_from_detections(
         }
         feats.push(f);
     }
+    let mut out = json!({"type": "FeatureCollection", "features": feats});
+    if !gating.markers.is_empty() {
+        out["gating"] = gating.to_json();
+    }
+    Ok(out)
+}
+
+/// An AI read of a case from stored detections (with their gating): the
+/// cells inside the case region, each with the gating's calls, for the
+/// form's cells question, and the derived percentages. This is how AI arms
+/// use detector output until models run in the study itself.
+pub fn ai_read_from_detections(
+    study: &Study,
+    case: &Case,
+    dets: &crate::Detections,
+    model: &crate::study::AiModel,
+) -> Result<Read, String> {
+    let cells = cells_answer(dets, case.region)?;
     let mut answers = Map::new();
     if let Some(q) = study
         .form
         .iter()
         .find(|q| matches!(q.kind, QuestionKind::Cells { .. }))
     {
-        answers.insert(
-            q.id.clone(),
-            json!({"type": "FeatureCollection", "features": feats}),
-        );
+        answers.insert(q.id.clone(), cells);
     }
     derive_answers(&study.form, &mut answers);
     Ok(Read {
@@ -645,25 +656,39 @@ fn case_disagreement(kind: &Kind, answers: &[&Value], cell_iou: f64, scale: f64)
 }
 
 /// Edit effort in a pre-annotation arm: of the AI's shapes, how many the
-/// reader kept unchanged, changed or deleted, and how many they added.
+/// reader kept (IoU at least 0.99, or the same point), changed (matched at
+/// IoU 0.5, or a point within 2 pixels) or deleted, and how many they
+/// added. Shapes are compared by geometry, since ids change on the way
+/// through the viewer.
 fn edit_effort(ai: &Value, reader: &Value) -> (usize, usize, usize, usize) {
-    let by_id = |v: &Value| -> BTreeMap<String, Value> {
-        features(v)
+    let (ca, cr) = (cells_of(ai), cells_of(reader));
+    let (pa, pr) = (
+        if ca.is_empty() {
+            points_of(ai)
+        } else {
+            Vec::new()
+        },
+        if cr.is_empty() {
+            points_of(reader)
+        } else {
+            Vec::new()
+        },
+    );
+    let (matched, kept, n_ai, n_reader) = if !ca.is_empty() || !cr.is_empty() {
+        let m = match_cells(&ca, &cr, 0.5);
+        let kept = m.iter().filter(|x| x.2 >= 0.99).count();
+        (m.len(), kept, ca.len(), cr.len())
+    } else {
+        let (m, _, _) = st::match_points(&pa, &pr, 2.0);
+        let kept = m
             .iter()
-            .filter_map(|f| Some((f["id"].as_str()?.to_owned(), f["geometry"].clone())))
-            .collect()
+            .filter(|(i, j)| {
+                (pa[*i].0 - pr[*j].0).abs() < 1e-6 && (pa[*i].1 - pr[*j].1).abs() < 1e-6
+            })
+            .count();
+        (m.len(), kept, pa.len(), pr.len())
     };
-    let (a, r) = (by_id(ai), by_id(reader));
-    let (mut kept, mut changed, mut deleted) = (0, 0, 0);
-    for (id, g) in &a {
-        match r.get(id) {
-            Some(h) if h == g => kept += 1,
-            Some(_) => changed += 1,
-            None => deleted += 1,
-        }
-    }
-    let added = features(reader).len().saturating_sub(kept + changed);
-    (kept, changed, deleted, added)
+    (kept, matched - kept, n_ai - matched, n_reader - matched)
 }
 
 /// All the study's numbers. `reps` bootstrap resamples (0 to skip) and
@@ -1368,6 +1393,19 @@ mod tests {
         // c = 90 + 100, u = 110 + 100 + 100 (unmatched gt) + 100 (unused pred)
         assert!((j - 190.0 / 410.0).abs() < 1e-9, "{j}");
         assert_eq!(percent_positive(&ca, "CD3").map(|p| p.round()), Some(67.0));
+    }
+
+    #[test]
+    fn edit_effort_compares_geometry() {
+        let ai = cells(&[(0.0, 0.0, true), (20.0, 0.0, true), (40.0, 0.0, true)]);
+        // Kept one, moved one a little, deleted one, added one.
+        let reader = cells(&[(0.0, 0.0, true), (21.0, 0.0, true), (100.0, 0.0, true)]);
+        assert_eq!(edit_effort(&ai, &reader), (1, 1, 1, 1));
+        let mut d = crate::Detections::new();
+        d.append(&[], vec![(crate::Detection { cell: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], nucleus: vec![[2.0, 2.0], [8.0, 2.0], [8.0, 8.0]], ..Default::default() }, vec![])]);
+        let a = cells_answer(&d, Some([0.0, 0.0, 100.0, 100.0])).unwrap();
+        assert_eq!(features(&a).len(), 1);
+        assert_eq!(features(&cells_answer(&d, Some([50.0, 50.0, 10.0, 10.0])).unwrap()).len(), 0);
     }
 
     #[test]

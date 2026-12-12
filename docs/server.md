@@ -146,6 +146,7 @@ Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
 | `GET /projects/{p}/trash`, `POST /projects/{p}/relink` | trash; relink moved files (administrators) |
 | `GET /files?dir=...` | browse the slide folders to pick files to add |
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
+| `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
 
 ## Not yet
 
