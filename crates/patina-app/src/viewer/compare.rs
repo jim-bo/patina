@@ -1740,7 +1740,7 @@ impl ViewerApp {
             let id = ui.scope_id().with(("compare-pane", k));
             let response = ui.interact(*rect, id, Sense::click_and_drag());
             let painter = ui.painter_at(*rect);
-            painter.rect_filled(*rect, 0.0, Color32::from_gray(26));
+            painter.rect_filled(*rect, 0.0, crate::theme::tokens::BG_CANVAS);
             let screen = to_rect(*rect);
             let Some(Some(pane)) = st.compare.panes.get_mut(k - 1) else {
                 painter.text(
@@ -1750,7 +1750,7 @@ impl ViewerApp {
                         "Pane {k}: open a slide here (Compare > Open in pane, or compare.open)"
                     ),
                     egui::FontId::proportional(14.0),
-                    Color32::from_gray(160),
+                    crate::theme::tokens::TEXT_WEAK,
                 );
                 continue;
             };
