@@ -65,6 +65,12 @@ papers in the knowledge base, and proposes Phases 7 and 8.
 [projects-compared.md](projects-compared.md) sets OMERO's and QuPath's
 project models side by side and proposes the Phase 3 scope.
 
+## Single sign-on
+
+[sign-in.md](sign-in.md) researches pluggable sign-in (OIDC providers such as
+Keycloak, Entra ID and Google) for the desktop app, the browser build and
+headless tools, and proposes a later phase.
+
 ## QuPath
 
 | Area | Page |
