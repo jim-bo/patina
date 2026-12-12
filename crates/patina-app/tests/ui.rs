@@ -11,6 +11,8 @@
 //! software Vulkan like a developer's container does. Other platforms run
 //! the same interactions and skip the image comparison.
 
+mod common;
+
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, StartOptions, ViewerApp};
@@ -21,7 +23,7 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
     Harness::builder()
         .with_size(SIZE)
         .with_pixels_per_point(1.0)
-        .wgpu()
+        .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options))
 }
 

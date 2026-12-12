@@ -7,7 +7,9 @@ members = [
     "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-project",
+    "crates/patina-analysis",
     "crates/patina-app",
+    "extensions/example",
 ]
 default-members = [
     "crates/patina-core",
@@ -16,6 +18,7 @@ default-members = [
     "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-project",
+    "crates/patina-analysis",
     "crates/patina-app",
 ]
 
@@ -35,6 +38,7 @@ patina-api = { path = "crates/patina-api" }
 patina-remote = { path = "crates/patina-remote" }
 patina-project = { path = "crates/patina-project" }
 patina-server = { path = "crates/patina-server" }
+patina-analysis = { path = "crates/patina-analysis" }
 
 async-trait = "0.1.89"
 thiserror = "2"

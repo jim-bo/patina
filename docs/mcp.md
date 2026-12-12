@@ -49,6 +49,9 @@ up as tools with no extra work.
 | `objects_classes`, `objects_add_class` | The classification list |
 | `edit_undo`, `edit_redo` | Undo and redo, for the agent's and the person's changes alike |
 | `project_new`, `project_open`, `project_add_slides`, `project_list_slides`, `project_open_slide`, `project_tag`, `project_set_metadata`, `project_import_csv`, `project_import_qupath`, `project_link`, `project_move`, `project_paste_display`, ... | Projects: create and open them, add slides, filter, organise into datasets, tag, set and import metadata, copy display settings. See [projects.md](projects.md) |
+| `analysis_detectors`, `analysis_detect`, `analysis_status`, `analysis_cancel` | Cell detection (StarDist and any detector an extension adds) on an annotation, a rectangle or the whole slide, in the background. `wait` returns when it has finished. See [analysis.md](analysis.md) |
+| `analysis_models_available`, `analysis_download_models`, `analysis_download_status`, `settings_data_folder` | Download models into the data folder, and get or set that folder |
+| `detections_summary`, `detections_table`, `detections_select`, `detections_classify`, `detections_export_csv`, `detections_export_geojson`, `detections_import_geojson`, `detections_clear` | The detections and their measurement table |
 | `state_action_log` | Recent commands: who ran them (`user`, `script` or `agent`), arguments, results |
 | `view_*`, `image_*`, `tools_*` | Everything in the menus |
 
@@ -76,4 +79,5 @@ whole frame; read their contents with `state_get` instead.
 - Brush strokes are drawn by people only; agents add finished shapes, or
   grow a wand region from a point with `objects_wand`.
 - No streaming of progress for long operations; every tool call returns when
-  the command has run.
+  the command has run. Cell detection runs in the background instead: poll
+  `analysis_status` or call `wait`.

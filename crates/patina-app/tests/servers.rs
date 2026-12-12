@@ -3,6 +3,8 @@
 //! and refusing what the signed-in user may not do. See `tests/ui.rs` for
 //! how the harness works.
 
+mod common;
+
 use std::sync::Arc;
 
 use egui_kittest::Harness;
@@ -21,7 +23,7 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
     Harness::builder()
         .with_size(SIZE)
         .with_pixels_per_point(1.0)
-        .wgpu()
+        .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options))
 }
 

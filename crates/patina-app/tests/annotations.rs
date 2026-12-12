@@ -3,6 +3,8 @@
 //! the agent path: registry commands with arguments, region capture and
 //! GeoJSON files. See `ui.rs` for how the harness works.
 
+mod common;
+
 use egui::{Key, Modifiers, Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -20,7 +22,7 @@ fn harness() -> Harness<'static, ViewerApp> {
     let mut h = Harness::builder()
         .with_size(SIZE)
         .with_pixels_per_point(1.0)
-        .wgpu()
+        .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options));
     settle(&mut h);
     h
@@ -282,7 +284,7 @@ fn agents_set_channel_display_and_read_pixels() {
     let mut h = Harness::builder()
         .with_size(SIZE)
         .with_pixels_per_point(1.0)
-        .wgpu()
+        .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options));
     settle(&mut h);
     h.state_mut().automate(Cmd::Run(

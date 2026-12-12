@@ -13,9 +13,11 @@
 //!   file, or a server).
 
 pub mod access;
+pub mod analysis;
 pub mod annotation;
 pub mod cache;
 pub mod channels;
+pub mod detection;
 pub mod display;
 pub mod error;
 pub mod geojson;
@@ -29,9 +31,11 @@ pub mod viewport;
 pub mod wand;
 
 pub use access::{Access, Action, GroupRole, PermissionLevel};
+pub use analysis::{Detector, DetectorOutput, Progress, Region};
 pub use annotation::{Annotation, Annotations, PathClass, Shape};
 pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
 pub use channels::{ChannelDisplay, ChannelInfo, Channels, PixelType, composite};
+pub use detection::{Detection, Detections, Ring};
 pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};
 pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};

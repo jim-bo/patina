@@ -532,6 +532,28 @@ pub trait ProjectStore: MaybeSendSync {
         base_revision: u64,
     ) -> Result<u64>;
 
+    // ---- Phase 4: detections ----
+
+    /// The slide's stored detections, in [`crate::Detections::encode`]
+    /// form, or `None` when there are none.
+    async fn load_detections(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    /// Replace the slide's stored detections; `None` deletes them.
+    async fn save_detections(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        unsupported("detection storage")
+    }
+
     // ---- Phase 3: organising a project ----
 
     async fn update_project(
@@ -764,6 +786,7 @@ struct MemoryProject {
     info: Option<ProjectInfo>,
     slides: Vec<SlideRef>,
     annotations: BTreeMap<SlideId, AnnotationSet>,
+    detections: BTreeMap<SlideId, Vec<u8>>,
 }
 
 /// An in-memory [`ProjectStore`] for tests and for the viewer before local
@@ -855,6 +878,35 @@ impl ProjectStore for MemoryStore {
         p.annotations
             .insert(slide.clone(), AnnotationSet { revision, features });
         Ok(revision)
+    }
+
+    async fn load_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        let projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        Ok(p.detections.get(slide).cloned())
+    }
+
+    async fn save_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        match data {
+            Some(d) => p.detections.insert(slide.clone(), d),
+            None => p.detections.remove(slide),
+        };
+        Ok(())
     }
 }
 

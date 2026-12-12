@@ -1,0 +1,1163 @@
+//! Cell detection in the viewer: the `analysis.*` and `detections.*`
+//! commands, the detection overlay, the measurement table, the detection
+//! dialog and the background run with progress and cancel.
+//!
+//! Detectors come from the registry ([`patina_api::Registry::add_detector`]),
+//! so an extension's detector gets the same menu entry, dialog, commands
+//! and MCP tools as the built-in StarDist models.
+
+use std::sync::Arc;
+
+use egui::{Color32, Pos2, Rect as ERect, Stroke};
+use patina_api::{
+    Command, CommandResult, Detections, Detector, DetectorOutput, Key, Layer, Menu, Modifiers,
+    PathClass, Progress, Region, Registry, Shape, Value, Viewer, json,
+};
+use patina_core::annotation::UNCLASSIFIED_COLOR;
+use patina_core::{Rect, Vec2, Viewport};
+
+use crate::annotate::Edit;
+use crate::loader::Job;
+use crate::objects::write_file;
+
+const SELECTED: Color32 = Color32::from_rgb(255, 255, 0);
+/// Above this many detections on screen, draw centroids rather than
+/// outlines, so panning stays smooth when zoomed out.
+const MAX_OUTLINES: usize = 25_000;
+
+// ---- the background run ----
+
+/// A detection running on a worker thread.
+pub struct AnalysisRun {
+    pub detector: String,
+    pub label: String,
+    pub region: Region,
+    pub progress: Arc<Progress>,
+    pub job: Job<Result<DetectorOutput, String>>,
+    /// The slide it runs on, so results never land on another slide.
+    pub source: Arc<dyn patina_core::TileSource>,
+    pub started: std::time::Instant,
+}
+
+impl AnalysisRun {
+    pub fn start(
+        ctx: &egui::Context,
+        detector: Arc<dyn Detector>,
+        source: Arc<dyn patina_core::TileSource>,
+        region: Region,
+        params: Value,
+    ) -> Self {
+        let progress = Arc::new(Progress::new());
+        let (p, s, r, d) = (
+            progress.clone(),
+            source.clone(),
+            region.clone(),
+            detector.clone(),
+        );
+        let job = Job::spawn(ctx, move || d.detect(s.as_ref(), &r, &params, &p));
+        Self {
+            detector: detector.id().to_owned(),
+            label: detector.label().to_owned(),
+            region,
+            progress,
+            job,
+            source,
+            started: std::time::Instant::now(),
+        }
+    }
+
+    pub fn status(&self) -> Value {
+        let (done, total) = self.progress.counts();
+        json!({
+            "state": if self.progress.cancelled() { "cancelling" } else { "running" },
+            "detector": self.detector,
+            "region": self.region.bounds,
+            "parent": self.region.parent,
+            "tiles_done": done,
+            "tiles": total,
+            "fraction": self.progress.fraction(),
+            "message": self.progress.message(),
+            "seconds": self.started.elapsed().as_secs_f64(),
+        })
+    }
+}
+
+/// Put a finished run's objects into `dets`, replacing those whose
+/// centroid lies in the region. Returns how many were added.
+pub fn apply(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usize {
+    dets.remove_where(|_, c| region.contains([f64::from(c[0]), f64::from(c[1])]));
+    let n = out.rows.len();
+    dets.append(&out.columns, out.rows);
+    dets.runs.push(out.run);
+    n
+}
+
+// ---- regions ----
+
+/// The region a command names: `annotation` (an id, default the selected
+/// area annotation), `rect` (`[x, y, width, height]`) or `whole_slide`.
+pub fn region_arg(v: &dyn Viewer, args: &Value) -> Result<Region, String> {
+    let info = v.slide_info().ok_or("no slide open")?;
+    let (w, h) = (info.width() as f64, info.height() as f64);
+    if args["whole_slide"].as_bool() == Some(true) {
+        return Ok(Region::rect(0.0, 0.0, w, h));
+    }
+    if let Some(r) = args["rect"].as_array() {
+        let r: Vec<f64> = r.iter().filter_map(Value::as_f64).collect();
+        if r.len() != 4 || r[2] <= 0.0 || r[3] <= 0.0 {
+            return Err("rect: use [x, y, width, height] in slide pixels".into());
+        }
+        let x0 = r[0].clamp(0.0, w);
+        let y0 = r[1].clamp(0.0, h);
+        return Ok(Region::rect(
+            x0,
+            y0,
+            (r[0] + r[2]).clamp(0.0, w),
+            (r[1] + r[3]).clamp(0.0, h),
+        ));
+    }
+    let anns = v.annotations().ok_or("no slide open")?;
+    let a = match args["annotation"].as_str() {
+        Some(id) => anns.get(id).ok_or_else(|| format!("no annotation {id}"))?,
+        None => anns
+            .selected()
+            .filter(|a| a.shape.is_area())
+            .last()
+            .ok_or("Select an area annotation to analyse (or pass rect or whole_slide)")?,
+    };
+    let mp = a
+        .shape
+        .to_multi_polygon()
+        .filter(|_| a.shape.is_area())
+        .ok_or("the annotation is not an area")?;
+    let b = a.shape.bounds();
+    let rings = mp
+        .iter()
+        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
+        .map(|r| r.0.iter().map(|c| [c.x as f32, c.y as f32]).collect())
+        .collect();
+    Ok(Region {
+        bounds: [b[0].max(0.0), b[1].max(0.0), b[2].min(w), b[3].min(h)],
+        rings,
+        parent: Some(a.id.clone()),
+    })
+}
+
+fn need_detections(v: &mut dyn Viewer) -> Result<&mut Detections, String> {
+    v.detections_mut().ok_or_else(|| "no slide open".to_owned())
+}
+
+/// The colour of a class, from the annotation class list or else a stable
+/// colour from the name.
+pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
+    let Some(c) = class else {
+        return UNCLASSIFIED_COLOR;
+    };
+    classes.iter().find(|k| k.name == c).map_or_else(
+        || {
+            let h = c
+                .bytes()
+                .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+            patina_core::channels::palette_color(h as usize % 6)
+        },
+        |k| k.color,
+    )
+}
+
+// ---- commands ----
+
+/// The `analysis.*` and `detections.*` commands.
+pub struct AnalysisCommands;
+
+impl patina_api::Extension for AnalysisCommands {
+    fn name(&self) -> &'static str {
+        "analysis"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        register(r);
+    }
+}
+
+fn register(r: &mut Registry) {
+    let none = Modifiers::NONE;
+    r.add(
+        Command::new(
+            "analysis.detect-cells",
+            "Cell detection…",
+            Menu::Analyze,
+            |v| v.request_analysis_dialog("detect"),
+        )
+        .needs_slide()
+        .describe("Open the cell detection dialog for the selected annotation."),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.detectors",
+            "List detectors",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {}}),
+            |v, _| {
+                let list: Vec<Value> = v
+                    .detectors()
+                    .iter()
+                    .map(|d| {
+                        json!({
+                            "id": d.id(),
+                            "label": d.label(),
+                            "description": d.description(),
+                            "available": d.available().err().map_or(Value::Bool(true), Value::String),
+                            "params": d.params(),
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "detectors": list, "model_folders": model_folders() }))
+            },
+        )
+        .read_only()
+        .hidden()
+        .describe(
+            "List the cell detectors (models) this build has, whether each can run, and their \
+             parameters.",
+        ),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.detect",
+            "Detect cells",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "detector": {"type": "string", "description": "Detector id from analysis.detectors; default the first available one that suits the slide"},
+                "annotation": {"type": "string", "description": "Area annotation to analyse; default the selected one"},
+                "rect": {"type": "array", "items": {"type": "number"}, "description": "Or a rectangle [x, y, width, height] in slide pixels"},
+                "whole_slide": {"type": "boolean", "description": "Or the whole slide (slow on large slides)"},
+                "params": {"type": "object", "description": "Detector parameters, such as channel, prob_threshold, cell_expansion_um"}
+            }}),
+            detect,
+        )
+        .needs_slide()
+        .hidden()
+        .describe(
+            "Start cell detection in the background on an area annotation, a rectangle or the \
+             whole slide. Detections already inside the region are replaced. Poll \
+             analysis.status or call wait.",
+        ),
+    );
+    r.add(
+        Command::new(
+            "analysis.models",
+            "Download models…",
+            Menu::Analyze,
+            |v| v.request_analysis_dialog("models"),
+        )
+        .describe("Open the dialog to download detection models and choose the data folder."),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.models-available",
+            "Models available to download",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "source": {"type": "string", "description": "A URL or folder with models.json; default the Patina models release (or PATINA_MODELS_URL)"}
+            }}),
+            |_v, args| {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::models::available(args["source"].as_str().map(str::to_owned))
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = args;
+                    Err("not available in the browser".into())
+                }
+            },
+        )
+        .read_only()
+        .hidden()
+        .describe("List the models a source offers, with licences, sizes and whether each is installed."),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.download-models",
+            "Download models",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "models": {"type": "array", "items": {"type": "string"}, "description": "Model names; default all on offer"},
+                "source": {"type": "string", "description": "A URL or folder with models.json; default the Patina models release"}
+            }}),
+            |v, args| {
+                let names = args["models"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+                    .unwrap_or_default();
+                v.start_model_download(names, args["source"].as_str().map(str::to_owned))
+            },
+        )
+        .hidden()
+        .describe(
+            "Download models into the data folder's models folder in the background, checking \
+             each file's SHA-256. Poll analysis.download-status or call wait; new models then \
+             appear in analysis.detectors.",
+        ),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.download-status",
+            "Model download status",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {}}),
+            |v, _| Ok(v.model_download_status()),
+        )
+        .read_only()
+        .hidden()
+        .describe("Progress of the running model download, or the outcome of the last one."),
+    );
+    r.add(
+        Command::with_args(
+            "settings.data-folder",
+            "Data folder",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "Absolute path of the new data folder (created if missing)"},
+                "reset": {"type": "boolean", "description": "Go back to the default folder"}
+            }}),
+            |v, args| {
+                if args["reset"].as_bool() == Some(true) {
+                    v.set_data_folder(None)
+                } else if let Some(p) = args["path"].as_str() {
+                    v.set_data_folder(Some(p.to_owned()))
+                } else {
+                    Ok(v.data_folder())
+                }
+            },
+        )
+        .hidden()
+        .describe(
+            "Get or set the data folder, where Patina keeps downloaded models (in its models \
+             folder). PATINA_DATA_DIR overrides it.",
+        ),
+    );
+    r.add(
+        Command::with_args(
+            "analysis.status",
+            "Analysis status",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {}}),
+            |v, _| Ok(v.analysis_status()),
+        )
+        .read_only()
+        .hidden()
+        .describe("Progress of the running analysis, or the outcome of the last one."),
+    );
+    r.add(
+        Command::new("analysis.cancel", "Cancel analysis", Menu::Analyze, |v| {
+            v.cancel_analysis()
+        })
+        .hidden()
+        .describe("Stop the running analysis; detections stay as they were."),
+    );
+    r.add(
+        Command::with_args(
+            "detections.summary",
+            "Detection summary",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {}}),
+            |v, _| {
+                let d = v.detections().ok_or("no slide open")?;
+                let cols: Vec<Value> = d
+                    .summary()
+                    .into_iter()
+                    .map(|s| {
+                        json!({"name": s.name, "count": s.count, "mean": finite(s.mean),
+                               "std": finite(s.std), "min": finite(s.min), "max": finite(s.max)})
+                    })
+                    .collect();
+                Ok(json!({
+                    "count": d.len(),
+                    "cells": d.items().iter().filter(|x| x.is_cell()).count(),
+                    "classes": d.class_counts(),
+                    "measurements": cols,
+                    "runs": d.runs,
+                    "selected": d.selected(),
+                }))
+            },
+        )
+        .needs_slide()
+        .read_only()
+        .hidden()
+        .describe("Count, classes and per-measurement mean, std, min and max of the detections."),
+    );
+    r.add(
+        Command::with_args(
+            "detections.table",
+            "Detection table",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "offset": {"type": "integer"},
+                "limit": {"type": "integer", "description": "Rows to return, at most 1000 (default 100)"},
+                "columns": {"type": "array", "items": {"type": "string"}, "description": "Measurements to include; default all"}
+            }}),
+            table,
+        )
+        .needs_slide()
+        .read_only()
+        .hidden()
+        .describe("Rows of the measurement table: id, class, parent, centroid and measurements."),
+    );
+    r.add(
+        Command::with_args(
+            "detections.select",
+            "Select detection",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "index": {"type": "integer", "description": "Row in the table; omit to clear"},
+                "center": {"type": "boolean", "description": "Centre the view on it"}
+            }}),
+            |v, args| {
+                let i = args["index"].as_u64().map(|i| i as usize);
+                let d = need_detections(v)?;
+                if let Some(i) = i
+                    && i >= d.len()
+                {
+                    return Err(format!("no detection {i}; there are {}", d.len()));
+                }
+                d.select(i);
+                let c = i.map(|i| d.centroid(i));
+                if let (Some(c), true) = (c, args["center"].as_bool().unwrap_or(false))
+                    && let Some(mut vp) = v.viewport()
+                {
+                    vp.center = Vec2::new(f64::from(c[0]), f64::from(c[1]));
+                    v.set_viewport(vp);
+                }
+                Ok(json!({ "selected": i }))
+            },
+        )
+        .needs_slide()
+        .hidden()
+        .describe("Select a detection by table row, optionally centring the view on it."),
+    );
+    r.add(
+        Command::with_args(
+            "detections.classify",
+            "Classify by measurement",
+            Menu::Analyze,
+            json!({"type": "object", "required": ["measurement", "threshold"], "properties": {
+                "measurement": {"type": "string", "description": "Column name, such as \"Nucleus: CD8 mean\""},
+                "threshold": {"type": "number"},
+                "above": {"type": "string", "description": "Class at or above the threshold (default Positive)"},
+                "below": {"type": "string", "description": "Class below it (default Negative)"}
+            }}),
+            |v, args| {
+                let m = args["measurement"].as_str().ok_or("measurement is required")?;
+                let t = args["threshold"].as_f64().ok_or("threshold is required")? as f32;
+                let above = args["above"].as_str().unwrap_or("Positive").to_owned();
+                let below = args["below"].as_str().unwrap_or("Negative").to_owned();
+                let d = need_detections(v)?;
+                let n = d.classify_threshold(m, t, Some(&above), Some(&below))?;
+                let total = d.len();
+                Ok(json!({ above: n, below: total - n }))
+            },
+        )
+        .needs_slide()
+        .hidden()
+        .describe(
+            "Classify detections by one measurement against a threshold, as QuPath's single \
+             measurement classifier.",
+        ),
+    );
+    r.add(
+        Command::with_args(
+            "detections.export-csv",
+            "Export measurements…",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "Where to write CSV. Without it, a file dialog opens."}
+            }}),
+            |v, args| match args["path"].as_str() {
+                None => {
+                    v.request_analysis_dialog("export-csv");
+                    Ok(Value::Null)
+                }
+                Some(p) => {
+                    let name = v.slide_info().map(|i| i.name.clone()).unwrap_or_default();
+                    let mpp = v.slide_info().and_then(|i| i.microns_per_pixel);
+                    let d = v.detections().ok_or("no slide open")?;
+                    write_file(p, &d.to_csv(&name, mpp))?;
+                    Ok(json!({ "path": p, "rows": d.len(), "columns": d.columns().len() + 7 }))
+                }
+            },
+        )
+        .needs_slide()
+        .describe("Write the measurement table as CSV with QuPath's columns."),
+    );
+    r.add(
+        Command::with_args(
+            "detections.export-geojson",
+            "Export detections as GeoJSON…",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "Where to write GeoJSON. Without it, a file dialog opens."}
+            }}),
+            |v, args| match args["path"].as_str() {
+                None => {
+                    v.request_analysis_dialog("export-geojson");
+                    Ok(Value::Null)
+                }
+                Some(p) => {
+                    let classes = v.annotations().map(|a| a.classes().to_vec()).unwrap_or_default();
+                    let d = v.detections().ok_or("no slide open")?;
+                    let fc = d.to_geojson(&classes);
+                    write_file(p, &serde_json::to_string(&fc).expect("json"))?;
+                    Ok(json!({ "path": p, "count": d.len() }))
+                }
+            },
+        )
+        .needs_slide()
+        .describe("Write the detections as QuPath-compatible GeoJSON cells with measurements."),
+    );
+    r.add(
+        Command::with_args(
+            "detections.import-geojson",
+            "Import detections…",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "A GeoJSON file of QuPath cells or detections. Without it, a file dialog opens."}
+            }}),
+            |v, args| match args["path"].as_str() {
+                None => {
+                    v.request_analysis_dialog("import-geojson");
+                    Ok(Value::Null)
+                }
+                Some(p) => {
+                    let text = crate::objects::read_file(p)?;
+                    let gj: Value = serde_json::from_str(&text).map_err(|e| format!("{p}: {e}"))?;
+                    let (incoming, _) = Detections::from_geojson(&gj);
+                    let n = incoming.len();
+                    let cols = incoming.columns().to_vec();
+                    let rows = (0..n)
+                        .map(|i| (incoming.items()[i].clone(), incoming.row(i).to_vec()))
+                        .collect();
+                    need_detections(v)?.append(&cols, rows);
+                    Ok(json!({ "path": p, "count": n }))
+                }
+            },
+        )
+        .needs_slide()
+        .describe("Add cells or detections from GeoJSON written by QuPath or Patina."),
+    );
+    r.add(
+        Command::with_args(
+            "detections.clear",
+            "Clear detections",
+            Menu::Analyze,
+            json!({"type": "object", "properties": {
+                "in_selected": {"type": "boolean", "description": "Only those inside the selected area annotation"}
+            }}),
+            |v, args| {
+                let region = if args["in_selected"].as_bool() == Some(true) {
+                    Some(region_arg(v, &json!({}))?)
+                } else {
+                    None
+                };
+                let d = need_detections(v)?;
+                let n = match region {
+                    Some(r) => {
+                        d.remove_where(|_, c| r.contains([f64::from(c[0]), f64::from(c[1])]))
+                    }
+                    None => {
+                        let n = d.len();
+                        d.clear();
+                        n
+                    }
+                };
+                Ok(json!({ "removed": n }))
+            },
+        )
+        .needs_slide()
+        .describe("Delete all detections, or those inside the selected annotation."),
+    );
+    for (id, label, layer, key, desc) in [
+        (
+            "view.detections",
+            "Show detections",
+            Layer::Detections,
+            Some(Key::D),
+            "Show or hide detected nuclei and cells.",
+        ),
+        (
+            "view.fill-detections",
+            "Fill detections",
+            Layer::DetectionFill,
+            Some(Key::G),
+            "Fill detections with their class colour.",
+        ),
+        (
+            "view.measurements",
+            "Measurement table",
+            Layer::MeasurementPanel,
+            None,
+            "Show or hide the measurement table of the detections.",
+        ),
+    ] {
+        let mut c = Command::new(id, label, Menu::Analyze, move |v| {
+            let on = v.layer_visible(layer);
+            v.set_layer_visible(layer, !on);
+        })
+        .describe(desc);
+        if let Some(k) = key {
+            c = c.shortcut(none, k);
+        }
+        r.add(c);
+    }
+}
+
+fn finite(v: f64) -> Value {
+    if v.is_finite() { json!(v) } else { Value::Null }
+}
+
+fn model_folders() -> Vec<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        patina_analysis::model_dirs()
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Vec::new()
+    }
+}
+
+fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
+    let detectors = v.detectors();
+    let multi = v.slide_info().is_some_and(|i| !i.channels.is_rgb());
+    let det = match args["detector"].as_str() {
+        Some(id) => detectors
+            .iter()
+            .find(|d| d.id() == id)
+            .cloned()
+            .ok_or_else(|| {
+                let ids: Vec<&str> = detectors.iter().map(|d| d.id()).collect();
+                format!("no detector {id}; have {ids:?}")
+            })?,
+        None => pick_detector(&detectors, multi).ok_or_else(|| {
+            format!(
+                "No cell detection model is installed. Export the StarDist models with \
+                 scripts/export-stardist-onnx.py into one of {:?}",
+                model_folders()
+            )
+        })?,
+    };
+    det.available()?;
+    let region = region_arg(v, args)?;
+    let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
+    v.start_detection(det, region, params)
+}
+
+/// The first available detector that suits the slide: one whose id says
+/// `fluo` for multichannel slides, else one that does not.
+pub fn pick_detector(detectors: &[Arc<dyn Detector>], multi: bool) -> Option<Arc<dyn Detector>> {
+    let ok: Vec<&Arc<dyn Detector>> = detectors.iter().filter(|d| d.available().is_ok()).collect();
+    ok.iter()
+        .find(|d| d.id().contains("fluo") == multi)
+        .or(ok.first())
+        .map(|d| (*d).clone())
+}
+
+fn table(v: &mut dyn Viewer, args: &Value) -> CommandResult {
+    let d = v.detections().ok_or("no slide open")?;
+    let offset = args["offset"].as_u64().unwrap_or(0) as usize;
+    let limit = args["limit"].as_u64().unwrap_or(100).min(1000) as usize;
+    let wanted: Vec<usize> = match args["columns"].as_array() {
+        Some(a) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|n| {
+                d.column_index(n)
+                    .ok_or_else(|| format!("no measurement {n:?}"))
+            })
+            .collect::<Result<_, _>>()?,
+        None => (0..d.columns().len()).collect(),
+    };
+    let rows: Vec<Value> = (offset..d.len().min(offset + limit))
+        .map(|i| {
+            let x = &d.items()[i];
+            let c = d.centroid(i);
+            let mut vals = serde_json::Map::new();
+            for &k in &wanted {
+                vals.insert(d.columns()[k].clone(), finite(f64::from(d.value(i, k))));
+            }
+            json!({
+                "index": i,
+                "id": patina_core::detection::uuid_for(x.id),
+                "type": x.object_type(),
+                "class": x.class,
+                "parent": x.parent,
+                "centroid": [c[0], c[1]],
+                "measurements": vals,
+            })
+        })
+        .collect();
+    Ok(json!({ "total": d.len(), "offset": offset, "rows": rows }))
+}
+
+// ---- drawing ----
+
+fn to_screen(vp: &Viewport, screen: Rect, p: [f32; 2]) -> Pos2 {
+    let s = vp.slide_to_screen(Vec2::new(f64::from(p[0]), f64::from(p[1])), screen);
+    Pos2::new(s.x as f32, s.y as f32)
+}
+
+/// Draw the detections on screen: cell outlines in the class colour,
+/// nuclei fainter, the selected one in yellow. Zoomed far out, centroids
+/// only.
+pub fn paint(
+    painter: &egui::Painter,
+    dets: &Detections,
+    classes: &[PathClass],
+    vp: &Viewport,
+    screen: Rect,
+    fill: bool,
+    opacity: f32,
+) {
+    if dets.is_empty() {
+        return;
+    }
+    let vis = vp.visible_slide_rect(screen);
+    let idx = dets.in_rect([
+        vis.min.x as f32,
+        vis.min.y as f32,
+        vis.max.x as f32,
+        vis.max.y as f32,
+    ]);
+    let alpha = |c: [u8; 3], a: f32| {
+        Color32::from_rgba_unmultiplied(c[0], c[1], c[2], (a * opacity * 255.0) as u8)
+    };
+    // Screen points per slide pixel.
+    let scale = vp.zoom as f32;
+    if idx.len() > MAX_OUTLINES || scale < 0.02 {
+        for &i in idx.iter().step_by((idx.len() / 200_000).max(1)) {
+            let c = class_color(classes, dets.items()[i].class.as_deref());
+            let p = to_screen(vp, screen, dets.centroid(i));
+            painter.rect_filled(
+                ERect::from_center_size(p, egui::vec2(1.5, 1.5)),
+                0.0,
+                alpha(c, 0.9),
+            );
+        }
+        return;
+    }
+    let selected = dets.selected();
+    for &i in &idx {
+        let d = &dets.items()[i];
+        let c = class_color(classes, d.class.as_deref());
+        let is_sel = selected == Some(i);
+        let line =
+            |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
+        if fill {
+            // Outlines are star-shaped about the nucleus centroid, so a fan
+            // from it fills them exactly.
+            let ring = line(d.outline());
+            let mut mesh = egui::Mesh::default();
+            let col = alpha(c, 0.3);
+            mesh.colored_vertex(to_screen(vp, screen, dets.centroid(i)), col);
+            for p in &ring {
+                mesh.colored_vertex(*p, col);
+            }
+            let n = ring.len() as u32;
+            for k in 0..n {
+                mesh.add_triangle(0, 1 + k, 1 + (k + 1) % n);
+            }
+            painter.add(mesh);
+        }
+        let width = if is_sel { 2.0 } else { 1.0 };
+        if d.is_cell() {
+            let col = if is_sel { SELECTED } else { alpha(c, 0.9) };
+            painter.add(egui::Shape::closed_line(
+                line(&d.cell),
+                Stroke::new(width, col),
+            ));
+        }
+        let ncol = if is_sel {
+            SELECTED
+        } else if d.is_cell() {
+            alpha(c, 0.5)
+        } else {
+            alpha(c, 0.9)
+        };
+        painter.add(egui::Shape::closed_line(
+            line(&d.nucleus),
+            Stroke::new(width, ncol),
+        ));
+    }
+}
+
+// ---- measurement table ----
+
+/// Width of a measurement column in the table, in points.
+const COL_W: f32 = 96.0;
+
+/// What the table shows.
+#[derive(Debug, Clone, Default)]
+pub struct TableUi {
+    /// Show column statistics instead of rows.
+    pub summary: bool,
+    /// Narrows the columns by name.
+    pub filter: String,
+}
+
+/// The measurement table, at the bottom of the window. Returns commands to
+/// run.
+pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<Edit> {
+    let mut edits = Vec::new();
+    ui.horizontal(|ui| {
+        ui.strong(format!("{} detections", dets.len()));
+        let counts = dets.class_counts();
+        if counts.len() > 1 || counts.keys().any(|k| !k.is_empty()) {
+            let parts: Vec<String> = counts
+                .iter()
+                .map(|(k, n)| format!("{}: {n}", if k.is_empty() { "Unclassified" } else { k }))
+                .collect();
+            ui.label(parts.join(", "));
+        }
+        ui.separator();
+        ui.toggle_value(&mut state.summary, "Summary");
+        ui.add(
+            egui::TextEdit::singleline(&mut state.filter)
+                .hint_text("Filter columns")
+                .desired_width(140.0),
+        );
+        ui.separator();
+        if ui.button("Export CSV…").clicked() {
+            edits.push(("detections.export-csv", json!({})));
+        }
+        if ui.button("Export GeoJSON…").clicked() {
+            edits.push(("detections.export-geojson", json!({})));
+        }
+        if ui.button("Clear").clicked() {
+            edits.push(("detections.clear", json!({})));
+        }
+    });
+    ui.separator();
+    if dets.is_empty() {
+        ui.weak(
+            "No detections yet. Select an area annotation and choose Analyze > Cell detection.",
+        );
+        return edits;
+    }
+    let f = state.filter.to_lowercase();
+    let cols: Vec<usize> = (0..dets.columns().len())
+        .filter(|&c| f.is_empty() || dets.columns()[c].to_lowercase().contains(&f))
+        .collect();
+    let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+    egui::ScrollArea::horizontal().show(ui, |ui| {
+        if state.summary {
+            let stats = dets.summary();
+            ui.horizontal(|ui| {
+                cell(ui, "Measurement", 220.0, true);
+                for h in ["Count", "Mean", "Std", "Min", "Max"] {
+                    cell(ui, h, COL_W, true);
+                }
+            });
+            egui::ScrollArea::vertical().id_salt("summary").show_rows(
+                ui,
+                row_h,
+                cols.len(),
+                |ui, range| {
+                    for &c in &cols[range] {
+                        let s = &stats[c];
+                        ui.horizontal(|ui| {
+                            cell(ui, &s.name, 220.0, false);
+                            cell(ui, &s.count.to_string(), COL_W, false);
+                            for v in [s.mean, s.std, s.min, s.max] {
+                                cell(ui, &fmt(v), COL_W, false);
+                            }
+                        });
+                    }
+                },
+            );
+            return;
+        }
+        ui.horizontal(|ui| {
+            cell(ui, "#", 56.0, true);
+            cell(ui, "Class", COL_W, true);
+            for &c in &cols {
+                cell(ui, &dets.columns()[c], COL_W, true).on_hover_text(&dets.columns()[c]);
+            }
+        });
+        let selected = dets.selected();
+        egui::ScrollArea::vertical().id_salt("rows").show_rows(
+            ui,
+            row_h,
+            dets.len(),
+            |ui, range| {
+                for i in range {
+                    let r = ui
+                        .horizontal(|ui| {
+                            let sel = selected == Some(i);
+                            let num = egui::Button::selectable(sel, i.to_string());
+                            if ui.add_sized([56.0, row_h - 2.0], num).clicked() {
+                                edits.push((
+                                    "detections.select",
+                                    json!({ "index": i, "center": true }),
+                                ));
+                            }
+                            cell(
+                                ui,
+                                dets.items()[i].class.as_deref().unwrap_or(""),
+                                COL_W,
+                                false,
+                            );
+                            for &c in &cols {
+                                cell(ui, &fmt(f64::from(dets.value(i, c))), COL_W, false);
+                            }
+                        })
+                        .response;
+                    let _ = r;
+                }
+            },
+        );
+    });
+    edits
+}
+
+fn cell(ui: &mut egui::Ui, text: &str, w: f32, strong: bool) -> egui::Response {
+    let t = if strong {
+        egui::RichText::new(text).strong()
+    } else {
+        egui::RichText::new(text)
+    };
+    ui.add_sized(
+        [w, ui.text_style_height(&egui::TextStyle::Body)],
+        egui::Label::new(t).truncate(),
+    )
+}
+
+fn fmt(v: f64) -> String {
+    if !v.is_finite() {
+        String::new()
+    } else if v.abs() >= 1000.0 || v.fract() == 0.0 {
+        format!("{v:.0}")
+    } else if v.abs() >= 10.0 {
+        format!("{v:.2}")
+    } else {
+        format!("{v:.3}")
+    }
+}
+
+// ---- the detection dialog ----
+
+/// The cell detection dialog's choices.
+#[derive(Debug, Clone)]
+pub struct DetectDraft {
+    pub detector: String,
+    pub channel: usize,
+    pub pixel_size_um: f64,
+    pub prob_threshold: f64,
+    pub cell_expansion_um: f64,
+    pub whole_slide: bool,
+}
+
+impl DetectDraft {
+    pub fn new(detectors: &[Arc<dyn Detector>], multi: bool, channels: &[String]) -> Self {
+        let d = pick_detector(detectors, multi).or_else(|| detectors.first().cloned());
+        let mut draft = Self {
+            detector: d.as_ref().map(|d| d.id().to_owned()).unwrap_or_default(),
+            channel: nuclear_channel(channels),
+            pixel_size_um: 0.5,
+            prob_threshold: 0.5,
+            cell_expansion_um: 5.0,
+            whole_slide: false,
+        };
+        if let Some(d) = d {
+            draft.defaults_from(d.as_ref());
+        }
+        draft
+    }
+
+    fn defaults_from(&mut self, d: &dyn Detector) {
+        let p = d.params();
+        let num = |k: &str| {
+            p["properties"][k]["description"]
+                .as_str()
+                .and_then(|s| s.split("default ").nth(1))
+                .and_then(|s| s.trim_end_matches(')').parse::<f64>().ok())
+        };
+        if let Some(v) = num("pixel_size_um") {
+            self.pixel_size_um = v;
+        }
+        if let Some(v) = num("prob_threshold") {
+            self.prob_threshold = v;
+        }
+    }
+}
+
+fn nuclear_channel(names: &[String]) -> usize {
+    names
+        .iter()
+        .position(|n| {
+            let n = n.to_ascii_lowercase();
+            n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear")
+        })
+        .unwrap_or(0)
+}
+
+/// The cell detection window. Returns the draft to keep (None when closed)
+/// and a command to run.
+pub fn dialog(
+    ctx: &egui::Context,
+    mut d: DetectDraft,
+    detectors: &[Arc<dyn Detector>],
+    channels: &[String],
+    region: Result<String, String>,
+) -> (Option<DetectDraft>, Option<Edit>) {
+    let mut open = true;
+    let mut run = None;
+    let mut cancel = false;
+    egui::Window::new("Cell detection")
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(380.0)
+        .show(ctx, |ui| {
+            if detectors.is_empty() {
+                ui.label("No detection models are installed.");
+                if ui.button("Download models…").clicked() {
+                    run = Some(("analysis.models", json!({})));
+                }
+                ui.weak("Or put model files (.onnx with their .json card) in one of:");
+                for f in model_folders() {
+                    ui.monospace(f);
+                }
+                return;
+            }
+            egui::Grid::new("detect-grid")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    let label = ui.label("Model");
+                    let current = detectors.iter().find(|x| x.id() == d.detector);
+                    egui::ComboBox::from_id_salt("detector")
+                        .selected_text(current.map_or("Choose…", |x| x.label()))
+                        .width(260.0)
+                        .show_ui(ui, |ui| {
+                            for x in detectors {
+                                let ok = x.available();
+                                let r = ui.add_enabled(
+                                    ok.is_ok(),
+                                    egui::Button::selectable(d.detector == x.id(), x.label()),
+                                );
+                                let r = match &ok {
+                                    Ok(()) => r.on_hover_text(x.description()),
+                                    Err(e) => r.on_disabled_hover_text(e),
+                                };
+                                if r.clicked() {
+                                    d.detector = x.id().to_owned();
+                                    d.defaults_from(x.as_ref());
+                                }
+                            }
+                        })
+                        .response
+                        .labelled_by(label.id);
+                    ui.end_row();
+                    let wants_channel =
+                        current.is_some_and(|x| x.params()["properties"]["channel"].is_object());
+                    if wants_channel && !channels.is_empty() {
+                        let label = ui.label("Nuclear channel");
+                        egui::ComboBox::from_id_salt("channel")
+                            .selected_text(channels.get(d.channel).cloned().unwrap_or_default())
+                            .show_ui(ui, |ui| {
+                                for (i, n) in channels.iter().enumerate() {
+                                    ui.selectable_value(&mut d.channel, i, n);
+                                }
+                            })
+                            .response
+                            .labelled_by(label.id);
+                        ui.end_row();
+                    }
+                    ui.label("Pixel size (µm)");
+                    ui.add(
+                        egui::DragValue::new(&mut d.pixel_size_um)
+                            .range(0.1..=10.0)
+                            .speed(0.01),
+                    );
+                    ui.end_row();
+                    ui.label("Probability threshold");
+                    ui.add(egui::Slider::new(&mut d.prob_threshold, 0.05..=0.95));
+                    ui.end_row();
+                    ui.label("Cell expansion (µm)");
+                    ui.add(
+                        egui::DragValue::new(&mut d.cell_expansion_um)
+                            .range(0.0..=50.0)
+                            .speed(0.1),
+                    )
+                    .on_hover_text("Grow cells this far around each nucleus; 0 for nuclei only");
+                    ui.end_row();
+                });
+            ui.separator();
+            ui.checkbox(&mut d.whole_slide, "Whole slide");
+            let ok = match (&region, d.whole_slide) {
+                (_, true) => {
+                    ui.weak("Runs over every tile of the slide; this can take a while.");
+                    true
+                }
+                (Ok(name), false) => {
+                    ui.label(format!("Region: {name}"));
+                    true
+                }
+                (Err(e), false) => {
+                    ui.colored_label(Color32::from_rgb(220, 120, 60), e);
+                    false
+                }
+            };
+            ui.add_space(4.0);
+            let mut go = false;
+            ui.horizontal(|ui| {
+                go = ui
+                    .add_enabled(ok && !d.detector.is_empty(), egui::Button::new("Run"))
+                    .clicked();
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+            if go {
+                let mut params = json!({
+                    "pixel_size_um": d.pixel_size_um,
+                    "prob_threshold": d.prob_threshold,
+                    "cell_expansion_um": d.cell_expansion_um,
+                });
+                let nuclear = detectors.iter().any(|x| {
+                    x.id() == d.detector && x.params()["properties"]["channel"].is_object()
+                });
+                if nuclear {
+                    params["channel"] = json!(d.channel);
+                }
+                let mut args = json!({ "detector": d.detector, "params": params });
+                if d.whole_slide {
+                    args["whole_slide"] = json!(true);
+                }
+                run = Some(("analysis.detect", args));
+            }
+        });
+    if run.is_some() || !open || cancel {
+        (None, run)
+    } else {
+        (Some(d), None)
+    }
+}
+
+/// The selected area annotation's name, for the dialog.
+pub fn region_name(v: &dyn Viewer) -> Result<String, String> {
+    let anns = v.annotations().ok_or("no slide open")?;
+    let a = anns
+        .selected()
+        .filter(|a| a.shape.is_area())
+        .last()
+        .ok_or("Select an area annotation first, or tick Whole slide.")?;
+    let what = match &a.shape {
+        Shape::Rectangle { .. } => "rectangle",
+        Shape::Ellipse { .. } => "ellipse",
+        _ => "area",
+    };
+    Ok(a.name.clone().unwrap_or_else(|| format!("selected {what}")))
+}

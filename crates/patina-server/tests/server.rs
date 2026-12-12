@@ -560,3 +560,20 @@ fn prototype_routes_still_work() {
     pollster::block_on(src.tile(TileKey::new(0, 0, 0))).unwrap();
     let _ = &t.server;
 }
+
+#[test]
+fn detections_are_stored_for_those_who_may_annotate() {
+    let t = start();
+    let (_admin, alice, bob, g, p, slide) = lab(&t, PermissionLevel::ReadAnnotate);
+    assert_eq!(b!(bob.load_detections(&p, &slide)).unwrap(), None);
+    b!(bob.save_detections(&p, &slide, Some(vec![1, 2, 3]))).unwrap();
+    assert_eq!(
+        b!(alice.load_detections(&p, &slide)).unwrap(),
+        Some(vec![1, 2, 3])
+    );
+    let admin = login(&t, "admin");
+    admin.set_group_level(g, PermissionLevel::ReadOnly).unwrap();
+    forbidden(b!(bob.save_detections(&p, &slide, None)));
+    b!(alice.save_detections(&p, &slide, None)).unwrap();
+    assert_eq!(b!(alice.load_detections(&p, &slide)).unwrap(), None);
+}

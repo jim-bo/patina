@@ -1,0 +1,17 @@
+[package]
+name = "patina-ext-example"
+description = "An example Patina extension: a threshold nucleus detector and a class summary command. Copy it to start your own."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The extension surface: Extension, Registry, Command, Detector.
+patina-api.workspace = true
+# Optional helpers for reading slide regions and measuring shapes.
+patina-analysis.workspace = true
+
+[lints]
+workspace = true

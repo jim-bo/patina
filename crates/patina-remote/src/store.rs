@@ -852,6 +852,41 @@ impl ProjectStore for ServerStore {
         Ok(())
     }
 
+    async fn load_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        match self.raw(
+            "GET",
+            &format!("{}/detections", Self::s(project, slide)),
+            None,
+        ) {
+            Ok(data) => Ok(Some(data)),
+            Err(PatinaError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn save_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        let url = format!("{}/api/v1{}/detections", self.base, Self::s(project, slide));
+        let method = if data.is_some() { "PUT" } else { "DELETE" };
+        call(
+            &self.agent,
+            method,
+            &url,
+            Some(&self.token),
+            data,
+            "application/octet-stream",
+        )?;
+        Ok(())
+    }
+
     async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {
         self.req("GET", &format!("{}/trash", Self::p(project)), None)
     }

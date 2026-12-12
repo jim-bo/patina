@@ -1300,6 +1300,46 @@ async fn set_thumbnail(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A slide's stored detections (an opaque blob the app writes).
+async fn get_detections(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Response> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    match h.store.load_detections(&p_id(&h), &s).await? {
+        Some(data) => {
+            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+        }
+        None => Err(ApiError::not_found("no detections")),
+    }
+}
+
+/// Replace a slide's detections; they are analysis results, so anyone
+/// who may annotate may store them.
+async fn set_detections(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    body: axum::body::Bytes,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    h.store
+        .save_detections(&p_id(&h), &s, Some(body.to_vec()))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_detections(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    h.store.save_detections(&p_id(&h), &s, None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn list_trash(
     State(st): St,
     c: Caller,
@@ -1669,6 +1709,12 @@ pub fn api(server: Arc<Server>) -> Router {
         .route(
             &format!("{slide}/thumbnail"),
             get(get_thumbnail).put(set_thumbnail),
+        )
+        .route(
+            &format!("{slide}/detections"),
+            get(get_detections)
+                .put(set_detections)
+                .delete(delete_detections),
         )
         .route(
             &format!("{slide}/annotations"),

@@ -9,6 +9,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
                         or a project file (*.patina)
   URL                   a slide on a patina-server, e.g. http://127.0.0.1:7171/slides/demo
   --project FILE        open a project file (*.patina)
+  --models DIR          also look for analysis models (*.json cards) here
   --demo                open the generated demo slide
   --demo-multiplex      open a generated 6-channel, 16-bit multiplex slide
   --zoom F              start at F times the fit zoom
@@ -65,6 +66,13 @@ fn main() -> eframe::Result {
                 opts.project = Some(p.to_string_lossy().into_owned());
             }
             Some("--demo-multiplex") => opts.demo_multiplex = true,
+            Some("--models") => {
+                let Some(p) = args.next() else {
+                    eprintln!("--models needs a folder\n\n{USAGE}");
+                    std::process::exit(2);
+                };
+                opts.models.push(p.into());
+            }
             Some("--zoom") => opts.zoom = Some(num(&mut args, "--zoom")),
             Some("--brightness") => adjust.brightness = num(&mut args, "--brightness") as f32,
             Some("--contrast") => adjust.contrast = num(&mut args, "--contrast") as f32,
