@@ -430,3 +430,35 @@ fn imports_a_qupath_project() {
     assert_eq!(slides[1].uri, "/nowhere/multi.czi");
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn detections_survive_reopening_and_go_with_their_slide() {
+    use patina_core::{Detection, Detections};
+    let dir = temp_dir("detections");
+    let path = dir.join("p.patina");
+    let mut d = Detections::new();
+    d.append(
+        &["Area".to_owned()],
+        vec![(
+            Detection {
+                nucleus: vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0]],
+                ..Default::default()
+            },
+            vec![8.0],
+        )],
+    );
+    let (p, id) = {
+        let store = LocalStore::create(&path, "Det", "tester").unwrap();
+        let p = store.id().to_owned();
+        let id = add(&store, &p, "one");
+        assert_eq!(block_on(store.load_detections(&p, &id)).unwrap(), None);
+        block_on(store.save_detections(&p, &id, Some(d.encode()))).unwrap();
+        (p, id)
+    };
+    let store = LocalStore::open(&path, "tester").unwrap();
+    let bytes = block_on(store.load_detections(&p, &id)).unwrap().unwrap();
+    let back = Detections::decode(&bytes).unwrap();
+    assert_eq!(back.items(), d.items());
+    block_on(store.save_detections(&p, &id, None)).unwrap();
+    assert_eq!(block_on(store.load_detections(&p, &id)).unwrap(), None);
+}

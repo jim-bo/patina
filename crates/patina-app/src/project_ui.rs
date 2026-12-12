@@ -278,7 +278,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
             changed = true;
         }
         ui.separator();
-        ui.label("Sort");
+        let sort_label = ui.label("Sort");
         let current = p.query.sort_by.clone().unwrap_or_else(|| "name".into());
         let label = match current.as_str() {
             "name" => "Name".to_owned(),
@@ -300,7 +300,9 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
                         changed = true;
                     }
                 }
-            });
+            })
+            .response
+            .labelled_by(sort_label.id);
         let arrow = if p.query.descending { "Desc" } else { "Asc" };
         if ui
             .button(arrow)

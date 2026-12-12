@@ -8,7 +8,10 @@
 //! This crate is kept small on purpose; changes here are deliberate. Commands
 //! can take JSON arguments and return JSON results ([`Command::with_args`]),
 //! which is how scripts and agents pass coordinates, ids and file paths.
-//! Panels and importers join in later phases.
+//! Analysis joins through [`Detector`] ([`Registry::add_detector`]): work
+//! that reads tiles and returns detections with measurements. Panels and
+//! importers join in later phases. See `EXTENDING.md` at the repository
+//! root for a walk-through.
 //!
 //! The registry is also how agents and scripts drive the app: every action
 //! should be a command here, never UI-only, so the `--automation` protocol
@@ -44,10 +47,13 @@ use std::fmt;
 use std::sync::Arc;
 
 pub use egui::{Key, KeyboardShortcut, Modifiers};
+pub use patina_core::analysis::CANCELLED;
+pub use patina_core::detection;
 pub use patina_core::project::{DisplaySettings, ProjectId, ProjectStore, SlideQuery};
 pub use patina_core::{
-    Annotation, Annotations, ChannelDisplay, ChannelStats, DisplayAdjust, PathClass, PixelType,
-    RangePreset, Rect, Shape, SlideInfo, Viewport,
+    Annotation, Annotations, ChannelDisplay, ChannelStats, Detection, Detections, Detector,
+    DetectorOutput, DisplayAdjust, PathClass, PixelType, Progress, RangePreset, Rect, Region,
+    Shape, SlideInfo, TileSource, Viewport,
 };
 pub use serde_json::{Value, json};
 
@@ -145,6 +151,12 @@ pub enum Layer {
     AnnotationFill,
     /// Annotation names drawn on the slide.
     AnnotationNames,
+    /// Detected nuclei and cells drawn over the slide.
+    Detections,
+    /// Detections filled with their class colour.
+    DetectionFill,
+    /// The measurement table of the detections.
+    MeasurementPanel,
 }
 
 /// The viewer as commands see it.
@@ -383,6 +395,50 @@ pub trait Viewer {
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
     }
+
+    // ---- Phase 4: analysis ----
+
+    /// The open slide's detections; `None` with no slide open.
+    fn detections(&self) -> Option<&Detections> {
+        None
+    }
+
+    fn detections_mut(&mut self) -> Option<&mut Detections> {
+        None
+    }
+
+    /// The detectors extensions registered, in registration order.
+    fn detectors(&self) -> Vec<Arc<dyn Detector>> {
+        Vec::new()
+    }
+
+    /// Start `detector` on `region` of the open slide in the background.
+    /// When it finishes, detections whose centroid is in the region are
+    /// replaced by the new ones. Returns what was started as JSON.
+    fn start_detection(
+        &mut self,
+        detector: Arc<dyn Detector>,
+        region: Region,
+        params: Value,
+    ) -> Result<Value, String> {
+        let _ = (detector, region, params);
+        Err("analysis is not available here".into())
+    }
+
+    /// The running or last analysis: detector, progress, outcome.
+    fn analysis_status(&self) -> Value {
+        Value::Null
+    }
+
+    /// Stop the running analysis, if any.
+    fn cancel_analysis(&mut self) {}
+
+    /// Ask the app to show the analysis dialog for a detector, or a file
+    /// dialog to export or import detections: `detect`, `export-csv`,
+    /// `export-geojson` or `import-geojson`.
+    fn request_analysis_dialog(&mut self, kind: &str) {
+        let _ = kind;
+    }
 }
 
 /// Top-level menus a command can appear in.
@@ -394,16 +450,18 @@ pub enum Menu {
     Tools,
     Image,
     Objects,
+    Analyze,
 }
 
 impl Menu {
-    pub const ALL: [Menu; 6] = [
+    pub const ALL: [Menu; 7] = [
         Menu::File,
         Menu::Edit,
         Menu::View,
         Menu::Tools,
         Menu::Image,
         Menu::Objects,
+        Menu::Analyze,
     ];
 
     pub fn title(self) -> &'static str {
@@ -414,6 +472,7 @@ impl Menu {
             Menu::Tools => "Tools",
             Menu::Image => "Image",
             Menu::Objects => "Objects",
+            Menu::Analyze => "Analyze",
         }
     }
 }
@@ -587,10 +646,28 @@ impl fmt::Debug for Command {
 }
 
 /// Everything extensions have registered.
-#[derive(Default, Debug)]
+#[derive(Default)]
 pub struct Registry {
     commands: Vec<Command>,
+    detectors: Vec<Arc<dyn Detector>>,
     extensions: Vec<&'static str>,
+}
+
+impl fmt::Debug for Registry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Registry")
+            .field("commands", &self.commands)
+            .field(
+                "detectors",
+                &self
+                    .detectors
+                    .iter()
+                    .map(|d| d.id().to_owned())
+                    .collect::<Vec<_>>(),
+            )
+            .field("extensions", &self.extensions)
+            .finish()
+    }
 }
 
 impl Registry {
@@ -612,6 +689,26 @@ impl Registry {
         } else {
             self.commands.push(command);
         }
+    }
+
+    /// Add a detector: analysis that reads tiles and writes detections.
+    /// It becomes a choice of the `analysis.detect` command, its menu
+    /// dialog and the MCP tool. A later detector with the same id replaces
+    /// the earlier one.
+    pub fn add_detector(&mut self, detector: Arc<dyn Detector>) {
+        if let Some(d) = self.detectors.iter_mut().find(|d| d.id() == detector.id()) {
+            *d = detector;
+        } else {
+            self.detectors.push(detector);
+        }
+    }
+
+    pub fn detectors(&self) -> &[Arc<dyn Detector>] {
+        &self.detectors
+    }
+
+    pub fn detector(&self, id: &str) -> Option<&Arc<dyn Detector>> {
+        self.detectors.iter().find(|d| d.id() == id)
     }
 
     pub fn get(&self, id: &str) -> Option<&Command> {

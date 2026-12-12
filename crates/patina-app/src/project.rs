@@ -63,6 +63,8 @@ pub struct OpenEntry {
     pub revision: u64,
     /// `Annotations::generation` when last saved.
     pub saved_generation: u64,
+    /// `Detections::generation` when last saved.
+    pub saved_detections: u64,
     pub saved_display: Option<DisplaySettings>,
     /// When unsaved changes were first seen (egui time), for the autosave
     /// delay.

@@ -213,6 +213,16 @@ impl LocalStore {
         conn.execute_batch(
             "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
         )
+        .map_err(db)?;
+        // Phase 4. Added with IF NOT EXISTS so Phase 3 projects open
+        // unchanged and older apps ignore the table.
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS detection_set (
+                slide_id INTEGER PRIMARY KEY REFERENCES slide(id) ON DELETE CASCADE,
+                data BLOB NOT NULL,
+                created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );",
+        )
         .map_err(db)
     }
 
@@ -665,6 +675,47 @@ impl ProjectStore for LocalStore {
         outcome.map_err(|actual| PatinaError::Conflict {
             expected: base_revision,
             actual,
+        })
+    }
+
+    async fn load_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        self.check(project)?;
+        let id = parse_id(slide, "slide")?;
+        self.with(|c| {
+            c.query_row(
+                "SELECT data FROM detection_set WHERE slide_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+    }
+
+    async fn save_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        self.check(project)?;
+        let id = self.slide_ids(std::slice::from_ref(slide))?[0];
+        let actor = self.actor();
+        let t = now();
+        self.with(|c| {
+            match data {
+                None => c.execute("DELETE FROM detection_set WHERE slide_id = ?1", [id])?,
+                Some(d) => c.execute(
+                    "INSERT INTO detection_set (slide_id, data, created_by, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?4)
+                     ON CONFLICT (slide_id) DO UPDATE SET data = ?2, updated_at = ?4",
+                    params![id, d, actor, t],
+                )?,
+            };
+            Ok(())
         })
     }
 

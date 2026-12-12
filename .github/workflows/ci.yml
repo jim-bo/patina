@@ -76,6 +76,8 @@ jobs:
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
+      # The example extension compiled into the app, as EXTENDING.md describes.
+      - run: cargo test -p patina-app --features ext-example --test analysis
       - name: Upload snapshot diffs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -208,6 +210,7 @@ jobs:
           for i in $(seq 1 50); do curl -fs http://127.0.0.1:7171/slides >/dev/null && break; sleep 0.2; done
           timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --automation e2e/viewer.txt
           timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --automation e2e/project.txt
+          timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --models crates/patina-analysis/tests/fixtures --automation e2e/analysis.txt
           ls -la e2e-out
       - name: Pan benchmark
         run: timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --demo --bench
