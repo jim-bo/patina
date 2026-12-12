@@ -161,6 +161,11 @@ pub enum Layer {
     GatingPanel,
     /// The channel lens: a magnifier showing other channels of the image.
     Lens,
+    /// The Explore panel: cell selection, populations, linked plots,
+    /// embeddings and density maps.
+    ExplorePanel,
+    /// Density maps drawn over the slide.
+    DensityMaps,
 }
 
 /// The viewer as commands see it.
@@ -476,6 +481,32 @@ pub trait Viewer {
     /// The open slide's detections; `None` with no slide open.
     fn detections(&self) -> Option<&Detections> {
         None
+    }
+
+    /// The Explore plots and density layers of the open slide.
+    fn explore(&self) -> Option<&patina_core::explore::ExploreState> {
+        None
+    }
+
+    fn explore_mut(&mut self) -> Option<&mut patina_core::explore::ExploreState> {
+        None
+    }
+
+    /// Both at once: the detections and the Explore state of the open
+    /// slide, for commands that read one and change the other.
+    fn detections_and_explore(
+        &mut self,
+    ) -> Option<(&mut Detections, &mut patina_core::explore::ExploreState)> {
+        None
+    }
+
+    /// Start an embedding on a worker thread. A viewer that cannot hands
+    /// the job back, and the command computes it at once.
+    fn spawn_embedding(
+        &mut self,
+        job: patina_core::explore::EmbeddingJob,
+    ) -> Result<Value, patina_core::explore::EmbeddingJob> {
+        Err(job)
     }
 
     fn detections_mut(&mut self) -> Option<&mut Detections> {

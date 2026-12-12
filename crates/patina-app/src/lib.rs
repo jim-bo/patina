@@ -10,6 +10,8 @@ mod channels_ui;
 mod compare_cmds;
 mod decode;
 mod dialog;
+mod explore;
+mod explore_ui;
 mod extensions;
 mod icons;
 mod lens;
