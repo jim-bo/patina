@@ -20,6 +20,9 @@ and can be saved as a single `.patina` file to share; see
 detection runs StarDist (H&E and fluorescence) in pure Rust, grows cells,
 measures shape and per-channel intensity with QuPath's measurement names, and
 exports CSV and QuPath GeoJSON; see [docs/analysis.md](docs/analysis.md).
+For multiplexed images it measures every channel per cell compartment, gates
+markers, classifies phenotypes, counts them per region, exports and compares
+readers' calls, and has a channel lens; see [docs/multiplex.md](docs/multiplex.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)

@@ -1163,6 +1163,8 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.detections" => Some(Layer::Detections),
         "view.fill-detections" => Some(Layer::DetectionFill),
         "view.measurements" => Some(Layer::MeasurementPanel),
+        "multiplex.panel" => Some(Layer::GatingPanel),
+        "view.lens" => Some(Layer::Lens),
         _ => None,
     }
 }
