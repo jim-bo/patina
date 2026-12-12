@@ -211,3 +211,110 @@ fn project_commands_are_listed_for_agents() {
         assert!(ids.iter().any(|x| x == id), "{id} missing");
     }
 }
+
+/// A 64 x 48 single-channel OME-Zarr folder: a slide file on disk without
+/// needing a fixture.
+fn tiny_zarr(dir: &std::path::Path) -> String {
+    let root = dir.join("lone.ome.zarr");
+    let write = |rel: &str, bytes: &[u8]| {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, bytes).unwrap();
+    };
+    write(".zgroup", br#"{"zarr_format": 2}"#);
+    let attrs = json!({ "multiscales": [{
+        "version": "0.4",
+        "axes": [{"name": "c", "type": "channel"}, {"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+        "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1.0, 0.5, 0.5]}]}]
+    }]});
+    write(".zattrs", attrs.to_string().as_bytes());
+    let zarray = json!({
+        "zarr_format": 2, "shape": [1, 48, 64], "chunks": [1, 48, 64],
+        "dtype": "|u1", "compressor": null, "fill_value": 0,
+        "order": "C", "filters": null, "dimension_separator": "/"
+    });
+    write("0/.zarray", zarray.to_string().as_bytes());
+    let pixels: Vec<u8> = (0..48 * 64).map(|i| (i % 251) as u8).collect();
+    write("0/0/0/0", &pixels);
+    root.to_string_lossy().into_owned()
+}
+
+#[test]
+fn lone_slides_use_the_scratch_project_and_projects_are_remembered() {
+    let dir = temp_dir("scratch");
+    let config = dir.join("config");
+    let slide = tiny_zarr(&dir);
+    let options = StartOptions {
+        config_dir: Some(config.clone()),
+        target: Some(slide.clone()),
+        ..Default::default()
+    };
+
+    let mut h = harness(options.clone());
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["scratch"], true, "{st}");
+    assert_eq!(st["slide"], "lone.ome.zarr", "{st}");
+    // The scratch project is not a project to commands or agents.
+    assert!(
+        h.state_mut()
+            .invoke("project.info", &json!({}), Source::Agent)
+            .is_err()
+    );
+    run(
+        &mut h,
+        "objects.add",
+        json!({ "rectangle": [4, 4, 20, 20], "class": "Tumor" }),
+    );
+
+    // Opening a real project saves the scratch slide and remembers the project.
+    let project = dir.join("study.patina").to_string_lossy().into_owned();
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": project, "name": "Study" }),
+    );
+    settle(&mut h);
+    assert!(config.join("scratch.patina").exists());
+    let recent = run(&mut h, "project.recent", json!({}));
+    let canonical = std::fs::canonicalize(&project).unwrap();
+    assert_eq!(
+        recent.as_array().unwrap().first().and_then(Value::as_str),
+        Some(canonical.to_string_lossy().as_ref()),
+        "{recent}"
+    );
+
+    // A restart with the same slide finds its annotation again, and the
+    // recent list survives.
+    let mut h = harness(options);
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["annotations"], 1, "{st}");
+    let recent = run(&mut h, "project.recent", json!({}));
+    assert_eq!(recent.as_array().unwrap().len(), 1, "{recent}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn start_screen_lists_recent_projects() {
+    let dir = temp_dir("start");
+    // Fixed paths keep the snapshot the same on every machine; they do not
+    // exist, so they show as unavailable.
+    std::fs::write(
+        dir.join("recent-projects.json"),
+        r#"["/data/studies/Lung study.patina", "/data/studies/Breast TMA.patina"]"#,
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    assert_eq!(h.state().state_json()["slide"], Value::Null);
+    h.get_by_label("Try the demo slide");
+    h.get_by_label("Lung study");
+    snapshot(&mut h, "start_screen");
+    let recent = run(&mut h, "project.recent", json!({}));
+    assert_eq!(recent.as_array().unwrap().len(), 2);
+    std::fs::remove_dir_all(dir).ok();
+}

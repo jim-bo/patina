@@ -14,6 +14,29 @@ The design, and how it compares with OMERO and QuPath, is in
 
 ![A project in the browser](screenshots/project-browser.png)
 
+## Starting
+
+With nothing open, Patina shows a start screen: open a slide, try the demo
+slide, create a project or open one, and a list of the last ten projects you
+opened. A project whose file has moved or gone shows greyed out, with its
+path on hover.
+
+### Slides opened without a project
+
+A slide file opened with no project open (File > Open slide…, drag and drop,
+or `patina SLIDE`) goes into a scratch project, `scratch.patina` in Patina's
+settings folder. Its annotations and display settings are saved there the
+same way as in any project, so opening the same file again later brings them
+back. The scratch project stays out of the way: it has no browser, it is not
+in the recent list, and `project.*` commands treat it as "no project open".
+Open or create a real project to organise slides; slides opened while a real
+project is open are not added to either.
+
+The settings folder is `PATINA_CONFIG_DIR` if set, otherwise
+`~/.config/patina` (or `$XDG_CONFIG_HOME/patina`) on Linux,
+`~/Library/Application Support/Patina` on macOS and `%APPDATA%\Patina` on
+Windows. It also holds `recent-projects.json`.
+
 ## Organising slides
 
 - **Datasets** group slides inside a project. A slide can be in several
@@ -156,8 +179,6 @@ server can reuse them.
 
 ## Not yet
 
-- A lone slide opened without a project is not yet kept in a scratch
-  project; its annotations live until the slide is closed, as in Phase 2.
 - No tag sets, ratings, comments, file attachments or full-text search;
   see the "Later" table in
   [reference/projects-compared.md](reference/projects-compared.md).

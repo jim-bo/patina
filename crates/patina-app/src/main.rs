@@ -110,6 +110,7 @@ fn main() -> eframe::Result {
         }
     }
     opts.adjust = Some(adjust);
+    opts.config_dir = patina_app::default_config_dir();
 
     if headless {
         opts.headless = true;

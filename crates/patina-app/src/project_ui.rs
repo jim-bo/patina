@@ -1283,3 +1283,50 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
         }
     }
 }
+
+/// What shows with nothing open: ways in, and the recent projects.
+pub fn start_screen(ui: &mut Ui, recent: &[String], pending: &mut Vec<Edit>) {
+    ui.add_space(60.0);
+    ui.vertical_centered(|ui| {
+        ui.heading("Patina");
+        ui.weak("Open a slide, drop one here, or start a project.");
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            // Centre the row of buttons.
+            let width = 470.0;
+            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            for (label, id) in [
+                ("Open a slide…", "file.open"),
+                ("Try the demo slide", "file.demo"),
+                ("New project…", "project.new"),
+                ("Open project…", "project.open"),
+            ] {
+                if ui.button(label).clicked() {
+                    pending.push((id, json!({})));
+                }
+            }
+        });
+        ui.add_space(24.0);
+        if recent.is_empty() {
+            return;
+        }
+        ui.strong("Recent projects");
+        ui.add_space(4.0);
+        for path in recent {
+            let p = std::path::Path::new(path);
+            let name = p
+                .file_stem()
+                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            let exists = p.exists();
+            let r = ui
+                .add_enabled(exists, egui::Button::new(name).frame(false))
+                .on_hover_text(path)
+                .on_disabled_hover_text(format!("{path} (not found)"));
+            if r.clicked() {
+                pending.push(("project.open", json!({ "path": path })));
+            }
+            ui.weak(RichText::new(path).small());
+            ui.add_space(4.0);
+        }
+    });
+}

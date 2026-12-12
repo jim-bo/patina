@@ -149,14 +149,14 @@ fn display_adjustments_and_panels() {
     h.state_mut().automate(Cmd::Zoom(40.0));
     h.state_mut().automate(Cmd::Adjust(0.05, 1.5, 0.8));
     settle(&mut h);
-    assert!(h.query_by_label("Brightness").is_some());
+    assert!(h.query_all_by_label("Brightness").next().is_some());
     snapshot(&mut h, "demo_adjusted");
 
     // The I key hides slide details; the panel still shows Display.
     h.key_press(egui::Key::I);
     settle(&mut h);
     assert!(h.query_by_label("Pixel size").is_none());
-    assert!(h.query_by_label("Brightness").is_some());
+    assert!(h.query_all_by_label("Brightness").next().is_some());
 }
 
 fn multiplex() -> StartOptions {

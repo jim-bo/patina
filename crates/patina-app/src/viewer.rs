@@ -62,6 +62,10 @@ pub struct StartOptions {
     /// A project file to open on start (`--project`, or a `.patina` file
     /// given as the target).
     pub project: Option<String>,
+    /// Patina's settings folder: the recent-projects list and the scratch
+    /// project that keeps slides opened without a project. `None` (the
+    /// default, and what tests use) keeps neither.
+    pub config_dir: Option<std::path::PathBuf>,
 }
 
 static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
@@ -390,6 +394,10 @@ struct State {
     project: Option<crate::project::Session>,
     /// A project dialog to show (`new`, `open`, `add-slides`, ...).
     project_dialog: Option<String>,
+    /// See [`StartOptions::config_dir`].
+    config_dir: Option<std::path::PathBuf>,
+    /// Recently opened project files, newest first.
+    recent: Vec<String>,
 }
 
 impl State {
@@ -410,10 +418,60 @@ impl State {
 
     /// Open a slide file or, for `http(s)://` targets, a server slide.
     fn open_target(&mut self, target: &str) {
+        // A slide file opened with no project open keeps its annotations
+        // and display settings in the scratch project.
+        if self.config_dir.is_some()
+            && crate::project::is_local_file(target)
+            && self.project.as_ref().is_none_or(|p| p.scratch)
+        {
+            match self.open_in_scratch(target) {
+                Ok(()) => return,
+                Err(e) => log::warn!("scratch project: {e}; opening {target} without it"),
+            }
+        }
         match crate::project::open_uri(target) {
             Ok(source) => self.open_source(source),
             Err(e) => self.notice = Some(format!("Could not open {target}: {e}")),
         }
+    }
+
+    /// Open a slide file through the scratch project, adding it the first
+    /// time, so its annotations and display settings are kept.
+    fn open_in_scratch(&mut self, target: &str) -> Result<(), String> {
+        let dir = self.config_dir.clone().ok_or("no settings folder")?;
+        if !self.project.as_ref().is_some_and(|p| p.scratch) {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let path = crate::project::scratch_path(&dir);
+            let create = (!path.exists()).then_some("Slides opened without a project");
+            let mut session =
+                crate::project::open_local(&path.to_string_lossy(), create, &self.actor())?;
+            session.scratch = true;
+            session.browser = false;
+            self.project = Some(session);
+        }
+        let uri = std::fs::canonicalize(target)
+            .map_or_else(|_| target.to_owned(), |p| p.to_string_lossy().into_owned());
+        let p = self.project.as_mut().expect("scratch is open");
+        let id = match p.slides.iter().find(|s| s.uri == uri) {
+            Some(s) => s.id.clone(),
+            None => {
+                let name = std::path::Path::new(&uri)
+                    .file_name()
+                    .map_or_else(|| uri.clone(), |n| n.to_string_lossy().into_owned());
+                let id = crate::loader::block_on(p.store.add_slide(
+                    &p.id,
+                    patina_core::NewSlide {
+                        name,
+                        uri,
+                        ..Default::default()
+                    },
+                ))
+                .map_err(|e| e.to_string())?;
+                p.refresh();
+                id
+            }
+        };
+        self.open_project_slide(&id)
     }
 
     /// The open slide's display settings.
@@ -616,6 +674,7 @@ impl State {
             "browser": p.browser,
             "query": p.query,
             "reading": p.busy(),
+            "scratch": p.scratch,
         })
     }
 
@@ -781,7 +840,12 @@ impl Viewer for State {
     fn project(&self) -> Option<(Arc<dyn patina_core::ProjectStore>, String)> {
         self.project
             .as_ref()
+            .filter(|p| !p.scratch)
             .map(|p| (p.store.clone(), p.id.clone()))
+    }
+
+    fn recent_projects(&self) -> Vec<String> {
+        self.recent.clone()
     }
 
     fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
@@ -795,6 +859,9 @@ impl Viewer for State {
             "datasets": session.datasets.len(),
         });
         self.project = Some(session);
+        if let Some(dir) = &self.config_dir {
+            self.recent = crate::project::remember_project(dir, path);
+        }
         Ok(info)
     }
 
@@ -895,11 +962,13 @@ impl Viewer for State {
     }
 
     fn project_browser_visible(&self) -> bool {
-        self.project.as_ref().is_some_and(|p| p.browser)
+        self.project
+            .as_ref()
+            .is_some_and(|p| p.browser && !p.scratch)
     }
 
     fn show_project_browser(&mut self, show: bool) {
-        if let Some(p) = &mut self.project {
+        if let Some(p) = self.project.as_mut().filter(|p| !p.scratch) {
             // With no slide open there is nothing else to show.
             p.browser = show || self.slide.is_none();
         }
@@ -1080,6 +1149,12 @@ impl ViewerApp {
                 readout: None,
                 project: None,
                 project_dialog: None,
+                recent: options
+                    .config_dir
+                    .as_deref()
+                    .map(crate::project::recent_projects)
+                    .unwrap_or_default(),
+                config_dir: options.config_dir.clone(),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -1230,7 +1305,7 @@ impl ViewerApp {
                     });
                 }
                 let mut toggle_browser = false;
-                if let Some(p) = &self.state.project {
+                if let Some(p) = self.state.project.as_ref().filter(|p| !p.scratch) {
                     ui.separator();
                     ui.label(&p.info.name);
                     if self.state.slide.is_some() {
@@ -1354,20 +1429,24 @@ impl ViewerApp {
         self.channel_section(ui);
         let mut a = self.state.adjust;
         egui::Grid::new("adjust").num_columns(2).show(ui, |ui| {
-            ui.label("Brightness");
+            // Name each slider after its row label, for screen readers.
+            let l = ui.label("Brightness");
             ui.add(egui::Slider::new(
                 &mut a.brightness,
                 DisplayAdjust::BRIGHTNESS_RANGE,
-            ));
+            ))
+            .labelled_by(l.id);
             ui.end_row();
-            ui.label("Contrast");
+            let l = ui.label("Contrast");
             ui.add(egui::Slider::new(
                 &mut a.contrast,
                 DisplayAdjust::CONTRAST_RANGE,
-            ));
+            ))
+            .labelled_by(l.id);
             ui.end_row();
-            ui.label("Gamma");
-            ui.add(egui::Slider::new(&mut a.gamma, DisplayAdjust::GAMMA_RANGE).logarithmic(true));
+            let l = ui.label("Gamma");
+            ui.add(egui::Slider::new(&mut a.gamma, DisplayAdjust::GAMMA_RANGE).logarithmic(true))
+                .labelled_by(l.id);
             ui.end_row();
         });
         if ui
@@ -2653,7 +2732,7 @@ impl eframe::App for ViewerApp {
         }
         if let Some(p) = &mut self.state.project {
             p.poll(&ctx);
-            if p.browser || self.state.slide.is_none() {
+            if !p.scratch && (p.browser || self.state.slide.is_none()) {
                 p.browser = true;
             }
         }
@@ -2681,7 +2760,14 @@ impl eframe::App for ViewerApp {
             self.annotation_panel(ui);
             self.side_panel(ui);
             self.annotation_dialogs(&ctx);
-            egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+            if self.state.slide.is_none() {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    crate::project_ui::start_screen(ui, &self.state.recent, &mut self.pending);
+                });
+                self.idle_frames = self.idle_frames.saturating_add(1);
+            } else {
+                egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+            }
         }
         self.url_dialog(&ctx);
         if let Some(p) = &mut self.state.project {

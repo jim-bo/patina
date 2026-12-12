@@ -166,6 +166,9 @@ pub struct Session {
     /// Data changed in the store; reload before the next frame.
     pub dirty: bool,
     pub last_error: Option<String>,
+    /// The hidden project that keeps slides opened without a project: no
+    /// browser, and project commands do not see it.
+    pub scratch: bool,
 }
 
 impl Session {
@@ -201,6 +204,7 @@ impl Session {
             scan: None,
             dirty: true,
             last_error: None,
+            scratch: false,
         };
         s.refresh();
         Ok(s)
@@ -461,66 +465,71 @@ pub fn slide_json(s: &Slide) -> serde_json::Value {
     })
 }
 
-/// Where the list of recent projects is kept.
+/// Patina's settings folder for this user: `PATINA_CONFIG_DIR`, or the
+/// platform's usual place. The recent-projects list and the scratch project
+/// live here.
 #[cfg(not(target_arch = "wasm32"))]
-fn recent_file() -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("PATINA_CONFIG_DIR")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            if cfg!(windows) {
-                std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("Patina"))
-            } else if cfg!(target_os = "macos") {
-                std::env::var_os("HOME")
-                    .map(|h| std::path::PathBuf::from(h).join("Library/Application Support/Patina"))
-            } else {
-                std::env::var_os("XDG_CONFIG_HOME")
-                    .map(std::path::PathBuf::from)
-                    .or_else(|| {
-                        std::env::var_os("HOME")
-                            .map(|h| std::path::PathBuf::from(h).join(".config"))
-                    })
-                    .map(|c| c.join("patina"))
-            }
-        })?;
-    Some(base.join("recent-projects.json"))
-}
-
-/// Recently opened project files, newest first.
-pub fn recent_projects() -> Vec<String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        recent_file()
-            .and_then(|f| std::fs::read_to_string(f).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+pub fn default_config_dir() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    if let Some(d) = std::env::var_os("PATINA_CONFIG_DIR") {
+        return Some(PathBuf::from(d));
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        Vec::new()
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Patina"))
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Library/Application Support/Patina"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .map(|c| c.join("patina"))
     }
 }
 
-/// Put `path` at the top of the recent projects.
-pub fn remember_project(path: &str) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let Some(file) = recent_file() else { return };
-        let mut list = recent_projects();
-        list.retain(|p| p != path);
-        list.insert(0, path.to_owned());
-        list.truncate(10);
-        if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(
-            file,
-            serde_json::to_string_pretty(&list).unwrap_or_default(),
-        );
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = path;
-    }
+#[cfg(target_arch = "wasm32")]
+pub fn default_config_dir() -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Most projects kept in the recent list.
+const RECENT_LIMIT: usize = 10;
+
+/// Recently opened project files in `dir`'s list, newest first.
+pub fn recent_projects(dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("recent-projects.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// Put `path` at the top of the recent projects in `dir`, and return the
+/// new list.
+pub fn remember_project(dir: &std::path::Path, path: &str) -> Vec<String> {
+    let path = std::fs::canonicalize(path)
+        .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned());
+    let mut list = recent_projects(dir);
+    list.retain(|p| *p != path);
+    list.insert(0, path);
+    list.truncate(RECENT_LIMIT);
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(
+        dir.join("recent-projects.json"),
+        serde_json::to_string_pretty(&list).unwrap_or_default(),
+    );
+    list
+}
+
+/// The file that keeps slides opened without a project.
+pub fn scratch_path(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("scratch.patina")
+}
+
+/// True for a slide on this computer, as opposed to a URL or a demo slide.
+pub fn is_local_file(target: &str) -> bool {
+    !target.starts_with("patina:")
+        && !target.contains("://")
+        && std::path::Path::new(target).exists()
 }
 
 /// Open or create a local project file.
@@ -534,14 +543,12 @@ pub fn open_local(path: &str, create: Option<&str>, user: &str) -> Result<Sessio
     let store = Arc::new(store);
     let id = store.id().to_owned();
     let s2 = store.clone();
-    let session = Session::new(
+    Session::new(
         store,
         id,
         Some(path.to_owned()),
         Some(Box::new(move |a: &str| s2.set_actor(a))),
-    )?;
-    remember_project(path);
-    Ok(session)
+    )
 }
 
 #[cfg(target_arch = "wasm32")]
