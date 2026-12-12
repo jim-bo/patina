@@ -1,0 +1,42 @@
+# cargo-deny configuration: CI runs `cargo deny check licenses` so a new
+# dependency with a licence that does not fit an MIT-licensed app fails the
+# build. Add a licence here only after checking it is permissive (or, like
+# MPL-2.0, file-level copyleft that only applies to that crate's own files).
+
+[graph]
+all-features = true
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unlicense",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "BlueOak-1.0.0",
+    "CDLA-Permissive-2.0",
+    # Fonts bundled by egui (epaint_default_fonts): Noto/Hack/Emoji under
+    # OFL-1.1, Ubuntu-Light under the Ubuntu Font Licence. Both allow
+    # bundling in software; the font licences must ship with binaries.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+
+# `colored` is reached only through egui_kittest (a dev-dependency used by
+# the UI tests) and never ships in Patina binaries. MPL-2.0 is file-level
+# copyleft, so it would be compatible even if it did.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "colored" },
+]
+
+[licenses.private]
+ignore = true
