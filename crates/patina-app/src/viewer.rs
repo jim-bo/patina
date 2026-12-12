@@ -1424,20 +1424,25 @@ impl ViewerApp {
         self.channel_section(ui);
         let mut a = self.state.adjust;
         egui::Grid::new("adjust").num_columns(2).show(ui, |ui| {
-            ui.label("Brightness");
+            // Each slider (and its value box) is named by its label, so
+            // screen readers and the UI tests' accessibility check find it.
+            let l = ui.label("Brightness");
             ui.add(egui::Slider::new(
                 &mut a.brightness,
                 DisplayAdjust::BRIGHTNESS_RANGE,
-            ));
+            ))
+            .labelled_by(l.id);
             ui.end_row();
-            ui.label("Contrast");
+            let l = ui.label("Contrast");
             ui.add(egui::Slider::new(
                 &mut a.contrast,
                 DisplayAdjust::CONTRAST_RANGE,
-            ));
+            ))
+            .labelled_by(l.id);
             ui.end_row();
-            ui.label("Gamma");
-            ui.add(egui::Slider::new(&mut a.gamma, DisplayAdjust::GAMMA_RANGE).logarithmic(true));
+            let l = ui.label("Gamma");
+            ui.add(egui::Slider::new(&mut a.gamma, DisplayAdjust::GAMMA_RANGE).logarithmic(true))
+                .labelled_by(l.id);
             ui.end_row();
         });
         if ui
