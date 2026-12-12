@@ -785,7 +785,7 @@ impl Viewer for State {
     }
 
     fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
-        let session = crate::project::open_local(path, create, &self.user)?;
+        let session = crate::project::open_local(path, create, &self.actor())?;
         self.close_project();
         let info = serde_json::json!({
             "id": session.id,
@@ -1229,9 +1229,27 @@ impl ViewerApp {
                         }
                     });
                 }
-                if let Some(s) = &self.state.slide {
+                let mut toggle_browser = false;
+                if let Some(p) = &self.state.project {
+                    ui.separator();
+                    ui.label(&p.info.name);
+                    if self.state.slide.is_some() {
+                        let label = if p.browser {
+                            "Back to slide"
+                        } else {
+                            "Project browser"
+                        };
+                        toggle_browser = ui.button(label).clicked();
+                    }
+                }
+                if let Some(s) = &self.state.slide
+                    && !self.state.project_browser_visible()
+                {
                     ui.separator();
                     ui.strong(&s.info().name);
+                }
+                if toggle_browser {
+                    self.invoke_ui("project.browser", &Value::Object(Default::default()));
                 }
                 if let Some(msg) = &self.state.notice {
                     ui.separator();

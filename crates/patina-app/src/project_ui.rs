@@ -138,7 +138,7 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             continue;
         }
         let selected = scope == Scope::Dataset(d.id.clone());
-        let r = tree_row(ui, selected, format!("📁 {} ({})", d.name, d.slide_count));
+        let r = tree_row(ui, selected, format!("{} ({})", d.name, d.slide_count));
         let r = if d.description.is_empty() {
             r
         } else {
@@ -301,7 +301,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
                     }
                 }
             });
-        let arrow = if p.query.descending { "⬇" } else { "⬆" };
+        let arrow = if p.query.descending { "Desc" } else { "Asc" };
         if ui
             .button(arrow)
             .on_hover_text("Reverse the order")
@@ -325,7 +325,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
     if !p.query.filter.tags.is_empty() || !p.query.filter.metadata.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for (i, t) in p.query.filter.tags.iter().enumerate() {
-                if ui.button(format!("tag: {t}  ✕")).clicked() {
+                if ui.button(format!("tag: {t}  ×")).clicked() {
                     remove_tag = Some(i);
                 }
             }
@@ -359,7 +359,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
                     {
                         changed = true;
                     }
-                    if ui.small_button("✕").clicked() {
+                    if ui.small_button("×").clicked() {
                         remove_cond = Some(i);
                     }
                 });
@@ -685,7 +685,10 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             ui.end_row();
             if let Some(path) = &p.path {
                 ui.label("File");
-                ui.label(RichText::new(path).small()).on_hover_text(path);
+                let name = std::path::Path::new(path)
+                    .file_name()
+                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                ui.label(name).on_hover_text(path);
                 ui.end_row();
             }
             ui.label("Slides");
@@ -865,7 +868,7 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
         for d in &s.datasets {
             if let Some(ds) = p.datasets.iter().find(|x| &x.id == d)
                 && ui
-                    .button(format!("{}  ✕", ds.name))
+                    .button(format!("{}  ×", ds.name))
                     .on_hover_text("Remove from this dataset")
                     .clicked()
             {
@@ -919,7 +922,7 @@ fn tags_section(
     ui.horizontal_wrapped(|ui| {
         for t in tags {
             if ui
-                .button(format!("{t}  ✕"))
+                .button(format!("{t}  ×"))
                 .on_hover_text("Remove tag")
                 .clicked()
             {
@@ -945,7 +948,7 @@ fn tags_section(
             .filter(|n| !tags.iter().any(|x| x.eq_ignore_ascii_case(n)))
             .collect();
         if !free.is_empty() {
-            ui.menu_button("▾", |ui| {
+            ui.menu_button("Pick", |ui| {
                 for n in free {
                     if ui.button(n).clicked() {
                         pending.push(("project.tag", json!({ "slides": list(ids), "add": [n] })));
@@ -978,7 +981,7 @@ fn kv_section(
                     ui.label(&kv.value);
                     ui.horizontal(|ui| {
                         ui.weak(RichText::new(&kv.source).small());
-                        if ui.small_button("✕").on_hover_text("Remove").clicked() {
+                        if ui.small_button("×").on_hover_text("Remove").clicked() {
                             pending.push((
                             "project.remove-metadata",
                             json!({ "slides": list(ids), "keys": [kv.key], "source": kv.source }),

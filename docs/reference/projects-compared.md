@@ -69,6 +69,9 @@ already imports.
 
 ## Phase 3 scope
 
+Built in December 2026; [../projects.md](../projects.md) describes what
+shipped and what is still open.
+
 The user's guidance (December 2026): document everything, but Phase 3 need
 not build it all. "Later" items keep their place in the schema where that is
 cheap, so they do not force a migration.

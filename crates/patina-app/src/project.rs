@@ -2,6 +2,9 @@
 //! the slide open from it, and background reading of new slides'
 //! thumbnails and file details.
 
+// The browser build has no local projects yet; the helpers wait for it.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -410,7 +413,15 @@ fn scan_slide(
     }
     block_on(store.set_metadata(project, std::slice::from_ref(id), SOURCE_READER, &pairs))
         .map_err(|e| e.to_string())?;
-    let displays = ChannelDisplay::defaults(&info.channels);
+    let mut displays = ChannelDisplay::defaults(&info.channels);
+    // Multichannel thumbnails use Auto ranges, as the viewer does on open.
+    if let Channels::Multi { pixel_type, .. } = &info.channels
+        && let Ok(stats) = block_on(patina_core::channel_stats(source.as_ref()))
+    {
+        for (c, st) in displays.iter_mut().zip(&stats) {
+            c.apply_preset(patina_core::RangePreset::Auto, *pixel_type, Some(st));
+        }
+    }
     let d = overview::build_overview(source.as_ref(), &displays)?;
     let d = overview::shrink(d, THUMB_PX);
     let mut png = Vec::new();

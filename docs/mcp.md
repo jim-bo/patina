@@ -46,6 +46,7 @@ up as tools with no extra work.
 | `objects_import`, `file_import_annotations`, `file_export_annotations` | GeoJSON text or files |
 | `objects_classes`, `objects_add_class` | The classification list |
 | `edit_undo`, `edit_redo` | Undo and redo, for the agent's and the person's changes alike |
+| `project_new`, `project_open`, `project_add_slides`, `project_list_slides`, `project_open_slide`, `project_tag`, `project_set_metadata`, `project_import_csv`, `project_import_qupath`, `project_link`, `project_move`, `project_paste_display`, ... | Projects: create and open them, add slides, filter, organise into datasets, tag, set and import metadata, copy display settings. See [projects.md](projects.md) |
 | `state_action_log` | Recent commands: who ran them (`user`, `script` or `agent`), arguments, results |
 | `view_*`, `image_*`, `tools_*` | Everything in the menus |
 
