@@ -123,16 +123,20 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.strong("Datasets");
-        ui.add_space(ui.available_width() - 24.0);
-        let why = p.check(Action::Organise).err();
-        if ui
-            .add_enabled(why.is_none(), egui::Button::new("+").small())
-            .on_hover_text("New dataset")
-            .on_disabled_hover_text(why.unwrap_or_default())
-            .clicked()
-        {
-            p.ui.new_dataset = "New dataset".into();
-        }
+        // The + sits at the right edge. A fixed gap sized for the button
+        // made the panel creep wider whenever the button came out wider
+        // than the guess (a new font or padding).
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let why = p.check(Action::Organise).err();
+            if ui
+                .add_enabled(why.is_none(), egui::Button::new("+").small())
+                .on_hover_text("New dataset")
+                .on_disabled_hover_text(why.unwrap_or_default())
+                .clicked()
+            {
+                p.ui.new_dataset = "New dataset".into();
+            }
+        });
     });
     if !p.ui.new_dataset.is_empty() {
         let r = ui.add(egui::TextEdit::singleline(&mut p.ui.new_dataset).hint_text("Dataset name"));
