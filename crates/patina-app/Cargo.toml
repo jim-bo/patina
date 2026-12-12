@@ -11,8 +11,16 @@ publish.workspace = true
 name = "patina"
 path = "src/main.rs"
 
+[features]
+default = ["headless"]
+# `patina --headless`: run the viewer with no window in an offscreen wgpu
+# harness (the one the UI tests use).
+headless = ["dep:egui_kittest"]
+
 [dependencies]
 patina-core.workspace = true
+geo.workspace = true
+base64 = "0.22"
 patina-api.workspace = true
 eframe.workspace = true
 egui.workspace = true
@@ -33,6 +41,7 @@ patina-remote.workspace = true
 pollster.workspace = true
 rfd.workspace = true
 env_logger.workspace = true
+egui_kittest = { version = "0.37", features = ["wgpu", "eframe"], optional = true }
 
 [lints]
 workspace = true

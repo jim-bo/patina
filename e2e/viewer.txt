@@ -44,3 +44,18 @@ zoom 8
 wait
 state
 screenshot e2e-out/07-remote.png
+
+# Annotations: an agent-style add, a hand-drawn rectangle, undo, export.
+demo
+zoom 8
+run objects.add {"rectangle": [50000, 30000, 6000, 4000], "class": "Tumor", "name": "Scripted"}
+key R
+drag 500 300 600 380
+run view.fill-annotations
+wait
+state
+screenshot e2e-out/08-annotations.png
+key Z cmd
+run objects.get
+run file.export-annotations {"path": "e2e-out/annotations.geojson"}
+run state.action-log

@@ -7,12 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use egui::{Color32, Pos2, Rect as ERect, Sense, TextureHandle, Vec2 as EVec2};
-use patina_api::{Layer, Menu, Registry, Viewer};
+use patina_api::{Annotations, CommandResult, Layer, Menu, Registry, Tool, Value, Viewer};
 use patina_core::{
     ChannelDisplay, Channels, DisplayAdjust, Rect, SlideInfo, SyntheticSource, TileKey, TileSource,
     Vec2, Viewport,
 };
 
+use crate::actions::{self, ActionLog, Source};
+use crate::annotate::{self, Interaction, PropsDraft};
 use crate::automation::{self, Cmd, Toggle};
 use crate::builtin::{Builtins, toggled_layer};
 use crate::decode::Decoded;
@@ -52,6 +54,10 @@ pub struct StartOptions {
     pub script: Vec<Cmd>,
     /// Take automation commands on this local TCP port.
     pub automation_port: Option<u16>,
+    /// Serve MCP on stdin and stdout (`--mcp`).
+    pub mcp: bool,
+    /// No window: a driver steps and renders frames (`--headless`).
+    pub headless: bool,
 }
 
 static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
@@ -72,7 +78,11 @@ struct Automation {
     rx: Option<Receiver<AutoJob>>,
     shot_requested: bool,
     shot_done: Arc<AtomicBool>,
-    shot_error: Arc<std::sync::Mutex<Option<String>>>,
+    shot_image: Arc<std::sync::Mutex<Option<egui::ColorImage>>>,
+    /// The view to go back to after a region capture.
+    restore: Option<Viewport>,
+    /// Headless: a render was asked for and the driver has not delivered it.
+    want_render: bool,
 }
 
 impl Automation {
@@ -96,6 +106,8 @@ struct OpenSlide {
     overview: Option<TextureHandle>,
     assoc_job: Option<Job<AssocResult>>,
     associated: Vec<(String, TextureHandle)>,
+    /// This slide's annotations, selection and undo history.
+    annotations: Annotations,
 }
 
 impl OpenSlide {
@@ -127,6 +139,7 @@ impl OpenSlide {
             loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
             source,
             displays,
+            annotations: Annotations::new(actions::id_seed()),
             failed: HashSet::new(),
             viewport: None,
             first_error: None,
@@ -230,6 +243,19 @@ struct State {
     want_open_file: bool,
     url_dialog: Option<String>,
     notice: Option<String>,
+    /// The active canvas tool and the shape being drawn.
+    tool: Tool,
+    draw: Interaction,
+    /// The properties dialog, when open.
+    props: Option<PropsDraft>,
+    want_import: bool,
+    want_export: bool,
+    /// Text to put on the clipboard this frame.
+    clipboard: Option<String>,
+    /// Who is running the current command.
+    actor: Source,
+    user: String,
+    log: ActionLog,
 }
 
 impl State {
@@ -311,6 +337,12 @@ impl State {
             "adjust": [self.adjust.brightness, self.adjust.contrast, self.adjust.gamma],
             "channels": channels,
             "hidden_layers": self.hidden.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>(),
+            "microns_per_pixel": info.microns_per_pixel,
+            "tool": self.tool.name(),
+            "annotations": s.annotations.len(),
+            "selected": s.annotations.selected_ids(),
+            "undo": s.annotations.undo_label(),
+            "redo": s.annotations.redo_label(),
             "gpu_tiles": self.renderer.as_ref().map_or(0, TileRenderer::len),
             "tile_errors": s.failed.len(),
         })
@@ -407,6 +439,74 @@ impl Viewer for State {
     fn notify(&mut self, message: String) {
         self.notice = Some(message);
     }
+
+    fn open(&mut self, target: &str) -> Result<(), String> {
+        self.notice = None;
+        self.open_target(target);
+        match self.notice.take() {
+            Some(n) => Err(n),
+            None => Ok(()),
+        }
+    }
+
+    fn state_json(&self) -> Value {
+        State::state_json(self)
+    }
+
+    fn canvas(&self) -> Rect {
+        self.screen
+    }
+
+    fn annotations(&self) -> Option<&Annotations> {
+        self.slide.as_ref().map(|s| &s.annotations)
+    }
+
+    fn annotations_mut(&mut self) -> Option<&mut Annotations> {
+        self.slide.as_mut().map(|s| &mut s.annotations)
+    }
+
+    fn tool(&self) -> Tool {
+        self.tool
+    }
+
+    fn set_tool(&mut self, tool: Tool) {
+        self.tool = tool;
+        self.draw.cancel();
+    }
+
+    fn actor(&self) -> String {
+        match self.actor {
+            Source::User => self.user.clone(),
+            other => other.name().to_owned(),
+        }
+    }
+
+    fn now(&self) -> Option<String> {
+        actions::now_rfc3339()
+    }
+
+    fn copy_text(&mut self, text: String) {
+        self.clipboard = Some(text);
+    }
+
+    fn request_import(&mut self) {
+        self.want_import = true;
+    }
+
+    fn request_export(&mut self) {
+        self.want_export = true;
+    }
+
+    fn request_properties(&mut self) {
+        match self.slide.as_ref().and_then(|s| s.annotations.primary()) {
+            Some(a) => self.props = Some(PropsDraft::of(a)),
+            None => self.notice = Some("Select an annotation first".into()),
+        }
+    }
+
+    fn action_log(&self) -> Value {
+        self.log.to_json()
+    }
 }
 
 pub struct ViewerApp {
@@ -418,6 +518,12 @@ pub struct ViewerApp {
     auto: Automation,
     /// Frames in a row with every visible tile loaded and nothing pending.
     idle_frames: u32,
+    /// Commands from the canvas, toolbar and panels, run after the frame's UI.
+    pending: Vec<annotate::Edit>,
+    /// Running without a window (`--headless`): the driver renders frames.
+    headless: bool,
+    /// Set by the `quit` command; the headless driver stops on it.
+    quit: bool,
 }
 
 impl ViewerApp {
@@ -427,9 +533,16 @@ impl ViewerApp {
             log::error!("Patina needs the wgpu renderer; slides cannot be drawn");
         }
         let mut hidden = HashSet::new();
-        if options.no_panel {
+        // QuPath draws annotations as outlines until fill is turned on.
+        hidden.insert(Layer::AnnotationFill);
+        if options.headless {
+            // Agents read state as JSON; give the canvas the whole window.
+            hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
+        }
+        if options.no_panel || options.headless {
             hidden.insert(Layer::SlidePanel);
             hidden.insert(Layer::AdjustPanel);
+            hidden.insert(Layer::AnnotationPanel);
         }
         let mut app = Self {
             registry: Registry::with(&[&Builtins]),
@@ -445,6 +558,15 @@ impl ViewerApp {
                 want_open_file: false,
                 url_dialog: None,
                 notice: None,
+                tool: Tool::Move,
+                draw: Interaction::default(),
+                props: None,
+                want_import: false,
+                want_export: false,
+                clipboard: None,
+                actor: Source::User,
+                user: actions::user_name(),
+                log: ActionLog::default(),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -454,6 +576,9 @@ impl ViewerApp {
             },
             auto: Automation::default(),
             idle_frames: 0,
+            pending: Vec::new(),
+            headless: options.headless,
+            quit: false,
         };
         app.auto
             .queue
@@ -467,6 +592,19 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(port) = options.automation_port {
             app.auto.rx = Some(spawn_automation_server(port, cc.egui_ctx.clone()));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if options.mcp {
+            let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
+            let ctx = cc.egui_ctx.clone();
+            crate::mcp::serve_stdio(app.registry_snapshot(), move |cmd| {
+                let (rtx, rrx) = std::sync::mpsc::channel();
+                tx.send((cmd, Some(rtx)))
+                    .map_err(|_| "the viewer has closed".to_owned())?;
+                ctx.request_repaint();
+                rrx.recv().map_err(|_| "the viewer has closed".to_owned())
+            });
+            app.auto.rx = Some(rx);
         }
         if let Some(t) = &options.target {
             app.state.open_target(t);
@@ -509,7 +647,31 @@ impl ViewerApp {
             }
         }
         for id in fire {
-            self.registry.run(id, &mut self.state);
+            self.invoke_ui(id, &Value::Object(Default::default()));
+        }
+    }
+
+    /// Run a registry command, recording who ran it in the action log
+    /// (unless it only reads state).
+    pub fn invoke(&mut self, id: &str, args: &Value, source: Source) -> CommandResult {
+        let Some(c) = self.registry.get(id) else {
+            return Err(format!("no command {id}"));
+        };
+        self.state.actor = source;
+        let result = c.call(&mut self.state, args);
+        self.state.actor = Source::User;
+        if !c.read_only {
+            let time = actions::now_rfc3339();
+            self.state.log.push(source, id, args, &result, time);
+        }
+        result
+    }
+
+    /// Run a command for the person at the keyboard; errors go to the
+    /// status line.
+    fn invoke_ui(&mut self, id: &str, args: &Value) {
+        if let Err(e) = self.invoke(id, args, Source::User) {
+            self.state.notice = Some(e);
         }
     }
 
@@ -527,13 +689,16 @@ impl ViewerApp {
                             if let Some(layer) = toggled_layer(c.id) {
                                 b = b.selected(self.state.layer_visible(layer));
                             }
+                            if let Some(t) = crate::objects::tool_of(c.id) {
+                                b = b.selected(self.state.tool == t);
+                            }
                             if ui.add_enabled(c.enabled(&self.state), b).clicked() {
                                 run = Some(c.id);
                                 ui.close();
                             }
                         }
                         if let Some(id) = run {
-                            self.registry.run(id, &mut self.state);
+                            self.invoke_ui(id, &Value::Object(Default::default()));
                         }
                     });
                 }
@@ -844,8 +1009,35 @@ impl ViewerApp {
             }
         }
 
+        // Annotation tools take the primary button; the middle and
+        // secondary buttons always pan.
+        let tools = if overview_dragging {
+            annotate::Outcome {
+                pan: false,
+                double_click_zoom: false,
+                edits: Vec::new(),
+            }
+        } else {
+            annotate::input(
+                &mut st.draw,
+                st.tool,
+                &response,
+                &ctx,
+                &vp,
+                screen,
+                &s.annotations,
+            )
+        };
+        self.pending.extend(tools.edits);
+        if response.hovered() && st.tool != Tool::Move {
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+
         // Input: drag to pan, scroll or pinch to zoom at the pointer.
-        if response.dragged() && !overview_dragging {
+        let pan_drag = response.dragged_by(egui::PointerButton::Middle)
+            || response.dragged_by(egui::PointerButton::Secondary)
+            || (response.dragged_by(egui::PointerButton::Primary) && tools.pan);
+        if pan_drag && !overview_dragging {
             let d = response.drag_delta();
             vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
         }
@@ -863,7 +1055,7 @@ impl ViewerApp {
                 vp.zoom_at(anchor, factor, &info, screen);
             }
         }
-        if response.double_clicked() {
+        if response.double_clicked() && tools.double_click_zoom {
             let anchor = response
                 .interact_pointer_pos()
                 .map_or(screen.center(), to_vec);
@@ -932,6 +1124,22 @@ impl ViewerApp {
         painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
 
         let painter = painter.with_clip_rect(screen_e);
+        let opts = annotate::PaintOptions {
+            show: !st.hidden.contains(&Layer::Annotations),
+            fill: !st.hidden.contains(&Layer::AnnotationFill),
+            names: !st.hidden.contains(&Layer::AnnotationNames),
+        };
+        let hover = ctx.input(|i| i.pointer.hover_pos());
+        annotate::paint(
+            &painter,
+            &s.annotations,
+            &st.draw,
+            st.tool,
+            &vp,
+            screen,
+            hover,
+            &opts,
+        );
         if !st.hidden.contains(&Layer::ScaleBar) {
             draw_scale_bar(&painter, screen_e, &info, &vp);
         }
@@ -979,6 +1187,176 @@ impl ViewerApp {
         self.auto.active()
     }
 
+    /// Every command as JSON (id, label, description, params...), for the
+    /// MCP tool list.
+    pub fn registry_snapshot(&self) -> Vec<serde_json::Value> {
+        self.registry
+            .commands()
+            .iter()
+            .map(patina_api::Command::describe_json)
+            .collect()
+    }
+
+    /// The annotations of the open slide, for tests.
+    pub fn annotations(&self) -> Option<&Annotations> {
+        self.state.annotations()
+    }
+
+    /// The active tool, for tests.
+    pub fn tool(&self) -> Tool {
+        self.state.tool
+    }
+
+    /// Headless: true when a screenshot is waiting for the driver to render.
+    pub fn wants_render(&self) -> bool {
+        self.auto.want_render
+    }
+
+    /// Headless: hand over the frame the driver rendered.
+    pub fn deliver_render(&mut self, image: egui::ColorImage) {
+        self.auto.want_render = false;
+        *self.auto.shot_image.lock().expect("shot lock") = Some(image);
+        self.auto.shot_done.store(true, Ordering::Relaxed);
+    }
+
+    /// True once `quit` has run (or a script failed).
+    pub fn quit_requested(&self) -> bool {
+        self.quit
+    }
+
+    /// Crop a window image to the canvas, shrink it to `max_size` on its
+    /// long edge and return it as base64 PNG with the slide region it shows.
+    fn encode_capture(
+        &self,
+        img: &egui::ColorImage,
+        max_size: u32,
+    ) -> Result<serde_json::Value, String> {
+        use base64::Engine;
+        let [w, h] = img.size;
+        let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+        let full = image::RgbaImage::from_raw(w as u32, h as u32, bytes)
+            .ok_or("screenshot buffer has the wrong size")?;
+        // The image may be in physical pixels; scale the canvas rect to it.
+        let k = w as f64 / self.state.ctx.content_rect().width().max(1.0) as f64;
+        let c = self.state.screen;
+        let x0 = ((c.min.x * k).max(0.0) as u32).min(w as u32 - 1);
+        let y0 = ((c.min.y * k).max(0.0) as u32).min(h as u32 - 1);
+        let cw = ((c.width() * k) as u32).clamp(1, w as u32 - x0);
+        let ch = ((c.height() * k) as u32).clamp(1, h as u32 - y0);
+        let mut out = image::imageops::crop_imm(&full, x0, y0, cw, ch).to_image();
+        let long = cw.max(ch);
+        if max_size > 0 && long > max_size {
+            let s = f64::from(max_size) / f64::from(long);
+            out = image::imageops::resize(
+                &out,
+                ((f64::from(cw) * s) as u32).max(1),
+                ((f64::from(ch) * s) as u32).max(1),
+                image::imageops::FilterType::Triangle,
+            );
+        }
+        let mut png = Vec::new();
+        out.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        let region = self.state.viewport().map(|vp| {
+            let r = vp.visible_slide_rect(self.state.screen);
+            [r.min.x, r.min.y, r.max.x, r.max.y]
+        });
+        Ok(serde_json::json!({
+            "mime_type": "image/png",
+            "data": base64::engine::general_purpose::STANDARD.encode(&png),
+            "width": out.width(),
+            "height": out.height(),
+            "region": region,
+        }))
+    }
+
+    /// The toolbar under the menu bar.
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        let layers = [
+            !st.hidden.contains(&Layer::Annotations),
+            !st.hidden.contains(&Layer::AnnotationFill),
+            !st.hidden.contains(&Layer::AnnotationNames),
+        ];
+        let has_slide = st.slide.is_some();
+        egui::Panel::top("toolbar").show(ui, |ui| {
+            let edits = annotate::toolbar(ui, st.tool, &mut st.draw, layers, has_slide);
+            self.pending.extend(edits);
+        });
+    }
+
+    /// The annotation panel on the left, as in QuPath's analysis pane.
+    fn annotation_panel(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        if st.hidden.contains(&Layer::AnnotationPanel) {
+            return;
+        }
+        let Some(s) = &st.slide else { return };
+        let mpp = s.info().microns_per_pixel;
+        egui::Panel::left("annotations")
+            .resizable(true)
+            .default_size(240.0)
+            .min_size(180.0)
+            .max_size(420.0)
+            .show(ui, |ui| {
+                let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp);
+                self.pending.extend(edits);
+            });
+    }
+
+    /// The properties dialog and the import and export file dialogs.
+    fn annotation_dialogs(&mut self, ctx: &egui::Context) {
+        if let Some(d) = self.state.props.take() {
+            let classes = self
+                .state
+                .annotations()
+                .map(|a| a.classes().to_vec())
+                .unwrap_or_default();
+            let (keep, edit) = annotate::properties_window(ctx, d, &classes);
+            self.state.props = keep;
+            self.pending.extend(edit);
+        }
+        if let Some(text) = self.state.clipboard.take() {
+            ctx.copy_text(text);
+            self.state.notice = Some("Copied the selected annotations as GeoJSON".into());
+        }
+        // Pasting GeoJSON onto the canvas imports it, as in QuPath.
+        if !ctx.egui_wants_keyboard_input() && self.state.has_slide() {
+            let pasted = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Paste(t) if t.trim_start().starts_with(['{', '[']) => {
+                        Some(t.clone())
+                    }
+                    _ => None,
+                })
+            });
+            if let Some(t) = pasted {
+                self.pending
+                    .push(("objects.import", serde_json::json!({ "geojson": t })));
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if std::mem::take(&mut self.state.want_import)
+                && let Some(p) = rfd::FileDialog::new()
+                    .add_filter("GeoJSON", &["geojson", "json"])
+                    .pick_file()
+            {
+                let args = serde_json::json!({ "path": p.to_string_lossy() });
+                self.pending.push(("file.import-annotations", args));
+            }
+            if std::mem::take(&mut self.state.want_export)
+                && let Some(p) = rfd::FileDialog::new()
+                    .add_filter("GeoJSON", &["geojson"])
+                    .set_file_name("annotations.geojson")
+                    .save_file()
+            {
+                let args = serde_json::json!({ "path": p.to_string_lossy() });
+                self.pending.push(("file.export-annotations", args));
+            }
+        }
+    }
+
     /// Run queued automation commands; called at the start of every frame.
     fn step_automation(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.auto.rx {
@@ -990,21 +1368,21 @@ impl ViewerApp {
                 let done = match cmd {
                     Cmd::Wait => self.is_settled(),
                     Cmd::Sleep(ms) => (now - started) * 1000.0 >= *ms,
-                    Cmd::Screenshot(path) => {
+                    Cmd::Screenshot(_) | Cmd::Capture { .. } => {
                         if !self.auto.shot_requested && self.is_settled() {
                             self.auto.shot_requested = true;
                             self.auto.shot_done.store(false, Ordering::Relaxed);
-                            let (done, err, path) = (
-                                self.auto.shot_done.clone(),
-                                self.auto.shot_error.clone(),
-                                path.clone(),
-                            );
-                            ctx.request_screenshot(move |image| {
-                                if let Err(e) = save_screenshot(&path, &image) {
-                                    *err.lock().expect("shot error lock") = Some(e);
-                                }
-                                done.store(true, Ordering::Relaxed);
-                            });
+                            if self.headless {
+                                // The headless driver renders and delivers.
+                                self.auto.want_render = true;
+                            } else {
+                                let (done, slot) =
+                                    (self.auto.shot_done.clone(), self.auto.shot_image.clone());
+                                ctx.request_screenshot(move |image| {
+                                    *slot.lock().expect("shot lock") = Some((*image).clone());
+                                    done.store(true, Ordering::Relaxed);
+                                });
+                            }
                         }
                         self.auto.shot_requested && self.auto.shot_done.load(Ordering::Relaxed)
                     }
@@ -1015,10 +1393,21 @@ impl ViewerApp {
                 }
                 let ((cmd, reply), _) = self.auto.current.take().expect("current command");
                 let mut result = Ok(serde_json::Value::Null);
-                if matches!(cmd, Cmd::Screenshot(_)) {
+                if matches!(cmd, Cmd::Screenshot(_) | Cmd::Capture { .. }) {
                     self.auto.shot_requested = false;
-                    if let Some(e) = self.auto.shot_error.lock().expect("lock").take() {
-                        result = Err(e);
+                    let image = self.auto.shot_image.lock().expect("lock").take();
+                    result = match (&cmd, image) {
+                        (_, None) => Err("no screenshot arrived".to_owned()),
+                        (Cmd::Screenshot(path), Some(img)) => {
+                            save_screenshot(path, &img).map(|()| serde_json::Value::Null)
+                        }
+                        (Cmd::Capture { max_size, .. }, Some(img)) => {
+                            self.encode_capture(&img, *max_size)
+                        }
+                        _ => unreachable!(),
+                    };
+                    if let Some(vp) = self.auto.restore.take() {
+                        self.state.set_viewport(vp);
                     }
                 }
                 self.finish(ctx, &cmd, reply, result);
@@ -1033,7 +1422,19 @@ impl ViewerApp {
                 self.auto.input.extend(frames);
             }
             match cmd {
-                Cmd::Wait | Cmd::Sleep(_) | Cmd::Screenshot(_) => {
+                Cmd::Capture { region, .. } if !self.state.has_slide() => {
+                    let _ = region;
+                    self.finish(ctx, &cmd, reply, Err("no slide open".into()));
+                }
+                Cmd::Wait | Cmd::Sleep(_) | Cmd::Screenshot(_) | Cmd::Capture { .. } => {
+                    if let Cmd::Capture {
+                        region: Some(r), ..
+                    } = &cmd
+                    {
+                        self.auto.restore = self.state.viewport();
+                        let args = serde_json::json!({ "region": r });
+                        let _ = self.registry.call("view.set", &mut self.state, &args);
+                    }
                     let now = ctx.input(|i| i.time);
                     self.auto.current = Some(((cmd, reply), now));
                 }
@@ -1041,7 +1442,12 @@ impl ViewerApp {
                     self.auto.current = Some(((cmd, reply), 0.0));
                 }
                 cmd => {
-                    let result = self.execute(&cmd);
+                    let source = if reply.is_some() {
+                        Source::Agent
+                    } else {
+                        Source::Script
+                    };
+                    let result = self.execute(&cmd, source);
                     self.finish(ctx, &cmd, reply, result);
                 }
             }
@@ -1064,21 +1470,29 @@ impl ViewerApp {
                 // A failed script stops: later steps would test the wrong thing.
                 AUTOMATION_FAILED.store(true, Ordering::Relaxed);
                 self.auto.queue.clear();
+                self.quit = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-        } else if let (Cmd::State | Cmd::Commands, None, Ok(v)) = (cmd, &reply, &result) {
-            println!("{v}");
+        } else if let (Cmd::State | Cmd::Commands | Cmd::Run(..), None, Ok(v)) =
+            (cmd, &reply, &result)
+        {
+            // Scripts print reads and command results on stdout.
+            if !v.is_null() {
+                println!("{v}");
+            }
         }
         if let Some(tx) = reply {
             let _ = tx.send(automation::reply(result));
         }
         if matches!(cmd, Cmd::Quit) {
+            self.quit = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
-    /// Commands that finish in one step.
-    fn execute(&mut self, cmd: &Cmd) -> Result<serde_json::Value, String> {
+    /// Commands that finish in one step. Socket and MCP clients (with a
+    /// reply channel) count as agents in the action log; scripts as scripts.
+    fn execute(&mut self, cmd: &Cmd, source: Source) -> Result<serde_json::Value, String> {
         let st = &mut self.state;
         let need = |st: &State| {
             if st.has_slide() {
@@ -1133,14 +1547,8 @@ impl ViewerApp {
             }),
             Cmd::Channel(i, t) => st.set_channel(*i, *t)?,
             Cmd::Layer(l, on) => st.set_layer_visible(*l, *on),
-            Cmd::Run(id) => {
-                let c = self
-                    .registry
-                    .get(id)
-                    .ok_or_else(|| format!("no command {id}"))?;
-                if !c.run(&mut self.state) {
-                    return Err(format!("{id} is disabled"));
-                }
+            Cmd::Run(id, args) => {
+                return self.invoke(id, args, source);
             }
             Cmd::State => return Ok(st.state_json()),
             Cmd::Commands => {
@@ -1149,16 +1557,15 @@ impl ViewerApp {
                     .commands()
                     .iter()
                     .map(|c| {
-                        serde_json::json!({
-                            "id": c.id,
-                            "label": c.label,
-                            "description": c.description,
-                            "menu": c.menu.title(),
-                            "shortcuts": c.shortcuts.iter()
-                                .map(|s| self.state.ctx.format_shortcut(s))
-                                .collect::<Vec<_>>(),
-                            "enabled": c.enabled(&self.state),
-                        })
+                        let mut v = c.describe_json();
+                        v["shortcuts"] = c
+                            .shortcuts
+                            .iter()
+                            .map(|s| self.state.ctx.format_shortcut(s))
+                            .collect::<Vec<_>>()
+                            .into();
+                        v["enabled"] = c.enabled(&self.state).into();
+                        v
                     })
                     .collect();
                 return Ok(serde_json::Value::Array(list));
@@ -1167,6 +1574,7 @@ impl ViewerApp {
             Cmd::Wait
             | Cmd::Sleep(_)
             | Cmd::Screenshot(_)
+            | Cmd::Capture { .. }
             | Cmd::Key(..)
             | Cmd::Click(..)
             | Cmd::Drag(..)
@@ -1413,10 +1821,16 @@ impl eframe::App for ViewerApp {
             self.pick_file();
         }
         self.menu_bar(ui);
+        self.toolbar(ui);
         self.status_bar(ui);
+        self.annotation_panel(ui);
         self.side_panel(ui);
         self.url_dialog(&ctx);
+        self.annotation_dialogs(&ctx);
         egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+        for (id, args) in std::mem::take(&mut self.pending) {
+            self.invoke_ui(id, &args);
+        }
     }
 }
 

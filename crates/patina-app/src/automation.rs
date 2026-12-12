@@ -17,12 +17,14 @@
 //! adjust B C G          # brightness, contrast, gamma
 //! channel I on|off|toggle
 //! layer overview|scale-bar|slide-panel|adjust-panel on|off
-//! run COMMAND-ID        # any registered command, e.g. view.zoom-in
+//! run COMMAND-ID [JSON] # any registered command, e.g. view.zoom-in, or
+//!                       # run objects.add {"rectangle": [0, 0, 500, 300], "class": "Tumor"}
 //! key NAME [ctrl|shift|alt|cmd]...
 //! click X Y | drag X0 Y0 X1 Y1 | scroll X Y DY
 //! wait                  # until every visible tile and image has loaded
 //! sleep MS
 //! screenshot OUT.png    # waits first
+//! capture [X0 Y0 X1 Y1] # the canvas (or a slide region) as base64 PNG in JSON
 //! state                 # JSON: slide, viewport, level, channels, layers
 //! commands              # JSON: every registered command, with descriptions
 //! quit
@@ -45,7 +47,8 @@ pub enum Cmd {
     Adjust(f32, f32, f32),
     Channel(usize, Toggle),
     Layer(patina_api::Layer, bool),
-    Run(String),
+    /// A registry command with JSON arguments (`{}` when none are given).
+    Run(String, serde_json::Value),
     Key(Key, Modifiers),
     Click(f32, f32),
     Drag(f32, f32, f32, f32),
@@ -53,6 +56,13 @@ pub enum Cmd {
     Wait,
     Sleep(f64),
     Screenshot(std::path::PathBuf),
+    /// The canvas as a base64 PNG, optionally after fitting a slide region
+    /// (`[x0, y0, x1, y1]`, level-0 pixels); the view is restored after.
+    /// `max_size` caps the long edge in pixels (0 = no limit).
+    Capture {
+        region: Option<[f64; 4]>,
+        max_size: u32,
+    },
     State,
     Commands,
     Quit,
@@ -73,6 +83,7 @@ fn num<T: std::str::FromStr>(w: Option<&str>, what: &str) -> Result<T, String> {
 
 /// Parse one line. `Ok(None)` for blank lines and comments.
 pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
+    let raw_line = line;
     let line = line.split('#').next().unwrap_or("").trim();
     if line.is_empty() {
         return Ok(None);
@@ -121,7 +132,24 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
             };
             Cmd::Layer(layer, on)
         }
-        "run" if !rest.is_empty() => Cmd::Run(rest.to_owned()),
+        "run" if !rest.is_empty() => {
+            let (id, json) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+            let args = if json.trim().is_empty() {
+                serde_json::json!({})
+            } else {
+                // Comments were cut at '#', so JSON with '#' (colours) needs
+                // the raw line.
+                let raw = raw_line.trim();
+                let raw_json = raw
+                    .split_once(char::is_whitespace)
+                    .and_then(|(_, r)| r.trim().split_once(char::is_whitespace))
+                    .map_or("", |(_, j)| j);
+                serde_json::from_str(raw_json)
+                    .or_else(|_| serde_json::from_str(json))
+                    .map_err(|e| format!("arguments for {id} are not JSON: {e}"))?
+            };
+            Cmd::Run(id.to_owned(), args)
+        }
         "key" => {
             let name = w.next().ok_or("missing key name")?;
             let key = Key::from_name(name).ok_or_else(|| format!("unknown key {name}"))?;
@@ -152,10 +180,23 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "wait" => Cmd::Wait,
         "sleep" => Cmd::Sleep(num(w.next(), "milliseconds")?),
         "screenshot" if !rest.is_empty() => Cmd::Screenshot(rest.into()),
+        "capture" => {
+            let n: Vec<f64> = w
+                .map(|x| x.parse().map_err(|_| format!("{x} is not a number")))
+                .collect::<Result<_, _>>()?;
+            let region = match n.len() {
+                0 => None,
+                4 => Some([n[0], n[1], n[2], n[3]]),
+                _ => return Err("capture takes no region or X0 Y0 X1 Y1".into()),
+            };
+            Cmd::Capture {
+                region,
+                max_size: 1024,
+            }
+        }
         "state" => Cmd::State,
         "commands" => Cmd::Commands,
         "quit" | "exit" => Cmd::Quit,
-        "annotate" => return Err("annotations arrive in Phase 2".into()),
         _ => return Err(format!("unknown command: {line}")),
     };
     Ok(Some(cmd))
@@ -270,10 +311,22 @@ mod tests {
             parse_script("fit\nzoom x").unwrap_err(),
             "line 2: zoom factor is not a number"
         );
-        assert!(
-            parse("annotate rect 1 2 3 4")
-                .unwrap_err()
-                .contains("Phase 2")
+        assert!(parse("run objects.add {not json").is_err());
+        assert_eq!(
+            parse(r##"run objects.add {"rectangle": [1, 2, 3, 4], "color": "#ff0000"}"##)
+                .unwrap()
+                .unwrap(),
+            Cmd::Run(
+                "objects.add".into(),
+                serde_json::json!({"rectangle": [1, 2, 3, 4], "color": "#ff0000"})
+            )
+        );
+        assert_eq!(
+            parse("capture 0 0 10 10").unwrap().unwrap(),
+            Cmd::Capture {
+                region: Some([0.0, 0.0, 10.0, 10.0]),
+                max_size: 1024
+            }
         );
         assert!(parse("frobnicate").is_err());
     }

@@ -38,6 +38,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 pollster = "1"
 log = "0.4"
+# Annotation geometry: boolean operations for the brush, merge and subtract,
+# simplification and triangulation for filled drawing. Pure Rust, builds for
+# wasm32.
+geo = { version = "0.34", default-features = false, features = ["earcut"] }
 
 # wsi-rs 0.9.2 pins fearless_simd =1.0.0 (through jxr-native 0.4), while
 # egui/eframe 0.38 need fearless_simd ^1.1 (through vello_cpu 0.4). The two

@@ -1,0 +1,979 @@
+//! Built-in commands for annotations, drawing tools, undo and state reads.
+//!
+//! Everything here goes through the [`Registry`], so the menus, keyboard
+//! shortcuts, the canvas tools, `--automation` scripts and MCP agents all
+//! change annotations the same way and land in the same undo history and
+//! action log. Argument-taking commands document their arguments as JSON
+//! Schema; MCP clients read it as the tool's input schema.
+
+use patina_api::{
+    Annotation, Command, CommandResult, Key, Layer, Menu, Modifiers, PathClass, Registry, Shape,
+    Tool, Value, Viewer, json,
+};
+use patina_core::geojson;
+
+fn need_annotations(v: &mut dyn Viewer) -> Result<&mut patina_api::Annotations, String> {
+    v.annotations_mut()
+        .ok_or_else(|| "no slide open".to_owned())
+}
+
+fn ids_arg(args: &Value, v: &dyn Viewer) -> Vec<String> {
+    match args.get("ids").and_then(Value::as_array) {
+        Some(a) => a
+            .iter()
+            .filter_map(|x| x.as_str().map(str::to_owned))
+            .collect(),
+        None => v
+            .annotations()
+            .map(|a| a.selected_ids().to_vec())
+            .unwrap_or_default(),
+    }
+}
+
+fn color_arg(v: &Value) -> Result<Option<[u8; 3]>, String> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    if let Some(s) = v.as_str() {
+        let s = s.trim_start_matches('#');
+        if s.len() == 6
+            && let Ok(n) = u32::from_str_radix(s, 16)
+        {
+            return Ok(Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]));
+        }
+        return Err(format!("colour {s}: use \"#rrggbb\" or [r, g, b]"));
+    }
+    let a = v
+        .as_array()
+        .filter(|a| a.len() == 3)
+        .ok_or("colour: use \"#rrggbb\" or [r, g, b]")?;
+    let c = |i: usize| {
+        a[i].as_u64()
+            .map(|x| x.min(255) as u8)
+            .ok_or("colour values are 0-255")
+    };
+    Ok(Some([c(0)?, c(1)?, c(2)?]))
+}
+
+fn box_arg(v: &Value, what: &str) -> Result<[f64; 4], String> {
+    let a: Vec<f64> = v
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    if a.len() != 4 || a[2] <= 0.0 || a[3] <= 0.0 {
+        return Err(format!("{what}: use [x, y, width, height] in slide pixels"));
+    }
+    Ok([a[0], a[1], a[2], a[3]])
+}
+
+/// The shape described by `args`: `rectangle`, `ellipse` (each
+/// `[x, y, w, h]`) or a GeoJSON `geometry`.
+pub fn shape_arg(args: &Value) -> Result<Shape, String> {
+    if !args["rectangle"].is_null() {
+        let [x, y, w, h] = box_arg(&args["rectangle"], "rectangle")?;
+        return Ok(Shape::Rectangle { x, y, w, h });
+    }
+    if !args["ellipse"].is_null() {
+        let [x, y, w, h] = box_arg(&args["ellipse"], "ellipse")?;
+        return Ok(Shape::Ellipse { x, y, w, h });
+    }
+    if !args["geometry"].is_null() {
+        return geojson::shape_from_geometry(&args["geometry"]);
+    }
+    Err("give a shape: geometry (GeoJSON), rectangle or ellipse".into())
+}
+
+/// Apply the optional property arguments shared by `objects.add` and
+/// `objects.update`. Returns a class to add to the class list, if new.
+fn apply_props(a: &mut Annotation, args: &Value, classes: &[PathClass]) -> Result<(), String> {
+    if let Some(n) = args.get("name") {
+        a.name = n.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    }
+    if let Some(c) = args.get("class") {
+        let c = c.as_str().filter(|s| !s.is_empty());
+        if let Some(c) = c
+            && !classes.iter().any(|k| k.name == c)
+        {
+            return Err(format!(
+                "no class {c}; add it with objects.add-class or pick one of: {}",
+                classes
+                    .iter()
+                    .map(|k| k.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        a.class = c.map(str::to_owned);
+    }
+    if let Some(c) = args.get("color") {
+        a.color = color_arg(c)?;
+    }
+    if let Some(l) = args.get("locked").and_then(Value::as_bool) {
+        a.locked = l;
+    }
+    if let Some(d) = args.get("description") {
+        a.description = d.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    }
+    if let Some(o) = args.get("owner") {
+        a.owner = o.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    }
+    if let Some(v) = args.get("visible").and_then(Value::as_bool) {
+        a.visible = v;
+    }
+    Ok(())
+}
+
+/// The annotations as GeoJSON with measurements, for reads.
+pub fn features_json(v: &dyn Viewer, args: &Value) -> Value {
+    let Some(set) = v.annotations() else {
+        return json!({ "type": "FeatureCollection", "features": [] });
+    };
+    let mpp = v.slide_info().and_then(|i| i.microns_per_pixel);
+    let only: Option<Vec<String>> = args.get("ids").and_then(Value::as_array).map(|a| {
+        a.iter()
+            .filter_map(|x| x.as_str().map(str::to_owned))
+            .collect()
+    });
+    let selected_only = args["selected_only"].as_bool().unwrap_or(false);
+    let bbox: Option<Vec<f64>> = args["bbox"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+        .filter(|b: &Vec<f64>| b.len() == 4);
+    let features: Vec<Value> = set
+        .all()
+        .iter()
+        .filter(|a| only.as_ref().is_none_or(|o| o.contains(&a.id)))
+        .filter(|a| !selected_only || set.is_selected(&a.id))
+        .filter(|a| {
+            bbox.as_ref().is_none_or(|b| {
+                let s = a.shape.bounds();
+                s[0] <= b[2] && s[2] >= b[0] && s[1] <= b[3] && s[3] >= b[1]
+            })
+        })
+        .map(|a| {
+            let mut f = geojson::to_feature(a, set.classes());
+            f["properties"]["patina"]["measurements"] = a.measurements(mpp);
+            f["properties"]["patina"]["selected"] = set.is_selected(&a.id).into();
+            f
+        })
+        .collect();
+    json!({ "type": "FeatureCollection", "features": features })
+}
+
+const PROPS_SCHEMA: &str = r##"{
+  "name": {"type": "string", "description": "Display name; empty clears it."},
+  "class": {"type": "string", "description": "Classification, one of the class list (see objects.classes); empty clears it."},
+  "color": {"description": "Own colour overriding the class colour: \"#rrggbb\" or [r, g, b]; null clears it."},
+  "locked": {"type": "boolean", "description": "Locked annotations cannot be moved, edited or deleted with tools."},
+  "description": {"type": "string", "description": "Free text; empty clears it."},
+  "owner": {"type": "string", "description": "Who owns it (defaults to whoever adds it); empty clears it."},
+  "visible": {"type": "boolean", "description": "Hidden annotations are kept but not drawn or picked."}
+}"##;
+
+const SHAPE_SCHEMA: &str = r#"{
+  "geometry": {"type": "object", "description": "A GeoJSON geometry (Polygon, MultiPolygon, LineString, Point or MultiPoint) in level-0 slide pixels, y down."},
+  "rectangle": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x, y, width, height] in level-0 slide pixels."},
+  "ellipse": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "Bounding box [x, y, width, height] in level-0 slide pixels."}
+}"#;
+
+fn schema(parts: &[&str], extra: Value, required: &[&str]) -> Value {
+    let mut props = serde_json::Map::new();
+    for p in parts {
+        let v: Value = serde_json::from_str(p).expect("schema literal");
+        props.extend(v.as_object().expect("schema object").clone());
+    }
+    if let Some(e) = extra.as_object() {
+        props.extend(e.clone());
+    }
+    json!({ "type": "object", "properties": props, "required": required })
+}
+
+const IDS: &str = r#"{"ids": {"type": "array", "items": {"type": "string"}, "description": "Annotation ids; defaults to the selection."}}"#;
+
+/// The objects, edit, tools and state commands.
+pub fn register(r: &mut Registry) {
+    let none = Modifiers::NONE;
+    let cmd = Modifiers::COMMAND;
+    let shift = Modifiers::SHIFT;
+
+    // ---- File ----
+    r.add(
+        Command::with_args(
+            "file.open-path",
+            "Open slide by path or URL",
+            Menu::File,
+            json!({"type": "object", "properties": {"target": {"type": "string", "description": "A slide file path or a patina-server slide URL."}}, "required": ["target"]}),
+            |v, args| {
+                let t = args["target"].as_str().ok_or("target is required")?;
+                v.open(t)?;
+                Ok(v.state_json())
+            },
+        )
+        .hidden()
+        .describe("Open a slide file (SVS, NDPI, MRXS, OME-TIFF, DICOM...) or a patina-server URL."),
+    );
+    r.add(
+        Command::with_args(
+            "file.import-annotations",
+            "Import annotations…",
+            Menu::File,
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "A GeoJSON file (QuPath's format). Without it, a file dialog opens."}
+            }}),
+            |v, args| match args["path"].as_str() {
+                None => {
+                    v.request_import();
+                    Ok(Value::Null)
+                }
+                Some(p) => {
+                    let text = read_file(p)?;
+                    import_text(v, &text, &format!("Import {p}"))
+                }
+            },
+        )
+        .needs_slide()
+        .describe("Import annotations from a QuPath-compatible GeoJSON file."),
+    );
+    r.add(
+        Command::with_args(
+            "file.export-annotations",
+            "Export annotations…",
+            Menu::File,
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "Where to write GeoJSON. Without it, a file dialog opens."},
+                "selected_only": {"type": "boolean", "description": "Export only the selection."}
+            }}),
+            |v, args| match args["path"].as_str() {
+                None => {
+                    v.request_export();
+                    Ok(Value::Null)
+                }
+                Some(p) => {
+                    let set = need_annotations(v)?;
+                    let fc = if args["selected_only"].as_bool().unwrap_or(false) {
+                        geojson::to_feature_collection(set.selected(), set.classes())
+                    } else {
+                        geojson::export(set)
+                    };
+                    let n = fc["features"].as_array().map_or(0, Vec::len);
+                    write_file(p, &serde_json::to_string_pretty(&fc).expect("json"))?;
+                    Ok(json!({ "path": p, "count": n }))
+                }
+            },
+        )
+        .needs_slide()
+        .describe("Export annotations as QuPath-compatible GeoJSON."),
+    );
+
+    // ---- Edit ----
+    // Redo first: Cmd+Shift+Z would otherwise also match Cmd+Z.
+    r.add(
+        Command::with_args(
+            "edit.redo",
+            "Redo",
+            Menu::Edit,
+            json!({"type": "object"}),
+            |v, _| {
+                let set = need_annotations(v)?;
+                Ok(set.redo().map_or(Value::Null, |l| json!({ "redone": l })))
+            },
+        )
+        .shortcut(cmd | shift, Key::Z)
+        .shortcut(cmd, Key::Y)
+        .needs_slide()
+        .describe("Redo the last undone annotation change."),
+    );
+    r.add(
+        Command::with_args(
+            "edit.undo",
+            "Undo",
+            Menu::Edit,
+            json!({"type": "object"}),
+            |v, _| {
+                let set = need_annotations(v)?;
+                Ok(set.undo().map_or(Value::Null, |l| json!({ "undone": l })))
+            },
+        )
+        .shortcut(cmd, Key::Z)
+        .needs_slide()
+        .describe("Undo the last annotation change, whoever made it (person, script or agent)."),
+    );
+    r.add(
+        Command::new("edit.copy", "Copy annotations", Menu::Edit, |v| {
+            let Some(set) = v.annotations() else { return };
+            if set.selected_ids().is_empty() {
+                v.notify("Select annotations to copy".into());
+                return;
+            }
+            let fc = geojson::to_feature_collection(set.selected(), set.classes());
+            v.copy_text(fc.to_string());
+        })
+        .shortcut(cmd, Key::C)
+        .needs_slide()
+        .describe("Copy the selected annotations to the clipboard as GeoJSON."),
+    );
+    r.add(
+        Command::with_args(
+            "edit.delete",
+            "Delete selected",
+            Menu::Edit,
+            schema(&[IDS], json!({"force": {"type": "boolean", "description": "Also delete locked annotations."}}), &[]),
+            |v, args| {
+                let ids = ids_arg(args, v);
+                let force = args["force"].as_bool().unwrap_or(false);
+                let set = need_annotations(v)?;
+                let n = set.remove(&ids, force);
+                if n < ids.len() && !force {
+                    v.notify(format!("{} locked annotation(s) not deleted", ids.len() - n));
+                }
+                Ok(json!({ "deleted": n }))
+            },
+        )
+        .shortcut(none, Key::Delete)
+        .shortcut(none, Key::Backspace)
+        .needs_slide()
+        .describe("Delete annotations (the selection by default). Locked ones are kept unless force is set."),
+    );
+    r.add(
+        Command::new(
+            "edit.select-all",
+            "Select all annotations",
+            Menu::Edit,
+            |v| {
+                if let Some(s) = v.annotations_mut() {
+                    s.select_all();
+                }
+            },
+        )
+        .shortcut(cmd, Key::A)
+        .needs_slide()
+        .describe("Select every annotation."),
+    );
+    r.add(
+        Command::new(
+            "edit.escape",
+            "Cancel and clear selection",
+            Menu::Edit,
+            |v| {
+                // Re-selecting the tool drops any shape being drawn.
+                v.set_tool(v.tool());
+                if let Some(s) = v.annotations_mut() {
+                    s.clear_selection();
+                }
+            },
+        )
+        .shortcut(none, Key::Escape)
+        .hidden()
+        .describe("Cancel the shape being drawn and clear the selection."),
+    );
+
+    // ---- Tools ----
+    for (tool, label, key, desc) in [
+        (
+            Tool::Move,
+            "Move",
+            Key::M,
+            "Move tool: pan, click to select, drag a selected annotation to move it, drag its vertices to edit.",
+        ),
+        (
+            Tool::Rectangle,
+            "Rectangle",
+            Key::R,
+            "Rectangle tool: drag a box.",
+        ),
+        (
+            Tool::Ellipse,
+            "Ellipse",
+            Key::O,
+            "Ellipse tool: drag a box to fit an ellipse in.",
+        ),
+        (
+            Tool::Line,
+            "Line",
+            Key::L,
+            "Line tool: drag a straight line.",
+        ),
+        (
+            Tool::Polygon,
+            "Polygon",
+            Key::P,
+            "Polygon tool: click vertices, then double-click or click the first vertex to close; or drag freehand.",
+        ),
+        (
+            Tool::Polyline,
+            "Polyline",
+            Key::V,
+            "Polyline tool: click vertices and double-click to finish, or drag freehand.",
+        ),
+        (
+            Tool::Brush,
+            "Brush",
+            Key::B,
+            "Brush tool: paint an area; the brush scales with zoom. Hold Alt to erase. Starting inside the selected area adds to it.",
+        ),
+        (
+            Tool::Points,
+            "Points",
+            Key::Period,
+            "Points tool: click to add points, such as cell counts.",
+        ),
+    ] {
+        r.add(
+            Command::new(tool.command_id(), label, Menu::Tools, move |v| {
+                v.set_tool(tool)
+            })
+            .shortcut(none, key)
+            .describe(desc),
+        );
+    }
+
+    // ---- View ----
+    for (id, label, layer, key, desc) in [
+        (
+            "view.annotation-panel",
+            "Annotation panel",
+            Layer::AnnotationPanel,
+            Some((shift, Key::A)),
+            "Show or hide the annotation and class lists.",
+        ),
+        (
+            "view.annotations",
+            "Show annotations",
+            Layer::Annotations,
+            None,
+            "Show or hide annotations on the slide.",
+        ),
+        (
+            "view.fill-annotations",
+            "Fill annotations",
+            Layer::AnnotationFill,
+            Some((none, Key::F)),
+            "Fill annotations with a translucent colour.",
+        ),
+        (
+            "view.annotation-names",
+            "Show names",
+            Layer::AnnotationNames,
+            Some((none, Key::N)),
+            "Show annotation names on the slide.",
+        ),
+    ] {
+        let mut c = Command::new(id, label, Menu::View, move |v| {
+            let on = v.layer_visible(layer);
+            v.set_layer_visible(layer, !on);
+        })
+        .describe(desc);
+        if let Some((m, k)) = key {
+            c = c.shortcut(m, k);
+        }
+        r.add(c);
+    }
+    r.add(
+        Command::with_args(
+            "view.set",
+            "Set view",
+            Menu::View,
+            json!({"type": "object", "properties": {
+                "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x0, y0, x1, y1] in level-0 slide pixels: fit this region in the canvas."},
+                "center": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[x, y] slide pixel to centre on."},
+                "zoom": {"type": "number", "description": "Screen points per level-0 pixel (1 = full resolution on a 1x display)."},
+                "annotation": {"type": "string", "description": "An annotation id to centre and fit."}
+            }}),
+            |v, args| {
+                let mut vp = v.viewport().ok_or("no slide open")?;
+                let canvas = v.canvas();
+                let mut region = args["region"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
+                    .filter(|r| r.len() == 4);
+                if let Some(id) = args["annotation"].as_str() {
+                    let a = v
+                        .annotations()
+                        .and_then(|s| s.get(id))
+                        .ok_or_else(|| format!("no annotation {id}"))?;
+                    let b = a.shape.bounds();
+                    // A little margin around it.
+                    let m = ((b[2] - b[0]).max(b[3] - b[1]) * 0.15).max(20.0);
+                    region = Some(vec![b[0] - m, b[1] - m, b[2] + m, b[3] + m]);
+                }
+                if let Some(r) = region {
+                    let (w, h) = ((r[2] - r[0]).abs().max(1.0), (r[3] - r[1]).abs().max(1.0));
+                    vp.center = patina_core::Vec2::new((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
+                    vp.zoom = (canvas.width() / w).min(canvas.height() / h);
+                }
+                if let Some(c) = args["center"].as_array().filter(|c| c.len() == 2) {
+                    let x = c[0].as_f64().ok_or("center x")?;
+                    let y = c[1].as_f64().ok_or("center y")?;
+                    vp.center = patina_core::Vec2::new(x, y);
+                }
+                if let Some(z) = args["zoom"].as_f64() {
+                    if z <= 0.0 {
+                        return Err("zoom must be positive".into());
+                    }
+                    vp.zoom = z;
+                }
+                v.set_viewport(vp);
+                let vp = v.viewport().expect("slide");
+                let r = vp.visible_slide_rect(canvas);
+                Ok(json!({
+                    "center": [vp.center.x, vp.center.y],
+                    "zoom": vp.zoom,
+                    "visible_rect": [r.min.x, r.min.y, r.max.x, r.max.y],
+                }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Move the view: fit a slide region or an annotation, or set the centre and zoom."),
+    );
+
+    // ---- Objects ----
+    r.add(
+        Command::with_args(
+            "objects.add",
+            "Add annotation",
+            Menu::Objects,
+            schema(
+                &[SHAPE_SCHEMA, PROPS_SCHEMA],
+                json!({"select": {"type": "boolean", "description": "Select the new annotation (default true)."}}),
+                &[],
+            ),
+            |v, args| {
+                let shape = shape_arg(args)?;
+                let (author, created) = (v.actor(), v.now());
+                let set = need_annotations(v)?;
+                let mut a = Annotation::new(String::new(), shape);
+                a.owner = Some(author.clone());
+                a.author = Some(author);
+                a.created = created;
+                apply_props(&mut a, args, set.classes())?;
+                let id = set.add(a);
+                if args["select"].as_bool().unwrap_or(true) {
+                    set.select(std::slice::from_ref(&id));
+                }
+                Ok(json!({ "id": id }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Add an annotation from a GeoJSON geometry, a rectangle or an ellipse, with optional name, class, colour, lock and description. Returns its id."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.update",
+            "Update annotation",
+            Menu::Objects,
+            schema(
+                &[SHAPE_SCHEMA, PROPS_SCHEMA],
+                json!({"id": {"type": "string", "description": "The annotation to change."}}),
+                &["id"],
+            ),
+            |v, args| {
+                let id = args["id"].as_str().ok_or("id is required")?.to_owned();
+                let has_shape = ["geometry", "rectangle", "ellipse"]
+                    .iter()
+                    .any(|k| !args[*k].is_null());
+                let shape = if has_shape {
+                    Some(shape_arg(args)?)
+                } else {
+                    None
+                };
+                let set = need_annotations(v)?;
+                let old = set.get(&id).ok_or_else(|| format!("no annotation {id}"))?;
+                if old.locked && shape.is_some() && args["locked"].as_bool() != Some(false) {
+                    return Err(format!("annotation {id} is locked; unlock it first"));
+                }
+                let mut new = old.clone();
+                apply_props(&mut new, args, set.classes())?;
+                if let Some(s) = shape {
+                    new.shape = s;
+                }
+                set.edit(&id, "Edit annotation", |a| *a = new);
+                Ok(json!({ "id": id, "revision": set.get(&id).map(|a| a.revision) }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Change an annotation's shape, name, class, colour, lock or description."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.select",
+            "Select annotations",
+            Menu::Objects,
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}, "description": "Ids to select; empty clears the selection."},
+                "toggle": {"type": "boolean", "description": "Add or remove these from the current selection instead of replacing it."}
+            }, "required": ["ids"]}),
+            |v, args| {
+                let ids = ids_arg(args, v);
+                let set = need_annotations(v)?;
+                if args["toggle"].as_bool().unwrap_or(false) {
+                    for id in &ids {
+                        set.toggle_selected(id);
+                    }
+                } else {
+                    set.select(&ids);
+                }
+                Ok(json!({ "selected": set.selected_ids() }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Select annotations by id."),
+    );
+    r.add(
+        Command::new(
+            "objects.properties",
+            "Set properties…",
+            Menu::Objects,
+            |v| v.request_properties(),
+        )
+        .shortcut(none, Key::Enter)
+        .needs_slide()
+        .describe("Edit the selected annotation's name, class, colour, lock and description."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.set-class",
+            "Set class of selected",
+            Menu::Objects,
+            schema(
+                &[IDS],
+                json!({"class": {"type": "string", "description": "Class name; empty clears it."}}),
+                &["class"],
+            ),
+            |v, args| {
+                let ids = ids_arg(args, v);
+                let set = need_annotations(v)?;
+                let class = args["class"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                if let Some(c) = &class
+                    && set.class(c).is_none()
+                {
+                    return Err(format!("no class {c}"));
+                }
+                let n = set.change("Set class", |items, _| {
+                    let mut n = 0;
+                    for a in items.iter_mut().filter(|a| ids.contains(&a.id)) {
+                        a.class = class.clone();
+                        n += 1;
+                    }
+                    n
+                });
+                Ok(json!({ "changed": n }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Set the classification of annotations (the selection by default)."),
+    );
+    for (id, label, lock) in [
+        ("objects.lock", "Lock selected", true),
+        ("objects.unlock", "Unlock selected", false),
+    ] {
+        r.add(
+            Command::with_args(
+                id,
+                label,
+                Menu::Objects,
+                schema(&[IDS], json!({}), &[]),
+                move |v, args| {
+                    let ids = ids_arg(args, v);
+                    let set = need_annotations(v)?;
+                    let n = set.change(label, |items, _| {
+                        let mut n = 0;
+                        for a in items.iter_mut().filter(|a| ids.contains(&a.id)) {
+                            a.locked = lock;
+                            n += 1;
+                        }
+                        n
+                    });
+                    Ok(json!({ "changed": n }))
+                },
+            )
+            .needs_slide()
+            .describe(if lock {
+                "Lock annotations (the selection by default) so tools cannot move or delete them."
+            } else {
+                "Unlock annotations (the selection by default)."
+            }),
+        );
+    }
+    r.add(
+        Command::with_args(
+            "objects.translate",
+            "Move annotations",
+            Menu::Objects,
+            schema(&[IDS], json!({
+                "dx": {"type": "number", "description": "Slide pixels right."},
+                "dy": {"type": "number", "description": "Slide pixels down."}
+            }), &["dx", "dy"]),
+            |v, args| {
+                let ids = ids_arg(args, v);
+                let dx = args["dx"].as_f64().ok_or("dx is required")?;
+                let dy = args["dy"].as_f64().ok_or("dy is required")?;
+                let set = need_annotations(v)?;
+                set.change("Move", |items, _| {
+                    for a in items.iter_mut().filter(|a| ids.contains(&a.id) && !a.locked) {
+                        a.shape.translate(dx, dy);
+                    }
+                });
+                Ok(Value::Null)
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Move annotations (the selection by default) by dx, dy slide pixels. Locked ones stay put."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.merge",
+            "Merge selected",
+            Menu::Objects,
+            json!({"type": "object"}),
+            |v, _| {
+                let id = need_annotations(v)?.merge_selected()?;
+                Ok(json!({ "id": id }))
+            },
+        )
+        .needs_slide()
+        .describe("Merge the selected area annotations into one."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.subtract",
+            "Subtract from first selected",
+            Menu::Objects,
+            json!({"type": "object"}),
+            |v, _| {
+                let id = need_annotations(v)?.subtract_selected()?;
+                Ok(json!({ "id": id }))
+            },
+        )
+        .needs_slide()
+        .describe("Cut the other selected areas out of the first selected one."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.fill-holes",
+            "Fill holes",
+            Menu::Objects,
+            json!({"type": "object"}),
+            |v, _| {
+                let n = need_annotations(v)?.fill_holes_selected();
+                Ok(json!({ "changed": n }))
+            },
+        )
+        .needs_slide()
+        .describe("Remove the holes from the selected areas."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.simplify",
+            "Simplify shapes",
+            Menu::Objects,
+            json!({"type": "object", "properties": {"tolerance": {"type": "number", "description": "Largest allowed shift in slide pixels (default: 1 screen point at the current zoom)."}}}),
+            |v, args| {
+                let zoom = v.viewport().map_or(1.0, |vp| vp.zoom);
+                let tol = args["tolerance"].as_f64().unwrap_or(1.0 / zoom);
+                let n = need_annotations(v)?.simplify_selected(tol);
+                Ok(json!({ "changed": n, "tolerance": tol }))
+            },
+        )
+        .needs_slide()
+        .describe("Reduce the vertices of the selected polygons and polylines."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.full-image",
+            "Create full image annotation",
+            Menu::Objects,
+            json!({"type": "object"}),
+            |v, _| {
+                let info = v.slide_info().ok_or("no slide open")?;
+                let (w, h) = (info.width() as f64, info.height() as f64);
+                let (author, created) = (v.actor(), v.now());
+                let set = need_annotations(v)?;
+                let mut a = Annotation::new(
+                    String::new(),
+                    Shape::Rectangle {
+                        x: 0.0,
+                        y: 0.0,
+                        w,
+                        h,
+                    },
+                );
+                a.author = Some(author);
+                a.created = created;
+                let id = set.add(a);
+                set.select(std::slice::from_ref(&id));
+                Ok(json!({ "id": id }))
+            },
+        )
+        .needs_slide()
+        .describe("Add a rectangle covering the whole slide."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.import",
+            "Import GeoJSON",
+            Menu::Objects,
+            json!({"type": "object", "properties": {"geojson": {"description": "A FeatureCollection, Feature, array of features or bare geometry (object or JSON text), in QuPath's layout."}}, "required": ["geojson"]}),
+            |v, args| {
+                let g = &args["geojson"];
+                let text = match g.as_str() {
+                    Some(s) => s.to_owned(),
+                    None => g.to_string(),
+                };
+                import_text(v, &text, "Paste")
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Add annotations from GeoJSON text or an object. Ids already present get new ids; unknown classes are added."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.add-class",
+            "Add class",
+            Menu::Objects,
+            json!({"type": "object", "properties": {
+                "name": {"type": "string"},
+                "color": {"description": "\"#rrggbb\" or [r, g, b]."}
+            }, "required": ["name", "color"]}),
+            |v, args| {
+                let name = args["name"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or("name is required")?;
+                let color = color_arg(&args["color"])?.ok_or("color is required")?;
+                need_annotations(v)?.set_class_color(name, color);
+                Ok(Value::Null)
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Add a classification, or recolour an existing one."),
+    );
+
+    // ---- Reads (never logged, never undone) ----
+    r.add(
+        Command::with_args("state.get", "Viewer state", Menu::View, json!({"type": "object"}), |v, _| {
+            Ok(v.state_json())
+        })
+        .hidden()
+        .read_only()
+        .describe("The viewer state as JSON: slide, size, pixel size, viewport, visible region, channels, layers, tool, selection, undo labels."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.get",
+            "Get annotations",
+            Menu::Objects,
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}, "description": "Only these ids."},
+                "selected_only": {"type": "boolean", "description": "Only the selection."},
+                "bbox": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "Only annotations touching [x0, y0, x1, y1] (slide pixels)."}
+            }}),
+            |v, args| Ok(features_json(v, args)),
+        )
+        .hidden()
+        .read_only()
+        .describe("Annotations as a QuPath-compatible GeoJSON FeatureCollection, with measurements (area, perimeter, length in px and µm) under properties.patina."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.classes",
+            "List classes",
+            Menu::Objects,
+            json!({"type": "object"}),
+            |v, _| {
+                let classes = v
+                    .annotations()
+                    .map(|s| s.classes().to_vec())
+                    .unwrap_or_else(PathClass::defaults);
+                Ok(Value::Array(
+                    classes
+                        .iter()
+                        .map(|c| json!({ "name": c.name, "color": c.color }))
+                        .collect(),
+                ))
+            },
+        )
+        .hidden()
+        .read_only()
+        .describe("The classification list with colours."),
+    );
+    r.add(
+        Command::with_args(
+            "state.action-log",
+            "Action log",
+            Menu::View,
+            json!({"type": "object", "properties": {"limit": {"type": "integer", "description": "Most recent entries to return (default 50)."}}}),
+            |v, args| {
+                let limit = args["limit"].as_u64().unwrap_or(50) as usize;
+                let log = v.action_log();
+                let all = log.as_array().cloned().unwrap_or_default();
+                let start = all.len().saturating_sub(limit);
+                Ok(Value::Array(all[start..].to_vec()))
+            },
+        )
+        .hidden()
+        .read_only()
+        .describe("Recent commands with who ran them (user, script or agent), their arguments and results."),
+    );
+}
+
+fn import_text(v: &mut dyn Viewer, text: &str, label: &str) -> CommandResult {
+    let value: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+    let (anns, classes) = geojson::parse(&value)?;
+    let set = need_annotations(v)?;
+    let ids = set.add_many(label, anns, classes);
+    set.select(&ids);
+    Ok(json!({ "ids": ids, "count": ids.len() }))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_file(p: &str) -> Result<String, String> {
+    std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_file(p: &str, text: &str) -> Result<(), String> {
+    if let Some(dir) = std::path::Path::new(p)
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(p, text).map_err(|e| format!("{p}: {e}"))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_file(_: &str) -> Result<String, String> {
+    Err("files are not available in the browser".into())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn write_file(_: &str, _: &str) -> Result<(), String> {
+    Err("files are not available in the browser".into())
+}
+
+/// Which layers commands toggle; used to show check marks in menus.
+pub fn toggled_layer(id: &str) -> Option<Layer> {
+    match id {
+        "view.annotation-panel" => Some(Layer::AnnotationPanel),
+        "view.annotations" => Some(Layer::Annotations),
+        "view.fill-annotations" => Some(Layer::AnnotationFill),
+        "view.annotation-names" => Some(Layer::AnnotationNames),
+        _ => None,
+    }
+}
+
+/// The tool a command selects; used to show the active tool in menus.
+pub fn tool_of(id: &str) -> Option<Tool> {
+    id.strip_prefix("tools.").and_then(Tool::from_name)
+}

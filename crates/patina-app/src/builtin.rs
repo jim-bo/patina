@@ -1,6 +1,9 @@
 //! The built-in commands. They register through the same
 //! [`patina_api::Registry`] as any extension, so this file doubles as an
 //! example of writing one.
+//!
+//! Plain letters belong to the drawing tools, as in QuPath (M, R, O, L, P, V,
+//! B, period), so the overview, scale bar and display reset use Shift.
 
 use patina_api::{
     Command, DisplayAdjust, Extension, Key, Layer, Menu, Modifiers, Registry, Viewer,
@@ -28,6 +31,7 @@ impl Extension for Builtins {
     fn register(&self, r: &mut Registry) {
         let none = Modifiers::NONE;
         let cmd = Modifiers::COMMAND;
+        let shift = Modifiers::SHIFT;
 
         // File
         r.add(
@@ -119,7 +123,7 @@ impl Extension for Builtins {
                 Menu::View,
                 toggle(Layer::Overview),
             )
-            .shortcut(none, Key::O)
+            .shortcut(shift, Key::O)
             .describe("Show or hide the overview map."),
         );
         r.add(
@@ -129,7 +133,7 @@ impl Extension for Builtins {
                 Menu::View,
                 toggle(Layer::ScaleBar),
             )
-            .shortcut(none, Key::B)
+            .shortcut(shift, Key::B)
             .describe("Show or hide the scale bar."),
         );
         r.add(
@@ -158,9 +162,12 @@ impl Extension for Builtins {
             Command::new("image.reset", "Reset display", Menu::Image, |v| {
                 v.set_display_adjust(DisplayAdjust::IDENTITY);
             })
-            .shortcut(none, Key::R)
+            .shortcut(shift, Key::R)
             .describe("Reset brightness, contrast and gamma to unchanged."),
         );
+
+        // Annotations, drawing tools, undo and state reads.
+        crate::objects::register(r);
     }
 }
 
@@ -171,6 +178,6 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.scale-bar" => Some(Layer::ScaleBar),
         "view.slide-panel" => Some(Layer::SlidePanel),
         "image.adjust-panel" => Some(Layer::AdjustPanel),
-        _ => None,
+        other => crate::objects::toggled_layer(other),
     }
 }

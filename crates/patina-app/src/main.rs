@@ -16,7 +16,10 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
   --bench               pan at full resolution for 8 s and print frame times
   --screenshot OUT.png  save the window once every visible tile has loaded, then quit
   --automation FILE     run automation commands from FILE, then quit (see docs/automation.md)
-  --automation-port N   take automation commands on 127.0.0.1:N, one per line, JSON replies";
+  --automation-port N   take automation commands on 127.0.0.1:N, one per line, JSON replies
+  --mcp                 serve the Model Context Protocol on stdin/stdout (for AI agents)
+  --headless            no window: render offscreen (with --mcp or --automation)
+  --size WxH            headless canvas size in points (default 1280x800)";
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
@@ -28,6 +31,8 @@ fn main() -> eframe::Result {
     .init();
 
     let mut opts = StartOptions::default();
+    let mut headless = false;
+    let mut size = [1280.0f32, 800.0];
     let mut adjust = patina_core::DisplayAdjust::default();
     let mut args = std::env::args_os().skip(1);
     let num = |args: &mut dyn Iterator<Item = std::ffi::OsString>, name: &str| -> f64 {
@@ -70,6 +75,21 @@ fn main() -> eframe::Result {
                     }
                 }
             }
+            Some("--mcp") => opts.mcp = true,
+            Some("--headless") => headless = true,
+            Some("--size") => {
+                let v = args
+                    .next()
+                    .and_then(|v| v.into_string().ok())
+                    .unwrap_or_default();
+                let parsed = v
+                    .split_once('x')
+                    .and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]));
+                size = parsed.unwrap_or_else(|| {
+                    eprintln!("--size needs WIDTHxHEIGHT\n\n{USAGE}");
+                    std::process::exit(2);
+                });
+            }
             Some("--automation-port") => {
                 opts.automation_port = Some(num(&mut args, "--automation-port") as u16);
             }
@@ -81,6 +101,27 @@ fn main() -> eframe::Result {
         }
     }
     opts.adjust = Some(adjust);
+
+    if headless {
+        opts.headless = true;
+        #[cfg(feature = "headless")]
+        {
+            if let Err(e) = patina_app::run_headless(opts, size) {
+                eprintln!("headless: {e}");
+                std::process::exit(1);
+            }
+            if patina_app::automation_failed() {
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        #[cfg(not(feature = "headless"))]
+        {
+            let _ = size;
+            eprintln!("this build has no headless support (the `headless` feature is off)");
+            std::process::exit(2);
+        }
+    }
 
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
