@@ -85,6 +85,7 @@ fn gate_100_slides_csv_tag_and_filter_fast() {
     };
     let hits = block_on(store.query_slides(&p, &query)).unwrap();
     let elapsed = started.elapsed();
+    eprintln!("gate: import + tag + filter took {elapsed:?}");
     // Slides 0-19 have ages 30-49; 11-19 are over 40.
     assert_eq!(hits.len(), 9);
     assert_eq!(hits[0].value("age"), Some("49"));

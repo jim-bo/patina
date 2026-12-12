@@ -7,6 +7,8 @@
 //! [`import`] writes them, replacing what an earlier import of a file with
 //! the same name wrote.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::project::{ProjectId, ProjectStore, Slide, SlideId, SlideQuery};
@@ -133,20 +135,43 @@ fn norm(s: &str) -> String {
     s.trim().to_lowercase()
 }
 
-/// Find the slide a cell names, by name or file name. Both sides are
-/// compared without case and with or without the extension.
-fn find<'a>(slides: &'a [Slide], cell: &str, by: MatchBy) -> Option<&'a Slide> {
-    let c = norm(cell);
-    if c.is_empty() {
-        return None;
-    }
-    let cs = norm(stem(cell));
-    slides.iter().find(|s| match by {
-        MatchBy::Name => norm(&s.name) == c || norm(stem(&s.name)) == cs,
-        MatchBy::Path => {
-            norm(&s.uri) == c || norm(s.file_name()) == c || norm(stem(s.file_name())) == cs
+/// Every way a cell can name a slide, normalised, mapped to the slide's
+/// index: by name (with and without the extension) or by path (full path,
+/// file name, file name without the extension). The first slide wins a
+/// clash.
+struct Index {
+    by_name: HashMap<String, usize>,
+    by_path: HashMap<String, usize>,
+}
+
+impl Index {
+    fn new(slides: &[Slide]) -> Self {
+        let mut by_name = HashMap::new();
+        let mut by_path = HashMap::new();
+        for (i, s) in slides.iter().enumerate() {
+            for k in [norm(&s.name), norm(stem(&s.name))] {
+                by_name.entry(k).or_insert(i);
+            }
+            for k in [norm(&s.uri), norm(s.file_name()), norm(stem(s.file_name()))] {
+                by_path.entry(k).or_insert(i);
+            }
         }
-    })
+        Self { by_name, by_path }
+    }
+
+    /// The slide a cell names, compared without case and with or without
+    /// the extension.
+    fn find(&self, cell: &str, by: MatchBy) -> Option<usize> {
+        let c = norm(cell);
+        if c.is_empty() {
+            return None;
+        }
+        let map = match by {
+            MatchBy::Name => &self.by_name,
+            MatchBy::Path => &self.by_path,
+        };
+        map.get(&c).or_else(|| map.get(&norm(stem(cell)))).copied()
+    }
 }
 
 /// Work out what importing `csv` into a project with `slides` would do.
@@ -167,13 +192,14 @@ pub fn plan(
         ],
         None => (0..csv.headers.len()).collect(),
     };
+    let index = Index::new(slides);
     let mut best: Option<(usize, MatchBy, usize)> = None;
     for &col in &candidates {
         for by in [MatchBy::Name, MatchBy::Path] {
             let n = csv
                 .rows
                 .iter()
-                .filter(|r| find(slides, &r[col], by).is_some())
+                .filter(|r| index.find(&r[col], by).is_some())
                 .count();
             if best.is_none_or(|(_, _, m)| n > m) {
                 best = Some((col, by, n));
@@ -185,7 +211,7 @@ pub fn plan(
     let mut unmatched_rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for (i, r) in csv.rows.iter().enumerate() {
-        match find(slides, &r[col], by) {
+        match index.find(&r[col], by).map(|i| &slides[i]) {
             Some(s) => {
                 // A later row for the same slide wins.
                 if !seen.insert(s.id.clone()) {
