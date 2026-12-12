@@ -11,6 +11,8 @@ they are" rule.
 
 *Adding images to a project. Source: [QuPath docs, Projects](https://qupath.readthedocs.io/en/stable/docs/tutorials/projects.html), CC BY 4.0.*
 
+Compared with OMERO, with the proposed Phase 3 scope: [../projects-compared.md](../projects-compared.md).
+
 Sources: [Projects](https://qupath.readthedocs.io/en/stable/docs/tutorials/projects.html),
 [Project structure](https://qupath.readthedocs.io/en/stable/docs/reference/projects_structure.html).
 
@@ -47,7 +49,11 @@ Sources: [Projects](https://qupath.readthedocs.io/en/stable/docs/tutorials/proje
   `Stain: Ki67`), used for sorting, grouping and filtering. The Image tab
   shows reader metadata (size, pixel size, channels, magnification) and lets
   users fix wrong values; edits are remembered and can be reset.
-- **Patina:** **MVP (P3)** for key-value metadata and editable pixel size;
+- **Tags:** current QuPath source also stores a set of string `tags` per
+  entry, but the project browser does not show them yet.
+- **Grouping:** "Sort by" a metadata key groups the image list under that
+  key's values; this is QuPath's only hierarchy.
+- **Patina:** **MVP (P3)** for key-value metadata, tags, group-by-key and editable pixel size;
   this lines up with OMERO's map annotations (see
   [../omero/data-model.md](../omero/data-model.md)).
 

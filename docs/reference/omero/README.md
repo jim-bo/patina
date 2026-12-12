@@ -22,6 +22,7 @@ management for experimental biology](https://doi.org/10.1038/nmeth.1896).
 | --- | --- |
 | [ux-patterns.md](ux-patterns.md) | **Start here for design:** iviewer channel buttons, sliders and range presets; pixel readout; selective sync; ROI popups; data manager layout |
 | [data-model.md](data-model.md) | Containers, filesets, structured annotations, ownership, rendering settings, search |
+| [organising-data.md](organising-data.md) | **Deep dive for Phase 3:** multi-dataset links, orphans, delete rules, filesets, tags and tag sets, key-value namespaces, CSV bulk metadata, filters, search, OMERO.web layout |
 | [permissions.md](permissions.md) | Roles, the four group levels, moving data, authentication, public data, audit |
 | [web-viewer.md](web-viewer.md) | OMERO.web data manager, OMERO.iviewer, server-side rendering |
 | [rois.md](rois.md) | ROI and shape model, drawing and review in iviewer, scale limits |
@@ -35,11 +36,11 @@ management for experimental biology](https://doi.org/10.1038/nmeth.1896).
 | --- | --- |
 | **P1 Viewer** | Per-channel intensity readout at the cursor (also M); scale bar in exports |
 | **P2 Annotate** | Shape types (rectangle, ellipse, point, line with arrows, polyline, polygon); stroke/fill overrides; description on annotations; ROI table; popup card with comment and area (option) |
-| **P3 Projects** | Project > dataset > slide; tags and key-value metadata with namespaces; CSV metadata import; saved display settings; filter slide list by metadata and tags; three-pane project view with bulk tagging |
+| **P3 Projects** | Project > dataset > slide with multi-dataset links and an Unsorted node; safe delete rules; tags; key-value metadata with a source; CSV metadata import; saved, copyable display settings; stackable filters by name, tag and key-value; three-pane project view with bulk tagging (see [../projects-compared.md](../projects-compared.md)) |
 | **P4 Analysis, v0.1** | Intensity statistics per annotation; columnar measurement storage that can later be served like OMERO.tables |
 | **M Multiplex** | iviewer-style channel rows (coloured toggle button, min field, gradient two-handle slider, max field); Min/Max, Full range presets; LUT menu |
 | **P5 Server and web** | Roles and the four permission levels; chgrp/chown; OIDC login; per-user rendering settings; comments; attachments; upload, in-place server storage, import-as-user; provenance and checksums; OME-Zarr conversion; versioned JSON API with pagination; tile and thumbnail endpoints; declared-parameter jobs; audit log; download policy |
-| **Later** | Selective sync groups for multi-viewer; ratings; public read-only links; watch folders; figure export with metadata labels and insets; numeric filters and cross-slide plots (parade-like); mask and text shapes |
+| **Later** | Tag sets; full-text search; browse by key; selective sync groups for multi-viewer; ratings; public read-only links; watch folders; figure export with metadata labels and insets; numeric filters and cross-slide plots (parade-like); mask and text shapes |
 | **Skip** | Screen/plate/well; folders; Ice RPC and Java gateway; OMERO.web plug-in apps; OMERO.insight; FPBioimage; OMERO compatibility and the QuPath-OMERO bridge |
 
 ## Licensing note
