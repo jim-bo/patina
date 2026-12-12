@@ -175,6 +175,9 @@ pub struct Detections {
     /// How the detections were made (model, parameters, time), as recorded
     /// by the analysis that made them.
     pub runs: Vec<Value>,
+    /// Multiplex marker thresholds and phenotype rules last applied to
+    /// these detections, saved with them.
+    pub gating: Option<crate::multiplex::Gating>,
 }
 
 impl Detections {
@@ -275,6 +278,47 @@ impl Detections {
             }
             self.push_geometry(d);
         }
+        self.generation += 1;
+    }
+
+    /// Set measurement values of existing detections: `rows` gives a
+    /// detection index and its values for `columns`. Unknown column names
+    /// become new columns; values not given are left as they were.
+    pub fn set_values(&mut self, columns: &[String], rows: &[(usize, Vec<f32>)]) {
+        let map: Vec<usize> = columns
+            .iter()
+            .map(|c| match self.column_index(c) {
+                Some(i) => i,
+                None => {
+                    self.add_column(c);
+                    self.columns.len() - 1
+                }
+            })
+            .collect();
+        let n = self.columns.len();
+        for (i, vals) in rows {
+            if *i >= self.items.len() {
+                continue;
+            }
+            for (v, &c) in vals.iter().zip(&map) {
+                self.values[i * n + c] = *v;
+            }
+        }
+        self.generation += 1;
+    }
+
+    /// Set the class of many detections at once: `classes[i]` for
+    /// detection `i`.
+    pub fn set_classes(&mut self, classes: Vec<Option<String>>) {
+        for (d, c) in self.items.iter_mut().zip(classes) {
+            d.class = c;
+        }
+        self.generation += 1;
+    }
+
+    /// Record that something about the detections changed, so views save
+    /// them.
+    pub fn touch(&mut self) {
         self.generation += 1;
     }
 
@@ -664,7 +708,7 @@ impl Detections {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = Vec::with_capacity(16 + self.items.len() * 600);
         w.extend_from_slice(MAGIC);
-        put_u32(&mut w, 1);
+        put_u32(&mut w, 2);
         put_u32(&mut w, self.columns.len() as u32);
         for c in &self.columns {
             put_str(&mut w, Some(c));
@@ -682,6 +726,12 @@ impl Detections {
         }
         let runs = serde_json::to_string(&self.runs).unwrap_or_default();
         put_str(&mut w, Some(&runs));
+        // Version 2: the multiplex gating, as JSON.
+        let gating = self
+            .gating
+            .as_ref()
+            .and_then(|g| serde_json::to_string(g).ok());
+        put_str(&mut w, gating.as_deref());
         w
     }
 
@@ -692,7 +742,7 @@ impl Detections {
             return Err("not a Patina detection set".into());
         }
         let version = r.u32()?;
-        if version != 1 {
+        if version == 0 || version > 2 {
             return Err(format!(
                 "detection set version {version} is newer than this app"
             ));
@@ -723,6 +773,11 @@ impl Detections {
         if let Some(runs) = r.string()? {
             out.runs = serde_json::from_str(&runs).unwrap_or_default();
         }
+        if version >= 2
+            && let Some(g) = r.string()?
+        {
+            out.gating = serde_json::from_str(&g).ok();
+        }
         out.generation = 1;
         Ok(out)
     }
@@ -749,7 +804,7 @@ fn round4(v: f64) -> f64 {
     }
 }
 
-fn fmt_num(v: f64) -> String {
+pub(crate) fn fmt_num(v: f64) -> String {
     if v.is_finite() {
         let r = round4(v);
         if r.fract() == 0.0 && r.abs() < 1e15 {
@@ -762,7 +817,7 @@ fn fmt_num(v: f64) -> String {
     }
 }
 
-fn csv_field(s: &str) -> String {
+pub(crate) fn csv_field(s: &str) -> String {
     if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {

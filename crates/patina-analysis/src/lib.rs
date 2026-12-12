@@ -8,6 +8,8 @@
 //! * [`stardist`]: StarDist polygons and non-maximum suppression.
 //! * [`measure`]: cell expansion, shape and intensity measurements, H&E
 //!   colour deconvolution.
+//! * [`compartments`]: nucleus, cytoplasm, membrane and cell intensity of
+//!   existing cells, at any resolution (the multiplex phase).
 //! * [`detect`]: [`StarDistDetector`], which tiles a region, runs the
 //!   network on worker threads with progress and cancel, and returns
 //!   measured cells. It implements [`patina_core::Detector`], the trait
@@ -23,6 +25,7 @@
 //! networks from those files as published, with candle.
 
 pub mod cellpose;
+pub mod compartments;
 pub mod cpsam;
 pub mod detect;
 pub mod detect_cellpose;

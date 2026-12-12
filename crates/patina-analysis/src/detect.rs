@@ -182,15 +182,10 @@ impl StarDistDetector {
     }
 }
 
-/// The likely nuclear channel: DAPI, Hoechst or "nuclear" by name, else 0.
+/// The likely nuclear channel: the first cycle's DAPI, Hoechst or DNA by
+/// name, else 0 (see [`patina_core::markers::nuclear_channel`]).
 pub fn nuclear_channel(names: &[String]) -> usize {
-    names
-        .iter()
-        .position(|n| {
-            let n = n.to_ascii_lowercase();
-            n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear") || n == "dna"
-        })
-        .unwrap_or(0)
+    patina_core::markers::nuclear_channel(names)
 }
 
 /// One object found in a tile, in level-0 pixels.
