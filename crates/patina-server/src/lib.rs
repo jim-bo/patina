@@ -109,3 +109,30 @@ pub async fn serve(slides: Slides, addr: SocketAddr) -> std::io::Result<()> {
     })
     .await
 }
+
+/// A server running on its own threads, on a free local port: for tests
+/// and for embedding. It stops when dropped.
+pub struct Background {
+    pub url: String,
+    pub server: std::sync::Arc<Server>,
+    _rt: tokio::runtime::Runtime,
+}
+
+/// Start `server` on 127.0.0.1 at a free port, over plain HTTP.
+pub fn spawn(server: std::sync::Arc<Server>) -> std::io::Result<Background> {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
+    let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))?;
+    let addr = listener.local_addr()?;
+    let app = app(server.clone());
+    rt.spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    Ok(Background {
+        url: format!("http://{addr}"),
+        server,
+        _rt: rt,
+    })
+}

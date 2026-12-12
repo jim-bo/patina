@@ -53,7 +53,10 @@ pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
 /// Records who makes the next changes in a store.
 pub type ActorSetter = Box<dyn Fn(&str) + Send + Sync>;
 
-type ScanJob = Job<Vec<(SlideId, Result<(), String>)>>;
+/// Opens a project's slides; server projects need the sign-in token.
+pub type Opener = Arc<dyn Fn(&str) -> Result<Arc<dyn TileSource>, String> + Send + Sync>;
+
+type ScanJob = Job<Vec<(SlideId, Result<Option<Vec<u8>>, String>)>>;
 
 /// The slide from the project that is open in the viewer, and what of it
 /// has been saved.
@@ -95,6 +98,28 @@ pub struct BrowserUi {
     pub relink_dialog: Option<(String, String)>,
     /// Slides waiting for "Remove from project" to be confirmed.
     pub confirm_remove: Option<Vec<SlideId>>,
+    /// Picking slides from a server's slide folders.
+    pub server_files: Option<ServerFiles>,
+}
+
+/// The server file picker: the folder shown, its entries, and the files
+/// ticked so far.
+#[derive(Default)]
+pub struct ServerFiles {
+    /// `None` is the list of slide folders.
+    pub dir: Option<String>,
+    /// Folders visited before this one, for "Up".
+    pub back: Vec<Option<String>>,
+    pub entries: Vec<FileEntryUi>,
+    pub chosen: Vec<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct FileEntryUi {
+    pub name: String,
+    pub path: String,
+    pub dir: bool,
 }
 
 impl Default for BrowserUi {
@@ -117,6 +142,7 @@ impl Default for BrowserUi {
             csv_dialog: None,
             relink_dialog: None,
             confirm_remove: None,
+            server_files: None,
         }
     }
 }
@@ -163,12 +189,23 @@ pub struct Session {
     /// Slides that could not be read, with the reason.
     pub unreadable: HashMap<SlideId, String>,
     scan: Option<ScanJob>,
+    /// Thumbnails made here but not stored, for users who may not change
+    /// the project (a read-only server project).
+    local_thumbs: HashMap<SlideId, Vec<u8>>,
     /// Data changed in the store; reload before the next frame.
     pub dirty: bool,
     pub last_error: Option<String>,
     /// The hidden project that keeps slides opened without a project: no
     /// browser, and project commands do not see it.
     pub scratch: bool,
+    /// What the user may do here. Local projects allow everything.
+    pub access: patina_core::Access,
+    /// Where the project lives: "This computer" or a server's name.
+    pub source: String,
+    /// The server's URL, for server projects.
+    pub server_url: Option<String>,
+    /// Opens slides; `None` uses [`open_uri`].
+    pub opener: Option<Opener>,
 }
 
 impl Session {
@@ -202,9 +239,14 @@ impl Session {
             thumbs: HashMap::new(),
             unreadable: HashMap::new(),
             scan: None,
+            local_thumbs: HashMap::new(),
             dirty: true,
             last_error: None,
             scratch: false,
+            access: patina_core::Access::local(""),
+            source: "This computer".into(),
+            server_url: None,
+            opener: None,
         };
         s.refresh();
         Ok(s)
@@ -229,6 +271,7 @@ impl Session {
             self.slides = block_on(self.store.query_slides(&self.id, &SlideQuery::default()))?;
             self.datasets = block_on(self.store.list_datasets(&self.id))?;
             self.tags = block_on(self.store.list_tags(&self.id))?;
+            self.access = block_on(self.store.access(&self.id))?;
             Ok(())
         })();
         if let Err(e) = r {
@@ -277,6 +320,24 @@ impl Session {
             .collect();
     }
 
+    /// Open one of the project's slides by its URI.
+    pub fn open_slide(&self, uri: &str) -> Result<Arc<dyn TileSource>, String> {
+        match &self.opener {
+            Some(f) => f(uri),
+            None => open_uri(uri),
+        }
+    }
+
+    /// True for a project on a server.
+    pub fn is_remote(&self) -> bool {
+        self.server_url.is_some()
+    }
+
+    /// `Ok`, or why the user may not do `action` here.
+    pub fn check(&self, action: patina_core::Action) -> Result<(), String> {
+        self.access.check(action)
+    }
+
     pub fn slide(&self, id: &str) -> Option<&Slide> {
         self.slides.iter().find(|s| s.id == id)
     }
@@ -310,11 +371,15 @@ impl Session {
         if let Some(t) = self.thumbs.get(&slide.id) {
             return Some(t.clone());
         }
-        if !slide.has_thumbnail || *budget == 0 {
+        let local = self.local_thumbs.get(&slide.id);
+        if !(slide.has_thumbnail || local.is_some()) || *budget == 0 {
             return None;
         }
         *budget -= 1;
-        let png = block_on(self.store.thumbnail(&self.id, &slide.id)).ok()??;
+        let png = match local {
+            Some(png) => png.clone(),
+            None => block_on(self.store.thumbnail(&self.id, &slide.id)).ok()??,
+        };
         let img = image::load_from_memory(&png).ok()?.to_rgba8();
         let (w, h) = img.dimensions();
         let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img);
@@ -337,8 +402,14 @@ impl Session {
         if let Some(done) = self.scan.as_mut().and_then(Job::take) {
             self.scan = None;
             for (id, r) in done {
-                if let Err(e) = r {
-                    self.unreadable.insert(id, e);
+                match r {
+                    Err(e) => {
+                        self.unreadable.insert(id, e);
+                    }
+                    Ok(Some(png)) => {
+                        self.local_thumbs.insert(id, png);
+                    }
+                    Ok(None) => {}
                 }
             }
             self.dirty = true;
@@ -346,21 +417,41 @@ impl Session {
         if self.dirty {
             self.refresh();
         }
+        // Reading new slides records their details and a thumbnail, which
+        // changes the project; where that is not allowed, the thumbnail is
+        // made and kept here only.
+        let store_results = self.access.allows(patina_core::Action::Organise);
         if self.scan.is_none() {
             let todo: Vec<(SlideId, String)> = self
                 .slides
                 .iter()
-                .filter(|s| !s.has_thumbnail && !self.unreadable.contains_key(&s.id))
+                .filter(|s| {
+                    !s.has_thumbnail
+                        && !self.unreadable.contains_key(&s.id)
+                        && !self.local_thumbs.contains_key(&s.id)
+                })
                 .take(SCAN_BATCH)
                 .map(|s| (s.id.clone(), s.uri.clone()))
                 .collect();
             if !todo.is_empty() {
                 let store = self.store.clone();
                 let project = self.id.clone();
+                let opener = self.opener.clone();
                 self.scan = Some(Job::spawn(ctx, move || {
                     todo.into_iter()
                         .map(|(id, uri)| {
-                            let r = scan_slide(store.as_ref(), &project, &id, &uri);
+                            let source = match &opener {
+                                Some(f) => f(&uri),
+                                None => open_uri(&uri),
+                            };
+                            let r = source.and_then(|src| {
+                                if store_results {
+                                    scan_slide(store.as_ref(), &project, &id, &uri, src)
+                                        .map(|()| None)
+                                } else {
+                                    thumbnail_png(src.as_ref()).map(Some)
+                                }
+                            });
                             (id, r)
                         })
                         .collect()
@@ -377,8 +468,8 @@ fn scan_slide(
     project: &ProjectId,
     id: &SlideId,
     uri: &str,
+    source: Arc<dyn TileSource>,
 ) -> Result<(), String> {
-    let source = open_uri(uri)?;
     let info = source.info();
     let existing = block_on(store.get_slide(project, id)).map_err(|e| e.to_string())?;
     let names: Vec<String> = match &info.channels {
@@ -417,23 +508,30 @@ fn scan_slide(
     }
     block_on(store.set_metadata(project, std::slice::from_ref(id), SOURCE_READER, &pairs))
         .map_err(|e| e.to_string())?;
+    let png = thumbnail_png(source.as_ref())?;
+    block_on(store.set_thumbnail(project, id, &png)).map_err(|e| e.to_string())
+}
+
+/// A slide's thumbnail as PNG.
+fn thumbnail_png(source: &dyn TileSource) -> Result<Vec<u8>, String> {
+    let info = source.info();
     let mut displays = ChannelDisplay::defaults(&info.channels);
     // Multichannel thumbnails use Auto ranges, as the viewer does on open.
     if let Channels::Multi { pixel_type, .. } = &info.channels
-        && let Ok(stats) = block_on(patina_core::channel_stats(source.as_ref()))
+        && let Ok(stats) = block_on(patina_core::channel_stats(source))
     {
         for (c, st) in displays.iter_mut().zip(&stats) {
             c.apply_preset(patina_core::RangePreset::Auto, *pixel_type, Some(st));
         }
     }
-    let d = overview::build_overview(source.as_ref(), &displays)?;
+    let d = overview::build_overview(source, &displays)?;
     let d = overview::shrink(d, THUMB_PX);
     let mut png = Vec::new();
     image::RgbaImage::from_raw(d.width, d.height, d.pixels().to_vec())
         .ok_or("bad thumbnail buffer")?
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
-    block_on(store.set_thumbnail(project, id, &png)).map_err(|e| e.to_string())
+    Ok(png)
 }
 
 /// A slide as compact JSON for commands and agents.
@@ -549,6 +647,28 @@ pub fn open_local(path: &str, create: Option<&str>, user: &str) -> Result<Sessio
         Some(path.to_owned()),
         Some(Box::new(move |a: &str| s2.set_actor(a))),
     )
+}
+
+/// Open a project on a signed-in server.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn open_server(server: &crate::servers::ServerEntry, project: &str) -> Result<Session, String> {
+    let store = server
+        .store
+        .clone()
+        .ok_or_else(|| format!("not signed in to {}", server.label()))?;
+    let opener_store = store.clone();
+    let opener: Opener = Arc::new(move |uri: &str| {
+        if patina_remote::is_url(uri) {
+            opener_store.open_slide(uri).map_err(|e| e.to_string())
+        } else {
+            open_uri(uri)
+        }
+    });
+    let mut s = Session::new(store, project.to_owned(), None, None)?;
+    s.source = server.label();
+    s.server_url = Some(server.url.clone());
+    s.opener = Some(opener);
+    Ok(s)
 }
 
 #[cfg(target_arch = "wasm32")]

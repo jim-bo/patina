@@ -383,6 +383,63 @@ pub trait Viewer {
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
     }
+
+    // ---- Phase 5: servers ----
+
+    /// What the user may do in the open project. `None` for a local
+    /// project (or none), where everything is allowed.
+    fn project_access(&self) -> Option<patina_core::Access> {
+        None
+    }
+
+    /// The servers the app knows, with their sign-in state, as JSON.
+    fn servers(&self) -> Value {
+        Value::Array(Vec::new())
+    }
+
+    /// Sign in to a server and remember it. Returns the server as JSON.
+    fn sign_in(&mut self, url: &str, login: &str, password: &str) -> Result<Value, String> {
+        let _ = (url, login, password);
+        Err("servers are not available here".into())
+    }
+
+    /// Sign out of a server and forget its token.
+    fn sign_out(&mut self, server: &str) -> Result<(), String> {
+        let _ = server;
+        Err("servers are not available here".into())
+    }
+
+    /// A signed-in server's store, by URL or name.
+    fn server_store(&self, server: &str) -> Result<Arc<dyn ProjectStore>, String> {
+        let _ = server;
+        Err("servers are not available here".into())
+    }
+
+    /// The projects on a server, with group, owner and access, as JSON.
+    fn server_projects(&mut self, server: &str) -> Result<Value, String> {
+        let _ = server;
+        Err("servers are not available here".into())
+    }
+
+    /// Create a project on a server, in `group` or the user's only group.
+    fn create_server_project(
+        &mut self,
+        server: &str,
+        name: &str,
+        group: Option<&str>,
+    ) -> Result<Value, String> {
+        let _ = (server, name, group);
+        Err("servers are not available here".into())
+    }
+
+    /// Open a server project, as `open_project` opens a file.
+    fn open_server_project(&mut self, server: &str, project: &str) -> Result<Value, String> {
+        let _ = (server, project);
+        Err("servers are not available here".into())
+    }
+
+    /// Ask the app to show its sign-in dialog.
+    fn request_sign_in(&mut self) {}
 }
 
 /// Top-level menus a command can appear in.
@@ -439,6 +496,8 @@ pub struct Command {
     pub needs_slide: bool,
     /// Disabled while no project is open.
     pub needs_project: bool,
+    /// On a server, disabled unless the user's access allows this.
+    pub requires: Option<patina_core::Action>,
     /// Left out of menus (still reachable by shortcut).
     pub hidden: bool,
     /// Only reads state; never logged or undone.
@@ -466,6 +525,7 @@ impl Command {
             shortcuts: Vec::new(),
             needs_slide: false,
             needs_project: false,
+            requires: None,
             hidden: false,
             read_only: false,
             params: None,
@@ -524,9 +584,29 @@ impl Command {
         self
     }
 
+    /// Needs the open project, if it is on a server, to allow `action`.
+    /// Local projects, and slides opened with no project, allow everything.
+    pub fn requires(mut self, action: patina_core::Action) -> Self {
+        self.requires = Some(action);
+        self
+    }
+
     pub fn enabled(&self, viewer: &dyn Viewer) -> bool {
-        (!self.needs_slide || viewer.has_slide())
-            && (!self.needs_project || viewer.project().is_some())
+        self.disabled_reason(viewer).is_none()
+    }
+
+    /// Why the command cannot run now, for greyed-out menu entries.
+    pub fn disabled_reason(&self, viewer: &dyn Viewer) -> Option<String> {
+        if self.needs_slide && !viewer.has_slide() {
+            return Some(format!("{} needs an open slide", self.id));
+        }
+        if self.needs_project && viewer.project().is_none() {
+            return Some(format!("{} needs an open project", self.id));
+        }
+        if let (Some(action), Some(access)) = (self.requires, viewer.project_access()) {
+            return access.check(action).err();
+        }
+        None
     }
 
     /// Run the command if it is enabled. Returns whether it ran.
@@ -543,13 +623,8 @@ impl Command {
     /// Run with arguments and return the result. Plain commands ignore
     /// `args` and return `null`.
     pub fn call(&self, viewer: &mut dyn Viewer, args: &Value) -> CommandResult {
-        if !self.enabled(viewer) {
-            let what = if self.needs_slide && !viewer.has_slide() {
-                "an open slide"
-            } else {
-                "an open project"
-            };
-            return Err(format!("{} needs {what}", self.id));
+        if let Some(why) = self.disabled_reason(viewer) {
+            return Err(why);
         }
         match &self.action {
             Action::Plain(f) => {
@@ -569,6 +644,7 @@ impl Command {
             "menu": self.menu.title(),
             "needs_slide": self.needs_slide,
             "needs_project": self.needs_project,
+            "requires": self.requires,
             "read_only": self.read_only,
             "params": self.params,
         })

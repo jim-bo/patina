@@ -93,9 +93,11 @@ patina-server --data /srv/patina user add alice --admin     # a shared server: s
 patina-server --data /srv/patina --addr 0.0.0.0:7171 --slides /data/slides --tls-cert cert.pem --tls-key key.pem
 ```
 
-[docs/server.md](docs/server.md) covers groups, permissions and the API. The
-desktop app's sign-in and server sources come next; the server and its
-client store (`ServerStore`) are in place. The Phase 1 prototype still serves
+In the app, **Sign in to a server…** on the start screen adds the server to
+the Sources list; its projects open in the same browser as local ones, with
+what your group's level forbids greyed out and the reason on hover.
+[docs/server.md](docs/server.md) covers groups, permissions, the app and the
+API. The Phase 1 prototype still serves
 plain slide files with no accounts, for quick remote viewing:
 
 ```sh
@@ -144,9 +146,9 @@ Two design rules from the plan are already in place:
   are async traits, so a remote server and a browser client are new
   implementations, not a rewrite.
 - **The server is optional.** The desktop app sees projects only through
-  `ProjectStore`. The local SQLite store (`patina-project`) drives the
-  project browser today; `ServerStore` (`patina-remote`) implements the same
-  trait for the server. The permission rules live in `patina_core::access`,
+  `ProjectStore`: the local SQLite store (`patina-project`) and
+  `ServerStore` (`patina-remote`) for a server, so both open in the same
+  project browser. The permission rules live in `patina_core::access`,
   shared by the server and the app.
 
 Extensions are compile-time crates against `patina-api`, not runtime plugins.

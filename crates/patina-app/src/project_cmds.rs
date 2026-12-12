@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use patina_api::{Command, Extension, Key, Menu, Modifiers, Registry, Value, Viewer, json};
+use patina_core::Action as Permission;
 use patina_core::metadata_csv;
 use patina_core::project::{
     DisplaySettings, NewSlide, ProjectId, ProjectStore, SOURCE_USER, SlideQuery, SlideUpdate,
@@ -262,7 +263,13 @@ impl Extension for ProjectCommands {
                     }
                     let ctx = project(v)?;
                     let (store, p) = &ctx;
-                    let files = expand_slide_paths(&paths);
+                    // A server project's paths are on the server, which
+                    // checks them; local ones are expanded here.
+                    let files = if v.project_access().is_some() {
+                        paths
+                    } else {
+                        expand_slide_paths(&paths)
+                    };
                     if files.is_empty() {
                         return Err("no slide files found there".into());
                     }
@@ -303,6 +310,7 @@ impl Extension for ProjectCommands {
                 },
             )
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Add slide files or folders to the open project, optionally into a dataset and with tags. Files are not copied or moved."),
         );
         r.add(
@@ -341,6 +349,7 @@ impl Extension for ProjectCommands {
                 },
             )
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import."),
         );
         r.add(
@@ -393,6 +402,7 @@ impl Extension for ProjectCommands {
                 },
             )
             .needs_project()
+            .requires(Permission::Manage)
             .describe("Point slides whose path starts with one prefix at another, for slide files that moved."),
         );
 
@@ -555,6 +565,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Rename the project or change its description."),
         );
         r.add(
@@ -607,6 +618,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Change a slide's name, description, pixel size (or reset it) or channel names."),
         );
         r.add(
@@ -627,6 +639,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Remove slides from the project. Their annotations go to the project trash; slide files are never touched."),
         );
 
@@ -673,6 +686,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Create a dataset, optionally with slides in it."),
         );
         r.add(
@@ -694,6 +708,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Rename a dataset or change its description."),
         );
         r.add(
@@ -711,6 +726,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Delete a dataset. Its slides stay in the project, in their other datasets or Unsorted."),
         );
         r.add(
@@ -732,6 +748,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Put slides in a dataset as well as any they are already in."),
         );
         r.add(
@@ -753,6 +770,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Take slides out of a dataset; they stay in the project."),
         );
         r.add(
@@ -787,6 +805,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Move slides into a dataset, out of the one named in from (or out of every other)."),
         );
 
@@ -836,6 +855,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Annotate)
             .describe(
                 "Add and remove tags (by name) on slides; new tag names are created project-wide.",
             ),
@@ -860,6 +880,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Rename a tag or change its description or colour (created if missing)."),
         );
         r.add(
@@ -877,6 +898,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Delete a tag from the project and every slide."),
         );
 
@@ -919,6 +941,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Annotate)
             .describe("Set key-value pairs on slides (one value per key per source; source defaults to user)."),
         );
         r.add(
@@ -941,6 +964,7 @@ impl Extension for ProjectCommands {
             )
             .hidden()
             .needs_project()
+            .requires(Permission::Annotate)
             .describe("Remove keys from slides."),
         );
 
@@ -1003,6 +1027,7 @@ impl Extension for ProjectCommands {
             )
             .shortcut(cmd_shift, Key::V)
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Apply copied display settings to slides, or to every slide in a dataset. Channel settings apply to slides with the same number of channels."),
         );
         r.add(
@@ -1022,6 +1047,7 @@ impl Extension for ProjectCommands {
                 },
             )
             .needs_project()
+            .requires(Permission::Organise)
             .describe("Go back to default display settings on slides."),
         );
         let _ = cmd;

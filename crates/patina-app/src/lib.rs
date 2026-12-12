@@ -18,6 +18,10 @@ mod project_cmds;
 mod project_ui;
 mod readout;
 mod render;
+#[cfg(not(target_arch = "wasm32"))]
+mod server_cmds;
+#[cfg(not(target_arch = "wasm32"))]
+mod servers;
 mod viewer;
 mod wand;
 

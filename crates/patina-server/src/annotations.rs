@@ -61,6 +61,41 @@ fn set_patina(f: &mut Value, key: &str, value: Option<&str>) {
     }
 }
 
+/// A feature as compared between saves: every number as a float (clients
+/// may write 100 or 100.0), and without the client's own bookkeeping
+/// (`patina.revision`) or an empty `patina` object.
+fn canonical(v: &Value) -> Value {
+    fn walk(v: &Value) -> Value {
+        match v {
+            Value::Number(n) => n.as_f64().map_or_else(|| v.clone(), Value::from),
+            Value::Array(a) => Value::Array(a.iter().map(walk).collect()),
+            Value::Object(o) => {
+                Value::Object(o.iter().map(|(k, v)| (k.clone(), walk(v))).collect())
+            }
+            _ => v.clone(),
+        }
+    }
+    let mut v = walk(v);
+    if let Some(props) = v.get_mut("properties").and_then(Value::as_object_mut) {
+        if let Some(p) = props.get_mut("patina").and_then(Value::as_object_mut) {
+            p.remove("revision");
+        }
+        if props
+            .get("patina")
+            .and_then(Value::as_object)
+            .is_some_and(|p| p.is_empty())
+        {
+            props.remove("patina");
+        }
+    }
+    v
+}
+
+/// True when a save leaves a feature as it was.
+fn same(new: &Value, old: &Value) -> bool {
+    new == old || canonical(new) == canonical(old)
+}
+
 /// What a save changes.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Changes {
@@ -131,7 +166,7 @@ pub fn check_save(
                 if !privileged || owner_of(f).is_none() {
                     set_patina(f, "owner", old_owner.as_deref());
                 }
-                if f != *old_f {
+                if !same(f, old_f) {
                     access
                         .check_annotation(old_owner.as_deref())
                         .map_err(|why| format!("Cannot change annotation{}: {why}", name_of(f)))?;
@@ -154,6 +189,21 @@ pub fn check_save(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_re_exported_feature_is_unchanged() {
+        let stored = json!({"type": "Feature", "id": "a",
+            "geometry": {"type": "Point", "coordinates": [100, 5]},
+            "properties": {"name": "x", "patina": {"owner": "alice"}}});
+        let sent = json!({"type": "Feature", "id": "a",
+            "geometry": {"type": "Point", "coordinates": [100.0, 5.0]},
+            "properties": {"name": "x", "patina": {"owner": "alice", "revision": 3}}});
+        assert!(same(&sent, &stored));
+        let moved = json!({"type": "Feature", "id": "a",
+            "geometry": {"type": "Point", "coordinates": [101.0, 5.0]},
+            "properties": {"name": "x", "patina": {"owner": "alice"}}});
+        assert!(!same(&moved, &stored));
+    }
     use patina_core::{GroupRole, PermissionLevel};
     use serde_json::json;
 

@@ -97,6 +97,31 @@ Passwords are hashed with Argon2id. Sign-in returns a random 256-bit token;
 only its SHA-256 is stored. The audit log is append-only: the database
 refuses updates and deletes of its rows.
 
+## In the desktop app
+
+The start screen lists **Sources**: *This computer* (local projects and
+recent files) and each server you have signed in to, with `patina serve`'s
+server added automatically when it is running on this computer. **Sign in
+to a server…** asks for the address, login and password; the server and a
+sign-in token are remembered in `servers.json` in the settings folder, the
+password is not. Choosing a server lists the projects you may see, with
+their group, level and owner, and lets you create one.
+
+A server project opens in the same browser and viewer as a local one. What
+your level does not allow is greyed out, and hovering shows why ("You cannot
+organise alice's project: the group lab is read-annotate."); the same reason
+comes back to agents that run the command over MCP (`project.access` lists
+it all). In a read-annotate group you can draw and edit your own
+annotations; a change to someone else's is put back at once with the reason
+in the status bar, and the server refuses it anyway. Add slides on a server
+project picks files from the server's slide folders, not this computer.
+Members who may not change the project still see thumbnails, made on their
+computer and not stored.
+
+Agent commands: `server.sign-in`, `server.sign-out`, `server.list`,
+`server.projects`, `server.new-project`, `server.open-project`,
+`project.access`.
+
 ## The HTTP API
 
 Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
@@ -124,9 +149,6 @@ Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
 
 ## Not yet
 
-- **Desktop app:** a sidebar of sources ("This computer" plus servers you
-  have signed in to), the sign-in dialog, and forbidden actions greyed out
-  with the reason. Next pull request.
 - **Single sign-on (OIDC).** The `user` table already has the issuer and
   subject columns.
 - **The browser build, WebMCP and remote MCP**, and **server-side ONNX
