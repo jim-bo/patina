@@ -11,9 +11,12 @@ publish.workspace = true
 patina-core.workspace = true
 async-trait.workspace = true
 wsi-rs.workspace = true
+zarrs.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 pollster.workspace = true
+tempfile = "3"
 
 [lints]
 workspace = true
