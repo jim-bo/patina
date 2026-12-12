@@ -230,11 +230,10 @@ pub fn dialog(
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
-    let mut open = true;
+    let mut open = !crate::dialog::escape(ctx);
     let mut run = None;
-    egui::Window::new("Download models")
+    crate::dialog::window("Download models", ctx)
         .open(&mut open)
-        .collapsible(false)
         .resizable(false)
         .default_width(460.0)
         .show(ctx, |ui| {

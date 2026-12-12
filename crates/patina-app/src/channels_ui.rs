@@ -1,9 +1,10 @@
 //! The channel panel for multichannel slides.
 //!
 //! One row per channel in the style of OMERO.iviewer: a button in the
-//! channel colour that shows or hides it, a colour swatch, then the min
-//! field, a two-handle slider whose track is a gradient in the channel
-//! colour, and the max field. Above the rows sits a histogram of the
+//! channel colour that shows or hides it (right-click for colours), then
+//! the min field, a two-handle slider whose track is a gradient in the
+//! channel colour, and the max field, in columns shared by every row.
+//! Mask and label channels sit in a group of their own below the markers. Above the rows sits a histogram of the
 //! selected channel (QuPath's Brightness & contrast window), below them the
 //! Auto, Min/Max and Full range buttons. The panel only edits a copy of the
 //! displays; the viewer applies the result through the same calls the
@@ -101,15 +102,37 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
         None => {}
     }
 
+    // Markers first, then masks and labels (segmentation outputs and
+    // region masks) in a group of their own, closed unless one is shown.
     let filter = p.filter.to_lowercase();
-    for (i, (info, d)) in p.infos.iter().zip(p.displays.iter_mut()).enumerate() {
-        if !filter.is_empty() && !info.name.to_lowercase().contains(&filter) {
-            continue;
-        }
+    let shown: Vec<usize> = (0..n)
+        .filter(|&i| filter.is_empty() || p.infos[i].name.to_lowercase().contains(&filter))
+        .collect();
+    let (masks, markers): (Vec<usize>, Vec<usize>) = shown
+        .iter()
+        .partition(|&&i| patina_core::is_mask_channel(&p.infos[i].name));
+    let cols = Columns::measure(ui, p.infos, &shown);
+    let any_mask_on = masks.iter().any(|&i| p.displays[i].visible);
+    let mut row = |ui: &mut egui::Ui, i: usize| {
         let st = p.stats.and_then(|s| s.get(i));
-        if channel_row(ui, i, info, d, p.pixel_type, st, i == sel) {
+        let d = &mut p.displays[i];
+        if channel_row(ui, &cols, i, &p.infos[i], d, p.pixel_type, st, i == sel) {
             *p.selected = i;
         }
+    };
+    ui.spacing_mut().item_spacing.y = 3.0;
+    for &i in &markers {
+        row(ui, i);
+    }
+    if !masks.is_empty() {
+        egui::CollapsingHeader::new(format!("Masks and labels ({})", masks.len()))
+            .id_salt("channel-masks")
+            .default_open(any_mask_on || markers.is_empty())
+            .show(ui, |ui| {
+                for &i in &masks {
+                    row(ui, i);
+                }
+            });
     }
 
     ui.horizontal(|ui| {
@@ -127,10 +150,54 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
     preset
 }
 
+/// Column widths shared by every channel row, so names, fields and
+/// sliders line up whatever the names.
+struct Columns {
+    name: f32,
+    field: f32,
+    slider: f32,
+    height: f32,
+}
+
+impl Columns {
+    const GAP: f32 = 6.0;
+
+    fn measure(ui: &egui::Ui, infos: &[ChannelInfo], shown: &[usize]) -> Self {
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let widest = ui.fonts_mut(|f| {
+            shown
+                .iter()
+                .map(|&i| {
+                    f.layout_no_wrap(infos[i].label(i), font.clone(), Color32::WHITE)
+                        .size()
+                        .x
+                })
+                .fold(0.0f32, f32::max)
+        });
+        // A little short of the full width: rows that come out even a
+        // fraction wider than the panel make it creep wider every frame.
+        let avail = ui.available_width() - 4.0;
+        // Wide enough for five digits; a field narrower than its text grows
+        // past the column and the panel creeps wider every frame.
+        let field = 56.0;
+        // Room for the colour dot and padding; long names truncate.
+        let name = (widest + 30.0).clamp(84.0, (avail * 0.42).max(84.0));
+        let slider = (avail - name - 2.0 * field - 3.0 * Self::GAP).max(40.0);
+        Self {
+            name,
+            field,
+            slider,
+            height: ui.spacing().interact_size.y,
+        }
+    }
+}
+
 /// One channel row. Returns true if the row was interacted with, so it
 /// becomes the selected channel.
+#[allow(clippy::too_many_arguments)]
 fn channel_row(
     ui: &mut egui::Ui,
+    cols: &Columns,
     index: usize,
     info: &ChannelInfo,
     d: &mut ChannelDisplay,
@@ -139,9 +206,10 @@ fn channel_row(
     selected: bool,
 ) -> bool {
     let mut touched = false;
-    let right = ui.max_rect().left() + ui.available_width();
     let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.spacing_mut().item_spacing.x = Columns::GAP;
+        // The name button carries the colour: filled when the channel is
+        // on, a dot of the colour on a plain button when it is off.
         let (fill, text) = if d.visible {
             (rgb(d.color), text_on(d.color))
         } else {
@@ -157,24 +225,35 @@ fn channel_row(
         if let Some(nm) = info.emission_nm {
             tip += &format!("\nEmission {nm:.0} nm");
         }
-        tip += "\nRight-click for colours";
+        tip += "\nRight-click to change the colour";
+        // Room on the left for a dot of the channel colour, painted below
+        // (egui's font has no round bullet).
         let b = ui
-            .add(
-                egui::Button::new(RichText::new(info.label(index)).color(text))
+            .add_sized(
+                [cols.name, cols.height],
+                egui::Button::new(RichText::new(format!("    {}", info.label(index))).color(text))
                     .fill(fill)
-                    .min_size(Vec2::new(68.0, 0.0))
                     .truncate(),
             )
             .on_hover_text(tip);
+        // Screen readers (and tests) get the bare name, not the padding.
+        let label = info.label(index);
+        b.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &label));
+        let dot = if d.visible {
+            text.gamma_multiply(0.55)
+        } else {
+            rgb(d.color)
+        };
+        ui.painter()
+            .circle_filled(Pos2::new(b.rect.left() + 11.0, b.rect.center().y), 4.0, dot);
         if b.clicked() {
             d.visible = !d.visible;
             touched = true;
         }
         b.context_menu(|ui| {
             for (name, c) in NAMED {
-                let swatch = RichText::new("■ ").color(rgb(c));
                 let mut job = egui::text::LayoutJob::default();
-                swatch.append_to(
+                RichText::new("■ ").color(rgb(c)).append_to(
                     &mut job,
                     ui.style(),
                     egui::FontSelection::Default,
@@ -192,10 +271,19 @@ fn channel_row(
                     ui.close();
                 }
             }
+            ui.separator();
+            ui.menu_button("Custom colour", |ui| {
+                let mut c = rgb(d.color);
+                if egui::color_picker::color_picker_color32(
+                    ui,
+                    &mut c,
+                    egui::color_picker::Alpha::Opaque,
+                ) {
+                    d.color = [c.r(), c.g(), c.b()];
+                    touched = true;
+                }
+            });
         });
-        if egui::color_picker::color_edit_button_srgb(ui, &mut d.color).changed() {
-            touched = true;
-        }
 
         let (lo, hi) = slider_bounds(d, pixel_type, stats);
         let speed = f64::from((hi - lo) / 500.0).max(if is_float(pixel_type) { 1e-4 } else { 1.0 });
@@ -206,18 +294,29 @@ fn channel_row(
                 .max_decimals(decimals)
                 .min_decimals(decimals)
         }
-        let max_w = 52.0;
         touched |= ui
-            .add_sized([max_w, 18.0], field(&mut d.min, speed, decimals))
+            .add_sized(
+                [cols.field, cols.height],
+                field(&mut d.min, speed, decimals),
+            )
             .on_hover_text("Display minimum: drag or double-click to type")
             .changed();
-        // Size from the width the panel had before this row: asking the
-        // row for its remaining width feeds back and the panel creeps wider
-        // every frame.
-        let w = (right - ui.cursor().left() - max_w - 2.0 * ui.spacing().item_spacing.x).max(30.0);
-        touched |= range_slider(ui, w, &mut d.min, &mut d.max, lo, hi, d.color).changed();
+        touched |= range_slider(
+            ui,
+            cols.slider,
+            cols.height,
+            &mut d.min,
+            &mut d.max,
+            lo,
+            hi,
+            d.color,
+        )
+        .changed();
         touched |= ui
-            .add_sized([max_w, 18.0], field(&mut d.max, speed, decimals))
+            .add_sized(
+                [cols.field, cols.height],
+                field(&mut d.max, speed, decimals),
+            )
             .on_hover_text("Display maximum: drag or double-click to type")
             .changed();
         if d.max <= d.min {
@@ -257,16 +356,19 @@ fn slider_bounds(d: &ChannelDisplay, t: PixelType, stats: Option<&ChannelStats>)
 
 /// A slider with handles for min and max over a track that is black below
 /// min, ramps to the channel colour between them, and is full colour above.
+#[allow(clippy::too_many_arguments)]
 fn range_slider(
     ui: &mut egui::Ui,
     width: f32,
+    height: f32,
     min: &mut f32,
     max: &mut f32,
     lo: f32,
     hi: f32,
     color: [u8; 3],
 ) -> egui::Response {
-    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(width, 18.0), Sense::click_and_drag());
+    let (rect, mut resp) =
+        ui.allocate_exact_size(Vec2::new(width, height), Sense::click_and_drag());
     let to_x = |v: f32| rect.left() + ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * rect.width();
     let to_v = |x: f32| lo + ((x - rect.left()) / rect.width()).clamp(0.0, 1.0) * (hi - lo);
 
@@ -325,7 +427,10 @@ fn range_slider(
         ui.visuals().widgets.inactive.fg_stroke.color
     };
     for x in [x0, x1] {
-        let h = Rect::from_center_size(Pos2::new(x, rect.center().y), Vec2::new(5.0, 16.0));
+        let h = Rect::from_center_size(
+            Pos2::new(x, rect.center().y),
+            Vec2::new(5.0, (height - 2.0).min(16.0)),
+        );
         painter.rect_filled(h, 1.5, handle_color);
         painter.rect_stroke(h, 1.5, Stroke::new(1.0, Color32::BLACK), StrokeKind::Inside);
     }
