@@ -14,7 +14,7 @@ use crate::annotate::Edit;
 use crate::project::Session;
 use patina_core::Action;
 
-const ERROR: Color32 = Color32::from_rgb(220, 80, 80);
+const ERROR: Color32 = crate::theme::tokens::ERROR;
 
 /// Payload when slides are dragged onto a dataset or tag.
 #[derive(Clone)]
@@ -1220,8 +1220,8 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                     ui.add(egui::TextEdit::singleline(&mut d.tags).hint_text("comma separated"));
                     ui.end_row();
                 });
-                ui.horizontal(|ui| {
-                    if ui.button("Add").clicked() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(crate::theme::primary_button("Add")).clicked() {
                         let dataset = if d.new_dataset.trim().is_empty() {
                             d.dataset.clone()
                         } else {
@@ -1302,12 +1302,15 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                         ));
                     }
                 }
-                ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let ok = d
                         .plan
                         .as_ref()
                         .is_ok_and(|p| p["matched"].as_array().is_some_and(|m| !m.is_empty()));
-                    if ui.add_enabled(ok, egui::Button::new("Import")).clicked() {
+                    if ui
+                        .add_enabled(ok, crate::theme::primary_button("Import"))
+                        .clicked()
+                    {
                         let mut args = json!({ "path": d.path });
                         if let Some(c) = &d.column {
                             args["column"] = c.clone().into();
@@ -1332,8 +1335,8 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
             ui.add(egui::TextEdit::singleline(from).desired_width(360.0));
             ui.label("now live under");
             ui.add(egui::TextEdit::singleline(to).desired_width(360.0));
-            ui.horizontal(|ui| {
-                if ui.button("Relink").clicked() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(crate::theme::primary_button("Relink")).clicked() {
                     pending.push(("project.relink", json!({ "from": from, "to": to })));
                     close = true;
                 }
@@ -1360,8 +1363,8 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                     if ids.len() == 1 { "" } else { "s" }
                 ));
                 ui.weak("The slide files are not touched. Annotations go to the project trash.");
-                ui.horizontal(|ui| {
-                    if ui.button("Remove").clicked() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(crate::theme::primary_button("Remove")).clicked() {
                         pending.push(("project.remove-slides", json!({ "slides": list(ids) })));
                         close = true;
                     }
@@ -1456,7 +1459,7 @@ pub fn sources(
                 ui.spinner();
                 ui.weak("Connecting…");
             } else if let Some(e) = &s.error {
-                ui.colored_label(Color32::from_rgb(220, 80, 80), RichText::new(e).small());
+                ui.colored_label(crate::theme::tokens::ERROR, RichText::new(e).small());
             } else if s.store.is_some() {
                 ui.weak(RichText::new(format!("Signed in as {}", s.login)).small());
             } else {
@@ -1488,7 +1491,7 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         return;
     }
     if let Some(e) = &server.error {
-        ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+        ui.colored_label(crate::theme::tokens::ERROR, e);
     }
     if server.store.is_none() {
         if ui.button("Sign in…").clicked() {

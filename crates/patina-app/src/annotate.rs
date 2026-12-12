@@ -839,47 +839,56 @@ pub fn toolbar(
     let mut run = Vec::new();
     ui.horizontal(|ui| {
         ui.add_enabled_ui(has_slide, |ui| {
-            for (t, label, key) in [
-                (Tool::Move, "Move", "M"),
-                (Tool::Rectangle, "Rectangle", "R"),
-                (Tool::Ellipse, "Ellipse", "O"),
-                (Tool::Line, "Line", "L"),
-                (Tool::Polygon, "Polygon", "P"),
-                (Tool::Polyline, "Polyline", "V"),
-                (Tool::Brush, "Brush", "B"),
-                (Tool::Wand, "Wand", "W"),
-                (Tool::Points, "Points", "."),
+            use crate::icons as ic;
+            // Icon buttons with the name and key on hover, as in QuPath and
+            // Rerun; screen readers (and tests) get the plain name.
+            let toggle = |ui: &mut egui::Ui, on: bool, text: egui::WidgetText, name: &str, tip: &str| {
+                let r = ui.selectable_label(on, text).on_hover_text(tip);
+                let name = name.to_owned();
+                r.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, on, &name)
+                });
+                r.clicked()
+            };
+            for (t, icon, label, key) in [
+                (Tool::Move, ic::HAND, "Move", "M"),
+                (Tool::Rectangle, ic::RECTANGLE, "Rectangle", "R"),
+                (Tool::Ellipse, ic::CIRCLE, "Ellipse", "O"),
+                (Tool::Line, ic::LINE_SEGMENT, "Line", "L"),
+                (Tool::Polygon, ic::POLYGON, "Polygon", "P"),
+                (Tool::Polyline, ic::PATH, "Polyline", "V"),
+                (Tool::Brush, ic::PAINT_BRUSH, "Brush", "B"),
+                (Tool::Wand, ic::MAGIC_WAND, "Wand", "W"),
+                (Tool::Points, ic::MAP_PIN, "Points", "."),
             ] {
-                if ui
-                    .selectable_label(tool == t, label)
-                    .on_hover_text(format!("{label} tool ({key})"))
-                    .clicked()
-                {
+                let tip = format!("{label} tool ({key})");
+                if toggle(ui, tool == t, ic::icon(icon).size(17.0).into(), label, &tip) {
                     run.push((t.command_id(), json!({})));
                 }
             }
-            if ui
-                .selectable_label(selecting, "Select")
-                .on_hover_text(
-                    "Selection mode (S): the drawing tools select annotations inside the shape instead of drawing",
-                )
-                .clicked()
-            {
+            if toggle(
+                ui,
+                selecting,
+                ic::with_label(ui, ic::SELECTION, "Select"),
+                "Select",
+                "Selection mode (S): the drawing tools select annotations inside the shape instead of drawing",
+            ) {
                 run.push(("tools.selection-mode", json!({})));
             }
             ui.separator();
             let [show, fill, names] = layers;
-            for (on, label, id, tip) in [
-                (show, "Show", "view.annotations", "Show annotations"),
+            for (on, icon, label, id, tip) in [
+                (show, ic::EYE, "Show", "view.annotations", "Show annotations"),
                 (
                     fill,
+                    ic::PAINT_BUCKET,
                     "Fill",
                     "view.fill-annotations",
                     "Fill annotations (F)",
                 ),
-                (names, "Names", "view.annotation-names", "Show names (N)"),
+                (names, ic::TEXT_AA, "Names", "view.annotation-names", "Show names (N)"),
             ] {
-                if ui.selectable_label(on, label).on_hover_text(tip).clicked() {
+                if toggle(ui, on, ic::with_label(ui, icon, label), label, tip) {
                     run.push((id, json!({})));
                 }
             }
@@ -1179,8 +1188,8 @@ pub fn properties_window(
                     ui.text_edit_multiline(&mut d.description);
                     ui.end_row();
                 });
-            ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(crate::theme::primary_button("OK")).clicked() {
                     ok = true;
                 }
                 if ui.button("Cancel").clicked() {
