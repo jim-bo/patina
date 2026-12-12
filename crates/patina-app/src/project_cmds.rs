@@ -466,7 +466,7 @@ impl Extension for ProjectCommands {
                 "Recent projects",
                 Menu::File,
                 json!({"type": "object"}),
-                |_, _| Ok(json!(crate::project::recent_projects())),
+                |v, _| Ok(json!(v.recent_projects())),
             )
             .read_only()
             .hidden()

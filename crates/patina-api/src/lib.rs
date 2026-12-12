@@ -312,6 +312,11 @@ pub trait Viewer {
     /// Close the open project, saving first.
     fn close_project(&mut self) {}
 
+    /// Recently opened project files, newest first.
+    fn recent_projects(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Open one of the project's slides in the viewer, with its saved
     /// annotations and display settings.
     fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {

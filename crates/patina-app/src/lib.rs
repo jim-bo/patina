@@ -24,6 +24,7 @@ mod wand;
 pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};
 pub use builtin::Builtins;
+pub use project::default_config_dir;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 mod headless;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
