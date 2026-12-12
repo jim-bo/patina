@@ -260,4 +260,23 @@ yet; [packaging/README.md](packaging/README.md) explains how to open them.
 
 ## Licence
 
-Not chosen yet.
+Patina is released under the [MIT licence](LICENSE). Contributions are
+accepted under the same licence.
+
+Some material in the repository or used by the app comes from elsewhere and
+keeps its own licence:
+
+- **QuPath documentation images** in
+  [docs/reference/images/qupath/](docs/reference/images/qupath/) are
+  CC BY 4.0, © QuPath docs authors. They are not covered by the MIT licence;
+  [docs/reference/ATTRIBUTION.md](docs/reference/ATTRIBUTION.md) lists each
+  file and its source.
+- **Analysis models** are not stored in the repository; *Analyze > Download
+  models* fetches them. The StarDist weights are BSD-3-Clause. The H&E
+  model was trained on MoNuSeg (CC BY-NC-SA 4.0), so check that suits your
+  use. Patina shows each model's licence before download (see
+  [docs/analysis.md](docs/analysis.md)).
+- **Dependencies** are permissively licensed (MIT, Apache-2.0, BSD and
+  similar). CI runs `cargo deny check licenses` against the list in
+  [deny.toml](deny.toml). egui bundles fonts under the SIL Open Font
+  Licence and the Ubuntu Font Licence.
