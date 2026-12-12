@@ -258,15 +258,8 @@ impl CpSam {
             .permute((0, 2, 3, 1))
             .and_then(|t| t.broadcast_add(&self.pos_embed))
             .map_err(e)?;
-        let stop: usize = std::env::var("CPSAM_DEBUG_BLOCKS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(usize::MAX);
-        for blk in self.blocks.iter().take(stop) {
+        for blk in &self.blocks {
             x = self.block(blk, &x, b)?;
-        }
-        if stop != usize::MAX {
-            return Ok(x);
         }
         // Neck.
         let x = x

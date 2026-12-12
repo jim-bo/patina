@@ -3,6 +3,8 @@
 //! detections saved with a project. Uses the tiny fixed-weight model from
 //! `crates/patina-analysis/tests/fixtures`, so no real weights are needed.
 
+mod common;
+
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
@@ -22,7 +24,7 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
     Harness::builder()
         .with_size(SIZE)
         .with_pixels_per_point(1.0)
-        .wgpu()
+        .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options))
 }
 
@@ -338,7 +340,7 @@ fn models_download_into_the_chosen_data_folder() {
     let mut h = Harness::builder()
         .with_size(SIZE)
         .with_pixels_per_point(1.0)
-        .wgpu()
+        .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options));
     settle(&mut h);
 
