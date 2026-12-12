@@ -369,6 +369,13 @@ const BENCH_SPEED: f64 = 1200.0;
 
 /// Everything commands can reach. Kept apart from the [`Registry`] so a
 /// command can borrow it mutably while the registry is borrowed.
+#[cfg(not(target_arch = "wasm32"))]
+fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
+    servers
+        .find(server)
+        .map_or_else(|| server.to_owned(), |e| e.url.clone())
+}
+
 struct State {
     ctx: egui::Context,
     slide: Option<OpenSlide>,
@@ -434,6 +441,27 @@ struct State {
     /// The Download models dialog, when open.
     #[cfg(not(target_arch = "wasm32"))]
     models_dialog: Option<crate::models::ModelsDraft>,
+    /// Signed-in servers and `patina serve`'s.
+    #[cfg(not(target_arch = "wasm32"))]
+    servers: crate::servers::Servers,
+    /// The sign-in dialog, when open.
+    sign_in: Option<SignInDraft>,
+    /// The start screen's chosen source: `None` for this computer, else a
+    /// server's URL.
+    #[cfg(not(target_arch = "wasm32"))]
+    start_source: Option<String>,
+    /// The open server slide's annotations as last accepted, to undo
+    /// changes the user's access does not allow.
+    ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+}
+
+/// The sign-in dialog's fields.
+#[derive(Default, Clone)]
+pub struct SignInDraft {
+    pub url: String,
+    pub login: String,
+    pub password: String,
+    pub error: Option<String>,
 }
 
 impl State {
@@ -547,7 +575,67 @@ impl State {
     /// Save the open project slide's annotations and display settings if
     /// they changed. Changes wait `delay` seconds (so a slider drag is one
     /// save) unless `force`.
+    /// On a server project, undo any annotation change the user's access
+    /// does not allow (whatever made it: a tool, a command or an agent),
+    /// and say why. The server would refuse the save anyway; this keeps
+    /// the screen honest.
+    fn guard_annotations(&mut self) {
+        let Some(access) = self.project_access() else {
+            self.ann_baseline = None;
+            return;
+        };
+        let Some(s) = &mut self.slide else { return };
+        let generation = s.annotations.generation();
+        let Some((seen, base)) = &self.ann_baseline else {
+            self.ann_baseline = Some((generation, s.annotations.all().to_vec()));
+            return;
+        };
+        if generation == *seen {
+            return;
+        }
+        let owner = |a: &patina_core::Annotation| a.owner.clone().or_else(|| a.author.clone());
+        let current = s.annotations.all();
+        let mut refusal = None;
+        for a in current {
+            let r = match base.iter().find(|b| b.id == a.id) {
+                None => access.check(patina_core::Action::Annotate),
+                Some(old) if old != a => access.check_annotation(owner(old).as_deref()),
+                Some(_) => Ok(()),
+            };
+            if let Err(why) = r {
+                refusal = Some(why);
+                break;
+            }
+        }
+        if refusal.is_none() {
+            for old in base {
+                if !current.iter().any(|a| a.id == old.id)
+                    && let Err(why) = access.check_annotation(owner(old).as_deref())
+                {
+                    refusal = Some(why);
+                    break;
+                }
+            }
+        }
+        match refusal {
+            Some(why) => {
+                let base = base.clone();
+                // Put back the accepted state, selection kept where it can be.
+                let selected = s.annotations.selected_ids().to_vec();
+                let classes = s.annotations.classes().to_vec();
+                s.annotations.load(base.clone(), classes);
+                s.annotations.select(&selected);
+                // The baseline may hold changes not saved yet, so the
+                // next autosave writes it.
+                self.ann_baseline = Some((s.annotations.generation(), base));
+                self.notice = Some(why);
+            }
+            None => self.ann_baseline = Some((generation, current.to_vec())),
+        }
+    }
+
     fn project_autosave(&mut self, now: f64, force: bool) {
+        self.guard_annotations();
         let display = self.display_settings();
         let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
             return;
@@ -586,10 +674,15 @@ impl State {
                     open.saved_generation = generation;
                     p.dirty = true;
                 }
+                Err(patina_core::PatinaError::Forbidden(why)) => {
+                    error = Some(format!("Not saved: {why}"))
+                }
                 Err(e) => error = Some(format!("Could not save annotations: {e}")),
             }
         }
-        if det_generation != open.saved_detections {
+        // Detections are kept only where the user may annotate.
+        if det_generation != open.saved_detections && p.access.allows(patina_core::Action::Annotate)
+        {
             let data = (!s.detections.is_empty()).then(|| s.detections.encode());
             match crate::loader::block_on(p.store.save_detections(&p.id, &open.slide, data)) {
                 Ok(()) => {
@@ -602,6 +695,7 @@ impl State {
                 }
             }
         }
+        let display_changed = display_changed && p.access.allows(patina_core::Action::Organise);
         if display_changed {
             match crate::loader::block_on(p.store.save_display(
                 &p.id,
@@ -1026,6 +1120,10 @@ impl Viewer for State {
     }
 
     fn actor(&self) -> String {
+        // On a server everything is recorded as the signed-in user.
+        if let Some(a) = self.project_access() {
+            return a.user;
+        }
         match self.actor {
             Source::User => self.user.clone(),
             other => other.name().to_owned(),
@@ -1103,7 +1201,8 @@ impl Viewer for State {
         let slide = slide.to_owned();
         let record =
             crate::loader::block_on(store.get_slide(&id, &slide)).map_err(|e| e.to_string())?;
-        let source = crate::project::open_uri(&record.uri)
+        let source = p
+            .open_slide(&record.uri)
             .map_err(|e| format!("Could not open {}: {e}", record.name))?;
         let saved = crate::loader::block_on(store.load_annotations(&id, &slide))
             .map_err(|e| e.to_string())?;
@@ -1143,6 +1242,8 @@ impl Viewer for State {
             p.browser = false;
             p.selection = vec![slide];
         }
+        self.ann_baseline = None;
+        self.guard_annotations();
         Ok(())
     }
 
@@ -1232,6 +1333,97 @@ impl Viewer for State {
 
     fn request_project_dialog(&mut self, kind: &str) {
         self.project_dialog = Some(kind.to_owned());
+    }
+
+    fn project_access(&self) -> Option<patina_core::Access> {
+        self.project
+            .as_ref()
+            .filter(|p| !p.scratch && !p.access.is_local())
+            .map(|p| p.access.clone())
+    }
+
+    fn request_sign_in(&mut self) {
+        self.sign_in.get_or_insert_with(SignInDraft::default);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn servers(&self) -> Value {
+        self.servers.to_json()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sign_in(&mut self, url: &str, login: &str, password: &str) -> Result<Value, String> {
+        let e = self.servers.sign_in(url, login, password)?;
+        let j = e.to_json();
+        self.start_source = Some(e.url.clone());
+        Ok(j)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sign_out(&mut self, server: &str) -> Result<(), String> {
+        let url = self.servers.find(server).map(|e| e.url.clone());
+        if url.is_some() && self.project.as_ref().and_then(|p| p.server_url.clone()) == url {
+            self.close_project();
+        }
+        self.servers.sign_out(server)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_store(&self, server: &str) -> Result<Arc<dyn patina_core::ProjectStore>, String> {
+        Ok(self.servers.store(server)?)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_projects(&mut self, server: &str) -> Result<Value, String> {
+        let e = self.servers.refresh(server)?;
+        Ok(Value::Array(
+            e.projects
+                .iter()
+                .map(|p| crate::servers::project_json(e, p))
+                .collect(),
+        ))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn create_server_project(
+        &mut self,
+        server: &str,
+        name: &str,
+        group: Option<&str>,
+    ) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let p = store
+            .create_project(name, "", group)
+            .map_err(|e| e.to_string())?;
+        let e = self.servers.refresh(server)?;
+        Ok(crate::servers::project_json(e, &p))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_server_project(&mut self, server: &str, project: &str) -> Result<Value, String> {
+        let e = self
+            .servers
+            .find(server)
+            .ok_or_else(|| format!("no server {server}; sign in first"))?;
+        let id = e
+            .projects
+            .iter()
+            .find(|p| p.info.id == project)
+            .or_else(|| e.projects.iter().find(|p| p.info.name == project))
+            .map_or_else(|| project.to_owned(), |p| p.info.id.clone());
+        let session = crate::project::open_server(e, &id)?;
+        self.close_project();
+        let info = serde_json::json!({
+            "id": session.id,
+            "name": session.info.name,
+            "server": session.server_url,
+            "slides": session.slides.len(),
+            "datasets": session.datasets.len(),
+            "access": crate::server_cmds::access_json(&session.access),
+        });
+        self.project = Some(session);
+        self.start_source = Some(e_url(server, &self.servers));
+        Ok(info)
     }
 
     fn detections(&self) -> Option<&Detections> {
@@ -1521,6 +1713,12 @@ impl ViewerApp {
                     .map(crate::project::recent_projects)
                     .unwrap_or_default(),
                 config_dir: options.config_dir.clone(),
+                #[cfg(not(target_arch = "wasm32"))]
+                servers: crate::servers::Servers::load(options.config_dir.as_deref(), &cc.egui_ctx),
+                sign_in: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                start_source: None,
+                ann_baseline: None,
                 detectors: Vec::new(),
                 analysis: None,
                 last_analysis: Value::Null,
@@ -1696,7 +1894,13 @@ impl ViewerApp {
                             if let Some(t) = crate::objects::tool_of(c.id) {
                                 b = b.selected(self.state.tool == t);
                             }
-                            if ui.add_enabled(c.enabled(&self.state), b).clicked() {
+                            let why = c.disabled_reason(&self.state);
+                            let r = ui.add_enabled(why.is_none(), b);
+                            let r = match &why {
+                                Some(w) => r.on_disabled_hover_text(w),
+                                None => r,
+                            };
+                            if r.clicked() {
                                 run = Some(c.id);
                                 ui.close();
                             }
@@ -1981,6 +2185,97 @@ impl ViewerApp {
         }
         if s.assoc_job.is_some() {
             ui.spinner();
+        }
+    }
+
+    /// The start screen: a list of sources on the left ("This computer"
+    /// and each server), and what the chosen one holds.
+    fn start_screen(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let st = &mut self.state;
+            let mut choose = None;
+            egui::Panel::left("sources")
+                .resizable(false)
+                .default_size(220.0)
+                .show(ui, |ui| {
+                    choose = crate::project_ui::sources(
+                        ui,
+                        &st.servers,
+                        st.start_source.as_deref(),
+                        &mut self.pending,
+                    );
+                });
+            if let Some(c) = choose {
+                st.start_source = c;
+            }
+            let source = st.start_source.as_deref().and_then(|u| st.servers.find(u));
+            if let Some(server) = source {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    crate::project_ui::server_projects(ui, server, &mut self.pending);
+                });
+                self.idle_frames = self.idle_frames.saturating_add(1);
+                return;
+            }
+        }
+        egui::CentralPanel::default().show(ui, |ui| {
+            crate::project_ui::start_screen(ui, &self.state.recent, &mut self.pending);
+        });
+        self.idle_frames = self.idle_frames.saturating_add(1);
+    }
+
+    fn sign_in_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut d) = self.state.sign_in.take() else {
+            return;
+        };
+        let mut open = true;
+        let mut go = false;
+        egui::Window::new("Sign in to a server")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_TOP, [0.0, 120.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                egui::Grid::new("sign-in").num_columns(2).show(ui, |ui| {
+                    ui.label("Server");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut d.url)
+                            .hint_text("https://patina.example.org")
+                            .desired_width(280.0),
+                    );
+                    ui.end_row();
+                    ui.label("Login");
+                    ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0));
+                    ui.end_row();
+                    ui.label("Password");
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut d.password)
+                            .password(true)
+                            .desired_width(280.0),
+                    );
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        go = true;
+                    }
+                    ui.end_row();
+                });
+                if let Some(e) = &d.error {
+                    ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+                }
+                ui.weak("The server is remembered; your password is not.");
+                if ui.button("Sign in").clicked() {
+                    go = true;
+                }
+            });
+        if go {
+            let args =
+                serde_json::json!({ "url": d.url, "login": d.login, "password": d.password });
+            match self.invoke("server.sign-in", &args, Source::User) {
+                Ok(_) => return,
+                Err(e) => d.error = Some(e),
+            }
+        }
+        if open {
+            self.state.sign_in = Some(d);
         }
     }
 
@@ -2298,7 +2593,7 @@ impl ViewerApp {
     /// on this.
     pub fn is_settled(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.download.is_some() {
+        if self.state.servers.busy() || self.state.download.is_some() {
             return false;
         }
         self.idle_frames >= 3
@@ -2332,6 +2627,11 @@ impl ViewerApp {
             .iter()
             .map(patina_api::Command::describe_json)
             .collect()
+    }
+
+    /// The message shown in the status bar, if any, for tests.
+    pub fn notice(&self) -> Option<&str> {
+        self.state.notice.as_deref()
     }
 
     /// The annotations of the open slide, for tests.
@@ -2901,6 +3201,141 @@ impl ViewerApp {
         }
     }
 
+    /// The files in one of the open server project's slide folders (or
+    /// the folders themselves, for `None`).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_files(&self, dir: Option<&str>) -> Result<Vec<crate::project::FileEntryUi>, String> {
+        let url = self
+            .state
+            .project
+            .as_ref()
+            .and_then(|p| p.server_url.clone())
+            .ok_or("this project is not on a server")?;
+        let store = self.state.servers.store(&url)?;
+        let entries = store.list_files(dir).map_err(|e| e.to_string())?;
+        Ok(entries
+            .into_iter()
+            .map(|e| crate::project::FileEntryUi {
+                name: e.name,
+                path: e.path,
+                dir: e.dir,
+            })
+            .collect())
+    }
+
+    /// Pick slides from the server's slide folders; "Add" goes on to the
+    /// usual add-slides dialog (dataset and tags).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_files_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut f) = self
+            .state
+            .project
+            .as_mut()
+            .and_then(|p| p.ui.server_files.take())
+        else {
+            return;
+        };
+        let mut open = true;
+        let mut go_to: Option<Option<String>> = None;
+        let mut up = false;
+        let mut add = false;
+        egui::Window::new("Add slides from the server")
+            .collapsible(false)
+            .default_width(460.0)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if !f.back.is_empty() && ui.button("Up").clicked() {
+                        up = true;
+                    }
+                    ui.label(f.dir.as_deref().unwrap_or("Slide folders"));
+                });
+                if let Some(e) = &f.error {
+                    ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+                }
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        if f.entries.is_empty() && f.error.is_none() {
+                            ui.weak("Nothing here.");
+                        }
+                        for e in &f.entries {
+                            if e.dir {
+                                if ui.selectable_label(false, format!("{}/", e.name)).clicked() {
+                                    go_to = Some(Some(e.path.clone()));
+                                }
+                            } else {
+                                let mut on = f.chosen.contains(&e.path);
+                                if ui.checkbox(&mut on, &e.name).changed() {
+                                    if on {
+                                        f.chosen.push(e.path.clone());
+                                    } else {
+                                        f.chosen.retain(|c| c != &e.path);
+                                    }
+                                }
+                            }
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let files: Vec<String> = f
+                        .entries
+                        .iter()
+                        .filter(|e| !e.dir)
+                        .map(|e| e.path.clone())
+                        .collect();
+                    if !files.is_empty() && ui.button("Tick all here").clicked() {
+                        for p in files {
+                            if !f.chosen.contains(&p) {
+                                f.chosen.push(p);
+                            }
+                        }
+                    }
+                    add = ui
+                        .add_enabled(
+                            !f.chosen.is_empty(),
+                            egui::Button::new(format!("Add {} slides…", f.chosen.len())),
+                        )
+                        .clicked();
+                });
+            });
+        if up {
+            go_to = f.back.last().cloned();
+        }
+        if let Some(dir) = go_to {
+            match self.server_files(dir.as_deref()) {
+                Ok(e) => {
+                    f.entries = e;
+                    if up {
+                        f.back.pop();
+                    } else {
+                        f.back.push(f.dir.take());
+                    }
+                    f.dir = dir;
+                    f.error = None;
+                }
+                Err(e) => f.error = Some(e),
+            }
+        }
+        let Some(p) = &mut self.state.project else {
+            return;
+        };
+        if add {
+            p.ui.add_dialog = Some(crate::project::AddDialog {
+                paths: std::mem::take(&mut f.chosen),
+                dataset: match &p.query.filter.scope {
+                    patina_core::Scope::Dataset(d) => d.clone(),
+                    _ => String::new(),
+                },
+                new_dataset: String::new(),
+                tags: String::new(),
+            });
+        } else if open {
+            p.ui.server_files = Some(f);
+        }
+    }
+
     /// Native file dialogs for project actions; each ends in a command.
     #[cfg(not(target_arch = "wasm32"))]
     fn project_dialog(&mut self, kind: &str) {
@@ -2922,6 +3357,17 @@ impl ViewerApp {
                     .pick_file()
                 {
                     self.invoke_ui("project.open", &serde_json::json!({ "path": path }));
+                }
+            }
+            "add-slides" if self.state.project.as_ref().is_some_and(|p| p.is_remote()) => {
+                let files = self.server_files(None);
+                if let Some(p) = &mut self.state.project {
+                    let mut f = crate::project::ServerFiles::default();
+                    match files {
+                        Ok(e) => f.entries = e,
+                        Err(e) => f.error = Some(e),
+                    }
+                    p.ui.server_files = Some(f);
                 }
             }
             "add-slides" => {
@@ -3287,6 +3733,11 @@ impl eframe::App for ViewerApp {
         if let Some(kind) = self.state.project_dialog.take() {
             self.project_dialog(&kind);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.servers.busy() {
+            self.state.servers.poll();
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if let Some(p) = &mut self.state.project {
             p.poll(&ctx);
             if !p.scratch && (p.browser || self.state.slide.is_none()) {
@@ -3319,15 +3770,16 @@ impl eframe::App for ViewerApp {
             self.side_panel(ui);
             self.annotation_dialogs(&ctx);
             if self.state.slide.is_none() {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    crate::project_ui::start_screen(ui, &self.state.recent, &mut self.pending);
-                });
+                self.start_screen(ui);
                 self.idle_frames = self.idle_frames.saturating_add(1);
             } else {
                 egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
             }
         }
         self.url_dialog(&ctx);
+        self.sign_in_dialog(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         #[cfg(not(target_arch = "wasm32"))]
         self.state.poll_download();

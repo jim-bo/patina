@@ -16,6 +16,14 @@ pub enum PatinaError {
     #[error("conflict: expected revision {expected}, found {actual}")]
     Conflict { expected: u64, actual: u64 },
 
+    /// The signed-in user may not do this; the message says why.
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+
+    /// Not signed in, or the sign-in has expired.
+    #[error("not signed in: {0}")]
+    Unauthorized(String),
+
     #[error("slide backend error: {0}")]
     Backend(String),
 

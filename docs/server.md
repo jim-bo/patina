@@ -1,0 +1,165 @@
+# The Patina server (optional)
+
+Patina never needs a server: the desktop app works fully on its own. The
+server adds what one computer cannot: accounts, groups with permission levels
+borrowed from OMERO, shared projects, annotations checked per owner with
+every revision kept, and an append-only audit log. A hospital or lab runs it
+centrally, or you run it on your own computer with `patina serve`.
+
+The desktop app reaches it through `ServerStore` (crate `patina-remote`),
+which implements the same `ProjectStore` trait as a local project file, so a
+server project opens and behaves like a local one. The app's source list,
+sign-in dialog and greyed-out controls come in the next pull request; this
+one is the server and the client store.
+
+## Run it
+
+```sh
+# A server for a lab: data in /srv/patina, slides from /data/slides.
+patina-server --data /srv/patina user add alice --admin      # asks for a password
+patina-server --data /srv/patina group add pathology --level read-annotate
+patina-server --data /srv/patina group member pathology alice --owner
+patina-server --data /srv/patina --addr 0.0.0.0:7171 --slides /data/slides \
+    --tls-cert cert.pem --tls-key key.pem
+
+# Just me, on this computer: one account that owns everything.
+patina serve                      # http://127.0.0.1:7272
+```
+
+Passwords come from `PATINA_PASSWORD` or the first line of standard input.
+Without `--tls-cert` and `--tls-key` the server speaks plain HTTP and warns
+if it listens beyond this computer; put it behind an HTTPS proxy or give it
+a certificate. The client checks certificates against the operating system's
+trust store, so a hospital's own certificate authority works once IT has
+installed it.
+
+`patina serve` keeps its data in Patina's settings folder (`server/`) and
+writes a sign-in token to `server/local-token`, readable only by you, which
+the desktop app on the same computer uses instead of a password.
+
+`patina-server --demo SLIDE...` with no `--data` still runs the Phase 1
+prototype: the named files, open to anyone at `/slides/<id>`.
+
+## Groups and permission levels
+
+Every project belongs to one group and one owner. Users belong to groups as
+members or owners. The group's level decides what members may do with other
+members' projects, as in [OMERO](reference/omero/):
+
+| Level | See others' projects | Add annotations, tags, key-values | Edit others' annotations | Change the project (datasets, slides, display) |
+| --- | --- | --- | --- | --- |
+| Private | no | no | no | no |
+| Read-only | yes | no | no | no |
+| Read-annotate | yes | yes | no | no |
+| Read-write | yes | yes | yes | yes |
+
+- A project's owner may do everything in it except edit other people's
+  annotations, which follows the level like everyone else's.
+- Group owners and server administrators may do everything in the group.
+- Deleting a project, moving it to another group and reading its audit log
+  need the project's owner, a group owner or an administrator.
+- A project you may not see answers "not found", as if it did not exist.
+
+The rules live in one place, `patina_core::access`. The server checks every
+request with it, and the desktop app will call the same function to grey out
+what is forbidden and show why, such as "You cannot annotate alice's project:
+the group lab is read-only."
+
+## Annotations
+
+Clients save a slide's whole GeoJSON collection with the revision they
+started from, as with a local project. The server compares it with the
+stored one by feature `id`:
+
+- a new feature needs the right to annotate, and the server stamps the user
+  as its author and owner;
+- a changed or deleted feature needs the right to edit its owner's
+  annotations;
+- author, owner and creation time are kept from the stored copy, so a client
+  cannot take over someone else's annotation by rewriting its fields;
+- a save based on an older revision is a conflict, never a silent overwrite.
+
+Every saved revision is kept (`GET .../annotations/revisions` and
+`.../revisions/{n}`), so any earlier state can be read back.
+
+## What is stored where
+
+The data folder holds `server.db` (users, hashed passwords, sign-in tokens,
+groups, the project index, annotation history, slide flags and the audit log)
+and `projects/`, one Patina project file per project, the same SQLite format
+the desktop app writes. Slide files stay where they are; members may add
+slides only from the `--slides` folders (administrators from anywhere the
+server can read), and the server opens each one when it is added. Clients
+see a slide's URL on the server, never its path. Deleted projects move to
+`trash/`.
+
+Passwords are hashed with Argon2id. Sign-in returns a random 256-bit token;
+only its SHA-256 is stored. The audit log is append-only: the database
+refuses updates and deletes of its rows.
+
+## In the desktop app
+
+The start screen lists **Sources**: *This computer* (local projects and
+recent files) and each server you have signed in to, with `patina serve`'s
+server added automatically when it is running on this computer. **Sign in
+to a server…** asks for the address, login and password; the server and a
+sign-in token are remembered in `servers.json` in the settings folder, the
+password is not. Choosing a server lists the projects you may see, with
+their group, level and owner, and lets you create one.
+
+A server project opens in the same browser and viewer as a local one. What
+your level does not allow is greyed out, and hovering shows why ("You cannot
+organise alice's project: the group lab is read-annotate."); the same reason
+comes back to agents that run the command over MCP (`project.access` lists
+it all). In a read-annotate group you can draw and edit your own
+annotations; a change to someone else's is put back at once with the reason
+in the status bar, and the server refuses it anyway. Add slides on a server
+project picks files from the server's slide folders, not this computer.
+Members who may not change the project still see thumbnails, made on their
+computer and not stored.
+
+Agent commands: `server.sign-in`, `server.sign-out`, `server.list`,
+`server.projects`, `server.new-project`, `server.open-project`,
+`project.access`.
+
+## The HTTP API
+
+Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
+(browsers will use the `patina_token` cookie). Errors are
+`{"error": "<kind>", "message": "..."}` with status 400, 401, 403, 404, 409
+(with `expected` and `actual` revisions) or 501.
+
+| Route | What |
+| --- | --- |
+| `GET /server` | name, version, sign-in methods (no token needed) |
+| `POST /auth/login`, `POST /auth/logout`, `GET /me` | sign in and out; the user and their groups |
+| `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
+| `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
+| `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
+| `GET, POST /projects/{p}/slides`, `POST .../slides/query`, `POST .../slides/remove`, `GET, PATCH .../slides/{s}` | slides |
+| `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory) |
+| `GET, PUT .../slides/{s}/annotations`, `GET .../annotations/revisions[/{n}]` | annotations and their history |
+| `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
+| `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |
+| `GET /projects/{p}/tags`, `POST .../tags/apply`, `PATCH, DELETE .../tags/{tag}` | tags |
+| `POST /projects/{p}/metadata/set`, `.../remove`, `PUT .../metadata/sources/{source}` | key-value pairs |
+| `GET /projects/{p}/trash`, `POST /projects/{p}/relink` | trash; relink moved files (administrators) |
+| `GET /files?dir=...` | browse the slide folders to pick files to add |
+| `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
+
+## Not yet
+
+- **Single sign-on (OIDC).** The `user` table already has the issuer and
+  subject columns.
+- **The browser build, WebMCP and remote MCP**, and **server-side ONNX
+  jobs**.
+- **PHI status.** Each slide has a `phi` flag in `server.db` (default
+  `unknown`), recorded but not enforced: which states exist, who may certify
+  them and what each one gates (sharing, export, cloud AI) is still being
+  designed.
+- **Postgres.** The plan suggested sqlx with SQLite or Postgres. The server
+  uses rusqlite, like local projects, so a server project file is the same
+  file the desktop writes; a Postgres back end can come when one server
+  serves many groups.
+- Multichannel tiles over the wire (with the multiplex phase), filesets
+  that move together, and server-side search.

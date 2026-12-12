@@ -12,6 +12,7 @@ use patina_core::project::{KvCondition, Op, Scope, Slide};
 
 use crate::annotate::Edit;
 use crate::project::Session;
+use patina_core::Action;
 
 const ERROR: Color32 = Color32::from_rgb(220, 80, 80);
 
@@ -61,7 +62,12 @@ pub fn browser(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             ui.vertical_centered(|ui| {
                 ui.label("This project has no slides yet.");
                 ui.label("Drop slide files or folders here, or use File > Add slides….");
-                if ui.button("Add slides…").clicked() {
+                let why = p.check(Action::Organise).err();
+                if ui
+                    .add_enabled(why.is_none(), egui::Button::new("Add slides…"))
+                    .on_disabled_hover_text(why.unwrap_or_default())
+                    .clicked()
+                {
                     pending.push(("project.add-slides", json!({})));
                 }
             });
@@ -76,12 +82,29 @@ pub fn browser(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     });
 }
 
+/// "Server · group (level) · signed in as login", for a server project.
+fn source_line(p: &Session) -> String {
+    let mut line = p.source.clone();
+    if let Some(g) = &p.access.group {
+        let level = p.access.level.map_or("", |l| l.as_str());
+        line.push_str(&format!(" · {g} ({level})"));
+    }
+    if !p.access.user.is_empty() {
+        line.push_str(&format!(" · {}", p.access.user));
+    }
+    line
+}
+
 fn tree_row(ui: &mut Ui, selected: bool, text: String) -> egui::Response {
     ui.selectable_label(selected, text)
 }
 
 fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     ui.heading(&p.info.name);
+    if p.is_remote() {
+        ui.weak(RichText::new(source_line(p)).small())
+            .on_hover_text(p.server_url.clone().unwrap_or_default());
+    }
     if let Some(e) = &p.last_error {
         ui.colored_label(ERROR, e);
     }
@@ -101,7 +124,13 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     ui.horizontal(|ui| {
         ui.strong("Datasets");
         ui.add_space(ui.available_width() - 24.0);
-        if ui.small_button("+").on_hover_text("New dataset").clicked() {
+        let why = p.check(Action::Organise).err();
+        if ui
+            .add_enabled(why.is_none(), egui::Button::new("+").small())
+            .on_hover_text("New dataset")
+            .on_disabled_hover_text(why.unwrap_or_default())
+            .clicked()
+        {
             p.ui.new_dataset = "New dataset".into();
         }
     });
@@ -120,6 +149,7 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         }
     }
     let datasets = p.datasets.clone();
+    let organise = p.check(Action::Organise).err();
     for d in &datasets {
         if let Some((id, draft)) = &mut p.ui.renaming
             && *id == d.id
@@ -164,6 +194,10 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             }
         }
         r.context_menu(|ui| {
+            if let Some(why) = &organise {
+                ui.weak(why);
+                ui.disable();
+            }
             if ui.button("Rename").clicked() {
                 p.ui.renaming = Some((d.id.clone(), d.name.clone()));
                 ui.close();
@@ -419,6 +453,15 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
         pending.push(("project.open-slide", json!({ "slide": id })));
         ui.close();
     }
+    if p.selection.len() == 1 && ui.button("Copy display settings").clicked() {
+        pending.push(("project.copy-display", json!({ "slide": id })));
+        ui.close();
+    }
+    if let Err(why) = p.check(Action::Organise) {
+        ui.separator();
+        ui.weak(why);
+        ui.disable();
+    }
     if !p.datasets.is_empty() {
         ui.menu_button("Add to dataset", |ui| {
             for d in &p.datasets {
@@ -444,10 +487,6 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
         ui.close();
     }
     ui.separator();
-    if p.selection.len() == 1 && ui.button("Copy display settings").clicked() {
-        pending.push(("project.copy-display", json!({ "slide": id })));
-        ui.close();
-    }
     if p.display_clipboard.is_some() && ui.button("Paste display settings").clicked() {
         pending.push(("project.paste-display", json!({ "slides": sel })));
         ui.close();
@@ -685,6 +724,21 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             ui.label("Name");
             ui.label(&p.info.name);
             ui.end_row();
+            if p.is_remote() {
+                ui.label("Server");
+                ui.label(&p.source)
+                    .on_hover_text(p.server_url.clone().unwrap_or_default());
+                ui.end_row();
+                if let Some(g) = &p.access.group {
+                    ui.label("Group");
+                    let level = p.access.level.map_or("", |l| l.as_str());
+                    ui.label(format!("{g} ({level})"));
+                    ui.end_row();
+                }
+                ui.label("Owner");
+                ui.label(&p.access.owner);
+                ui.end_row();
+            }
             if let Some(path) = &p.path {
                 ui.label("File");
                 let name = std::path::Path::new(path)
@@ -711,13 +765,29 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         ui.label(&p.info.description);
     }
     ui.add_space(8.0);
-    for (label, id) in [
-        ("Add slides…", "project.add-slides"),
-        ("Import metadata from CSV…", "project.import-csv"),
-        ("Import QuPath project…", "project.import-qupath"),
-        ("Relink moved slides…", "project.relink"),
+    for (label, id, action) in [
+        ("Add slides…", "project.add-slides", Action::Organise),
+        (
+            "Import metadata from CSV…",
+            "project.import-csv",
+            Action::Organise,
+        ),
+        (
+            "Import QuPath project…",
+            "project.import-qupath",
+            Action::Organise,
+        ),
+        ("Relink moved slides…", "project.relink", Action::Manage),
     ] {
-        if ui.button(label).clicked() {
+        if p.is_remote() && id == "project.import-qupath" {
+            continue;
+        }
+        let why = p.check(action).err();
+        if ui
+            .add_enabled(why.is_none(), egui::Button::new(label))
+            .on_disabled_hover_text(why.unwrap_or_default())
+            .clicked()
+        {
             pending.push((id, json!({})));
         }
     }
@@ -756,146 +826,162 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
             pending.push(("project.open-slide", json!({ "slide": s.id })));
         }
     });
-    let id = s.id.clone();
-    egui::Grid::new("slide-fields")
-        .num_columns(2)
-        .show(ui, |ui| {
-            ui.label("Name");
-            let r = ui.text_edit_singleline(&mut p.ui.name);
-            if r.lost_focus() && p.ui.name.trim() != s.name && !p.ui.name.trim().is_empty() {
-                pending.push((
-                    "project.update-slide",
-                    json!({ "slide": id, "name": p.ui.name.trim() }),
-                ));
-            }
-            ui.end_row();
-            ui.label("Path");
-            ui.vertical(|ui| {
-                ui.label(RichText::new(&s.uri).small())
-                    .on_hover_text(&s.uri);
-                if let Some(e) = p.unreadable.get(&s.id) {
-                    ui.colored_label(ERROR, RichText::new(format!("Cannot read: {e}")).small());
+    let organise = p.check(Action::Organise).err();
+    ui.scope(|ui| {
+        if let Some(why) = &organise {
+            ui.weak(why);
+            ui.disable();
+        }
+        let id = s.id.clone();
+        egui::Grid::new("slide-fields")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Name");
+                let r = ui.text_edit_singleline(&mut p.ui.name);
+                if r.lost_focus() && p.ui.name.trim() != s.name && !p.ui.name.trim().is_empty() {
+                    pending.push((
+                        "project.update-slide",
+                        json!({ "slide": id, "name": p.ui.name.trim() }),
+                    ));
                 }
-            });
-            ui.end_row();
-            if let Some(r) = &s.reader {
-                ui.label("Reader");
-                ui.label(r);
                 ui.end_row();
-            }
-            if let Some(sr) = s.series {
-                ui.label("Series");
-                ui.label(sr.to_string());
+                ui.label("Path");
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(&s.uri).small())
+                        .on_hover_text(&s.uri);
+                    if let Some(e) = p.unreadable.get(&s.id) {
+                        ui.colored_label(ERROR, RichText::new(format!("Cannot read: {e}")).small());
+                    }
+                });
                 ui.end_row();
-            }
-            ui.label("Pixel size");
-            ui.horizontal(|ui| {
-                let r =
-                    ui.add(egui::TextEdit::singleline(&mut p.ui.pixel_size).desired_width(80.0));
-                ui.label("µm");
-                if r.lost_focus() {
-                    let v: Vec<f64> =
-                        p.ui.pixel_size
-                            .split([',', ' '])
-                            .filter_map(|t| t.trim().parse().ok())
-                            .collect();
-                    let new = match v.as_slice() {
-                        [x] => Some([*x, *x]),
-                        [x, y] => Some([*x, *y]),
-                        _ => None,
-                    };
-                    if let Some(n) = new
-                        && Some(n) != s.pixel_size
+                if let Some(r) = &s.reader {
+                    ui.label("Reader");
+                    ui.label(r);
+                    ui.end_row();
+                }
+                if let Some(sr) = s.series {
+                    ui.label("Series");
+                    ui.label(sr.to_string());
+                    ui.end_row();
+                }
+                ui.label("Pixel size");
+                ui.horizontal(|ui| {
+                    let r = ui
+                        .add(egui::TextEdit::singleline(&mut p.ui.pixel_size).desired_width(80.0));
+                    ui.label("µm");
+                    if r.lost_focus() {
+                        let v: Vec<f64> =
+                            p.ui.pixel_size
+                                .split([',', ' '])
+                                .filter_map(|t| t.trim().parse().ok())
+                                .collect();
+                        let new = match v.as_slice() {
+                            [x] => Some([*x, *x]),
+                            [x, y] => Some([*x, *y]),
+                            _ => None,
+                        };
+                        if let Some(n) = new
+                            && Some(n) != s.pixel_size
+                        {
+                            pending.push((
+                                "project.update-slide",
+                                json!({ "slide": id, "pixel_size": n }),
+                            ));
+                        }
+                    }
+                    if s.pixel_size_overridden
+                        && ui
+                            .small_button("Reset")
+                            .on_hover_text("Use the file's pixel size")
+                            .clicked()
                     {
                         pending.push((
                             "project.update-slide",
-                            json!({ "slide": id, "pixel_size": n }),
+                            json!({ "slide": id, "pixel_size": null }),
                         ));
+                        p.ui.draft_for = None;
                     }
+                });
+                ui.end_row();
+                if !s.channel_names.is_empty() {
+                    ui.label("Channels");
+                    let r = ui.text_edit_singleline(&mut p.ui.channel_names);
+                    if r.lost_focus() {
+                        let names = split_commas(&p.ui.channel_names);
+                        if names != s.channel_names && names.len() == s.channel_names.len() {
+                            pending.push((
+                                "project.update-slide",
+                                json!({ "slide": id, "channel_names": names }),
+                            ));
+                        }
+                    }
+                    ui.end_row();
                 }
-                if s.pixel_size_overridden
+                ui.label("Added");
+                ui.label(format!(
+                    "{} by {}",
+                    s.details.created_at.get(..10).unwrap_or(""),
+                    s.details.created_by
+                ));
+                ui.end_row();
+            });
+        ui.label("Description");
+        let r = ui.add(
+            egui::TextEdit::multiline(&mut p.ui.description)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY),
+        );
+        if r.lost_focus() && p.ui.description != s.description {
+            pending.push((
+                "project.update-slide",
+                json!({ "slide": id, "description": p.ui.description }),
+            ));
+        }
+
+        section(ui, "Datasets");
+        ui.horizontal_wrapped(|ui| {
+            if s.datasets.is_empty() {
+                ui.weak("Unsorted");
+            }
+            for d in &s.datasets {
+                if let Some(ds) = p.datasets.iter().find(|x| &x.id == d)
                     && ui
-                        .small_button("Reset")
-                        .on_hover_text("Use the file's pixel size")
+                        .button(format!("{}  ×", ds.name))
+                        .on_hover_text("Remove from this dataset")
                         .clicked()
                 {
-                    pending.push((
-                        "project.update-slide",
-                        json!({ "slide": id, "pixel_size": null }),
-                    ));
-                    p.ui.draft_for = None;
+                    pending.push(("project.unlink", json!({ "dataset": d, "slides": [id] })));
                 }
-            });
-            ui.end_row();
-            if !s.channel_names.is_empty() {
-                ui.label("Channels");
-                let r = ui.text_edit_singleline(&mut p.ui.channel_names);
-                if r.lost_focus() {
-                    let names = split_commas(&p.ui.channel_names);
-                    if names != s.channel_names && names.len() == s.channel_names.len() {
-                        pending.push((
-                            "project.update-slide",
-                            json!({ "slide": id, "channel_names": names }),
-                        ));
-                    }
-                }
-                ui.end_row();
             }
-            ui.label("Added");
-            ui.label(format!(
-                "{} by {}",
-                s.details.created_at.get(..10).unwrap_or(""),
-                s.details.created_by
-            ));
-            ui.end_row();
+            let others: Vec<_> = p
+                .datasets
+                .iter()
+                .filter(|d| !s.datasets.contains(&d.id))
+                .collect();
+            if !others.is_empty() {
+                ui.menu_button("+", |ui| {
+                    for d in others {
+                        if ui.button(&d.name).clicked() {
+                            pending
+                                .push(("project.link", json!({ "dataset": d.id, "slides": [id] })));
+                            ui.close();
+                        }
+                    }
+                });
+            }
         });
-    ui.label("Description");
-    let r = ui.add(
-        egui::TextEdit::multiline(&mut p.ui.description)
-            .desired_rows(2)
-            .desired_width(f32::INFINITY),
-    );
-    if r.lost_focus() && p.ui.description != s.description {
-        pending.push((
-            "project.update-slide",
-            json!({ "slide": id, "description": p.ui.description }),
-        ));
-    }
-
-    section(ui, "Datasets");
-    ui.horizontal_wrapped(|ui| {
-        if s.datasets.is_empty() {
-            ui.weak("Unsorted");
-        }
-        for d in &s.datasets {
-            if let Some(ds) = p.datasets.iter().find(|x| &x.id == d)
-                && ui
-                    .button(format!("{}  ×", ds.name))
-                    .on_hover_text("Remove from this dataset")
-                    .clicked()
-            {
-                pending.push(("project.unlink", json!({ "dataset": d, "slides": [id] })));
-            }
-        }
-        let others: Vec<_> = p
-            .datasets
-            .iter()
-            .filter(|d| !s.datasets.contains(&d.id))
-            .collect();
-        if !others.is_empty() {
-            ui.menu_button("+", |ui| {
-                for d in others {
-                    if ui.button(&d.name).clicked() {
-                        pending.push(("project.link", json!({ "dataset": d.id, "slides": [id] })));
-                        ui.close();
-                    }
-                }
-            });
-        }
     });
 
-    tags_section(ui, p, std::slice::from_ref(&s.id), &s.tags, pending);
-    kv_section(ui, p, Some(s), std::slice::from_ref(&s.id), pending);
+    let annotate = p.check(Action::Annotate).err();
+    ui.scope(|ui| {
+        if let Some(why) = &annotate {
+            ui.add_space(8.0);
+            ui.weak(why);
+            ui.disable();
+        }
+        tags_section(ui, p, std::slice::from_ref(&s.id), &s.tags, pending);
+        kv_section(ui, p, Some(s), std::slice::from_ref(&s.id), pending);
+    });
 
     if !s.annotation_counts.is_empty() {
         section(ui, "Annotations");
@@ -1035,8 +1121,21 @@ fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>)
             }
         }
     }
-    tags_section(ui, p, &ids, &tags, pending);
-    kv_section(ui, p, None, &ids, pending);
+    let annotate = p.check(Action::Annotate).err();
+    ui.scope(|ui| {
+        if let Some(why) = &annotate {
+            ui.add_space(8.0);
+            ui.weak(why);
+            ui.disable();
+        }
+        tags_section(ui, p, &ids, &tags, pending);
+        kv_section(ui, p, None, &ids, pending);
+    });
+    if let Err(why) = p.check(Action::Organise) {
+        ui.add_space(8.0);
+        ui.weak(why);
+        ui.disable();
+    }
     section(ui, "Datasets");
     ui.horizontal_wrapped(|ui| {
         let ds = p.datasets.clone();
@@ -1330,5 +1429,138 @@ pub fn start_screen(ui: &mut Ui, recent: &[String], pending: &mut Vec<Edit>) {
             ui.weak(RichText::new(path).small());
             ui.add_space(4.0);
         }
+    });
+}
+
+/// The list of sources on the start screen: this computer, then each
+/// server. Returns `Some(choice)` when one is clicked (`None` inside is
+/// this computer).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sources(
+    ui: &mut Ui,
+    servers: &crate::servers::Servers,
+    current: Option<&str>,
+    pending: &mut Vec<Edit>,
+) -> Option<Option<String>> {
+    let mut choice = None;
+    ui.add_space(8.0);
+    ui.strong("Sources");
+    ui.add_space(4.0);
+    if tree_row(ui, current.is_none(), "This computer".into()).clicked() {
+        choice = Some(None);
+    }
+    for s in &servers.entries {
+        let selected = current == Some(s.url.as_str());
+        let mut text = s.label();
+        if s.local {
+            text.push_str(" (local server)");
+        }
+        let r = tree_row(ui, selected, text).on_hover_text(&s.url);
+        if r.clicked() {
+            choice = Some(Some(s.url.clone()));
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(12.0);
+            if s.connecting() {
+                ui.spinner();
+                ui.weak("Connecting…");
+            } else if let Some(e) = &s.error {
+                ui.colored_label(Color32::from_rgb(220, 80, 80), RichText::new(e).small());
+            } else if s.store.is_some() {
+                ui.weak(RichText::new(format!("Signed in as {}", s.login)).small());
+            } else {
+                ui.weak(RichText::new("Not signed in").small());
+            }
+        });
+    }
+    ui.add_space(8.0);
+    if ui.button("Sign in to a server…").clicked() {
+        pending.push(("server.sign-in", json!({})));
+    }
+    choice
+}
+
+/// A server's projects, with the group, level and owner of each, and
+/// controls to open, create and sign out.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
+    ui.add_space(16.0);
+    ui.horizontal(|ui| {
+        ui.heading(server.label());
+        ui.weak(&server.url);
+    });
+    if server.connecting() {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label("Connecting…");
+        });
+        return;
+    }
+    if let Some(e) = &server.error {
+        ui.colored_label(Color32::from_rgb(220, 80, 80), e);
+    }
+    if server.store.is_none() {
+        if ui.button("Sign in…").clicked() {
+            pending.push(("server.sign-in", json!({ "url": server.url })));
+        }
+        return;
+    }
+    ui.horizontal(|ui| {
+        ui.label(format!("Signed in as {}", server.login));
+        if !server.local && ui.button("Sign out").clicked() {
+            pending.push(("server.sign-out", json!({ "server": server.url })));
+        }
+    });
+    ui.add_space(12.0);
+
+    // New project: name kept in egui's memory between frames.
+    let id = ui.scope_id().with(("new-server-project", &server.url));
+    let mut name: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("New project name"));
+        let go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+            | ui.add_enabled(!name.trim().is_empty(), egui::Button::new("Create"))
+                .clicked();
+        if go && !name.trim().is_empty() {
+            pending.push((
+                "server.new-project",
+                json!({ "server": server.url, "name": name.trim() }),
+            ));
+            name.clear();
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, name));
+    ui.add_space(12.0);
+
+    if server.projects.is_empty() {
+        ui.weak("No projects you can see yet.");
+        return;
+    }
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        egui::Grid::new(("server-projects", &server.url))
+            .num_columns(5)
+            .striped(true)
+            .spacing([16.0, 6.0])
+            .show(ui, |ui| {
+                ui.strong("Project");
+                ui.strong("Group");
+                ui.strong("Level");
+                ui.strong("Owner");
+                ui.label("");
+                ui.end_row();
+                for p in &server.projects {
+                    ui.label(&p.info.name).on_hover_text(&p.info.description);
+                    ui.label(&p.group.name);
+                    ui.label(p.group.level.as_str());
+                    ui.label(&p.owner);
+                    if ui.button("Open").clicked() {
+                        pending.push((
+                            "server.open-project",
+                            json!({ "server": server.url, "project": p.info.id }),
+                        ));
+                    }
+                    ui.end_row();
+                }
+            });
     });
 }

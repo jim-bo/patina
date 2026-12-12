@@ -1,0 +1,403 @@
+//! Command lines: `patina-server` and `patina serve`.
+
+use std::io::BufRead;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use patina_core::{GroupRole, PermissionLevel, SyntheticSource};
+
+use crate::{Config, Server, Slides, Tls, auth, db::Db};
+
+pub const SERVER_USAGE: &str = "Usage:
+  patina-server --data DIR [options] [SLIDE...]     run the server
+  patina-server --data DIR user add LOGIN [--admin] [--name NAME]
+  patina-server --data DIR user password LOGIN
+  patina-server --data DIR user list
+  patina-server --data DIR group add NAME --level LEVEL
+  patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
+  patina-server --data DIR group list
+  patina-server [--addr HOST:PORT] [--demo] SLIDE...  prototype: serve files, no accounts
+
+Options:
+  --addr HOST:PORT     where to listen (default 127.0.0.1:7171)
+  --name NAME          the server's name in the desktop app (default: Patina server)
+  --slides DIR         a folder members may add slides from (repeatable)
+  --tls-cert FILE      PEM certificate chain: serve HTTPS
+  --tls-key FILE       PEM private key
+  --demo               also serve the generated demo slide at /slides/demo
+
+LEVEL is private, read-only, read-annotate or read-write. Passwords are read
+from PATINA_PASSWORD, or from the first line of standard input.";
+
+pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE]
+
+Runs a Patina server on this computer with a single account that owns
+everything. It listens on 127.0.0.1:7272 unless --addr says otherwise, keeps
+its data in Patina's settings folder (or DIR), and writes a sign-in token to
+local-token there, which the desktop app on this computer uses.";
+
+struct Args {
+    addr: Option<SocketAddr>,
+    data: Option<PathBuf>,
+    name: Option<String>,
+    slides_roots: Vec<PathBuf>,
+    tls_cert: Option<PathBuf>,
+    tls_key: Option<PathBuf>,
+    demo: bool,
+    rest: Vec<String>,
+}
+
+fn parse(args: Vec<String>) -> Result<Args, String> {
+    let mut a = Args {
+        addr: None,
+        data: None,
+        name: None,
+        slides_roots: Vec::new(),
+        tls_cert: None,
+        tls_key: None,
+        demo: false,
+        rest: Vec::new(),
+    };
+    let mut it = args.into_iter();
+    while let Some(arg) = it.next() {
+        let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
+        match arg.as_str() {
+            "--addr" => {
+                let v = value("--addr")?;
+                a.addr = Some(
+                    v.parse()
+                        .map_err(|_| format!("--addr needs HOST:PORT, not {v}"))?,
+                );
+            }
+            "--data" => a.data = Some(value("--data")?.into()),
+            "--name" if a.rest.is_empty() => a.name = Some(value("--name")?),
+            "--slides" => a.slides_roots.push(value("--slides")?.into()),
+            "--tls-cert" => a.tls_cert = Some(value("--tls-cert")?.into()),
+            "--tls-key" => a.tls_key = Some(value("--tls-key")?.into()),
+            "--demo" => a.demo = true,
+            _ => a.rest.push(arg),
+        }
+    }
+    Ok(a)
+}
+
+fn tls(a: &Args) -> Result<Option<Tls>, String> {
+    match (&a.tls_cert, &a.tls_key) {
+        (Some(cert), Some(key)) => Ok(Some(Tls {
+            cert: cert.clone(),
+            key: key.clone(),
+        })),
+        (None, None) => Ok(None),
+        _ => Err("--tls-cert and --tls-key go together".into()),
+    }
+}
+
+fn read_password() -> Result<String, String> {
+    if let Ok(p) = std::env::var("PATINA_PASSWORD") {
+        return Ok(p);
+    }
+    eprint!("Password: ");
+    let mut line = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+/// Admin commands that work on the database directly.
+fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
+    let db = Db::open(data).map_err(|e| e.to_string())?;
+    let e = |e: patina_core::PatinaError| e.to_string();
+    let flag = |f: &str| rest.iter().any(|a| a == f);
+    let opt = |f: &str| {
+        rest.iter()
+            .position(|a| a == f)
+            .and_then(|i| rest.get(i + 1))
+            .cloned()
+    };
+    let words: Vec<&str> = rest.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["user", "list", ..] => {
+            for u in db.list_users().map_err(e)? {
+                println!(
+                    "{}\t{}{}{}",
+                    u.login,
+                    u.display_name,
+                    if u.admin { "\tadmin" } else { "" },
+                    if u.disabled { "\tdisabled" } else { "" }
+                );
+            }
+        }
+        ["user", "add", login, ..] => {
+            let hash = auth::hash_password(&read_password()?).map_err(e)?;
+            let name = opt("--name").unwrap_or_default();
+            db.create_user(login, &name, Some(&hash), flag("--admin"))
+                .map_err(e)?;
+            db.audit(
+                "cli",
+                "user_create",
+                None,
+                Some(login),
+                serde_json::json!({ "admin": flag("--admin") }),
+            )
+            .map_err(e)?;
+            println!("added {login}");
+        }
+        ["user", "password", login, ..] => {
+            let u = db.user_by_login(login).map_err(e)?;
+            let hash = auth::hash_password(&read_password()?).map_err(e)?;
+            db.set_password_hash(u.id, &hash).map_err(e)?;
+            db.audit(
+                "cli",
+                "user_password",
+                None,
+                Some(login),
+                serde_json::json!({}),
+            )
+            .map_err(e)?;
+            println!("password changed for {login}");
+        }
+        ["group", "list", ..] => {
+            for g in db.list_groups().map_err(e)? {
+                let members: Vec<String> = db
+                    .members(g.id)
+                    .map_err(e)?
+                    .into_iter()
+                    .map(|m| match m.role {
+                        GroupRole::Owner => format!("{} (owner)", m.login),
+                        GroupRole::Member => m.login,
+                    })
+                    .collect();
+                println!("{}\t{}\t{}", g.name, g.level.as_str(), members.join(", "));
+            }
+        }
+        ["group", "add", name, ..] => {
+            let level = opt("--level")
+                .as_deref()
+                .and_then(PermissionLevel::parse)
+                .ok_or("--level needs private, read-only, read-annotate or read-write")?;
+            db.create_group(name, "", level).map_err(e)?;
+            db.audit(
+                "cli",
+                "group_create",
+                None,
+                Some(name),
+                serde_json::json!({ "level": level }),
+            )
+            .map_err(e)?;
+            println!("added group {name} ({})", level.as_str());
+        }
+        ["group", "member", group, login, ..] => {
+            let g = db.group_by_name(group).map_err(e)?;
+            let u = db.user_by_login(login).map_err(e)?;
+            if flag("--remove") {
+                db.remove_member(g.id, u.id).map_err(e)?;
+                db.audit(
+                    "cli",
+                    "member_remove",
+                    None,
+                    Some(group),
+                    serde_json::json!({ "user": login }),
+                )
+                .map_err(e)?;
+                println!("removed {login} from {group}");
+            } else {
+                let role = if flag("--owner") {
+                    GroupRole::Owner
+                } else {
+                    GroupRole::Member
+                };
+                db.set_member(g.id, u.id, role).map_err(e)?;
+                db.audit(
+                    "cli",
+                    "member_set",
+                    None,
+                    Some(group),
+                    serde_json::json!({ "user": login, "role": role }),
+                )
+                .map_err(e)?;
+                println!(
+                    "{login} is now a{} of {group}",
+                    if role == GroupRole::Owner {
+                        "n owner"
+                    } else {
+                        " member"
+                    }
+                );
+            }
+        }
+        _ => return Err(SERVER_USAGE.into()),
+    }
+    Ok(())
+}
+
+fn open_slides(a: &Args, files: &[String]) -> Result<Slides, String> {
+    let mut slides = Slides::default();
+    if a.demo {
+        slides.add("demo", Arc::new(SyntheticSource::demo()));
+    }
+    for f in files {
+        let path = PathBuf::from(f);
+        let stem = path
+            .file_stem()
+            .map_or_else(|| "slide".into(), |s| s.to_string_lossy().into_owned());
+        let s = patina_slide::open(&path).map_err(|e| format!("could not open {f}: {e}"))?;
+        let id = slides.add(&stem, s);
+        log::info!("{f} -> /slides/{id}");
+    }
+    Ok(slides)
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+}
+
+fn start(server: Server, addr: SocketAddr, tls: Option<Tls>) -> Result<(), String> {
+    let scheme = if tls.is_some() { "https" } else { "http" };
+    if tls.is_none() && !addr.ip().is_loopback() {
+        log::warn!(
+            "serving plain HTTP on {addr}: passwords and tokens cross the network unencrypted. \
+             Use --tls-cert and --tls-key, or put the server behind an HTTPS proxy."
+        );
+    }
+    let router = crate::app(Arc::new(server));
+    runtime()
+        .block_on(crate::run(router, addr, tls, |a| {
+            println!("Patina server on {scheme}://{a}");
+        }))
+        .map_err(|e| format!("server error: {e}"))
+}
+
+/// `patina-server ...`. Returns the process exit code.
+pub fn server_main(args: Vec<String>) -> i32 {
+    match server(args) {
+        Ok(()) => 0,
+        Err(m) => {
+            eprintln!("{m}");
+            2
+        }
+    }
+}
+
+fn server(args: Vec<String>) -> Result<(), String> {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{SERVER_USAGE}");
+        return Ok(());
+    }
+    let a = parse(args)?;
+    let addr = a.addr.unwrap_or_else(|| ([127, 0, 0, 1], 7171).into());
+    let Some(data) = a.data.clone() else {
+        // The Phase 1 prototype: slide files, open to anyone.
+        let slides = open_slides(&a, &a.rest)?;
+        if slides.ids().next().is_none() {
+            return Err(SERVER_USAGE.into());
+        }
+        for id in slides.ids() {
+            println!("http://{addr}/slides/{id}");
+        }
+        return runtime()
+            .block_on(crate::serve(slides, addr))
+            .map_err(|e| format!("server error: {e}"));
+    };
+    if matches!(a.rest.first().map(String::as_str), Some("user" | "group")) {
+        return admin(&data, &a.rest);
+    }
+    let cfg = Config {
+        data_dir: data.clone(),
+        name: a.name.clone().unwrap_or_else(|| "Patina server".into()),
+        slide_roots: a.slides_roots.clone(),
+        single_user: None,
+        open_slides: open_slides(&a, &a.rest)?,
+    };
+    let server = Server::new(cfg).map_err(|e| e.to_string())?;
+    if server.db.user_count().map_err(|e| e.to_string())? == 0 {
+        eprintln!(
+            "No accounts yet. Add an administrator with:\n  patina-server --data {} user add LOGIN --admin",
+            data.display()
+        );
+    }
+    start(server, addr, tls(&a)?)
+}
+
+/// Patina's settings folder, as the desktop app finds it.
+pub fn default_config_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("PATINA_CONFIG_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Patina"))
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Library/Application Support/Patina"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .map(|c| c.join("patina"))
+    }
+}
+
+/// The local server's default address.
+pub const LOCAL_ADDR: ([u8; 4], u16) = ([127, 0, 0, 1], 7272);
+
+/// `patina serve ...`. Returns the process exit code.
+pub fn serve_main(args: Vec<String>) -> i32 {
+    match serve(args) {
+        Ok(()) => 0,
+        Err(m) => {
+            eprintln!("{m}");
+            2
+        }
+    }
+}
+
+fn serve(args: Vec<String>) -> Result<(), String> {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{SERVE_USAGE}");
+        return Ok(());
+    }
+    let a = parse(args)?;
+    if !a.rest.is_empty() {
+        return Err(format!("unexpected {}\n\n{SERVE_USAGE}", a.rest.join(" ")));
+    }
+    let data = a
+        .data
+        .clone()
+        .or_else(|| default_config_dir().map(|d| d.join("server")))
+        .ok_or("no settings folder: pass --data DIR")?;
+    let login = std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .ok()
+        .map(|u| {
+            u.chars()
+                .filter(|c| c.is_alphanumeric() || "._-".contains(*c))
+                .collect::<String>()
+        })
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| "me".into());
+    let cfg = Config {
+        data_dir: data.clone(),
+        name: "This computer's server".into(),
+        slide_roots: a.slides_roots.clone(),
+        single_user: Some(login.clone()),
+        open_slides: open_slides(&a, &[])?,
+    };
+    let server = Server::new(cfg).map_err(|e| e.to_string())?;
+    server
+        .setup_single_user(&login)
+        .map_err(|e| e.to_string())?;
+    println!(
+        "Signed in as {login}. Token in {}",
+        data.join("local-token").display()
+    );
+    start(
+        server,
+        a.addr.unwrap_or_else(|| LOCAL_ADDR.into()),
+        tls(&a)?,
+    )
+}

@@ -3,6 +3,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
+       patina serve [--help]   run a Patina server on this computer (one account)
 
   SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
                         or a project file (*.patina)
@@ -32,6 +33,14 @@ fn main() -> eframe::Result {
         env_logger::Env::default().default_filter_or("info,wgpu=warn,naga=warn"),
     )
     .init();
+
+    // `patina serve`: the optional server, with one account, on this
+    // computer. Same code as `patina-server`.
+    if std::env::args().nth(1).as_deref() == Some("serve") {
+        std::process::exit(patina_server::cli::serve_main(
+            std::env::args().skip(2).collect(),
+        ));
+    }
 
     let mut opts = StartOptions::default();
     let mut headless = false;

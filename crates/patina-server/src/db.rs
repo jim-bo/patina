@@ -1,0 +1,782 @@
+//! The server database: users, sign-in tokens, groups, the project index,
+//! annotation history and the audit log.
+//!
+//! Each project's own data (slides, datasets, tags, key-values, display
+//! settings, the current annotations) lives in its own Patina project file,
+//! the same SQLite format the desktop app writes, under `projects/` in the
+//! data folder. This file only says who owns each project, which group it
+//! is in, and keeps what a desktop project has no need for.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use patina_core::{GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+pub const SCHEMA_VERSION: i64 = 1;
+
+const SCHEMA: &str = r#"
+CREATE TABLE meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE user (
+    id INTEGER PRIMARY KEY,
+    login TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name TEXT NOT NULL DEFAULT '',
+    -- Argon2id PHC string; NULL for accounts that sign in only through OIDC.
+    password_hash TEXT,
+    -- OIDC issuer and subject, once single sign-on is configured.
+    oidc_issuer TEXT,
+    oidc_subject TEXT,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    disabled INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    UNIQUE (oidc_issuer, oidc_subject)
+);
+CREATE TABLE token (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    -- SHA-256 of the token, hex. The token itself is never stored.
+    hash TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    expires_at TEXT
+);
+CREATE TABLE grp (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    level TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE member (
+    group_id INTEGER NOT NULL REFERENCES grp(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    PRIMARY KEY (group_id, user_id)
+);
+CREATE TABLE project (
+    uuid TEXT PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES grp(id),
+    owner_id INTEGER NOT NULL REFERENCES user(id),
+    -- Relative to the data folder.
+    file TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+-- Every saved revision of a slide's annotations, so nothing is ever lost
+-- and any earlier state can be read back.
+CREATE TABLE annotation_revision (
+    project TEXT NOT NULL,
+    slide TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    saved_by TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    features INTEGER NOT NULL,
+    geojson TEXT NOT NULL,
+    PRIMARY KEY (project, slide, revision)
+);
+-- Room for per-slide policy flags. `phi` is recorded but not yet enforced:
+-- the PHI policy (which states, who may certify, what each state gates) is
+-- still being designed.
+CREATE TABLE slide_flag (
+    project TEXT NOT NULL,
+    slide TEXT NOT NULL,
+    phi TEXT NOT NULL DEFAULT 'unknown',
+    phi_set_by TEXT,
+    phi_set_at TEXT,
+    PRIMARY KEY (project, slide)
+);
+-- Append-only.
+CREATE TABLE audit (
+    id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    project TEXT,
+    target TEXT,
+    detail TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX audit_project ON audit(project, id);
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit
+    BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
+    BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+"#;
+
+fn db(e: rusqlite::Error) -> PatinaError {
+    PatinaError::Backend(format!("server database: {e}"))
+}
+
+pub fn now() -> String {
+    patina_core::time::now_rfc3339().unwrap_or_default()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct User {
+    pub id: i64,
+    pub login: String,
+    pub display_name: String,
+    pub admin: bool,
+    #[serde(default)]
+    pub disabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: i64,
+    pub name: String,
+    pub description: String,
+    pub level: PermissionLevel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    pub login: String,
+    pub display_name: String,
+    pub role: GroupRole,
+}
+
+/// A group the signed-in user belongs to, with their role.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Membership {
+    pub group: Group,
+    pub role: GroupRole,
+}
+
+/// A project's place on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectRow {
+    pub uuid: String,
+    pub group: Group,
+    pub owner: String,
+    pub file: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    pub id: i64,
+    pub at: String,
+    pub actor: String,
+    pub action: String,
+    pub project: Option<String>,
+    pub target: Option<String>,
+    pub detail: serde_json::Value,
+}
+
+/// The server database.
+pub struct Db {
+    conn: Mutex<Connection>,
+}
+
+fn role_str(r: GroupRole) -> &'static str {
+    match r {
+        GroupRole::Owner => "owner",
+        GroupRole::Member => "member",
+    }
+}
+
+fn parse_role(s: &str) -> GroupRole {
+    if s == "owner" {
+        GroupRole::Owner
+    } else {
+        GroupRole::Member
+    }
+}
+
+fn group_row(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Group> {
+    let level: String = r.get(at + 3)?;
+    Ok(Group {
+        id: r.get(at)?,
+        name: r.get(at + 1)?,
+        description: r.get(at + 2)?,
+        level: PermissionLevel::parse(&level).unwrap_or(PermissionLevel::Private),
+    })
+}
+
+fn user_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
+    Ok(User {
+        id: r.get(0)?,
+        login: r.get(1)?,
+        display_name: r.get(2)?,
+        admin: r.get(3)?,
+        disabled: r.get(4)?,
+    })
+}
+
+const USER_COLS: &str = "id, login, display_name, is_admin, disabled";
+
+impl Db {
+    /// Open the database in `dir`, creating it if needed.
+    pub fn open(dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let conn = Connection::open(dir.join("server.db")).map_err(db)?;
+        Self::init(conn)
+    }
+
+    pub fn in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory().map_err(db)?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;",
+        )
+        .map_err(db)?;
+        let exists: bool = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'meta'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(db)?
+            > 0;
+        if !exists {
+            conn.execute_batch(SCHEMA).map_err(db)?;
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('schema_version', ?1)",
+                [SCHEMA_VERSION.to_string()],
+            )
+            .map_err(db)?;
+        } else {
+            let v: String = conn
+                .query_row(
+                    "SELECT value FROM meta WHERE key = 'schema_version'",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            if v.parse::<i64>().unwrap_or(0) > SCHEMA_VERSION {
+                return Err(PatinaError::Unsupported(format!(
+                    "the server database was made by a newer Patina (schema {v})"
+                )));
+            }
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T> {
+        let mut c = self.conn.lock().expect("server db lock");
+        f(&mut c).map_err(db)
+    }
+
+    // ---- users ----
+
+    pub fn user_count(&self) -> Result<i64> {
+        self.with(|c| c.query_row("SELECT count(*) FROM user", [], |r| r.get(0)))
+    }
+
+    pub fn create_user(
+        &self,
+        login: &str,
+        display_name: &str,
+        password_hash: Option<&str>,
+        admin: bool,
+    ) -> Result<User> {
+        let login = login.trim();
+        if login.is_empty()
+            || !login
+                .chars()
+                .all(|c| c.is_alphanumeric() || "._-@".contains(c))
+        {
+            return Err(PatinaError::Backend(format!(
+                "invalid login {login:?}: use letters, digits and . _ - @"
+            )));
+        }
+        let id = self
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO user (login, display_name, password_hash, is_admin, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![login, display_name, password_hash, admin, now()],
+                )?;
+                Ok(c.last_insert_rowid())
+            })
+            .map_err(|e| match e {
+                PatinaError::Backend(m) if m.contains("UNIQUE") => {
+                    PatinaError::Backend(format!("a user {login} already exists"))
+                }
+                e => e,
+            })?;
+        self.user_by_id(id)
+    }
+
+    pub fn user_by_id(&self, id: i64) -> Result<User> {
+        self.with(|c| {
+            c.query_row(
+                &format!("SELECT {USER_COLS} FROM user WHERE id = ?1"),
+                [id],
+                user_row,
+            )
+            .optional()
+        })?
+        .ok_or_else(|| PatinaError::NotFound(format!("user {id}")))
+    }
+
+    pub fn user_by_login(&self, login: &str) -> Result<User> {
+        self.with(|c| {
+            c.query_row(
+                &format!("SELECT {USER_COLS} FROM user WHERE login = ?1"),
+                [login],
+                user_row,
+            )
+            .optional()
+        })?
+        .ok_or_else(|| PatinaError::NotFound(format!("user {login}")))
+    }
+
+    pub fn list_users(&self) -> Result<Vec<User>> {
+        self.with(|c| {
+            let mut s = c.prepare(&format!("SELECT {USER_COLS} FROM user ORDER BY login"))?;
+            s.query_map([], user_row)?.collect()
+        })
+    }
+
+    pub fn password_hash(&self, login: &str) -> Result<Option<(User, Option<String>)>> {
+        self.with(|c| {
+            c.query_row(
+                &format!("SELECT {USER_COLS}, password_hash FROM user WHERE login = ?1"),
+                [login],
+                |r| Ok((user_row(r)?, r.get(5)?)),
+            )
+            .optional()
+        })
+    }
+
+    pub fn set_password_hash(&self, user: i64, hash: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET password_hash = ?2 WHERE id = ?1",
+                params![user, hash],
+            )
+        })?;
+        Ok(())
+    }
+
+    pub fn set_disabled(&self, user: i64, disabled: bool) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET disabled = ?2 WHERE id = ?1",
+                params![user, disabled],
+            )?;
+            if disabled {
+                c.execute("DELETE FROM token WHERE user_id = ?1", [user])?;
+            }
+            Ok(())
+        })
+    }
+
+    // ---- tokens ----
+
+    pub fn add_token(&self, user: i64, hash: &str, name: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO token (user_id, hash, name, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![user, hash, name, now()],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The user a token hash belongs to, if the token is valid.
+    pub fn user_for_token(&self, hash: &str) -> Result<Option<User>> {
+        let t = now();
+        self.with(|c| {
+            let user = c
+                .query_row(
+                    "SELECT u.id, u.login, u.display_name, u.is_admin, u.disabled
+                     FROM token t JOIN user u ON u.id = t.user_id
+                     WHERE t.hash = ?1 AND u.disabled = 0
+                       AND (t.expires_at IS NULL OR t.expires_at > ?2)",
+                    params![hash, t],
+                    user_row,
+                )
+                .optional()?;
+            if user.is_some() {
+                c.execute(
+                    "UPDATE token SET last_used_at = ?2 WHERE hash = ?1",
+                    params![hash, t],
+                )?;
+            }
+            Ok(user)
+        })
+    }
+
+    pub fn revoke_token(&self, hash: &str) -> Result<()> {
+        self.with(|c| c.execute("DELETE FROM token WHERE hash = ?1", [hash]))?;
+        Ok(())
+    }
+
+    // ---- groups ----
+
+    pub fn create_group(
+        &self,
+        name: &str,
+        description: &str,
+        level: PermissionLevel,
+    ) -> Result<Group> {
+        let id = self
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO grp (name, description, level, created_at) VALUES (?1, ?2, ?3, ?4)",
+                    params![name.trim(), description, level.as_str(), now()],
+                )?;
+                Ok(c.last_insert_rowid())
+            })
+            .map_err(|e| match e {
+                PatinaError::Backend(m) if m.contains("UNIQUE") => {
+                    PatinaError::Backend(format!("a group {name} already exists"))
+                }
+                e => e,
+            })?;
+        self.group(id)
+    }
+
+    pub fn group(&self, id: i64) -> Result<Group> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT id, name, description, level FROM grp WHERE id = ?1",
+                [id],
+                |r| group_row(r, 0),
+            )
+            .optional()
+        })?
+        .ok_or_else(|| PatinaError::NotFound(format!("group {id}")))
+    }
+
+    pub fn group_by_name(&self, name: &str) -> Result<Group> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT id, name, description, level FROM grp WHERE name = ?1",
+                [name],
+                |r| group_row(r, 0),
+            )
+            .optional()
+        })?
+        .ok_or_else(|| PatinaError::NotFound(format!("group {name}")))
+    }
+
+    pub fn list_groups(&self) -> Result<Vec<Group>> {
+        self.with(|c| {
+            let mut s = c.prepare("SELECT id, name, description, level FROM grp ORDER BY name")?;
+            s.query_map([], |r| group_row(r, 0))?.collect()
+        })
+    }
+
+    pub fn update_group(
+        &self,
+        id: i64,
+        name: Option<&str>,
+        description: Option<&str>,
+        level: Option<PermissionLevel>,
+    ) -> Result<Group> {
+        self.with(|c| {
+            if let Some(n) = name {
+                c.execute("UPDATE grp SET name = ?2 WHERE id = ?1", params![id, n])?;
+            }
+            if let Some(d) = description {
+                c.execute(
+                    "UPDATE grp SET description = ?2 WHERE id = ?1",
+                    params![id, d],
+                )?;
+            }
+            if let Some(l) = level {
+                c.execute(
+                    "UPDATE grp SET level = ?2 WHERE id = ?1",
+                    params![id, l.as_str()],
+                )?;
+            }
+            Ok(())
+        })?;
+        self.group(id)
+    }
+
+    pub fn set_member(&self, group: i64, user: i64, role: GroupRole) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO member (group_id, user_id, role) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (group_id, user_id) DO UPDATE SET role = ?3",
+                params![group, user, role_str(role)],
+            )
+        })?;
+        Ok(())
+    }
+
+    pub fn remove_member(&self, group: i64, user: i64) -> Result<bool> {
+        Ok(self.with(|c| {
+            c.execute(
+                "DELETE FROM member WHERE group_id = ?1 AND user_id = ?2",
+                params![group, user],
+            )
+        })? > 0)
+    }
+
+    pub fn members(&self, group: i64) -> Result<Vec<Member>> {
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT u.login, u.display_name, m.role FROM member m JOIN user u ON u.id = m.user_id
+                 WHERE m.group_id = ?1 ORDER BY u.login",
+            )?;
+            s.query_map([group], |r| {
+                let role: String = r.get(2)?;
+                Ok(Member {
+                    login: r.get(0)?,
+                    display_name: r.get(1)?,
+                    role: parse_role(&role),
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn memberships(&self, user: i64) -> Result<Vec<Membership>> {
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT g.id, g.name, g.description, g.level, m.role
+                 FROM member m JOIN grp g ON g.id = m.group_id
+                 WHERE m.user_id = ?1 ORDER BY g.name",
+            )?;
+            s.query_map([user], |r| {
+                let role: String = r.get(4)?;
+                Ok(Membership {
+                    group: group_row(r, 0)?,
+                    role: parse_role(&role),
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn role(&self, group: i64, user: i64) -> Result<Option<GroupRole>> {
+        let r: Option<String> = self.with(|c| {
+            c.query_row(
+                "SELECT role FROM member WHERE group_id = ?1 AND user_id = ?2",
+                params![group, user],
+                |r| r.get(0),
+            )
+            .optional()
+        })?;
+        Ok(r.as_deref().map(parse_role))
+    }
+
+    // ---- projects ----
+
+    pub fn add_project(&self, uuid: &str, group: i64, owner: i64, file: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO project (uuid, group_id, owner_id, file, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![uuid, group, owner, file, now()],
+            )
+        })?;
+        Ok(())
+    }
+
+    pub fn remove_project(&self, uuid: &str) -> Result<()> {
+        self.with(|c| c.execute("DELETE FROM project WHERE uuid = ?1", [uuid]))?;
+        Ok(())
+    }
+
+    pub fn move_project(&self, uuid: &str, group: i64) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE project SET group_id = ?2 WHERE uuid = ?1",
+                params![uuid, group],
+            )
+        })?;
+        Ok(())
+    }
+
+    const PROJECT_SELECT: &str =
+        "SELECT p.uuid, p.file, u.login, g.id, g.name, g.description, g.level
+         FROM project p JOIN user u ON u.id = p.owner_id JOIN grp g ON g.id = p.group_id";
+
+    fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRow> {
+        Ok(ProjectRow {
+            uuid: r.get(0)?,
+            file: r.get(1)?,
+            owner: r.get(2)?,
+            group: group_row(r, 3)?,
+        })
+    }
+
+    pub fn project(&self, uuid: &str) -> Result<Option<ProjectRow>> {
+        self.with(|c| {
+            c.query_row(
+                &format!("{} WHERE p.uuid = ?1", Self::PROJECT_SELECT),
+                [uuid],
+                Self::project_row,
+            )
+            .optional()
+        })
+    }
+
+    pub fn projects(&self) -> Result<Vec<ProjectRow>> {
+        self.with(|c| {
+            let mut s = c.prepare(&format!("{} ORDER BY p.created_at", Self::PROJECT_SELECT))?;
+            s.query_map([], Self::project_row)?.collect()
+        })
+    }
+
+    // ---- annotation history ----
+
+    pub fn add_revision(
+        &self,
+        project: &str,
+        slide: &str,
+        revision: u64,
+        saved_by: &str,
+        features: usize,
+        geojson: &str,
+    ) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO annotation_revision
+                 (project, slide, revision, saved_by, saved_at, features, geojson)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    project,
+                    slide,
+                    revision as i64,
+                    saved_by,
+                    now(),
+                    features as i64,
+                    geojson
+                ],
+            )
+        })?;
+        Ok(())
+    }
+
+    pub fn revisions(&self, project: &str, slide: &str) -> Result<Vec<RevisionInfo>> {
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT revision, saved_by, saved_at, features FROM annotation_revision
+                 WHERE project = ?1 AND slide = ?2 ORDER BY revision DESC",
+            )?;
+            s.query_map(params![project, slide], |r| {
+                Ok(RevisionInfo {
+                    revision: r.get::<_, i64>(0)? as u64,
+                    saved_by: r.get(1)?,
+                    saved_at: r.get(2)?,
+                    features: r.get::<_, i64>(3)? as usize,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn revision(&self, project: &str, slide: &str, revision: u64) -> Result<Option<String>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT geojson FROM annotation_revision
+                 WHERE project = ?1 AND slide = ?2 AND revision = ?3",
+                params![project, slide, revision as i64],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+    }
+
+    // ---- slide flags ----
+
+    /// A slide's PHI status: `unknown` until someone sets it.
+    pub fn phi(&self, project: &str, slide: &str) -> Result<String> {
+        Ok(self
+            .with(|c| {
+                c.query_row(
+                    "SELECT phi FROM slide_flag WHERE project = ?1 AND slide = ?2",
+                    params![project, slide],
+                    |r| r.get(0),
+                )
+                .optional()
+            })?
+            .unwrap_or_else(|| "unknown".to_owned()))
+    }
+
+    // ---- audit ----
+
+    pub fn audit(
+        &self,
+        actor: &str,
+        action: &str,
+        project: Option<&str>,
+        target: Option<&str>,
+        detail: serde_json::Value,
+    ) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO audit (at, actor, action, project, target, detail)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![now(), actor, action, project, target, detail.to_string()],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Newest first. `project` narrows to one project; `before` pages back.
+    pub fn audit_log(
+        &self,
+        project: Option<&str>,
+        before: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<AuditEntry>> {
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT id, at, actor, action, project, target, detail FROM audit
+                 WHERE (?1 IS NULL OR project = ?1) AND (?2 IS NULL OR id < ?2)
+                 ORDER BY id DESC LIMIT ?3",
+            )?;
+            s.query_map(params![project, before, limit as i64], |r| {
+                let detail: String = r.get(6)?;
+                Ok(AuditEntry {
+                    id: r.get(0)?,
+                    at: r.get(1)?,
+                    actor: r.get(2)?,
+                    action: r.get(3)?,
+                    project: r.get(4)?,
+                    target: r.get(5)?,
+                    detail: serde_json::from_str(&detail).unwrap_or_default(),
+                })
+            })?
+            .collect()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audit_log_is_append_only() {
+        let d = Db::in_memory().unwrap();
+        d.audit("a", "test", None, None, serde_json::json!({}))
+            .unwrap();
+        let r = d.with(|c| c.execute("DELETE FROM audit", []));
+        assert!(r.is_err());
+        let r = d.with(|c| c.execute("UPDATE audit SET actor = 'b'", []));
+        assert!(r.is_err());
+        assert_eq!(d.audit_log(None, None, 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn memberships_and_roles() {
+        let d = Db::in_memory().unwrap();
+        let u = d.create_user("alice", "Alice", None, false).unwrap();
+        let g = d
+            .create_group("lab", "", PermissionLevel::ReadAnnotate)
+            .unwrap();
+        d.set_member(g.id, u.id, GroupRole::Member).unwrap();
+        d.set_member(g.id, u.id, GroupRole::Owner).unwrap();
+        assert_eq!(d.role(g.id, u.id).unwrap(), Some(GroupRole::Owner));
+        assert_eq!(d.memberships(u.id).unwrap()[0].group.name, "lab");
+        assert!(d.create_user("alice", "", None, false).is_err());
+        assert!(d.create_user("bad login", "", None, false).is_err());
+    }
+}
