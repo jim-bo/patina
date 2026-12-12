@@ -905,7 +905,7 @@ impl State {
                             "seconds": seconds,
                         });
                         self.notice = Some(format!(
-                            "Registered {} onto {}: median error {:.2} {}",
+                            "Registered {} onto {}: expected accuracy ±{:.2} {} (median)",
                             self.slide_name(&j.moving),
                             self.slide_name(&j.fixed),
                             reg.error,

@@ -9,6 +9,7 @@ mod builtin;
 mod channels_ui;
 mod compare_cmds;
 mod decode;
+mod dialog;
 mod extensions;
 mod loader;
 #[cfg(not(target_arch = "wasm32"))]
@@ -17,6 +18,7 @@ mod mcp;
 mod models;
 mod objects;
 mod overview;
+mod prefs;
 mod project;
 #[cfg(not(target_arch = "wasm32"))]
 mod project_cmds;
@@ -27,6 +29,7 @@ mod render;
 mod server_cmds;
 #[cfg(not(target_arch = "wasm32"))]
 mod servers;
+mod toasts;
 mod viewer;
 mod wand;
 

@@ -351,7 +351,30 @@ fn input_inner(
                     }
                 }
             }
-            if (freehand_done || closed || resp.double_clicked_by(Primary))
+            // Enter closes a clicked polygon or ends a polyline, as in
+            // QuPath; Backspace takes back the last vertex. Both are taken
+            // here so the Enter shortcut (properties) does not also fire.
+            let mut enter = false;
+            if matches!(
+                it.drawing,
+                Some(Drawing::Path {
+                    freehand: false,
+                    ..
+                })
+            ) && !ctx.egui_wants_keyboard_input()
+            {
+                let none = egui::Modifiers::NONE;
+                enter = ctx.input_mut(|i| i.consume_key(none, egui::Key::Enter));
+                if ctx.input_mut(|i| i.consume_key(none, egui::Key::Backspace))
+                    && let Some(Drawing::Path { pts, .. }) = &mut it.drawing
+                {
+                    pts.pop();
+                    if pts.is_empty() {
+                        it.drawing = None;
+                    }
+                }
+            }
+            if (freehand_done || closed || enter || resp.double_clicked_by(Primary))
                 && let Some(Drawing::Path { tool, pts, .. }) = it.drawing.take()
                 && let Some(e) = finish_path(tool, pts, min_step)
             {
@@ -753,15 +776,32 @@ fn draw_annotation(
     if opts.names
         && let Some(n) = &a.name
     {
+        // On a dark label, kept inside the canvas so names of shapes at
+        // the edge stay readable; long names are cut short.
         let b = a.shape.bounds();
         let c = map(&[(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-        painter.text(
-            c,
-            egui::Align2::CENTER_CENTER,
-            n,
-            egui::FontId::proportional(13.0),
-            Color32::WHITE,
-        );
+        let text: String = if n.chars().count() > 40 {
+            n.chars().take(39).chain(['…']).collect()
+        } else {
+            n.clone()
+        };
+        let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), Color32::WHITE);
+        let pad = egui::vec2(6.0, 3.0);
+        let size = galley.size() + 2.0 * pad;
+        let bounds = painter.clip_rect().shrink(4.0);
+        let shape_rect = ERect::from_two_pos(map(&[b[0], b[1]]), map(&[b[2], b[3]]));
+        let mut r = ERect::from_center_size(c, size);
+        if !shape_rect.intersects(painter.clip_rect()) {
+            return;
+        }
+        if bounds.width() > size.x && bounds.height() > size.y {
+            r = r.translate(egui::vec2(
+                (bounds.left() - r.left()).max(0.0) + (bounds.right() - r.right()).min(0.0),
+                (bounds.top() - r.top()).max(0.0) + (bounds.bottom() - r.bottom()).min(0.0),
+            ));
+        }
+        painter.rect_filled(r, 4.0, Color32::from_black_alpha(170));
+        painter.galley(r.min + pad, galley, Color32::WHITE);
     }
 }
 
@@ -1106,11 +1146,10 @@ pub fn properties_window(
     mut d: PropsDraft,
     classes: &[PathClass],
 ) -> (Option<PropsDraft>, Option<Edit>) {
-    let mut open = true;
+    let mut open = !crate::dialog::escape(ctx);
     let mut ok = false;
     let mut cancel = false;
-    egui::Window::new("Annotation properties")
-        .collapsible(false)
+    crate::dialog::window("Annotation properties", ctx)
         .resizable(false)
         .open(&mut open)
         .show(ctx, |ui| {
