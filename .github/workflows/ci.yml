@@ -47,7 +47,8 @@ jobs:
         run: |
           mkdir -p test-data
           [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
-          echo "PATINA_TEST_SLIDE=$PWD/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
+          # github.workspace is a native path; $PWD in Git Bash on Windows is /d/... and Rust cannot open it.
+          echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
 
