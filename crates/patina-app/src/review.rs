@@ -489,10 +489,6 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
             missing.push(s.name.clone());
             continue;
         };
-        if open.as_deref() == Some(s.id.as_str()) {
-            skipped.push(s.name.clone());
-            continue;
-        }
         let text =
             std::fs::read_to_string(&file).map_err(|err| format!("{}: {err}", file.display()))?;
         let new: Value =
@@ -504,18 +500,66 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
             Value::String(t) if t == "Feature" => vec![new.clone()],
             _ => return Err(format!("{}: not GeoJSON features", file.display())),
         };
+        let mut parsed = Vec::new();
+        for mut f in list {
+            if class_of(&f).is_none() {
+                f["properties"]["classification"] = json!({"name": CANDIDATE_CLASS});
+            }
+            // Review classes keep their own colours when the file gives none.
+            let class = f["properties"]["classification"].clone();
+            if class.get("color").is_none()
+                && class.get("colorRGB").is_none()
+                && let Some((_, rgb)) = REVIEW_CLASSES
+                    .iter()
+                    .find(|(n, _)| Some(*n) == class_of(&f))
+            {
+                f["properties"]["classification"]["color"] = json!(rgb);
+            }
+            // Check each feature parses as a Patina annotation.
+            let a = patina_core::geojson::from_feature(&f)
+                .map_err(|err| format!("{}: {err}", file.display()))?;
+            parsed.push((f, a));
+        }
+        if open.as_deref() == Some(s.id.as_str()) {
+            // The open slide's annotations live in the viewer; add them there so the
+            // reviewer sees them at once and they are saved with the slide's edits.
+            let Some(anns) = v.annotations_mut() else {
+                skipped.push(s.name.clone());
+                continue;
+            };
+            // Importing again replaces the earlier candidate boxes; boxes the reviewer
+            // reclassified (to Redact, say) are no longer candidates and stay.
+            let old: Vec<String> = anns
+                .all()
+                .iter()
+                .filter(|a| a.class.as_deref() == Some(CANDIDATE_CLASS))
+                .map(|a| a.id.clone())
+                .collect();
+            if !old.is_empty() {
+                anns.remove(&old, true);
+            }
+            for (_, (a, class)) in parsed {
+                if let Some(c) = class
+                    && !anns
+                        .classes()
+                        .iter()
+                        .any(|k| k.name == c.name && k.color == c.color)
+                {
+                    anns.set_class_color(&c.name, c.color);
+                }
+                anns.add(a);
+                features += 1;
+            }
+            slides_done += 1;
+            continue;
+        }
         let saved = block_on(ctx.0.load_annotations(&ctx.1, &s.id)).map_err(e)?;
         let mut all = saved.features["features"]
             .as_array()
             .cloned()
             .unwrap_or_default();
-        for mut f in list {
-            if class_of(&f).is_none() {
-                f["properties"]["classification"] = json!({"name": CANDIDATE_CLASS});
-            }
-            // Check each feature parses as a Patina annotation.
-            patina_core::geojson::from_feature(&f)
-                .map_err(|err| format!("{}: {err}", file.display()))?;
+        all.retain(|f| class_of(f) != Some(CANDIDATE_CLASS));
+        for (f, _) in parsed {
             all.push(f);
             features += 1;
         }
