@@ -718,11 +718,20 @@ impl Extension for ProjectCommands {
                 |v, args| {
                     let ctx = project(v)?;
                     let name = opt_str(args, "name").ok_or("a name is required")?;
-                    let d = block_on(ctx.0.create_dataset(&ctx.1, &name, &opt_str(args, "description").unwrap_or_default()))
+                    let mut d = block_on(ctx.0.create_dataset(&ctx.1, &name, &opt_str(args, "description").unwrap_or_default()))
                         .map_err(e)?;
                     if !str_list(&args["slides"]).is_empty() {
                         let ids = slides(v, &ctx, args)?;
                         block_on(ctx.0.link_slides(&ctx.1, &d.id, &ids)).map_err(e)?;
+                        // The dataset was created empty; read it back so the
+                        // reply carries the count after linking.
+                        if let Some(now) = block_on(ctx.0.list_datasets(&ctx.1))
+                            .map_err(e)?
+                            .into_iter()
+                            .find(|x| x.id == d.id)
+                        {
+                            d = now;
+                        }
                     }
                     changed(v, serde_json::to_value(d).unwrap_or(Value::Null))
                 },

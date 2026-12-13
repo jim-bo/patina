@@ -429,3 +429,34 @@ fn library_browser_shows_every_slide_and_its_projects() {
     snapshot(&mut h, "library_browser");
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn create_dataset_reports_the_slides_it_was_given() {
+    let dir = temp_dir("dataset-count");
+    let path = dir.join("count.patina").to_string_lossy().into_owned();
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "path": path, "name": "Count" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    let ids: Vec<String> = run(&mut h, "project.list-slides", json!({}))["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids.len(), 2);
+
+    let d = run(
+        &mut h,
+        "project.create-dataset",
+        json!({ "name": "Both", "slides": ids }),
+    );
+    assert_eq!(d["slide_count"], 2, "{d}");
+
+    let empty = run(&mut h, "project.create-dataset", json!({ "name": "Empty" }));
+    assert_eq!(empty["slide_count"], 0, "{empty}");
+}
