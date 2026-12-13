@@ -2048,12 +2048,16 @@ impl ProjectStore for LocalStore {
     }
 
     async fn list_registrations(&self, project: &ProjectId) -> Result<Vec<RegistrationRecord>> {
-        self.check(project)?;
+        // A project sees the registrations between its own slides.
+        let w = self.within(project)?;
+        let sql = format!(
+            "SELECT id, json, revision, created_by, created_at, updated_at
+             FROM registration WHERE {} AND {} ORDER BY id",
+            w.slides("fixed_id"),
+            w.slides("moving_id")
+        );
         let rows: Vec<(i64, String, i64, String, String, String)> = self.with(|c| {
-            let mut st = c.prepare(
-                "SELECT id, json, revision, created_by, created_at, updated_at
-                 FROM registration ORDER BY id",
-            )?;
+            let mut st = c.prepare(&sql)?;
             st.query_map([], |r| {
                 Ok((
                     r.get(0)?,
@@ -2086,9 +2090,21 @@ impl ProjectStore for LocalStore {
         project: &ProjectId,
         record: &RegistrationRecord,
     ) -> Result<RegistrationRecord> {
-        self.check(project)?;
+        let w = self.within(project)?;
         let fixed = parse_id(&record.fixed, "slide")?;
         let moving = parse_id(&record.moving, "slide")?;
+        for slide in [fixed, moving] {
+            let sql = format!(
+                "SELECT COUNT(*) FROM slide WHERE id = ?1 AND {}",
+                w.slides("id")
+            );
+            let n: i64 = self.with(|c| c.query_row(&sql, [slide], |r| r.get(0)))?;
+            if n == 0 {
+                return Err(PatinaError::NotFound(format!(
+                    "slide {slide} in this project"
+                )));
+            }
+        }
         let (actor, t) = (self.actor(), now());
         let mut stored = record.clone();
         stored.id = String::new();
@@ -2126,9 +2142,14 @@ impl ProjectStore for LocalStore {
     }
 
     async fn delete_registration(&self, project: &ProjectId, id: &RegistrationId) -> Result<()> {
-        self.check(project)?;
+        let w = self.within(project)?;
         let key = parse_id(id, "registration")?;
-        let n = self.with(|c| c.execute("DELETE FROM registration WHERE id = ?1", [key]))?;
+        let sql = format!(
+            "DELETE FROM registration WHERE id = ?1 AND {} AND {}",
+            w.slides("fixed_id"),
+            w.slides("moving_id")
+        );
+        let n = self.with(|c| c.execute(&sql, [key]))?;
         if n == 0 {
             return Err(PatinaError::NotFound(format!("registration {id}")));
         }
