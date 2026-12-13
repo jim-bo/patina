@@ -57,55 +57,12 @@ impl MeasureRun {
         dets: &Detections,
         args: &Value,
     ) -> Result<Self, String> {
-        use patina_analysis::compartments::{Compartment, MeasureParams, Stat};
+        use patina_analysis::compartments::{MeasureParams, objects_of};
         if dets.is_empty() {
             return Err("no detections to measure: run Analyze > Cell detection first".into());
         }
-        let mut p = MeasureParams::default();
-        if let Some(a) = args["compartments"].as_array() {
-            p.compartments = a
-                .iter()
-                .map(|x| Compartment::parse(x.as_str().unwrap_or("")))
-                .collect::<Result<_, _>>()?;
-        }
-        if let Some(a) = args["stats"].as_array() {
-            p.stats = a
-                .iter()
-                .map(|x| Stat::parse(x.as_str().unwrap_or("")))
-                .collect::<Result<_, _>>()?;
-        }
-        if let Some(a) = args["channels"].as_array() {
-            let list: Vec<usize> = a
-                .iter()
-                .map(|c| {
-                    match c {
-                        Value::Number(n) => n.as_u64().map(|n| n as usize),
-                        Value::String(s) => names.iter().position(|n| n == s),
-                        _ => None,
-                    }
-                    .ok_or_else(|| format!("no channel {c}; channels: {names:?}"))
-                })
-                .collect::<Result<_, _>>()?;
-            if !list.is_empty() {
-                p.channels = Some(list);
-            }
-        }
-        if let Some(v) = args["pixel_size_um"].as_f64() {
-            p.pixel_size_um = Some(v);
-        }
-        if let Some(v) = args["membrane_um"].as_f64() {
-            if v.is_nan() || v <= 0.0 {
-                return Err("membrane_um must be positive".into());
-            }
-            p.membrane_um = v;
-        }
-        let objects: Vec<patina_analysis::compartments::Object> = dets
-            .items()
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (i, d.nucleus.clone(), d.cell.clone()))
-            .collect();
-        let ids = dets.items().iter().map(|d| d.id).collect();
+        let p = MeasureParams::from_args(args, &names)?;
+        let (objects, ids) = objects_of(dets);
         let progress = Arc::new(Progress::new());
         let (pr, src) = (progress.clone(), source.clone());
         let job = Job::spawn(ctx, move || {
@@ -137,25 +94,11 @@ impl MeasureRun {
     /// many cells got values and the number of columns.
     pub fn finish(ids: &[u64], dets: &mut Detections, out: Measured) -> (usize, usize) {
         let (columns, rows) = out;
-        let index: std::collections::HashMap<u64, usize> = dets
-            .items()
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (d.id, i))
-            .collect();
-        let rows: Vec<(usize, Vec<f32>)> = rows
-            .into_iter()
-            .filter_map(|(k, v)| Some((*index.get(ids.get(k)?)?, v)))
-            .collect();
-        let n = rows.len();
-        dets.set_values(&columns, &rows);
-        if let Some(g) = dets.gating.clone()
-            && !g.markers.is_empty()
-            && let Err(e) = g.apply(dets)
-        {
+        let (n, c, gating) = patina_core::analysis::merge_measurements(dets, ids, &columns, rows);
+        if let Some(e) = gating {
             log::warn!("gating not re-applied after measuring: {e}");
         }
-        (n, columns.len())
+        (n, c)
     }
 }
 
@@ -168,6 +111,8 @@ pub struct MeasureDraft {
     pub full_resolution: bool,
     pub pixel_size_um: f64,
     pub membrane_um: f64,
+    /// Measure on the server the slide is on, not this computer.
+    pub on_server: bool,
 }
 
 impl Default for MeasureDraft {
@@ -178,6 +123,7 @@ impl Default for MeasureDraft {
             full_resolution: true,
             pixel_size_um: 0.5,
             membrane_um: 1.0,
+            on_server: cfg!(target_arch = "wasm32"),
         }
     }
 }
@@ -187,6 +133,7 @@ pub fn measure_dialog(
     mut d: MeasureDraft,
     cells: usize,
     channels: usize,
+    server: Option<&str>,
 ) -> (Option<MeasureDraft>, Option<Edit>) {
     let mut open = true;
     let mut run = None;
@@ -242,9 +189,10 @@ pub fn measure_dialog(
                 "{columns} columns, about {} MB for these cells",
                 (columns * cells * 4) / 1_000_000
             ));
+            crate::analysis::run_on_row(ui, &mut d.on_server, server);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let ok = columns > 0 && cells > 0;
+                let ok = columns > 0 && cells > 0 && (d.on_server || crate::analysis::LOCAL);
                 if ui.add_enabled(ok, egui::Button::new("Measure")).clicked() {
                     let comps: Vec<&str> = COMPARTMENTS
                         .iter()
@@ -265,6 +213,9 @@ pub fn measure_dialog(
                     });
                     if !d.full_resolution {
                         args["pixel_size_um"] = json!(d.pixel_size_um);
+                    }
+                    if server.is_some() {
+                        args["on"] = json!(if d.on_server { "server" } else { "local" });
                     }
                     run = Some(("multiplex.measure", args));
                 }
