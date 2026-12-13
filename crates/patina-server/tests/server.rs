@@ -317,6 +317,54 @@ fn signing_in_and_out() {
 }
 
 #[test]
+fn repeated_wrong_passwords_slow_down_sign_in() {
+    let t = start_with(|d| Config {
+        data_dir: d.to_path_buf(),
+        auth: patina_server::oidc::AuthConfig {
+            rate_limit: patina_server::throttle::RateLimit {
+                after_failures: 3,
+                first_delay_secs: 60,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Config::default()
+    });
+    login(&t, "admin")
+        .create_user("carol", PASSWORD, false)
+        .unwrap();
+    let opts = ConnectOptions::default();
+    for _ in 0..3 {
+        assert!(matches!(
+            ServerStore::login(&t.url, "admin", "wrong password", &opts),
+            Err(PatinaError::Unauthorized(_))
+        ));
+    }
+    // Now even the right password waits, and the server says for how long.
+    match ServerStore::login(&t.url, "admin", PASSWORD, &opts) {
+        Err(PatinaError::Backend(m)) => assert!(m.contains("try again in"), "{m}"),
+        other => panic!("expected a wait, got {:?}", other.map(|_| ())),
+    }
+    let reply = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .new_agent()
+        .post(&format!("{}/api/v1/auth/login", t.url))
+        .header("content-type", "application/json")
+        .send(json!({ "login": "Admin", "password": PASSWORD }).to_string())
+        .unwrap();
+    assert_eq!(reply.status(), 429);
+    let wait: u64 = reply.headers()["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((59..=60).contains(&wait), "{wait}");
+    // Other accounts are not affected.
+    login(&t, "carol");
+}
+
+#[test]
 fn a_server_project_organises_like_a_local_one() {
     let t = start();
     let (_admin, alice, _bob, _g, p, s) = lab(&t, PermissionLevel::ReadAnnotate);

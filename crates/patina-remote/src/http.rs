@@ -44,6 +44,8 @@ pub fn status_error(status: u16, body: &str) -> PatinaError {
             actual: v["actual"].as_u64().unwrap_or(0),
         },
         501 => PatinaError::Unsupported(msg),
+        // Too many failed sign-ins: the message says how long to wait.
+        429 => PatinaError::Backend(msg),
         _ => PatinaError::Backend(format!("server answered {status}: {msg}")),
     }
 }

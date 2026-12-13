@@ -71,6 +71,9 @@ pub struct AuthConfig {
     /// (who keep it as a way in when the identity provider is down).
     #[serde(default)]
     pub disable_passwords: bool,
+    /// When password sign-in slows down after failures (`[auth.rate_limit]`).
+    #[serde(default)]
+    pub rate_limit: crate::throttle::RateLimit,
     /// Single sign-on providers, shown in this order.
     #[serde(default)]
     pub oidc: Vec<ProviderConfig>,
@@ -669,6 +672,18 @@ mod tests {
         assert!(p.allow_signup && p.sync_on_login);
         let pr = Provider::new(p).unwrap();
         assert_eq!(pr.info().label, "Sign in with kc");
+    }
+
+    #[test]
+    fn rate_limit_is_configurable() {
+        let f: ServerFile = toml::from_str("[auth]\n").unwrap();
+        assert_eq!(f.auth.rate_limit.after_failures, 10);
+        let f: ServerFile =
+            toml::from_str("[auth.rate_limit]\nafter_failures = 5\nmax_delay_secs = 60\n").unwrap();
+        assert_eq!(f.auth.rate_limit.after_failures, 5);
+        assert_eq!(f.auth.rate_limit.max_delay_secs, 60);
+        assert_eq!(f.auth.rate_limit.ip_after_failures, 100);
+        assert!(toml::from_str::<ServerFile>("[auth.rate_limit]\nattempts = 5\n").is_err());
     }
 
     #[test]
