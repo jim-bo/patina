@@ -32,7 +32,7 @@ file's size and SHA-256 against Patina's built-in catalogue
 (`crates/patina-analysis/src/catalogue.json`), writes each model's card
 beside its weights, and makes them available right away. Nothing is
 installed if a check fails. Agents and scripts use
-`analysis.models-available`, `analysis.download-models` and
+`analysis.list-models`, `analysis.download-models` and
 `analysis.download-status`; `cargo run --release -p patina-analysis
 --example fetch_models -- DIR [NAME...]` does the same from a terminal.
 
@@ -184,7 +184,7 @@ Without a pixel size on the slide, lengths and areas are in pixels (`px`,
 | --- | --- |
 | `analysis.detectors` | The detectors this build has, whether each can run, its parameters, and the model folders |
 | `analysis.detect` | Start detection on an `annotation` (default: the selected one), a `rect` `[x, y, w, h]` or the `whole_slide`, with a `detector` id and `params`; `on` is `local` or `server` (see below) |
-| `analysis.models-available`, `analysis.download-models`, `analysis.download-status`, `settings.data-folder` | Models on offer, downloading them in the background, and the data folder they go in |
+| `analysis.list-models`, `analysis.download-models`, `analysis.download-status`, `settings.data-folder` | Models on offer, downloading them in the background, and the data folder they go in |
 | `analysis.status`, `analysis.cancel` | Progress of the running detection (or the outcome of the last one); stop it |
 | `detections.summary` | Count, classes, runs, and mean, std, min, max of every measurement |
 | `detections.table` | Rows of the measurement table (`offset`, `limit` up to 1000, `columns`) |

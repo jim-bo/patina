@@ -130,7 +130,7 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
         v[v.len() * 3 / 4]
     };
     let want = rows.iter().filter(|r| val(r, cd8) >= t).count();
-    let s = run(&mut h, "select.cells", json!({"column": cd8, "min": t}));
+    let s = run(&mut h, "selection.set", json!({"column": cd8, "min": t}));
     assert_eq!(s["count"], want, "{s}");
     assert_eq!(selected(&mut h), want);
     assert_eq!(run(&mut h, "state.get", json!({}))["selected_cells"], want);
@@ -138,7 +138,7 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     // Set operations.
     let s = run(
         &mut h,
-        "select.cells",
+        "selection.set",
         json!({"column": "Cell: CD3 mean", "min": t, "op": "intersect"}),
     );
     let both = rows
@@ -148,24 +148,24 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     assert_eq!(s["count"], both);
     run(
         &mut h,
-        "select.cells",
+        "selection.set",
         json!({"indices": [0, 1, 2], "op": "add"}),
     );
     assert!(selected(&mut h) >= both);
     run(
         &mut h,
-        "select.cells",
+        "selection.set",
         json!({"indices": [0, 1, 2], "op": "remove"}),
     );
-    run(&mut h, "select.invert", json!({}));
+    run(&mut h, "selection.invert", json!({}));
     let inv = selected(&mut h);
-    run(&mut h, "select.invert", json!({}));
+    run(&mut h, "selection.invert", json!({}));
     assert_eq!(inv + selected(&mut h), n);
-    assert!(fails(&mut h, "select.cells", json!({"op": "xor"})).contains("unknown op"));
-    assert!(fails(&mut h, "select.cells", json!({"column": "nope"})).contains("nope"));
+    assert!(fails(&mut h, "selection.set", json!({"op": "xor"})).contains("unknown op"));
+    assert!(fails(&mut h, "selection.set", json!({"column": "nope"})).contains("nope"));
 
     // Scopes: the selection, the slide, the view and an annotation.
-    run(&mut h, "select.cells", json!({"column": cd8, "min": t}));
+    run(&mut h, "selection.set", json!({"column": cd8, "min": t}));
     let sum = run(
         &mut h,
         "stats.summary",
@@ -210,7 +210,7 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     assert_eq!(a["cells"], in_left, "{a}");
     assert!(a["by_class"].is_object());
     // The selected annotation, too.
-    let s = run(&mut h, "select.cells", json!({"scope": "annotation"}));
+    let s = run(&mut h, "selection.set", json!({"scope": "annotation"}));
     assert_eq!(s["count"], in_left);
     assert!(fails(&mut h, "stats.summary", json!({"scope": "lens"})).contains("lens is off"));
 
@@ -246,7 +246,7 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     assert_eq!(c["cells"], both, "{c}");
     let list = run(&mut h, "population.list", json!({}));
     assert_eq!(list["populations"].as_array().unwrap().len(), 3);
-    let s = run(&mut h, "select.cells", json!({"population": "CD8 high"}));
+    let s = run(&mut h, "selection.set", json!({"population": "CD8 high"}));
     assert_eq!(s["count"], want);
     let k = run(
         &mut h,
@@ -266,7 +266,7 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     assert!(m["z"][ci][0].as_f64().unwrap() > 0.0, "{m}");
     run(&mut h, "population.delete", json!({"name": "Right"}));
     assert!(
-        fails(&mut h, "select.cells", json!({"population": "Right"})).contains("no population")
+        fails(&mut h, "selection.set", json!({"population": "Right"})).contains("no population")
     );
 
     // A histogram with the selection counted apart.
@@ -299,7 +299,7 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     let big = 1e6;
     let s = run(
         &mut h,
-        "select.cells",
+        "selection.set",
         json!({"lasso": {"x": "PC 1", "y": "PC 2", "points": [[-big, -big], [0.0, -big], [0.0, big], [-big, big]]}}),
     );
     assert_eq!(s["count"], neg, "{s}");
@@ -340,7 +340,7 @@ fn selection_scopes_populations_stats_embeddings_and_density() {
     );
     assert_eq!(imp["matched"], 10, "{imp}");
     assert_eq!(imp["columns"], json!(["score"]));
-    let s = run(&mut h, "select.cells", json!({"class": "C7"}));
+    let s = run(&mut h, "selection.set", json!({"class": "C7"}));
     assert_eq!(s["count"], 10);
 
     // Density maps: all cells, and percent of them in a population.
@@ -417,7 +417,7 @@ fn brushing_in_plots_selects_cells_everywhere() {
     let n = cells(&mut h);
     let hist = run(
         &mut h,
-        "stats.view-open",
+        "stats.open-plot",
         json!({"kind": "histogram", "x": "Cell: CD8 mean"}),
     )["id"]
         .as_u64()
@@ -458,7 +458,7 @@ fn brushing_in_plots_selects_cells_everywhere() {
     // "add" keeps what was brushed.
     let s = run(
         &mut h,
-        "select.cells",
+        "selection.set",
         json!({"column": "Cell: CD8 mean", "max": 0.0, "op": "add"}),
     );
     assert!(s["count"].as_u64().unwrap() as usize >= high);
@@ -466,13 +466,13 @@ fn brushing_in_plots_selects_cells_everywhere() {
     // The table, a heatmap of the gated classes and a density map, drawn
     // together.
     run(&mut h, "view.measurements", json!({}));
-    run(&mut h, "stats.view-open", json!({"kind": "heatmap"}));
+    run(&mut h, "stats.open-plot", json!({"kind": "heatmap"}));
     run(
         &mut h,
         "multiplex.set-gate",
         json!({"marker": "CD8", "auto": "otsu-log"}),
     );
-    run(&mut h, "select.cells", json!({"class": "CD8"}));
+    run(&mut h, "selection.set", json!({"class": "CD8"}));
     run(
         &mut h,
         "density.create",

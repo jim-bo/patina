@@ -304,7 +304,7 @@ impl Extension for Builtins {
         );
         r.add(
             Command::new(
-                "image.channels-show-all",
+                "image.show-all-channels",
                 "Show all channels",
                 Menu::Image,
                 |v| edit_channels(v, |_, c| c.visible = true),
@@ -314,7 +314,7 @@ impl Extension for Builtins {
         );
         r.add(
             Command::new(
-                "image.channels-hide-all",
+                "image.hide-all-channels",
                 "Hide all channels",
                 Menu::Image,
                 |v| edit_channels(v, |_, c| c.visible = false),

@@ -14,8 +14,8 @@ compartment measurements and gates from [multiplex.md](multiplex.md), but any
 measurement column can be plotted, including H&E nucleus measurements.
 
 Everything is a command in the registry, so the panel, `--automation`
-scripts and the MCP server (`select_cells`, `stats_summary` and so on) do the
-same thing. A lasso on a scatter plot is a `select.cells` call with a
+scripts and the MCP server (`selection_set`, `stats_summary` and so on) do the
+same thing. A lasso on a scatter plot is a `selection.set` call with a
 `lasso` query, exactly as an agent would send it.
 
 ![The Explore panel: a CD8 histogram and a PCA scatter brushed together, the selected cells in yellow on the slide, and a density map](screenshots/explore.png)
@@ -39,7 +39,7 @@ the cells in both. On the slide the selected cells are outlined in yellow and
 the rest fade; zoomed far out they are yellow dots. The plots draw the
 selection in the same yellow.
 
-`select.cells` takes a query and an `op` (`set`, `add`, `remove`,
+`selection.set` takes a query and an `op` (`set`, `add`, `remove`,
 `intersect`). A query is any of:
 
 - `column` with `min` and/or `max`: a measurement range
@@ -86,8 +86,8 @@ A pattern for agents: put the lens over each region of interest and ask for
 ## Plots
 
 The Plots row adds a histogram, a scatter plot or a heatmap
-(`stats.view-open` with `kind`, `x`, `y`, `columns`, `log`; `stats.view-set`
-changes one and `stats.view-close` closes it). Plots show every cell, with
+(`stats.open-plot` with `kind`, `x`, `y`, `columns`, `log`; `stats.set-plot`
+changes one and `stats.close-plot` closes it). Plots show every cell, with
 the selection on top:
 
 - **Histogram**: 60 bins between the 0.5th and 99.5th percentiles (outliers

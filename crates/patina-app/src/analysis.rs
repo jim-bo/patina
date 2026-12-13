@@ -164,7 +164,7 @@ fn register(r: &mut Registry) {
     let none = Modifiers::NONE;
     r.add(
         Command::new(
-            "analysis.detect-cells",
+            "analysis.detect-dialog",
             "Cell detection…",
             Menu::Analyze,
             |v| v.request_analysis_dialog("detect"),
@@ -228,7 +228,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::new(
-            "analysis.models",
+            "analysis.download-models-dialog",
             "Download models…",
             Menu::Analyze,
             |v| v.request_analysis_dialog("models"),
@@ -237,7 +237,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
-            "analysis.models-available",
+            "analysis.list-models",
             "Models available to download",
             Menu::Analyze,
             json!({"type": "object", "properties": {
@@ -988,7 +988,7 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
                                 json!({ "index": i, "center": !shift }),
                             ));
                             edits.push((
-                                "select.cells",
+                                "selection.set",
                                 json!({"indices": [i], "op": if shift { "add" } else { "set" }}),
                             ));
                         }
@@ -1227,7 +1227,7 @@ pub fn dialog(
             if detectors.is_empty() {
                 ui.label("No detection models are installed.");
                 if ui.button("Download models…").clicked() {
-                    run = Some(("analysis.models", json!({})));
+                    run = Some(("analysis.download-models-dialog", json!({})));
                 }
                 ui.weak("Or put a model card (.json) and its weights in one of:");
                 for f in model_folders() {

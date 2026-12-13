@@ -916,6 +916,7 @@ impl fmt::Debug for Command {
 #[derive(Default)]
 pub struct Registry {
     commands: Vec<Command>,
+    aliases: Vec<(&'static str, &'static str)>,
     detectors: Vec<Arc<dyn Detector>>,
     extensions: Vec<&'static str>,
 }
@@ -924,6 +925,7 @@ impl fmt::Debug for Registry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Registry")
             .field("commands", &self.commands)
+            .field("aliases", &self.aliases)
             .field(
                 "detectors",
                 &self
@@ -978,8 +980,40 @@ impl Registry {
         self.detectors.iter().find(|d| d.id() == id)
     }
 
+    /// The command with this id, or with the id an old id was renamed to
+    /// (see [`Registry::alias`]).
     pub fn get(&self, id: &str) -> Option<&Command> {
+        let id = self.resolve(id);
         self.commands.iter().find(|c| c.id == id)
+    }
+
+    /// Keep an old command id working after a rename: [`Registry::get`],
+    /// [`Registry::run`] and [`Registry::call`] with `old` reach the
+    /// command `new`. Command lists, menus and the MCP tool list show only
+    /// `new`. A command registered under `old` itself still wins.
+    pub fn alias(&mut self, old: &'static str, new: &'static str) {
+        if let Some(a) = self.aliases.iter_mut().find(|(o, _)| *o == old) {
+            a.1 = new;
+        } else {
+            self.aliases.push((old, new));
+        }
+    }
+
+    /// Old command ids and the ids they were renamed to.
+    pub fn aliases(&self) -> &[(&'static str, &'static str)] {
+        &self.aliases
+    }
+
+    /// The current id for `id`: itself, unless it is an old id that was
+    /// renamed and no command is registered under it.
+    pub fn resolve<'a>(&'a self, id: &'a str) -> &'a str {
+        if self.commands.iter().any(|c| c.id == id) {
+            return id;
+        }
+        self.aliases
+            .iter()
+            .find(|(old, _)| *old == id)
+            .map_or(id, |(_, new)| new)
     }
 
     pub fn commands(&self) -> &[Command] {
@@ -1115,5 +1149,28 @@ mod tests {
         assert!(r.call("z.by", &mut m, &json!({})).is_err());
         assert!(r.call("nope", &mut m, &json!({})).is_err());
         assert!(r.get("z.by").unwrap().describe_json()["params"].is_object());
+    }
+
+    #[test]
+    fn old_ids_reach_renamed_commands() {
+        let mut r = Registry::default();
+        r.add(Command::new("v.zoom-in", "Zoom", Menu::View, |v| {
+            v.zoom_by(2.0)
+        }));
+        r.alias("v.in", "v.zoom-in");
+        let mut m = Mock::default();
+        assert!(r.run("v.in", &mut m));
+        assert_eq!(m.zoomed, 2.0);
+        assert_eq!(r.get("v.in").unwrap().id, "v.zoom-in");
+        assert_eq!(r.resolve("v.in"), "v.zoom-in");
+        assert_eq!(r.commands().len(), 1);
+
+        // A command registered under the old id itself wins.
+        r.add(Command::new("v.in", "Other", Menu::View, |v| {
+            v.zoom_by(5.0)
+        }));
+        assert_eq!(r.resolve("v.in"), "v.in");
+        r.run("v.in", &mut m);
+        assert_eq!(m.zoomed, 5.0);
     }
 }
