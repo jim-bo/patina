@@ -153,6 +153,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `POST .../slides/{s}/analysis` | start cell detection (`kind: detect`, `detector`, `params`, and `region`, `rect`, `whole_slide` or `annotation`) or compartment measuring (`kind: measure`) as a background job |
 | `GET .../slides/{s}/detections`, `PUT`, `DELETE`, `GET .../detections/summary` | stored detections (the app's binary format), and their summary as JSON |
 | `GET /jobs?project=&slide=&active=`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | the caller's jobs (administrators: all), one job's progress, cancel |
+| `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
 
 Outside `/api/v1`: `POST /mcp` is remote MCP for agents, acting as the
 signed-in user through these same routes, and `/` serves the browser

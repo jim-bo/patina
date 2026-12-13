@@ -1,0 +1,888 @@
+//! Reader studies on the server: `/api/v1/studies`.
+//!
+//! The server is where blinding holds. Readers never get project access
+//! for a study: they reach a case's pixels through the study (under its
+//! blinded case id, without the slide name, metadata or label images), and
+//! they only ever get their own reads back. AI output is sent for a case
+//! only when the arm's mode allows it at that moment (after the first
+//! answers are locked, in a second-read arm). A blinded coordinator sees
+//! progress counts, not answers, until the study is locked. Every read
+//! saved, every submission, every AI reveal and every export goes to the
+//! audit log.
+//!
+//! The rules themselves are in `patina_core::study`, shared with the app.
+
+use std::sync::Arc;
+
+use axum::extract::{Path as UrlPath, Query, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use patina_core::project::ProjectStore;
+use patina_core::study::{
+    AiModel, Mode, REFERENCE, Read, ReadEvent, ReadStatus, Study, StudyStatus, TrailStep, progress,
+};
+use patina_core::study_results::{
+    Truth, ai_read_from_detections, derive_answers, imrmc, reads_csv, results, shapes_geojson,
+};
+use patina_core::{Action, Detections, PatinaError, SlideInfo, TileKey, TileSource};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use crate::db::{self, User};
+use crate::error::{ApiError, ApiResult};
+use crate::pixels;
+use crate::server::{Caller, Server, open_uri, p_id};
+
+type St = State<Arc<Server>>;
+
+/// What the caller is to a study.
+struct Role {
+    coordinator: bool,
+    reader: bool,
+}
+
+fn not_found(id: &str) -> ApiError {
+    ApiError::not_found(format!("study {id}"))
+}
+
+/// The study and the caller's role. Anyone who is neither coordinator nor
+/// (once it is open) reader gets 404, as if it did not exist.
+fn load(st: &Server, user: &User, id: &str) -> ApiResult<(Study, Role)> {
+    let s = st.db.study(id)?.ok_or_else(|| not_found(id))?;
+    let mut coordinator = user.admin || s.coordinator == user.login;
+    if !coordinator && let Some(row) = st.db.project(&s.project)? {
+        coordinator = st.access(user, &row)?.allows(Action::Manage);
+    }
+    let reader = s.status != StudyStatus::Draft && s.readers.contains(&user.login);
+    if !coordinator && !reader {
+        return Err(not_found(id));
+    }
+    Ok((
+        s,
+        Role {
+            coordinator,
+            reader,
+        },
+    ))
+}
+
+fn need_coordinator(r: &Role) -> ApiResult<()> {
+    if r.coordinator {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "only the study's coordinator may do this",
+        ))
+    }
+}
+
+fn need_reader(r: &Role) -> ApiResult<()> {
+    if r.reader {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden("you are not a reader in this study"))
+    }
+}
+
+/// Answers and exports: only once locked if the coordinator is blind.
+fn need_unblinded(s: &Study, r: &Role) -> ApiResult<()> {
+    need_coordinator(r)?;
+    if s.blinding.coordinator_blind && s.status != StudyStatus::Locked {
+        return Err(ApiError::forbidden(
+            "the study is blinded: answers and results are available once it is locked",
+        ));
+    }
+    Ok(())
+}
+
+fn summary(s: &Study, role: &Role) -> Value {
+    json!({
+        "id": s.id,
+        "title": s.title,
+        "status": s.status,
+        "project": if role.coordinator { json!(s.project) } else { Value::Null },
+        "role": if role.coordinator { "coordinator" } else { "reader" },
+        "arms": s.arms.len(),
+        "cases": s.cases.len(),
+        "readers": if role.coordinator { s.readers.len() } else { 0 },
+    })
+}
+
+async fn list(State(st): St, c: Caller) -> ApiResult<Json<Vec<Value>>> {
+    let mut out = Vec::new();
+    for s in st.db.studies()? {
+        if let Ok((s, role)) = load(&st, &c.user, &s.id) {
+            out.push(summary(&s, &role));
+        }
+    }
+    Ok(Json(out))
+}
+
+async fn create(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(mut s): Json<Study>,
+) -> ApiResult<Json<Study>> {
+    let (_, access, _) = st.visible(&c.user, &p)?;
+    access
+        .check(Action::Organise)
+        .map_err(ApiError::forbidden)?;
+    s.id = format!(
+        "st-{}",
+        crate::auth::new_token()?.replace(['-', '_'], "x")[..12].to_owned()
+    );
+    s.project = p.clone();
+    s.coordinator = c.user.login.clone();
+    s.status = StudyStatus::Draft;
+    s.created = db::now();
+    s.opened = None;
+    s.normalise();
+    st.db.save_study(&s)?;
+    st.audit(
+        &c.user,
+        "study_create",
+        Some(&p),
+        Some(&s.id),
+        json!({"title": s.title}),
+    );
+    Ok(Json(s))
+}
+
+async fn get_study(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    if role.coordinator {
+        let mut v = serde_json::to_value(&s).map_err(ApiError::internal)?;
+        v["role"] = json!("coordinator");
+        v["reader"] = json!(role.reader);
+        return Ok(Json(v));
+    }
+    Ok(Json(s.reader_view()))
+}
+
+/// Replace a draft's definition.
+async fn update(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Json(mut new): Json<Study>,
+) -> ApiResult<Json<Study>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    if s.status != StudyStatus::Draft {
+        return Err(ApiError::bad(
+            "the study is open: its case list, form and arms are frozen",
+        ));
+    }
+    new.id = s.id.clone();
+    new.project = s.project.clone();
+    new.coordinator = s.coordinator.clone();
+    new.status = StudyStatus::Draft;
+    new.created = s.created.clone();
+    if new.design.seed.is_empty() {
+        new.design.seed = s.design.seed.clone();
+    }
+    new.normalise();
+    st.db.save_study(&new)?;
+    st.audit(
+        &c.user,
+        "study_update",
+        Some(&s.project),
+        Some(&id),
+        json!({}),
+    );
+    Ok(Json(new))
+}
+
+async fn delete(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<StatusCode> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    if s.status != StudyStatus::Draft {
+        return Err(ApiError::bad(
+            "only a draft study can be deleted; lock it instead",
+        ));
+    }
+    st.db.delete_study(&id)?;
+    st.audit(
+        &c.user,
+        "study_delete",
+        Some(&s.project),
+        Some(&id),
+        json!({}),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Validate, check every case's slide is in the project, and open.
+async fn open(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<Json<Study>> {
+    let (mut s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    if s.status != StudyStatus::Draft {
+        return Err(ApiError::bad("the study is already open"));
+    }
+    s.validate().map_err(ApiError::bad)?;
+    let row = st
+        .db
+        .project(&s.project)?
+        .ok_or_else(|| ApiError::bad("the study's project no longer exists"))?;
+    let h = st.handle(&row)?;
+    for case in &s.cases {
+        h.store
+            .get_slide(&p_id(&h), &case.slide)
+            .await
+            .map_err(|_| {
+                ApiError::bad(format!(
+                    "case {}: slide {} is not in the project",
+                    case.id, case.slide
+                ))
+            })?;
+    }
+    for r in &s.readers {
+        st.db
+            .user_by_login(r)
+            .map_err(|_| ApiError::bad(format!("reader {r} has no account on this server")))?;
+    }
+    s.status = StudyStatus::Open;
+    s.opened = Some(db::now());
+    st.db.save_study(&s)?;
+    st.audit(
+        &c.user,
+        "study_open",
+        Some(&s.project),
+        Some(&id),
+        json!({"protocol": s, "cases": s.cases.len(), "readers": s.readers}),
+    );
+    Ok(Json(s))
+}
+
+async fn lock(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<Json<Study>> {
+    let (mut s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    if s.status != StudyStatus::Open {
+        return Err(ApiError::bad("only an open study can be locked"));
+    }
+    s.status = StudyStatus::Locked;
+    st.db.save_study(&s)?;
+    st.audit(
+        &c.user,
+        "study_lock",
+        Some(&s.project),
+        Some(&id),
+        json!({}),
+    );
+    Ok(Json(s))
+}
+
+/// The caller's reads in order, with status and when each may start.
+async fn worklist(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_reader(&role)?;
+    let me = &c.user.login;
+    let mine: Vec<_> = st
+        .db
+        .study_read_summaries(&id)?
+        .into_iter()
+        .filter(|r| &r.reader == me)
+        .collect();
+    let items: Vec<Value> = s
+        .worklist(me)
+        .into_iter()
+        .map(|(arm, case)| {
+            let r = mine.iter().find(|r| r.arm == arm && r.case == case);
+            let mode = s.arm(&arm).map(|a| a.mode).unwrap_or_default();
+            json!({
+                "arm": arm,
+                "mode": mode,
+                "case": case,
+                "training": s.case(&case).is_some_and(|c| c.training),
+                "status": r.map_or("not_started", |r| match r.status {
+                    ReadStatus::Draft => "draft",
+                    ReadStatus::Submitted => "submitted",
+                }),
+                "available_after": s.washout_until(&mine, me, &arm, &case).map(patina_core::time::rfc3339),
+            })
+        })
+        .collect();
+    let done = items.iter().filter(|i| i["status"] == "submitted").count();
+    Ok(Json(
+        json!({"study": id, "reader": me, "done": done, "total": items.len(), "items": items}),
+    ))
+}
+
+fn check_item(s: &Study, me: &str, arm: &str, case: &str) -> ApiResult<Mode> {
+    if !s.worklist(me).iter().any(|(a, c)| a == arm && c == case) {
+        return Err(ApiError::not_found(format!(
+            "no case {case} in arm {arm} for you"
+        )));
+    }
+    Ok(s.arm(arm).map(|a| a.mode).unwrap_or_default())
+}
+
+/// The caller's read of a case (an empty draft if not started).
+async fn get_read(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
+) -> ApiResult<Json<Read>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_reader(&role)?;
+    check_item(&s, &c.user.login, &arm, &case)?;
+    let r = st
+        .db
+        .study_read(&id, &c.user.login, &arm, &case, false)?
+        .unwrap_or_else(|| Read {
+            reader: c.user.login.clone(),
+            arm,
+            case,
+            ..Default::default()
+        });
+    Ok(Json(r))
+}
+
+#[derive(Deserialize)]
+struct SaveRead {
+    #[serde(default)]
+    answers: Map<String, Value>,
+    #[serde(default)]
+    seconds: f64,
+    #[serde(default)]
+    trail: Vec<TrailStep>,
+    #[serde(default)]
+    events: Vec<ReadEvent>,
+    /// Submit (or, in a second-read arm, lock the first answers) after
+    /// saving.
+    #[serde(default)]
+    submit: bool,
+}
+
+/// Save a read; with `submit`, lock it. In a second-read arm the first
+/// submit locks the first answers and reveals the AI; the second submits.
+/// A change to a submitted read becomes a new, audited revision.
+async fn save_read(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
+    Json(b): Json<SaveRead>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_reader(&role)?;
+    if s.status != StudyStatus::Open {
+        return Err(ApiError::forbidden("the study is locked: no more reads"));
+    }
+    let me = c.user.login.clone();
+    let mode = check_item(&s, &me, &arm, &case)?;
+    let mine = st.db.study_read_summaries(&id)?;
+    if let Some(t) = s.washout_until(&mine, &me, &arm, &case) {
+        return Err(ApiError::forbidden(format!(
+            "washout: this case opens for you in this arm on {}",
+            patina_core::time::rfc3339(t)
+        )));
+    }
+    let mut r = st
+        .db
+        .study_read(&id, &me, &arm, &case, false)?
+        .unwrap_or_else(|| Read {
+            reader: me.clone(),
+            arm: arm.clone(),
+            case: case.clone(),
+            started: db::now(),
+            ..Default::default()
+        });
+    let was_submitted = r.status == ReadStatus::Submitted;
+    let mut answers = b.answers;
+    derive_answers(&s.form, &mut answers);
+    let changed = answers != r.answers;
+    r.answers = answers;
+    r.seconds = r.seconds.max(b.seconds);
+    r.trail.extend(b.trail);
+    r.events.extend(b.events);
+    r.check(&s.form, b.submit).map_err(ApiError::bad)?;
+    let mut stage = "saved";
+    if was_submitted {
+        if changed {
+            r.revision += 1;
+            stage = "revised";
+        }
+    } else if b.submit {
+        if mode == Mode::SecondRead && r.first_answers.is_none() {
+            r.first_answers = Some(r.answers.clone());
+            r.events.push(ReadEvent {
+                t: r.seconds,
+                kind: "ai_revealed".into(),
+                detail: json!({"model": s.ai.as_ref().map(|m| &m.model)}),
+            });
+            stage = "first_answers_locked";
+        } else {
+            r.status = ReadStatus::Submitted;
+            r.submitted = Some(db::now());
+            stage = "submitted";
+        }
+    }
+    st.db.put_study_read(&id, &r)?;
+    if stage != "saved" {
+        st.audit(
+            &c.user,
+            &format!("study_read_{stage}"),
+            Some(&s.project),
+            Some(&id),
+            json!({"arm": arm, "case": case, "revision": r.revision}),
+        );
+    }
+    Ok(Json(json!({
+        "stage": stage,
+        "status": r.status,
+        "revision": r.revision,
+        "first_answers_locked": r.first_answers.is_some(),
+        "ai_available": mode.ai_visible(r.first_answers.is_some()),
+    })))
+}
+
+/// The AI output for a case, when the arm's mode allows it now.
+async fn ai_output(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_reader(&role)?;
+    let mode = check_item(&s, &c.user.login, &arm, &case)?;
+    let locked = st
+        .db
+        .study_read(&id, &c.user.login, &arm, &case, false)?
+        .is_some_and(|r| r.first_answers.is_some() || r.status == ReadStatus::Submitted);
+    if !mode.ai_visible(locked) {
+        return Err(ApiError::forbidden(match mode {
+            Mode::SecondRead => "submit your first answers to see the AI output",
+            _ => "this arm is read without AI",
+        }));
+    }
+    let model = s.ai.clone().unwrap_or_default();
+    let seeded = s.case(&case).is_some_and(|c| c.seeded_ai_error);
+    let read = match seeded {
+        true => st
+            .db
+            .study_read(&id, &model.reader(), &ai_arm(&s), &case, true)?,
+        false => None,
+    }
+    .or(st
+        .db
+        .study_read(&id, &model.reader(), &ai_arm(&s), &case, false)?)
+    .ok_or_else(|| ApiError::not_found("no AI output for this case yet"))?;
+    st.audit(
+        &c.user,
+        "study_ai_shown",
+        Some(&s.project),
+        Some(&id),
+        json!({"arm": arm, "case": case, "model": model.model, "version": read.model_version}),
+    );
+    // The reader sees the model's answers, not whether this case is seeded.
+    Ok(Json(json!({
+        "model": model.model,
+        "version": model.version,
+        "answers": read.answers,
+    })))
+}
+
+fn ai_arm(s: &Study) -> String {
+    s.arms
+        .iter()
+        .find(|a| a.mode == Mode::AiReader)
+        .map_or_else(|| "ai".to_owned(), |a| a.id.clone())
+}
+
+// ---- coordinator: reference and AI reads ----
+
+#[derive(Deserialize)]
+struct Answers {
+    answers: Map<String, Value>,
+}
+
+async fn set_reference(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, case)): UrlPath<(String, String)>,
+    Json(b): Json<Answers>,
+) -> ApiResult<Json<Read>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    s.case(&case)
+        .ok_or_else(|| ApiError::not_found(format!("case {case}")))?;
+    let mut answers = b.answers;
+    derive_answers(&s.form, &mut answers);
+    let prev = st.db.study_read(&id, REFERENCE, REFERENCE, &case, false)?;
+    let r = Read {
+        reader: REFERENCE.into(),
+        arm: REFERENCE.into(),
+        case: case.clone(),
+        answers,
+        status: ReadStatus::Submitted,
+        started: db::now(),
+        submitted: Some(db::now()),
+        revision: prev.map_or(0, |p| p.revision + 1),
+        ..Default::default()
+    };
+    r.check(&s.form, false).map_err(ApiError::bad)?;
+    st.db.put_study_read(&id, &r)?;
+    st.audit(
+        &c.user,
+        "study_reference_set",
+        Some(&s.project),
+        Some(&id),
+        json!({"case": case}),
+    );
+    Ok(Json(r))
+}
+
+#[derive(Deserialize)]
+struct AiRead {
+    case: String,
+    answers: Map<String, Value>,
+    #[serde(default)]
+    seeded: bool,
+}
+
+/// Store an AI model's read of a case, as computed elsewhere. `seeded`
+/// marks the deliberately wrong read shown on seeded cases.
+async fn put_ai_read(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Json(b): Json<AiRead>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    let model =
+        s.ai.clone()
+            .ok_or_else(|| ApiError::bad("the study has no AI model"))?;
+    s.case(&b.case)
+        .ok_or_else(|| ApiError::not_found(format!("case {}", b.case)))?;
+    let mut answers = b.answers;
+    derive_answers(&s.form, &mut answers);
+    let r = Read {
+        reader: model.reader(),
+        arm: ai_arm(&s),
+        case: b.case.clone(),
+        answers,
+        status: ReadStatus::Submitted,
+        started: db::now(),
+        submitted: Some(db::now()),
+        model_version: Some(model.version.clone()),
+        seeded: b.seeded,
+        ..Default::default()
+    };
+    r.check(&s.form, false).map_err(ApiError::bad)?;
+    st.db.put_study_read(&id, &r)?;
+    st.audit(
+        &c.user,
+        "study_ai_read",
+        Some(&s.project),
+        Some(&id),
+        json!({"case": b.case, "seeded": b.seeded, "model": model.model, "version": model.version}),
+    );
+    Ok(Json(json!({"case": b.case, "seeded": b.seeded})))
+}
+
+/// AI reads for every case from the detections stored on the project's
+/// slides (cells with the gating's positivity calls).
+async fn ai_from_detections(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    let model: AiModel =
+        s.ai.clone()
+            .ok_or_else(|| ApiError::bad("the study has no AI model"))?;
+    let row = st
+        .db
+        .project(&s.project)?
+        .ok_or_else(|| ApiError::bad("the study's project no longer exists"))?;
+    let h = st.handle(&row)?;
+    let (mut done, mut missing) = (Vec::new(), Vec::new());
+    for case in &s.cases {
+        let Some(blob) = h.store.load_detections(&p_id(&h), &case.slide).await? else {
+            missing.push(case.id.clone());
+            continue;
+        };
+        let dets = Detections::decode(&blob).map_err(ApiError::internal)?;
+        let r = ai_read_from_detections(&s, case, &dets, &model).map_err(ApiError::bad)?;
+        st.db.put_study_read(&id, &r)?;
+        done.push(case.id.clone());
+    }
+    st.audit(
+        &c.user,
+        "study_ai_reads",
+        Some(&s.project),
+        Some(&id),
+        json!({"model": model.model, "version": model.version, "cases": done, "missing": missing}),
+    );
+    Ok(Json(json!({"cases": done, "missing_detections": missing})))
+}
+
+// ---- coordinator: progress, results, exports ----
+
+async fn get_progress(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_coordinator(&role)?;
+    Ok(Json(progress(&s, &st.db.study_read_summaries(&id)?)))
+}
+
+#[derive(Deserialize)]
+struct ResultsQuery {
+    #[serde(default = "default_reps")]
+    reps: usize,
+    #[serde(default = "default_adjudicate")]
+    adjudicate_above: f64,
+}
+
+fn default_reps() -> usize {
+    1000
+}
+fn default_adjudicate() -> f64 {
+    0.25
+}
+
+async fn get_results(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Query(q): Query<ResultsQuery>,
+) -> ApiResult<Json<Value>> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_unblinded(&s, &role)?;
+    let reads = st.db.study_reads(&id)?;
+    let reps = q.reps.min(10_000);
+    let out = tokio::task::spawn_blocking(move || results(&s, &reads, reps, q.adjudicate_above))
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct ExportQuery {
+    question: Option<String>,
+    /// Comma-separated answers counted as positive (iMRMC truth).
+    positive: Option<String>,
+    threshold: Option<f64>,
+}
+
+async fn export(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, kind)): UrlPath<(String, String)>,
+    Query(q): Query<ExportQuery>,
+) -> ApiResult<Response> {
+    let (s, role) = load(&st, &c.user, &id)?;
+    need_unblinded(&s, &role)?;
+    let reads = st.db.study_reads(&id)?;
+    let (mime, body) = match kind.as_str() {
+        "reads.csv" => ("text/csv; charset=utf-8", reads_csv(&s, &reads)),
+        "shapes.geojson" => (
+            "application/geo+json",
+            shapes_geojson(&s, &reads).to_string(),
+        ),
+        "protocol.json" => (
+            "application/json",
+            serde_json::to_string_pretty(&s).map_err(ApiError::internal)?,
+        ),
+        "imrmc.txt" => {
+            let question = q
+                .question
+                .ok_or_else(|| ApiError::bad("say which question (?question=...)"))?;
+            let truth = Truth {
+                positive: q
+                    .positive
+                    .map(|p| {
+                        p.split(',')
+                            .map(|x| x.trim().to_owned())
+                            .filter(|x| !x.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                threshold: q.threshold,
+            };
+            (
+                "text/plain; charset=utf-8",
+                imrmc(&s, &reads, &question, &truth).map_err(ApiError::bad)?,
+            )
+        }
+        "audit.json" => {
+            let log: Vec<_> = st
+                .db
+                .audit_log(Some(&s.project), None, 100_000)?
+                .into_iter()
+                .filter(|e| e.target.as_deref() == Some(id.as_str()))
+                .collect();
+            (
+                "application/json",
+                serde_json::to_string_pretty(&log).map_err(ApiError::internal)?,
+            )
+        }
+        other => {
+            return Err(ApiError::not_found(format!(
+                "no export {other:?}: try reads.csv, shapes.geojson, imrmc.txt, protocol.json or audit.json"
+            )));
+        }
+    };
+    st.audit(
+        &c.user,
+        "study_export",
+        Some(&s.project),
+        Some(&id),
+        json!({"kind": kind}),
+    );
+    Ok(([(header::CONTENT_TYPE, mime)], body).into_response())
+}
+
+// ---- case pixels, blinded ----
+
+async fn case_source(
+    st: &Server,
+    c: &Caller,
+    id: &str,
+    case: &str,
+) -> ApiResult<(Study, String, Arc<dyn TileSource>)> {
+    let (s, _) = load(st, &c.user, id)?;
+    let slide = s
+        .case(case)
+        .ok_or_else(|| ApiError::not_found(format!("case {case}")))?
+        .slide
+        .clone();
+    let row = st
+        .db
+        .project(&s.project)?
+        .ok_or_else(|| ApiError::not_found("the study's project"))?;
+    let h = st.handle(&row)?;
+    let uri = h.store.get_slide(&p_id(&h), &slide).await?.uri;
+    let sources = st.sources.clone();
+    let key = uri.clone();
+    let source = tokio::task::spawn_blocking(move || -> ApiResult<Arc<dyn TileSource>> {
+        if let Some(s) = sources.get(&uri) {
+            return Ok(s);
+        }
+        let s = open_uri(&uri)?;
+        sources.insert(uri, s.clone());
+        Ok(s)
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    Ok((s, key, source))
+}
+
+/// What a reader may know about a case's slide.
+pub fn blinded_info(s: &Study, case: &str, info: &SlideInfo) -> SlideInfo {
+    let mut i = info.clone();
+    if s.blinding.hide_slide_names {
+        i.name = case.to_owned();
+        i.vendor = None;
+    }
+    if s.blinding.hide_label_images {
+        i.associated.retain(|a| a == "thumbnail");
+    }
+    i
+}
+
+async fn case_info(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, case)): UrlPath<(String, String)>,
+) -> ApiResult<Json<SlideInfo>> {
+    let (s, _, source) = case_source(&st, &c, &id, &case).await?;
+    Ok(Json(blinded_info(&s, &case, source.info())))
+}
+
+async fn case_tile(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, case, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
+) -> ApiResult<Response> {
+    let (_, uri, source) = case_source(&st, &c, &id, &case).await?;
+    let key = (uri, level, col, row);
+    if let Some(t) = st.tiles.get(&key) {
+        return Ok(pixels::image_response(t.0, t.1.clone()));
+    }
+    let tk = TileKey::new(level, col, row);
+    let (mime, bytes) = tokio::task::spawn_blocking(move || {
+        let t = pixels::pollster_block_on(source.tile(tk))?;
+        pixels::encode(t, true)
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    st.tiles.insert(key, Arc::new((mime, bytes.clone())));
+    Ok(pixels::image_response(mime, bytes))
+}
+
+async fn case_associated(
+    State(st): St,
+    c: Caller,
+    UrlPath((id, case, name)): UrlPath<(String, String, String)>,
+) -> ApiResult<Response> {
+    let (s, _, source) = case_source(&st, &c, &id, &case).await?;
+    if !blinded_info(&s, &case, source.info())
+        .associated
+        .contains(&name)
+    {
+        return Err(PatinaError::NotFound(format!("associated image {name}")).into());
+    }
+    let (mime, bytes) = tokio::task::spawn_blocking(move || {
+        let t = pixels::pollster_block_on(source.associated(&name))?;
+        pixels::encode(t, false)
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    Ok(pixels::image_response(mime, bytes))
+}
+
+/// The `/api/v1/studies` routes.
+pub fn routes(server: Arc<Server>) -> Router {
+    let study = "/api/v1/studies/{id}";
+    let read = "/api/v1/studies/{id}/reads/{arm}/{case}";
+    // Under `slides/` so `patina-remote`'s `HttpSource` opens it as a slide.
+    let case = "/api/v1/studies/{id}/slides/{case}";
+    Router::new()
+        .route("/api/v1/studies", get(list))
+        .route("/api/v1/projects/{p}/studies", post(create))
+        .route(study, get(get_study).put(update).delete(delete))
+        .route(&format!("{study}/open"), post(open))
+        .route(&format!("{study}/lock"), post(lock))
+        .route(&format!("{study}/worklist"), get(worklist))
+        .route(read, get(get_read).put(save_read))
+        .route(&format!("{read}/ai"), get(ai_output))
+        .route(&format!("{study}/reference/{{case}}"), put(set_reference))
+        .route(&format!("{study}/ai-reads"), post(put_ai_read))
+        .route(
+            &format!("{study}/ai-reads/from-detections"),
+            post(ai_from_detections),
+        )
+        .route(&format!("{study}/progress"), get(get_progress))
+        .route(&format!("{study}/results"), get(get_results))
+        .route(&format!("{study}/export/{{kind}}"), get(export))
+        .route(&format!("{case}/info"), get(case_info))
+        .route(
+            &format!("{case}/tiles/{{level}}/{{col}}/{{row}}"),
+            get(case_tile),
+        )
+        .route(&format!("{case}/associated/{{name}}"), get(case_associated))
+        .with_state(server)
+}
+
+/// The URL a client opens a study case at; `patina-remote`'s `HttpSource`
+/// appends `/info`, `/tiles/...` and `/associated/...`.
+pub fn case_url(study: &str, case: &str) -> String {
+    format!("/api/v1/studies/{study}/slides/{case}")
+}

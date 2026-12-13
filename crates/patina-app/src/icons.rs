@@ -23,6 +23,7 @@ pub const PAINT_BUCKET: &str = "\u{e392}";
 pub const TEXT_AA: &str = "\u{e6ee}";
 pub const INFO: &str = "\u{e2ce}";
 pub const WARNING: &str = "\u{e4e0}";
+pub const CHECK: &str = "\u{e182}";
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(FAMILY.into()))
@@ -45,5 +46,24 @@ pub fn with_label(ui: &egui::Ui, code: &str, label: &str) -> WidgetText {
         egui::TextFormat::simple(font(body.size + 1.0), color),
     );
     job.append(label, 5.0, egui::TextFormat::simple(body, color));
+    job.into()
+}
+
+/// A menu label with a tick column: a check mark when `on`, the same
+/// space left empty when not, so toggles line up.
+pub fn ticked(ui: &egui::Ui, on: bool, label: &str) -> WidgetText {
+    let mut job = LayoutJob::default();
+    let body = egui::TextStyle::Button.resolve(ui.style());
+    let tick = if on {
+        egui::Color32::PLACEHOLDER
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    job.append(CHECK, 0.0, egui::TextFormat::simple(font(body.size), tick));
+    job.append(
+        label,
+        6.0,
+        egui::TextFormat::simple(body, egui::Color32::PLACEHOLDER),
+    );
     job.into()
 }

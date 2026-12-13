@@ -18,6 +18,7 @@
 //! * [`pixels`]: tiles on the wire, and the Phase 1 prototype routes.
 //! * [`analysis`] and [`jobs`]: cell detection and measuring as background
 //!   jobs, with models downloaded from upstream.
+//! * [`studies`]: reader studies, with blinding enforced here.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
 pub mod analysis;
@@ -30,6 +31,7 @@ pub mod jobs;
 pub mod mcp;
 pub mod pixels;
 pub mod server;
+pub mod studies;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

@@ -206,6 +206,18 @@ impl ModelsDraft {
 
 /// Draw the dialog. Returns the dialog to keep (if still open) and a
 /// command to run.
+/// Models up to this size start ticked in the Download models dialog.
+const PRESELECT_MAX_BYTES: f64 = 100e6;
+
+/// `n` bytes for people: MB below a gigabyte, GB above.
+fn size_label(n: f64) -> String {
+    if n >= 1e9 {
+        format!("{:.1} GB", n / 1e9)
+    } else {
+        format!("{:.1} MB", n / 1e6)
+    }
+}
+
 pub fn dialog(
     ctx: &egui::Context,
     mut d: ModelsDraft,
@@ -222,6 +234,9 @@ pub fn dialog(
                     .into_iter()
                     .flatten()
                     .filter(|m| m["installed"] != true)
+                    // Large downloads (Cellpose-SAM is 1.2 GB) are opt-in;
+                    // the small models start ticked.
+                    .filter(|m| m["size"].as_f64().unwrap_or(0.0) <= PRESELECT_MAX_BYTES)
                     .filter_map(|m| m["name"].as_str().map(str::to_owned))
                     .collect();
             }
@@ -280,12 +295,12 @@ pub fn dialog(
                     for m in v["models"].as_array().into_iter().flatten() {
                         let name = m["name"].as_str().unwrap_or_default().to_owned();
                         let mut on = d.chosen.contains(&name);
-                        let mb = m["size"].as_f64().unwrap_or(0.0) / 1e6;
+                        let size = size_label(m["size"].as_f64().unwrap_or(0.0));
                         let title = m["title"].as_str().unwrap_or(&name);
                         let label = if m["installed"] == true {
-                            format!("{title} ({mb:.1} MB, installed)")
+                            format!("{title} ({size}, installed)")
                         } else {
-                            format!("{title} ({mb:.1} MB)")
+                            format!("{title} ({size})")
                         };
                         if ui.checkbox(&mut on, label).changed() {
                             d.chosen.retain(|n| *n != name);

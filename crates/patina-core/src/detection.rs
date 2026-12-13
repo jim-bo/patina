@@ -178,6 +178,13 @@ pub struct Detections {
     /// Multiplex marker thresholds and phenotype rules last applied to
     /// these detections, saved with them.
     pub gating: Option<crate::multiplex::Gating>,
+    /// Saved populations and the record of embeddings (Explore).
+    pub explore: crate::explore::ExploreData,
+    /// The cell selection that the slide, the table and the plots share.
+    /// Not saved, so changing it does not change the generation.
+    cells: crate::explore::CellSet,
+    /// Bumped whenever the cell selection changes, so plots redraw.
+    cells_rev: u64,
 }
 
 impl Detections {
@@ -250,6 +257,23 @@ impl Detections {
     /// the generation.
     pub fn select(&mut self, i: Option<usize>) {
         self.selected = i.filter(|&i| i < self.items.len());
+    }
+
+    /// The cell selection shared by every view.
+    pub fn cell_selection(&self) -> &crate::explore::CellSet {
+        &self.cells
+    }
+
+    /// Changes whenever the cell selection does.
+    pub fn cell_selection_rev(&self) -> u64 {
+        self.cells_rev
+    }
+
+    /// Replace the cell selection.
+    pub fn set_cell_selection(&mut self, mut set: crate::explore::CellSet) {
+        set.resize(self.items.len());
+        self.cells = set;
+        self.cells_rev += 1;
     }
 
     /// Add detections with their measurements. `columns` names the values
@@ -384,6 +408,8 @@ impl Detections {
         self.items = keep_items;
         self.values = keep_values;
         self.selected = None;
+        self.cells = crate::explore::CellSet::new(self.items.len());
+        self.cells_rev += 1;
         self.rebuild_index();
         if removed > 0 {
             self.generation += 1;
@@ -395,9 +421,11 @@ impl Detections {
     pub fn clear(&mut self) {
         let next = self.next_id;
         let g = self.generation + 1;
+        let rev = self.cells_rev + 1;
         *self = Self::default();
         self.next_id = next;
         self.generation = g;
+        self.cells_rev = rev;
     }
 
     /// Indices of detections whose outline may touch the rectangle
@@ -714,7 +742,7 @@ impl Detections {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = Vec::with_capacity(16 + self.items.len() * 600);
         w.extend_from_slice(MAGIC);
-        put_u32(&mut w, 2);
+        put_u32(&mut w, 3);
         put_u32(&mut w, self.columns.len() as u32);
         for c in &self.columns {
             put_str(&mut w, Some(c));
@@ -738,6 +766,11 @@ impl Detections {
             .as_ref()
             .and_then(|g| serde_json::to_string(g).ok());
         put_str(&mut w, gating.as_deref());
+        // Version 3: populations and embeddings, as JSON.
+        let explore = (!self.explore.is_empty())
+            .then(|| serde_json::to_string(&self.explore).ok())
+            .flatten();
+        put_str(&mut w, explore.as_deref());
         w
     }
 
@@ -748,7 +781,7 @@ impl Detections {
             return Err("not a Patina detection set".into());
         }
         let version = r.u32()?;
-        if version == 0 || version > 2 {
+        if version == 0 || version > 3 {
             return Err(format!(
                 "detection set version {version} is newer than this app"
             ));
@@ -783,6 +816,11 @@ impl Detections {
             && let Some(g) = r.string()?
         {
             out.gating = serde_json::from_str(&g).ok();
+        }
+        if version >= 3
+            && let Some(e) = r.string()?
+        {
+            out.explore = serde_json::from_str(&e).unwrap_or_default();
         }
         out.generation = 1;
         Ok(out)
