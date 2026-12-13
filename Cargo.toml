@@ -83,6 +83,19 @@ all = { level = "warn", priority = -1 }
 [profile.dev.package.patina-register]
 opt-level = 3
 
+# Used by CI's test job (`cargo test --profile ci`). Tests run unoptimised
+# by default, and most of their time went to running dependency code
+# (candle and tract inference, egui and wgpu, image codecs) in debug mode.
+# This keeps the workspace's own crates as in `dev` (debug assertions,
+# overflow checks) but optimises every dependency, and keeps only line
+# tables so the build cache stays small.
+[profile.ci]
+inherits = "dev"
+debug = "line-tables-only"
+
+[profile.ci.package."*"]
+opt-level = 2
+
 [profile.dist]
 inherits = "release"
 lto = "thin"
