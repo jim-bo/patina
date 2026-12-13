@@ -252,6 +252,74 @@ fn signed_in_servers_are_remembered() {
     assert_eq!(servers.as_array().map_or(0, Vec::len), 0, "{servers}");
 }
 
+/// Signing in with a device code, as `--headless` and agents do: the app
+/// shows a code, the person approves it in a browser (here with a
+/// password), and the server shows as signed in and is remembered.
+#[test]
+fn device_code_sign_in() {
+    let lab = lab(PermissionLevel::ReadOnly);
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let methods = run(
+        &mut h,
+        "server.sign-in-methods",
+        json!({ "url": lab.server.url }),
+    );
+    assert_eq!(methods["sign_in"], json!(["password"]), "{methods}");
+    assert_eq!(methods["providers"], json!([]), "{methods}");
+    let e = refused(
+        &mut h,
+        "server.sign-in-sso",
+        json!({ "url": lab.server.url }),
+    );
+    assert!(e.contains("no single sign-on"), "{e}");
+
+    let dev = run(
+        &mut h,
+        "server.sign-in-device",
+        json!({ "url": lab.server.url }),
+    );
+    let code = dev["user_code"].as_str().unwrap().to_owned();
+    let servers = run(&mut h, "server.list", json!({}));
+    assert_eq!(
+        servers[0]["waiting"]["user_code"],
+        code.as_str(),
+        "{servers}"
+    );
+    assert_eq!(servers[0]["signed_in"], false);
+
+    // The person approves in a browser.
+    let r = ureq::post(dev["verification_uri"].as_str().unwrap())
+        .send_form([
+            ("user_code", code.as_str()),
+            ("action", "approve"),
+            ("login", "bob"),
+            ("password", PASSWORD),
+        ])
+        .unwrap();
+    assert_eq!(r.status(), 200);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        h.step();
+        let s = run(&mut h, "server.list", json!({}));
+        if s[0]["signed_in"] == true {
+            assert_eq!(s[0]["login"], "bob", "{s}");
+            assert!(s[0]["waiting"].is_null(), "{s}");
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "never signed in: {s}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    // Remembered for next time (in servers.json here: a temporary settings
+    // folder never touches the system keychain).
+    let saved = std::fs::read_to_string(lab.config.path().join("servers.json")).unwrap();
+    assert!(saved.contains("\"login\": \"bob\""), "{saved}");
+}
+
 /// A stand-in for a model on the server (CI downloads none): one cell
 /// per 64-pixel grid square inside the region.
 struct Grid;

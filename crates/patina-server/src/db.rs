@@ -14,7 +14,7 @@ use patina_core::{GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo}
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = r#"
 CREATE TABLE meta (
@@ -31,6 +31,9 @@ CREATE TABLE user (
     oidc_issuer TEXT,
     oidc_subject TEXT,
     is_admin INTEGER NOT NULL DEFAULT 0,
+    -- The single sign-on provider whose group mapping made this user an
+    -- administrator, so a later sign-in can take it back (schema 3).
+    admin_managed_by TEXT,
     disabled INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     UNIQUE (oidc_issuer, oidc_subject)
@@ -58,6 +61,9 @@ CREATE TABLE member (
     group_id INTEGER NOT NULL REFERENCES grp(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     role TEXT NOT NULL,
+    -- The single sign-on provider whose group mapping granted this
+    -- membership; NULL for memberships made by hand (schema 3).
+    managed_by TEXT,
     PRIMARY KEY (group_id, user_id)
 );
 CREATE TABLE project (
@@ -269,6 +275,16 @@ impl Db {
                 )
                 .map_err(db)?;
             }
+            if v < 3 {
+                conn.execute_batch(
+                    "BEGIN;
+                     ALTER TABLE member ADD COLUMN managed_by TEXT;
+                     ALTER TABLE user ADD COLUMN admin_managed_by TEXT;
+                     UPDATE meta SET value = '3' WHERE key = 'schema_version';
+                     COMMIT;",
+                )
+                .map_err(db)?;
+            }
         }
         study_db::create(&conn).map_err(db)?;
         Ok(Self {
@@ -384,6 +400,124 @@ impl Db {
                 c.execute("DELETE FROM token WHERE user_id = ?1", [user])?;
             }
             Ok(())
+        })
+    }
+
+    // ---- single sign-on ----
+
+    /// The user signed in through `issuer` as `subject`, if any.
+    pub fn user_by_oidc(&self, issuer: &str, subject: &str) -> Result<Option<User>> {
+        self.with(|c| {
+            c.query_row(
+                &format!(
+                    "SELECT {USER_COLS} FROM user WHERE oidc_issuer = ?1 AND oidc_subject = ?2"
+                ),
+                params![issuer, subject],
+                user_row,
+            )
+            .optional()
+        })
+    }
+
+    /// Is this login taken?
+    pub fn login_exists(&self, login: &str) -> Result<bool> {
+        self.with(|c| {
+            c.query_row("SELECT count(*) FROM user WHERE login = ?1", [login], |r| {
+                r.get::<_, i64>(0)
+            })
+        })
+        .map(|n| n > 0)
+    }
+
+    /// Tie a user to a single sign-on identity. Refused if another user
+    /// already has it.
+    pub fn link_oidc(&self, user: i64, issuer: &str, subject: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET oidc_issuer = ?2, oidc_subject = ?3 WHERE id = ?1",
+                params![user, issuer, subject],
+            )
+        })
+        .map_err(|e| match e {
+            PatinaError::Backend(m) if m.contains("UNIQUE") => {
+                PatinaError::Backend("another user already has this sign-in".into())
+            }
+            e => e,
+        })?;
+        Ok(())
+    }
+
+    pub fn set_display_name(&self, user: i64, name: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET display_name = ?2 WHERE id = ?1",
+                params![user, name],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Who made the user an administrator: `None` by hand (or not an
+    /// administrator), `Some(provider)` through that provider's mapping.
+    pub fn admin_managed_by(&self, user: i64) -> Result<Option<String>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT admin_managed_by FROM user WHERE id = ?1",
+                [user],
+                |r| r.get(0),
+            )
+        })
+    }
+
+    /// Make the user an administrator or not, recording which provider's
+    /// mapping did it (`None`: by hand).
+    pub fn set_admin(&self, user: i64, admin: bool, managed_by: Option<&str>) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET is_admin = ?2, admin_managed_by = ?3 WHERE id = ?1",
+                params![user, admin, managed_by],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The membership's role and whether a provider manages it.
+    pub fn membership(&self, group: i64, user: i64) -> Result<Option<(GroupRole, Option<String>)>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT role, managed_by FROM member WHERE group_id = ?1 AND user_id = ?2",
+                params![group, user],
+                |r| Ok((parse_role(&r.get::<_, String>(0)?), r.get(1)?)),
+            )
+            .optional()
+        })
+    }
+
+    /// Add or change a membership on behalf of a provider's mapping.
+    pub fn set_managed_member(
+        &self,
+        group: i64,
+        user: i64,
+        role: GroupRole,
+        provider: &str,
+    ) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO member (group_id, user_id, role, managed_by) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (group_id, user_id) DO UPDATE SET role = ?3, managed_by = ?4",
+                params![group, user, role_str(role), provider],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The groups whose membership `provider` manages for `user`.
+    pub fn managed_groups(&self, user: i64, provider: &str) -> Result<Vec<i64>> {
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT group_id FROM member WHERE user_id = ?1 AND managed_by = ?2 ORDER BY group_id",
+            )?;
+            s.query_map(params![user, provider], |r| r.get(0))?.collect()
         })
     }
 
@@ -541,7 +675,7 @@ impl Db {
         self.with(|c| {
             c.execute(
                 "INSERT INTO member (group_id, user_id, role) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (group_id, user_id) DO UPDATE SET role = ?3",
+                 ON CONFLICT (group_id, user_id) DO UPDATE SET role = ?3, managed_by = NULL",
                 params![group, user, role_str(role)],
             )
         })?;

@@ -501,6 +501,9 @@ pub struct SignInDraft {
     pub login: String,
     pub password: String,
     pub error: Option<String>,
+    /// What the server offers (`server.sign-in-methods`), for `checked`.
+    pub methods: Option<Value>,
+    pub checked: String,
 }
 
 impl State {
@@ -1662,15 +1665,19 @@ impl Viewer for State {
             .map(|p| p.access.clone())
     }
 
-    fn request_sign_in(&mut self) {
+    fn request_sign_in(&mut self, url: Option<&str>) {
         let home = if cfg!(target_arch = "wasm32") {
             self.servers.entries.first().map(|e| e.url.clone())
         } else {
-            None
+            url.map(str::to_owned)
         };
         let d = self.sign_in.get_or_insert_with(SignInDraft::default);
-        if let Some(url) = home {
+        if let Some(url) = home
+            && d.url != url
+        {
             d.url = url;
+            d.methods = None;
+            d.checked.clear();
         }
     }
 
@@ -1688,6 +1695,32 @@ impl Viewer for State {
         let j = e.to_json();
         self.start_source = Some(e.url.clone());
         Ok(j)
+    }
+
+    fn sign_in_methods(&mut self, url: &str) -> Result<Value, String> {
+        crate::servers::Servers::sign_in_methods(url)
+    }
+
+    fn sign_in_sso(&mut self, url: &str, provider: Option<&str>) -> Result<Value, String> {
+        let ctx = self.ctx.clone();
+        let r = self.servers.sign_in_sso(url, provider, &ctx)?;
+        self.start_source = r["url"].as_str().map(str::to_owned);
+        Ok(r)
+    }
+
+    fn sign_in_device(&mut self, url: &str) -> Result<Value, String> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = url;
+            Err("the browser version signs in with its own page".into())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let ctx = self.ctx.clone();
+            let r = self.servers.sign_in_device(url, &ctx)?;
+            self.start_source = r["url"].as_str().map(str::to_owned);
+            Ok(r)
+        }
     }
 
     fn sign_out(&mut self, server: &str) -> Result<(), String> {
@@ -2910,43 +2943,142 @@ impl ViewerApp {
         };
         let mut open = !crate::dialog::escape(ctx);
         let mut go = false;
+        let mut check = false;
+        let mut sso: Option<String> = None;
+        let mut device = false;
+        // Ask the server what it offers once its address is known.
+        if d.methods.is_none() && !d.url.trim().is_empty() && d.checked.is_empty() {
+            check = true;
+        }
+        let providers: Vec<(String, String)> = d
+            .methods
+            .as_ref()
+            .and_then(|m| m["providers"].as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| {
+                        Some((
+                            p["id"].as_str()?.to_owned(),
+                            p["label"].as_str()?.to_owned(),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let passwords = d.methods.as_ref().is_none_or(|m| {
+            m["sign_in"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|x| x == "password"))
+        });
         crate::dialog::window("Sign in to a server", ctx)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 120.0])
             .open(&mut open)
             .show(ctx, |ui| {
-                egui::Grid::new("sign-in").num_columns(2).show(ui, |ui| {
-                    ui.label("Server");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut d.url)
-                            .hint_text("https://patina.example.org")
-                            .desired_width(280.0),
-                    );
-                    ui.end_row();
-                    ui.label("Login");
-                    ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0));
-                    ui.end_row();
-                    ui.label("Password");
-                    let r = ui.add(
-                        egui::TextEdit::singleline(&mut d.password)
-                            .password(true)
-                            .desired_width(280.0),
-                    );
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        go = true;
+                egui::Grid::new("sign-in-server")
+                    .num_columns(2)
+                    .show(ui, |ui| {
+                        ui.label("Server");
+                        let r = ui.add(
+                            egui::TextEdit::singleline(&mut d.url)
+                                .hint_text("https://patina.example.org")
+                                .desired_width(280.0),
+                        );
+                        if r.changed() {
+                            d.methods = None;
+                            d.checked.clear();
+                        }
+                        if r.lost_focus() && d.checked != d.url && !d.url.trim().is_empty() {
+                            check = true;
+                        }
+                        ui.end_row();
+                    });
+                if !providers.is_empty() {
+                    ui.add_space(8.0);
+                    for (id, label) in &providers {
+                        let b = crate::theme::primary_button(label.as_str())
+                            .min_size(egui::vec2(ui.available_width(), 28.0));
+                        if ui.add(b).clicked() {
+                            sso = Some(id.clone());
+                        }
                     }
-                    ui.end_row();
-                });
+                    if !cfg!(target_arch = "wasm32")
+                        && ui
+                            .small_button("No browser here? Sign in with a code instead")
+                            .on_hover_text(
+                                "Shows a short code to type into a browser on another device",
+                            )
+                            .clicked()
+                    {
+                        device = true;
+                    }
+                    if passwords {
+                        ui.add_space(6.0);
+                        ui.vertical_centered(|ui| ui.weak("or with a password"));
+                    }
+                }
+                if passwords {
+                    ui.add_space(4.0);
+                    egui::Grid::new("sign-in").num_columns(2).show(ui, |ui| {
+                        ui.label("Login");
+                        ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0));
+                        ui.end_row();
+                        ui.label("Password");
+                        let r = ui.add(
+                            egui::TextEdit::singleline(&mut d.password)
+                                .password(true)
+                                .desired_width(280.0),
+                        );
+                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            go = true;
+                        }
+                        ui.end_row();
+                    });
+                }
                 if let Some(e) = &d.error {
                     ui.colored_label(crate::theme::tokens::ERROR, e);
                 }
-                ui.weak("The server is remembered; your password is not.");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(crate::theme::primary_button("Sign in")).clicked() {
-                        go = true;
-                    }
-                });
+                if passwords {
+                    ui.weak("The server is remembered; your password is not.");
+                    let row = egui::vec2(ui.available_width(), 28.0);
+                    let rtl = egui::Layout::right_to_left(egui::Align::Center);
+                    ui.allocate_ui_with_layout(row, rtl, |ui| {
+                        let b = if providers.is_empty() {
+                            crate::theme::primary_button("Sign in")
+                        } else {
+                            egui::Button::new("Sign in")
+                        };
+                        if ui.add(b).clicked() {
+                            go = true;
+                        }
+                    });
+                }
             });
+        if check {
+            d.checked = d.url.clone();
+            let args = serde_json::json!({ "url": d.url });
+            match self.invoke("server.sign-in-methods", &args, Source::User) {
+                Ok(m) => {
+                    d.methods = Some(m);
+                    d.error = None;
+                }
+                Err(e) => d.error = Some(e),
+            }
+        }
+        if let Some(provider) = sso {
+            let args = serde_json::json!({ "url": d.url, "provider": provider });
+            match self.invoke("server.sign-in-sso", &args, Source::User) {
+                Ok(_) => return,
+                Err(e) => d.error = Some(e),
+            }
+        }
+        if device {
+            let args = serde_json::json!({ "url": d.url });
+            match self.invoke("server.sign-in-device", &args, Source::User) {
+                Ok(_) => return,
+                Err(e) => d.error = Some(e),
+            }
+        }
         if go {
             let args =
                 serde_json::json!({ "url": d.url, "login": d.login, "password": d.password });

@@ -43,6 +43,16 @@ pub struct ServerInfo {
     pub version: String,
     pub sign_in: Vec<String>,
     pub single_user: bool,
+    /// Single sign-on providers (empty on older servers).
+    #[serde(default)]
+    pub providers: Vec<Provider>,
+}
+
+/// A single sign-on provider a server offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Provider {
+    pub id: String,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,8 +121,8 @@ pub struct AuditEntry {
     pub detail: Value,
 }
 
-/// Percent-encode one path segment.
-fn seg(s: &str) -> String {
+/// Percent-encode one path segment (or query value).
+pub(crate) fn seg(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
@@ -546,7 +556,7 @@ impl ServerStore {
     }
 }
 
-fn client_name() -> String {
+pub(crate) fn client_name() -> String {
     let os = if cfg!(target_arch = "wasm32") {
         "the web"
     } else {

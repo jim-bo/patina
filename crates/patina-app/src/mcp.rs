@@ -122,6 +122,8 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "detections.import-geojson",
     // The page signs in with its own form; agents use the session as is.
     "server.sign-in",
+    "server.sign-in-sso",
+    "server.sign-in-device",
 ];
 
 /// Commands as the MCP tool list, without the desktop-only ones.
@@ -365,7 +367,13 @@ mod tests {
         ] {
             assert!(names.contains(&n), "{n} missing");
         }
-        for n in ["file_open_path", "server_sign_in", "project_new"] {
+        for n in [
+            "file_open_path",
+            "server_sign_in",
+            "server_sign_in_sso",
+            "server_sign_in_device",
+            "project_new",
+        ] {
             assert!(!names.contains(&n), "{n} should be left out");
         }
         let t = tools.iter().find(|t| t["name"] == "view_set").unwrap();
