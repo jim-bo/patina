@@ -358,7 +358,7 @@ fn models_download_into_the_chosen_data_folder() {
 
     let offer = run(
         &mut h,
-        "analysis.models-available",
+        "analysis.list-models",
         json!({ "source": src.to_str().unwrap() }),
     );
     assert_eq!(offer["models"][0]["name"], "tiny-stardist");

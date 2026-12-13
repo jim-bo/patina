@@ -11,11 +11,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `analysis.detect-cells` | Cell detection… |  |  |  | Open the cell detection dialog for the selected annotation. |
+| `analysis.detect-dialog` | Cell detection… |  |  |  | Open the cell detection dialog for the selected annotation. |
 | `analysis.detectors` | List detectors | yes | yes |  | List the cell detectors (models) this build has, whether each can run, and their parameters; for a slide on a server, also the server's (server_detectors). |
 | `analysis.detect` | Detect cells | yes |  |  | Start cell detection in the background on an area annotation, a rectangle or the whole slide, here or on the slide's server. Detections already inside the region are replaced. Poll analysis.status or call wait. |
-| `analysis.models` | Download models… |  |  |  | Open the dialog to download detection models and choose the data folder. |
-| `analysis.models-available` | Models available to download | yes | yes | desktop only | List the models a source offers, with licences, sizes and whether each is installed. |
+| `analysis.download-models-dialog` | Download models… |  |  |  | Open the dialog to download detection models and choose the data folder. |
+| `analysis.list-models` | Models available to download | yes | yes | desktop only | List the models a source offers, with licences, sizes and whether each is installed. |
 | `analysis.download-models` | Download models | yes |  | desktop only | Download models into the data folder's models folder in the background, checking each file's SHA-256. Poll analysis.download-status or call wait; new models then appear in analysis.detectors. |
 | `analysis.download-status` | Model download status | yes | yes | desktop only | Progress of the running model download, or the outcome of the last one. |
 | `analysis.status` | Analysis status | yes | yes |  | Progress of the running analysis, or the outcome of the last one. |
@@ -129,8 +129,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `image.min-max-range` | Min/Max range |  |  |  | Set every channel's display range to its smallest and largest value. |
 | `image.full-range` | Full range |  |  |  | Set every channel's display range to the whole pixel type, such as 0 to 65535. |
 | `image.reset-channels` | Reset channels |  |  |  | Put every channel back to its default colour, visibility and Auto range. |
-| `image.channels-show-all` | Show all channels |  |  |  | Show every channel of a multichannel slide. |
-| `image.channels-hide-all` | Hide all channels |  |  |  | Hide every channel of a multichannel slide. |
+| `image.show-all-channels` | Show all channels |  |  |  | Show every channel of a multichannel slide. |
+| `image.hide-all-channels` | Hide all channels |  |  |  | Hide every channel of a multichannel slide. |
 | `image.channel-1` | Toggle channel 1 |  |  |  | Show or hide channel 1 of a multichannel slide. |
 | `image.channel-2` | Toggle channel 2 |  |  |  | Show or hide channel 2 of a multichannel slide. |
 | `image.channel-3` | Toggle channel 3 |  |  |  | Show or hide channel 3 of a multichannel slide. |
@@ -270,23 +270,18 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `registration.list` | Registrations | yes | yes |  | Every registration in the project with its slides, method, kind and expected error. |
 | `registration.delete` | Delete registration | yes |  |  | Delete a registration from the project. |
 | `registration.landmark-mode` | Place landmarks |  |  |  | Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. |
-| `registration.landmark-add` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns. |
-| `registration.landmark-remove` | Remove landmark pair | yes |  |  | Remove a landmark pair by index and refit. |
+| `registration.add-landmark` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns. |
+| `registration.remove-landmark` | Remove landmark pair | yes |  |  | Remove a landmark pair by index and refit. |
 | `registration.import` | Import registration | yes |  |  | Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON). |
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
-
-## `select`
-
-| Command | Label | Args | Read | Notes | What it does |
-| --- | --- | --- | --- | --- | --- |
-| `select.cells` | Select cells | yes |  |  | Select cells by a query (measurement range, class, population, a shape on the slide, a lasso on a scatter of two measurements, ids or a scope). The selection is shared by the slide, the measurement table and every plot. |
-| `select.clear` | Clear cell selection |  |  |  | Clear the cell selection. |
-| `select.invert` | Invert cell selection |  |  |  | Select every cell that is not selected, and none that is. |
 
 ## `selection`
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `selection.set` | Select cells | yes |  |  | Select cells by a query (measurement range, class, population, a shape on the slide, a lasso on a scatter of two measurements, ids or a scope). The selection is shared by the slide, the measurement table and every plot. |
+| `selection.clear` | Clear cell selection |  |  |  | Clear the cell selection. |
+| `selection.invert` | Invert cell selection |  |  |  | Select every cell that is not selected, and none that is. |
 | `selection.get` | Cell selection | yes | yes |  | The selected cells: count, table rows, ids, bounds and class counts. |
 
 ## `server`
@@ -323,9 +318,9 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `stats.summary` | Summarise cells | yes | yes |  | Statistics of the cells in a scope (slide, view, lens, annotation, selection, population or any query): count, class counts, and per measurement the mean, standard deviation, quantiles, minimum and maximum, optionally per class. |
 | `stats.histogram` | Histogram of a measurement | yes | yes |  | A histogram of one measurement over a scope, with the selected cells counted separately (highlighted). |
 | `stats.class-means` | Class by measurement means | yes | yes |  | Mean of each measurement per class over a scope, and the same as z-scores across classes: the data of the heatmap plot. |
-| `stats.view-open` | Open a plot | yes |  |  | Open a linked plot in the Explore panel: a histogram of a measurement, a scatter of two (such as an embedding), or a class by measurement heatmap. Brushing in a plot selects cells everywhere. |
-| `stats.view-set` | Change a plot | yes |  |  | Change a plot's measurements or log scale. |
-| `stats.view-close` | Close a plot | yes |  |  | Close a plot in the Explore panel. |
+| `stats.open-plot` | Open a plot | yes |  |  | Open a linked plot in the Explore panel: a histogram of a measurement, a scatter of two (such as an embedding), or a class by measurement heatmap. Brushing in a plot selects cells everywhere. |
+| `stats.set-plot` | Change a plot | yes |  |  | Change a plot's measurements or log scale. |
+| `stats.close-plot` | Close a plot | yes |  |  | Close a plot in the Explore panel. |
 
 ## `study`
 
@@ -392,3 +387,23 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.measurements` | Measurement table |  |  |  | Show or hide the measurement table of the detections. |
 | `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
 | `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
+
+## Renamed commands
+
+These ids were renamed so every id reads `namespace.verb-object`. The old ids, and their MCP tool names, still run the new command; new scripts should use the new ids.
+
+| Old id | New id |
+| --- | --- |
+| `select.cells` | `selection.set` |
+| `select.clear` | `selection.clear` |
+| `select.invert` | `selection.invert` |
+| `analysis.models` | `analysis.download-models-dialog` |
+| `analysis.models-available` | `analysis.list-models` |
+| `analysis.detect-cells` | `analysis.detect-dialog` |
+| `stats.view-open` | `stats.open-plot` |
+| `stats.view-set` | `stats.set-plot` |
+| `stats.view-close` | `stats.close-plot` |
+| `registration.landmark-add` | `registration.add-landmark` |
+| `registration.landmark-remove` | `registration.remove-landmark` |
+| `image.channels-show-all` | `image.show-all-channels` |
+| `image.channels-hide-all` | `image.hide-all-channels` |

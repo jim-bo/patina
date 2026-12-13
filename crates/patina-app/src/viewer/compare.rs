@@ -1825,7 +1825,7 @@ impl ViewerApp {
                             "fixed_px": [fx.x, fx.y],
                             "moving_px": [mv.x, mv.y],
                         });
-                        self.pending.push(("registration.landmark-add", args));
+                        self.pending.push(("registration.add-landmark", args));
                     }
                     None => {
                         st.notice = Some(

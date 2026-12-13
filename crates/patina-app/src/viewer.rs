@@ -3433,7 +3433,7 @@ impl ViewerApp {
                     // The cell joins the shared selection, so the plots
                     // and the table show it too; Shift adds to it.
                     self.pending.push((
-                        "select.cells",
+                        "selection.set",
                         serde_json::json!({"indices": [i], "op": if shift { "add" } else { "set" }}),
                     ));
                 } else if hit != s.detections.selected() {

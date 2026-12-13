@@ -5,7 +5,7 @@
 //! Plots read the detections and the shared cell selection and draw the
 //! selected cells in the same yellow as the slide. Every brush (a range on
 //! a histogram, a lasso on a scatter, a click on a heatmap row) becomes a
-//! `select.cells` command with a query, as an agent would send it, so the
+//! `selection.set` command with a query, as an agent would send it, so the
 //! selection, the slide and the table follow at once.
 
 use std::collections::HashMap;
@@ -135,10 +135,10 @@ pub fn panel(
             .on_hover_text("Clear the cell selection")
             .clicked()
         {
-            edits.push(("select.clear", json!({})));
+            edits.push(("selection.clear", json!({})));
         }
         if ui.button("Invert").clicked() {
-            edits.push(("select.invert", json!({})));
+            edits.push(("selection.invert", json!({})));
         }
         if ui
             .add_enabled(!sel.is_empty(), egui::Button::new("Go to"))
@@ -146,7 +146,7 @@ pub fn panel(
             .clicked()
         {
             edits.push((
-                "select.cells",
+                "selection.set",
                 json!({"scope": "selection", "center": true}),
             ));
         }
@@ -156,7 +156,7 @@ pub fn panel(
             .clicked()
         {
             edits.push((
-                "select.cells",
+                "selection.set",
                 json!({"scope": "annotation", "op": op_for(ui.input(|i| i.modifiers))}),
             ));
         }
@@ -200,7 +200,7 @@ pub fn panel(
                         }
                         if ui.small_button("Select").clicked() {
                             let op = op_for(ui.input(|i| i.modifiers));
-                            edits.push(("select.cells", json!({"population": p.name, "op": op})));
+                            edits.push(("selection.set", json!({"population": p.name, "op": op})));
                         }
                     });
                 });
@@ -281,7 +281,7 @@ pub fn panel(
             ("+ Heatmap", "heatmap"),
         ] {
             if ui.small_button(label).clicked() {
-                edits.push(("stats.view-open", json!({"kind": kind})));
+                edits.push(("stats.open-plot", json!({"kind": kind})));
             }
         }
     });
@@ -370,7 +370,7 @@ fn plot_header(ui: &mut egui::Ui, p: &PlotSpec, cols: &[String], edits: &mut Vec
                 .show_ui(ui, |ui| {
                     for c in cols {
                         if ui.selectable_label(cur == Some(c), c).clicked() {
-                            edits.push(("stats.view-set", json!({"id": p.id, key: c})));
+                            edits.push(("stats.set-plot", json!({"id": p.id, key: c})));
                         }
                     }
                 });
@@ -388,12 +388,12 @@ fn plot_header(ui: &mut egui::Ui, p: &PlotSpec, cols: &[String], edits: &mut Vec
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.small_button("×").on_hover_text("Close plot").clicked() {
-                edits.push(("stats.view-close", json!({"id": p.id})));
+                edits.push(("stats.close-plot", json!({"id": p.id})));
             }
             if p.kind != PlotKind::Heatmap {
                 let mut log = p.log;
                 if ui.toggle_value(&mut log, "log").changed() {
-                    edits.push(("stats.view-set", json!({"id": p.id, "log": log})));
+                    edits.push(("stats.set-plot", json!({"id": p.id, "log": log})));
                 }
             }
         });
@@ -544,7 +544,7 @@ fn hist_plot(
                 );
                 let op = op_for(ui.input(|i| i.modifiers));
                 edits.push((
-                    "select.cells",
+                    "selection.set",
                     json!({"column": h.column, "min": to_val(a), "max": to_val(c), "op": op}),
                 ));
             }
@@ -689,7 +689,7 @@ fn scatter_plot(
                 let poly: Vec<[f64; 2]> = b.points.iter().map(|q| to_data(*q)).collect();
                 let op = op_for(ui.input(|i| i.modifiers));
                 edits.push((
-                    "select.cells",
+                    "selection.set",
                     json!({"lasso": {"x": p.x, "y": p.y, "points": poly}, "op": op}),
                 ));
             }
@@ -707,8 +707,8 @@ fn scatter_plot(
             .min_by(|a, b| a.0.total_cmp(&b.0));
         let op = op_for(ui.input(|i| i.modifiers));
         match best {
-            Some((_, i)) => edits.push(("select.cells", json!({"indices": [i], "op": op}))),
-            None if op == "set" => edits.push(("select.clear", json!({}))),
+            Some((_, i)) => edits.push(("selection.set", json!({"indices": [i], "op": op}))),
+            None if op == "set" => edits.push(("selection.clear", json!({}))),
             None => {}
         }
     }
@@ -821,7 +821,7 @@ fn heatmap(ui: &mut egui::Ui, v: &Value, edits: &mut Vec<Edit>) {
         let ri = ((pos.y - o.y) / ch).floor() as usize;
         if ri < classes.len() {
             let op = op_for(ui.input(|i| i.modifiers));
-            edits.push(("select.cells", json!({"class": classes[ri], "op": op})));
+            edits.push(("selection.set", json!({"class": classes[ri], "op": op})));
         }
     }
 }

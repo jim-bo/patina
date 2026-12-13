@@ -59,7 +59,7 @@ Three ways to make one:
   two a similarity, three or more an affine. Each landmark shows its
   residual in microns, and the median residual becomes the expected error
   (from the fourth pair, when it means something).
-  `registration.landmark-add {"fixed_px": [x, y], "moving_px": [x, y]}`
+  `registration.add-landmark {"fixed_px": [x, y], "moving_px": [x, y]}`
   does the same for agents.
 - **Automatic.** **Analyze > Register panes (rigid)** or **(non-rigid)**, or
   `registration.run {"method": "similarity" | "rigid" | "affine" |
@@ -181,8 +181,8 @@ skip without them, and CI runs the synthetic tests instead.
 | `registration.run` | `fixed`, `moving`, `method`, `non_rigid_dim` | `{"state": "running"}` |
 | `registration.status` | | state, registration id, `error_um`, `error_p90_um`, notes |
 | `registration.list` / `registration.delete` | `registration` | registrations with error and details |
-| `registration.landmark-add` | `fixed_px`, `moving_px`, optional `fixed`, `moving`, `registration` | model, residuals in µm, error |
-| `registration.landmark-remove` | `registration`, `index` | as above |
+| `registration.add-landmark` | `fixed_px`, `moving_px`, optional `fixed`, `moving`, `registration` | model, residuals in µm, error |
+| `registration.remove-landmark` | `registration`, `index` | as above |
 | `registration.import` / `registration.export` | `path`, `format` / `registration`, `path` | registration id |
 | `compare.overlay` | `slide`, `registration`, `opacity`, `visible`, `remove` | compare state |
 | `compare.lens` | `mode`, `radius`, `magnification`, `at`, `off` | compare state |

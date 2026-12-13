@@ -3,7 +3,7 @@
 //!
 //! The data work is in `patina_core::explore`. These commands put it on the
 //! registry, so the Explore panel, the slide, `--automation` scripts and
-//! agents (MCP) share one path: a lasso on a plot is a `select.cells` call
+//! agents (MCP) share one path: a lasso on a plot is a `selection.set` call
 //! with a `lasso` query, exactly as an agent would send it.
 
 use patina_api::{Command, Layer, Menu, Registry, Value, Viewer, json};
@@ -587,7 +587,7 @@ fn register(r: &mut Registry) {
     // ---- selection ----
     r.add(
         Command::with_args(
-            "select.cells",
+            "selection.set",
             "Select cells",
             Menu::Analyze,
             props(json!({
@@ -614,19 +614,24 @@ fn register(r: &mut Registry) {
         ),
     );
     r.add(
-        Command::new("select.clear", "Clear cell selection", Menu::Analyze, |v| {
-            if let Some(d) = v.detections_mut() {
-                let n = d.len();
-                d.set_cell_selection(CellSet::new(n));
-                d.select(None);
-            }
-        })
+        Command::new(
+            "selection.clear",
+            "Clear cell selection",
+            Menu::Analyze,
+            |v| {
+                if let Some(d) = v.detections_mut() {
+                    let n = d.len();
+                    d.set_cell_selection(CellSet::new(n));
+                    d.select(None);
+                }
+            },
+        )
         .needs_slide()
         .describe("Clear the cell selection."),
     );
     r.add(
         Command::new(
-            "select.invert",
+            "selection.invert",
             "Invert cell selection",
             Menu::Analyze,
             |v| {
@@ -751,7 +756,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
-            "stats.view-open",
+            "stats.open-plot",
             "Open a plot",
             Menu::Analyze,
             json!({"type": "object", "properties": {
@@ -817,7 +822,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
-            "stats.view-set",
+            "stats.set-plot",
             "Change a plot",
             Menu::Analyze,
             json!({"type": "object", "properties": {
@@ -871,7 +876,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
-            "stats.view-close",
+            "stats.close-plot",
             "Close a plot",
             Menu::Analyze,
             json!({"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}),

@@ -17,8 +17,36 @@ pub fn registry() -> Registry {
     // Compiled-in extensions go here, each behind its feature.
     #[cfg(all(feature = "ext-example", not(target_arch = "wasm32")))]
     list.push(&patina_ext_example::Example);
-    Registry::with(&list)
+    let mut r = Registry::with(&list);
+    for (old, new) in RENAMED {
+        r.alias(old, new);
+    }
+    r
 }
+
+/// Command ids renamed on 2026-12-13 so every id reads
+/// `namespace.verb-object`, cell selection lives under `selection.*`, and a
+/// dialog that gathers a command's arguments is named after it with
+/// `-dialog`. The old ids still run (scripts, MCP tool names, saved action
+/// logs); menus, the MCP tool list and `docs/commands.md` show the new ones.
+pub const RENAMED: &[(&str, &str)] = &[
+    ("select.cells", "selection.set"),
+    ("select.clear", "selection.clear"),
+    ("select.invert", "selection.invert"),
+    ("analysis.models", "analysis.download-models-dialog"),
+    ("analysis.models-available", "analysis.list-models"),
+    ("analysis.detect-cells", "analysis.detect-dialog"),
+    ("stats.view-open", "stats.open-plot"),
+    ("stats.view-set", "stats.set-plot"),
+    ("stats.view-close", "stats.close-plot"),
+    ("registration.landmark-add", "registration.add-landmark"),
+    (
+        "registration.landmark-remove",
+        "registration.remove-landmark",
+    ),
+    ("image.channels-show-all", "image.show-all-channels"),
+    ("image.channels-hide-all", "image.hide-all-channels"),
+];
 
 /// The command sets Patina itself registers, in order.
 fn builtin_extensions() -> Vec<&'static dyn Extension> {
@@ -119,9 +147,32 @@ mod tests {
     fn desktop_only_list_names_real_commands() {
         let r = registry();
         for id in crate::mcp::DESKTOP_ONLY.iter().chain(&crate::mcp::UI_ONLY) {
+            // By the current id: an old, renamed id would resolve through
+            // its alias but no longer match the tool list's filter.
             assert!(
-                r.get(id).is_some(),
+                r.commands().iter().any(|c| c.id == *id),
                 "mcp.rs names {id}, which no longer exists"
+            );
+        }
+    }
+
+    #[test]
+    fn renamed_ids_point_at_real_commands() {
+        let r = registry();
+        for (old, new) in RENAMED {
+            assert!(well_formed(old), "{old}");
+            assert!(
+                r.commands().iter().any(|c| c.id == *new),
+                "{old} is renamed to {new}, which does not exist"
+            );
+            assert!(
+                !r.commands().iter().any(|c| c.id == *old),
+                "{old} is both renamed and still registered"
+            );
+            assert_eq!(r.get(old).map(|c| c.id), Some(*new));
+            assert!(
+                !RENAMED.iter().any(|(o, _)| o == new),
+                "{new} is itself renamed"
             );
         }
     }
@@ -173,6 +224,16 @@ mod tests {
                     cell(c.description),
                 ));
             }
+        }
+        out.push_str(
+            "\n## Renamed commands\n\n\
+             These ids were renamed so every id reads `namespace.verb-object`. \
+             The old ids, and their MCP tool names, still run the new command; \
+             new scripts should use the new ids.\n\n\
+             | Old id | New id |\n| --- | --- |\n",
+        );
+        for (old, new) in RENAMED {
+            out.push_str(&format!("| `{old}` | `{new}` |\n"));
         }
         out
     }
