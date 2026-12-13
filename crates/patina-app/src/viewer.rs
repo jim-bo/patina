@@ -145,6 +145,8 @@ struct OpenSlide {
     first_error: Option<String>,
     overview_job: Option<Job<Result<Decoded, String>>>,
     overview: Option<TextureHandle>,
+    /// Red, green and blue histograms of the overview, for brightfield.
+    rgb_hist: Option<[Vec<u32>; 3]>,
     assoc_job: Option<Job<AssocResult>>,
     associated: Vec<(String, TextureHandle)>,
     /// This slide's annotations, selection and undo history.
@@ -203,6 +205,7 @@ impl OpenSlide {
             first_error: None,
             overview_job: Some(overview_job),
             overview: None,
+            rgb_hist: None,
             assoc_job: Some(assoc_job),
             associated: Vec::new(),
         }
@@ -252,7 +255,12 @@ impl OpenSlide {
         if let Some(r) = self.overview_job.as_mut().and_then(Job::take) {
             self.overview_job = None;
             match r {
-                Ok(d) => self.overview = Some(overview::texture(ctx, "overview", &d)),
+                Ok(d) => {
+                    if self.info().channels.is_rgb() {
+                        self.rgb_hist = Some(rgb_histogram(d.pixels()));
+                    }
+                    self.overview = Some(overview::texture(ctx, "overview", &d));
+                }
                 Err(e) => log::warn!("no overview: {e}"),
             }
         }
@@ -436,6 +444,8 @@ struct State {
     /// See [`StartOptions::config_dir`].
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     config_dir: Option<std::path::PathBuf>,
+    /// Slide files opened outside a project, newest first.
+    recent_slides: Vec<String>,
     /// The slide library, when there is a settings folder.
     library: Option<crate::project::Library>,
     /// The name being typed for a new project in the library.
@@ -526,7 +536,12 @@ impl State {
             && self.project.as_ref().is_none_or(|p| p.in_library)
         {
             match self.open_in_library(target) {
-                Ok(()) => return,
+                Ok(()) => {
+                    if let Some(dir) = &self.config_dir {
+                        self.recent_slides = crate::project::remember_slide(dir, target);
+                    }
+                    return;
+                }
                 Err(e) => log::warn!("library: {e}; opening {target} without it"),
             }
         }
@@ -1420,8 +1435,31 @@ impl Viewer for State {
         }
         let generation = s.annotations.generation();
         let saved_detections = s.detections.generation();
+        let restored = display.is_some();
         self.apply_display(display);
         let saved_display = self.display_settings();
+        // A slide opened outside a project comes back as it was left. Say
+        // so when that differs from a fresh open (channels hidden or
+        // recoloured), or the image can look broken. Straight to a toast:
+        // a notice would read as an error to `open`.
+        if restored
+            && self.project.as_ref().is_some_and(|p| p.library_view)
+            && let Some(s) = &self.slide
+        {
+            let fresh = ChannelDisplay::defaults(&s.info().channels);
+            let changed = s
+                .displays
+                .iter()
+                .zip(&fresh)
+                .any(|(a, b)| a.visible != b.visible || a.color != b.color);
+            if changed {
+                let now = self.ctx.input(|i| i.time);
+                self.toasts.push(
+                    "Restored this slide's channel settings from last time. Image > Reset channels starts afresh.".into(),
+                    now,
+                );
+            }
+        }
         if let Some(p) = &mut self.project {
             p.open = Some(crate::project::OpenEntry {
                 slide: slide.clone(),
@@ -1982,6 +2020,8 @@ pub struct ViewerApp {
     headless: bool,
     /// Set by the `quit` command; the headless driver stops on it.
     quit: bool,
+    /// The About window is open.
+    about: bool,
 }
 
 impl ViewerApp {
@@ -2054,6 +2094,11 @@ impl ViewerApp {
                 readout: None,
                 project: None,
                 project_dialog: None,
+                recent_slides: options
+                    .config_dir
+                    .as_deref()
+                    .map(crate::project::recent_slides)
+                    .unwrap_or_default(),
                 library: None,
                 new_project: None,
                 config_dir: options.config_dir.clone(),
@@ -2093,6 +2138,7 @@ impl ViewerApp {
             pending: Vec::new(),
             headless: options.headless,
             quit: false,
+            about: false,
         };
         #[cfg(not(target_arch = "wasm32"))]
         for d in patina_analysis::detectors_in(&options.models) {
@@ -2245,16 +2291,28 @@ impl ViewerApp {
                 for menu in Menu::ALL {
                     ui.menu_button(menu.title(), |ui| {
                         let mut run = None;
+                        let mut last_group = None;
                         for c in self.registry.in_menu(menu) {
-                            let mut b = egui::Button::new(c.label);
+                            // A divider between groups of related commands.
+                            let group = menu_group(c.id);
+                            if last_group.is_some_and(|g| g != group) {
+                                ui.separator();
+                            }
+                            last_group = Some(group);
+                            // Toggles get a tick column, as in native menus,
+                            // instead of a highlighted row.
+                            let on = toggled_layer(c.id)
+                                .map(|layer| self.state.layer_visible(layer))
+                                .or_else(|| {
+                                    crate::objects::tool_of(c.id).map(|t| self.state.tool == t)
+                                });
+                            let text = match on {
+                                Some(on) => crate::icons::ticked(ui, on, c.label),
+                                None => c.label.into(),
+                            };
+                            let mut b = egui::Button::new(text);
                             if let Some(sc) = c.shortcuts.first() {
                                 b = b.shortcut_text(ui.ctx().format_shortcut(sc));
-                            }
-                            if let Some(layer) = toggled_layer(c.id) {
-                                b = b.selected(self.state.layer_visible(layer));
-                            }
-                            if let Some(t) = crate::objects::tool_of(c.id) {
-                                b = b.selected(self.state.tool == t);
                             }
                             let why = c.disabled_reason(&self.state);
                             let r = ui.add_enabled(why.is_none(), b);
@@ -2267,11 +2325,31 @@ impl ViewerApp {
                                 ui.close();
                             }
                         }
+                        if menu == Menu::File && !self.headless {
+                            ui.separator();
+                            let quit =
+                                egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Q);
+                            if ui
+                                .add(
+                                    egui::Button::new("Quit Patina")
+                                        .shortcut_text(ui.ctx().format_shortcut(&quit)),
+                                )
+                                .clicked()
+                            {
+                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                        }
                         if let Some(id) = run {
                             self.invoke_ui(id, &Value::Object(Default::default()));
                         }
                     });
                 }
+                ui.menu_button("Help", |ui| {
+                    if ui.button("About Patina").clicked() {
+                        self.about = true;
+                        ui.close();
+                    }
+                });
                 let mut toggle_browser = false;
                 if let Some(p) = self.state.project.as_ref() {
                     ui.separator();
@@ -2425,6 +2503,11 @@ impl ViewerApp {
     fn adjust_section(&mut self, ui: &mut egui::Ui) {
         ui.heading("Display");
         self.channel_section(ui);
+        // Brightfield: the slide's colour histogram, from the overview,
+        // as QuPath shows above its sliders.
+        if let Some(h) = self.state.slide.as_ref().and_then(|s| s.rgb_hist.as_ref()) {
+            draw_rgb_histogram(ui, h);
+        }
         let mut a = self.state.adjust;
         egui::Grid::new("adjust").num_columns(2).show(ui, |ui| {
             // Name each slider after its row label, for screen readers.
@@ -2447,6 +2530,14 @@ impl ViewerApp {
                 .labelled_by(l.id);
             ui.end_row();
         });
+        // QuPath flags a gamma other than 1: it bends every intensity, so
+        // an image can look stained when it is not.
+        if (a.gamma - 1.0).abs() > 1e-3 {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(ui.visuals().warn_fg_color));
+                ui.weak("Gamma is not 1, so mid-tones look lighter or darker than they are. Measurements use the raw pixels.");
+            });
+        }
         if ui
             .add_enabled(!a.is_identity(), egui::Button::new("Reset"))
             .clicked()
@@ -2606,7 +2697,13 @@ impl ViewerApp {
             }
         }
         egui::CentralPanel::default().show(ui, |ui| {
-            crate::project_ui::start_screen(ui, self.state.library.as_ref(), &mut self.pending);
+            let st = &self.state;
+            crate::project_ui::start_screen(
+                ui,
+                st.library.as_ref(),
+                &st.recent_slides,
+                &mut self.pending,
+            );
         });
         self.idle_frames = self.idle_frames.saturating_add(1);
     }
@@ -2697,6 +2794,25 @@ impl ViewerApp {
         if open {
             self.state.sign_in = Some(d);
         }
+    }
+
+    fn about_dialog(&mut self, ctx: &egui::Context) {
+        if !self.about {
+            return;
+        }
+        let mut open = !crate::dialog::escape(ctx);
+        crate::dialog::window("About Patina", ctx)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.label(egui::RichText::new("Patina").size(22.0).strong());
+                ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                ui.add_space(6.0);
+                ui.label("A whole-slide image viewer and analysis tool. MIT licence.");
+                ui.weak("Inter typeface: SIL Open Font License 1.1. Phosphor icons: MIT.");
+                ui.hyperlink("https://github.com/jim-bo/patina");
+            });
+        self.about = open;
     }
 
     fn url_dialog(&mut self, ctx: &egui::Context) {
@@ -4229,6 +4345,15 @@ fn readout_line(ui: &mut egui::Ui, r: &Readout, s: &OpenSlide) {
             ui.label(format!("RGB {}", v.join(", ")));
         }
         Channels::Multi { channels, .. } => {
+            // A dot of each visible channel's colour, then its name and
+            // value in plain text (coloured text is unreadable for yellow
+            // or cyan on a light ground, and dim for blue on dark). Every
+            // channel, shown or not, is in a table on hover.
+            let dot = |ui: &mut egui::Ui, c: [u8; 3]| {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(r.center(), 4.0, Color32::from_rgb(c[0], c[1], c[2]));
+            };
             let mut shown = 0;
             for (i, ((c, d), v)) in channels.iter().zip(&s.displays).zip(values).enumerate() {
                 if !d.visible {
@@ -4239,11 +4364,34 @@ fn readout_line(ui: &mut egui::Ui, r: &Readout, s: &OpenSlide) {
                     break;
                 }
                 shown += 1;
-                // Lift dark colours such as pure blue so names stay legible.
-                let [cr, cg, cb] = d.color.map(|v| v + ((255 - v) as f32 * 0.35) as u8);
-                ui.colored_label(Color32::from_rgb(cr, cg, cb), c.label(i));
-                ui.label(readout::format_value(*v));
+                dot(ui, d.color);
+                ui.label(format!("{} {}", c.label(i), readout::format_value(*v)));
             }
+            ui.weak(format!("All {}", channels.len()))
+                .on_hover_ui(|ui| {
+                    egui::Grid::new("readout-all")
+                        .num_columns(3)
+                        .striped(true)
+                        .show(ui, |ui| {
+                            for (i, ((c, d), v)) in
+                                channels.iter().zip(&s.displays).zip(values).enumerate()
+                            {
+                                dot(ui, d.color);
+                                if d.visible {
+                                    ui.label(c.label(i));
+                                } else {
+                                    ui.weak(format!("{} (hidden)", c.label(i)));
+                                }
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(readout::format_value(*v));
+                                    },
+                                );
+                                ui.end_row();
+                            }
+                        });
+                });
         }
     }
 }
@@ -4253,6 +4401,61 @@ fn capitalise(s: &str) -> String {
     c.next()
         .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
         .unwrap_or_default()
+}
+
+/// 64-bin histograms of the red, green and blue values of RGBA pixels,
+/// skipping fully transparent ones.
+fn rgb_histogram(rgba: &[u8]) -> [Vec<u32>; 3] {
+    let mut h = [vec![0u32; 64], vec![0u32; 64], vec![0u32; 64]];
+    for px in rgba.as_chunks::<4>().0 {
+        if px[3] == 0 {
+            continue;
+        }
+        for (c, bins) in h.iter_mut().enumerate() {
+            bins[usize::from(px[c] >> 2)] += 1;
+        }
+    }
+    h
+}
+
+/// The three histograms as red, green and blue lines on a log scale.
+fn draw_rgb_histogram(ui: &mut egui::Ui, h: &[Vec<u32>; 3]) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 56.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 3.0, ui.visuals().extreme_bg_color);
+    let peak = h.iter().flatten().copied().max().unwrap_or(1).max(1) as f32;
+    let norm = (1.0 + peak).ln();
+    let colours = [
+        Color32::from_rgb(235, 90, 90),
+        Color32::from_rgb(90, 200, 110),
+        Color32::from_rgb(100, 150, 255),
+    ];
+    for (bins, c) in h.iter().zip(colours) {
+        let n = bins.len() as f32;
+        let pts: Vec<Pos2> = bins
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| {
+                let x = rect.left() + (i as f32 + 0.5) / n * rect.width();
+                let y = rect.bottom() - 2.0 - (1.0 + v as f32).ln() / norm * (rect.height() - 4.0);
+                Pos2::new(x, y)
+            })
+            .collect();
+        painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5, c)));
+    }
+}
+
+/// Which group a menu command belongs to, for dividers: its id's prefix,
+/// with file import and export apart from opening.
+fn menu_group(id: &str) -> &str {
+    let prefix = id.split('.').next().unwrap_or(id);
+    if prefix == "file" && (id.contains("import") || id.contains("export")) {
+        "file-io"
+    } else if prefix == "file" && id.contains("demo") {
+        "file-demo"
+    } else {
+        prefix
+    }
 }
 
 /// A magnification for the status bar: whole numbers from 10×, one
@@ -4521,6 +4724,7 @@ impl eframe::App for ViewerApp {
             }
         }
         self.url_dialog(&ctx);
+        self.about_dialog(&ctx);
         self.sign_in_dialog(&ctx);
         self.new_project_dialog(&ctx);
         self.server_files_dialog(&ctx);
