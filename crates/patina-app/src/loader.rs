@@ -399,7 +399,7 @@ mod web {
                     if ctype.as_deref() == Some(patina_core::wire::CHANNELS_MIME) {
                         let tile = patina_core::wire::decode_channels(&bytes)
                             .map_err(|e| e.to_string())?;
-                        return crate::decode::decode_for_gpu(tile, &displays);
+                        return crate::decode::decode(tile, true, &displays).map(TileImage::Rgba);
                     }
                     let format = match ctype.as_deref() {
                         Some("image/png") => TileFormat::Png,
