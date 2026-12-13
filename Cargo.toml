@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/patina-core",
+    "crates/patina-stats",
     "crates/patina-api",
     "crates/patina-slide",
     "crates/patina-remote",
@@ -14,6 +15,7 @@ members = [
 ]
 default-members = [
     "crates/patina-core",
+    "crates/patina-stats",
     "crates/patina-api",
     "crates/patina-slide",
     "crates/patina-remote",
@@ -35,6 +37,7 @@ publish = false
 
 [workspace.dependencies]
 patina-core = { path = "crates/patina-core" }
+patina-stats = { path = "crates/patina-stats" }
 patina-slide = { path = "crates/patina-slide" }
 patina-api = { path = "crates/patina-api" }
 patina-remote = { path = "crates/patina-remote" }

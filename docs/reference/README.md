@@ -90,6 +90,16 @@ the command registry with the user's permissions, PHI gating by locality,
 audit and budgets, and how it relates to external MCP agents. Proposes
 Phase 11.
 
+## Bulk import
+
+[bulk-import.md](bulk-import.md) designs importing hundreds of slides across
+the desktop, server and browser: a reviewable import plan, grouping into
+slides and cases (filesets, folder templates, file-name patterns, sidecar
+CSV), truncation checks, content fingerprints for dedup, resumable jobs,
+in-place registration with storage locations, resumable uploads, OME-Zarr as
+an optional derivative, publishing a desktop project to a server, and agent
+control. Proposes Phase 12.
+
 ## Public datasets
 
 [public-datasets.md](public-datasets.md) inventories public pathology and

@@ -13,6 +13,8 @@ pub fn registry() -> Registry {
     let mut list: Vec<&dyn Extension> = vec![&crate::builtin::Builtins];
     list.push(&crate::project_cmds::ProjectCommands);
     list.push(&crate::server_cmds::ServerCommands);
+    #[cfg(not(target_arch = "wasm32"))]
+    list.push(&crate::study::StudyCommands);
     list.push(&crate::analysis::AnalysisCommands);
     list.push(&crate::multiplex::MultiplexCommands);
     list.push(&crate::compare_cmds::CompareCommands);

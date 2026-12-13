@@ -149,6 +149,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /projects/{p}/trash`, `POST /projects/{p}/relink` | trash; relink moved files (administrators) |
 | `GET /files?dir=...` | browse the slide folders to pick files to add |
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
+| `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
 
 Outside `/api/v1`: `POST /mcp` is remote MCP for agents, acting as the
 signed-in user through these same routes, and `/` serves the browser
@@ -170,5 +171,8 @@ version when the server has one ([web.md](web.md)).
   uses rusqlite, like local projects, so a server project file is the same
   file the desktop writes; a Postgres back end can come when one server
   serves many groups.
+- **Bulk import** (uploads, import jobs, in-place registration with path
+  mapping, publishing a desktop project). A proposal is in
+  [reference/bulk-import.md](reference/bulk-import.md).
 - Multichannel tiles over the wire (with the multiplex phase), filesets
   that move together, and server-side search.
