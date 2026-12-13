@@ -102,10 +102,12 @@ claude mcp add --transport http patina https://patina.example.org/mcp \
 Tools: `whoami`, `list_projects`, `project_access`, `list_slides`,
 `get_slide`, `slide_info`, `get_tile` (an image), `get_annotations`,
 `save_annotations`, `annotation_revisions`, `list_datasets`, `list_tags`,
-`tag_slides`, `set_metadata`, `audit_log`, and for analysis on the server
-`list_detectors`, `list_models`, `download_models` (administrators),
-`detect_cells`, `measure_cells`, `job_status`, `list_jobs`, `cancel_job`
-and `detections_summary`. Each call is replayed as a
+`tag_slides`, `set_metadata`, `audit_log`; for setting up a study
+`create_project`, `list_server_files`, `register_slides`, `create_dataset`,
+`link_slides`, `unlink_slides`, `phi_status` and `set_phi`; and for analysis
+on the server `list_detectors`, `list_models`, `download_models`
+(administrators), `detect_cells`, `measure_cells`, `job_status`, `list_jobs`,
+`cancel_job` and `detections_summary`. Each call is replayed as a
 request to the server's own `/api/v1` routes with the caller's credentials,
 so an agent can see and change exactly what its user can: the same group
 levels, the same per-owner annotation rules, the same "not found" for
@@ -114,6 +116,35 @@ name. Requests from another site's page (an `Origin` that is not the server)
 are refused. A per-slide PHI rule, once designed, is enforced in the routes
 that read pixels and associated images, so it covers the desktop, the
 browser and agents alike.
+
+#### Setting up a study from an agent
+
+An agent can turn a set of cases on the server into a project ready for
+people to review:
+
+1. `create_project` in one of the user's groups (the user owns it).
+2. `list_server_files` to find the files in the server's slide folders
+   (`patina serve --slides <folder>`).
+3. `register_slides` with every file's `path` and `case`, plus optional
+   `name`, `description` and key-values (`metadata`), a `dataset` (an id, or a
+   name that is created if missing) and `tags`. Each file is opened first, so
+   a project never holds a slide the server cannot read; a file already in
+   the project is reused, so a retry is safe; one bad file is reported and
+   the rest go in. The case is kept as the `Case` key-value (the key the
+   catalog writes) until cases become records; at most 200 files go in one
+   call, and a large study is an import plan's job, started by a person.
+   Tagging slides `needs-review` queues them for the review queue.
+4. `phi_status` lists each slide's PHI status, `unknown` until set.
+   `set_phi` lets an agent tighten it (`flagged`, with what it saw in
+   `reason`, or `contains_phi`) but never clear it: `no_findings` comes only
+   from the PHI check and `deidentified` only from a person who certifies it
+   ([reference/phi-checks.md](reference/phi-checks.md)). Over the API,
+   `PUT /projects/{p}/phi` also lets someone who may organise the project put
+   a slide back to `unknown`.
+
+Registering needs the rights to organise and annotate in the project; every
+step is in the audit log (`project_create`, `dataset_create`,
+`slides_register`, `phi_set` with the old and new state and the reason).
 
 ## Accessibility
 

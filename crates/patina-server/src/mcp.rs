@@ -36,7 +36,10 @@ pixels. Annotations are QuPath-compatible GeoJSON FeatureCollections; save_annot
 revision you read (a newer one on the server is a conflict, never an overwrite), and you may change \
 only annotations your access allows. Every change is kept in the annotation history and audit log. \
 Cell detection and measuring run on the server as background jobs (detect_cells, measure_cells): \
-poll job_status, then read detections_summary.";
+poll job_status, then read detections_summary. To set up a study: create_project, find the files \
+with list_server_files, then register_slides with each slide's case, a dataset and tags (the tag \
+needs-review queues slides for people to review); phi_status shows each slide's PHI status and \
+set_phi can flag slides but never clear them.";
 
 struct McpState {
     server: Arc<Server>,
@@ -172,6 +175,34 @@ fn ps_schema() -> Value {
 
 fn empty_schema() -> Value {
     json!({ "type": "object", "properties": {} })
+}
+
+/// PHI states an agent may set over MCP: it may tighten, never clear.
+/// (`unknown` is left out too: from `contains_phi` it would open the
+/// slide to an agentic check.)
+const PHI_BY_AGENT: [&str; 2] = ["flagged", "contains_phi"];
+
+fn ds_schema() -> Value {
+    props(
+        json!({
+            "project": { "type": "string" },
+            "dataset": { "type": "string", "description": "Dataset id, from list_datasets." },
+            "slides": { "type": "array", "items": { "type": "string" } }
+        }),
+        &["project", "dataset", "slides"],
+    )
+}
+
+fn dataset_call(a: &Value, verb: &str) -> Result<ApiCall, String> {
+    Ok(ApiCall::with(
+        Method::POST,
+        format!(
+            "{}/datasets/{}/{verb}",
+            project(a)?,
+            seg(&text(a, "dataset")?)
+        ),
+        json!({ "slides": strings(a, "slides") }),
+    ))
 }
 
 const TOOLS: &[Tool] = &[
@@ -381,6 +412,182 @@ const TOOLS: &[Tool] = &[
                 Method::POST,
                 format!("{}/metadata/set", project(a)?),
                 body,
+            ))
+        },
+    },
+    Tool {
+        name: "create_project",
+        title: "Create a project",
+        description: "Create a project in one of the user's groups (say which when they are in several; whoami lists them). The user owns it. Returns the project, with its id.",
+        schema: || {
+            props(
+                json!({
+                    "name": { "type": "string" },
+                    "description": { "type": "string" },
+                    "group": { "type": "string", "description": "Group name; optional when the user is in exactly one group." }
+                }),
+                &["name"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({ "name": text(a, "name")? });
+            for k in ["description", "group"] {
+                if let Some(v) = a[k].as_str() {
+                    body[k] = json!(v);
+                }
+            }
+            Ok(ApiCall::with(Method::POST, "/api/v1/projects".into(), body))
+        },
+    },
+    Tool {
+        name: "list_server_files",
+        title: "Browse the server's slide folders",
+        description: "Files the server can register as slides. With no dir, the slide folders themselves; with dir, that folder's subfolders and slide files (OME-Zarr folders count as files). Pass a file's path to register_slides.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "dir": { "type": "string", "description": "A folder path, as an earlier call returned it." }
+                }
+            })
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(match a["dir"].as_str() {
+                Some(d) if !d.is_empty() => format!("/api/v1/files?dir={}", seg(d)),
+                _ => "/api/v1/files".into(),
+            }))
+        },
+    },
+    Tool {
+        name: "register_slides",
+        title: "Register slides",
+        description: "Add server files to a project as slides, each with its case (kept as the 'Case' key-value) and optional key-values, and put them all in a dataset (by id or name; created if missing) and under tags. Each file is opened first; a file already in the project is reused, not added twice, so a retry is safe. One bad file does not stop the rest: the reply lists each file's slide id or error. At most 200 files per call. Tag slides 'needs-review' to queue them for people to review. Needs the rights to organise and annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects or create_project." },
+                    "slides": {
+                        "type": "array",
+                        "maxItems": crate::server::REGISTER_MAX,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "path": { "type": "string", "description": "File path from list_server_files." },
+                                "name": { "type": "string", "description": "Default: the file name." },
+                                "description": { "type": "string" },
+                                "case": { "type": "string", "description": "Case id the slide belongs to." },
+                                "metadata": { "type": "object", "additionalProperties": { "type": "string" }, "description": "More key-value pairs, such as stain or block." }
+                            },
+                            "required": ["path"]
+                        }
+                    },
+                    "dataset": { "type": "string", "description": "Dataset id or name for every slide; created if no dataset has it." },
+                    "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags for every slide, such as needs-review." }
+                }),
+                &["project", "slides"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let slides = a["slides"]
+                .as_array()
+                .filter(|v| !v.is_empty())
+                .ok_or("slides must be a non-empty list of {path, case, ...}")?;
+            let mut body = json!({ "slides": slides, "tags": strings(a, "tags") });
+            if let Some(d) = a["dataset"].as_str() {
+                body["dataset"] = json!(d);
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/slides/register", project(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "create_dataset",
+        title: "Create a dataset",
+        description: "Create a dataset (a named group of slides; a slide may be in several) in a project. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "name": { "type": "string" },
+                    "description": { "type": "string" }
+                }),
+                &["project", "name"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/datasets", project(a)?),
+                json!({
+                    "name": text(a, "name")?,
+                    "description": a["description"].as_str().unwrap_or(""),
+                }),
+            ))
+        },
+    },
+    Tool {
+        name: "link_slides",
+        title: "Add slides to a dataset",
+        description: "Put slides in a dataset (by dataset id, from list_datasets). Needs the right to organise.",
+        schema: ds_schema,
+        read_only: false,
+        to_request: |a| dataset_call(a, "link"),
+    },
+    Tool {
+        name: "unlink_slides",
+        title: "Take slides out of a dataset",
+        description: "Take slides out of a dataset; the slides stay in the project. Needs the right to organise.",
+        schema: ds_schema,
+        read_only: false,
+        to_request: |a| dataset_call(a, "unlink"),
+    },
+    Tool {
+        name: "phi_status",
+        title: "PHI status",
+        description: "Every slide in a project with its PHI status (unknown, flagged, no_findings, contains_phi or deidentified), who set it and when. Slides start unknown.",
+        schema: p_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/phi", project(a)?))),
+    },
+    Tool {
+        name: "set_phi",
+        title: "Set PHI status",
+        description: "Mark slides 'flagged' (likely PHI; say why in reason) or 'contains_phi' (a person confirmed PHI is present and the data is meant to be identified). Agents can tighten a status but never clear one: 'no_findings' comes only from the PHI check and 'deidentified' only from a person who certifies it. Every change is in the audit log.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slides": { "type": "array", "items": { "type": "string" } },
+                    "state": { "type": "string", "enum": PHI_BY_AGENT },
+                    "reason": { "type": "string", "description": "Why, for the audit log; for flagged, what was seen and where." }
+                }),
+                &["project", "slides", "state"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let state = text(a, "state")?;
+            if !PHI_BY_AGENT.contains(&state.as_str()) {
+                return Err(format!(
+                    "an agent may set {}; {state} is set by the PHI check or a person",
+                    PHI_BY_AGENT.join(", ")
+                ));
+            }
+            Ok(ApiCall::with(
+                Method::PUT,
+                format!("{}/phi", project(a)?),
+                json!({
+                    "slides": strings(a, "slides"),
+                    "state": state,
+                    "reason": a["reason"].as_str().unwrap_or(""),
+                }),
             ))
         },
     },

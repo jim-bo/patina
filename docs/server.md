@@ -144,6 +144,8 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
 | `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
 | `GET, POST /projects/{p}/slides`, `POST .../slides/query`, `POST .../slides/remove`, `GET, PATCH .../slides/{s}` | slides |
+| `POST /projects/{p}/slides/register` | add up to 200 server files at once, each with its case (the `Case` key-value) and key-values, into a dataset and under tags; files already in the project are reused, failures reported per file |
+| `GET, PUT /projects/{p}/phi` | each slide's PHI status; set `flagged` or `contains_phi` (annotate), or `unknown` (organise); `no_findings` and `deidentified` are refused by hand |
 | `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory; multichannel tiles as `application/x-patina-channels`, `?c=0,3` for some channels) |
 | `GET, PUT .../slides/{s}/annotations`, `GET .../annotations/revisions[/{n}]` | annotations and their history |
 | `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
@@ -170,9 +172,10 @@ version when the server has one ([web.md](web.md)).
   [analysis.md](analysis.md#on-a-patina-server); the browser version,
   WebMCP and remote MCP are in [web.md](web.md).
 - **PHI status.** Each slide has a `phi` flag in `server.db` (default
-  `unknown`), recorded but not enforced: which states exist, who may certify
-  them and what each one gates (sharing, export, cloud AI) is still being
-  designed. A proposal is in
+  `unknown`), read and tightened through `/projects/{p}/phi` and the
+  `phi_status` and `set_phi` MCP tools, but not enforced: the PHI check that
+  sets `no_findings`, who may certify `deidentified`, and what each state
+  gates (sharing, export, cloud AI) are still being designed. A proposal is in
   [reference/phi-checks.md](reference/phi-checks.md).
 - **Postgres.** The plan suggested sqlx with SQLite or Postgres. The server
   uses rusqlite, like local projects, so a server project file is the same
