@@ -93,6 +93,17 @@ impl HttpSource {
         &self.base
     }
 
+    /// A tile's URL; for a multichannel slide, with only `channels`.
+    fn tile_path(&self, key: TileKey, channels: &[u32]) -> String {
+        let mut url = format!("{}/tiles/{}/{}/{}", self.base, key.level, key.col, key.row);
+        if !self.info.channels.is_rgb() {
+            let list: Vec<String> = channels.iter().map(u32::to_string).collect();
+            url.push_str("?c=");
+            url.push_str(&list.join(","));
+        }
+        url
+    }
+
     fn get_image(&self, url: &str, width: u32, height: u32) -> Result<Tile> {
         let (ctype, bytes) = store::call_get(&self.agent, url, self.token.as_deref())?;
         if ctype.as_deref() == Some(patina_core::wire::CHANNELS_MIME) {
@@ -140,17 +151,30 @@ impl TileSource for HttpSource {
         self.get_image(&format!("{}/associated/{name}", self.base), 0, 0)
     }
 
-    fn tile_url(&self, key: TileKey) -> Option<String> {
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        if self.info.channels.is_rgb() {
+            return self.tile(key).await;
+        }
+        self.info.check_key(key)?;
+        let (_, _, w, h) = self
+            .info
+            .tile_bounds(key)
+            .ok_or(PatinaError::TileOutOfRange {
+                level: key.level,
+                col: key.col,
+                row: key.row,
+            })?;
+        self.get_image(&self.tile_path(key, channels), w, h)
+    }
+
+    fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
         // A bearer token cannot ride along on a plain URL; the browser build
         // signs in with a cookie instead and has no token.
         if self.token.as_deref().is_some_and(|t| !t.is_empty()) {
             return None;
         }
         self.info.tile_bounds(key)?;
-        Some(format!(
-            "{}/tiles/{}/{}/{}",
-            self.base, key.level, key.col, key.row
-        ))
+        Some(self.tile_path(key, channels))
     }
 }
 

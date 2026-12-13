@@ -537,6 +537,18 @@ async fn session_login(
         .into_response())
 }
 
+/// `POST /auth/sign-in-link`: a new one-time sign-in code for the caller,
+/// which signs a browser in as them (`/#sign-in=CODE`). `patina serve` asks
+/// its running server for one when started again, since its account has no
+/// password to type.
+async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<serde_json::Value>> {
+    let code = st.sign_in_code(&c.user.login)?;
+    st.audit(&c.user, "sign-in-link", None, None, json!({}));
+    Ok(Json(
+        json!({ "code": code, "path": format!("/#sign-in={code}") }),
+    ))
+}
+
 /// `DELETE /auth/session`: sign out in the browser.
 async fn session_logout(State(st): St, c: Caller) -> ApiResult<Response> {
     st.db.revoke_token(&c.token_hash)?;
@@ -1502,7 +1514,9 @@ async fn get_detections(
         Some(data) => {
             Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
         }
-        None => Err(ApiError::not_found("no detections")),
+        // None yet is the usual case, not an error: browsers log every
+        // 404 as one.
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
     }
 }
 
@@ -1709,19 +1723,54 @@ async fn slide_info(
     Ok(Json(source.info().clone()))
 }
 
+#[derive(Deserialize)]
+struct TileQuery {
+    /// Channels to send, as `0,3,5`, for multichannel slides; all when
+    /// left out. A viewer shows a few of many channels at a time.
+    #[serde(default)]
+    c: Option<String>,
+}
+
+/// The channel list of a tile request, checked and in a canonical form.
+pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, ApiError> {
+    let Some(q) = q.filter(|q| !q.is_empty()) else {
+        return Ok(None);
+    };
+    q.split(',')
+        .map(|c| {
+            c.trim()
+                .parse::<u32>()
+                .map_err(|_| ApiError::bad(format!("bad channel list {q:?}")))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
 async fn slide_tile(
     State(st): St,
     c: Caller,
     UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
+    Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
+    let channels = tile_channels_query(q.c.as_deref())?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
+    let uri = match &channels {
+        Some(cs) => format!(
+            "{uri}?c={}",
+            cs.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
+        ),
+        None => uri,
+    };
     let key = (uri, level, col, row);
     if let Some(t) = st.tiles.get(&key) {
         return Ok(pixels::private_image_response(t.0, t.1.clone()));
     }
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
-        let t = pixels::pollster_block_on(source.tile(tk))?;
+        let t = match &channels {
+            Some(cs) => pixels::pollster_block_on(source.tile_channels(tk, cs))?,
+            None => pixels::pollster_block_on(source.tile(tk))?,
+        };
         pixels::encode(t, true)
     })
     .await
@@ -1866,6 +1915,7 @@ pub fn api(server: Arc<Server>) -> Router {
             "/api/v1/auth/session",
             post(session_login).delete(session_logout),
         )
+        .route("/api/v1/auth/sign-in-link", post(new_sign_in_link))
         .route("/api/v1/me", get(me))
         .route("/api/v1/users", get(list_users).post(create_user))
         .route("/api/v1/users/{login}", axum::routing::patch(update_user))

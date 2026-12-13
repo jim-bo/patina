@@ -378,6 +378,10 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
         ui.selectable_value(&mut p.ui.list, false, "Grid");
         ui.selectable_value(&mut p.ui.list, true, "List");
         if !p.ui.list {
+            // Narrow windows get a shorter slider rather than one cut off
+            // by the side panel.
+            let room = ui.available_width() - 8.0;
+            ui.spacing_mut().slider_width = room.clamp(40.0, ui.spacing().slider_width);
             ui.add(egui::Slider::new(&mut p.ui.thumb_size, 80.0..=256.0).show_value(false))
                 .on_hover_text("Thumbnail size");
         }
@@ -955,9 +959,9 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
         p.ui.description.clone_from(&s.description);
         p.ui.pixel_size = s.pixel_size.map_or(String::new(), |[x, y]| {
             if (x - y).abs() < 1e-12 {
-                format!("{x}")
+                short_number(x)
             } else {
-                format!("{x}, {y}")
+                format!("{}, {}", short_number(x), short_number(y))
             }
         });
         p.ui.channel_names = s.channel_names.join(", ");
@@ -989,8 +993,15 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                 ui.end_row();
                 ui.label("Path");
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(&s.uri).small())
-                        .on_hover_text(&s.uri);
+                    // A server keeps file paths to itself (names can hold
+                    // patient details) and sends its own URL instead.
+                    if let Some(host) = server_host(&s.uri) {
+                        ui.label(RichText::new(format!("On the server ({host})")).small())
+                            .on_hover_text("The server keeps the file's path private.");
+                    } else {
+                        ui.label(RichText::new(&s.uri).small())
+                            .on_hover_text(&s.uri);
+                    }
                     if let Some(e) = p.unreadable.get(&s.id) {
                         ui.colored_label(ERROR, RichText::new(format!("Cannot read: {e}")).small());
                     }
@@ -1022,8 +1033,15 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                             [x, y] => Some([*x, *y]),
                             _ => None,
                         };
+                        // The field shows rounded values, so leaving it
+                        // unchanged must not count as an edit.
+                        let same = |a: [f64; 2], b: [f64; 2]| {
+                            a.iter()
+                                .zip(&b)
+                                .all(|(a, b)| (a - b).abs() <= 1e-6 * b.abs().max(1e-9))
+                        };
                         if let Some(n) = new
-                            && Some(n) != s.pixel_size
+                            && !s.pixel_size.is_some_and(|old| same(n, old))
                         {
                             pending.push((
                                 "project.update-slide",
@@ -1815,5 +1833,51 @@ mod tests {
         let e = super::elide_middle("exemplar-001-cycle-08.ome.tiff", 16.0, w);
         assert_eq!(e.chars().count(), 16);
         assert!(e.starts_with("exempl") && e.ends_with("ome.tiff"), "{e}");
+    }
+}
+
+/// A measurement as people write it: at most 6 significant digits, so a
+/// pixel size stored as single precision (0.6499999761581421) reads 0.65.
+pub fn short_number(v: f64) -> String {
+    if v == 0.0 || !v.is_finite() {
+        return format!("{v}");
+    }
+    let digits = (5 - v.abs().log10().floor() as i32).clamp(0, 12) as usize;
+    let s = format!("{v:.digits$}");
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        s
+    }
+}
+
+/// The host of a slide URI that points at a Patina server's API, such as
+/// `http://127.0.0.1:7272/api/v1/projects/P/slides/S`; `None` otherwise.
+fn server_host(uri: &str) -> Option<&str> {
+    let rest = uri
+        .strip_prefix("https://")
+        .or_else(|| uri.strip_prefix("http://"))?;
+    let (host, path) = rest.split_once('/')?;
+    path.starts_with("api/v1/projects/").then_some(host)
+}
+
+#[cfg(test)]
+mod path_tests {
+    #[test]
+    fn server_slides_show_the_host_not_the_api_url() {
+        assert_eq!(
+            super::server_host("http://127.0.0.1:7272/api/v1/projects/p/slides/3"),
+            Some("127.0.0.1:7272")
+        );
+        assert_eq!(super::server_host("/Users/me/slide.svs"), None);
+        assert_eq!(super::server_host("http://host/slides/demo"), None);
+    }
+
+    #[test]
+    fn numbers_drop_single_precision_noise() {
+        assert_eq!(super::short_number(0.6499999761581421), "0.65");
+        assert_eq!(super::short_number(0.2527), "0.2527");
+        assert_eq!(super::short_number(1250.0), "1250");
+        assert_eq!(super::short_number(0.000123456789), "0.000123457");
     }
 }
