@@ -221,9 +221,10 @@ impl OpenSlide {
         self.info = slide.apply_to(self.source.info());
     }
 
-    /// Blend tiles with new channel displays. Tiles already on screen stay
-    /// until their re-blended versions arrive, so nothing flashes. Blending
-    /// is on the CPU for now; moving it to the GPU would make this instant.
+    /// Blend tiles with new channel displays. The renderer re-blends tiles
+    /// whose channel planes it holds on the GPU at once; tiles that lack a
+    /// newly visible channel stay on screen until the loader reads them
+    /// again, so nothing flashes.
     fn set_displays(&mut self, displays: Vec<ChannelDisplay>) {
         self.generation += 1;
         self.loader.set_displays(self.generation, displays.clone());
@@ -366,6 +367,9 @@ impl FrameStats {
 }
 
 /// `--bench`: pan at full resolution and count frames that showed a hole.
+/// On a multichannel slide it then times channel toggles (the multiplex
+/// gate: a toggle redraws in under 100 ms) and pans again with every
+/// channel shown.
 #[derive(Default)]
 struct Bench {
     start: Option<f64>,
@@ -373,9 +377,66 @@ struct Bench {
     dts: Vec<f32>,
     hole_frames: u32,
     done: bool,
+    /// Multichannel phases after the first pan.
+    phase: BenchPhase,
+    /// Toggles still to time: (label, channel, visible).
+    toggles: std::collections::VecDeque<(&'static str, usize, bool)>,
+    /// The toggle being timed: label, when it was made, and whether the
+    /// screen has caught up (timed at the frame after, once it is shown).
+    pending: Option<(&'static str, std::time::Instant, bool)>,
+    /// Redraw times in ms, and frames drawn meanwhile, by label.
+    toggle_ms: Vec<(&'static str, f64, u32)>,
+    pending_frames: u32,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum BenchPhase {
+    #[default]
+    Pan,
+    Toggles,
+    /// Waiting for every channel's tiles before the second pan.
+    AllLoading,
+    PanAll,
 }
 
 const BENCH_SECONDS: f64 = 8.0;
+
+fn print_pan(label: &str, dts: &[f32], hole_frames: u32) {
+    let mut sorted = dts.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    let n = sorted.len().max(1);
+    let mean = sorted.iter().sum::<f32>() / n as f32;
+    let p95 = sorted
+        .get((n * 95 / 100).min(n - 1))
+        .copied()
+        .unwrap_or(0.0);
+    let worst = sorted.last().copied().unwrap_or(0.0);
+    println!(
+        "{label}: {n} frames in {BENCH_SECONDS} s, mean {:.1} fps, mean {:.2} ms, p95 {:.2} ms, worst {:.2} ms, frames with blank tiles: {hole_frames}",
+        1.0 / mean.max(1e-6),
+        mean * 1000.0,
+        p95 * 1000.0,
+        worst * 1000.0,
+    );
+}
+
+/// The toggles `--bench` times on a multichannel slide: hide and show
+/// channels already on screen (no reads), then show channels not read yet.
+fn toggle_plan(d: &[ChannelDisplay]) -> std::collections::VecDeque<(&'static str, usize, bool)> {
+    let shown: Vec<usize> = (0..d.len()).filter(|&i| d[i].visible).collect();
+    let hidden: Vec<usize> = (0..d.len()).filter(|&i| !d[i].visible).collect();
+    let mut plan = std::collections::VecDeque::new();
+    for k in 0..10 {
+        if let Some(&c) = shown.get(k % shown.len().max(1)) {
+            plan.push_back(("hide a shown channel", c, false));
+            plan.push_back(("show it again", c, true));
+        }
+    }
+    for &c in hidden.iter().take(10) {
+        plan.push_back(("show a channel not read yet", c, true));
+    }
+    plan
+}
 /// Pan speed in screen points per second.
 const BENCH_SPEED: f64 = 1200.0;
 
@@ -389,6 +450,9 @@ fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
 
 struct State {
     ctx: egui::Context,
+    /// When the open project slide's changes were last saved (egui time),
+    /// for the status bar's "Saved".
+    saved_at: Option<f64>,
     slide: Option<OpenSlide>,
     renderer: Option<TileRenderer>,
     adjust: DisplayAdjust,
@@ -761,6 +825,9 @@ impl State {
             // Stop retrying every frame; the next change tries again.
             open.saved_generation = generation;
             self.notice = Some(e);
+            self.saved_at = None;
+        } else {
+            self.saved_at = Some(self.ctx.input(|i| i.time));
         }
     }
     /// Change one channel's display with `f`.
@@ -1145,6 +1212,9 @@ impl State {
             "channels": channels,
             "selected_channel": self.selected_channel,
             "channel_stats": stats,
+            "tiles_read": s.loader.tiles_read(),
+            "gpu_blends": self.renderer.as_ref().map(|r| r.blends()),
+            "gpu_channel_bytes": self.renderer.as_ref().map(|r| r.raw_bytes()),
             "cursor": cursor,
             "hidden_layers": self.hidden.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>(),
             "microns_per_pixel": info.microns_per_pixel,
@@ -2234,7 +2304,15 @@ pub struct ViewerApp {
     quit: bool,
     /// The About window is open.
     about: bool,
+    /// Where the browser build's page reads what is open and which commands
+    /// can run, as JSON; see [`ViewerApp::page_state`].
+    page: Option<PageState>,
 }
+
+/// What a web page around the viewer shows: the open project, slide and
+/// view (for the address bar), and each command's state (for the
+/// accessible controls). Written by the UI thread when it changes.
+pub type PageState = std::sync::Arc<std::sync::Mutex<String>>;
 
 impl ViewerApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: StartOptions) -> Self {
@@ -2278,6 +2356,7 @@ impl ViewerApp {
             registry: crate::extensions::registry(),
             state: State {
                 ctx: cc.egui_ctx.clone(),
+                saved_at: None,
                 slide: None,
                 renderer,
                 adjust: options.adjust.unwrap_or_default().clamped(),
@@ -2357,6 +2436,7 @@ impl ViewerApp {
             headless: options.headless,
             quit: false,
             about: false,
+            page: None,
         };
         #[cfg(not(target_arch = "wasm32"))]
         for d in patina_analysis::detectors_in(&options.models) {
@@ -2389,7 +2469,9 @@ impl ViewerApp {
             });
             app.auto.rx = Some(rx);
         }
-        if let Some(dir) = &options.config_dir {
+        // --bench opens slides outside the library, so every run starts
+        // from the default display settings and leaves no trace there.
+        if let Some(dir) = options.config_dir.as_ref().filter(|_| !options.bench) {
             match crate::project::Library::open(dir, &app.state.actor()) {
                 Ok((lib, imported)) => {
                     if imported.as_array().is_some_and(|a| !a.is_empty()) {
@@ -2519,11 +2601,7 @@ impl ViewerApp {
                             last_group = Some(group);
                             // Toggles get a tick column, as in native menus,
                             // instead of a highlighted row.
-                            let on = toggled_layer(c.id)
-                                .map(|layer| self.state.layer_visible(layer))
-                                .or_else(|| {
-                                    crate::objects::tool_of(c.id).map(|t| self.state.tool == t)
-                                });
+                            let on = self.command_on(c.id);
                             let text = match on {
                                 Some(on) => crate::icons::ticked(ui, on, c.label),
                                 None => c.label.into(),
@@ -2650,6 +2728,23 @@ impl ViewerApp {
                 if s.loader.busy() {
                     ui.separator();
                     ui.spinner();
+                }
+                // A short "Saved" after each autosave of a project slide, so
+                // people can see their annotations reached the project.
+                let saving = self
+                    .state
+                    .project
+                    .as_ref()
+                    .and_then(|p| p.open.as_ref())
+                    .is_some_and(|o| o.dirty_since.is_some());
+                let now = ui.input(|i| i.time);
+                if saving {
+                    ui.separator();
+                    ui.weak("Saving…");
+                } else if let Some(t) = self.state.saved_at.filter(|t| now - t < 4.0) {
+                    ui.separator();
+                    ui.weak("Saved").on_hover_text("Changes are saved to the project as you work.");
+                    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(4.0 - (now - t)));
                 }
                 if let Some(a) = &self.state.analysis {
                     ui.separator();
@@ -3060,7 +3155,13 @@ impl ViewerApp {
                     ui.colored_label(crate::theme::tokens::ERROR, e);
                 }
                 if passwords {
+                    #[cfg(not(target_arch = "wasm32"))]
                     ui.weak("The server is remembered; your password is not.");
+                    #[cfg(target_arch = "wasm32")]
+                    ui.weak(
+                        "Started with `patina serve`? Its account has no password: run \
+                         `patina serve` again on that computer and open the link it prints.",
+                    );
                     let row = egui::vec2(ui.available_width(), 28.0);
                     let rtl = egui::Layout::right_to_left(egui::Align::Center);
                     ui.allocate_ui_with_layout(row, rtl, |ui| {
@@ -3213,7 +3314,9 @@ impl ViewerApp {
         };
         s.poll_jobs(&ctx);
 
-        // Upload tiles that finished loading.
+        // Re-blend multichannel tiles on the GPU after a display change,
+        // then upload tiles that finished loading.
+        renderer.set_displays(s.generation, &s.displays);
         for (key, generation, result) in s.loader.drain() {
             match result {
                 Ok(d) => renderer.upload(key, &d, frame, generation),
@@ -3372,7 +3475,10 @@ impl ViewerApp {
         }
 
         // --bench drives the view itself once the first screen has loaded.
-        let bench_on = self.options.bench && self.bench.start.is_some() && !self.bench.done;
+        let bench_on = self.options.bench
+            && self.bench.start.is_some()
+            && !self.bench.done
+            && matches!(self.bench.phase, BenchPhase::Pan | BenchPhase::PanAll);
         if bench_on {
             let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
             vp.pan_by_screen(Vec2::new(-self.bench.dir * BENCH_SPEED * dt, 0.0));
@@ -3436,7 +3542,12 @@ impl ViewerApp {
                     .into_iter()
                     .filter(|k| !renderer.is_current(k, generation) && !s.failed.contains(k)),
             );
-            s.loader.set_wanted(wanted);
+            // A tile whose planes lack a newly shown channel reads only that.
+            let wanted = wanted
+                .into_iter()
+                .map(|k| (k, renderer.missing_channels(&k)))
+                .collect();
+            s.loader.set_wanted_partial(wanted);
         }
 
         // The pixel under the cursor, at the level on screen.
@@ -3447,6 +3558,23 @@ impl ViewerApp {
         renderer.evict(MAX_TEXTURES, |k| k.level == coarsest);
 
         painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
+        // Nothing to draw yet: say so, rather than show a black canvas.
+        if quads.is_empty() {
+            let text = if !s.failed.is_empty() {
+                "This slide's tiles could not be read; the status bar says why."
+            } else if s.stats_job.is_some() {
+                "Reading the channels…"
+            } else {
+                "Loading the slide…"
+            };
+            painter.text(
+                screen_e.center(),
+                egui::Align2::CENTER_CENTER,
+                text,
+                egui::FontId::proportional(18.0),
+                Color32::from_gray(180),
+            );
+        }
         let overlay_loaded = self.compare_paint_overlay(&painter, screen_e);
         let st = &mut self.state;
         let Some(s) = &mut st.slide else { return };
@@ -3600,6 +3728,54 @@ impl ViewerApp {
     /// command comes with a channel for its one-line JSON reply, and counts
     /// as an agent's in the undo history and action log. Replaces any
     /// earlier channel.
+    pub fn page_state(&mut self) -> PageState {
+        let page = PageState::default();
+        self.page = Some(page.clone());
+        page
+    }
+
+    /// Whether a toggle command is on: a layer shown or a tool picked.
+    /// `None` for commands that are not toggles.
+    fn command_on(&self, id: &str) -> Option<bool> {
+        toggled_layer(id)
+            .map(|layer| self.state.layer_visible(layer))
+            .or_else(|| crate::objects::tool_of(id).map(|t| self.state.tool == t))
+    }
+
+    /// Refresh [`Self::page_state`], if an embedding asked for it.
+    fn publish_page_state(&self) {
+        let Some(page) = &self.page else { return };
+        let commands: Vec<serde_json::Value> = self
+            .registry
+            .commands()
+            .iter()
+            .filter(|c| !c.hidden)
+            .map(|c| {
+                serde_json::json!({
+                    "id": c.id,
+                    "reason": c.disabled_reason(&self.state),
+                    "on": self.command_on(c.id),
+                })
+            })
+            .collect();
+        let s = &self.state;
+        let project = s.project.as_ref();
+        let place = serde_json::json!({
+            "server": project.and_then(|p| p.server_url.clone()),
+            "project": project.map(|p| p.id.to_string()),
+            "slide": project.and_then(|p| p.open.as_ref().map(|o| o.slide.to_string())),
+            "slide_name": s.slide.as_ref().map(|sl| sl.info().name.clone()),
+            "browser": project.is_some_and(|p| p.browser),
+            "view": s.slide.as_ref().and_then(|sl| sl.viewport).map(|v| [v.center.x, v.center.y, v.zoom]),
+        });
+        let text = serde_json::json!({ "place": place, "commands": commands }).to_string();
+        if let Ok(mut p) = page.lock()
+            && *p != text
+        {
+            *p = text;
+        }
+    }
+
     pub fn agent_channel(&mut self) -> AgentSender {
         let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
         self.auto.rx = Some(rx);
@@ -4224,37 +4400,130 @@ impl ViewerApp {
                 self.state.zoom_to_native();
             }
             None => {}
-            Some(t0) if !b.done => {
-                b.dts.push(dt);
-                if holes > 0 {
-                    b.hole_frames += 1;
-                }
-                if now - t0 >= BENCH_SECONDS {
-                    b.done = true;
-                    let mut sorted = b.dts.clone();
-                    sorted.sort_by(f32::total_cmp);
-                    let n = sorted.len().max(1);
-                    let mean = sorted.iter().sum::<f32>() / n as f32;
-                    let p95 = sorted[(n * 95 / 100).min(n - 1)];
-                    let worst = sorted.last().copied().unwrap_or(0.0);
-                    println!(
-                        "bench: {n} frames in {BENCH_SECONDS} s, mean {:.1} fps, mean {:.2} ms, p95 {:.2} ms, worst {:.2} ms, frames with blank tiles: {}",
-                        1.0 / mean.max(1e-6),
-                        mean * 1000.0,
-                        p95 * 1000.0,
-                        worst * 1000.0,
-                        b.hole_frames
-                    );
-                    if let Some(path) = &self.options.screenshot {
-                        self.auto
-                            .queue
-                            .push_back((Cmd::Screenshot(path.clone()), None));
+            Some(t0) if !b.done => match b.phase {
+                BenchPhase::Pan | BenchPhase::PanAll => {
+                    b.dts.push(dt);
+                    if holes > 0 {
+                        b.hole_frames += 1;
                     }
-                    self.auto.queue.push_back((Cmd::Quit, None));
+                    if now - t0 >= BENCH_SECONDS {
+                        let label = if b.phase == BenchPhase::Pan {
+                            "bench"
+                        } else {
+                            "bench (every channel shown)"
+                        };
+                        print_pan(label, &b.dts, b.hole_frames);
+                        let channels = self.state.channel_displays();
+                        if b.phase == BenchPhase::Pan && channels.len() > 1 {
+                            b.phase = BenchPhase::Toggles;
+                            b.toggles = toggle_plan(&channels);
+                        } else {
+                            self.bench_finish();
+                        }
+                    }
                 }
-            }
+                BenchPhase::Toggles => self.bench_toggle(all_loaded),
+                BenchPhase::AllLoading => {
+                    if self.bench_toggle_step(all_loaded) {
+                        let b = &mut self.bench;
+                        b.phase = BenchPhase::PanAll;
+                        b.start = Some(now);
+                        b.dts.clear();
+                        b.hole_frames = 0;
+                    }
+                }
+            },
             Some(_) => {}
         }
+    }
+
+    /// Time the toggle under way; when the screen has caught up, make the
+    /// next one. After the last, show every channel and pan again.
+    fn bench_toggle(&mut self, all_loaded: bool) {
+        if !self.bench_toggle_step(all_loaded) {
+            return;
+        }
+        let Some((label, ch, visible)) = self.bench.toggles.pop_front() else {
+            let mut by: Vec<&'static str> = Vec::new();
+            for (l, _, _) in &self.bench.toggle_ms {
+                if !by.contains(l) {
+                    by.push(l);
+                }
+            }
+            for l in by {
+                let mut ms: Vec<(f64, u32)> = self
+                    .bench
+                    .toggle_ms
+                    .iter()
+                    .filter(|(x, _, _)| *x == l)
+                    .map(|(_, v, f)| (*v, *f))
+                    .collect();
+                ms.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let n = ms.len();
+                println!(
+                    "bench toggle: {l}: {n} toggles, median {:.1} ms ({} frames), worst {:.1} ms ({} frames)",
+                    ms[n / 2].0,
+                    ms[n / 2].1,
+                    ms[n - 1].0,
+                    ms[n - 1].1
+                );
+            }
+            // Every channel on, timed like a toggle, then the second pan.
+            let mut d = self.state.channel_displays();
+            d.iter_mut().for_each(|c| c.visible = true);
+            let _ = self.state.set_channel_displays(d);
+            self.bench.pending = Some(("show every channel", std::time::Instant::now(), false));
+            self.bench.phase = BenchPhase::AllLoading;
+            return;
+        };
+        let mut d = self.state.channel_displays();
+        if let Some(c) = d.get_mut(ch) {
+            c.visible = visible;
+        }
+        let _ = self.state.set_channel_displays(d);
+        self.bench.pending = Some((label, std::time::Instant::now(), false));
+    }
+
+    /// Advance the timed toggle. True when none is pending any more.
+    fn bench_toggle_step(&mut self, all_loaded: bool) -> bool {
+        let b = &mut self.bench;
+        if b.pending.is_some() {
+            b.pending_frames += 1;
+        }
+        match b.pending {
+            None => true,
+            // The frame after the screen caught up has been presented.
+            Some((label, t, true)) => {
+                let ms = t.elapsed().as_secs_f64() * 1000.0;
+                if label == "show every channel" {
+                    println!(
+                        "bench toggle: {label}: {ms:.1} ms ({} frames)",
+                        b.pending_frames
+                    );
+                } else {
+                    b.toggle_ms.push((label, ms, b.pending_frames));
+                }
+                b.pending = None;
+                b.pending_frames = 0;
+                true
+            }
+            Some((label, t, false)) => {
+                if all_loaded {
+                    b.pending = Some((label, t, true));
+                }
+                false
+            }
+        }
+    }
+
+    fn bench_finish(&mut self) {
+        self.bench.done = true;
+        if let Some(path) = &self.options.screenshot {
+            self.auto
+                .queue
+                .push_back((Cmd::Screenshot(path.clone()), None));
+        }
+        self.auto.queue.push_back((Cmd::Quit, None));
     }
 
     fn handle_drops(&mut self, ctx: &egui::Context) {
@@ -4999,6 +5268,7 @@ impl eframe::App for ViewerApp {
             self.stats.push(cpu);
         }
         self.step_automation(&ctx);
+        self.publish_page_state();
         self.handle_drops(&ctx);
         if std::mem::take(&mut self.state.want_open_file) {
             self.pick_file();

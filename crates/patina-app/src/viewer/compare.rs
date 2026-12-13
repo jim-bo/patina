@@ -368,6 +368,7 @@ fn plan_tiles(
 /// Upload finished tiles and let the slide's background jobs progress.
 fn pump(s: &mut OpenSlide, renderer: &mut TileRenderer, ctx: &egui::Context, frame: u64) {
     s.poll_jobs(ctx);
+    renderer.set_displays(s.generation, &s.displays);
     for (key, generation, result) in s.loader.drain() {
         match result {
             Ok(d) => renderer.upload(key, &d, frame, generation),

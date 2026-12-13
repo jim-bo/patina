@@ -53,6 +53,6 @@ pub use project::default_config_dir;
 mod headless;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 pub use headless::run_headless;
-pub use viewer::{AgentSender, StartOptions, ViewerApp, automation_failed};
+pub use viewer::{AgentSender, PageState, StartOptions, ViewerApp, automation_failed};
 #[cfg(target_arch = "wasm32")]
 pub mod web;

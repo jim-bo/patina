@@ -138,12 +138,13 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /server` | name, version, sign-in methods (no token needed) |
 | `POST /auth/login`, `POST /auth/logout`, `GET /me` | sign in and out; the user and their groups |
 | `POST, DELETE /auth/session` | browser sign-in (password or one-time code) and sign-out, with an HttpOnly cookie |
+| `POST /auth/sign-in-link` | a new one-time sign-in code for the caller (`patina serve` run again uses it) |
 | `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
 | `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
 | `GET, POST /projects/{p}/slides`, `POST .../slides/query`, `POST .../slides/remove`, `GET, PATCH .../slides/{s}` | slides |
-| `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory) |
+| `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory; multichannel tiles as `application/x-patina-channels`, `?c=0,3` for some channels) |
 | `GET, PUT .../slides/{s}/annotations`, `GET .../annotations/revisions[/{n}]` | annotations and their history |
 | `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |

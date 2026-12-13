@@ -124,6 +124,31 @@ it), and can draw the outlines of the cells inside it; `lens.stats` returns
 those cells' classes and mean marker values. The lens is a second tile renderer
 clipped to the circle, so it costs one extra set of tile draws.
 
+## Channel blending on the GPU
+
+Multichannel tiles reach the GPU as raw channel planes, one texture array
+layer per channel (`R16Uint` for 8 and 16-bit data, `R32Float` for 32-bit).
+A blend pass in `crates/patina-app/src/render.rs` turns them into the tile's
+RGBA texture with each channel's colour, min/max and gamma (the formula of
+`patina_core::composite`, which stays as the CPU reference for the overview,
+thumbnails and the wand), then builds the mips on the GPU. Every draw path
+(the view, the channel lens, Compare panes and overlays) samples that RGBA
+texture, so they are unchanged.
+
+What a display change costs:
+
+- Colour, range, gamma, or hiding a channel: no reads. Tiles drawn in the
+  last frame are re-blended at once; other cached tiles when next drawn.
+- Showing a channel: only that channel is read for each tile on screen, and
+  merged with the planes the tile already has.
+- Channel planes are kept for at most 1.5 GB of tiles
+  (`PATINA_GPU_CHANNEL_MB` changes it). Tiles past it keep only their blended
+  RGBA and are read again after a display change.
+- More than 256 visible channels in one tile fall back to CPU blending.
+
+`state` reports `tiles_read`, `gpu_blends` and `gpu_channel_bytes`, so tests
+and agents can check that a display change read nothing.
+
 ## Commands (and MCP tools)
 
 | Command | What it does |
@@ -163,10 +188,24 @@ clipped to the circle, so it costs one extra set of tile draws.
   per cell in 0.2 s (release build, cloud CPU), and Otsu-log called 35% ELANE+,
   14% CD57+ and 41% CD45+.
 
+## Performance gate
+
+The plan's gate: a 50-channel OME-Zarr over 100 GB opens and pans smoothly,
+and toggling a channel redraws in under 100 ms. Make the file with
+
+    cargo run --release -p patina-slide --example make_big_zarr -- big.ome.zarr
+
+(50 channels, 40,000 x 30,000 uint16, 1024-pixel zstd chunks as bioformats2raw
+writes them: 120 GB of samples at full resolution, about 48 GB on disk), then
+run `patina big.ome.zarr --bench`. On a multichannel slide `--bench` pans for
+8 s, times 30 channel toggles (hide a shown channel, show it again, show a
+channel not read yet), shows every channel and pans again. A toggle is timed
+from the change to the frame after every visible tile is current.
+`--bench` opens slides outside the slide library, so it always starts from
+the default display settings.
+
 ## Not yet
 
-- GPU channel blending for 40+ channels, and the 50-channel, >100 GB OME-Zarr
-  performance gate in the plan.
 - Threshold suggestions from a reference population, cluster-based phenotyping
   (UMAP, Leiden) and linked plots: Phase 8, Explore.
 - A lens over a different registered image: Phase 7, Compare.

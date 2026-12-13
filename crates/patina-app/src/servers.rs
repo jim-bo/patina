@@ -173,14 +173,20 @@ impl Servers {
         let code = take_sign_in_code();
         let u = url.clone();
         let connecting = Job::spawn(ctx, move || {
-            match code {
-                Some(c) => ServerStore::browser_code(&u, &c),
-                None => ServerStore::browser_session(&u),
+            let Some(c) = code else {
+                return ServerStore::browser_session(&u).map_err(|e| match e {
+                    patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
+                    e => e.to_string(),
+                });
+            };
+            match ServerStore::browser_code(&u, &c) {
+                Ok(s) => Ok(s),
+                // A spent link in a browser that is already signed in.
+                Err(patina_core::PatinaError::Unauthorized(_)) => {
+                    ServerStore::browser_session(&u).map_err(|_| SPENT_LINK.to_owned())
+                }
+                Err(e) => Err(e.to_string()),
             }
-            .map_err(|e| match e {
-                patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
-                e => e.to_string(),
-            })
         });
         let mut e = ServerEntry::new(url, String::new());
         e.connecting = Some(connecting);
@@ -527,6 +533,12 @@ impl Servers {
         }
     }
 }
+
+/// What the page says when a sign-in link no longer works.
+#[cfg(target_arch = "wasm32")]
+pub const SPENT_LINK: &str = "That sign-in link has expired or was already used. \
+     Links work once, for 10 minutes. If the server runs with `patina serve`, run it \
+     again on that computer for a new link.";
 
 /// Take the one-time code from a `#sign-in=CODE` link, and remove it from
 /// the address bar so it is not bookmarked or shared.
