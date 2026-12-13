@@ -8,6 +8,7 @@ members = [
     "crates/patina-server",
     "crates/patina-project",
     "crates/patina-analysis",
+    "crates/patina-register",
     "crates/patina-app",
     "extensions/example",
 ]
@@ -19,6 +20,7 @@ default-members = [
     "crates/patina-server",
     "crates/patina-project",
     "crates/patina-analysis",
+    "crates/patina-register",
     "crates/patina-app",
 ]
 
@@ -39,6 +41,7 @@ patina-remote = { path = "crates/patina-remote" }
 patina-project = { path = "crates/patina-project" }
 patina-server = { path = "crates/patina-server" }
 patina-analysis = { path = "crates/patina-analysis" }
+patina-register = { path = "crates/patina-register" }
 
 async-trait = "0.1.89"
 thiserror = "2"
@@ -72,6 +75,11 @@ all = { level = "warn", priority = -1 }
 
 # Used only by the release workflow (.github/workflows/release.yml): a
 # smaller, stripped binary. Everyday builds keep the plain release profile.
+# Registration loops over every pixel many times; unoptimised it is too
+# slow even for tests.
+[profile.dev.package.patina-register]
+opt-level = 3
+
 [profile.dist]
 inherits = "release"
 lto = "thin"

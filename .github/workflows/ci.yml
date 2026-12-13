@@ -222,6 +222,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
       - run: cargo build --release -p patina-app -p patina-server
+      # The browser build, served by `patina serve` and driven in headless
+      # Chromium (e2e/web.mjs): sign-in link, cookie session, window.patina,
+      # WebMCP, the accessible layer, viewing and saving to the server.
+      - name: Add the wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Install trunk
+        run: |
+          curl -fsSL --retry 3 https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz | tar xz -C /usr/local/bin
+          trunk --version
+        env:
+          TRUNK_VERSION: "0.22.2"
+      - name: Build the browser version
+        working-directory: crates/patina-app
+        run: trunk build --release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright's Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Browser end to end
+        run: timeout 600 node e2e/web.mjs target/release/patina crates/patina-app/dist
       - name: Run the automation script
         run: |
           target/release/patina-server --demo &
@@ -239,8 +262,9 @@ jobs:
           path: e2e-out/
           if-no-files-found: warn
 
-  # Keeps the browser build possible: the core crate and the viewer library
-  # must compile for wasm32. Slide files (wsi-rs) are native only.
+  # The browser build compiles for wasm32 without warnings. Slide files
+  # (wsi-rs) are native only; the browser reads slides from its server.
+  # The bundle itself is built and tested in the end-to-end job.
   wasm:
     name: wasm32 check
     runs-on: ubuntu-latest
@@ -249,5 +273,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p patina-core -p patina-api -p patina-app --lib --target wasm32-unknown-unknown
+      - run: cargo check -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown
+      - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings

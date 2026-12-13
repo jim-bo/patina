@@ -1,0 +1,668 @@
+//! Remote MCP: the server's projects as Model Context Protocol tools at
+//! `POST /mcp` (the Streamable HTTP transport, answering with JSON).
+//!
+//! An agent signs in like any other client, with `Authorization: Bearer
+//! <token>` (or, from the browser build, the session cookie plus the CSRF
+//! header). Every tool call is replayed as a request to the server's own
+//! `/api/v1` routes with the caller's credentials, so an agent can see and
+//! change exactly what its user can, through the same permission checks,
+//! the same per-owner annotation rules and the same audit log. There is no
+//! second policy to keep in step.
+//!
+//! The desktop app's own MCP server (`patina --mcp`) drives a viewer; this
+//! one works on data and needs no viewer at all.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{FromRequestParts, Request, State};
+use axum::http::{Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use base64::Engine;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+use crate::server::{CSRF_HEADER, Caller, Server, api};
+
+/// Protocol versions spoken, newest first.
+const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+const INSTRUCTIONS: &str = "Patina server: whole-slide images in projects, organised by groups with \
+OMERO-style permission levels. You act as the signed-in user and can do only what they may. Start \
+with list_projects (each entry shows your access), then list_slides. Coordinates are level-0 slide \
+pixels. Annotations are QuPath-compatible GeoJSON FeatureCollections; save_annotations needs the \
+revision you read (a newer one on the server is a conflict, never an overwrite), and you may change \
+only annotations your access allows. Every change is kept in the annotation history and audit log.";
+
+struct McpState {
+    server: Arc<Server>,
+    api: Router,
+}
+
+/// `/mcp`, for merging into the server's router.
+pub fn routes(server: Arc<Server>) -> Router {
+    let state = Arc::new(McpState {
+        api: api(server.clone()),
+        server,
+    });
+    Router::new()
+        .route("/mcp", post(handle).get(no_stream).delete(no_stream))
+        .with_state(state)
+}
+
+/// This server sends no messages of its own, so it offers no event stream.
+async fn no_stream() -> Response {
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [(header::ALLOW, "POST")],
+        "this MCP server answers POSTs only",
+    )
+        .into_response()
+}
+
+/// One tool: name, description, input schema, whether it only reads, and
+/// how it becomes an API request.
+struct Tool {
+    name: &'static str,
+    title: &'static str,
+    description: &'static str,
+    schema: fn() -> Value,
+    read_only: bool,
+    to_request: fn(&Value) -> Result<ApiCall, String>,
+}
+
+struct ApiCall {
+    method: Method,
+    path: String,
+    body: Option<Value>,
+    /// The reply is an image, returned as image content.
+    image: bool,
+}
+
+impl ApiCall {
+    fn get(path: String) -> Self {
+        Self {
+            method: Method::GET,
+            path,
+            body: None,
+            image: false,
+        }
+    }
+
+    fn with(method: Method, path: String, body: Value) -> Self {
+        Self {
+            method,
+            path,
+            body: Some(body),
+            image: false,
+        }
+    }
+}
+
+/// Percent-encode one path or query segment.
+fn seg(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn text(args: &Value, key: &str) -> Result<String, String> {
+    args[key]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{key} is required"))
+}
+
+fn number(args: &Value, key: &str) -> Result<u64, String> {
+    args[key]
+        .as_u64()
+        .ok_or_else(|| format!("{key} must be a whole number"))
+}
+
+fn project(args: &Value) -> Result<String, String> {
+    Ok(format!("/api/v1/projects/{}", seg(&text(args, "project")?)))
+}
+
+fn slide(args: &Value) -> Result<String, String> {
+    Ok(format!(
+        "{}/slides/{}",
+        project(args)?,
+        seg(&text(args, "slide")?)
+    ))
+}
+
+fn strings(args: &Value, key: &str) -> Value {
+    match &args[key] {
+        Value::Array(a) => Value::Array(a.iter().filter(|v| v.is_string()).cloned().collect()),
+        _ => json!([]),
+    }
+}
+
+fn props(p: Value, required: &[&str]) -> Value {
+    json!({ "type": "object", "properties": p, "required": required })
+}
+
+fn p_schema() -> Value {
+    props(
+        json!({ "project": { "type": "string", "description": "Project id, from list_projects." } }),
+        &["project"],
+    )
+}
+
+fn ps_schema() -> Value {
+    props(
+        json!({
+            "project": { "type": "string", "description": "Project id, from list_projects." },
+            "slide": { "type": "string", "description": "Slide id, from list_slides." }
+        }),
+        &["project", "slide"],
+    )
+}
+
+fn empty_schema() -> Value {
+    json!({ "type": "object", "properties": {} })
+}
+
+const TOOLS: &[Tool] = &[
+    Tool {
+        name: "whoami",
+        title: "Who am I",
+        description: "The signed-in user and their groups, with each group's permission level and the user's role.",
+        schema: empty_schema,
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/me".into())),
+    },
+    Tool {
+        name: "list_projects",
+        title: "List projects",
+        description: "Projects the user may see, with group, owner, and the user's access (what they may do and why not).",
+        schema: empty_schema,
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/projects".into())),
+    },
+    Tool {
+        name: "project_access",
+        title: "Project access",
+        description: "What the user may do in one project: view, annotate, edit others' annotations, organise, administer, each with the reason when not.",
+        schema: p_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/access", project(a)?))),
+    },
+    Tool {
+        name: "list_slides",
+        title: "List slides",
+        description: "Slides in a project: id, name and the URI the server opens.",
+        schema: p_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/slides", project(a)?))),
+    },
+    Tool {
+        name: "get_slide",
+        title: "Slide record",
+        description: "One slide's record: name, description, pixel size, channel names, datasets, tags, key-value metadata and annotation counts.",
+        schema: ps_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(slide(a)?)),
+    },
+    Tool {
+        name: "slide_info",
+        title: "Slide pixels",
+        description: "A slide's size, pyramid levels (with downsample and tile grid), tile size, microns per pixel and channels.",
+        schema: ps_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/info", slide(a)?))),
+    },
+    Tool {
+        name: "get_tile",
+        title: "Read a tile",
+        description: "One tile of a slide's pyramid as an image. Level 0 is full resolution; slide_info gives each level's tile grid. The coarsest level shows the whole slide in a few tiles.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "level": { "type": "integer", "minimum": 0 },
+                    "col": { "type": "integer", "minimum": 0 },
+                    "row": { "type": "integer", "minimum": 0 }
+                }),
+                &["project", "slide", "level", "col", "row"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let path = format!(
+                "{}/tiles/{}/{}/{}",
+                slide(a)?,
+                number(a, "level")?,
+                number(a, "col")?,
+                number(a, "row")?
+            );
+            Ok(ApiCall {
+                image: true,
+                ..ApiCall::get(path)
+            })
+        },
+    },
+    Tool {
+        name: "get_annotations",
+        title: "Read annotations",
+        description: "A slide's annotations as a GeoJSON FeatureCollection, with the revision to pass to save_annotations.",
+        schema: ps_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/annotations", slide(a)?))),
+    },
+    Tool {
+        name: "save_annotations",
+        title: "Save annotations",
+        description: "Replace a slide's annotations with a GeoJSON FeatureCollection. base_revision is the revision you read; if the server has a newer one the save is refused as a conflict. New features are stamped with your user as author; changing or deleting another user's feature needs that right in the project's group.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "features": { "type": "object", "description": "A GeoJSON FeatureCollection." },
+                    "base_revision": { "type": "integer", "minimum": 0 }
+                }),
+                &["project", "slide", "features", "base_revision"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let body = json!({
+                "features": a["features"],
+                "base_revision": number(a, "base_revision")?,
+            });
+            Ok(ApiCall::with(
+                Method::PUT,
+                format!("{}/annotations", slide(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "annotation_revisions",
+        title: "Annotation history",
+        description: "Every saved revision of a slide's annotations: who saved it, when, and how many features.",
+        schema: ps_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/annotations/revisions", slide(a)?))),
+    },
+    Tool {
+        name: "list_datasets",
+        title: "List datasets",
+        description: "A project's datasets and the slides in each.",
+        schema: p_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/datasets", project(a)?))),
+    },
+    Tool {
+        name: "list_tags",
+        title: "List tags",
+        description: "A project's tags and how many slides carry each.",
+        schema: p_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/tags", project(a)?))),
+    },
+    Tool {
+        name: "tag_slides",
+        title: "Tag slides",
+        description: "Add and remove tags on slides. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slides": { "type": "array", "items": { "type": "string" } },
+                    "add": { "type": "array", "items": { "type": "string" } },
+                    "remove": { "type": "array", "items": { "type": "string" } }
+                }),
+                &["project", "slides"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let body = json!({
+                "slides": strings(a, "slides"),
+                "add": strings(a, "add"),
+                "remove": strings(a, "remove"),
+            });
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/tags/apply", project(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "set_metadata",
+        title: "Set key-value metadata",
+        description: "Set key-value pairs on slides (source 'user'). Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slides": { "type": "array", "items": { "type": "string" } },
+                    "pairs": {
+                        "type": "object",
+                        "description": "Keys and their values.",
+                        "additionalProperties": { "type": "string" }
+                    }
+                }),
+                &["project", "slides", "pairs"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let pairs: Vec<(String, String)> = a["pairs"]
+                .as_object()
+                .ok_or("pairs must be an object of strings")?
+                .iter()
+                .map(|(k, v)| {
+                    let v = v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+                    (k.clone(), v)
+                })
+                .collect();
+            let body = json!({
+                "slides": strings(a, "slides"),
+                "source": patina_core::project::SOURCE_USER,
+                "pairs": pairs,
+            });
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/metadata/set", project(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "audit_log",
+        title: "Audit log",
+        description: "Recent entries of the audit log, newest first, for one project (needs its owner, a group owner or an administrator) or, for administrators, the whole server.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
+                }
+            })
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = vec![format!(
+                "limit={}",
+                a["limit"].as_u64().unwrap_or(50).min(500)
+            )];
+            if let Some(p) = a["project"].as_str() {
+                q.push(format!("project={}", seg(p)));
+            }
+            Ok(ApiCall::get(format!("/api/v1/audit?{}", q.join("&"))))
+        },
+    },
+];
+
+/// The tool list for `tools/list`.
+pub fn tool_list() -> Vec<Value> {
+    TOOLS
+        .iter()
+        .map(|t| {
+            json!({
+                "name": t.name,
+                "title": t.title,
+                "description": t.description,
+                "inputSchema": (t.schema)(),
+                "annotations": {
+                    "readOnlyHint": t.read_only,
+                    "destructiveHint": false,
+                    "openWorldHint": false,
+                },
+            })
+        })
+        .collect()
+}
+
+/// Refuse requests from another site's page (DNS rebinding and the like):
+/// a browser always sends `Origin`, and it must be this server.
+fn origin_ok(parts: &axum::http::request::Parts) -> bool {
+    let Some(origin) = parts.headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let host = parts
+        .headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    origin
+        .to_str()
+        .ok()
+        .and_then(|o| o.split_once("://").map(|(_, rest)| rest))
+        .is_some_and(|o| o == host)
+}
+
+async fn handle(State(m): State<Arc<McpState>>, req: Request) -> Response {
+    let (mut parts, body) = req.into_parts();
+    if !origin_ok(&parts) {
+        return (
+            StatusCode::FORBIDDEN,
+            "cross-origin MCP requests are refused",
+        )
+            .into_response();
+    }
+    let caller = match Caller::from_request_parts(&mut parts, &m.server).await {
+        Ok(c) => c,
+        Err(e) => {
+            let mut r = e.into_response();
+            r.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                header::HeaderValue::from_static("Bearer realm=\"patina\""),
+            );
+            return r;
+        }
+    };
+    let Ok(bytes) = axum::body::to_bytes(body, 256 << 20).await else {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "request too large").into_response();
+    };
+    let msg: Value = match serde_json::from_slice(&bytes) {
+        Ok(v) => v,
+        Err(e) => {
+            return axum::Json(json!({
+                "jsonrpc": "2.0", "id": null,
+                "error": { "code": -32700, "message": format!("parse error: {e}") }
+            }))
+            .into_response();
+        }
+    };
+    let creds = Credentials::from(&parts);
+    let answer = match msg {
+        Value::Array(batch) => {
+            let mut out = Vec::new();
+            for m1 in &batch {
+                if let Some(a) = one(&m, &creds, &caller, m1).await {
+                    out.push(a);
+                }
+            }
+            (!out.is_empty()).then_some(Value::Array(out))
+        }
+        msg => one(&m, &creds, &caller, &msg).await,
+    };
+    match answer {
+        Some(a) => axum::Json(a).into_response(),
+        // Notifications and responses only.
+        None => StatusCode::ACCEPTED.into_response(),
+    }
+}
+
+/// The caller's credentials, copied onto each replayed API request.
+struct Credentials {
+    authorization: Option<header::HeaderValue>,
+    cookie: Option<header::HeaderValue>,
+}
+
+impl From<&axum::http::request::Parts> for Credentials {
+    fn from(p: &axum::http::request::Parts) -> Self {
+        Self {
+            authorization: p.headers.get(header::AUTHORIZATION).cloned(),
+            cookie: p.headers.get(header::COOKIE).cloned(),
+        }
+    }
+}
+
+async fn one(m: &McpState, creds: &Credentials, caller: &Caller, msg: &Value) -> Option<Value> {
+    let id = msg.get("id").cloned()?;
+    msg.get("method")?;
+    let method = msg["method"].as_str().unwrap_or("");
+    let params = &msg["params"];
+    let result: Result<Value, (i64, String)> = match method {
+        "initialize" => {
+            let asked = params["protocolVersion"].as_str().unwrap_or(VERSIONS[0]);
+            let version = VERSIONS
+                .iter()
+                .find(|v| **v == asked)
+                .unwrap_or(&VERSIONS[0]);
+            Ok(json!({
+                "protocolVersion": version,
+                "capabilities": { "tools": { "listChanged": false } },
+                "serverInfo": {
+                    "name": "patina-server",
+                    "title": format!("Patina server ({})", m.server.config().name),
+                    "version": env!("CARGO_PKG_VERSION"),
+                },
+                "instructions": INSTRUCTIONS,
+            }))
+        }
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({ "tools": tool_list() })),
+        "tools/call" => {
+            let name = params["name"].as_str().unwrap_or("");
+            let args = if params["arguments"].is_null() {
+                json!({})
+            } else {
+                params["arguments"].clone()
+            };
+            Ok(call_tool(m, creds, caller, name, &args).await)
+        }
+        "resources/list" => Ok(json!({ "resources": [] })),
+        "prompts/list" => Ok(json!({ "prompts": [] })),
+        _ => Err((-32601, format!("method not found: {method}"))),
+    };
+    Some(match result {
+        Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
+        Err((code, message)) => {
+            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+        }
+    })
+}
+
+fn tool_error(msg: impl Into<String>) -> Value {
+    json!({ "content": [{ "type": "text", "text": msg.into() }], "isError": true })
+}
+
+async fn call_tool(
+    m: &McpState,
+    creds: &Credentials,
+    caller: &Caller,
+    name: &str,
+    args: &Value,
+) -> Value {
+    let Some(tool) = TOOLS.iter().find(|t| t.name == name) else {
+        return tool_error(format!("unknown tool {name}"));
+    };
+    let call = match (tool.to_request)(args) {
+        Ok(c) => c,
+        Err(e) => return tool_error(e),
+    };
+    log::info!("mcp: {} calls {name}", caller.user.login);
+    let mut req = axum::http::Request::builder()
+        .method(call.method)
+        .uri(&call.path)
+        // The outer request passed the CSRF check already.
+        .header(CSRF_HEADER, "1");
+    if let Some(a) = &creds.authorization {
+        req = req.header(header::AUTHORIZATION, a);
+    }
+    if let Some(c) = &creds.cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    let req = match call.body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    };
+    let Ok(req) = req else {
+        return tool_error("bad request");
+    };
+    let resp = match m.api.clone().oneshot(req).await {
+        Ok(r) => r,
+        Err(e) => return tool_error(format!("{e}")),
+    };
+    let status = resp.status();
+    let ctype = resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let Ok(bytes) = axum::body::to_bytes(resp.into_body(), 1 << 30).await else {
+        return tool_error("could not read the reply");
+    };
+    if !status.is_success() {
+        let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        let msg = v["message"].as_str().map_or_else(
+            || String::from_utf8_lossy(&bytes).into_owned(),
+            str::to_owned,
+        );
+        let mut out = tool_error(msg);
+        if status == StatusCode::CONFLICT {
+            out["structuredContent"] = v;
+        }
+        return out;
+    }
+    if call.image {
+        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return json!({ "content": [{ "type": "image", "data": data, "mimeType": ctype }] });
+    }
+    if bytes.is_empty() {
+        return json!({ "content": [{ "type": "text", "text": "done" }] });
+    }
+    let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let mut out = json!({ "content": [{ "type": "text", "text": v.to_string() }] });
+    if v.is_object() {
+        out["structuredContent"] = v;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tools_have_valid_names_and_schemas() {
+        for t in tool_list() {
+            let n = t["name"].as_str().unwrap();
+            assert!(n.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{n}");
+            assert_eq!(t["inputSchema"]["type"], "object", "{n}");
+        }
+    }
+
+    #[test]
+    fn arguments_are_encoded_into_paths() {
+        let t = TOOLS.iter().find(|t| t.name == "get_tile").unwrap();
+        let c = (t.to_request)(
+            &json!({"project": "a/b", "slide": "s 1", "level": 2, "col": 0, "row": 1}),
+        )
+        .unwrap();
+        assert_eq!(c.path, "/api/v1/projects/a%2Fb/slides/s%201/tiles/2/0/1");
+        assert!(c.image);
+        assert!((t.to_request)(&json!({"project": "p"})).is_err());
+    }
+}

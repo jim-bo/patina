@@ -573,6 +573,32 @@ pub trait Viewer {
         let _ = args;
         Err("the lens is not available here".into())
     }
+
+    // ---- Phase 7: comparing slides ----
+
+    /// Panes, links, registrations, overlays and the lens, where the
+    /// viewer supports them.
+    fn compare(&mut self) -> Option<&mut dyn Compare> {
+        None
+    }
+
+    fn compare_ref(&self) -> Option<&dyn Compare> {
+        None
+    }
+}
+
+/// Comparing slides (Phase 7): several panes, links between them,
+/// registrations, registered overlays and the registered-image lens.
+///
+/// One entry point keeps this crate small: `op` names the operation (the
+/// part of the command id after its namespace, such as `layout`, `open`,
+/// `link`, `run`, `landmark-add`, `overlay`, `lens`) and `args` is the
+/// command's JSON arguments. See `patina-app`'s `compare_cmds` for the
+/// list and their schemas.
+pub trait Compare {
+    /// Layout, panes, link, overlays, lens and registrations as JSON.
+    fn compare_state(&self) -> Value;
+    fn compare_op(&mut self, op: &str, args: &Value) -> CommandResult;
 }
 
 /// Top-level menus a command can appear in.

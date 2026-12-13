@@ -18,6 +18,44 @@ pub type ProjectId = String;
 pub type SlideId = String;
 pub type DatasetId = String;
 pub type TagId = String;
+pub type RegistrationId = String;
+
+/// A registration between two slides of a project: how the moving slide's
+/// level-0 pixels map onto the fixed slide's, how it was made and how far
+/// it can be trusted. Revisioned like annotations: every save bumps
+/// `revision`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RegistrationRecord {
+    /// Empty for a new registration; the store assigns one.
+    #[serde(default)]
+    pub id: RegistrationId,
+    pub fixed: SlideId,
+    pub moving: SlideId,
+    pub transform: crate::Transform,
+    /// `landmarks`, `rigid`, `similarity`, `affine`, `non_rigid`,
+    /// `import:<tool>` or `manual`.
+    pub method: String,
+    /// Landmark pairs (clicked, or matched features kept as landmarks).
+    #[serde(default)]
+    pub landmarks: Vec<crate::transform::PointPair>,
+    /// Expected error, median and 90th percentile, in microns (or fixed
+    /// pixels when the slides have no pixel size; see `details`).
+    #[serde(default)]
+    pub error_um: Option<f64>,
+    #[serde(default)]
+    pub error_p90_um: Option<f64>,
+    /// Anything else the method reports (matches, timings, notes).
+    #[serde(default)]
+    pub details: serde_json::Value,
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub created_by: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
 
 /// Who made a row and when, kept on every project, dataset, slide and tag.
 /// Times are RFC 3339 in UTC.
@@ -779,6 +817,27 @@ pub trait ProjectStore: MaybeSendSync {
     async fn relink(&self, _project: &ProjectId, _from: &str, _to: &str) -> Result<usize> {
         unsupported("relinking")
     }
+
+    // ---- Phase 7: registrations between slides ----
+
+    /// Every registration in the project.
+    async fn list_registrations(&self, _project: &ProjectId) -> Result<Vec<RegistrationRecord>> {
+        Ok(Vec::new())
+    }
+
+    /// Create (empty `id`) or replace a registration. Returns it as stored,
+    /// with its id, revision and times.
+    async fn save_registration(
+        &self,
+        _project: &ProjectId,
+        _record: &RegistrationRecord,
+    ) -> Result<RegistrationRecord> {
+        unsupported("registrations")
+    }
+
+    async fn delete_registration(&self, _project: &ProjectId, _id: &RegistrationId) -> Result<()> {
+        unsupported("registrations")
+    }
 }
 
 #[derive(Default)]
@@ -787,6 +846,8 @@ struct MemoryProject {
     slides: Vec<SlideRef>,
     annotations: BTreeMap<SlideId, AnnotationSet>,
     detections: BTreeMap<SlideId, Vec<u8>>,
+    registrations: BTreeMap<u64, RegistrationRecord>,
+    next_registration: u64,
 }
 
 /// An in-memory [`ProjectStore`] for tests and for the viewer before local
@@ -907,6 +968,63 @@ impl ProjectStore for MemoryStore {
             None => p.detections.remove(slide),
         };
         Ok(())
+    }
+
+    async fn list_registrations(&self, project: &ProjectId) -> Result<Vec<RegistrationRecord>> {
+        let projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        Ok(p.registrations.values().cloned().collect())
+    }
+
+    async fn save_registration(
+        &self,
+        project: &ProjectId,
+        record: &RegistrationRecord,
+    ) -> Result<RegistrationRecord> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        let t = crate::time::now_rfc3339().unwrap_or_default();
+        let mut r = record.clone();
+        let id = if r.id.is_empty() {
+            p.next_registration += 1;
+            r.revision = 1;
+            r.created_at = t.clone();
+            p.next_registration
+        } else {
+            let id: u64 =
+                r.id.parse()
+                    .map_err(|_| PatinaError::NotFound(format!("registration {}", r.id)))?;
+            let old = p
+                .registrations
+                .get(&id)
+                .ok_or_else(|| PatinaError::NotFound(format!("registration {id}")))?;
+            r.revision = old.revision + 1;
+            r.created_at = old.created_at.clone();
+            r.created_by = old.created_by.clone();
+            id
+        };
+        r.id = id.to_string();
+        r.updated_at = t;
+        p.registrations.insert(id, r.clone());
+        Ok(r)
+    }
+
+    async fn delete_registration(&self, project: &ProjectId, id: &RegistrationId) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        let key: u64 = id
+            .parse()
+            .map_err(|_| PatinaError::NotFound(format!("registration {id}")))?;
+        p.registrations
+            .remove(&key)
+            .map(|_| ())
+            .ok_or_else(|| PatinaError::NotFound(format!("registration {id}")))
     }
 }
 

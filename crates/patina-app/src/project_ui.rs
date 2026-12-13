@@ -1678,7 +1678,6 @@ fn recent_entry(
 /// The list of sources on the start screen: this computer, then each
 /// server. Returns `Some(choice)` when one is clicked (`None` inside is
 /// this computer).
-#[cfg(not(target_arch = "wasm32"))]
 pub fn sources(
     ui: &mut Ui,
     servers: &crate::servers::Servers,
@@ -1725,7 +1724,6 @@ pub fn sources(
 
 /// A server's projects, with the group, level and owner of each, and
 /// controls to open, create and sign out.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
     ui.add_space(16.0);
     ui.horizontal(|ui| {

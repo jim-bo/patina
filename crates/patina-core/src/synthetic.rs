@@ -15,6 +15,9 @@ use crate::{
 /// same picture and zooming looks continuous.
 pub struct SyntheticSource {
     info: SlideInfo,
+    /// Level-0 pixel `p` shows the picture at `warp(p)`: a known
+    /// misalignment, for testing registration.
+    warp: Option<crate::transform::Affine>,
 }
 
 impl SyntheticSource {
@@ -46,6 +49,7 @@ impl SyntheticSource {
                 associated: Vec::new(),
                 channels: Channels::Rgb,
             },
+            warp: None,
         }
     }
 
@@ -111,6 +115,7 @@ impl SyntheticSource {
             for i in 0..w {
                 let gx = (x0 + u64::from(i)) as f64 * ds;
                 let gy = (y0 + u64::from(j)) as f64 * ds;
+                let (gx, gy) = self.position(gx, gy);
                 for (plane, &c) in planes.iter_mut().zip(channels) {
                     plane.extend_from_slice(&marker(gx, gy, ds, c).to_le_bytes());
                 }
@@ -142,6 +147,35 @@ impl SyntheticSource {
         Self::new(120_000, 80_000, 512)
     }
 
+    /// How [`SyntheticSource::demo_moved`] is misaligned: its level-0
+    /// pixel `p` shows the demo slide's `apply(DEMO_MOVED, p)`, so this is
+    /// also the true registration from it (moving) onto the demo (fixed).
+    pub const DEMO_MOVED: crate::transform::Affine = [
+        0.996_194_698_091_745_5,
+        -0.087_155_742_747_658_17,
+        6_000.0,
+        0.087_155_742_747_658_17,
+        0.996_194_698_091_745_5,
+        -3_000.0,
+    ];
+
+    /// The demo slide rotated by 5 degrees and shifted, as if scanned again
+    /// from a neighbouring section: a pair for trying registration and
+    /// synced panes without slide files.
+    pub fn demo_moved() -> Self {
+        let mut s = Self::demo();
+        s.info.name = "Synthetic slide (moved)".to_owned();
+        s.warp = Some(Self::DEMO_MOVED);
+        s
+    }
+
+    fn position(&self, gx: f64, gy: f64) -> (f64, f64) {
+        match &self.warp {
+            Some(m) => (m[0] * gx + m[1] * gy + m[2], m[3] * gx + m[4] * gy + m[5]),
+            None => (gx, gy),
+        }
+    }
+
     /// Render a tile synchronously.
     pub fn render(&self, key: TileKey) -> Result<Tile> {
         self.info.check_key(key)?;
@@ -159,6 +193,7 @@ impl SyntheticSource {
             for i in 0..w {
                 let gx = (x0 + u64::from(i)) as f64 * ds;
                 let gy = (y0 + u64::from(j)) as f64 * ds;
+                let (gx, gy) = self.position(gx, gy);
                 px.extend_from_slice(&pixel(gx, gy, ds));
             }
         }

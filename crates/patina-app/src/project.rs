@@ -21,6 +21,9 @@ use crate::overview;
 /// can hold them like any other slide.
 pub const DEMO_URI: &str = "patina:demo";
 pub const DEMO_MULTIPLEX_URI: &str = "patina:demo-multiplex";
+/// The demo slide rotated and shifted by a known amount, for trying
+/// registration and synced panes.
+pub const DEMO_MOVED_URI: &str = "patina:demo-moved";
 
 /// The id that opens the whole slide library as a project.
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,20 +42,21 @@ pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
     match uri {
         DEMO_URI => return Ok(Arc::new(SyntheticSource::demo())),
         DEMO_MULTIPLEX_URI => return Ok(Arc::new(SyntheticSource::demo_multiplex())),
+        DEMO_MOVED_URI => return Ok(Arc::new(SyntheticSource::demo_moved())),
         _ => {}
+    }
+    if patina_remote::is_url(uri) {
+        return patina_remote::open(uri).map_err(|e| e.to_string());
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let r = if patina_remote::is_url(uri) {
-            patina_remote::open(uri)
-        } else {
-            patina_slide::open(uri)
-        };
-        r.map_err(|e| e.to_string())
+        patina_slide::open(uri).map_err(|e| e.to_string())
     }
     #[cfg(target_arch = "wasm32")]
     {
-        Err(format!("Opening {uri} is not available in the browser yet"))
+        Err(format!(
+            "The browser opens slides from its Patina server only, not {uri}"
+        ))
     }
 }
 
@@ -532,7 +536,7 @@ fn scan_slide(
         Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
     };
     let reader = match uri {
-        DEMO_URI | DEMO_MULTIPLEX_URI => "synthetic".to_owned(),
+        DEMO_URI | DEMO_MULTIPLEX_URI | DEMO_MOVED_URI => "synthetic".to_owned(),
         _ => info.vendor.clone().unwrap_or_else(|| "unknown".into()),
     };
     block_on(store.update_slide(
@@ -889,7 +893,6 @@ pub fn open_local(path: &str, create: Option<&str>, user: &str) -> Result<Sessio
 }
 
 /// Open a project on a signed-in server.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn open_server(server: &crate::servers::ServerEntry, project: &str) -> Result<Session, String> {
     let store = server
         .store
