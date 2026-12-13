@@ -15,6 +15,8 @@ pub fn registry() -> Registry {
     list.push(&crate::server_cmds::ServerCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::study::StudyCommands);
+    #[cfg(not(target_arch = "wasm32"))]
+    list.push(&crate::catalog::CatalogCommands);
     list.push(&crate::analysis::AnalysisCommands);
     list.push(&crate::multiplex::MultiplexCommands);
     list.push(&crate::compare_cmds::CompareCommands);

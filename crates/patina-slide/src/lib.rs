@@ -11,6 +11,12 @@
 //!   everything else, including tiled 8-bit RGB OME-TIFF. If wsi-rs fails on
 //!   an OME-TIFF, the OME-TIFF reader is used instead.
 //!
+//! Slides at `s3://`, `gs://` and object-store `https://` URLs are streamed
+//! rather than downloaded ([`stream`]): range requests through a disk block
+//! cache, read with Patina's own TIFF reader. TIFF, BigTIFF, SVS (JPEG),
+//! OME-TIFF and plain pyramidal TIFF stream; other formats must be
+//! downloaded first.
+//!
 //! The plan keeps an openslide-rs backend as a fallback behind a Cargo
 //! feature if wsi-rs mis-reads a format; it is not written yet.
 
@@ -21,11 +27,15 @@ use patina_core::{PatinaError, Result, TileSource};
 
 mod ome_tiff;
 mod ome_zarr;
+pub mod source;
+pub mod stream;
 mod tiff;
 mod wsi;
 
 pub use ome_tiff::OmeTiffSlide;
 pub use ome_zarr::OmeZarrSlide;
+pub use source::{ByteSource, FileSource, MemorySource};
+pub use stream::{HttpSource, is_stream_url};
 pub use wsi::WsiSlide;
 
 /// File extensions Patina can try to open, lower case. `zarr` is a folder.
@@ -41,6 +51,9 @@ pub fn supported_extensions() -> &'static [&'static str] {
 /// Open a slide file with the default backend.
 pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
     let path = path.as_ref();
+    if let Some(url) = path.to_str().filter(|s| is_stream_url(s)) {
+        return open_url(url);
+    }
     if !path.exists() {
         return Err(PatinaError::NotFound(path.display().to_string()));
     }
@@ -57,4 +70,22 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
         return Ok(Arc::new(ome));
     }
     Ok(Arc::new(WsiSlide::open(path)?))
+}
+
+/// Stream a slide from a URL (`s3://`, `gs://` or `https://`) without
+/// downloading it. See [`stream`].
+pub fn open_url(url: &str) -> Result<Arc<dyn TileSource>> {
+    open_source(Arc::new(HttpSource::open(url)?))
+}
+
+/// Open a slide from any byte source with Patina's own TIFF reader.
+pub fn open_source(src: Arc<dyn ByteSource>) -> Result<Arc<dyn TileSource>> {
+    let head = src.read_at(0, src.len().min(4) as usize)?;
+    if !(head.starts_with(b"II") || head.starts_with(b"MM")) {
+        return Err(PatinaError::Unsupported(format!(
+            "{}: only TIFF-based slides (TIFF, SVS, OME-TIFF) can be streamed; download this one",
+            src.location()
+        )));
+    }
+    Ok(Arc::new(OmeTiffSlide::open_source(src)?))
 }

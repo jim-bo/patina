@@ -1,0 +1,190 @@
+//! `patina catalog …`: list, show, resolve and fetch public datasets.
+
+use std::path::{Path, PathBuf};
+
+use crate::{Entry, Lock, all, fetch, find, resolve};
+
+pub const USAGE: &str = "Usage: patina catalog <command> [options]
+
+  list                       the datasets in the catalog
+  show ID                    one dataset: source, licence, terms, file rules
+  resolve ID [-o FILE] [--against OLD]
+                             list the source and write a lock file
+                             (default ./ID@VERSION.lock.tsv); with --against,
+                             report files added, removed or changed since OLD
+  fetch LOCK KEY... --to DIR download files of a lock (keys, or slide names)
+                             and check size, then checksum
+
+  --catalog DIR              also read catalog entries (*.toml) from DIR;
+                             PATINA_CATALOG does the same
+
+Slides are streamed rather than downloaded: open a lock's s3:// URL in Patina,
+for example `patina s3://camelyon-dataset/CAMELYON16/images/normal_001.tif`.";
+
+/// The catalog folders to read besides the built-in one.
+pub fn extra_dirs(args: &mut Vec<String>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATINA_CATALOG")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    while let Some(i) = args.iter().position(|a| a == "--catalog") {
+        args.remove(i);
+        if i < args.len() {
+            dirs.push(PathBuf::from(args.remove(i)));
+        }
+    }
+    dirs
+}
+
+fn take_opt(args: &mut Vec<String>, names: &[&str]) -> Option<String> {
+    let i = args.iter().position(|a| names.contains(&a.as_str()))?;
+    args.remove(i);
+    (i < args.len()).then(|| args.remove(i))
+}
+
+fn gb(b: u64) -> String {
+    if b >= 1 << 40 {
+        format!("{:.2} TB", b as f64 / 1e12)
+    } else {
+        format!("{:.1} GB", b as f64 / 1e9)
+    }
+}
+
+/// Run `patina catalog` with the arguments after `catalog`; returns the
+/// exit code.
+pub fn main(mut args: Vec<String>) -> i32 {
+    match run(&mut args) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("patina catalog: {e}");
+            1
+        }
+    }
+}
+
+fn run(args: &mut Vec<String>) -> Result<(), String> {
+    let dirs = extra_dirs(args);
+    let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
+    let (entries, errors) = all(&dir_refs);
+    for e in &errors {
+        eprintln!("warning: {e}");
+    }
+    if args.is_empty() || args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let cmd = args.remove(0);
+    match cmd.as_str() {
+        "list" => {
+            for e in &entries {
+                println!(
+                    "{:<14} {:<8} {:>5} slides {:>10}  {:<12} {}",
+                    e.id,
+                    e.version,
+                    e.slides,
+                    gb(e.size_bytes),
+                    e.licence,
+                    e.title
+                );
+            }
+            Ok(())
+        }
+        "show" => {
+            let id = args.first().ok_or("show needs a dataset id")?;
+            show(find(&entries, id)?);
+            Ok(())
+        }
+        "resolve" => {
+            let out = take_opt(args, &["-o", "--out"]);
+            let against = take_opt(args, &["--against"]);
+            let id = args.first().ok_or("resolve needs a dataset id")?;
+            let entry = find(&entries, id)?;
+            eprintln!("listing {} …", entry.source_url());
+            let lock = resolve(entry)?;
+            let path = PathBuf::from(out.unwrap_or_else(|| entry.lock_name()));
+            std::fs::write(&path, lock.to_tsv()).map_err(|e| format!("{}: {e}", path.display()))?;
+            let (n, bytes) = lock.slide_totals();
+            println!(
+                "{}: {} files, {n} slides ({}), written to {}",
+                entry.id,
+                lock.rows.len(),
+                gb(bytes),
+                path.display()
+            );
+            println!("checksums: {}", lock.checksums);
+            if let Some(old) = against {
+                let text = std::fs::read_to_string(&old).map_err(|e| format!("{old}: {e}"))?;
+                let d = lock.diff(&Lock::parse(&text)?);
+                if d.is_empty() {
+                    println!("no drift since {old}");
+                } else {
+                    for (what, keys) in [
+                        ("added", &d.added),
+                        ("removed", &d.removed),
+                        ("changed", &d.changed),
+                    ] {
+                        for k in keys {
+                            println!("{what}\t{k}");
+                        }
+                    }
+                    return Err(format!(
+                        "the source changed since {old}: {} added, {} removed, {} changed",
+                        d.added.len(),
+                        d.removed.len(),
+                        d.changed.len()
+                    ));
+                }
+            }
+            Ok(())
+        }
+        "fetch" => {
+            let to = take_opt(args, &["--to"]).ok_or("fetch needs --to DIR")?;
+            if args.len() < 2 {
+                return Err("fetch needs a lock file and at least one key".into());
+            }
+            let lock_path = args.remove(0);
+            let text =
+                std::fs::read_to_string(&lock_path).map_err(|e| format!("{lock_path}: {e}"))?;
+            let lock = Lock::parse(&text)?;
+            for key in args.iter() {
+                let row = lock
+                    .row(key)
+                    .ok_or_else(|| format!("{lock_path} has no file or slide {key:?}"))?;
+                eprintln!("{} ({}) …", row.key, gb(row.size));
+                let out = fetch(row, Path::new(&to))?;
+                println!(
+                    "{}\t{}\t{}",
+                    out.path.display(),
+                    if out.downloaded {
+                        "downloaded"
+                    } else {
+                        "already there"
+                    },
+                    out.checked
+                );
+            }
+            Ok(())
+        }
+        other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
+    }
+}
+
+fn show(e: &Entry) {
+    println!("{} {}: {}", e.id, e.version, e.title);
+    println!("source     {}", e.source_url());
+    println!("licence    {}", e.licence);
+    if !e.licence_note.is_empty() {
+        println!("           {}", e.licence_note);
+    }
+    println!("terms      {}", e.terms);
+    println!("homepage   {}", e.homepage);
+    println!("citation   {}", e.citation);
+    println!("slides     {} ({})", e.slides, gb(e.size_bytes));
+    if !e.description.is_empty() {
+        println!("\n{}", e.description);
+    }
+    println!("\nfiles:");
+    for r in &e.files {
+        println!("  {:<11} {}", r.role, r.pattern);
+    }
+}
