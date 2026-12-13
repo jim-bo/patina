@@ -1,0 +1,834 @@
+//! Streaming slides from object storage and HTTPS, without downloading
+//! them.
+//!
+//! [`HttpSource`] is a [`ByteSource`] over a URL that answers HTTP range
+//! requests: public S3 (`s3://bucket/key`), Google Cloud Storage
+//! (`gs://bucket/key`) and plain `https://` servers. Reads are rounded out to
+//! fixed blocks ([`BLOCK`] bytes). Blocks already held come from memory or
+//! from the disk cache; the missing ones next to each other are fetched in
+//! one range request (range coalescing), so the IFD of a TIFF or a row of
+//! neighbouring tiles costs one round trip. Two threads that need the same
+//! block wait for one fetch rather than making two.
+//!
+//! The disk cache ([`DiskCache`]) keeps blocks between runs in the person's
+//! cache folder, keyed by URL, size and ETag (so a file that changes at the
+//! source is never mixed with old blocks), capped in size with the least
+//! recently used blocks removed first. It is a cache, not a copy: Patina
+//! never serves these blocks to anyone else.
+//!
+//! Range GETs carry `If-Match` with the ETag seen when the slide was
+//! opened, so a file replaced at the source mid-session fails loudly instead
+//! of returning a mix of old and new bytes.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::Duration;
+
+use patina_core::{LruCache, PatinaError, Result, Weigh};
+
+use crate::source::{ByteSource, check_range};
+
+/// Bytes per cached block. 256 KiB holds a TIFF's IFD and its tile tables,
+/// or a handful of neighbouring JPEG tiles, in one request.
+pub const BLOCK: u64 = 256 << 10;
+/// Most blocks fetched in one range request.
+const MAX_RUN_BLOCKS: u64 = 64;
+/// Blocks kept in memory per open slide.
+const MEMORY_BYTES: usize = 64 << 20;
+/// Default size cap of the disk cache.
+const DEFAULT_DISK_GB: u64 = 20;
+/// Attempts per range request on network errors and 5xx answers.
+const ATTEMPTS: u32 = 4;
+
+fn err(msg: impl Into<String>) -> PatinaError {
+    PatinaError::Backend(format!("stream: {}", msg.into()))
+}
+
+/// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, or
+/// `https://` and `http://` hosts that are object stores. Other `http(s)`
+/// URLs may be Patina servers; open those with [`HttpSource::open`]
+/// directly to stream them.
+pub fn is_stream_url(s: &str) -> bool {
+    s.starts_with("s3://")
+        || s.starts_with("gs://")
+        || ((s.starts_with("https://") || s.starts_with("http://")) && is_object_store_host(s))
+}
+
+fn is_object_store_host(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let host = rest.split('/').next().unwrap_or("");
+    host.ends_with(".amazonaws.com")
+        || host == "storage.googleapis.com"
+        || host.ends_with(".storage.googleapis.com")
+}
+
+/// The HTTPS address of an `s3://` or `gs://` URL; `http(s)` URLs as they
+/// are. Keys are percent-encoded except for `/`.
+pub fn https_url(url: &str) -> Result<String> {
+    let split = |rest: &str| -> Result<(String, String)> {
+        let (bucket, key) = rest
+            .split_once('/')
+            .ok_or_else(|| err(format!("{url}: no object key after the bucket")))?;
+        if bucket.is_empty() || key.is_empty() {
+            return Err(err(format!("{url}: bucket or key is empty")));
+        }
+        Ok((bucket.to_owned(), encode_key(key)))
+    };
+    if let Some(rest) = url.strip_prefix("s3://") {
+        let (bucket, key) = split(rest)?;
+        // Virtual-hosted style on the global endpoint; DNS sends it to the
+        // bucket's region.
+        Ok(format!("https://{bucket}.s3.amazonaws.com/{key}"))
+    } else if let Some(rest) = url.strip_prefix("gs://") {
+        let (bucket, key) = split(rest)?;
+        Ok(format!("https://storage.googleapis.com/{bucket}/{key}"))
+    } else if url.starts_with("https://") || url.starts_with("http://") {
+        Ok(url.to_owned())
+    } else {
+        Err(err(format!("{url}: not an s3://, gs:// or https:// URL")))
+    }
+}
+
+/// Percent-encode an object key for a URL path, keeping `/`.
+pub fn encode_key(key: &str) -> String {
+    let mut out = String::with_capacity(key.len());
+    for b in key.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~/".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn decode_component(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// What a source has fetched and served; for the streaming gate (bytes
+/// fetched against file size) and for tests.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StreamStats {
+    /// Range requests made.
+    pub requests: u64,
+    /// Bytes fetched over the network.
+    pub fetched: u64,
+    /// Blocks served from memory.
+    pub memory_hits: u64,
+    /// Blocks served from the disk cache.
+    pub disk_hits: u64,
+}
+
+#[derive(Clone)]
+struct Block(Arc<Vec<u8>>);
+
+impl Weigh for Block {
+    fn weight(&self) -> usize {
+        self.0.len() + 64
+    }
+}
+
+/// The ranges a source fetches over the network. [`HttpFetcher`] is the
+/// real one; tests count and shape requests with their own.
+pub trait Fetcher: Send + Sync {
+    /// Length and ETag of the object.
+    fn head(&self) -> Result<(u64, Option<String>)>;
+    /// Bytes `start..end` (end exclusive). Must return exactly that many.
+    fn range(&self, start: u64, end: u64) -> Result<Vec<u8>>;
+}
+
+/// Range requests with ureq, through the system's proxy settings and
+/// trusted certificates.
+pub struct HttpFetcher {
+    url: String,
+    agent: ureq::Agent,
+    etag: Mutex<Option<String>>,
+}
+
+impl HttpFetcher {
+    pub fn new(https_url: &str) -> Self {
+        let tls = ureq::tls::TlsConfig::builder()
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+            .build();
+        let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .user_agent(concat!("patina/", env!("CARGO_PKG_VERSION")))
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_body(Some(Duration::from_secs(120)))
+            .build()
+            .new_agent();
+        Self {
+            url: https_url.to_owned(),
+            agent,
+            etag: Mutex::new(None),
+        }
+    }
+
+    fn with_retries<T>(
+        &self,
+        what: &str,
+        f: impl Fn() -> std::result::Result<T, Retry>,
+    ) -> Result<T> {
+        let mut last = String::new();
+        for attempt in 0..ATTEMPTS {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_millis(200 << attempt));
+            }
+            match f() {
+                Ok(v) => return Ok(v),
+                Err(Retry::Fatal(e)) => return Err(err(format!("{}: {what}: {e}", self.url))),
+                Err(Retry::Again(e)) => last = e,
+            }
+        }
+        Err(err(format!(
+            "{}: {what}: {last} (after {ATTEMPTS} tries)",
+            self.url
+        )))
+    }
+}
+
+enum Retry {
+    Again(String),
+    Fatal(String),
+}
+
+fn classify(e: ureq::Error) -> Retry {
+    match e {
+        ureq::Error::StatusCode(c) if c >= 500 || c == 429 => Retry::Again(format!("HTTP {c}")),
+        ureq::Error::StatusCode(403) => {
+            Retry::Fatal("HTTP 403: the source refuses anonymous access to this file".into())
+        }
+        ureq::Error::StatusCode(404) => Retry::Fatal("HTTP 404: no such file at the source".into()),
+        ureq::Error::StatusCode(412) => {
+            Retry::Fatal("the file changed at the source since it was opened".into())
+        }
+        ureq::Error::StatusCode(c) => Retry::Fatal(format!("HTTP {c}")),
+        e @ (ureq::Error::Io(_)
+        | ureq::Error::Timeout(_)
+        | ureq::Error::ConnectionFailed
+        | ureq::Error::HostNotFound) => Retry::Again(e.to_string()),
+        e => Retry::Fatal(e.to_string()),
+    }
+}
+
+impl Fetcher for HttpFetcher {
+    fn head(&self) -> Result<(u64, Option<String>)> {
+        // A one-byte range GET rather than HEAD: every range server answers
+        // it, and its Content-Range carries the length.
+        let (len, etag) = self.with_retries("size", || {
+            let resp = self
+                .agent
+                .get(&self.url)
+                .header("Range", "bytes=0-0")
+                .call()
+                .map_err(classify)?;
+            let status = resp.status().as_u16();
+            let h = resp.headers();
+            let etag = h
+                .get("etag")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            if status != 206 {
+                return Err(Retry::Fatal(format!(
+                    "the server answered {status} to a range request; it cannot be streamed, download it instead"
+                )));
+            }
+            let total = h
+                .get("content-range")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit('/').next())
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .ok_or_else(|| Retry::Fatal("no length in Content-Range".into()))?;
+            Ok((total, etag))
+        })?;
+        *self.etag.lock().map_err(|_| err("lock poisoned"))? = etag.clone();
+        Ok((len, etag))
+    }
+
+    fn range(&self, start: u64, end: u64) -> Result<Vec<u8>> {
+        let want = end - start;
+        let etag = self.etag.lock().map_err(|_| err("lock poisoned"))?.clone();
+        self.with_retries("range read", || {
+            let mut req = self
+                .agent
+                .get(&self.url)
+                .header("Range", &format!("bytes={start}-{}", end - 1));
+            if let Some(e) = &etag {
+                req = req.header("If-Match", e);
+            }
+            let resp = req.call().map_err(classify)?;
+            if resp.status().as_u16() != 206 {
+                return Err(Retry::Fatal(format!(
+                    "the server answered {} to a range request",
+                    resp.status().as_u16()
+                )));
+            }
+            let mut buf = Vec::with_capacity(want as usize);
+            resp.into_body()
+                .into_with_config()
+                .limit(want + 1)
+                .reader()
+                .read_to_end(&mut buf)
+                .map_err(|e| Retry::Again(e.to_string()))?;
+            if buf.len() as u64 != want {
+                return Err(Retry::Again(format!(
+                    "asked for {want} bytes, got {}",
+                    buf.len()
+                )));
+            }
+            Ok(buf)
+        })
+    }
+}
+
+/// A [`ByteSource`] over a URL, with range coalescing and a block cache.
+pub struct HttpSource {
+    url: String,
+    name: String,
+    len: u64,
+    fetcher: Box<dyn Fetcher>,
+    disk: Option<(Arc<DiskCache>, PathBuf)>,
+    memory: Mutex<LruCache<u64, Block>>,
+    in_flight: Mutex<HashSet<u64>>,
+    landed: Condvar,
+    requests: AtomicU64,
+    fetched: AtomicU64,
+    memory_hits: AtomicU64,
+    disk_hits: AtomicU64,
+}
+
+impl HttpSource {
+    /// Open `url` (`s3://`, `gs://` or `https://`) with the default disk
+    /// cache ([`default_cache`]).
+    pub fn open(url: &str) -> Result<Self> {
+        let https = https_url(url)?;
+        Self::with_fetcher(url, Box::new(HttpFetcher::new(&https)), default_cache())
+    }
+
+    /// Open with a given fetcher and cache.
+    pub fn with_fetcher(
+        url: &str,
+        fetcher: Box<dyn Fetcher>,
+        cache: Option<Arc<DiskCache>>,
+    ) -> Result<Self> {
+        let (len, etag) = fetcher.head()?;
+        let path = url.split(['?', '#']).next().unwrap_or(url);
+        let name = decode_component(path.rsplit('/').next().unwrap_or(path));
+        let disk = cache.map(|c| {
+            let dir = c.root.join(cache_key(url, len, etag.as_deref()));
+            (c, dir)
+        });
+        if let Some((_, dir)) = &disk {
+            // Best effort: a cache that cannot be written is skipped.
+            if std::fs::create_dir_all(dir).is_ok() {
+                let _ = std::fs::write(
+                    dir.join("source.txt"),
+                    format!("{url}\n{len}\n{}\n", etag.as_deref().unwrap_or("")),
+                );
+            }
+        }
+        Ok(Self {
+            url: url.to_owned(),
+            name,
+            len,
+            fetcher,
+            disk,
+            memory: Mutex::new(LruCache::new(MEMORY_BYTES)),
+            in_flight: Mutex::new(HashSet::new()),
+            landed: Condvar::new(),
+            requests: AtomicU64::new(0),
+            fetched: AtomicU64::new(0),
+            memory_hits: AtomicU64::new(0),
+            disk_hits: AtomicU64::new(0),
+        })
+    }
+
+    /// What this source has fetched and served so far.
+    pub fn stats(&self) -> StreamStats {
+        StreamStats {
+            requests: self.requests.load(Ordering::Relaxed),
+            fetched: self.fetched.load(Ordering::Relaxed),
+            memory_hits: self.memory_hits.load(Ordering::Relaxed),
+            disk_hits: self.disk_hits.load(Ordering::Relaxed),
+        }
+    }
+
+    fn block_len(&self, b: u64) -> u64 {
+        BLOCK.min(self.len - b * BLOCK)
+    }
+
+    fn block_path(&self, b: u64) -> Option<(&Arc<DiskCache>, PathBuf)> {
+        self.disk
+            .as_ref()
+            .map(|(c, dir)| (c, dir.join(format!("{b:08x}.blk"))))
+    }
+
+    /// The block from memory or disk, if held.
+    fn held(&self, b: u64) -> Result<Option<Block>> {
+        if let Some(v) = self
+            .memory
+            .lock()
+            .map_err(|_| err("lock poisoned"))?
+            .get(&b)
+        {
+            self.memory_hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(Some(v.clone()));
+        }
+        if let Some((cache, path)) = self.block_path(b)
+            && let Some(data) = cache.get(&path, self.block_len(b))
+        {
+            self.disk_hits.fetch_add(1, Ordering::Relaxed);
+            let block = Block(Arc::new(data));
+            self.memory
+                .lock()
+                .map_err(|_| err("lock poisoned"))?
+                .insert(b, block.clone());
+            return Ok(Some(block));
+        }
+        Ok(None)
+    }
+
+    /// Fetch blocks `first..=last` in one request and keep them.
+    fn fetch_run(&self, first: u64, last: u64) -> Result<()> {
+        let start = first * BLOCK;
+        let end = (last * BLOCK + self.block_len(last)).min(self.len);
+        let data = self.fetcher.range(start, end)?;
+        self.requests.fetch_add(1, Ordering::Relaxed);
+        self.fetched.fetch_add(end - start, Ordering::Relaxed);
+        let mut mem = self.memory.lock().map_err(|_| err("lock poisoned"))?;
+        for b in first..=last {
+            let s = ((b - first) * BLOCK) as usize;
+            let e = s + self.block_len(b) as usize;
+            let block = Block(Arc::new(data[s..e].to_vec()));
+            if let Some((cache, path)) = self.block_path(b) {
+                cache.put(&path, &block.0);
+            }
+            mem.insert(b, block);
+        }
+        Ok(())
+    }
+
+    fn fetch_mine(&self, mine: &[u64]) -> Result<()> {
+        let mut i = 0;
+        while i < mine.len() {
+            let mut j = i;
+            while j + 1 < mine.len()
+                && mine[j + 1] == mine[j] + 1
+                && mine[j + 1] - mine[i] < MAX_RUN_BLOCKS
+            {
+                j += 1;
+            }
+            self.fetch_run(mine[i], mine[j])?;
+            i = j + 1;
+        }
+        Ok(())
+    }
+}
+
+impl ByteSource for HttpSource {
+    fn len(&self) -> u64 {
+        self.len
+    }
+
+    fn read_at(&self, offset: u64, len: usize) -> Result<Vec<u8>> {
+        check_range(self.len, offset, len)?;
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let first = offset / BLOCK;
+        let last = (offset + len as u64 - 1) / BLOCK;
+        let mut have: HashMap<u64, Block> = HashMap::new();
+        loop {
+            let mut missing = Vec::new();
+            for b in first..=last {
+                if have.contains_key(&b) {
+                    continue;
+                }
+                match self.held(b)? {
+                    Some(v) => {
+                        have.insert(b, v);
+                    }
+                    None => missing.push(b),
+                }
+            }
+            if missing.is_empty() {
+                break;
+            }
+            // Claim the blocks nobody is fetching; wait for the rest.
+            let mine: Vec<u64> = {
+                let mut fl = self.in_flight.lock().map_err(|_| err("lock poisoned"))?;
+                // A fetch may have landed since the check above.
+                let mem = self.memory.lock().map_err(|_| err("lock poisoned"))?;
+                if missing.iter().all(|b| mem.contains(b)) {
+                    continue;
+                }
+                let mine: Vec<u64> = missing
+                    .iter()
+                    .copied()
+                    .filter(|b| !fl.contains(b) && !mem.contains(b))
+                    .collect();
+                drop(mem);
+                fl.extend(mine.iter().copied());
+                if mine.is_empty() {
+                    // Someone else is fetching all of them.
+                    let _ = self
+                        .landed
+                        .wait_timeout(fl, Duration::from_secs(30))
+                        .map_err(|_| err("lock poisoned"))?;
+                    continue;
+                }
+                mine
+            };
+            let result = self.fetch_mine(&mine);
+            {
+                let mut fl = self.in_flight.lock().map_err(|_| err("lock poisoned"))?;
+                for b in &mine {
+                    fl.remove(b);
+                }
+            }
+            self.landed.notify_all();
+            result?;
+            // Pick the new blocks up, from memory, on the next pass.
+        }
+        let mut out = Vec::with_capacity(len);
+        for b in first..=last {
+            let block = &have[&b].0;
+            let bs = b * BLOCK;
+            let s = offset.max(bs) - bs;
+            let e = (offset + len as u64).min(bs + block.len() as u64) - bs;
+            out.extend_from_slice(&block[s as usize..e as usize]);
+        }
+        Ok(out)
+    }
+
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn location(&self) -> &str {
+        &self.url
+    }
+}
+
+/// A stable 64-bit FNV-1a hash, as hex: the cache folder of one version of
+/// one file.
+fn cache_key(url: &str, len: u64, etag: Option<&str>) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in url
+        .bytes()
+        .chain([0])
+        .chain(len.to_le_bytes())
+        .chain(etag.unwrap_or("").bytes())
+    {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// Blocks of streamed slides on disk, shared by every open slide, with a
+/// size cap; the least recently used blocks go first.
+pub struct DiskCache {
+    root: PathBuf,
+    cap: u64,
+    state: Mutex<DiskState>,
+}
+
+#[derive(Default)]
+struct DiskState {
+    loaded: bool,
+    tick: u64,
+    total: u64,
+    /// Block file to (size, last use).
+    entries: HashMap<PathBuf, (u64, u64)>,
+}
+
+impl DiskCache {
+    pub fn new(root: impl Into<PathBuf>, cap_bytes: u64) -> Self {
+        Self {
+            root: root.into(),
+            cap: cap_bytes,
+            state: Mutex::new(DiskState::default()),
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Bytes of blocks held now.
+    pub fn used(&self) -> u64 {
+        self.state
+            .lock()
+            .map(|mut s| {
+                self.load(&mut s);
+                s.total
+            })
+            .unwrap_or(0)
+    }
+
+    /// Read what is on disk once, oldest first, so the cap holds across
+    /// runs.
+    fn load(&self, s: &mut DiskState) {
+        if s.loaded {
+            return;
+        }
+        s.loaded = true;
+        let mut found = Vec::new();
+        if let Ok(dirs) = std::fs::read_dir(&self.root) {
+            for d in dirs.flatten() {
+                let Ok(files) = std::fs::read_dir(d.path()) else {
+                    continue;
+                };
+                for f in files.flatten() {
+                    let p = f.path();
+                    if p.extension().is_some_and(|e| e == "blk")
+                        && let Ok(m) = f.metadata()
+                    {
+                        let t = m.modified().ok();
+                        found.push((t, p, m.len()));
+                    }
+                }
+            }
+        }
+        found.sort_by_key(|(t, ..)| *t);
+        for (_, p, size) in found {
+            s.tick += 1;
+            s.total += size;
+            s.entries.insert(p, (size, s.tick));
+        }
+    }
+
+    fn get(&self, path: &Path, expect: u64) -> Option<Vec<u8>> {
+        let data = std::fs::read(path).ok()?;
+        if data.len() as u64 != expect {
+            return None;
+        }
+        if let Ok(mut s) = self.state.lock() {
+            self.load(&mut s);
+            s.tick += 1;
+            let t = s.tick;
+            if let Some(e) = s.entries.get_mut(path) {
+                e.1 = t;
+            } else {
+                s.total += expect;
+                s.entries.insert(path.to_owned(), (expect, t));
+            }
+        }
+        Some(data)
+    }
+
+    fn put(&self, path: &Path, data: &[u8]) {
+        let size = data.len() as u64;
+        if size > self.cap {
+            return;
+        }
+        let tmp = path.with_extension("part");
+        if std::fs::write(&tmp, data).is_err() || std::fs::rename(&tmp, path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            return;
+        }
+        let Ok(mut s) = self.state.lock() else {
+            return;
+        };
+        self.load(&mut s);
+        s.tick += 1;
+        let t = s.tick;
+        if let Some((old, _)) = s.entries.insert(path.to_owned(), (size, t)) {
+            s.total -= old;
+        }
+        s.total += size;
+        if s.total > self.cap {
+            let mut by_age: Vec<(u64, PathBuf, u64)> = s
+                .entries
+                .iter()
+                .map(|(p, (sz, t))| (*t, p.clone(), *sz))
+                .collect();
+            by_age.sort_unstable_by_key(|e| e.0);
+            for (_, p, sz) in by_age {
+                if s.total <= self.cap * 9 / 10 {
+                    break;
+                }
+                let _ = std::fs::remove_file(&p);
+                s.entries.remove(&p);
+                s.total -= sz;
+            }
+        }
+    }
+}
+
+/// The disk cache streamed slides use: `PATINA_STREAM_CACHE`, else
+/// `Patina/stream` in the system's cache folder; capped at
+/// `PATINA_STREAM_CACHE_GB` gigabytes (default 20). `None` when there is no
+/// cache folder, or when `PATINA_STREAM_CACHE` is `off`.
+pub fn default_cache() -> Option<Arc<DiskCache>> {
+    static CACHE: OnceLock<Option<Arc<DiskCache>>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let root = match std::env::var("PATINA_STREAM_CACHE") {
+                Ok(v) if v == "off" => return None,
+                Ok(v) if !v.trim().is_empty() => PathBuf::from(v),
+                _ => system_cache_dir()?.join("stream"),
+            };
+            let gb = std::env::var("PATINA_STREAM_CACHE_GB")
+                .ok()
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .unwrap_or(DEFAULT_DISK_GB);
+            std::fs::create_dir_all(&root).ok()?;
+            Some(Arc::new(DiskCache::new(root, gb << 30)))
+        })
+        .clone()
+}
+
+fn system_cache_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        return home.map(|h| h.join("Library/Caches/Patina"));
+    }
+    if cfg!(windows) {
+        return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Patina/cache"));
+    }
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home.map(|h| h.join(".cache")))
+        .map(|d| d.join("patina"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Serves a byte vector and records every range asked for.
+    struct Fake {
+        data: Vec<u8>,
+        ranges: Arc<Mutex<Vec<(u64, u64)>>>,
+    }
+
+    impl Fetcher for Fake {
+        fn head(&self) -> Result<(u64, Option<String>)> {
+            Ok((self.data.len() as u64, Some("\"v1\"".into())))
+        }
+        fn range(&self, start: u64, end: u64) -> Result<Vec<u8>> {
+            self.ranges.lock().unwrap().push((start, end));
+            Ok(self.data[start as usize..end as usize].to_vec())
+        }
+    }
+
+    fn data(n: usize) -> Vec<u8> {
+        (0..n).map(|i| (i * 7 + i / 251) as u8).collect()
+    }
+
+    type Ranges = Arc<Mutex<Vec<(u64, u64)>>>;
+
+    fn source(n: usize, cache: Option<Arc<DiskCache>>) -> (HttpSource, Ranges, Vec<u8>) {
+        let d = data(n);
+        let ranges = Arc::new(Mutex::new(Vec::new()));
+        let f = Fake {
+            data: d.clone(),
+            ranges: ranges.clone(),
+        };
+        let s = HttpSource::with_fetcher("s3://b/dir/a%20b.tif", Box::new(f), cache).unwrap();
+        (s, ranges, d)
+    }
+
+    #[test]
+    fn urls() {
+        assert_eq!(
+            https_url("s3://camelyon-dataset/CAMELYON16/images/normal_001.tif").unwrap(),
+            "https://camelyon-dataset.s3.amazonaws.com/CAMELYON16/images/normal_001.tif"
+        );
+        assert_eq!(
+            https_url("gs://idc-open-data/a b/c.dcm").unwrap(),
+            "https://storage.googleapis.com/idc-open-data/a%20b/c.dcm"
+        );
+        assert!(https_url("s3://bucket-only").is_err());
+        assert!(is_stream_url("s3://x/y"));
+        assert!(is_stream_url("https://x.s3.amazonaws.com/y"));
+        assert!(!is_stream_url("https://patina.example.org/slides/1"));
+        assert!(!is_stream_url("/tmp/a.tif"));
+    }
+
+    #[test]
+    fn reads_match_the_bytes_and_coalesce() {
+        let n = (BLOCK * 10 + 1234) as usize;
+        let (s, ranges, d) = source(n, None);
+        assert_eq!(s.name(), "a b.tif");
+        assert_eq!(s.len(), n as u64);
+        // Spans blocks 1..=3: one request for all three.
+        let off = BLOCK + 100;
+        let got = s.read_at(off, (BLOCK * 2) as usize).unwrap();
+        assert_eq!(got, d[off as usize..(off + BLOCK * 2) as usize]);
+        assert_eq!(ranges.lock().unwrap().len(), 1);
+        assert_eq!(ranges.lock().unwrap()[0], (BLOCK, BLOCK * 4));
+        // Inside held blocks: no request.
+        s.read_at(BLOCK * 2, 10).unwrap();
+        assert_eq!(ranges.lock().unwrap().len(), 1);
+        // Blocks 0..=4 with 1..=3 held: two one-block requests.
+        let got = s.read_at(10, (BLOCK * 4) as usize).unwrap();
+        assert_eq!(got, d[10..10 + (BLOCK * 4) as usize]);
+        assert_eq!(ranges.lock().unwrap().len(), 3);
+        // The short last block.
+        let got = s.read_at(n as u64 - 5, 5).unwrap();
+        assert_eq!(got, d[n - 5..]);
+        assert!(s.read_at(n as u64 - 5, 6).is_err());
+        let st = s.stats();
+        assert_eq!(st.requests, 4);
+        assert!(st.memory_hits > 0);
+    }
+
+    #[test]
+    fn disk_cache_survives_a_new_source_and_keeps_its_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Arc::new(DiskCache::new(dir.path(), BLOCK * 6));
+        let n = (BLOCK * 8) as usize;
+        let (s, ranges, d) = source(n, Some(cache.clone()));
+        s.read_at(0, (BLOCK * 3) as usize).unwrap();
+        assert_eq!(ranges.lock().unwrap().len(), 1);
+        drop(s);
+        let (s2, ranges2, _) = source(n, Some(cache.clone()));
+        let got = s2.read_at(5, 100).unwrap();
+        assert_eq!(got, d[5..105]);
+        assert!(ranges2.lock().unwrap().is_empty(), "served from disk");
+        assert_eq!(s2.stats().disk_hits, 1);
+        // Fill past the cap: the oldest blocks go.
+        s2.read_at(BLOCK * 3, (BLOCK * 5) as usize).unwrap();
+        assert!(cache.used() <= BLOCK * 6);
+    }
+
+    #[test]
+    fn threads_share_one_fetch() {
+        let n = (BLOCK * 4) as usize;
+        let (s, ranges, _) = source(n, None);
+        let s = Arc::new(s);
+        let hs: Vec<_> = (0..8)
+            .map(|i| {
+                let s = s.clone();
+                std::thread::spawn(move || s.read_at(i * 1000, 500).unwrap())
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert_eq!(ranges.lock().unwrap().len(), 1);
+    }
+}

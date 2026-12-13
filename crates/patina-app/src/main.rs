@@ -4,10 +4,13 @@
 #[cfg(not(target_arch = "wasm32"))]
 const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina serve [--help]   run a Patina server on this computer (one account)
+       patina catalog [--help] public datasets: list, resolve to a lock file, fetch
 
   SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
                         or a project file (*.patina), imported into the slide library
-  URL                   a slide on a patina-server, e.g. http://127.0.0.1:7171/slides/demo
+  URL                   a slide on a patina-server, e.g. http://127.0.0.1:7171/slides/demo,
+                        or a public slide to stream (s3://, gs://), e.g.
+                        s3://camelyon-dataset/CAMELYON16/images/normal_001.tif
   --project NAME|FILE   open a project in the slide library by name, or import
                         and open a project file (*.patina)
   --models DIR          also look for analysis models (*.json cards) here
@@ -39,6 +42,13 @@ fn main() -> eframe::Result {
     // computer. Same code as `patina-server`.
     if std::env::args().nth(1).as_deref() == Some("serve") {
         std::process::exit(patina_server::cli::serve_main(
+            std::env::args().skip(2).collect(),
+        ));
+    }
+
+    // `patina catalog`: public datasets (list, show, resolve, fetch).
+    if std::env::args().nth(1).as_deref() == Some("catalog") {
+        std::process::exit(patina_catalog::cli::main(
             std::env::args().skip(2).collect(),
         ));
     }

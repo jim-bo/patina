@@ -4306,6 +4306,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5357,6 +5367,7 @@ dependencies = [
  "log",
  "patina-analysis",
  "patina-api",
+ "patina-catalog",
  "patina-core",
  "patina-ext-example",
  "patina-project",
@@ -5376,6 +5387,21 @@ dependencies = [
  "webbrowser",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "patina-catalog"
+version = "0.1.0"
+dependencies = [
+ "md-5",
+ "regex",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "toml",
+ "ureq",
 ]
 
 [[package]]
@@ -5493,6 +5519,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "ureq",
  "weezl",
  "wsi-rs",
  "zarrs",

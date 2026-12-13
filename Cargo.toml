@@ -10,6 +10,7 @@ members = [
     "crates/patina-project",
     "crates/patina-analysis",
     "crates/patina-register",
+    "crates/patina-catalog",
     "crates/patina-app",
     "extensions/example",
 ]
@@ -23,6 +24,7 @@ default-members = [
     "crates/patina-project",
     "crates/patina-analysis",
     "crates/patina-register",
+    "crates/patina-catalog",
     "crates/patina-app",
 ]
 
@@ -45,6 +47,7 @@ patina-project = { path = "crates/patina-project" }
 patina-server = { path = "crates/patina-server" }
 patina-analysis = { path = "crates/patina-analysis" }
 patina-register = { path = "crates/patina-register" }
+patina-catalog = { path = "crates/patina-catalog" }
 
 async-trait = "0.1.89"
 thiserror = "2"

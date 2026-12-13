@@ -492,6 +492,9 @@ struct State {
     /// The open reader study and the case being read.
     #[cfg(not(target_arch = "wasm32"))]
     study: Option<crate::study::StudySession>,
+    /// The public datasets window and its resolved locks.
+    #[cfg(not(target_arch = "wasm32"))]
+    catalog: crate::catalog::CatalogPanel,
 }
 
 /// The sign-in dialog's fields.
@@ -529,7 +532,7 @@ impl State {
         // is open), so its annotations and display settings are kept and
         // it shows up there next time.
         if self.library.is_some()
-            && crate::project::is_local_file(target)
+            && (crate::project::is_local_file(target) || crate::project::is_stream_url(target))
             && self.project.as_ref().is_none_or(|p| p.in_library)
         {
             match self.open_in_library(target) {
@@ -1224,6 +1227,17 @@ impl crate::study::StudyHost for State {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl crate::catalog::CatalogHost for State {
+    fn catalog_panel(&mut self) -> &mut crate::catalog::CatalogPanel {
+        &mut self.catalog
+    }
+
+    fn catalog_config_dir(&self) -> Option<std::path::PathBuf> {
+        self.config_dir.clone()
+    }
+}
+
 impl Viewer for State {
     fn compare(&mut self) -> Option<&mut dyn patina_api::Compare> {
         Some(self)
@@ -1684,6 +1698,11 @@ impl Viewer for State {
     #[cfg(not(target_arch = "wasm32"))]
     fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::study::run(self, op, args)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        crate::catalog::run(self, op, args)
     }
 
     fn servers(&self) -> Value {
@@ -2323,6 +2342,8 @@ impl ViewerApp {
                 toasts: crate::toasts::Toasts::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 study: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                catalog: crate::catalog::CatalogPanel::default(),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -5040,6 +5061,14 @@ impl eframe::App for ViewerApp {
             }
         }
         self.url_dialog(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let config = self.state.config_dir.clone();
+            crate::catalog::window(&ctx, &mut self.state.catalog, config.as_deref());
+            if let Some(url) = self.state.catalog.want_open.take() {
+                self.state.open_target(&url);
+            }
+        }
         self.about_dialog(&ctx);
         self.sign_in_dialog(&ctx);
         self.new_project_dialog(&ctx);

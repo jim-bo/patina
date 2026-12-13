@@ -1645,7 +1645,8 @@ pub fn start_screen(
                     let name = p
                         .file_name()
                         .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                    recent_entry(ui, &name, path, path, p.exists(), || {
+                    let there = p.exists() || crate::project::is_stream_url(path);
+                    recent_entry(ui, &name, path, path, there, || {
                         pending.push(("file.open-path", json!({ "target": path })));
                     });
                 }
