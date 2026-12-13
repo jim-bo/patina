@@ -276,6 +276,24 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `registration.import` | Import registration | yes |  |  | Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON). |
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
 
+## `review`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `review.start` | Start review | yes |  |  | Start or resume a review queue of the project's slides with one tag (default needs-review): fixes the queue order, shows the review panel and opens the first undecided slide. Returns the queue status. |
+| `review.stop` | Stop review |  |  |  | Hide the review panel. Decisions stay in the project; Start review resumes. |
+| `review.status` | Review status | yes | yes |  | The running review: queue size, decided and remaining counts, counts per decision, and the open slide's position, decision and note (names left out in a blind review). |
+| `review.decide` | Record review decision | yes |  |  | Record a decision on a queue slide: pen-mark (marker ink only, nothing to redact), text (writing to redact; draw Redact regions over it), clear (nothing written) or unsure. Saved as the slide's review.* key-value pairs with who and when. |
+| `review.mark-pen` | Pen mark only |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.mark-text` | Text: redact |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.mark-clear` | Clear |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.mark-unsure` | Unsure |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.next` | Next slide in review | yes |  |  | Open the next slide in the review queue (wrapping). |
+| `review.previous` | Previous slide in review | yes |  |  | Open the previous slide in the review queue (wrapping). |
+| `review.next-undecided` | Next undecided slide | yes |  |  | Open the next slide in the review queue that has no decision. |
+| `review.export` | Export review decisions | yes | yes |  | Write the queue's decisions as CSV (order, slide id, name, path, decision, note, who, when) and, optionally, every annotation of class Redact on queue slides as one GeoJSON FeatureCollection with the slide named in each feature. |
+| `review.import-candidates` | Import candidate regions | yes |  |  | Add regions a detector flagged to each queue slide's saved annotations, from <slide name>.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay. |
+
 ## `selection`
 
 | Command | Label | Args | Read | Notes | What it does |

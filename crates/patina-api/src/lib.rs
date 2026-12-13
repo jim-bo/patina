@@ -61,6 +61,17 @@ pub use serde_json::{Value, json};
 /// message for the person or agent that called it.
 pub type CommandResult = Result<Value, String>;
 
+/// A review queue: the project's slides with one tag, worked through one at
+/// a time with a decision recorded on each (see `docs/review.md`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewSession {
+    /// Slides with this tag are in the queue.
+    pub tag: String,
+    /// Hide slide names in the review panel and title bar; the queue is in a
+    /// shuffled order fixed when the review started.
+    pub blind: bool,
+}
+
 /// The canvas tools, as in QuPath's toolbar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Tool {
@@ -417,6 +428,17 @@ pub trait Viewer {
     /// `add-folder`, `export`, `import-csv`, `import-qupath` or `relink`.
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
+    }
+
+    /// The review queue being worked through, if one is running.
+    fn review(&self) -> Option<ReviewSession> {
+        None
+    }
+
+    /// Start (`Some`) or stop (`None`) a review queue; the app shows the
+    /// review panel while one runs.
+    fn set_review(&mut self, review: Option<ReviewSession>) {
+        let _ = review;
     }
 
     // ---- Phase 5: servers ----

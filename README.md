@@ -32,6 +32,9 @@ table, histograms, scatter plots and heatmaps, with saved populations, UMAP
 and PCA computed in Rust, and density maps; see [docs/explore.md](docs/explore.md).
 On a server it runs blinded reader studies, with AI as a reader or an aid,
 agreement statistics and iMRMC export; see [docs/studies.md](docs/studies.md).
+Review queues step through a project's tagged slides, one decision each,
+with the label and macro images large, and export the decisions and any
+regions drawn to redact; see [docs/review.md](docs/review.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 On the Mac it is a Mac app: the system menu bar, a unified title bar, the
 system font and accent colour, trackpad panning and files opened from
