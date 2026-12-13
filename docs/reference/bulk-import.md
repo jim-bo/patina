@@ -1,4 +1,4 @@
-# Bulk slide import (research)
+# Bulk slide import and study import (research)
 
 Researched 2026-12-13 for a proposed Phase 12. Nothing here is built yet.
 
@@ -25,7 +25,17 @@ slide. A desktop project reaches a server by a one-way **publish** that reuses
 the `.patina` export file and uploads only the slides the server cannot
 already see or already has.
 
-The rest of this page covers where Patina is today, prior art, the pipeline,
+**The owner's direction (2026-12-12).** Two paths: adding slides one at a
+time stays as it is, and a separate, formal **study import** designs a study
+from a folder, using predefined study layouts worked out by importing public
+studies, with an AI assistant later that looks at the data and asks questions
+to fill the study in. Slides are identified by content. The desktop app
+orchestrates submissions, and an installable command-line tool loads data
+where it lives, for example on a remote data server. Newly imported slides
+show as "in process" to others and open only for the submitter until they
+are released. The decisions are recorded at the end of this page.
+
+The rest of this page covers where Patina is today, the two paths, prior art, the pipeline,
 grouping, validity checks, identity and dedup, the server's ingest modes,
 derivatives, how desktop and server relate, permissions and audit, agents, a
 build order with gates, and the decisions the owner needs to make.
@@ -52,6 +62,55 @@ What is missing for hundreds of slides: no plan or preview for slide files
 validity check before a slide lands (the server opens the header, the desktop
 does not), no content identity, no resumable jobs or progress, no upload at
 all, and no way to move a desktop project's slides to a server.
+
+## Two paths: add slides, or import a study
+
+| | Add slides (ad hoc) | Import a study (formal) |
+| --- | --- | --- |
+| For | A few slides, now | A folder of tens to thousands of slides that make a study |
+| How | **Add slides…**, drag and drop, `project.add` (as today) | **Import study…** in the desktop app, `patina-import` on a data server, or a plan from an agent |
+| Plan | None: each file becomes a slide at once | Always: a study plan is built, reviewed and saved before anything runs |
+| Structure | Slide, then dataset and tags by hand | Study layout: project, cases, slides, stains, pairs, key-values, from a template |
+| Checks | Header check; fingerprint and PHI check in the background | Full validation, fingerprint and PHI check as job stages |
+| Visibility on a server | Visible at once, as today | "In process" until the submitter releases it |
+
+Both paths share the fingerprint (so a slide added by hand and later found in
+a study import is the same slide) and the PHI stage.
+
+### Study templates
+
+A study template is a saved set of import rules: folder template, file-name
+pattern, sidecar columns and what they mean, which keys define a case, which
+stain is the reference for registration, and the name template for slides.
+Patina ships a few built in, and a group can save its own. The built-in ones
+should come from trying to import real public studies, each one a test case
+for the importer:
+
+| Public study (candidate) | What it exercises |
+| --- | --- |
+| TCGA diagnostic slides (GDC) | Barcodes in file names (`TCGA-<site>-<participant>-<sample>…-DX1.<uuid>.svs`) that encode case and slide type; clinical data as a sidecar table |
+| CAMELYON16/17 | Flat folders of TIFFs with separate annotation files and a label table |
+| PANDA (prostate grading) | Thousands of slides with a `train.csv` sidecar of grades |
+| Orion CRC (already in the test corpus) | H&E and multiplex IF of the same section: pairs to register |
+| MCMICRO exemplars | CyCIF cycles and channel-name sidecars |
+| An IDR or BioImage Archive study | A file list (first column the file, the rest attributes) and OME-Zarr |
+| HTAN imaging | OME-TIFF with metadata manifests and multi-level case/sample ids |
+
+Which of these are licensed for download and how large each is still needs a
+check; the "never host data ourselves" rule means Patina fetches them from
+their sources, as the test corpus does.
+
+### The study import assistant (later)
+
+An agent reads the scan of a folder (file names, folder shape, formats,
+sidecar headers and a few rows) and fills in the study plan with the user,
+asking only what it cannot infer: "These 312 files have names like
+`S21-0412_A1_CD8.svs`. Is `S21-0412` the case and `A1` the block?", "Which
+stain should the others be registered to?", "Column `dx` looks like a
+diagnosis; keep it as a key?". It works through the `import.*` commands and
+Phase 11's providers, so it gets the same permissions and PHI rules as any
+agent (masked names for cloud models). It never starts the job; the person
+does, from the reviewed plan.
 
 ## Prior art
 
@@ -196,8 +255,16 @@ this needs:
   Compare view lists and can run as a batch later. Nothing is registered
   during import.
 
-A separate "case" entity (like OMERO's later tag sets or a sample table) is
-possible but not needed for import; it is an open question below.
+**Two ways to hold cases.** Option A keeps them as labels: every slide
+carries `case`, `block` and `stain` values, and grouping, filtering and pairs
+are worked out from those labels. Nothing new in the database, but a case has
+nowhere to keep its own facts (diagnosis, age, outcome) except copied onto
+every slide, and nothing can point at "case S21-0412" as one thing. Option B
+adds a **case** record: a project holds cases, a case holds slides (and
+blocks), and case-level facts live once on the case. Phase 6 reader studies
+already have cases (study > arm > case), so a study import that creates cases
+would feed reader studies directly. With formal study import as the goal,
+option B looks like the better fit; it is still the owner's call.
 
 ## Detecting format and validity at scale
 
@@ -281,6 +348,29 @@ the server answers which it already has (by content hash), and those are
 linked instead of uploaded, as `omero-cli-transfer unpack --merge` avoids
 duplicates.
 
+### The import tool near the data
+
+Data often lives on a machine that is neither the desktop nor the Patina
+server: a scanner's file server, an HPC filesystem, a lab NAS. A small,
+installable command-line tool runs there:
+
+- **`patina-import`**, a separate binary with no window or GPU code (a few
+  MB, static builds for Linux, macOS and Windows), alongside the `import`
+  subcommand of the full app. It signs in to the server with a token or a
+  device code (Phase 9) and talks only to the server's HTTP API.
+- **One-shot:** `patina-import study ./slides --template tcga --server
+  https://patina.example.org --project "CRC cohort" --dry-run`, then without
+  `--dry-run` to run it.
+- **Worker mode:** `patina-import worker --location pathology-share` keeps
+  running and registers with the server as the worker for a storage location.
+  A study designed on the desktop can then be **submitted** to the server,
+  and the job's items for files on that location are executed by the worker
+  that can read them. That makes the desktop the orchestrator without the
+  files ever passing through it.
+- Where the server can read the same storage, the worker registers slides in
+  place and sends only fingerprints and metadata; where it cannot, the worker
+  uploads.
+
 ### Watch folder
 
 A drop folder per group (`data/dropbox/<group>/`, or a folder on the share)
@@ -296,7 +386,7 @@ share overnight; not needed for the first version.
 ### The job queue
 
 The server gets one job framework for import and for the server-side
-detection now being built:
+detection now being built (decided: one framework, not two):
 
 - `job` and `job_item` tables in `server.db` (kind, owner, group, plan, state,
   counts, timestamps; per-item state, stage, error, attempts, lease).
@@ -397,10 +487,17 @@ fetching slides only if asked.
   job id. The plan and the job's result table are kept with the job for as
   long as its slides exist. File paths can hold patient names, so the audit
   log keeps them, but the browser and agents see slide names, not paths.
+- **In process.** On a server, slides from a study import are created in an
+  `in_process` state. Other group members see them in the project as
+  placeholders (name, case, status "in process", no thumbnail, label,
+  metadata or pixels) and cannot open them; the submitter can open
+  everything. The submitter **releases** the study (all of it or chosen
+  cases) once validation and the PHI check have finished; failed or flagged
+  slides cannot be released. The state is one more input to the access
+  check in `patina_core::access`, so the browser, the desktop and agents get
+  the same answer.
 - **PHI.** Tier-1 PHI checking (Phase 10) is a stage of the pipeline, and it
-  includes file names and folder names. On a server, newly imported slides
-  could stay **staged**, visible only to the importer and group owners, until
-  the check has run; that is an open question. An option to name slides from
+  includes file names and folder names. An option to name slides from
   a template (`{case}-{stain}`) instead of the file name keeps identifying
   file names out of the project.
 
@@ -445,46 +542,56 @@ Guards:
 | Object storage | `object_store` (used by `zarrs` for HTTP and S3) |
 | Plans | `csv`, the same reader as the metadata import |
 
-## Proposed Phase 12: Bulk import
+## Proposed Phase 12: Bulk import and study import
 
 Needs nothing new on the desktop; 12b onwards needs Phase 5. The PHI stage is
-a hook that Phase 10 fills.
+a hook that Phase 10 fills; the assistant (12f) needs Phase 11.
 
 | Step | Scope | Gate |
 | --- | --- | --- |
-| 12a Plan and local pipeline | `patina-import` crate: discovery with content sniffing and settle check, fileset grouping (`used_files`, `scenes`) for MRXS, VMS, DICOM WSI, OME-TIFF, OME-Zarr and CZI scenes, folder templates, file-name patterns with suggestions, sidecar join, the plan table, header/structure/decode validation, quick fingerprint and background content hash, pending registration pairs; desktop **Import folder…** with a plan review dialog and an Imports panel; `patina import` for local use; `import.*` commands | A generated corpus of 300 fake slides in nested folders, with truncated copies, duplicates under other paths, MRXS and DICOM filesets with a missing file, and H&E/IF pairs: every truncated file fails at the structure level, every fileset groups correctly, every pair is proposed, a second run adds nothing, and killing the run halfway then re-running finishes with no duplicates |
-| 12b Server jobs and in-place import | Job framework (shared with server detection), `/api/v1/imports` and `/api/v1/jobs`, storage locations and path mapping, roots per group, audit per job, progress events, `patina import --server` | 300 slides on a shared folder, mounted at a different path on the client, registered in place from the CLI in under 5 minutes; restarting the server mid-job resumes; a member cannot register a path outside their group's roots |
-| 12c Upload | tus endpoints, managed storage per fileset, chunk and content-hash checks, "already have it" check by fingerprint, quotas, browser folder upload | Uploads interrupted at random points (20 trials) all resume and finish with matching hashes; already-present slides are linked, not re-sent; the browser uploads a 5 GB slide without holding it in memory |
+| 12a Study import on the desktop | `patina-import` crate: discovery with content sniffing and settle check, fileset grouping (`used_files`, `scenes`) for MRXS, VMS, DICOM WSI, OME-TIFF, OME-Zarr and CZI scenes, folder templates, file-name patterns with suggestions, sidecar join, the study plan, header/structure/decode validation, quick fingerprint and background content hash, cases, pending registration pairs; **Import study…** with a plan review dialog and an Imports panel; ad hoc adding moves to fingerprints; `import.*` commands | A generated corpus of 300 fake slides in nested folders, with truncated copies, duplicates under other paths, MRXS and DICOM filesets with a missing file, and H&E/IF pairs: every truncated file fails at the structure level, every fileset groups correctly, every pair is proposed, a second run adds nothing, and killing the run halfway then re-running finishes with no duplicates |
+| 12b Server jobs, in process, and the import tool | Job framework shared with server detection, `/api/v1/imports` and `/api/v1/jobs`, `in_process` state and release, storage locations and path mapping, roots per group, audit per job, progress events, `patina-import` binary with one-shot and worker modes, submit from the desktop | 300 slides on a share, designed on the desktop and executed by a worker on another machine, registered in place in under 5 minutes; other members see them as in process and cannot open them until released; restarting the server mid-job resumes |
+| 12c Upload | tus endpoints, managed storage per fileset, chunk and content-hash checks, "already have it" check by fingerprint, quotas, browser folder upload, worker upload when the server cannot read the location | Uploads interrupted at random points (20 trials) all resume and finish with matching hashes; already-present slides are linked, not re-sent |
 | 12d Publish to server | **Publish to server…** and `patina publish`: `.patina` export, per-slide in-place/link/upload choice, server-side import with relinking | A local project with datasets, tags, key-values, annotations, detections and registrations published and pulled back compares equal, and slides the server could see were not uploaded |
-| 12e Derivatives and watch folder (later) | Pyramid and OME-Zarr derivatives as a job stage; polled drop folders with group default rules | A single-resolution 40k × 40k image gets a pyramid and opens as fast as an SVS; a scanner-style overnight drop of 50 slides imports with no partial files |
+| 12e Study templates from public studies | Import the candidate public studies (TCGA, CAMELYON, PANDA, Orion CRC, MCMICRO, an IDR/BIA study, HTAN) and keep a built-in template for each layout that generalises | Each study imports from its template with no hand edits to the plan; a re-import adds nothing |
+| 12f Study import assistant | Agent that scans, proposes a plan and asks questions, on Phase 11 providers | On the public studies, the assistant reaches the same plan as the template with at most five questions; no job starts without the person |
+| 12g Derivatives and watch folder (later) | Pyramid and OME-Zarr derivatives as a job stage; polled drop folders | A single-resolution 40k × 40k image gets a pyramid and opens as fast as an SVS; an overnight drop of 50 slides imports with no partial files |
 
-## Decisions for the owner
+## Decisions
 
-1. **Plan first.** Should every bulk import show a reviewable plan (proposed),
-   with small clean imports (under 20 slides, no warnings) going straight
-   through on the desktop?
-2. **Slide identity.** Move from "same path" to content fingerprints (quick
-   fingerprint now, full BLAKE3 hash in the background), so the same slide
-   under two paths is one slide with two locations?
-3. **Cases and pairs.** Are key-values (`case`, `block`, `section`, `stain`)
-   plus pending registrations enough, or do you want a first-class case or
-   sample entity now?
-4. **Server default.** In place on shared storage as the default (proposed),
-   with upload as the second mode, and in which order to build them: in place
-   first (12b) suits a hospital; upload first suits the browser and small
-   labs.
-5. **OME-Zarr.** Derivatives only where they help (proposed), or convert every
-   server slide to OME-Zarr?
-6. **Desktop to server.** One-way publish now and two-way sync never or much
-   later (proposed), or plan for offline editing of server projects?
-7. **Staging.** On a server, should new slides stay visible only to the
-   importer and group owners until checks (validation, PHI) pass?
-8. **Agents.** May an agent start an import job itself below a size limit
-   (proposed: 20 slides), or must a person always start it?
-9. **Path mapping.** Named storage locations with per-computer roots
-   (proposed), or keep absolute paths and relink by search, as QuPath does?
-10. **Shared job queue.** Build one job framework for import and server-side
-    detection (proposed), which means coordinating with the detection work
-    now in progress?
-11. **Order.** Where does Phase 12 sit relative to 9 (single sign-on) and 10
-    (PHI)? 12a needs neither and could start now.
+Decided by the owner on 2026-12-12:
+
+1. **Two paths.** Ad hoc adding stays; formal study import with study
+   templates learned from public studies; an AI assistant that asks questions
+   comes later.
+2. **Identity by content** (quick fingerprint, then full BLAKE3 hash).
+3. **Desktop as orchestrator, CLI near the data.** The desktop designs and
+   submits; `patina-import` runs where the data lives (one-shot or worker).
+4. **In process, not hidden.** New server slides show as in process and open
+   only for the submitter until released.
+5. **One job framework** for import and server-side detection (an
+   architecture call made in the design, since the two need the same queue,
+   leases, retries and progress).
+
+Still open:
+
+1. **Cases:** labels on slides (option A) or a case record (option B,
+   recommended now that study import is the goal)? See "Cases, serial
+   sections and pairs".
+2. **Server storage first:** in place (the server reads files where they sit
+   on shared storage; no copy, fast, breaks if files move) or upload (files
+   are copied into the server's own storage; safe and works from the browser,
+   but doubles disk and takes time)? With the worker, both use the same tool;
+   in place first suits a hospital share.
+3. **OME-Zarr:** derivatives only where they help (proposed), or convert every
+   server slide?
+4. **Desktop to server:** one-way publish now and two-way sync later or never
+   (proposed)?
+5. **Agents:** the assistant never starts a job (proposed); may other agents
+   start small imports (under 20 slides) on their own?
+6. **Path mapping:** named storage locations with per-computer roots
+   (proposed), or absolute paths with search-to-relink?
+7. **Release:** does the submitter release, or does release happen
+   automatically when checks pass?
+8. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+   (PHI)? 12a needs neither.
