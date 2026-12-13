@@ -23,6 +23,7 @@ pub mod http;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sso;
 pub mod store;
+pub mod studies;
 
 pub use store::{ConnectOptions, Provider, ServerStore, server_info};
 
@@ -96,6 +97,9 @@ impl HttpSource {
 
     fn get_image(&self, url: &str, width: u32, height: u32) -> Result<Tile> {
         let (ctype, bytes) = store::call_get(&self.agent, url, self.token.as_deref())?;
+        if ctype.as_deref() == Some(patina_core::wire::CHANNELS_MIME) {
+            return patina_core::wire::decode_channels(&bytes);
+        }
         let format = match ctype.as_deref() {
             Some("image/png") => TileFormat::Png,
             _ => TileFormat::Jpeg,

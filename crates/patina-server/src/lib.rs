@@ -19,6 +19,7 @@
 //!   headless tools a Patina token after it.
 //! * [`annotations`]: checking each annotation in a save against its owner.
 //! * [`pixels`]: tiles on the wire, and the Phase 1 prototype routes.
+//! * [`studies`]: reader studies, with blinding enforced here.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
 pub mod annotations;
@@ -31,6 +32,7 @@ pub mod oidc;
 pub mod pixels;
 pub mod server;
 pub mod sso;
+pub mod studies;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

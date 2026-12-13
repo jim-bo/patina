@@ -152,6 +152,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /projects/{p}/trash`, `POST /projects/{p}/relink` | trash; relink moved files (administrators) |
 | `GET /files?dir=...` | browse the slide folders to pick files to add |
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
+| `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
 
 Outside `/api/v1`: `POST /mcp` is remote MCP for agents, acting as the
 signed-in user through these same routes, and `/` serves the browser

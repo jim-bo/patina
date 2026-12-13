@@ -119,10 +119,8 @@ pub(crate) fn encode(tile: Tile, jpeg: bool) -> Result<(&'static str, Vec<u8>), 
         }
         TileData::Rgba8(px) => px,
         TileData::Channels { .. } => {
-            return Err(ApiError::new(
-                StatusCode::NOT_IMPLEMENTED,
-                "multichannel tiles are served from the multiplex phase on",
-            ));
+            let bytes = patina_core::wire::encode_channels(&tile).expect("channel tile");
+            return Ok((patina_core::wire::CHANNELS_MIME, bytes));
         }
     };
     let internal =

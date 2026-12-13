@@ -330,7 +330,7 @@ impl ServerStore {
         parse(&bytes)
     }
 
-    fn raw(&self, method: &str, path: &str, body: Option<Value>) -> Result<Vec<u8>> {
+    pub(crate) fn raw(&self, method: &str, path: &str, body: Option<Value>) -> Result<Vec<u8>> {
         let url = format!("{}/api/v1{path}", self.base);
         Ok(call(
             &self.agent,

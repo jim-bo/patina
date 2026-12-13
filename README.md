@@ -27,6 +27,11 @@ Compare puts slides side by side in linked panes, registers them in pure Rust
 (landmarks, automatic similarity and non-rigid alignment after VALIS's
 method), and shows the registered slide as an overlay or a lens with its
 measured error; see [docs/compare.md](docs/compare.md).
+Explore links the cells to plots: one cell selection shared by the slide, the
+table, histograms, scatter plots and heatmaps, with saved populations, UMAP
+and PCA computed in Rust, and density maps; see [docs/explore.md](docs/explore.md).
+On a server it runs blinded reader studies, with AI as a reader or an aid,
+agreement statistics and iMRMC export; see [docs/studies.md](docs/studies.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
@@ -163,6 +168,7 @@ with no blank tiles after the first frame.
 | Crate | What it holds |
 | --- | --- |
 | `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides; annotations (shapes, classes, undo, geometry operations through `geo`) and QuPath-compatible GeoJSON. No GUI or file-format dependencies, so it builds for wasm32. |
+| `crates/patina-stats` | Agreement statistics for reader studies (Cohen's, weighted and Fleiss' kappa, Krippendorff's alpha, ICC, Bland-Altman, AUC, point matching, bootstrap), with no dependencies. |
 | `crates/patina-api` | The small, stable surface extensions build against: `Command` (optionally with JSON arguments and results), `Registry`, `Extension`, `Tool` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
 | `crates/patina-remote` | The server from the client side: `HttpSource`, a `TileSource` over HTTP(S) behind the encoded-tile cache, and `ServerStore`, a server's projects behind `ProjectStore`. Builds for wasm32, where it uses the page's own XHR and fetch with the session cookie. |

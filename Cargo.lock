@@ -5383,6 +5383,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "geo",
+ "patina-stats",
  "pollster",
  "serde",
  "serde_json",
@@ -5460,6 +5461,7 @@ dependencies = [
  "patina-project",
  "patina-remote",
  "patina-slide",
+ "patina-stats",
  "pollster",
  "rcgen",
  "rusqlite",
@@ -5495,6 +5497,10 @@ dependencies = [
  "zstd 0.13.6",
  "zune-jpeg",
 ]
+
+[[package]]
+name = "patina-stats"
+version = "0.1.0"
 
 [[package]]
 name = "pem"
