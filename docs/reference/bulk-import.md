@@ -511,10 +511,12 @@ fetching slides only if asked.
 
 - Local projects work offline, as now.
 - Server projects are online, through `ServerStore`, as now.
-- Two-way sync (edit offline, merge later) is not proposed for this phase.
-  The server already keeps annotation revisions, so a later phase could
+- Two-way sync (edit offline, merge later) is decided for a later phase, not
+  this one. The server already keeps annotation revisions, so that phase can
   cache a server project offline and replay edits on reconnect, with
-  conflicts shown per annotation.
+  conflicts shown per annotation. To keep that open, publish keeps ids stable
+  (project, slide, case and annotation feature ids) and records the server
+  revision each local copy came from.
 
 ## Thumbnails, permissions, audit and PHI
 
@@ -623,16 +625,19 @@ Decided by the owner on 2026-12-12:
    storage (12b); upload into server storage follows (12c).
 8. **OME-Zarr only when needed**: when a dataset is published, or for slides
    that read badly; originals are never converted wholesale.
+9. **One-way publish now, two-way sync later.** Publish copies a desktop
+   project up; a later phase adds offline editing of server projects that
+   merges on reconnect. Publish keeps project, slide, case and annotation ids
+   stable and records the server revision it started from, so sync can be
+   added without migrating data.
 
 Still open:
 
-1. **Desktop to server:** one-way publish now and two-way sync later or never
-   (proposed)?
-2. **Agents:** the assistant never starts a job (proposed); may other agents
+1. **Agents:** the assistant never starts a job (proposed); may other agents
    start small imports (under 20 slides) on their own?
-3. **Path mapping:** named storage locations with per-computer roots
+2. **Path mapping:** named storage locations with per-computer roots
    (proposed), or absolute paths with search-to-relink?
-4. **Release:** does the submitter release, or does release happen
+3. **Release:** does the submitter release, or does release happen
    automatically when checks pass?
-5. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+4. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
    (PHI)? 12a needs neither.
