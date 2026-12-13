@@ -540,6 +540,21 @@ pub trait Viewer {
         Err("analysis is not available here".into())
     }
 
+    /// The detectors of the server the open slide is on, when it is on
+    /// one (the server runs them); `None` for a slide on this computer.
+    fn server_detectors(&mut self) -> Option<Vec<Arc<dyn Detector>>> {
+        None
+    }
+
+    /// Start analysis of the open slide on its server: `body` is what the
+    /// server's `POST .../analysis` takes (`kind` detect or measure). The
+    /// server stores the results with the slide, and the viewer reloads
+    /// them when the job finishes. Progress shows in `analysis_status`.
+    fn start_server_analysis(&mut self, body: Value) -> Result<Value, String> {
+        let _ = body;
+        Err("the open slide is not on a server".into())
+    }
+
     /// The running or last analysis: detector, progress, outcome.
     fn analysis_status(&self) -> Value {
         Value::Null

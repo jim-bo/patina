@@ -150,6 +150,10 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /projects/{p}/trash`, `POST /projects/{p}/relink` | trash; relink moved files (administrators) |
 | `GET /files?dir=...` | browse the slide folders to pick files to add |
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
+| `GET /analysis/detectors`, `GET /analysis/models`, `POST /analysis/models/download` | detectors the server can run; models on offer; download them (administrators) |
+| `POST .../slides/{s}/analysis` | start cell detection (`kind: detect`, `detector`, `params`, and `region`, `rect`, `whole_slide` or `annotation`) or compartment measuring (`kind: measure`) as a background job |
+| `GET .../slides/{s}/detections`, `PUT`, `DELETE`, `GET .../detections/summary` | stored detections (the app's binary format), and their summary as JSON |
+| `GET /jobs?project=&slide=&active=`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | the caller's jobs (administrators: all), one job's progress, cancel |
 | `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
 
 Outside `/api/v1`: `POST /mcp` is remote MCP for agents, acting as the
@@ -160,9 +164,10 @@ version when the server has one ([web.md](web.md)).
 
 - **Single sign-on (OIDC).** The `user` table already has the issuer and
   subject columns.
-- **Server-side ONNX jobs**, so the browser version can run cell
-  detection. (The browser version, WebMCP and remote MCP are in
-  [web.md](web.md).)
+- **Analysis jobs that survive a restart**, and GPU inference. Cell
+  detection and measuring on the server are in
+  [analysis.md](analysis.md#on-a-patina-server); the browser version,
+  WebMCP and remote MCP are in [web.md](web.md).
 - **PHI status.** Each slide has a `phi` flag in `server.db` (default
   `unknown`), recorded but not enforced: which states exist, who may certify
   them and what each one gates (sharing, export, cloud AI) is still being

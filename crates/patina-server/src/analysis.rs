@@ -1,0 +1,579 @@
+//! Cell detection and measuring on the server.
+//!
+//! The same detectors as the desktop app (StarDist and Cellpose-SAM from
+//! `patina-analysis`, built in Rust from the weights their authors publish)
+//! run here as background [jobs](crate::jobs), so the browser build, a
+//! desktop connected to the server, and agents over `/mcp` can analyse
+//! slides the server holds without moving pixels. Results are merged into
+//! the slide's stored detections (`/detections`) exactly as the desktop
+//! merges a local run: objects inside the region are replaced, measurements
+//! land on the cells they were measured for, and gating is re-applied.
+//!
+//! The server hosts no models either: an administrator downloads them from
+//! upstream (`POST /api/v1/analysis/models/download`, or
+//! `patina-server --data DIR models download`), with the pinned checksums
+//! of `patina-analysis`'s catalogue.
+//!
+//! Starting a job needs [`Action::Annotate`] on the project, the same as
+//! storing detections; the check is repeated when results are written, so
+//! access taken away during a run is respected. Every start and outcome
+//! goes into the audit log.
+//!
+//! Routes:
+//! * `GET  /api/v1/analysis/detectors`: what can run here.
+//! * `GET  /api/v1/analysis/models`: models on offer and installed.
+//! * `POST /api/v1/analysis/models/download`: (administrators) download.
+//! * `POST /api/v1/projects/{p}/slides/{s}/analysis`: start a job.
+//! * `GET  /api/v1/projects/{p}/slides/{s}/detections/summary`.
+//! * `GET  /api/v1/jobs`, `GET /api/v1/jobs/{id}`,
+//!   `POST /api/v1/jobs/{id}/cancel`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::extract::{Path as UrlPath, Query, State};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use patina_core::analysis::{merge_detections, merge_measurements};
+use patina_core::project::ProjectStore;
+use patina_core::{
+    Action, Detections, Detector, JobStatus, Progress, Region, TileSource, WithInfo,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::db::User;
+use crate::error::{ApiError, ApiResult};
+use crate::jobs::{Job, JobSpec};
+use crate::server::{Caller, Server, St, p_id, slide_source};
+
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    pollster::block_on(f)
+}
+
+impl Server {
+    /// Folders searched for models: every `PATINA_MODELS` entry, then the
+    /// server's own model folder.
+    pub fn model_dirs(&self) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        if let Some(v) = std::env::var_os("PATINA_MODELS") {
+            dirs.extend(std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()));
+        }
+        dirs.push(self.models_dir());
+        dirs
+    }
+
+    /// Where downloaded models go.
+    pub fn models_dir(&self) -> PathBuf {
+        self.config()
+            .models_dir
+            .clone()
+            .unwrap_or_else(|| self.config().data_dir.join("models"))
+    }
+
+    /// Look for models again (after a download, or when files were copied
+    /// in by hand).
+    pub fn rescan_models(&self) {
+        let mut found = patina_analysis::detectors_in(&self.model_dirs());
+        for d in self.extra_detectors.lock().expect("detectors").iter() {
+            found.retain(|x| x.id() != d.id());
+            found.push(d.clone());
+        }
+        *self.detectors.write().expect("detectors") = found;
+    }
+
+    /// Offer a detector that is not a model file, such as an extension's
+    /// or a test's.
+    pub fn add_detector(&self, d: Arc<dyn Detector>) {
+        self.extra_detectors
+            .lock()
+            .expect("detectors")
+            .push(d.clone());
+        let mut list = self.detectors.write().expect("detectors");
+        list.retain(|x| x.id() != d.id());
+        list.push(d);
+    }
+
+    pub fn detectors(&self) -> Vec<Arc<dyn Detector>> {
+        self.detectors.read().expect("detectors").clone()
+    }
+
+    fn detector(&self, id: &str) -> ApiResult<Arc<dyn Detector>> {
+        let list = self.detectors();
+        list.iter().find(|d| d.id() == id).cloned().ok_or_else(|| {
+            let ids: Vec<&str> = list.iter().map(|d| d.id()).collect();
+            if ids.is_empty() {
+                ApiError::bad(format!(
+                    "no detector {id}: this server has no detection models yet; an \
+                     administrator can download them (download_models)"
+                ))
+            } else {
+                ApiError::bad(format!("no detector {id}; this server has {ids:?}"))
+            }
+        })
+    }
+
+    /// A slide's pixels, from the reader cache.
+    pub(crate) fn open_source(&self, uri: &str) -> patina_core::Result<Arc<dyn TileSource>> {
+        if let Some(s) = self.sources.get(uri) {
+            return Ok(s);
+        }
+        let s = crate::server::open_uri(uri)?;
+        self.sources.insert(uri.to_owned(), s.clone());
+        Ok(s)
+    }
+
+    /// The slide as its project record describes it (edited channel names
+    /// and pixel size), so measurements are named as people see them.
+    fn project_slide(
+        &self,
+        user: &User,
+        project: &str,
+        slide: &str,
+    ) -> Result<Arc<dyn TileSource>, String> {
+        let (_, _, h) = self.visible(user, project).map_err(|e| e.message)?;
+        let rec =
+            block_on(h.store.get_slide(&p_id(&h), &slide.to_owned())).map_err(|e| e.to_string())?;
+        let source = self.open_source(&rec.uri).map_err(|e| e.to_string())?;
+        let info = rec.apply_to(source.info());
+        Ok(Arc::new(WithInfo::new(source, info)))
+    }
+
+    /// A slide's stored detections.
+    fn read_detections(
+        &self,
+        user: &User,
+        project: &str,
+        slide: &str,
+    ) -> Result<Detections, String> {
+        let (_, _, h) = self.visible(user, project).map_err(|e| e.message)?;
+        match block_on(h.store.load_detections(&p_id(&h), &slide.to_owned()))
+            .map_err(|e| e.to_string())?
+        {
+            Some(b) => Detections::decode(&b),
+            None => Ok(Detections::new()),
+        }
+    }
+
+    /// Change a slide's stored detections with `f`, as `user`, under the
+    /// project's write lock. Access is checked again here: it may have
+    /// been taken away while the job ran.
+    fn update_detections<R>(
+        &self,
+        user: &str,
+        project: &str,
+        slide: &str,
+        f: impl FnOnce(&mut Detections) -> R,
+    ) -> Result<R, String> {
+        let user = self.db.user_by_login(user).map_err(|e| e.to_string())?;
+        if user.disabled {
+            return Err(format!("{} is disabled; results not stored", user.login));
+        }
+        let (_, access, h) = self.visible(&user, project).map_err(|e| e.message)?;
+        access
+            .check(Action::Annotate)
+            .map_err(|e| format!("results not stored: {e}"))?;
+        let _guard = h.write.blocking_lock();
+        h.store.set_actor(&user.login);
+        let pid = p_id(&h);
+        let slide = slide.to_owned();
+        let mut dets =
+            match block_on(h.store.load_detections(&pid, &slide)).map_err(|e| e.to_string())? {
+                Some(b) => Detections::decode(&b)?,
+                None => Detections::new(),
+            };
+        let r = f(&mut dets);
+        let data = (!dets.is_empty()).then(|| dets.encode());
+        block_on(h.store.save_detections(&pid, &slide, data)).map_err(|e| e.to_string())?;
+        Ok(r)
+    }
+
+    /// Record each finished job in the audit log.
+    pub(crate) fn audit_jobs(self: &Arc<Self>) {
+        let weak = Arc::downgrade(self);
+        self.jobs.set_on_finish(Arc::new(move |job: &Job| {
+            let Some(st) = weak.upgrade() else { return };
+            let s = job.status();
+            let action = match s.state.as_str() {
+                "done" => "analysis_done",
+                "cancelled" => "analysis_cancelled",
+                _ => "analysis_failed",
+            };
+            let detail = json!({
+                "job": s.id, "kind": s.kind, "detector": s.detector,
+                "seconds": s.seconds, "result": s.result, "error": s.error,
+            });
+            if let Err(e) = st.db.audit(
+                &s.user,
+                action,
+                s.project.as_deref(),
+                s.slide.as_deref(),
+                detail,
+            ) {
+                log::error!("audit log: {e}");
+            }
+        }));
+    }
+}
+
+/// A detector as `GET /analysis/detectors` lists it.
+pub fn detector_json(d: &dyn Detector) -> Value {
+    json!({
+        "id": d.id(),
+        "label": d.label(),
+        "description": d.description(),
+        "available": d.available().err().map_or(Value::Bool(true), Value::String),
+        "params": d.params(),
+    })
+}
+
+async fn list_detectors(State(st): St, _c: Caller) -> Json<Value> {
+    let list: Vec<Value> = st
+        .detectors()
+        .iter()
+        .map(|d| detector_json(d.as_ref()))
+        .collect();
+    Json(json!({ "detectors": list }))
+}
+
+async fn list_models(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
+    let installed: Vec<String> = patina_analysis::find_models(&st.model_dirs())
+        .into_iter()
+        .map(|m| m.name)
+        .collect();
+    let offers: Vec<Value> = patina_analysis::fetch::catalogue()
+        .models
+        .into_iter()
+        .map(|o| {
+            let size: u64 = o.files.iter().map(|f| f.size).sum();
+            json!({
+                "name": o.name, "title": o.title, "licence": o.licence,
+                "training_data_licence": o.training_data_licence, "bytes": size,
+                "installed": installed.contains(&o.name),
+            })
+        })
+        .collect();
+    let mut v = json!({ "models": offers, "installed": installed });
+    if c.user.admin {
+        v["folder"] = json!(st.models_dir().display().to_string());
+    }
+    Ok(Json(v))
+}
+
+#[derive(Deserialize, Default)]
+struct Download {
+    #[serde(default)]
+    models: Vec<String>,
+}
+
+/// Download models from where their authors publish them (or the
+/// `PATINA_MODELS_URL` mirror), checking each file's SHA-256.
+async fn download_models(
+    State(st): St,
+    c: Caller,
+    Json(body): Json<Download>,
+) -> ApiResult<Json<JobStatus>> {
+    if !c.user.admin {
+        return Err(ApiError::forbidden(
+            "only administrators download models to the server",
+        ));
+    }
+    let names = body.models;
+    let dest = st.models_dir();
+    let label = if names.is_empty() {
+        "Download every model".to_owned()
+    } else {
+        format!("Download {}", names.join(", "))
+    };
+    st.audit(
+        &c.user,
+        "models_download",
+        None,
+        None,
+        json!({ "models": names }),
+    );
+    let server = st.clone();
+    let job = st.jobs.submit(
+        JobSpec {
+            kind: "models".into(),
+            user: c.user.login.clone(),
+            label,
+            ..Default::default()
+        },
+        Box::new(move |p: &Progress| {
+            let source = patina_analysis::fetch::default_source();
+            let got = patina_analysis::fetch::install(&source, &dest, &names, p)?;
+            server.rescan_models();
+            let names: Vec<String> = got.into_iter().map(|o| o.name).collect();
+            Ok(json!({ "models": names }))
+        }),
+    );
+    Ok(Json(job.status()))
+}
+
+/// `POST .../analysis`: `kind` is `detect` (the default) or `measure`.
+///
+/// Detection takes `detector`, `params` and a region: `region` (bounds,
+/// rings, parent, as the desktop sends it), `rect` `[x, y, w, h]`,
+/// `whole_slide: true`, or `annotation` (an area annotation's id).
+/// Measuring takes `params` as `multiplex.measure` does.
+async fn start_analysis(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<JobStatus>> {
+    let (_, access, h) = st.visible(&c.user, &p)?;
+    access
+        .check(Action::Annotate)
+        .map_err(|e| ApiError::forbidden(format!("analysis stores detections: {e}")))?;
+    let (_, source) = slide_source(&st, &c, &p, &s).await?;
+    let rec = h.store.get_slide(&p_id(&h), &s).await?;
+    let info = rec.apply_to(source.info());
+    let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
+    let kind = body["kind"].as_str().unwrap_or("detect");
+    let (spec, work): (JobSpec, crate::jobs::Work) = match kind {
+        "detect" => {
+            let id = body["detector"]
+                .as_str()
+                .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
+            let det = st.detector(id)?;
+            det.available().map_err(ApiError::bad)?;
+            let (w, h_) = (info.width() as f64, info.height() as f64);
+            let region = if let Some(r) = body.get("region").filter(|r| !r.is_null()) {
+                let mut r: Region = serde_json::from_value(r.clone())
+                    .map_err(|e| ApiError::bad(format!("region: {e}")))?;
+                r.bounds = [
+                    r.bounds[0].max(0.0),
+                    r.bounds[1].max(0.0),
+                    r.bounds[2].min(w),
+                    r.bounds[3].min(h_),
+                ];
+                r
+            } else if let Some(r) = Region::from_args(&body, w, h_).map_err(ApiError::bad)? {
+                r
+            } else if let Some(a) = body["annotation"].as_str() {
+                let saved = h.store.load_annotations(&p_id(&h), &s).await?;
+                let (anns, _) =
+                    patina_core::geojson::parse(&saved.features).map_err(ApiError::bad)?;
+                let ann = anns
+                    .iter()
+                    .find(|x| x.id == a)
+                    .ok_or_else(|| ApiError::bad(format!("no annotation {a} on this slide")))?;
+                Region::of_annotation(ann, w, h_).map_err(ApiError::bad)?
+            } else {
+                return Err(ApiError::bad(
+                    "say where: region, rect [x, y, width, height], whole_slide or annotation",
+                ));
+            };
+            if region.width() <= 0.0 || region.height() <= 0.0 {
+                return Err(ApiError::bad("the region is empty"));
+            }
+            let spec = JobSpec {
+                kind: "detect".into(),
+                user: c.user.login.clone(),
+                project: Some(p.clone()),
+                slide: Some(s.clone()),
+                label: det.label().to_owned(),
+                detector: Some(det.id().to_owned()),
+                region: Some(region.clone()),
+            };
+            let (server, user, proj, slide) = (st.clone(), c.user.clone(), p.clone(), s.clone());
+            let work: crate::jobs::Work = Box::new(move |pr: &Progress| {
+                let src = server.project_slide(&user, &proj, &slide)?;
+                let out = det.detect(src.as_ref(), &region, &params, pr)?;
+                if pr.cancelled() {
+                    return Err(patina_core::analysis::CANCELLED.into());
+                }
+                pr.set_message("Storing detections");
+                let n = server.update_detections(&user.login, &proj, &slide, |d| {
+                    let n = merge_detections(d, &region, out);
+                    (n, d.len())
+                })?;
+                Ok(json!({ "objects": n.0, "total": n.1 }))
+            });
+            (spec, work)
+        }
+        "measure" => {
+            let names: Vec<String> = match &info.channels {
+                patina_core::Channels::Multi { channels, .. } => {
+                    channels.iter().map(|c| c.name.clone()).collect()
+                }
+                patina_core::Channels::Rgb => Vec::new(),
+            };
+            let mp = patina_analysis::compartments::MeasureParams::from_args(&params, &names)
+                .map_err(ApiError::bad)?;
+            let spec = JobSpec {
+                kind: "measure".into(),
+                user: c.user.login.clone(),
+                project: Some(p.clone()),
+                slide: Some(s.clone()),
+                label: "Measure cell compartments".into(),
+                ..Default::default()
+            };
+            let (server, user, proj, slide) = (st.clone(), c.user.clone(), p.clone(), s.clone());
+            let work: crate::jobs::Work = Box::new(move |pr: &Progress| {
+                let dets = server.read_detections(&user, &proj, &slide)?;
+                if dets.is_empty() {
+                    return Err("no detections to measure: run cell detection first".into());
+                }
+                let (objects, ids) = patina_analysis::compartments::objects_of(&dets);
+                drop(dets);
+                let src = server.project_slide(&user, &proj, &slide)?;
+                let (columns, rows) = patina_analysis::compartments::measure(
+                    src.as_ref(),
+                    &names,
+                    &objects,
+                    &mp,
+                    pr,
+                )?;
+                pr.set_message("Storing measurements");
+                let (cells, cols, gating) =
+                    server.update_detections(&user.login, &proj, &slide, |d| {
+                        merge_measurements(d, &ids, &columns, rows)
+                    })?;
+                let mut r = json!({ "cells": cells, "columns": cols });
+                if let Some(g) = gating {
+                    r["gating_error"] = json!(g);
+                }
+                Ok(r)
+            });
+            (spec, work)
+        }
+        other => {
+            return Err(ApiError::bad(format!(
+                "unknown kind {other}; use detect or measure"
+            )));
+        }
+    };
+    let detail = json!({
+        "kind": spec.kind, "detector": spec.detector,
+        "region": spec.region.as_ref().map(|r| r.bounds), "params": body.get("params"),
+    });
+    let job = st.jobs.submit(spec, work);
+    let mut detail = detail;
+    detail["job"] = json!(job.id);
+    st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail);
+    Ok(Json(job.status()))
+}
+
+fn may_see(c: &Caller, j: &Job) -> bool {
+    c.user.admin || j.spec.user == c.user.login
+}
+
+#[derive(Deserialize)]
+struct JobQuery {
+    project: Option<String>,
+    slide: Option<String>,
+    /// Only queued and running jobs.
+    #[serde(default)]
+    active: bool,
+    limit: Option<usize>,
+}
+
+/// The caller's jobs (administrators: everyone's), newest first.
+async fn list_jobs(State(st): St, c: Caller, Query(q): Query<JobQuery>) -> Json<Vec<JobStatus>> {
+    let list = st
+        .jobs
+        .list()
+        .into_iter()
+        .filter(|j| may_see(&c, j))
+        .filter(|j| q.project.is_none() || j.spec.project == q.project)
+        .filter(|j| q.slide.is_none() || j.spec.slide == q.slide)
+        .filter(|j| !q.active || !j.is_finished())
+        .take(q.limit.unwrap_or(100).min(500))
+        .map(|j| j.status())
+        .collect();
+    Json(list)
+}
+
+fn job_of(st: &Server, c: &Caller, id: &str) -> ApiResult<Arc<Job>> {
+    st.jobs
+        .get(id)
+        .filter(|j| may_see(c, j))
+        .ok_or_else(|| ApiError::not_found(format!("job {id}")))
+}
+
+async fn get_job(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<Json<Value>> {
+    let j = job_of(&st, &c, &id)?;
+    let mut v = serde_json::to_value(j.status()).map_err(ApiError::internal)?;
+    if let Some(n) = st.jobs.position(&id) {
+        v["queue_position"] = json!(n);
+    }
+    Ok(Json(v))
+}
+
+async fn cancel_job(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<JobStatus>> {
+    let j = job_of(&st, &c, &id)?;
+    if !j.is_finished() {
+        j.cancel();
+        st.audit(
+            &c.user,
+            "analysis_cancel",
+            j.spec.project.as_deref(),
+            j.spec.slide.as_deref(),
+            json!({ "job": j.id }),
+        );
+    }
+    Ok(Json(j.status()))
+}
+
+/// Count, classes, per-measurement statistics and runs of a slide's
+/// detections, as the desktop's `detections.summary` reports them.
+async fn detections_summary(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let Some(bytes) = h.store.load_detections(&p_id(&h), &s).await? else {
+        return Ok(Json(json!({ "count": 0 })));
+    };
+    let d = tokio::task::spawn_blocking(move || Detections::decode(&bytes))
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(ApiError::internal)?;
+    Ok(Json(summary_json(&d)))
+}
+
+/// The detections' summary as JSON.
+pub fn summary_json(d: &Detections) -> Value {
+    let finite = |v: f64| if v.is_finite() { json!(v) } else { Value::Null };
+    let cols: Vec<Value> = d
+        .summary()
+        .into_iter()
+        .map(|s| {
+            json!({"name": s.name, "count": s.count, "mean": finite(s.mean),
+                   "std": finite(s.std), "min": finite(s.min), "max": finite(s.max)})
+        })
+        .collect();
+    json!({
+        "count": d.len(),
+        "cells": d.items().iter().filter(|x| x.is_cell()).count(),
+        "classes": d.class_counts(),
+        "measurements": cols,
+        "runs": d.runs,
+        "gating": d.gating,
+    })
+}
+
+/// The analysis and job routes.
+pub(crate) fn routes() -> Router<Arc<Server>> {
+    let slide = "/api/v1/projects/{p}/slides/{s}";
+    Router::new()
+        .route("/api/v1/analysis/detectors", get(list_detectors))
+        .route("/api/v1/analysis/models", get(list_models))
+        .route("/api/v1/analysis/models/download", post(download_models))
+        .route(&format!("{slide}/analysis"), post(start_analysis))
+        .route(
+            &format!("{slide}/detections/summary"),
+            get(detections_summary),
+        )
+        .route("/api/v1/jobs", get(list_jobs))
+        .route("/api/v1/jobs/{id}", get(get_job))
+        .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
+}

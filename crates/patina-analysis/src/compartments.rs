@@ -133,6 +133,66 @@ impl Default for MeasureParams {
     }
 }
 
+impl MeasureParams {
+    /// Parameters from `multiplex.measure` arguments (`compartments`,
+    /// `stats`, `channels` by index or by name in `names`,
+    /// `pixel_size_um`, `membrane_um`), defaults for the rest.
+    pub fn from_args(args: &serde_json::Value, names: &[String]) -> Result<Self, String> {
+        use serde_json::Value;
+        let mut p = MeasureParams::default();
+        if let Some(a) = args["compartments"].as_array() {
+            p.compartments = a
+                .iter()
+                .map(|x| Compartment::parse(x.as_str().unwrap_or("")))
+                .collect::<Result<_, _>>()?;
+        }
+        if let Some(a) = args["stats"].as_array() {
+            p.stats = a
+                .iter()
+                .map(|x| Stat::parse(x.as_str().unwrap_or("")))
+                .collect::<Result<_, _>>()?;
+        }
+        if let Some(a) = args["channels"].as_array() {
+            let list: Vec<usize> = a
+                .iter()
+                .map(|c| {
+                    match c {
+                        Value::Number(n) => n.as_u64().map(|n| n as usize),
+                        Value::String(s) => names.iter().position(|n| n == s),
+                        _ => None,
+                    }
+                    .ok_or_else(|| format!("no channel {c}; channels: {names:?}"))
+                })
+                .collect::<Result<_, _>>()?;
+            if !list.is_empty() {
+                p.channels = Some(list);
+            }
+        }
+        if let Some(v) = args["pixel_size_um"].as_f64() {
+            p.pixel_size_um = Some(v);
+        }
+        if let Some(v) = args["membrane_um"].as_f64() {
+            if v.is_nan() || v <= 0.0 {
+                return Err("membrane_um must be positive".into());
+            }
+            p.membrane_um = v;
+        }
+        Ok(p)
+    }
+}
+
+/// Every detection as an object to measure, with the detection ids by
+/// object index (for [`patina_core::analysis::merge_measurements`]).
+pub fn objects_of(dets: &patina_core::Detections) -> (Vec<Object>, Vec<u64>) {
+    let objects = dets
+        .items()
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (i, d.nucleus.clone(), d.cell.clone()))
+        .collect();
+    (objects, dets.items().iter().map(|d| d.id).collect())
+}
+
 /// One object to measure: its index in the detections, nucleus and cell
 /// outlines (cell empty for plain detections) in level-0 pixels.
 pub type Object = (usize, Ring, Ring);

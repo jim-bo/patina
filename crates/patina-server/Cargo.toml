@@ -12,6 +12,8 @@ publish.workspace = true
 patina-core.workspace = true
 patina-slide.workspace = true
 patina-project.workspace = true
+patina-analysis.workspace = true
+pollster.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
