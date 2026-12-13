@@ -636,10 +636,10 @@ Decided by the owner on 2026-12-12:
     click Start on the reviewed plan.
 11. **Named storage locations** with a root per computer, so one share is
     the same location on the Mac, on Windows and on the server.
+12. **The submitter releases** an in-process study (all of it or chosen
+    cases), and only after validation and PHI checks have passed.
 
 Still open:
 
-1. **Release:** does the submitter release, or does release happen
-   automatically when checks pass?
-2. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+1. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
    (PHI)? 12a needs neither.
