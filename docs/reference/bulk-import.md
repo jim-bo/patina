@@ -566,9 +566,10 @@ through the registry, the local MCP server, WebMCP and remote MCP:
 
 Guards:
 
-- An agent can scan, plan and preview freely. Starting a job of more than a
-  set number of slides (default 20) needs a person's confirmation in the app,
-  like other bulk actions.
+- An agent can scan, plan and preview freely. It never starts a job: its
+  `import.start` creates a pending request that a person starts from the
+  reviewed plan (decided 2026-12-12). Adding single slides through the
+  ordinary `project.add` command is unchanged.
 - File names and paths may contain PHI. Under Phase 11's locality rule, a
   cloud model sees masked names (digits and capitalised words replaced) unless
   the slides are `deidentified` or the group allows it; a local model sees
@@ -630,14 +631,15 @@ Decided by the owner on 2026-12-12:
    merges on reconnect. Publish keeps project, slide, case and annotation ids
    stable and records the server revision it started from, so sync can be
    added without migrating data.
+10. **A person always starts an import job.** Agents scan, plan and preview;
+    `import.start` from an agent creates a request that waits for a person to
+    click Start on the reviewed plan.
 
 Still open:
 
-1. **Agents:** the assistant never starts a job (proposed); may other agents
-   start small imports (under 20 slides) on their own?
-2. **Path mapping:** named storage locations with per-computer roots
+1. **Path mapping:** named storage locations with per-computer roots
    (proposed), or absolute paths with search-to-relink?
-3. **Release:** does the submitter release, or does release happen
+2. **Release:** does the submitter release, or does release happen
    automatically when checks pass?
-4. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+3. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
    (PHI)? 12a needs neither.
