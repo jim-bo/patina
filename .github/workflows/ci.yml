@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    # A PR that only changes documentation does not build or test anything.
+    # (No status check is required on main, so a skipped run does not
+    # block merging.)
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - LICENSE
   workflow_dispatch:
 
 # A new push to a PR cancels that PR's older runs (private repo: minutes count).
@@ -88,10 +95,11 @@ jobs:
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
-      - run: cargo build --workspace --all-targets
-      - run: cargo test --workspace
+      # The ci profile (Cargo.toml) optimises dependencies; see there.
+      - run: cargo build --profile ci --workspace --all-targets
+      - run: cargo test --profile ci --workspace
       # The example extension compiled into the app, as EXTENDING.md describes.
-      - run: cargo test -p patina-app --features ext-example --test analysis
+      - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
       - name: Upload snapshot diffs
         if: failure()
         uses: actions/upload-artifact@v4
