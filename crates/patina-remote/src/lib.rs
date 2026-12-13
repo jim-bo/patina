@@ -20,9 +20,11 @@ use patina_core::{
 use serde::Deserialize;
 
 pub mod http;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sso;
 pub mod store;
 
-pub use store::{ConnectOptions, ServerStore, server_info};
+pub use store::{ConnectOptions, Provider, ServerStore, server_info};
 
 /// Encoded tiles kept in memory per remote slide.
 pub const CACHE_BYTES: usize = 256 << 20;

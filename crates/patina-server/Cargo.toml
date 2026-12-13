@@ -12,7 +12,7 @@ publish.workspace = true
 patina-core.workspace = true
 patina-slide.workspace = true
 patina-project.workspace = true
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "form"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
@@ -29,13 +29,18 @@ serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 log.workspace = true
 env_logger.workspace = true
+# Single sign-on: the server is the only OpenID Connect client of the
+# identity provider. openidconnect's own ureq feature is ureq 2; its HTTP
+# trait is implemented over ureq 3 here, so there is one TLS stack.
+openidconnect = { version = "4.1", default-features = false }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+toml = "1"
 
 [dev-dependencies]
 patina-remote.workspace = true
 pollster.workspace = true
 rcgen = "0.13"
 # Raw HTTP for the browser-session and remote-MCP tests.
-ureq = { version = "3", default-features = false }
 tempfile = "3"
 
 [lints]

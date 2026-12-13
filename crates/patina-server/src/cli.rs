@@ -14,6 +14,7 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR user add LOGIN [--admin] [--name NAME]
   patina-server --data DIR user password LOGIN
   patina-server --data DIR user list
+  patina-server --data DIR user link LOGIN ISSUER SUBJECT
   patina-server --data DIR group add NAME --level LEVEL
   patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
   patina-server --data DIR group list
@@ -31,6 +32,9 @@ Options:
   --no-web             do not serve the browser build
   --https-proxy        the server sits behind an HTTPS proxy: mark the browser's
                        session cookie Secure (automatic with --tls-cert)
+  --config FILE        settings file, such as single sign-on providers (default:
+                       server.toml in the data folder, if there is one; see
+                       docs/sign-in.md)
 
 LEVEL is private, read-only, read-annotate or read-write. Passwords are read
 from PATINA_PASSWORD, or from the first line of standard input.";
@@ -54,6 +58,7 @@ struct Args {
     web: Option<PathBuf>,
     no_web: bool,
     https_proxy: bool,
+    config: Option<PathBuf>,
     rest: Vec<String>,
 }
 
@@ -69,6 +74,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         web: None,
         no_web: false,
         https_proxy: false,
+        config: None,
         rest: Vec::new(),
     };
     let mut it = args.into_iter();
@@ -91,6 +97,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--web" => a.web = Some(value("--web")?.into()),
             "--no-web" => a.no_web = true,
             "--https-proxy" => a.https_proxy = true,
+            "--config" => a.config = Some(value("--config")?.into()),
             _ => a.rest.push(arg),
         }
     }
@@ -159,6 +166,21 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             )
             .map_err(e)?;
             println!("added {login}");
+        }
+        ["user", "link", login, issuer, subject, ..] => {
+            // Ties an existing account (say, one with a password) to a
+            // single sign-on identity; never done by matching e-mail.
+            let u = db.user_by_login(login).map_err(e)?;
+            db.link_oidc(u.id, issuer, subject).map_err(e)?;
+            db.audit(
+                "cli",
+                "user_link",
+                None,
+                Some(login),
+                serde_json::json!({ "issuer": issuer, "subject": subject }),
+            )
+            .map_err(e)?;
+            println!("{login} now signs in as {subject} at {issuer}");
         }
         ["user", "password", login, ..] => {
             let u = db.user_by_login(login).map_err(e)?;
@@ -297,6 +319,21 @@ fn web_dir(a: &Args) -> Result<Option<PathBuf>, String> {
         .find(|d| d.join("index.html").is_file()))
 }
 
+/// The settings file: `--config`, or `server.toml` in the data folder.
+fn settings(a: &Args, data: &std::path::Path) -> Result<crate::oidc::ServerFile, String> {
+    match &a.config {
+        Some(f) => crate::oidc::ServerFile::load(f),
+        None => {
+            let f = data.join("server.toml");
+            if f.is_file() {
+                crate::oidc::ServerFile::load(&f)
+            } else {
+                Ok(Default::default())
+            }
+        }
+    }
+}
+
 fn sessions(a: &Args) -> crate::server::SessionPolicy {
     crate::server::SessionPolicy {
         secure: a.https_proxy || a.tls_cert.is_some(),
@@ -354,6 +391,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
     if matches!(a.rest.first().map(String::as_str), Some("user" | "group")) {
         return admin(&data, &a.rest);
     }
+    let file = settings(&a, &data)?;
     let cfg = Config {
         data_dir: data.clone(),
         name: a.name.clone().unwrap_or_else(|| "Patina server".into()),
@@ -362,7 +400,12 @@ fn server(args: Vec<String>) -> Result<(), String> {
         open_slides: open_slides(&a, &a.rest)?,
         web_dir: web_dir(&a)?,
         sessions: sessions(&a),
+        public_url: file.server.public_url,
+        auth: file.auth,
     };
+    for p in &cfg.auth.oidc {
+        println!("Single sign-on: {} ({})", p.id, p.issuer);
+    }
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
         eprintln!(
@@ -437,6 +480,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         open_slides: open_slides(&a, &[])?,
         web_dir: web_dir(&a)?,
         sessions: sessions(&a),
+        ..Default::default()
     };
     let has_web = cfg.web_dir.is_some();
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
