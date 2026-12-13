@@ -13,10 +13,12 @@ on:
       - LICENSE
   workflow_dispatch:
 
-# A new push to a PR cancels that PR's older runs (private repo: minutes count).
+# A new push to a PR cancels that PR's older runs, and a new commit on main
+# cancels main's older run (private repo: minutes count). The newest commit
+# always runs to the end, so main's build cache is still saved.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -62,7 +64,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # Own cache key: the ci profile's artifacts differ from dev's, and
+      # rust-cache does not save over an exact key hit.
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-profile
       # The UI tests (crates/patina-app/tests/ui.rs) render with wgpu. On
       # Linux that is Mesa's software Vulkan, which is also what the
       # committed snapshots were made with.
