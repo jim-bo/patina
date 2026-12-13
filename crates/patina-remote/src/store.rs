@@ -380,6 +380,22 @@ impl ServerStore {
         self.req("GET", "/projects", None)
     }
 
+    /// `POST /projects/{p}/slides/register`: add up to 200 server files or
+    /// streamed URLs at once, with cases, key-values and a dataset. `body`
+    /// is the request as `docs/server.md` describes it.
+    pub fn register_slides(&self, project: &str, body: Value) -> Result<Value> {
+        self.req(
+            "POST",
+            &format!("{}/slides/register", Self::p(project)),
+            Some(body),
+        )
+    }
+
+    /// `GET /projects/{p}/phi`: each slide's PHI state.
+    pub fn phi_states(&self, project: &str) -> Result<Value> {
+        self.req("GET", &format!("{}/phi", Self::p(project)), None)
+    }
+
     /// Create a project in `group`, or the user's only group.
     pub fn create_project(
         &self,

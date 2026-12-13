@@ -14,6 +14,9 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              report files added, removed or changed since OLD
   fetch LOCK KEY... --to DIR download files of a lock (keys, or slide names)
                              and check size, then checksum
+  add ID [--project NAME]    add the dataset's slides to a project on a Patina
+                             server, streamed, with cases and datasets
+                             (`patina catalog add --help`)
 
   --catalog DIR              also read catalog entries (*.toml) from DIR;
                              PATINA_CATALOG does the same

@@ -8,6 +8,7 @@ mod automation;
 mod builtin;
 #[cfg(not(target_arch = "wasm32"))]
 mod catalog;
+pub mod catalog_add;
 mod channels_ui;
 mod compare_cmds;
 mod decode;

@@ -32,6 +32,7 @@ const IMAGE_WIDTH: u16 = 256;
 const IMAGE_LENGTH: u16 = 257;
 const BITS_PER_SAMPLE: u16 = 258;
 const COMPRESSION: u16 = 259;
+const PHOTOMETRIC: u16 = 262;
 const IMAGE_DESCRIPTION: u16 = 270;
 const STRIP_OFFSETS: u16 = 273;
 const SAMPLES_PER_PIXEL: u16 = 277;
@@ -134,6 +135,8 @@ pub struct Image {
     pub samples_per_pixel: u16,
     pub sample: SampleKind,
     pub compression: u16,
+    /// PhotometricInterpretation: 2 RGB, 6 YCbCr, …
+    pub photometric: u16,
     pub predictor: u16,
     /// 1: samples interleaved in one chunk. 2: one chunk set per sample.
     pub planar_config: u16,
@@ -657,6 +660,7 @@ impl Tiff {
             samples_per_pixel,
             sample,
             compression: int(COMPRESSION).unwrap_or(1) as u16,
+            photometric: int(PHOTOMETRIC).unwrap_or(2) as u16,
             predictor: int(PREDICTOR).unwrap_or(1) as u16,
             planar_config: int(PLANAR_CONFIG).unwrap_or(1) as u16,
             chunk_width,
@@ -728,6 +732,7 @@ impl Tiff {
             }
             32773 => unpack_bits(&raw, want),
             7 => self.decode_jpeg(img, &raw)?,
+            33003 | 33005 => decode_jp2k(img, &raw)?,
             50000 => zstd::bulk::decompress(&raw, want).map_err(|e| bad(format!("Zstd: {e}")))?,
             c => {
                 return Err(unsupported(format!(
@@ -782,6 +787,14 @@ impl Tiff {
             }
             _ => raw.to_vec(),
         };
+        // With Photometric RGB the JPEG holds R, G and B as they are (Aperio
+        // "JPEG/RGB"); libtiff then turns colour conversion off. zune-jpeg
+        // converts unless the frame's component ids read R, G, B, so mark
+        // them that way.
+        let mut data = data;
+        if img.photometric == 2 && img.samples_per_pixel == 3 {
+            mark_jpeg_rgb(&mut data);
+        }
         let space = if img.samples_per_pixel == 1 {
             ColorSpace::Luma
         } else {
@@ -808,6 +821,121 @@ impl Tiff {
             out[y * row..y * row + n].copy_from_slice(&px[y * src_row..y * src_row + n]);
         }
         Ok(out)
+    }
+}
+
+/// Set the component ids of a JPEG's frame header (SOF) to 'R', 'G', 'B',
+/// which decoders read as "no colour transform", and rename them the same
+/// way in each scan header (SOS) that refers to them.
+fn mark_jpeg_rgb(data: &mut [u8]) {
+    let mut old: Option<[u8; 3]> = None;
+    let mut i = 2; // after SOI
+    while i + 4 <= data.len() {
+        if data[i] != 0xFF {
+            return;
+        }
+        let m = data[i + 1];
+        if m == 0xFF {
+            i += 1;
+            continue;
+        }
+        let len = usize::from(u16::from_be_bytes([data[i + 2], data[i + 3]]));
+        if i + 2 + len > data.len() {
+            return;
+        }
+        // SOF0..SOF15 except DHT (C4), JPG (C8) and DAC (CC): FF Cn,
+        // length(2), precision(1), height(2), width(2), count(1), then
+        // (id, sampling, table) per component.
+        if (0xC0..=0xCF).contains(&m) && ![0xC4, 0xC8, 0xCC].contains(&m) {
+            if data[i + 9] != 3 {
+                return;
+            }
+            let ids = [data[i + 10], data[i + 13], data[i + 16]];
+            for (k, id) in b"RGB".iter().copied().enumerate() {
+                data[i + 10 + 3 * k] = id;
+            }
+            old = Some(ids);
+        } else if m == 0xDA {
+            // SOS: FF DA, length(2), count(1), then (id, tables) per
+            // component; entropy-coded data follows, so stop here.
+            let Some(ids) = old else { return };
+            let n = usize::from(data[i + 4]);
+            for k in 0..n.min(3) {
+                let at = i + 5 + 2 * k;
+                if let Some(p) = ids.iter().position(|&x| x == data[at]) {
+                    data[at] = b"RGB"[p];
+                }
+            }
+            return;
+        }
+        i += 2 + len;
+    }
+}
+
+/// Decode an Aperio JPEG 2000 chunk (compression 33003 or 33005, as SVS
+/// writes them) to 8-bit RGB in the chunk's layout. Aperio stores YCbCr
+/// without the codestream's own colour transform, so unless the codestream
+/// says it applied one (the COD marker's MCT byte), the samples are YCbCr
+/// and are turned into RGB here, as wsi-rs and OpenSlide do.
+fn decode_jp2k(img: &Image, raw: &[u8]) -> Result<Vec<u8>> {
+    if img.sample != SampleKind::U8 || img.samples_per_pixel != 3 {
+        return Err(unsupported("JPEG 2000 other than 8-bit RGB"));
+    }
+    let mut dec = j2k::J2kDecoder::new(raw).map_err(|e| bad(format!("JPEG 2000: {e}")))?;
+    let (w, h) = {
+        let info = dec.info();
+        (info.dimensions.0 as usize, info.dimensions.1 as usize)
+    };
+    let mut px = vec![0u8; w * h * 3];
+    dec.decode_into(&mut px, w * 3, j2k_core::PixelFormat::Rgb8)
+        .map_err(|e| bad(format!("JPEG 2000: {e}")))?;
+    if !codestream_mct(raw) {
+        ycbcr_to_rgb(&mut px);
+    }
+    let row = img.chunk_row_bytes();
+    let rows = img.chunk_height as usize;
+    let mut out = vec![0u8; row * rows];
+    let src_row = w * 3;
+    for y in 0..rows.min(h) {
+        let n = src_row.min(row);
+        out[y * row..y * row + n].copy_from_slice(&px[y * src_row..y * src_row + n]);
+    }
+    Ok(out)
+}
+
+/// Whether a JPEG 2000 codestream applies its multiple component transform:
+/// the MCT byte of the COD marker (FF52) in the main header.
+fn codestream_mct(cs: &[u8]) -> bool {
+    // Skip a JP2 box wrapper to the codestream (FF4F FF51).
+    let start = cs.windows(2).position(|w| w == [0xFF, 0x4F]).unwrap_or(0);
+    let mut i = start + 2;
+    while i + 4 <= cs.len() {
+        if cs[i] != 0xFF {
+            return false;
+        }
+        let marker = cs[i + 1];
+        let len = usize::from(u16::from_be_bytes([cs[i + 2], cs[i + 3]]));
+        match marker {
+            // COD: Lcod(2) Scod(1) progression(1) layers(2) MCT(1).
+            0x52 => return cs.get(i + 2 + 6).is_some_and(|&m| m != 0),
+            // Start of tile or data: the main header is over.
+            0x90 | 0x93 => return false,
+            _ => i += 2 + len,
+        }
+    }
+    false
+}
+
+/// Full-range BT.601 YCbCr to RGB, in place (JPEG's conversion).
+fn ycbcr_to_rgb(px: &mut [u8]) {
+    for p in px.as_chunks_mut::<3>().0 {
+        let y = f32::from(p[0]);
+        let cb = f32::from(p[1]) - 128.0;
+        let cr = f32::from(p[2]) - 128.0;
+        let clamp = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+        p[0] = clamp(y + 1.402 * cr);
+        p[1] = clamp(y - 0.344_136 * cb - 0.714_136 * cr);
+        p[2] = clamp(y + 1.772 * cb);
     }
 }
 
@@ -923,4 +1051,39 @@ fn undo_float_predictor(buf: &mut [u8], img: &Image, row_bytes: usize) -> Result
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jpeg_rgb_marking_renames_frame_and_scan_ids() {
+        // SOI, SOF0 (3 components with ids 1, 2, 3), SOS naming them.
+        let mut j = vec![0xFF, 0xD8];
+        j.extend([0xFF, 0xC0, 0, 17, 8, 0, 16, 0, 16, 3]);
+        j.extend([1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1]);
+        j.extend([0xFF, 0xDA, 0, 12, 3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0]);
+        mark_jpeg_rgb(&mut j);
+        assert_eq!([j[12], j[15], j[18]], [b'R', b'G', b'B']);
+        assert_eq!([j[26], j[28], j[30]], [b'R', b'G', b'B']);
+    }
+
+    #[test]
+    fn codestream_mct_reads_the_cod_marker() {
+        // SOC, SIZ (skipped by length), COD with MCT 1, then SOT.
+        let mut cs = vec![0xFF, 0x4F, 0xFF, 0x51, 0, 4, 0, 0];
+        cs.extend([0xFF, 0x52, 0, 12, 0, 0, 0, 1, 1, 5, 4, 4, 0, 0]);
+        cs.extend([0xFF, 0x90]);
+        assert!(codestream_mct(&cs));
+        cs[16] = 0;
+        assert!(!codestream_mct(&cs));
+    }
+
+    #[test]
+    fn ycbcr_grey_stays_grey() {
+        let mut px = [128, 128, 128, 255, 128, 128];
+        ycbcr_to_rgb(&mut px);
+        assert_eq!(px, [128, 128, 128, 255, 255, 255]);
+    }
 }

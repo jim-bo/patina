@@ -114,6 +114,19 @@ result as the desktop does. It also sets the slide's PHI status in
 `server.db` to `flagged` or `no_findings`, recorded as set by `phi-check`.
 A status a person set (`contains_phi`, `deidentified`) is kept.
 
+Slides a server streams from a public bucket (`patina catalog add`, see
+[reference/catalog.md](reference/catalog.md)) are checked the same way: the
+TIFF header is read with range requests, the object's name and the parts of
+its URL stand in for the file name and folders, and the label, macro and
+overview images are streamed for OCR. `patina phi check s3://…` does the same
+from the command line. Registering a slide again that was never checked
+(for instance after a registration was cut off) checks it.
+
+TCGA slides (checked 2026-12-13) come out `flagged`: GDC removed the label
+images, but each Aperio header keeps the scan date and time, the scanner and
+DSR ids, the operator's id, the image id and the original file name, which
+the default rules treat as possible identifiers.
+
 - `POST /api/v1/projects/{p}/phi/check` with `{"slides": [...]}` (or none
   for every slide) checks again and returns a job; poll
   `GET /api/v1/jobs/{id}`. The MCP tool is `phi_check`. It needs the right

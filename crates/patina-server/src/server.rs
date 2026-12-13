@@ -1369,6 +1369,11 @@ struct RegisterSlides {
     /// Tags for every slide, such as `needs-review`.
     #[serde(default)]
     tags: Vec<String>,
+    /// Where the key-values come from: `user` (the default), or
+    /// `catalog:<id>` for what a public dataset's catalog says about each
+    /// slide (`patina catalog add`).
+    #[serde(default)]
+    source: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1425,6 +1430,22 @@ async fn register_slides(
     UrlPath(p): UrlPath<String>,
     Json(b): Json<RegisterSlides>,
 ) -> ApiResult<Json<RegisterResult>> {
+    // Run to the end even if the client stops waiting: opening streamed
+    // slides takes a while, and a registration cut off halfway would leave
+    // slides without their key-values, dataset or PHI check.
+    let user = c.user;
+    tokio::spawn(register_slides_all(st, user, p, b))
+        .await
+        .map_err(ApiError::internal)?
+}
+
+async fn register_slides_all(
+    st: Arc<Server>,
+    user: User,
+    p: String,
+    b: RegisterSlides,
+) -> ApiResult<Json<RegisterResult>> {
+    let c = RegisterCaller { user };
     if b.slides.is_empty() {
         return Err(ApiError::bad("no slides to register"));
     }
@@ -1435,6 +1456,24 @@ async fn register_slides(
             b.slides.len()
         )));
     }
+    let source = match b.source.as_deref().map(str::trim) {
+        None | Some("") | Some("user") => patina_core::project::SOURCE_USER.to_owned(),
+        Some(s)
+            if s.strip_prefix("catalog:").is_some_and(|id| {
+                !id.is_empty()
+                    && id
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            }) =>
+        {
+            s.to_owned()
+        }
+        Some(s) => {
+            return Err(ApiError::bad(format!(
+                "metadata source {s:?}: use user or catalog:<id>"
+            )));
+        }
+    };
     let (h, _g, access) = st.writable(&c.user, &p, Action::Organise).await?;
     access
         .check(Action::Annotate)
@@ -1486,12 +1525,7 @@ async fn register_slides(
     let ids: Vec<String> = out.iter().filter_map(|r| r.id.clone()).collect();
     for (id, kv) in &pairs {
         h.store
-            .set_metadata(
-                &pid,
-                std::slice::from_ref(id),
-                patina_core::project::SOURCE_USER,
-                kv,
-            )
+            .set_metadata(&pid, std::slice::from_ref(id), &source, kv)
             .await?;
     }
     let tags: Vec<String> = b
@@ -1536,10 +1570,16 @@ async fn register_slides(
             .find(|x| x.id == d.id);
     }
 
-    // New slides are checked for PHI in one background job (docs/phi.md).
+    // New slides are checked for PHI in one background job (docs/phi.md),
+    // and so are slides already in the project that were never checked.
     let new: Vec<(String, String)> = out
         .iter()
-        .filter(|r| !r.existing)
+        .filter(|r| {
+            !r.existing
+                || r.id
+                    .as_deref()
+                    .is_some_and(|id| st.db.phi(&p, id).is_ok_and(|s| s == "unknown"))
+        })
         .filter_map(|r| Some((r.id.clone()?, r.path.trim().to_owned())))
         .collect();
     if !new.is_empty() && st.check_phi_on_add() {
@@ -1570,6 +1610,11 @@ async fn register_slides(
         dataset,
         tags,
     }))
+}
+
+/// The caller of [`register_slides_all`], which runs in its own task.
+struct RegisterCaller {
+    user: User,
 }
 
 /// Add one file, or find it already in the project.

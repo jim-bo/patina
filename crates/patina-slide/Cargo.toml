@@ -20,6 +20,10 @@ flate2 = "1"
 weezl = "0.1"
 zune-jpeg = "0.5"
 zstd = "0.13"
+# Aperio JPEG 2000 tiles (33003/33005) when streaming; wsi-rs already
+# builds this decoder for local files.
+j2k = "0.13.1"
+j2k-core = "0.13.1"
 roxmltree = "0.21"
 # Streaming slides from S3, GCS and HTTPS with range requests.
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }

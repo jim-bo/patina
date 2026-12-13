@@ -5734,6 +5734,8 @@ dependencies = [
  "async-trait",
  "criterion",
  "flate2",
+ "j2k",
+ "j2k-core",
  "patina-core",
  "pollster",
  "roxmltree",

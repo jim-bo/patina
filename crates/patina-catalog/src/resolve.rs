@@ -127,6 +127,61 @@ pub fn list_s3(bucket: &str, prefix: &str) -> Result<Vec<Object>, String> {
     Err(format!("s3://{bucket}/{prefix}: listing did not end"))
 }
 
+/// Look up each of `keys` (relative to `prefix`) in a public S3 bucket, a
+/// few at a time: one listing request per key, which also returns its size
+/// and ETag. Keys the bucket does not have are reported together.
+pub fn list_keys(bucket: &str, prefix: &str, keys: &[String]) -> Result<Vec<Object>, String> {
+    const THREADS: usize = 8;
+    let agent = agent();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results: Vec<Result<Option<Object>, String>> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..THREADS.min(keys.len()))
+            .map(|_| {
+                s.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(rel) = keys.get(i) else { break };
+                        let full = format!("{prefix}{rel}");
+                        let url = format!(
+                            "https://{bucket}.s3.amazonaws.com/?list-type=2&max-keys=2&prefix={}",
+                            query_escape(&full)
+                        );
+                        let found = get_text(&agent, &url, 1 << 20)
+                            .and_then(|xml| parse_list_xml(&xml))
+                            .map(|(objs, _)| objs.into_iter().find(|o| o.key == full));
+                        out.push((i, found));
+                    }
+                    out
+                })
+            })
+            .collect();
+        let mut all: Vec<(usize, Result<Option<Object>, String>)> = workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap_or_default())
+            .collect();
+        all.sort_by_key(|(i, _)| *i);
+        all.into_iter().map(|(_, r)| r).collect()
+    });
+    let mut out = Vec::with_capacity(keys.len());
+    let mut missing = Vec::new();
+    for (key, r) in keys.iter().zip(results) {
+        match r? {
+            Some(o) => out.push(o),
+            None => missing.push(key.as_str()),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "s3://{bucket}/{prefix}: {} of {} listed keys are gone: {}",
+            missing.len(),
+            keys.len(),
+            missing.join(", ")
+        ));
+    }
+    Ok(out)
+}
+
 /// Parse an `md5sum` / `sha256sum` list: path to lower-case hex.
 pub fn parse_checksums(text: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
@@ -162,7 +217,11 @@ pub fn resolve(entry: &Entry) -> Result<Lock, String> {
         ));
     }
     let listed_at = now_rfc3339();
-    let objects = list_s3(&s.bucket, &s.prefix)?;
+    let objects = if s.keys.is_empty() {
+        list_s3(&s.bucket, &s.prefix)?
+    } else {
+        list_keys(&s.bucket, &s.prefix, &s.keys)?
+    };
     let checksums = match &s.checksums {
         Some(c) => {
             let url = format!(
