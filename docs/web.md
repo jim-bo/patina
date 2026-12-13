@@ -98,7 +98,10 @@ claude mcp add --transport http patina https://patina.example.org/mcp \
 Tools: `whoami`, `list_projects`, `project_access`, `list_slides`,
 `get_slide`, `slide_info`, `get_tile` (an image), `get_annotations`,
 `save_annotations`, `annotation_revisions`, `list_datasets`, `list_tags`,
-`tag_slides`, `set_metadata`, `audit_log`. Each call is replayed as a
+`tag_slides`, `set_metadata`, `audit_log`, and for analysis on the server
+`list_detectors`, `list_models`, `download_models` (administrators),
+`detect_cells`, `measure_cells`, `job_status`, `list_jobs`, `cancel_job`
+and `detections_summary`. Each call is replayed as a
 request to the server's own `/api/v1` routes with the caller's credentials,
 so an agent can see and change exactly what its user can: the same group
 levels, the same per-owner annotation rules, the same "not found" for
@@ -157,8 +160,8 @@ node e2e/web.mjs target/release/patina crates/patina-app/dist
 
 ## Not yet
 
-- Analysis (cell detection) in the browser: models run on the desktop now;
-  server-side ONNX jobs are the plan for the web.
+- Analysis runs on the server ([analysis.md](analysis.md#on-a-patina-server)),
+  so a slide on this computer opened in the browser cannot be analysed.
 - Store calls off the UI thread (see above), and multichannel tiles over the
   wire, which come with the multiplex phase.
 - A Content Security Policy: trunk's loader is an inline module script, so

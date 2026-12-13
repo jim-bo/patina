@@ -18,7 +18,8 @@ use patina_core::project::{
     ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::{
-    Access, CachedSource, GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo, TileSource,
+    Access, CachedSource, GroupRole, JobStatus, PatinaError, PermissionLevel, Result, RevisionInfo,
+    TileSource,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -422,6 +423,74 @@ impl ServerStore {
             q.push_str(&format!("&project={}", seg(p)));
         }
         self.req("GET", &q, None)
+    }
+
+    // ---- analysis on the server ----
+
+    /// The detectors the server can run, as `GET /analysis/detectors`
+    /// lists them: id, label, description, available (true or a reason),
+    /// params.
+    pub fn detectors(&self) -> Result<Vec<Value>> {
+        let v: Value = self.req("GET", "/analysis/detectors", None)?;
+        Ok(v["detectors"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// Models on offer and installed on the server.
+    pub fn analysis_models(&self) -> Result<Value> {
+        self.req("GET", "/analysis/models", None)
+    }
+
+    /// (Administrators) download models onto the server; returns the job.
+    pub fn download_models(&self, names: &[String]) -> Result<JobStatus> {
+        self.req(
+            "POST",
+            "/analysis/models/download",
+            Some(json!({ "models": names })),
+        )
+    }
+
+    /// Start a detection (`kind: "detect"`) or measuring (`"measure"`) job
+    /// on a project slide; the server stores the results with the slide.
+    pub fn start_analysis(&self, project: &str, slide: &str, body: Value) -> Result<JobStatus> {
+        self.req(
+            "POST",
+            &format!("/projects/{}/slides/{}/analysis", seg(project), seg(slide)),
+            Some(body),
+        )
+    }
+
+    pub fn job(&self, id: &str) -> Result<JobStatus> {
+        self.req("GET", &format!("/jobs/{}", seg(id)), None)
+    }
+
+    pub fn cancel_job(&self, id: &str) -> Result<JobStatus> {
+        self.req(
+            "POST",
+            &format!("/jobs/{}/cancel", seg(id)),
+            Some(json!({})),
+        )
+    }
+
+    /// The user's jobs, newest first; `active` keeps only unfinished ones.
+    pub fn jobs(&self, active: bool) -> Result<Vec<JobStatus>> {
+        self.req(
+            "GET",
+            if active { "/jobs?active=true" } else { "/jobs" },
+            None,
+        )
+    }
+
+    /// Count, classes and measurement statistics of a slide's detections.
+    pub fn detections_summary(&self, project: &str, slide: &str) -> Result<Value> {
+        self.req(
+            "GET",
+            &format!(
+                "/projects/{}/slides/{}/detections/summary",
+                seg(project),
+                seg(slide)
+            ),
+            None,
+        )
     }
 
     // ---- administration ----

@@ -346,6 +346,12 @@ impl Detections {
         self.generation += 1;
     }
 
+    /// Make the generation greater than `other`, for detections that
+    /// replace others (loaded from a store), so views redraw.
+    pub fn bump_generation_past(&mut self, other: u64) {
+        self.generation = self.generation.max(other + 1);
+    }
+
     fn add_column(&mut self, name: &str) {
         let old = self.columns.len();
         self.columns.push(name.to_owned());

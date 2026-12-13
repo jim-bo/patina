@@ -11,22 +11,26 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::detection::{Detection, Ring};
+use crate::annotation::Annotation;
+use crate::detection::{Detection, Detections, Ring};
 use crate::source::TileSource;
 
 /// Where to look: a bounding box in level-0 pixels and, optionally, the
 /// outline of the annotation it came from. Objects whose centroid falls
 /// outside the outline are dropped.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Region {
     /// `[x0, y0, x1, y1]` in level-0 pixels.
     pub bounds: [f64; 4],
     /// Outer rings and holes of the annotation, in level-0 pixels; empty
     /// for the whole box. Even-odd rule, so holes need no marking.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rings: Vec<Ring>,
     /// Id of the annotation, recorded as each detection's parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
 }
 
@@ -45,6 +49,57 @@ impl Region {
 
     pub fn height(&self) -> f64 {
         self.bounds[3] - self.bounds[1]
+    }
+
+    /// An area annotation's outline, clipped to a `width` by `height` slide.
+    pub fn of_annotation(a: &Annotation, width: f64, height: f64) -> Result<Self, String> {
+        let mp = a
+            .shape
+            .to_multi_polygon()
+            .filter(|_| a.shape.is_area())
+            .ok_or("the annotation is not an area")?;
+        let b = a.shape.bounds();
+        let rings = mp
+            .iter()
+            .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
+            .map(|r| r.0.iter().map(|c| [c.x as f32, c.y as f32]).collect())
+            .collect();
+        Ok(Region {
+            bounds: [
+                b[0].max(0.0),
+                b[1].max(0.0),
+                b[2].min(width),
+                b[3].min(height),
+            ],
+            rings,
+            parent: Some(a.id.clone()),
+        })
+    }
+
+    /// The rectangle or whole slide that command arguments name:
+    /// `whole_slide: true`, or `rect: [x, y, width, height]` in level-0
+    /// pixels, clipped to the slide. `None` when they name neither (the
+    /// caller then looks for an annotation).
+    pub fn from_args(args: &Value, width: f64, height: f64) -> Result<Option<Self>, String> {
+        let (w, h) = (width, height);
+        if args["whole_slide"].as_bool() == Some(true) {
+            return Ok(Some(Region::rect(0.0, 0.0, w, h)));
+        }
+        if let Some(r) = args["rect"].as_array() {
+            let r: Vec<f64> = r.iter().filter_map(Value::as_f64).collect();
+            if r.len() != 4 || r[2] <= 0.0 || r[3] <= 0.0 {
+                return Err("rect: use [x, y, width, height] in slide pixels".into());
+            }
+            let x0 = r[0].clamp(0.0, w);
+            let y0 = r[1].clamp(0.0, h);
+            return Ok(Some(Region::rect(
+                x0,
+                y0,
+                (r[0] + r[2]).clamp(0.0, w),
+                (r[1] + r[3]).clamp(0.0, h),
+            )));
+        }
+        Ok(None)
     }
 
     /// Whether a level-0 point is inside the region.
@@ -137,6 +192,99 @@ pub struct DetectorOutput {
     /// What was run and how (model, parameters, timings), kept with the
     /// detections so results can be traced.
     pub run: Value,
+}
+
+/// Put a finished detection run's objects into `dets`, replacing those
+/// whose centroid lies in `region`, and record the run. Returns how many
+/// were added. The desktop app and the server both merge this way.
+pub fn merge_detections(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usize {
+    dets.remove_where(|_, c| region.contains([f64::from(c[0]), f64::from(c[1])]));
+    let n = out.rows.len();
+    dets.append(&out.columns, out.rows);
+    dets.runs.push(out.run);
+    n
+}
+
+/// Put compartment measurements into `dets` and re-apply its gating.
+/// `ids[k]` is the detection id of object `k` when measuring started, so
+/// values land on the right cells even if detections changed meanwhile;
+/// cells since deleted are skipped. Returns how many cells got values, the
+/// number of columns, and why the gating could not be re-applied, if so.
+pub fn merge_measurements(
+    dets: &mut Detections,
+    ids: &[u64],
+    columns: &[String],
+    rows: Vec<(usize, Vec<f32>)>,
+) -> (usize, usize, Option<String>) {
+    let index: std::collections::HashMap<u64, usize> = dets
+        .items()
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.id, i))
+        .collect();
+    let rows: Vec<(usize, Vec<f32>)> = rows
+        .into_iter()
+        .filter_map(|(k, v)| Some((*index.get(ids.get(k)?)?, v)))
+        .collect();
+    let n = rows.len();
+    dets.set_values(columns, &rows);
+    let gating = match dets.gating.clone() {
+        Some(g) if !g.markers.is_empty() => g.apply(dets).err(),
+        _ => None,
+    };
+    (n, columns.len(), gating)
+}
+
+/// A background analysis job on a Patina server, as its API reports it.
+/// The desktop app, the browser build and agents read the same shape.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct JobStatus {
+    pub id: String,
+    /// `detect`, `measure` or `models` (a model download).
+    pub kind: String,
+    /// `queued`, `running`, `cancelling`, `done`, `failed` or `cancelled`.
+    pub state: String,
+    /// Who started it.
+    pub user: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide: Option<String>,
+    /// What runs, for people: "Cell detection: StarDist H&E nuclei".
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detector: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<Region>,
+    /// Work units (tiles, blocks or files) done and in all.
+    #[serde(default)]
+    pub done: usize,
+    #[serde(default)]
+    pub total: usize,
+    #[serde(default)]
+    pub fraction: f32,
+    #[serde(default)]
+    pub message: String,
+    /// RFC 3339 times.
+    pub created: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<String>,
+    /// Seconds spent running so far (not counting the queue).
+    #[serde(default)]
+    pub seconds: f64,
+    /// What it produced: `objects` for detection, `cells` and `columns`
+    /// for measuring, `models` for a download.
+    #[serde(default)]
+    pub result: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl JobStatus {
+    /// Done, failed or cancelled: nothing more will happen.
+    pub fn finished(&self) -> bool {
+        matches!(self.state.as_str(), "done" | "failed" | "cancelled")
+    }
 }
 
 /// Work that reads tiles and writes detections.

@@ -31,6 +31,7 @@ mod project_cmds;
 mod project_ui;
 mod readout;
 mod render;
+mod server_analysis;
 mod server_cmds;
 mod servers;
 #[cfg(not(target_arch = "wasm32"))]

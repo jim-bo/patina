@@ -113,7 +113,6 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "project.recent",
     "project.import-csv",
     "project.relink",
-    "analysis.detect",
     "analysis.download-models",
     "analysis.download-status",
     "analysis.models-available",

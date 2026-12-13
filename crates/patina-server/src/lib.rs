@@ -19,14 +19,18 @@
 //!   headless tools a Patina token after it.
 //! * [`annotations`]: checking each annotation in a save against its owner.
 //! * [`pixels`]: tiles on the wire, and the Phase 1 prototype routes.
+//! * [`analysis`] and [`jobs`]: cell detection and measuring as background
+//!   jobs, with models downloaded from upstream.
 //! * [`studies`]: reader studies, with blinding enforced here.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
+pub mod analysis;
 pub mod annotations;
 pub mod auth;
 pub mod cli;
 pub mod db;
 pub mod error;
+pub mod jobs;
 pub mod mcp;
 pub mod oidc;
 pub mod pixels;

@@ -218,20 +218,7 @@ impl OpenSlide {
     /// Apply a project's pixel size and channel names to the slide's
     /// details.
     fn apply_record(&mut self, slide: &patina_core::Slide) {
-        let mut info = self.source.info().clone();
-        if slide.pixel_size_overridden
-            && let Some([x, y]) = slide.pixel_size
-        {
-            info.microns_per_pixel = Some((x + y) / 2.0);
-        }
-        if let Channels::Multi { channels, .. } = &mut info.channels
-            && slide.channel_names.len() == channels.len()
-        {
-            for (c, n) in channels.iter_mut().zip(&slide.channel_names) {
-                c.name.clone_from(n);
-            }
-        }
-        self.info = info;
+        self.info = slide.apply_to(self.source.info());
     }
 
     /// Blend tiles with new channel displays. Tiles already on screen stay
@@ -456,6 +443,10 @@ struct State {
     analysis: Option<AnalysisRun>,
     /// The outcome of the last detection, for `analysis.status`.
     last_analysis: Value,
+    /// Analysis running on the open slide's server.
+    server_job: Option<crate::server_analysis::ServerJob>,
+    /// The detectors of the open project's server, by server URL.
+    server_detectors: Option<(String, Vec<Arc<dyn Detector>>)>,
     /// The cell detection dialog, when open.
     analysis_dialog: Option<DetectDraft>,
     /// A detection file dialog to show (`export-csv`, ...).
@@ -867,6 +858,84 @@ impl State {
                 })
             }
         };
+    }
+
+    /// The open project's server, by name, when the open slide is on one.
+    fn server_name(&self) -> Option<String> {
+        let p = self.project.as_ref()?;
+        p.open.as_ref()?;
+        p.server.as_ref()?;
+        Some(p.source.clone())
+    }
+
+    /// Follow a job on the server; when it finishes, reload the slide's
+    /// detections the server stored.
+    fn poll_server_job(&mut self) {
+        let Some(job) = &mut self.server_job else {
+            return;
+        };
+        let now = self.ctx.input(|i| i.time);
+        if !job.poll(now) {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_secs_f64(
+                    crate::server_analysis::POLL_SECS,
+                ));
+            return;
+        }
+        let job = self.server_job.take().expect("checked");
+        self.notice = Some(job.notice());
+        let mut status = job.json();
+        let same = self.project.as_ref().is_some_and(|p| {
+            p.id == job.project && p.open.as_ref().is_some_and(|o| o.slide == job.slide)
+        });
+        if job.status.state == "done" {
+            if same {
+                match self.reload_detections() {
+                    Ok(()) => {
+                        self.hidden.remove(&Layer::Detections);
+                        if job.status.kind == "detect" {
+                            self.hidden.remove(&Layer::MeasurementPanel);
+                        }
+                    }
+                    Err(e) => {
+                        self.notice = Some(format!("Could not load the server's results: {e}"));
+                        status["error"] = Value::String(e);
+                    }
+                }
+            } else {
+                // Stored on the server with its slide; shown when it opens.
+                status["state"] = Value::String("stored".into());
+            }
+            self.log.push(
+                self.actor,
+                "analysis.finished",
+                &serde_json::json!({ "on": "server", "job": job.status.id }),
+                &Ok(job.status.result.clone()),
+                actions::now_rfc3339(),
+            );
+        }
+        self.last_analysis = status;
+    }
+
+    /// Replace the open slide's detections with the project's stored ones.
+    fn reload_detections(&mut self) -> Result<(), String> {
+        let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
+            return Err("no slide open".into());
+        };
+        let Some(open) = &mut p.open else {
+            return Err("no slide open".into());
+        };
+        let bytes = crate::loader::block_on(p.store.load_detections(&p.id, &open.slide))
+            .map_err(|e| e.to_string())?;
+        let mut d = match bytes {
+            Some(b) => patina_core::Detections::decode(&b)?,
+            None => patina_core::Detections::new(),
+        };
+        d.bump_generation_past(s.detections.generation());
+        s.detections = d;
+        // This is what the server has: nothing to save back.
+        open.saved_detections = s.detections.generation();
+        Ok(())
     }
 
     fn poll_embed(&mut self) {
@@ -1744,6 +1813,52 @@ impl Viewer for State {
         self.detectors.clone()
     }
 
+    fn server_detectors(&mut self) -> Option<Vec<Arc<dyn Detector>>> {
+        let p = self.project.as_ref()?;
+        p.open.as_ref()?;
+        let store = p.server.clone()?;
+        let url = store.url().to_owned();
+        if let Some((u, list)) = &self.server_detectors
+            && *u == url
+        {
+            return Some(list.clone());
+        }
+        let list = match crate::server_analysis::detectors(&store) {
+            Ok(l) => l,
+            Err(e) => {
+                log::warn!("detectors of {url}: {e}");
+                // An older server without analysis: offer nothing there.
+                Vec::new()
+            }
+        };
+        self.server_detectors = Some((url, list.clone()));
+        Some(list)
+    }
+
+    fn start_server_analysis(&mut self, body: Value) -> Result<Value, String> {
+        if self.server_job.is_some() {
+            return Err("analysis is already running on the server; wait or cancel it".into());
+        }
+        if self.analysis.is_some() || self.measure.is_some() {
+            return Err("analysis is running on this computer; wait or cancel it first".into());
+        }
+        // The server works on what it has stored: save edits first.
+        self.project_autosave(f64::INFINITY, true);
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let store = p
+            .server
+            .clone()
+            .ok_or("the open slide is not on a server")?;
+        let slide = p.open.as_ref().ok_or("no slide open")?.slide.clone();
+        let now = self.ctx.input(|i| i.time);
+        let job = crate::server_analysis::ServerJob::start(store, &p.id, &slide, body, now)?;
+        self.notice = Some(job.notice());
+        let status = job.json();
+        self.server_job = Some(job);
+        self.ctx.request_repaint();
+        Ok(status)
+    }
+
     fn start_detection(
         &mut self,
         detector: Arc<dyn Detector>,
@@ -1755,6 +1870,9 @@ impl Viewer for State {
                 "{} is still running; cancel it first (analysis.cancel)",
                 a.label
             ));
+        }
+        if self.server_job.is_some() {
+            return Err("analysis is running on the server; wait or cancel it first".into());
         }
         let s = self.slide.as_ref().ok_or("no slide open")?;
         if region.width() <= 0.0 || region.height() <= 0.0 {
@@ -1775,6 +1893,9 @@ impl Viewer for State {
     }
 
     fn analysis_status(&self) -> Value {
+        if let Some(j) = &self.server_job {
+            return j.json();
+        }
         if let Some(m) = &self.measure {
             return m.status();
         }
@@ -1794,6 +1915,9 @@ impl Viewer for State {
     }
 
     fn cancel_analysis(&mut self) {
+        if let Some(j) = &mut self.server_job {
+            j.cancel();
+        }
         if let Some(a) = &self.analysis {
             a.progress.cancel();
         }
@@ -1874,6 +1998,9 @@ impl Viewer for State {
         if self.measure.is_some() {
             return Err("a measurement is still running; cancel it first (analysis.cancel)".into());
         }
+        if self.server_job.is_some() {
+            return Err("analysis is running on the server; wait or cancel it first".into());
+        }
         if self.analysis.is_some() {
             return Err("cell detection is running; wait for it first".into());
         }
@@ -1907,6 +2034,11 @@ impl Viewer for State {
     }
 
     fn request_analysis_dialog(&mut self, kind: &str) {
+        if kind == "detect" || kind == "measure" {
+            // Pick up models the server gained since.
+            self.server_detectors = None;
+            let _ = self.server_detectors();
+        }
         if kind == "detect" {
             let multi = self
                 .slide
@@ -2171,6 +2303,8 @@ impl ViewerApp {
                 detectors: Vec::new(),
                 analysis: None,
                 last_analysis: Value::Null,
+                server_job: None,
+                server_detectors: None,
                 analysis_dialog: None,
                 analysis_file: None,
                 table: TableUi::default(),
@@ -3400,7 +3534,7 @@ impl ViewerApp {
     /// have loaded and stayed so for a few frames. Tests and automation wait
     /// on this.
     pub fn is_settled(&self) -> bool {
-        if self.state.servers.busy() {
+        if self.state.servers.busy() || self.state.server_job.is_some() {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -3670,14 +3804,30 @@ impl ViewerApp {
         if let Some(d) = self.state.measure_dialog.take() {
             let cells = self.state.slide.as_ref().map_or(0, |s| s.detections.len());
             let channels = self.state.channel_names().len().max(2);
-            let (keep, run) = crate::multiplex_ui::measure_dialog(ctx, d, cells, channels);
+            let server = self.state.server_name();
+            let (keep, run) =
+                crate::multiplex_ui::measure_dialog(ctx, d, cells, channels, server.as_deref());
             self.state.measure_dialog = keep;
             self.pending.extend(run);
         }
         if let Some(d) = self.state.analysis_dialog.take() {
             let names = self.state.channel_names();
             let region = analysis::region_name(&self.state);
-            let (keep, run) = analysis::dialog(ctx, d, &self.state.detectors, &names, region);
+            let server = self.state.server_name();
+            let remote = self
+                .state
+                .server_detectors
+                .as_ref()
+                .map(|x| x.1.clone())
+                .unwrap_or_default();
+            let (keep, run) = analysis::dialog(
+                ctx,
+                d,
+                &self.state.detectors,
+                server.as_deref().map(|n| (n, &remote[..])),
+                &names,
+                region,
+            );
             self.state.analysis_dialog = keep;
             self.pending.extend(run);
         }
@@ -4896,6 +5046,7 @@ impl eframe::App for ViewerApp {
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         self.state.poll_measure();
+        self.state.poll_server_job();
         self.state.poll_embed();
         #[cfg(not(target_arch = "wasm32"))]
         if self

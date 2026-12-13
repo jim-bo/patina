@@ -12,6 +12,8 @@ publish.workspace = true
 patina-core.workspace = true
 patina-slide.workspace = true
 patina-project.workspace = true
+patina-analysis.workspace = true
+pollster.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "form"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -41,7 +43,6 @@ patina-stats.workspace = true
 patina-remote.workspace = true
 pollster.workspace = true
 rcgen = "0.13"
-# Raw HTTP for the browser-session and remote-MCP tests.
 tempfile = "3"
 
 [lints]
