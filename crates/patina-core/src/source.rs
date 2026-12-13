@@ -225,7 +225,9 @@ pub trait TileSource: MaybeSendSync {
     /// Where an encoded RGB tile can be fetched over HTTP, for sources that
     /// live on a server. The browser build fetches these asynchronously
     /// (and lets the browser cache them) instead of polling [`Self::tile`].
-    fn tile_url(&self, _key: TileKey) -> Option<String> {
+    /// For multichannel slides the URL asks for `channels` only, as
+    /// [`Self::tile_channels`] would; RGB slides ignore them.
+    fn tile_url(&self, _key: TileKey, _channels: &[u32]) -> Option<String> {
         None
     }
 }
@@ -253,8 +255,8 @@ impl<T: TileSource + ?Sized> TileSource for Arc<T> {
         (**self).cache_stats()
     }
 
-    fn tile_url(&self, key: TileKey) -> Option<String> {
-        (**self).tile_url(key)
+    fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
+        (**self).tile_url(key, channels)
     }
 }
 
@@ -293,5 +295,9 @@ impl TileSource for WithInfo {
 
     fn cache_stats(&self) -> Option<CacheStats> {
         self.inner.cache_stats()
+    }
+
+    fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
+        self.inner.tile_url(key, channels)
     }
 }

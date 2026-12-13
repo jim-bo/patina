@@ -1,10 +1,15 @@
 //! The servers the app knows: signed-in Patina servers, kept between runs,
 //! and the one `patina serve` runs on this computer.
 //!
-//! Each saved server is a URL, a login and a sign-in token in
-//! `servers.json` in Patina's settings folder, readable only by the user.
-//! Connections are made on worker threads, so an unreachable server never
-//! holds up the window.
+//! Each saved server is a URL and a login in `servers.json` in Patina's
+//! settings folder; its sign-in token is kept in the operating system's
+//! credential store (see [`crate::keychain`]), or in `servers.json`,
+//! readable only by the user, where there is none. Connections are made on
+//! worker threads, so an unreachable server never holds up the window.
+//!
+//! Signing in is with a password, or with single sign-on: the system
+//! browser and a loopback redirect, or, with no browser at hand, a device
+//! code typed into a browser elsewhere.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +33,23 @@ struct Saved {
     login: String,
     #[serde(default)]
     name: String,
+    /// Empty when the token is in the credential store.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     token: String,
+}
+
+/// A single sign-on waiting for the person.
+#[derive(Debug, Clone)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub enum Waiting {
+    /// Signing in in the system browser.
+    Browser { url: String },
+    /// Typing `code` at `uri` in any browser.
+    Device {
+        code: String,
+        uri: String,
+        complete: String,
+    },
 }
 
 /// One server in the source list.
@@ -43,10 +64,26 @@ pub struct ServerEntry {
     pub store: Option<Arc<ServerStore>>,
     pub error: Option<String>,
     pub projects: Vec<ServerProject>,
+    /// A single sign-on in progress.
+    pub waiting: Option<Waiting>,
     connecting: Option<Job<Result<ServerStore, String>>>,
 }
 
 impl ServerEntry {
+    fn new(url: String, login: String) -> Self {
+        Self {
+            url,
+            name: String::new(),
+            login,
+            local: false,
+            store: None,
+            error: None,
+            projects: Vec::new(),
+            waiting: None,
+            connecting: None,
+        }
+    }
+
     pub fn connecting(&self) -> bool {
         self.connecting.is_some()
     }
@@ -69,6 +106,15 @@ impl ServerEntry {
             "connecting": self.connecting(),
             "error": self.error,
             "projects": self.projects.len(),
+            "waiting": match &self.waiting {
+                None => Value::Null,
+                Some(Waiting::Browser { url }) => json!({ "browser": url }),
+                Some(Waiting::Device { code, uri, complete }) => json!({
+                    "user_code": code,
+                    "verification_uri": uri,
+                    "verification_uri_complete": complete,
+                }),
+            },
         })
     }
 
@@ -99,6 +145,10 @@ pub struct Servers {
     pub entries: Vec<ServerEntry>,
     /// Settings folder; `None` keeps nothing between runs (tests).
     dir: Option<PathBuf>,
+    /// Keep tokens in the credential store: only for the real settings
+    /// folder, so tests with a temporary one leave the keychain alone.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    keychain: bool,
 }
 
 impl Servers {
@@ -123,35 +173,37 @@ impl Servers {
         let code = take_sign_in_code();
         let u = url.clone();
         let connecting = Job::spawn(ctx, move || {
-            match code {
-                Some(c) => ServerStore::browser_code(&u, &c),
-                None => ServerStore::browser_session(&u),
+            let Some(c) = code else {
+                return ServerStore::browser_session(&u).map_err(|e| match e {
+                    patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
+                    e => e.to_string(),
+                });
+            };
+            match ServerStore::browser_code(&u, &c) {
+                Ok(s) => Ok(s),
+                // A spent link in a browser that is already signed in.
+                Err(patina_core::PatinaError::Unauthorized(_)) => {
+                    ServerStore::browser_session(&u).map_err(|_| SPENT_LINK.to_owned())
+                }
+                Err(e) => Err(e.to_string()),
             }
-            .map_err(|e| match e {
-                patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
-                e => e.to_string(),
-            })
         });
+        let mut e = ServerEntry::new(url, String::new());
+        e.connecting = Some(connecting);
         Self {
-            entries: vec![ServerEntry {
-                url,
-                name: String::new(),
-                login: String::new(),
-                local: false,
-                store: None,
-                error: None,
-                projects: Vec::new(),
-                connecting: Some(connecting),
-            }],
+            entries: vec![e],
             dir: None,
+            keychain: false,
         }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     fn load_saved(dir: Option<&Path>, ctx: &egui::Context) -> Self {
+        let keychain = dir.is_some() && dir.map(Path::to_path_buf) == crate::default_config_dir();
         let mut s = Self {
             entries: Vec::new(),
             dir: dir.map(Path::to_path_buf),
+            keychain,
         };
         let Some(dir) = dir else { return s };
         let saved: Vec<Saved> = std::fs::read_to_string(dir.join("servers.json"))
@@ -161,37 +213,38 @@ impl Servers {
         let local_dir = dir.join("server");
         if local_dir.join("local-token").is_file() {
             let d = local_dir.clone();
-            s.entries.push(ServerEntry {
-                url: LOCAL_URL.into(),
-                name: "This computer's server".into(),
-                login: String::new(),
-                local: true,
-                store: None,
-                error: None,
-                projects: Vec::new(),
-                connecting: Some(Job::spawn(ctx, move || {
-                    ServerStore::local(LOCAL_URL, &d).map_err(|e| e.to_string())
-                })),
-            });
+            let mut e = ServerEntry::new(LOCAL_URL.into(), String::new());
+            e.name = "This computer's server".into();
+            e.local = true;
+            e.connecting = Some(Job::spawn(ctx, move || {
+                ServerStore::local(LOCAL_URL, &d).map_err(|e| e.to_string())
+            }));
+            s.entries.push(e);
         }
         for sv in saved {
             if s.entries.iter().any(|e| e.url == sv.url) {
                 continue;
             }
-            let (url, token) = (sv.url.clone(), sv.token.clone());
-            s.entries.push(ServerEntry {
-                url: sv.url,
-                name: sv.name,
-                login: sv.login,
-                local: false,
-                store: None,
-                error: None,
-                projects: Vec::new(),
-                connecting: Some(Job::spawn(ctx, move || {
-                    ServerStore::with_token(&url, &token, &ConnectOptions::default())
-                        .map_err(|e| e.to_string())
-                })),
-            });
+            let token = if !sv.token.is_empty() {
+                Some(sv.token.clone())
+            } else if s.keychain {
+                crate::keychain::load(&sv.url, &sv.login)
+            } else {
+                None
+            };
+            let mut e = ServerEntry::new(sv.url.clone(), sv.login);
+            e.name = sv.name;
+            match token {
+                Some(token) => {
+                    let url = sv.url;
+                    e.connecting = Some(Job::spawn(ctx, move || {
+                        ServerStore::with_token(&url, &token, &ConnectOptions::default())
+                            .map_err(|e| e.to_string())
+                    }));
+                }
+                None => e.error = Some("Sign in again.".into()),
+            }
+            s.entries.push(e);
         }
         s
     }
@@ -199,12 +252,17 @@ impl Servers {
     /// Collect finished connections. Returns true if anything changed.
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
+        let mut save = false;
         for e in &mut self.entries {
             if let Some(r) = e.connecting.as_mut().and_then(Job::take) {
                 e.connecting = None;
                 changed = true;
+                let sso = e.waiting.take().is_some();
                 match r {
-                    Ok(store) => e.connected(store),
+                    Ok(store) => {
+                        e.connected(store);
+                        save |= sso;
+                    }
                     Err(err) => {
                         e.error = Some(if e.local {
                             format!("Not running. Start it with `patina serve`. ({err})")
@@ -214,6 +272,9 @@ impl Servers {
                     }
                 }
             }
+        }
+        if save {
+            self.save();
         }
         changed
     }
@@ -262,31 +323,149 @@ impl Servers {
         #[cfg(target_arch = "wasm32")]
         let store = ServerStore::browser_login(&url, login, password);
         let store = store.map_err(|e| e.to_string())?;
-        let i = match self.entries.iter().position(|e| e.url == url) {
-            Some(i) => i,
-            None => {
-                self.entries.push(ServerEntry {
-                    url: url.clone(),
-                    name: String::new(),
-                    login: login.to_owned(),
-                    local: false,
-                    store: None,
-                    error: None,
-                    projects: Vec::new(),
-                    connecting: None,
-                });
-                self.entries.len() - 1
-            }
-        };
+        let i = self.entry_index(&url, login);
         self.entries[i].connecting = None;
+        self.entries[i].waiting = None;
         self.entries[i].connected(store);
         self.save();
         Ok(&self.entries[i])
     }
 
+    /// The entry for `url`, added if new.
+    fn entry_index(&mut self, url: &str, login: &str) -> usize {
+        match self.entries.iter().position(|e| e.url == url) {
+            Some(i) => i,
+            None => {
+                self.entries
+                    .push(ServerEntry::new(url.to_owned(), login.to_owned()));
+                self.entries.len() - 1
+            }
+        }
+    }
+
+    /// What a server offers for signing in: its name, the methods, and its
+    /// single sign-on providers.
+    pub fn sign_in_methods(url: &str) -> Result<Value, String> {
+        let url = normalise(url)?;
+        let info = patina_remote::server_info(&url, &patina_remote::ConnectOptions::default())
+            .map_err(|e| e.to_string())?;
+        Ok(json!({
+            "url": url,
+            "name": info.name,
+            "sign_in": info.sign_in,
+            "providers": info.providers,
+        }))
+    }
+
+    /// The provider to use: the one given, or the server's only one.
+    fn pick_provider(url: &str, provider: Option<&str>) -> Result<String, String> {
+        if let Some(p) = provider {
+            return Ok(p.to_owned());
+        }
+        let info = patina_remote::server_info(url, &patina_remote::ConnectOptions::default())
+            .map_err(|e| e.to_string())?;
+        match info.providers.as_slice() {
+            [one] => Ok(one.id.clone()),
+            [] => Err(format!(
+                "{url} offers no single sign-on; sign in with a password"
+            )),
+            many => Err(format!(
+                "{url} offers several providers; choose one of {}",
+                many.iter()
+                    .map(|p| p.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        }
+    }
+
+    /// Single sign-on through the system browser. Returns at once; the
+    /// server's entry shows the wait and connects when the browser comes
+    /// back. The browser build goes to the provider's page instead.
+    pub fn sign_in_sso(
+        &mut self,
+        url: &str,
+        provider: Option<&str>,
+        ctx: &egui::Context,
+    ) -> Result<Value, String> {
+        let url = normalise(url)?;
+        let provider = Self::pick_provider(&url, provider)?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = ctx;
+            let to = format!("{url}/api/v1/auth/oidc/{provider}/authorize?client=web");
+            web_sys::window()
+                .ok_or("no window")?
+                .location()
+                .assign(&to)
+                .map_err(|e| format!("{e:?}"))?;
+            Ok(json!({ "url": url, "provider": provider, "waiting": "browser" }))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let flow = patina_remote::sso::BrowserSignIn::start(
+                &url,
+                &provider,
+                &ConnectOptions::default(),
+            )
+            .map_err(|e| e.to_string())?;
+            let open = flow.url.clone();
+            if std::env::var_os("PATINA_NO_BROWSER").is_none()
+                && let Err(e) = webbrowser::open(&open)
+            {
+                log::warn!("could not open the browser: {e}");
+            }
+            let i = self.entry_index(&url, "");
+            let e = &mut self.entries[i];
+            e.error = None;
+            e.waiting = Some(Waiting::Browser { url: open.clone() });
+            e.connecting = Some(Job::spawn(ctx, move || {
+                flow.finish(std::time::Duration::from_secs(300))
+                    .map_err(|e| e.to_string())
+            }));
+            Ok(json!({
+                "url": url,
+                "provider": provider,
+                "waiting": "browser",
+                "sign_in_url": open,
+            }))
+        }
+    }
+
+    /// Single sign-on with a device code, for when there is no browser
+    /// here (`--headless`, an agent, a remote session). Returns the code
+    /// and the address to type it at; the entry connects once approved.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sign_in_device(&mut self, url: &str, ctx: &egui::Context) -> Result<Value, String> {
+        let url = normalise(url)?;
+        let dev = patina_remote::sso::DeviceSignIn::start(&url, "", &ConnectOptions::default())
+            .map_err(|e| e.to_string())?;
+        let reply = json!({
+            "url": url,
+            "user_code": dev.user_code,
+            "verification_uri": dev.verification_uri,
+            "verification_uri_complete": dev.verification_uri_complete,
+            "expires_in": dev.expires_in,
+        });
+        let i = self.entry_index(&url, "");
+        let e = &mut self.entries[i];
+        e.error = None;
+        e.waiting = Some(Waiting::Device {
+            code: dev.user_code.clone(),
+            uri: dev.verification_uri.clone(),
+            complete: dev.verification_uri_complete.clone(),
+        });
+        e.connecting = Some(Job::spawn(ctx, move || {
+            dev.wait().map_err(|e| e.to_string())
+        }));
+        Ok(reply)
+    }
+
     /// Sign out: revoke the token and forget the server (the local server
     /// stays listed, disconnected).
     pub fn sign_out(&mut self, key: &str) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let keychain = self.keychain;
         let e = self
             .find_mut(key)
             .ok_or_else(|| format!("no server {key}"))?;
@@ -296,7 +475,13 @@ impl Servers {
             let _ = s.logout();
         }
         e.projects.clear();
+        e.waiting = None;
+        e.connecting = None;
         let url = e.url.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        if keychain && !e.local {
+            crate::keychain::delete(&e.url, &e.login);
+        }
         // The browser's own server stays listed, ready to sign in again.
         if !e.local && !cfg!(target_arch = "wasm32") {
             self.entries.retain(|e| e.url != url);
@@ -328,11 +513,16 @@ impl Servers {
             .iter()
             .filter(|e| !e.local)
             .filter_map(|e| {
+                let token = e.store.as_ref()?.token().to_owned();
+                #[cfg(not(target_arch = "wasm32"))]
+                let kept = self.keychain && crate::keychain::save(&e.url, &e.login, &token);
+                #[cfg(target_arch = "wasm32")]
+                let kept = false;
                 Some(Saved {
                     url: e.url.clone(),
                     login: e.login.clone(),
                     name: e.name.clone(),
-                    token: e.store.as_ref()?.token().to_owned(),
+                    token: if kept { String::new() } else { token },
                 })
             })
             .collect();
@@ -343,6 +533,12 @@ impl Servers {
         }
     }
 }
+
+/// What the page says when a sign-in link no longer works.
+#[cfg(target_arch = "wasm32")]
+pub const SPENT_LINK: &str = "That sign-in link has expired or was already used. \
+     Links work once, for 10 minutes. If the server runs with `patina serve`, run it \
+     again on that computer for a new link.";
 
 /// Take the one-time code from a `#sign-in=CODE` link, and remove it from
 /// the address bar so it is not bookmarked or shared.

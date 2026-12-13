@@ -120,6 +120,41 @@ jobs:
           path: crates/patina-app/tests/snapshots/
           if-no-files-found: ignore
 
+  # Single sign-on against a real Keycloak: the desktop loopback flow, the
+  # browser's cookie session and device codes, group mapping and the
+  # refusals (crates/patina-server/tests/sso.rs). The realm, its client and
+  # test users are in crates/patina-server/tests/keycloak/. Linux only:
+  # macOS runners have no Docker. Elsewhere those tests skip themselves.
+  keycloak:
+    name: single sign-on (Keycloak)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Start Keycloak
+        run: |
+          docker run -d --name keycloak -p 8180:8080 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+            -v "$PWD/crates/patina-server/tests/keycloak:/opt/keycloak/data/import:ro" \
+            quay.io/keycloak/keycloak:26.4 start-dev --import-realm
+      - run: cargo build -p patina-server --tests
+      - name: Wait for Keycloak
+        run: |
+          for i in $(seq 1 90); do
+            curl -fsS http://127.0.0.1:8180/realms/patina/.well-known/openid-configuration > /dev/null && exit 0
+            sleep 2
+          done
+          docker logs keycloak
+          exit 1
+      - name: Single sign-on tests
+        env:
+          PATINA_TEST_KEYCLOAK: http://127.0.0.1:8180
+        run: cargo test -p patina-server --test sso -- --nocapture
+      - name: Keycloak log
+        if: failure()
+        run: docker logs keycloak 2>&1 | tail -200
+
   # Format-support matrix: every core-tier slide in test-corpus/corpus.toml
   # opened through wsi-rs. Linux only, to keep macOS and Windows minutes for
   # the small cross-platform test above. The slides (several hundred MB) are

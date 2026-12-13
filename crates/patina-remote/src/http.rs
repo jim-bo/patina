@@ -107,6 +107,18 @@ impl Agent {
         Ok(r)
     }
 
+    /// One call whose reply is returned whatever its status, for
+    /// protocols with their own error bodies (OAuth).
+    pub fn call_any(
+        &self,
+        method: &str,
+        url: &str,
+        body: Option<&[u8]>,
+        content_type: &str,
+    ) -> Result<Reply> {
+        self.send(method, url, None, body, content_type)
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn send(
         &self,

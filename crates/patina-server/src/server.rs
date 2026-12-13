@@ -63,6 +63,11 @@ pub struct Config {
     /// How long browser sessions last, and whether their cookie is marked
     /// `Secure` (HTTPS, or behind an HTTPS proxy).
     pub sessions: SessionPolicy,
+    /// Where people reach the server, such as `https://patina.example.org`;
+    /// single sign-on redirects back here. `None`: the request's own host.
+    pub public_url: Option<String>,
+    /// Password and single sign-on settings (`[auth]` in the config file).
+    pub auth: crate::oidc::AuthConfig,
     /// Where the server keeps detection models (downloaded from where
     /// their authors publish them). `None` is `models` in `data_dir`.
     /// `PATINA_MODELS` folders are searched too.
@@ -124,6 +129,8 @@ pub struct Server {
     /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
     /// sign-in link. They last ten minutes.
     codes: moka::sync::Cache<String, i64>,
+    /// Single sign-on: providers, and sign-ins in progress.
+    pub(crate) sso: crate::sso::Broker,
     /// Background analysis: cell detection, measuring, model downloads.
     pub jobs: Arc<crate::jobs::Jobs>,
     /// Detectors the server can run: one per model in its model folders,
@@ -151,12 +158,13 @@ pub fn slide_url(project: &str, slide: &str) -> String {
 
 impl Server {
     pub fn new(cfg: Config) -> patina_core::Result<Self> {
+        let sso = crate::sso::Broker::new(&cfg.auth).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
-        Ok(Self::with_db(cfg, db))
+        Ok(Self::with_db(cfg, db, sso))
     }
 
-    fn with_db(cfg: Config, db: Db) -> Self {
+    fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker) -> Self {
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),
@@ -164,6 +172,7 @@ impl Server {
             extra_detectors: Mutex::new(Vec::new()),
             db,
             cfg,
+            sso,
             projects: Mutex::new(HashMap::new()),
             codes: moka::sync::Cache::builder()
                 .time_to_live(std::time::Duration::from_secs(600))
@@ -276,6 +285,36 @@ impl Server {
         let guard = h.write.clone().lock_owned().await;
         h.store.set_actor(&user.login);
         Ok((h, guard, access))
+    }
+
+    pub(crate) fn audit_as(&self, user: &User, action: &str, detail: Value) {
+        self.audit(user, action, None, None, detail);
+    }
+
+    /// May people sign in with a password? Administrators always may.
+    pub(crate) fn passwords_allowed(&self) -> bool {
+        !self.cfg.auth.disable_passwords
+    }
+
+    /// A new session token for `user`: it ends after the session policy's
+    /// idle time unused, and at its maximum age.
+    pub(crate) fn new_session(&self, user: &User, name: &str) -> ApiResult<String> {
+        let token = auth::new_token()?;
+        let p = &self.cfg.sessions;
+        let expires = patina_core::time::now_secs()
+            .map(|now| patina_core::time::rfc3339(now + p.max_secs as i64));
+        self.db.add_session(
+            user.id,
+            &auth::token_hash(&token),
+            name,
+            expires.as_deref(),
+            Some(p.idle_secs),
+        )?;
+        Ok(token)
+    }
+
+    pub(crate) async fn check_password(&self, login: &str, password: String) -> ApiResult<User> {
+        check_password(self, login, password).await
     }
 
     pub(crate) fn audit(
@@ -407,17 +446,29 @@ impl FromRequestParts<Arc<Server>> for Caller {
 pub struct ServerInfo {
     pub name: String,
     pub version: String,
-    /// Sign-in methods: `password`, and later `oidc`.
+    /// Sign-in methods: `password` and `oidc`.
     pub sign_in: Vec<String>,
     pub single_user: bool,
+    /// Single sign-on providers, in the order to show them.
+    #[serde(default)]
+    pub providers: Vec<crate::oidc::ProviderInfo>,
 }
 
 async fn server_info(State(st): St) -> Json<ServerInfo> {
+    let providers = st.sso.providers();
+    let mut sign_in = Vec::new();
+    if st.passwords_allowed() {
+        sign_in.push("password".into());
+    }
+    if !providers.is_empty() {
+        sign_in.push("oidc".into());
+    }
     Json(ServerInfo {
         name: st.cfg.name.clone(),
         version: env!("CARGO_PKG_VERSION").into(),
-        sign_in: vec!["password".into()],
+        sign_in,
         single_user: st.cfg.single_user.is_some(),
+        providers,
     })
 }
 
@@ -461,12 +512,18 @@ async fn check_password(st: &Server, login: &str, password: String) -> ApiResult
     let ok = tokio::task::spawn_blocking(move || auth::verify_password(&password, &hash))
         .await
         .map_err(ApiError::internal)?;
-    user.filter(|_| ok).ok_or_else(|| {
+    let user = user.filter(|_| ok).ok_or_else(|| {
         let _ = st
             .db
             .audit(login.trim(), "login_failed", None, None, json!({}));
         ApiError::unauthorized("wrong login or password")
-    })
+    })?;
+    if !st.passwords_allowed() && !user.admin {
+        return Err(ApiError::unauthorized(
+            "this server signs in through single sign-on only",
+        ));
+    }
+    Ok(user)
 }
 
 async fn login(State(st): St, Json(b): Json<Login>) -> ApiResult<Json<LoginReply>> {
@@ -487,7 +544,7 @@ async fn logout(State(st): St, c: Caller) -> ApiResult<StatusCode> {
 impl Server {
     /// A `Set-Cookie` value for a browser session, or one that clears it
     /// when `token` is `None`.
-    fn session_cookie(&self, token: Option<&str>) -> String {
+    pub(crate) fn session_cookie(&self, token: Option<&str>) -> String {
         let p = &self.cfg.sessions;
         let (name, secure) = if p.secure {
             (SECURE_COOKIE, "; Secure")
@@ -529,17 +586,7 @@ async fn session_login(
         }
         None => check_password(&st, &b.login, b.password).await?,
     };
-    let token = auth::new_token()?;
-    let p = &st.cfg.sessions;
-    let expires = patina_core::time::now_secs()
-        .map(|now| patina_core::time::rfc3339(now + p.max_secs as i64));
-    st.db.add_session(
-        user.id,
-        &auth::token_hash(&token),
-        &format!("browser: {}", b.client),
-        expires.as_deref(),
-        Some(p.idle_secs),
-    )?;
+    let token = st.new_session(&user, &format!("browser: {}", b.client))?;
     st.audit(
         &user,
         "login",
@@ -556,6 +603,18 @@ async fn session_login(
         Json(json!({ "user": user })),
     )
         .into_response())
+}
+
+/// `POST /auth/sign-in-link`: a new one-time sign-in code for the caller,
+/// which signs a browser in as them (`/#sign-in=CODE`). `patina serve` asks
+/// its running server for one when started again, since its account has no
+/// password to type.
+async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<serde_json::Value>> {
+    let code = st.sign_in_code(&c.user.login)?;
+    st.audit(&c.user, "sign-in-link", None, None, json!({}));
+    Ok(Json(
+        json!({ "code": code, "path": format!("/#sign-in={code}") }),
+    ))
 }
 
 /// `DELETE /auth/session`: sign out in the browser.
@@ -1523,7 +1582,9 @@ async fn get_detections(
         Some(data) => {
             Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
         }
-        None => Err(ApiError::not_found("no detections")),
+        // None yet is the usual case, not an error: browsers log every
+        // 404 as one.
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
     }
 }
 
@@ -1730,19 +1791,54 @@ async fn slide_info(
     Ok(Json(source.info().clone()))
 }
 
+#[derive(Deserialize)]
+struct TileQuery {
+    /// Channels to send, as `0,3,5`, for multichannel slides; all when
+    /// left out. A viewer shows a few of many channels at a time.
+    #[serde(default)]
+    c: Option<String>,
+}
+
+/// The channel list of a tile request, checked and in a canonical form.
+pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, ApiError> {
+    let Some(q) = q.filter(|q| !q.is_empty()) else {
+        return Ok(None);
+    };
+    q.split(',')
+        .map(|c| {
+            c.trim()
+                .parse::<u32>()
+                .map_err(|_| ApiError::bad(format!("bad channel list {q:?}")))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
 async fn slide_tile(
     State(st): St,
     c: Caller,
     UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
+    Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
+    let channels = tile_channels_query(q.c.as_deref())?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
+    let uri = match &channels {
+        Some(cs) => format!(
+            "{uri}?c={}",
+            cs.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
+        ),
+        None => uri,
+    };
     let key = (uri, level, col, row);
     if let Some(t) = st.tiles.get(&key) {
         return Ok(pixels::private_image_response(t.0, t.1.clone()));
     }
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
-        let t = pixels::pollster_block_on(source.tile(tk))?;
+        let t = match &channels {
+            Some(cs) => pixels::pollster_block_on(source.tile_channels(tk, cs))?,
+            None => pixels::pollster_block_on(source.tile(tk))?,
+        };
         pixels::encode(t, true)
     })
     .await
@@ -1887,6 +1983,18 @@ pub fn api(server: Arc<Server>) -> Router {
         .route(
             "/api/v1/auth/session",
             post(session_login).delete(session_logout),
+        )
+        .route("/api/v1/auth/sign-in-link", post(new_sign_in_link))
+        .route(
+            "/api/v1/auth/oidc/{provider}/authorize",
+            get(crate::sso::authorize),
+        )
+        .route("/api/v1/auth/oidc/callback", get(crate::sso::callback))
+        .route("/api/v1/auth/token", post(crate::sso::token))
+        .route("/api/v1/auth/device", post(crate::sso::device_start))
+        .route(
+            "/device",
+            get(crate::sso::device_page).post(crate::sso::device_post),
         )
         .route("/api/v1/me", get(me))
         .route("/api/v1/users", get(list_users).post(create_user))

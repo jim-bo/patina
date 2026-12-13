@@ -14,6 +14,7 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR user add LOGIN [--admin] [--name NAME]
   patina-server --data DIR user password LOGIN
   patina-server --data DIR user list
+  patina-server --data DIR user link LOGIN ISSUER SUBJECT
   patina-server --data DIR group add NAME --level LEVEL
   patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
   patina-server --data DIR group list
@@ -33,6 +34,9 @@ Options:
   --no-web             do not serve the browser build
   --https-proxy        the server sits behind an HTTPS proxy: mark the browser's
                        session cookie Secure (automatic with --tls-cert)
+  --config FILE        settings file, such as single sign-on providers (default:
+                       server.toml in the data folder, if there is one; see
+                       docs/sign-in.md)
   --models DIR         where detection models are kept (default: DIR/models)
   --analysis-workers N analysis jobs run at once (default 1; each uses every core)
 
@@ -64,6 +68,7 @@ struct Args {
     web: Option<PathBuf>,
     no_web: bool,
     https_proxy: bool,
+    config: Option<PathBuf>,
     models: Option<PathBuf>,
     workers: usize,
     rest: Vec<String>,
@@ -81,6 +86,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         web: None,
         no_web: false,
         https_proxy: false,
+        config: None,
         models: None,
         workers: 1,
         rest: Vec::new(),
@@ -105,6 +111,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--web" => a.web = Some(value("--web")?.into()),
             "--no-web" => a.no_web = true,
             "--https-proxy" => a.https_proxy = true,
+            "--config" => a.config = Some(value("--config")?.into()),
             "--models" => a.models = Some(value("--models")?.into()),
             "--analysis-workers" => {
                 let v = value("--analysis-workers")?;
@@ -182,6 +189,21 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             )
             .map_err(e)?;
             println!("added {login}");
+        }
+        ["user", "link", login, issuer, subject, ..] => {
+            // Ties an existing account (say, one with a password) to a
+            // single sign-on identity; never done by matching e-mail.
+            let u = db.user_by_login(login).map_err(e)?;
+            db.link_oidc(u.id, issuer, subject).map_err(e)?;
+            db.audit(
+                "cli",
+                "user_link",
+                None,
+                Some(login),
+                serde_json::json!({ "issuer": issuer, "subject": subject }),
+            )
+            .map_err(e)?;
+            println!("{login} now signs in as {subject} at {issuer}");
         }
         ["user", "password", login, ..] => {
             let u = db.user_by_login(login).map_err(e)?;
@@ -377,6 +399,21 @@ fn web_dir(a: &Args) -> Result<Option<PathBuf>, String> {
         .find(|d| d.join("index.html").is_file()))
 }
 
+/// The settings file: `--config`, or `server.toml` in the data folder.
+fn settings(a: &Args, data: &std::path::Path) -> Result<crate::oidc::ServerFile, String> {
+    match &a.config {
+        Some(f) => crate::oidc::ServerFile::load(f),
+        None => {
+            let f = data.join("server.toml");
+            if f.is_file() {
+                crate::oidc::ServerFile::load(&f)
+            } else {
+                Ok(Default::default())
+            }
+        }
+    }
+}
+
 fn sessions(a: &Args) -> crate::server::SessionPolicy {
     crate::server::SessionPolicy {
         secure: a.https_proxy || a.tls_cert.is_some(),
@@ -440,6 +477,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
             &a.rest[1..],
         );
     }
+    let file = settings(&a, &data)?;
     let cfg = Config {
         data_dir: data.clone(),
         name: a.name.clone().unwrap_or_else(|| "Patina server".into()),
@@ -448,9 +486,14 @@ fn server(args: Vec<String>) -> Result<(), String> {
         open_slides: open_slides(&a, &a.rest)?,
         web_dir: web_dir(&a)?,
         sessions: sessions(&a),
+        public_url: file.server.public_url,
+        auth: file.auth,
         models_dir: a.models.clone(),
         analysis_workers: a.workers,
     };
+    for p in &cfg.auth.oidc {
+        println!("Single sign-on: {} ({})", p.id, p.issuer);
+    }
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
     log_models(&server);
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
@@ -494,6 +537,45 @@ pub fn serve_main(args: Vec<String>) -> i32 {
     }
 }
 
+/// A new sign-in link from a `patina serve` already running at `addr` with
+/// this data folder; `None` when nothing answers there.
+fn running_server_link(data: &std::path::Path, addr: SocketAddr) -> Result<Option<String>, String> {
+    let Ok(token) = std::fs::read_to_string(data.join("local-token")) else {
+        return Ok(None);
+    };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(5)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let base = format!("http://{addr}");
+    let reply = agent
+        .post(format!("{base}/api/v1/auth/sign-in-link"))
+        .header("authorization", format!("Bearer {}", token.trim()))
+        .send_empty();
+    let mut reply = match reply {
+        Ok(r) => r,
+        // Nothing listening: start a server.
+        Err(_) => return Ok(None),
+    };
+    if !reply.status().is_success() {
+        return Err(format!(
+            "{addr} is in use, and it did not give a sign-in link ({}). Is another server running with a different --data folder? Pass --addr to use another port.",
+            reply.status()
+        ));
+    }
+    let text = reply
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("{addr}: {e}"))?;
+    let body: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{addr}: {e}"))?;
+    let path = body["path"]
+        .as_str()
+        .ok_or("the running server sent no link")?;
+    Ok(Some(format!("{base}{path}")))
+}
+
 fn serve(args: Vec<String>) -> Result<(), String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{SERVE_USAGE}");
@@ -518,6 +600,16 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         })
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| "me".into());
+    let addr = a.addr.unwrap_or_else(|| LOCAL_ADDR.into());
+    // Already running? Then this is how to get a new sign-in link: the
+    // account has no password, and links work once for 10 minutes.
+    if a.tls_cert.is_none()
+        && let Some(link) = running_server_link(&data, addr)?
+    {
+        println!("Patina is already running on {addr}.");
+        println!("Open Patina in a browser: {link}");
+        return Ok(());
+    }
     let cfg = Config {
         data_dir: data.clone(),
         name: "This computer's server".into(),
@@ -529,6 +621,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         // The desktop app's models, so nothing is downloaded twice.
         models_dir: a.models.clone().or_else(patina_analysis::user_model_dir),
         analysis_workers: a.workers,
+        ..Default::default()
     };
     let has_web = cfg.web_dir.is_some();
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
@@ -540,7 +633,6 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         "Signed in as {login}. Token in {}",
         data.join("local-token").display()
     );
-    let addr = a.addr.unwrap_or_else(|| LOCAL_ADDR.into());
     if has_web {
         // One-time, short-lived: the account has no password to type.
         let code = server.sign_in_code(&login).map_err(|e| e.to_string())?;
@@ -550,6 +642,9 @@ fn serve(args: Vec<String>) -> Result<(), String> {
             "http"
         };
         println!("Open Patina in a browser: {scheme}://{addr}/#sign-in={code}");
+        println!(
+            "The link works once, for 10 minutes. For another, run `patina serve` again in a new terminal."
+        );
     }
     start(server, addr, tls(&a)?)
 }

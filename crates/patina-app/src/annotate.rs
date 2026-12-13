@@ -1018,7 +1018,7 @@ pub fn panel(
                     swatch(ui, c.color);
                     let picked = it.picked_class.as_deref() == Some(c.name.as_str());
                     let r = ui.selectable_label(picked, &c.name).on_hover_text(
-                        "Picked classes apply to new annotations; click again to unpick",
+                        "Picked classes apply to new annotations; click again to unpick. To class annotations you have selected, pick one and use Set selected to … below.",
                     );
                     if r.clicked() {
                         it.picked_class = if picked { None } else { Some(c.name.clone()) };

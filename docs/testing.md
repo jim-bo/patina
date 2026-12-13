@@ -98,7 +98,9 @@ CI's `e2e` job starts `patina-server --demo`, runs
 CSV metadata, filter, annotate, close and reopen) under Xvfb with Mesa's software Vulkan,
 and uploads the screenshots as `e2e-screenshots`. The same job prints the
 `--bench` pan benchmark; on software rendering those numbers are only a smoke
-test.
+test. On a multichannel slide `--bench` also times channel toggles and pans
+with every channel shown; see the performance gate in
+[multiplex.md](multiplex.md#performance-gate).
 
 ## 4. Pixel comparison with OpenSlide
 

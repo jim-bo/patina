@@ -251,11 +251,14 @@ fn schema_1_databases_are_upgraded() {
         let db = patina_server::db::Db::open(dir.path()).unwrap();
         db.create_user("u", "U", None, false).unwrap();
     }
-    // Make it look like a schema 1 database: no idle_secs column.
+    // Make it look like a schema 1 database: no idle_secs column (schema
+    // 2), and no single sign-on management columns (schema 3).
     {
         let c = rusqlite::Connection::open(dir.path().join("server.db")).unwrap();
         c.execute_batch(
             "ALTER TABLE token DROP COLUMN idle_secs;
+             ALTER TABLE member DROP COLUMN managed_by;
+             ALTER TABLE user DROP COLUMN admin_managed_by;
              UPDATE meta SET value = '1' WHERE key = 'schema_version';",
         )
         .unwrap();
@@ -264,6 +267,7 @@ fn schema_1_databases_are_upgraded() {
     let u = db.user_by_login("u").unwrap();
     db.add_session(u.id, "h", "", None, Some(60)).unwrap();
     assert!(db.user_for_token("h").unwrap().is_some());
+    assert_eq!(db.admin_managed_by(u.id).unwrap(), None);
 }
 
 #[test]
@@ -466,4 +470,106 @@ fn remote_mcp_acts_as_the_user_with_their_permissions() {
         Some(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})),
     );
     assert_eq!(r.status, 202);
+}
+
+#[test]
+fn multichannel_tiles_send_only_the_channels_asked_for() {
+    use patina_core::{TileData, TileKey, TileSource};
+    let t = start(plain);
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_group("lab", PermissionLevel::Private).unwrap();
+    let p = admin
+        .create_project("Multiplex", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let s = pollster::block_on(admin.add_slide(
+        &p,
+        NewSlide {
+            name: "mx".into(),
+            uri: "patina:demo-multiplex".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let base = format!("{}/api/v1/projects/{p}/slides/{s}", t.url);
+    let auth = format!("Bearer {}", admin.token());
+    let h = [("authorization", auth.as_str())];
+    let channels_of = |r: &Reply| match patina_core::wire::decode_channels(&r.body).unwrap().data {
+        TileData::Channels { channels, .. } => channels,
+        _ => panic!("not a channel tile"),
+    };
+    let some = send("GET", &format!("{base}/tiles/4/0/0?c=0,2"), &h, None);
+    assert_eq!(some.status, 200);
+    assert_eq!(
+        some.header("content-type"),
+        Some(patina_core::wire::CHANNELS_MIME)
+    );
+    assert_eq!(channels_of(&some), vec![0, 2]);
+    let all = send("GET", &format!("{base}/tiles/4/0/0"), &h, None);
+    assert_eq!(channels_of(&all).len(), 6);
+    assert!(all.body.len() > some.body.len());
+    let bad = send("GET", &format!("{base}/tiles/4/0/0?c=0,x"), &h, None);
+    assert_eq!(bad.status, 400);
+
+    // The client asks for the same (the browser build's tile URLs too,
+    // which e2e/web.mjs covers).
+    let source = admin.open_slide(&base).unwrap();
+    let tile = pollster::block_on(source.tile_channels(TileKey::new(4, 0, 0), &[1])).unwrap();
+    assert!(matches!(tile.data, TileData::Channels { ref channels, .. } if channels == &[1]));
+}
+
+#[test]
+fn slides_without_detections_answer_204() {
+    let t = start(plain);
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_group("lab", PermissionLevel::Private).unwrap();
+    let p = admin.create_project("D", "", Some("lab")).unwrap().info.id;
+    let s = pollster::block_on(admin.add_slide(
+        &p,
+        NewSlide {
+            name: "demo".into(),
+            uri: "patina:demo".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let auth = format!("Bearer {}", admin.token());
+    let r = send(
+        "GET",
+        &format!("{}/api/v1/projects/{p}/slides/{s}/detections", t.url),
+        &[("authorization", auth.as_str())],
+        None,
+    );
+    assert_eq!(r.status, 204);
+    let none = pollster::block_on(admin.load_detections(&p, &s)).unwrap();
+    assert!(none.is_none());
+}
+
+#[test]
+fn signed_in_callers_can_make_a_sign_in_link() {
+    let t = start(plain);
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    let auth = format!("Bearer {}", admin.token());
+    let url = format!("{}/api/v1/auth/sign-in-link", t.url);
+    assert_eq!(send("POST", &url, &[], None).status, 401);
+    let r = send("POST", &url, &[("authorization", auth.as_str())], None);
+    assert_eq!(r.status, 200);
+    let code = r.json()["code"].as_str().unwrap().to_owned();
+    assert_eq!(r.json()["path"], format!("/#sign-in={code}"));
+    let session = format!("{}/api/v1/auth/session", t.url);
+    let body = json!({"code": code});
+    let ok = send(
+        "POST",
+        &session,
+        &[("x-patina-csrf", "1")],
+        Some(body.clone()),
+    );
+    assert_eq!(ok.status, 200);
+    assert_eq!(ok.json()["user"]["login"], "admin");
+    let again = send("POST", &session, &[("x-patina-csrf", "1")], Some(body));
+    assert_eq!(again.status, 401);
 }

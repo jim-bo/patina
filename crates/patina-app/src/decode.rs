@@ -1,6 +1,129 @@
 //! Turns tiles into RGBA pixels with a mipmap chain, on worker threads.
+//!
+//! Multichannel tiles for the viewer stay as channel planes ([`RawTile`]):
+//! the GPU blends them (see `render.rs`), so a change of colour, range or
+//! gamma never re-reads a tile. [`decode`] still blends on the CPU for the
+//! overview, thumbnails and other one-off images.
 
-use patina_core::{ChannelDisplay, Tile, TileData, TileFormat, composite};
+use patina_core::{ChannelDisplay, PixelType, Tile, TileData, TileFormat, composite};
+
+/// Channels the GPU blends in one tile at most: wgpu's guaranteed number of
+/// texture array layers. Tiles with more visible channels blend on the CPU.
+pub const MAX_GPU_CHANNELS: usize = 256;
+
+/// How a [`RawTile`] stores samples on the GPU.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawFormat {
+    /// 8 and 16-bit samples, as `R16Uint`.
+    U16,
+    /// 32-bit integer and float samples, as `R32Float`.
+    F32,
+}
+
+impl RawFormat {
+    pub fn for_pixel_type(t: PixelType) -> Self {
+        match t {
+            PixelType::U8 | PixelType::U16 => RawFormat::U16,
+            PixelType::U32 | PixelType::F32 => RawFormat::F32,
+        }
+    }
+
+    pub fn bytes(self) -> usize {
+        match self {
+            RawFormat::U16 => 2,
+            RawFormat::F32 => 4,
+        }
+    }
+}
+
+/// Channel planes of one tile in raw units, ready to upload as a texture
+/// array with one layer per channel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawTile {
+    pub width: u32,
+    pub height: u32,
+    /// The channel number of each layer.
+    pub channels: Vec<u32>,
+    pub format: RawFormat,
+    /// Layers one after another, little-endian samples in `format`.
+    pub data: Vec<u8>,
+}
+
+impl RawTile {
+    /// Convert channel planes. Planes shorter than the tile are padded with
+    /// zeros.
+    pub fn new(
+        width: u32,
+        height: u32,
+        pixel_type: PixelType,
+        channels: Vec<u32>,
+        planes: &[Vec<u8>],
+    ) -> Self {
+        let n = width as usize * height as usize;
+        let format = RawFormat::for_pixel_type(pixel_type);
+        let mut data = Vec::with_capacity(n * format.bytes() * planes.len());
+        for plane in planes {
+            let have = n.min(plane.len() / pixel_type.bytes());
+            match pixel_type {
+                PixelType::U8 => {
+                    data.extend(
+                        plane[..have]
+                            .iter()
+                            .flat_map(|v| u16::from(*v).to_le_bytes()),
+                    );
+                }
+                PixelType::U16 => data.extend_from_slice(&plane[..have * 2]),
+                PixelType::F32 => data.extend_from_slice(&plane[..have * 4]),
+                _ => data.extend((0..have).flat_map(|i| pixel_type.sample(plane, i).to_le_bytes())),
+            }
+            data.resize(data.len() + (n - have) * format.bytes(), 0);
+        }
+        Self {
+            width,
+            height,
+            channels,
+            format,
+            data,
+        }
+    }
+
+    /// One layer's bytes.
+    #[cfg(test)]
+    pub fn layer(&self, i: usize) -> &[u8] {
+        let len = self.width as usize * self.height as usize * self.format.bytes();
+        &self.data[i * len..(i + 1) * len]
+    }
+}
+
+/// A tile ready for the GPU: RGBA with mips, or channel planes the GPU
+/// blends.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TileImage {
+    Rgba(Decoded),
+    Channels(RawTile),
+}
+
+/// Decode a tile for the viewer's GPU renderer: multichannel tiles stay as
+/// planes (unless they have more channels than the GPU path takes), the
+/// rest decode to RGBA with mips as in [`decode`].
+pub fn decode_for_gpu(tile: Tile, displays: &[ChannelDisplay]) -> Result<TileImage, String> {
+    match tile.data {
+        TileData::Channels {
+            pixel_type,
+            channels,
+            planes,
+        } if channels.len() <= MAX_GPU_CHANNELS && tile.width > 0 && tile.height > 0 => {
+            Ok(TileImage::Channels(RawTile::new(
+                tile.width,
+                tile.height,
+                pixel_type,
+                channels,
+                &planes,
+            )))
+        }
+        _ => decode(tile, true, displays).map(TileImage::Rgba),
+    }
+}
 
 /// A decoded tile ready for upload: level 0 first, each mip half the size.
 #[derive(Debug, Clone, PartialEq)]
@@ -95,6 +218,34 @@ pub fn half(src: &[u8], w: u32, h: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_tiles_keep_raw_units() {
+        let t = Tile {
+            width: 2,
+            height: 1,
+            data: TileData::Channels {
+                pixel_type: PixelType::U8,
+                channels: vec![3, 5],
+                planes: vec![vec![7, 255], vec![1]],
+            },
+        };
+        let TileImage::Channels(r) = decode_for_gpu(t, &[]).unwrap() else {
+            panic!("expected planes")
+        };
+        assert_eq!((r.format, r.channels.clone()), (RawFormat::U16, vec![3, 5]));
+        assert_eq!(r.layer(0), &[7, 0, 255, 0]);
+        // Short planes are padded.
+        assert_eq!(r.layer(1), &[1, 0, 0, 0]);
+
+        let plane: Vec<u8> = [70_000u32, 3]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let r = RawTile::new(2, 1, PixelType::U32, vec![0], &[plane]);
+        assert_eq!(r.format, RawFormat::F32);
+        assert_eq!(&r.layer(0)[..4], &70_000f32.to_le_bytes());
+    }
 
     #[test]
     fn mip_chain_ends_at_one_pixel() {

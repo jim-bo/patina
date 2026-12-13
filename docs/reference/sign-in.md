@@ -1,6 +1,9 @@
 # Single sign-on for desktop and web (research)
 
-Researched 2026-12-12 for a later phase. Nothing here is built yet.
+Researched 2026-12-12 for a later phase. Phase 9 built most of it: see
+[docs/sign-in.md](../sign-in.md) for what exists and how to set it up. Not
+built yet: refresh tokens, back-channel logout, SCIM and the local-app
+password.
 
 **Recommendation in one paragraph.** Make the Patina server the only
 OpenID Connect (OIDC) client of the institution's identity provider, and let

@@ -5,9 +5,9 @@
 //! Phase 1 makes the data model ready: [`SlideInfo`](crate::SlideInfo)
 //! describes channels and the pixel type, tiles can carry per-channel planes,
 //! and [`TileSource::tile_channels`](crate::TileSource::tile_channels) reads
-//! only the channels on screen. The viewer composites channels with
-//! [`composite`] for now; the multiplex phase moves that to the GPU with a
-//! channel panel for colours, ranges and toggles.
+//! only the channels on screen. The viewer blends channels on the GPU with
+//! the same formula as [`composite`], which stays as the CPU reference and
+//! is used for the overview and other one-off images.
 
 use serde::{Deserialize, Serialize};
 
@@ -348,8 +348,8 @@ impl ChannelDisplay {
 ///
 /// `planes[i]` holds channel `channels[i]`, `pixels` samples each, and
 /// `displays` is indexed by channel number. This is the CPU reference; the
-/// multiplex phase does the same per pixel on the GPU so channel changes do
-/// not re-read tiles.
+/// viewer does the same per pixel on the GPU (patina-app's `render.rs`) so
+/// channel changes do not re-read tiles.
 pub fn composite(
     pixel_type: PixelType,
     channels: &[u32],
