@@ -90,6 +90,16 @@ the command registry with the user's permissions, PHI gating by locality,
 audit and budgets, and how it relates to external MCP agents. Proposes
 Phase 11.
 
+## Public datasets
+
+[public-datasets.md](public-datasets.md) inventories public pathology and
+spatial imaging data (IDC, GDC, TCIA, HTAN, IDR and BioImage Archive, HuBMAP,
+CAMELYON, PANDA, TIGER, ACROBAT, ANHIR, Orion CRC, MCMICRO, HEST-1k and
+others) with access, licence, size, formats and range-read support, and
+proposes Phase 13: a versioned catalog of public datasets, lock files with
+checksums that feed the bulk import pipeline, and streaming in place with
+range reads instead of hosting any data.
+
 ## QuPath
 
 | Area | Page |
