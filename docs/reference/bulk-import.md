@@ -621,19 +621,18 @@ Decided by the owner on 2026-12-12:
 6. **Cases are records**, not only labels.
 7. **In place first.** The server registers slides where they sit on shared
    storage (12b); upload into server storage follows (12c).
+8. **OME-Zarr only when needed**: when a dataset is published, or for slides
+   that read badly; originals are never converted wholesale.
 
 Still open:
 
-1. **OME-Zarr:** only when a dataset is published or a slide needs it
-   (proposed; see "Distributing images for ML"), or convert every server
-   slide?
-2. **Desktop to server:** one-way publish now and two-way sync later or never
+1. **Desktop to server:** one-way publish now and two-way sync later or never
    (proposed)?
-3. **Agents:** the assistant never starts a job (proposed); may other agents
+2. **Agents:** the assistant never starts a job (proposed); may other agents
    start small imports (under 20 slides) on their own?
-4. **Path mapping:** named storage locations with per-computer roots
+3. **Path mapping:** named storage locations with per-computer roots
    (proposed), or absolute paths with search-to-relink?
-5. **Release:** does the submitter release, or does release happen
+4. **Release:** does the submitter release, or does release happen
    automatically when checks pass?
-6. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+5. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
    (PHI)? 12a needs neither.
