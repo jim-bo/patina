@@ -44,6 +44,8 @@ pub struct ServerFile {
     pub server: ServerSection,
     #[serde(default)]
     pub auth: AuthConfig,
+    #[serde(default)]
+    pub phi: crate::phi::PhiConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

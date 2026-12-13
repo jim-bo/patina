@@ -34,6 +34,7 @@ pub mod error;
 pub mod jobs;
 pub mod mcp;
 pub mod oidc;
+pub mod phi;
 pub mod pixels;
 pub mod server;
 pub mod sso;

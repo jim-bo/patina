@@ -301,11 +301,27 @@ async fn download_models(
             ..Default::default()
         },
         Box::new(move |p: &Progress| {
-            let source = patina_analysis::fetch::default_source();
-            let got = patina_analysis::fetch::install(&source, &dest, &names, p)?;
-            server.rescan_models();
-            let names: Vec<String> = got.into_iter().map(|o| o.name).collect();
-            Ok(json!({ "models": names }))
+            // `ocrs` is the PHI check's OCR (docs/phi.md), fetched from the
+            // ocrs project's own storage; every other name is a detector.
+            let ocr = names.is_empty() || names.iter().any(|n| n == crate::phi::OCR_MODELS);
+            let detectors: Vec<String> = names
+                .iter()
+                .filter(|n| *n != crate::phi::OCR_MODELS)
+                .cloned()
+                .collect();
+            let mut installed = Vec::new();
+            if names.is_empty() || !detectors.is_empty() {
+                let source = patina_analysis::fetch::default_source();
+                let got = patina_analysis::fetch::install(&source, &dest, &detectors, p)?;
+                server.rescan_models();
+                installed.extend(got.into_iter().map(|o| o.name));
+            }
+            if ocr {
+                p.set_message("Downloading the PHI check's OCR models");
+                patina_phi::models::install_ocrs(&dest.join(crate::phi::OCR_MODELS))?;
+                installed.push(crate::phi::OCR_MODELS.to_owned());
+            }
+            Ok(json!({ "models": installed }))
         }),
     );
     Ok(Json(job.status()))

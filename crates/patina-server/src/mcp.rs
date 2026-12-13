@@ -38,8 +38,9 @@ only annotations your access allows. Every change is kept in the annotation hist
 Cell detection and measuring run on the server as background jobs (detect_cells, measure_cells): \
 poll job_status, then read detections_summary. To set up a study: create_project, find the files \
 with list_server_files, then register_slides with each slide's case, a dataset and tags (the tag \
-needs-review queues slides for people to review); phi_status shows each slide's PHI status and \
-set_phi can flag slides but never clear them.";
+needs-review queues slides for people to review). Registered slides are checked for PHI in a \
+background job (phi_check runs it again); phi_status shows each slide's PHI status and set_phi can \
+flag slides but never clear them.";
 
 struct McpState {
     server: Arc<Server>,
@@ -592,6 +593,28 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "phi_check",
+        title: "Check slides for PHI",
+        description: "Check slides on the server for PHI again (every slide in the project when none are named): metadata, file names, label and macro text and barcodes, and writing on the slide. New slides are checked when they are added. Results stay with each slide: pairs under source phi (with a masked report), the tag needs-review when flagged, Candidate boxes where writing is, and the PHI status flagged or no_findings (a person's contains_phi or deidentified is kept). Returns a job; poll job_status. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids; all of the project's when left out." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/phi/check", project(a)?),
+                json!({ "slides": strings(a, "slides") }),
+            ))
+        },
+    },
+    Tool {
         name: "list_detectors",
         title: "List cell detectors",
         description: "Cell detection models this server can run (StarDist, Cellpose-SAM), whether each is ready, and their parameters. Empty until an administrator downloads models (download_models).",
@@ -703,7 +726,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "job_status",
         title: "Job status",
-        description: "Progress of a background job (detect_cells, measure_cells, download_models): state queued, running, cancelling, done, failed or cancelled; work done of total; seconds; result or error.",
+        description: "Progress of a background job (detect_cells, measure_cells, phi_check, download_models): state queued, running, cancelling, done, failed or cancelled; work done of total; seconds; result or error.",
         schema: || {
             props(
                 json!({ "job": { "type": "string", "description": "Job id, as the call that started it returned." } }),

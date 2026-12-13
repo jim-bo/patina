@@ -104,7 +104,7 @@ Tools: `whoami`, `list_projects`, `project_access`, `list_slides`,
 `save_annotations`, `annotation_revisions`, `list_datasets`, `list_tags`,
 `tag_slides`, `set_metadata`, `audit_log`; for setting up a study
 `create_project`, `list_server_files`, `register_slides`, `create_dataset`,
-`link_slides`, `unlink_slides`, `phi_status` and `set_phi`; and for analysis
+`link_slides`, `unlink_slides`, `phi_check`, `phi_status` and `set_phi`; and for analysis
 on the server `list_detectors`, `list_models`, `download_models`
 (administrators), `detect_cells`, `measure_cells`, `job_status`, `list_jobs`,
 `cancel_job` and `detections_summary`. Each call is replayed as a
@@ -134,7 +134,10 @@ people to review:
    catalog writes) until cases become records; at most 200 files go in one
    call, and a large study is an import plan's job, started by a person.
    Tagging slides `needs-review` queues them for the review queue.
-4. `phi_status` lists each slide's PHI status, `unknown` until set.
+4. Each registered slide is checked for PHI in a background job
+   ([phi.md](phi.md#on-a-server)): its status becomes `flagged` or
+   `no_findings`, flagged slides are tagged `needs-review`, and `phi_check`
+   runs the check again. `phi_status` lists each slide's PHI status.
    `set_phi` lets an agent tighten it (`flagged`, with what it saw in
    `reason`, or `contains_phi`) but never clear it: `no_findings` comes only
    from the PHI check and `deidentified` only from a person who certifies it
