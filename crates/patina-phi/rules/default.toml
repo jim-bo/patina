@@ -1,0 +1,430 @@
+# Patina PHI check: field rules (Phase 10a, docs/phi.md).
+#
+# Every value the inventory finds has a location (see `patina phi check
+# --inventory`). The first rule whose `match` fits decides its class:
+#
+#   safe   not checked (pixel sizes, dimensions, compression, channel names)
+#   phi    always a finding when it has a value (patient, accession, barcode,
+#          dates, operator, scanner serial)
+#   check  the value detectors (dates, accession numbers, MRNs, phone,
+#          e-mail, site patterns) decide
+#
+# A text value no rule matches is a finding ("unclassified"): a field nobody
+# has looked at blocks a clean result instead of passing (ImageDePHI's
+# fail-closed rule). Numbers no rule matches are checked by the detectors.
+#
+# `match` is a glob over the location, case-insensitive: `*` stays inside one
+# path segment, `**` crosses segments. A site can add rules in its own file
+# (`--rules`); those come first.
+#
+# Sources for the per-format fields: wsi-anon (EMPAIA, MIT) and Bauer et al.
+# 2023 (PMC10185865), ImageDePHI's rule sets, and DICOM PS3.15 Annex E.
+
+version = "2026-12-13.1"
+
+# ---------------------------------------------------------------- names
+
+[[rule]]
+match = "name"
+class = "check"
+[[rule]]
+match = "path/*"
+class = "check"
+[[rule]]
+match = "error/**"
+class = "phi"
+kind = "unreadable"
+
+# ---------------------------------------------------------------- images
+
+[[rule]]
+match = "image/thumbnail"
+class = "safe"
+[[rule]]
+match = "image/label"
+class = "phi"
+kind = "label-image"
+[[rule]]
+match = "image/macro"
+class = "phi"
+kind = "macro-image"
+[[rule]]
+match = "image/*"
+class = "phi"
+kind = "extra-image"
+
+# ---------------------------------------------------------------- TIFF tags
+# Baseline and extension tags (TIFF 6.0, GeoTIFF-free). Structural numbers
+# are safe; text tags that name people, places or times are PHI.
+
+[[rule]]
+match = "tiff/**/tag 269"   # DocumentName
+class = "phi"
+kind = "name"
+[[rule]]
+match = "tiff/**/tag 285"   # PageName
+class = "check"
+[[rule]]
+match = "tiff/**/tag 306"   # DateTime
+class = "phi"
+kind = "date"
+[[rule]]
+match = "tiff/**/tag 315"   # Artist
+class = "phi"
+kind = "person"
+[[rule]]
+match = "tiff/**/tag 316"   # HostComputer
+class = "phi"
+kind = "device"
+[[rule]]
+match = "tiff/**/tag 271"   # Make
+class = "safe"
+[[rule]]
+match = "tiff/**/tag 272"   # Model
+class = "safe"
+[[rule]]
+match = "tiff/**/tag 305"   # Software
+class = "check"
+[[rule]]
+match = "tiff/**/tag 33432" # Copyright
+class = "check"
+[[rule]]
+match = "tiff/**/tag 32781" # ImageID (Aperio, Leica)
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "tiff/**/tag 270"   # ImageDescription in a shape nobody parses
+class = "check"
+
+[[rule]]
+match = "tiff/**/tag {254,255,256,257,258,259,262,263,264,265,266,273,274,277,278,279,280,281,282,283,284,286,287,290,291,292,293,296,297,301,317,318,319,320,321,322,323,324,325,330,332,338,339,340,341,347,529,530,531,532,700,32997,32998,33550,33922,34264,34665,34675,34853,40965,50838,50839}"
+class = "safe"
+
+# EXIF (inside exif[i]): times and people are PHI, camera settings safe.
+[[rule]]
+match = "tiff/**/exif*/tag {36867,36868,36880,36881,36882,37520,37521,37522}"
+class = "phi"
+kind = "date"
+[[rule]]
+match = "tiff/**/exif*/tag {37510,42016,42032,42033,42034,42035,42036,42037}"
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "tiff/**/exif*/tag *"
+class = "safe"
+[[rule]]
+match = "tiff/**/gps*/tag *"
+class = "phi"
+kind = "place"
+[[rule]]
+match = "tiff/**/interop*/tag *"
+class = "safe"
+
+# Hamamatsu NDPI private tags.
+[[rule]]
+match = "tiff/**/tag 65427"  # Reference: the slide's identifier
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "tiff/**/tag 65442"  # ScannerSerialNumber
+class = "phi"
+kind = "device"
+[[rule]]
+match = "tiff/**/tag {65420,65421,65422,65423,65424,65425,65426,65428,65432,65439,65440,65441,65443,65444,65445,65446,65447,65448,65455,65456,65457,65458}"
+class = "safe"
+[[rule]]
+match = "tiff/**/tag 65449/kv/{Created,Updated,*Date*,*Time*}"
+class = "phi"
+kind = "date"
+[[rule]]
+match = "tiff/**/tag 65449/kv/{*Serial*,*S/N*,*SN}"
+class = "phi"
+kind = "device"
+[[rule]]
+match = "tiff/**/tag 65449/kv/*"
+class = "check"
+
+# ---------------------------------------------------------------- Aperio SVS
+# ImageDescription: `Aperio Image Library ...|Key = Value|...`.
+
+[[rule]]
+match = "tiff/**/aperio/{Filename,Date,Time,User,ImageID,Barcode,SlideID,Title,Patient*,Accession*,Case*,Specimen*,Block*,Label*,Rack,Slot,DSR ID,ScanScope ID,Scanner*Serial*,Hostname,Host Name,Operator*,Technician*,Description}"
+class = "phi"
+kind = "aperio-field"
+[[rule]]
+match = "tiff/**/aperio/{header,AppMag,StripeWidth,StripeCount,MPP,Left,Top,LineCameraSkew,LineAreaXOffset,LineAreaYOffset,Focus Offset,OriginalWidth,OriginalHeight,Originalheight,Filtered,ICC Profile,Exposure Time,Exposure Scale,Display Color,Gamma*,Session Mode,Time Zone,Compression*,Parmset,Software*,Firmware*,Objective*,Magnification*,BitDepth,Channel*,Background*,Focus*,Stitching*,Scan*Mode*,TotalDepth,Layer*,Offset*}"
+class = "safe"
+
+# ---------------------------------------------------------------- generic key=value descriptions
+
+# ImageJ hyperstack descriptions.
+[[rule]]
+match = "tiff/**/kv/{ImageJ,images,channels,slices,frames,hyperstack,mode,unit,spacing,loop,min,max,finterval,fps,xorigin,yorigin,zorigin,cf,c0,c1,vunit,Ranges,LUTs,Labels}"
+class = "safe"
+
+[[rule]]
+match = "tiff/**/kv/{*date*,*time*,*user*,*operator*,*patient*,*barcode*,*accession*,*serial*,*name*}"
+class = "phi"
+kind = "field"
+
+# ---------------------------------------------------------------- OME-XML
+# In a TIFF ImageDescription (`.../xml/OME/...`) or a Zarr METADATA.ome.xml.
+
+[[rule]]
+match = "**/OME/Experimenter{,/**,@*}"
+class = "phi"
+kind = "person"
+[[rule]]
+match = "**/OME/ExperimenterGroup{,/**,@*}"
+class = "phi"
+kind = "person"
+[[rule]]
+match = "**/OME/Image/AcquisitionDate"
+class = "phi"
+kind = "date"
+[[rule]]
+match = "**/OME/Instrument/**@{SerialNumber,LotNumber}"
+class = "phi"
+kind = "device"
+[[rule]]
+match = "**/OME/Instrument{,/**,@*}"
+class = "safe"
+[[rule]]
+match = "**/OME/Image{@Name,/Description}"
+class = "check"
+[[rule]]
+match = "**/OME/Image/Pixels/Channel@Name"
+class = "check"
+[[rule]]
+match = "**/OME/Image/Pixels/TiffData/UUID@FileName"
+class = "check"
+[[rule]]
+match = "**/OME/Image/Pixels{,/**,@*}"
+class = "safe"
+[[rule]]
+match = "**/OME/Image{@ID,/ExperimenterRef@ID,/ExperimenterGroupRef@ID,/InstrumentRef@ID,/ObjectiveSettings@*,/ImagingEnvironment@*,/StageLabel@*,/AnnotationRef@ID,/ROIRef@ID}"
+class = "safe"
+[[rule]]
+match = "**/OME@{UUID,Creator}"
+class = "safe"
+[[rule]]
+match = "**/OME/Plate{,/**,@*}"
+class = "check"
+[[rule]]
+match = "**/OME/StructuredAnnotations/**@{ID,Namespace}"
+class = "safe"
+[[rule]]
+match = "**/OME/StructuredAnnotations/**/AnnotationRef@ID"
+class = "safe"
+# OriginalMetadata: everything the converter carried over. Dimensions are
+# safe; acquisition settings go to the detectors (before the PHI words, so
+# "Exposure time" is not a time); fields with patient, date or operator
+# words are PHI; the rest unclassified.
+[[rule]]
+match = "**/OriginalMetadata[{*size*,*offset*,*Width*,*Height*,*Length*,*Spacing*,*Resolution*,*Bits*,*Samples*,*Count*,*Number*,*Index*,*Photometric*,*SubSampling*,*Compression*,*Planar*,*Orientation*,*Predictor*,*SampleFormat*,*TileWidth*,*TileLength*,*ResolutionUnit*}]"
+class = "safe"
+[[rule]]
+match = "**/OriginalMetadata[{*Exposure*,*Objective*,*Magnification*,*Width*,*Height*,*Size*,*Resolution*,*Pixel*,*Channel*,*Wavelength*,*Bit*,*Compression*,*Gain*,*Binning*,*Offset*,*Zoom*,*NA*,*Dimension*,*Type*,*Version*,*Software*,*Model*,*Manufacturer*,*Filter*,*Dye*,*Fluor*,*Emission*,*Excitation*,*Spacing*,*Physical*,*Plane*,*Tile*,*Focus*,*Z*,*Stage*,*Position*}]"
+class = "check"
+[[rule]]
+match = "**/OriginalMetadata[{*Patient*,*Accession*,*Barcode*,*Date*,*Time*,*User*,*Operator*,*Serial*,*Filename*,*File Name*,*Case*,*Specimen*,*Institution*,*Physician*,*Label*,*Comment*}]"
+class = "phi"
+kind = "original-metadata"
+[[rule]]
+match = "**/M[{*date*,*patient*,*user*,*operator*,*barcode*,*accession*,*serial*}]"
+class = "phi"
+kind = "map-annotation"
+[[rule]]
+match = "**/M[*]"
+class = "check"
+
+# ---------------------------------------------------------------- Philips TIFF
+# ImageDescription: `<DataObject ObjectType="DPUfsImport">` with Attribute
+# elements named by key.
+
+[[rule]]
+match = "**/Attribute[{DICOM_PATIENT*,DICOM_ACCESSION*,DICOM_ACQUISITION_DATETIME,DICOM_DATE*,DICOM_TIME*,DICOM_STUDY_DATE,DICOM_STUDY_TIME,DICOM_STUDY_ID,DICOM_STUDY_INSTANCE_UID,DICOM_SERIES_INSTANCE_UID,DICOM_DEVICE_SERIAL_NUMBER,DICOM_INSTITUTION*,DICOM_OPERATOR*,DICOM_REFERRING*,DICOM_STATION_NAME,PIM_DP_UFS_BARCODE,PIM_DP_SOURCE_FILE,PIM_DP_SCANNER_OPERATOR_ID,PIM_DP_SCANNER_RACK_NUMBER,PIM_DP_SCANNER_SLOT_NUMBER,PIM_DP_UFS_INTERFACE_VERSION_DATE,UFS_IMAGE_GENERAL_HEADERS}]"
+class = "phi"
+kind = "philips-field"
+[[rule]]
+match = "**/Attribute[{DICOM_MANUFACTURER,DICOM_SOFTWARE_VERSIONS,DICOM_BITS_ALLOCATED,DICOM_BITS_STORED,DICOM_HIGH_BIT,DICOM_PIXEL_REPRESENTATION,DICOM_PIXEL_SPACING,DICOM_PHOTOMETRIC_INTERPRETATION,DICOM_PLANAR_CONFIGURATION,DICOM_SAMPLES_PER_PIXEL,DICOM_LOSSY_IMAGE_COMPRESSION*,DICOM_DERIVATION_DESCRIPTION,DICOM_ICCPROFILE,DICOM_IMAGE_TYPE,DICOM_ROWS,DICOM_COLUMNS,PIM_DP_IMAGE_TYPE,PIM_DP_IMAGE_ROWS,PIM_DP_IMAGE_COLUMNS,PIM_DP_SCANNED_IMAGES,PIM_DP_UFS_INTERFACE_VERSION,PIM_DP_SCANNER_CALIBRATION_STATUS,PIM_DP_SCANNER_OPERATING_MODE,PIM_DP_SCANNER_MODULE_ID,UFS_IMAGE_PIXEL_TRANSFORMATION_METHOD,UFS_IMAGE_BLOCK_HEADER*,UFS_IMAGE_DIMENSION*,UFS_IMAGE_VALID_DATA_ENVELOPES,UFS_IMAGE_BLOCK_COMPRESSION_METHOD,UFS_IMAGE_BLOCK_HEADER_TABLE,UFS_IMAGE_DIMENSION_RANGES,UFS_IMAGE_DIMENSION_SCALE_FACTOR,UFS_IMAGE_DIMENSION_UNIT,UFS_IMAGE_DIMENSION_NAME,UFS_IMAGE_DIMENSION_TYPE,UFS_IMAGE_DIMENSION_DISCRETE_VALUES_STRING,UFS_IMAGE_DIMENSION_IN_BLOCK,UFS_IMAGE_DIMENSION_OVERLAP,UFS_IMAGE_DIMENSION_RANGE,UFS_IMAGE_DIMENSIONS_OVER_BLOCK,UFS_IMAGE_DIMENSION_DISCRETE_VALUES,UFS_IMAGE_DIMENSION_SCALE_FACTOR,UFS_IMAGE_DIMENSION_IDS,PIIM_PIXEL_DATA_REPRESENTATION_SEQUENCE,PIIM_PIXEL_DATA_REPRESENTATION_NUMBER,PIIM_PIXEL_DATA_REPRESENTATION_COLUMNS,PIIM_PIXEL_DATA_REPRESENTATION_ROWS,PIIM_DP_PIXEL_DATA_REPRESENTATION_POSITION,PIIM_DP_SCANNER_*,PIM_DP_IMAGE_DATA,PIIM_*}]{,@*,#data,/**}"
+class = "safe"
+[[rule]]
+match = "**/DataObject@ObjectType"
+class = "safe"
+[[rule]]
+match = "**/Attribute[*]@{Group,Element,PMSVR}"
+class = "safe"
+
+# ---------------------------------------------------------------- Leica SCN, Ventana BIF, others (XML)
+
+[[rule]]
+match = "**/scn/collection/barcode"
+class = "phi"
+kind = "barcode"
+[[rule]]
+match = "**/{creationDate,@creationDate,*@creationDate,*/creationDate}"
+class = "phi"
+kind = "date"
+[[rule]]
+match = "**/scn/collection{@name,/image@name,/image/creationDate}"
+class = "phi"
+kind = "name"
+[[rule]]
+match = "**/scn/collection{@uuid,@sizeX,@sizeY,/image@uuid,/image/view@*,/image/pixels@*,/image/pixels/dimension@*,/image/device@*,/image/scanSettings/**}"
+class = "safe"
+[[rule]]
+match = "**/iScan@{BarCode*,Barcode*,ScanDate*,Scan Date*,UnitNumber,Unit Number,Operator*,UserName*,Slide*Label*,Slide*Name*,ScannerSerial*}"
+class = "phi"
+kind = "ventana-field"
+[[rule]]
+match = "**/iScan@{Magnification,ScanRes,Z-layers,Z-spacing,ScannerModel,BuildVersion,BuildDate,ScanWhitePoint,FocusMode,FocusQuality,Mode,ImageQuality,ScanType}"
+class = "safe"
+
+# ---------------------------------------------------------------- DICOM
+# PS3.15 Annex E, Basic Application Level Confidentiality Profile, for the
+# attributes a WSI carries. Locations are `dicom/file[i]/(gggg,eeee)`, and
+# sequences add `/item/(gggg,eeee)`.
+
+[[rule]]
+match = "dicom/**({0010,0038,4008},*)"           # patient, visit, results
+class = "phi"
+kind = "patient"
+[[rule]]
+match = "dicom/**(0008,{0012,0013,0020,0021,0022,0023,0024,0025,002A,0030,0031,0032,0033,0034,0035})"  # dates and times
+class = "phi"
+kind = "date"
+[[rule]]
+match = "dicom/**(0008,{0014,0018,0050,0080,0081,0082,0090,0092,0094,0096,1010,1040,1041,1048,1049,1050,1052,1060,1062,1070,1072,1080,1084,1155,1195,4000})"
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "dicom/**(0018,{1000,1002,1004,1005,1007,1008,1009,1030,1400,9424,A003})"
+class = "phi"
+kind = "device"
+[[rule]]
+match = "dicom/**(0020,{000D,000E,0010,0052,0200,3401,3404,3406,4000,9161,9164})"
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "dicom/**(0032,*)"
+class = "phi"
+kind = "study"
+[[rule]]
+match = "dicom/**(0040,{0512,0513,0551,0554,0555,0562,0600,0602,0610,1001,1004,1005,1010,1011,1102,1103,1400,2001,2008,2009,2010,2400,3001,4023,A027,A073,A075,A088,A123,A124,A730,DB0C,DB0D})"
+class = "phi"
+kind = "specimen"
+[[rule]]
+match = "dicom/**(0040,{0002,0003,0004,0005,0006,0007,0009,0010,0011,0012,0241,0242,0243,0244,0245,0250,0251,0253,0254,0275,0280,A030,A032,A121,A122})"
+class = "phi"
+kind = "procedure"
+[[rule]]
+match = "dicom/**(0002,{0003,0013,0016,0017,0018})"
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "dicom/**(0008,{0017,0019})"   # Acquisition UID, Pyramid UID
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "dicom/**(0018,A002)"          # Contribution DateTime
+class = "phi"
+kind = "date"
+[[rule]]
+match = "dicom/**{(0008,0110),(0020,9222),(0020,9221),(5200,9229),(5200,9230),(0048,0105),(0048,0006),(0048,0021),(0040,0710)}{,/**}"
+class = "safe"
+[[rule]]
+match = "dicom/**(0008,{0201,9007})"
+class = "safe"
+[[rule]]
+match = "dicom/**(0020,{1040,9311,9421})"
+class = "safe"
+[[rule]]
+match = "dicom/**(0008,{1030,103E,1080,2111,4000})"
+class = "check"
+[[rule]]
+match = "dicom/**(0040,0560)"  # Specimen Description Sequence (items below)
+class = "safe"
+[[rule]]
+match = "dicom/**(0002,*)"
+class = "safe"
+[[rule]]
+match = "dicom/**(0008,{0005,0008,0016,0060,0064,0068,0070,1090,0100,0102,0104,0105,0106,010B,010D,010F,0117,9205,9206,9207,9208})"
+class = "safe"
+[[rule]]
+match = "dicom/**(0018,{0050,0088,1020,1050,1060,1061,1062,1069,1110,1111,1114,1150,1151,1152,1160,1190,1191,1200,1201,1210,6000,7000,7001,7002,7003,7004,7005,7006,7008,7010,7011,7012,7014,7016,7020,7022,7024,7026,7028,702A,702B,7030,7032,7034,9004})"
+class = "safe"
+[[rule]]
+match = "dicom/**(0020,{0011,0012,0013,0020,0032,0037,0060,0062,9110,9111,9113,9128,9157,9162,9163,9165,9221,9222,9228,9238,9241})"
+class = "safe"
+[[rule]]
+match = "dicom/**(0022,*)"
+class = "safe"
+[[rule]]
+match = "dicom/**(0028,*)"
+class = "safe"
+[[rule]]
+match = "dicom/**(0048,*)"
+class = "safe"
+[[rule]]
+match = "dicom/**(0052,*)"
+class = "safe"
+[[rule]]
+match = "dicom/**(5200,*)"
+class = "safe"
+[[rule]]
+match = "dicom/**(2050,*)"
+class = "safe"
+[[rule]]
+match = "dicom/**(0040,{0518,051A,0520,0612,0620,08EA,A040,A043,A160,A168,A170,A0B0,A121,9096,9210,9211,9212,9216,9224,9225})"
+class = "safe"
+
+# ---------------------------------------------------------------- MRXS (3DHISTECH)
+
+[[rule]]
+match = "mrxs/Slidedat.ini/[GENERAL]/{SLIDE_ID,SLIDE_NAME,SLIDE_CREATIONDATETIME,SLIDE_UTC_CREATIONDATETIME,SLIDE_LABEL*,PROJECT_NAME,*BARCODE*,*USER*,*OPERATOR*,*SERIAL*}"
+class = "phi"
+kind = "mrxs-field"
+[[rule]]
+match = "mrxs/Slidedat.ini/[GENERAL]/{SLIDE_VERSION,SLIDE_TYPE,CameraImageDivisionsPerSide,IMAGENUMBER_X,IMAGENUMBER_Y,OBJECTIVE_MAGNIFICATION,OBJECTIVE_NAME,CAMERA_TYPE,CameraBitDepth,CAMERA_*,MICROSCOPE_*,VIMSLIDE_*,CURRENT_SLIDE_VERSION,SLIDE_CONTENT,COMPRESSION*,*_PIXEL_SIZE*,*_RESOLUTION*}"
+class = "safe"
+[[rule]]
+match = "mrxs/Slidedat.ini/{[HIERARCHICAL],[DATAFILE],[LAYER_*],[NONHIERLAYER_*],[SCANNER_*],[SCANNER_INFO*]}/*"
+class = "safe"
+[[rule]]
+match = "mrxs/Slidedat.ini/**/*"
+class = "check"
+
+# ---------------------------------------------------------------- OME-Zarr
+
+[[rule]]
+match = "zarr/**/{multiscales,ome/multiscales}/**"
+class = "safe"
+[[rule]]
+match = "zarr/**/{omero,ome/omero}/{name,channels/*/label}"
+class = "check"
+[[rule]]
+match = "zarr/**/{omero,ome/omero}/**"
+class = "safe"
+[[rule]]
+match = "zarr/**/{_creator,ome/version,bioformats2raw.layout,zarr_format,node_type,shape,data_type,chunk_grid/**,chunk_key_encoding/**,codecs/**,fill_value,dimension_names/*,dimension_names,chunks,dtype,compressor/**,filters,filters/**,order,dimension_separator,attributes/ome/version,storage_transformers}"
+class = "safe"
+[[rule]]
+match = "zarr/**/{plate,well,ome/plate,ome/well}/**"
+class = "check"
+[[rule]]
+match = "zarr/**/xml/**"
+class = "check"
+
+# ---------------------------------------------------------------- Hamamatsu VMS / VMU (key=value text)
+
+[[rule]]
+match = "ini/**/{Reference,AuthCode,Creator,*Date*,*Time*,*Serial*,*S/N*,*Barcode*,*User*}"
+class = "phi"
+kind = "vms-field"
+[[rule]]
+match = "ini/**/{ImageFile*,MapFile,OptimisationFile,MacroImage}"
+class = "check"
+[[rule]]
+match = "ini/**/{NoLayers,NoJpegColumns,NoJpegRows,PhysicalWidth,PhysicalHeight,LayerSpacing,XOffsetFromSlideCentre,YOffsetFromSlideCentre,SourceLens,ImageWidth,ImageHeight,PhysicalMacroWidth,PhysicalMacroHeight,MacroWidth,MacroHeight,FocalPlane*,BitsPerPixel,PixelOrder,Magnification,NoFocusPlanes,ScanArea*,Illumination*,Version}"
+class = "safe"

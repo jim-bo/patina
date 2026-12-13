@@ -1,0 +1,29 @@
+[package]
+name = "patina-phi"
+description = "PHI checks for slide files: a raw metadata inventory, field rules, value detectors and a masked report (Phase 10a)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-core.workspace = true
+patina-slide.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex = "1"
+roxmltree = "0.21"
+sha2 = "0.10"
+toml = "1"
+# DICOM attributes. Already built for wsi-rs's DICOM WSI reader.
+dicom-object = "0.9"
+dicom-core = "0.9"
+dicom-dictionary-std = "0.9"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -5,6 +5,7 @@
 const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina serve [--help]   run a Patina server on this computer (one account)
        patina catalog [--help] public datasets: list, resolve to a lock file, fetch
+       patina phi [--help]     check slides for PHI (metadata, file names, label images)
 
   SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
                         or a project file (*.patina), imported into the slide library
@@ -51,6 +52,11 @@ fn main() -> eframe::Result {
         std::process::exit(patina_catalog::cli::main(
             std::env::args().skip(2).collect(),
         ));
+    }
+
+    // `patina phi`: the local PHI check (Phase 10a).
+    if std::env::args().nth(1).as_deref() == Some("phi") {
+        std::process::exit(patina_phi::cli::main(std::env::args().skip(2).collect()));
     }
 
     let mut opts = StartOptions::default();

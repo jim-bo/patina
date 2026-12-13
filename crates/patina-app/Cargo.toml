@@ -49,6 +49,8 @@ patina-remote.workspace = true
 patina-slide.workspace = true
 # Phase 13: public datasets (catalog, lock files) and `patina catalog`.
 patina-catalog.workspace = true
+# Phase 10a: `patina phi`, the local PHI check.
+patina-phi.workspace = true
 # `patina serve`: the optional server, run on this computer.
 patina-server.workspace = true
 patina-project.workspace = true

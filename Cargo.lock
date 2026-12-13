@@ -5483,6 +5483,7 @@ dependencies = [
  "patina-core",
  "patina-ext-example",
  "patina-macos",
+ "patina-phi",
  "patina-project",
  "patina-register",
  "patina-remote",
@@ -5546,6 +5547,24 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+]
+
+[[package]]
+name = "patina-phi"
+version = "0.1.0"
+dependencies = [
+ "dicom-core",
+ "dicom-dictionary-std",
+ "dicom-object",
+ "patina-core",
+ "patina-slide",
+ "regex",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

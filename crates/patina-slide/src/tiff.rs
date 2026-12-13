@@ -54,6 +54,44 @@ const JPEG_TABLES: u16 = 347;
 /// exhausting memory.
 const MAX_CHUNK_BYTES: u64 = 1 << 30;
 
+/// Largest tag value [`Tiff::dump`] reads (bigger ones are listed, not read).
+const MAX_RAW_TAG: u64 = 64 << 20;
+/// Numeric arrays longer than this (tile offsets) are listed, not read.
+const MAX_RAW_NUMBERS: u64 = 64;
+
+/// One IFD entry as [`Tiff::dump`] lists it.
+#[derive(Debug, Clone)]
+pub struct RawTag {
+    /// Where the IFD sits: `ifd[2]`, `ifd[0]/sub[1]`, `ifd[0]/exif[0]`.
+    pub ifd: String,
+    pub tag: u16,
+    /// The TIFF field type (2 is ASCII, 7 UNDEFINED, and so on).
+    pub typ: u16,
+    pub count: u64,
+    pub value: RawValue,
+}
+
+/// A raw tag value.
+#[derive(Debug, Clone)]
+pub enum RawValue {
+    /// ASCII, split at NULs into its strings.
+    Text(Vec<String>),
+    /// BYTE, SBYTE or UNDEFINED.
+    Bytes(Vec<u8>),
+    /// Every numeric type, as f64.
+    Numbers(Vec<f64>),
+    /// Too large, or of a type this reader does not know.
+    Skipped,
+}
+
+/// The strings in an ASCII value: split at NULs, empty ones dropped.
+fn ascii_values(b: &[u8]) -> Vec<String> {
+    b.split(|&c| c == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect()
+}
+
 /// The value of one IFD entry. Integers of every width are widened to u64.
 #[derive(Debug, Clone)]
 enum Value {
@@ -347,6 +385,184 @@ impl Tiff {
             tags.insert(tag, value);
         }
         Ok(tags)
+    }
+
+    /// Every entry of every IFD in the file, raw, for metadata scans (the PHI
+    /// check): the main chain, SubIFDs, and the EXIF, GPS and interoperability
+    /// IFDs they point to. Unlike [`Tiff::image`] this keeps private tags and
+    /// every value type. Long numeric arrays (tile offsets and the like) keep
+    /// their count but not their values.
+    pub fn dump(&self) -> Result<Vec<RawTag>> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut todo: Vec<(String, u64)> = self
+            .ifd_offsets()?
+            .into_iter()
+            .enumerate()
+            .map(|(i, off)| (format!("ifd[{i}]"), off))
+            .collect();
+        todo.reverse();
+        while let Some((name, off)) = todo.pop() {
+            if !seen.insert(off) || seen.len() > 100_000 {
+                continue;
+            }
+            let entries = self.raw_entries(off)?;
+            let mut nested = Vec::new();
+            for e in &entries {
+                let kind = match e.tag {
+                    SUB_IFDS => "sub",
+                    34665 => "exif",
+                    34853 => "gps",
+                    40965 => "interop",
+                    _ => continue,
+                };
+                if let RawValue::Numbers(v) = &e.value {
+                    for (i, &o) in v.iter().enumerate() {
+                        if o > 0.0 && (o as u64) < self.len {
+                            nested.push((format!("{name}/{kind}[{i}]"), o as u64));
+                        }
+                    }
+                }
+            }
+            out.extend(entries.into_iter().map(|mut e| {
+                e.ifd.clone_from(&name);
+                e
+            }));
+            todo.extend(nested.into_iter().rev());
+        }
+        Ok(out)
+    }
+
+    fn raw_entries(&self, off: u64) -> Result<Vec<RawTag>> {
+        let (count_len, entry_len, _) = self.ifd_sizes();
+        let n = self.read_count(off)?;
+        if n > 10_000 {
+            return Err(bad(format!("IFD at {off} has {n} entries")));
+        }
+        let raw = self.read_at(off + count_len, (n * entry_len) as usize)?;
+        let le = self.little_endian;
+        let mut out = Vec::new();
+        for e in raw.chunks_exact(entry_len as usize) {
+            let tag = read_u16(&e[0..2], le);
+            let typ = read_u16(&e[2..4], le);
+            let (count, inline) = if self.big_tiff {
+                (read_u64(&e[4..12], le), &e[12..20])
+            } else {
+                (u64::from(read_u32(&e[4..8], le)), &e[8..12])
+            };
+            let size: u64 = match typ {
+                1 | 2 | 6 | 7 => 1,
+                3 | 8 => 2,
+                4 | 9 | 11 | 13 => 4,
+                5 | 10 | 12 | 16 | 17 | 18 => 8,
+                _ => {
+                    out.push(RawTag {
+                        ifd: String::new(),
+                        tag,
+                        typ,
+                        count,
+                        value: RawValue::Skipped,
+                    });
+                    continue;
+                }
+            };
+            let total = size.saturating_mul(count);
+            let numeric = !matches!(typ, 1 | 2 | 6 | 7);
+            if total > self.len || total > MAX_RAW_TAG || (numeric && count > MAX_RAW_NUMBERS) {
+                out.push(RawTag {
+                    ifd: String::new(),
+                    tag,
+                    typ,
+                    count,
+                    value: RawValue::Skipped,
+                });
+                continue;
+            }
+            let data = if total <= inline.len() as u64 {
+                inline[..total as usize].to_vec()
+            } else {
+                self.read_at(self.ptr(inline), total as usize)?
+            };
+            let value = match typ {
+                2 => RawValue::Text(ascii_values(&data)),
+                1 | 6 | 7 => RawValue::Bytes(data),
+                3 | 8 => RawValue::Numbers(
+                    data.as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|b| {
+                            let v = read_u16(b, le);
+                            if typ == 8 {
+                                f64::from(v as i16)
+                            } else {
+                                f64::from(v)
+                            }
+                        })
+                        .collect(),
+                ),
+                4 | 9 | 13 => RawValue::Numbers(
+                    data.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| {
+                            let v = read_u32(b, le);
+                            if typ == 9 {
+                                f64::from(v as i32)
+                            } else {
+                                f64::from(v)
+                            }
+                        })
+                        .collect(),
+                ),
+                11 => RawValue::Numbers(
+                    data.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| f64::from(f32::from_bits(read_u32(b, le))))
+                        .collect(),
+                ),
+                12 => RawValue::Numbers(
+                    data.as_chunks::<8>()
+                        .0
+                        .iter()
+                        .map(|b| f64::from_bits(read_u64(b, le)))
+                        .collect(),
+                ),
+                16..=18 => RawValue::Numbers(
+                    data.as_chunks::<8>()
+                        .0
+                        .iter()
+                        .map(|b| {
+                            let v = read_u64(b, le);
+                            if typ == 17 { v as i64 as f64 } else { v as f64 }
+                        })
+                        .collect(),
+                ),
+                _ => RawValue::Numbers(
+                    data.as_chunks::<8>()
+                        .0
+                        .iter()
+                        .map(|b| {
+                            let (n, d) = (read_u32(&b[..4], le), read_u32(&b[4..], le));
+                            let (n, d) = if typ == 10 {
+                                (f64::from(n as i32), f64::from(d as i32))
+                            } else {
+                                (f64::from(n), f64::from(d))
+                            };
+                            if d == 0.0 { 0.0 } else { n / d }
+                        })
+                        .collect(),
+                ),
+            };
+            out.push(RawTag {
+                ifd: String::new(),
+                tag,
+                typ,
+                count,
+                value,
+            });
+        }
+        Ok(out)
     }
 
     /// The ImageDescription of the IFD at `off`, if any.
