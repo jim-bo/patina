@@ -13,7 +13,8 @@
 # has looked at blocks a clean result instead of passing (ImageDePHI's
 # fail-closed rule). Numbers no rule matches are checked by the detectors.
 #
-# `match` is a glob over the location, case-insensitive: `*` stays inside one
+# A `phi` rule may set `severity` (high by default; medium for images and
+# pen marks a person should look at). `match` is a glob over the location, case-insensitive: `*` stays inside one
 # path segment, `**` crosses segments. A site can add rules in its own file
 # (`--rules`); those come first.
 #
@@ -37,6 +38,46 @@ kind = "unreadable"
 
 # ---------------------------------------------------------------- images
 
+# What was read on them (barcodes always; text with an OCR engine). Any
+# legible text on a label or macro is a finding: labels are presumed
+# identifying even when no detector fires.
+[[rule]]
+match = "image/*/barcode*"
+class = "phi"
+kind = "barcode"
+[[rule]]
+match = "image/label/text*"
+class = "phi"
+kind = "label-text"
+[[rule]]
+match = "image/macro/text*"
+class = "phi"
+kind = "macro-text"
+[[rule]]
+match = "image/label/writing*"
+class = "phi"
+kind = "label-writing"
+[[rule]]
+match = "image/macro/writing*"
+class = "phi"
+kind = "macro-writing"
+[[rule]]
+match = "image/*/writing*"
+class = "phi"
+kind = "image-writing"
+[[rule]]
+match = "image/overview/text*"
+class = "phi"
+kind = "slide-writing"
+[[rule]]
+match = "image/overview/ink*"
+class = "phi"
+kind = "pen-mark"
+severity = "medium"
+[[rule]]
+match = "image/*/text*"
+class = "phi"
+kind = "image-text"
 [[rule]]
 match = "image/thumbnail"
 class = "safe"
@@ -44,14 +85,17 @@ class = "safe"
 match = "image/label"
 class = "phi"
 kind = "label-image"
+severity = "medium"
 [[rule]]
 match = "image/macro"
 class = "phi"
 kind = "macro-image"
+severity = "medium"
 [[rule]]
 match = "image/*"
 class = "phi"
 kind = "extra-image"
+severity = "medium"
 
 # ---------------------------------------------------------------- TIFF tags
 # Baseline and extension tags (TIFF 6.0, GeoTIFF-free). Structural numbers
@@ -171,6 +215,9 @@ kind = "field"
 # In a TIFF ImageDescription (`.../xml/OME/...`) or a Zarr METADATA.ome.xml.
 
 [[rule]]
+match = "**/OME/{Experimenter,ExperimenterGroup}@ID"
+class = "safe"
+[[rule]]
 match = "**/OME/Experimenter{,/**,@*}"
 class = "phi"
 kind = "person"
@@ -216,18 +263,22 @@ class = "safe"
 [[rule]]
 match = "**/OME/StructuredAnnotations/**/AnnotationRef@ID"
 class = "safe"
-# OriginalMetadata: everything the converter carried over. Dimensions are
-# safe; acquisition settings go to the detectors (before the PHI words, so
-# "Exposure time" is not a time); fields with patient, date or operator
-# words are PHI; the rest unclassified.
+# OriginalMetadata: everything the converter carried over. Fields naming
+# a person, case or identifier are PHI first; then dimensions are safe;
+# acquisition settings go to the detectors (before the date and time
+# words, so "Exposure time" is not a time); the rest is unclassified.
 [[rule]]
-match = "**/OriginalMetadata[{*size*,*offset*,*Width*,*Height*,*Length*,*Spacing*,*Resolution*,*Bits*,*Samples*,*Count*,*Number*,*Index*,*Photometric*,*SubSampling*,*Compression*,*Planar*,*Orientation*,*Predictor*,*SampleFormat*,*TileWidth*,*TileLength*,*ResolutionUnit*}]"
+match = "**/OriginalMetadata[{*Patient*,*Accession*,*Barcode*,*User*,*Operator*,*Serial*,*Filename*,*File Name*,*Case*,*Specimen*,*Institution*,*Physician*,*Label*,*Comment*,*Owner*,*Author*,*Name*}]"
+class = "phi"
+kind = "original-metadata"
+[[rule]]
+match = "**/OriginalMetadata[{*size*,*offset*,*Width*,*Height*,*Length*,*Spacing*,*Resolution*,*Bits*,*Samples*,*Photometric*,*SubSampling*,*Compression*,*Planar*,*Orientation*,*Predictor*,*SampleFormat*,*ResolutionUnit*}]"
 class = "safe"
 [[rule]]
-match = "**/OriginalMetadata[{*Exposure*,*Objective*,*Magnification*,*Width*,*Height*,*Size*,*Resolution*,*Pixel*,*Channel*,*Wavelength*,*Bit*,*Compression*,*Gain*,*Binning*,*Offset*,*Zoom*,*NA*,*Dimension*,*Type*,*Version*,*Software*,*Model*,*Manufacturer*,*Filter*,*Dye*,*Fluor*,*Emission*,*Excitation*,*Spacing*,*Physical*,*Plane*,*Tile*,*Focus*,*Z*,*Stage*,*Position*}]"
+match = "**/OriginalMetadata[{*Exposure*,*Objective*,*Magnification*,*Pixel*,*Channel*,*Wavelength*,*Gain*,*Binning*,*Zoom*,*Numerical Aperture*,*Dimension*,*Version*,*Software*,*Model*,*Manufacturer*,*Filter*,*Dye*,*Fluor*,*Emission*,*Excitation*,*Physical*,*Plane*,*Tile*,*Focus*,*Stage*,*Position*}]"
 class = "check"
 [[rule]]
-match = "**/OriginalMetadata[{*Patient*,*Accession*,*Barcode*,*Date*,*Time*,*User*,*Operator*,*Serial*,*Filename*,*File Name*,*Case*,*Specimen*,*Institution*,*Physician*,*Label*,*Comment*}]"
+match = "**/OriginalMetadata[{*Date*,*Time*}]"
 class = "phi"
 kind = "original-metadata"
 [[rule]]

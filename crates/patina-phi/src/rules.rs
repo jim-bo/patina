@@ -31,6 +31,8 @@ struct RawRule {
     class: Class,
     #[serde(default)]
     kind: Option<String>,
+    #[serde(default)]
+    severity: Option<crate::Severity>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -46,6 +48,8 @@ pub struct Rule {
     pub class: Class,
     /// What a `phi` rule reports, such as `date` or `label-image`.
     pub kind: Option<String>,
+    /// How serious its findings are (high when not given).
+    pub severity: Option<crate::Severity>,
     re: Regex,
 }
 
@@ -84,6 +88,7 @@ impl Rules {
                 glob: r.glob,
                 class: r.class,
                 kind: r.kind,
+                severity: r.severity,
                 re,
             });
         }

@@ -16,6 +16,9 @@ queue ([review.md](review.md)) is where a person looks.
 patina phi check slide.svs other.ndpi folder-of-dicom/
 patina phi check --json --out reports/ *.svs
 patina phi inventory slide.svs
+patina phi models                 # once: download the OCR models
+patina phi check --overview slide.svs
+patina phi images --out seen/ slide.svs
 ```
 
 `check` prints each slide's result and findings. The exit status is 0 when
@@ -23,7 +26,9 @@ every slide has no findings, 1 when any is flagged and 2 on errors, so a
 script can stop before an upload. `--json` prints the reports;
 `--out DIR` writes `DIR/<slide>.phi.json`. `inventory` lists every field the
 check found in one slide, with the class its rule gives it and a masked
-value, which is what you need to write site rules.
+value, which is what you need to write site rules. `models` downloads the
+OCR models (below). `images` saves the label, macro and overview as PNGs,
+so you can see what the check read.
 
 ## What it reads
 
@@ -38,10 +43,37 @@ file itself:
 | MRXS | `Slidedat.ini` in the slide's folder |
 | Hamamatsu VMS and VMU | The key=value file |
 | OME-Zarr | Every `.zattrs`, `zarr.json`, `.zarray`, `.zgroup` and bioformats2raw's `OME/METADATA.ome.xml` |
-| Images | Which label, macro and other non-pyramid images exist (`image/label`) |
+| Images | The label, macro and other non-pyramid images: barcodes, and text when the OCR models are installed (next section) |
 
 Each value gets a location such as `tiff/ifd[0]/tag 270/aperio/Filename`,
 `dicom/file[0]/(0010,0010)` or `zarr/.zattrs/omero/name`.
+
+## Label, macro and overview
+
+Barcodes are decoded with [rxing](https://github.com/rxing-core/rxing)
+(QR, DataMatrix, PDF417, Code 128 and the rest). Text is read with
+[ocrs](https://github.com/robertknight/ocrs), a pure Rust OCR engine, in all
+four orientations, since labels are often scanned sideways; boxes with no
+ink in them are dropped, so a blank label reads as blank. What it reads on
+a label is `image/label/text[0]`, `image/label/barcode[0]` and so on; the
+label and macro are always findings when they hold text or a code (medium
+severity), with the masked text as the excerpt, because a name written by
+hand reads badly but still counts.
+
+The OCR models are not shipped. `patina phi models` downloads them from the
+ocrs project's own storage, the same files its download script fetches,
+pinned by size and SHA-256, into `<data dir>/models/ocrs`. Without them the
+check still decodes barcodes and lists a label or macro image as a finding
+of its own, and says that text was not read.
+
+`--overview` also looks for writing on the slide itself. It builds an
+overview of at most 2048 pixels, finds marker ink by colour (blue, green and
+black pens; red is too close to eosin), and reads each inked region: ink
+that reads as text is
+`image/overview/text[n]` (slide writing, high), other ink is
+`image/overview/ink[n]` (a pen mark, medium). Every image finding carries
+its box, in level-0 pixels for the overview, as `regions` in the report, so
+the review queue can show it as a Candidate.
 
 ## Rules
 
@@ -120,14 +152,26 @@ by a rule, not by narrowing a detector.
 - The fingerprint lets a later check notice that the file changed.
 
 On the public sample slides (OpenSlide's CMU-1 SVS, OS-2 NDPI, a JPEG 2000
-DICOM WSI, CyCIF OME-TIFF, Leica OME-TIFF, CMU-1 VMS) a check takes about
-0.1 s and flags the scan dates, file names, user and scanner fields those
-files really carry.
+DICOM WSI, CyCIF OME-TIFF, Leica OME-TIFF, CMU-1 VMS) a metadata check takes
+about 0.1 s and flags the scan dates, file names, user and scanner fields
+those files really carry. Reading CMU-1's label and macro adds under a
+second.
+
+## Testing it
+
+`cargo run --release -p patina-phi --example gate -- DIR N` writes a
+synthetic corpus of N slides with invented patients (SVS with printed and
+handwritten labels, sideways labels, OME-TIFF, Philips, marker writing on
+the tissue, and clean controls), checks them, and scores the result
+against the truth it wrote. The gate: every metadata field caught, at least
+95% of labels flagged, no labelled slide returned as `no_findings`. On 35
+slides: metadata 75/75, labels 15/15 (24 of 30 label lines read exactly),
+file names 5/5, slide writing 5/5, no labelled slide missed.
 
 ## Not yet
 
-- Reading the label and macro images (barcodes and OCR) and pen writing on
-  the overview. Until then a label or macro image is a finding of its own.
+- Clean controls are still flagged, because OCR reads tissue in the macro
+  as text. That costs a reviewer a look, not a leak.
 - Running on import, showing a badge, and filling the review queue.
 - PHI states and certification (10b), de-identified copies (10c), and the
   optional agentic check (10d).

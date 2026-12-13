@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+use crate::images::Rgb;
+
 /// One TIFF tag to write.
 #[derive(Debug, Clone)]
 pub enum Tag {
@@ -22,7 +24,7 @@ impl Tag {
 }
 
 /// One page of a synthetic TIFF: an 8-bit RGB image of `width` x `height`,
-/// stored as one uncompressed strip, plus extra tags.
+/// stored uncompressed as one strip or in square tiles, plus extra tags.
 #[derive(Debug, Clone)]
 pub struct Page {
     pub width: u32,
@@ -30,6 +32,8 @@ pub struct Page {
     /// RGB pixels, `width * height * 3` bytes; grey when empty.
     pub rgb: Vec<u8>,
     pub tags: Vec<Tag>,
+    /// Tile size, for a tiled page (a pyramid level); `None` for one strip.
+    pub tile: Option<u32>,
 }
 
 impl Page {
@@ -39,6 +43,18 @@ impl Page {
             height,
             rgb: Vec::new(),
             tags,
+            tile: None,
+        }
+    }
+
+    /// A page from an image.
+    pub fn image(img: &Rgb, tags: Vec<Tag>, tile: Option<u32>) -> Self {
+        Self {
+            width: img.width,
+            height: img.height,
+            rgb: img.pixels.clone(),
+            tags,
+            tile,
         }
     }
 }
@@ -54,21 +70,48 @@ pub fn write_tiff(path: &Path, pages: &[Page]) -> std::io::Result<()> {
         } else {
             vec![200u8; n]
         };
-        // Pixel data first, word-aligned.
-        pad(&mut out);
-        let strip = out.len() as u32;
-        out.extend_from_slice(&pixels);
         let mut tags: Vec<Tag> = vec![
             Tag::Long(256, vec![p.width]),
             Tag::Long(257, vec![p.height]),
             Tag::Short(258, vec![8, 8, 8]),
             Tag::Short(259, vec![1]),
             Tag::Short(262, vec![2]),
-            Tag::Long(273, vec![strip]),
             Tag::Short(277, vec![3]),
-            Tag::Long(278, vec![p.height]),
-            Tag::Long(279, vec![n as u32]),
         ];
+        if let Some(ts) = p.tile {
+            // Tiles, padded at the right and bottom edges.
+            let (cols, rows) = (p.width.div_ceil(ts), p.height.div_ceil(ts));
+            let (mut offs, mut counts) = (Vec::new(), Vec::new());
+            for ty in 0..rows {
+                for tx in 0..cols {
+                    pad(&mut out);
+                    offs.push(out.len() as u32);
+                    for y in ty * ts..(ty + 1) * ts {
+                        for x in tx * ts..(tx + 1) * ts {
+                            if x < p.width && y < p.height {
+                                let i = ((y * p.width + x) * 3) as usize;
+                                out.extend_from_slice(&pixels[i..i + 3]);
+                            } else {
+                                out.extend_from_slice(&[255, 255, 255]);
+                            }
+                        }
+                    }
+                    counts.push(ts * ts * 3);
+                }
+            }
+            tags.push(Tag::Long(322, vec![ts]));
+            tags.push(Tag::Long(323, vec![ts]));
+            tags.push(Tag::Long(324, offs));
+            tags.push(Tag::Long(325, counts));
+        } else {
+            // One strip, word-aligned.
+            pad(&mut out);
+            let strip = out.len() as u32;
+            out.extend_from_slice(&pixels);
+            tags.push(Tag::Long(273, vec![strip]));
+            tags.push(Tag::Long(278, vec![p.height]));
+            tags.push(Tag::Long(279, vec![n as u32]));
+        }
         tags.extend(p.tags.iter().cloned());
         tags.sort_by_key(Tag::id);
         // Out-of-line values.

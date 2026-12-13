@@ -22,6 +22,18 @@ dicom-object = "0.9"
 dicom-core = "0.9"
 dicom-dictionary-std = "0.9"
 
+# Label and macro images: OCR (pure Rust on rten) and barcodes (a pure
+# Rust port of ZXing).
+ocrs = "0.14"
+rten = "0.28"
+rten-imageproc = "0.28"
+rxing = { version = "0.9", default-features = false, features = ["decoders", "encoders", "full_barcode_format_support", "multi_barcode_readers", "encoding_rs"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+pollster.workspace = true
+# Rendering label text for the synthetic gate corpus (pure Rust).
+ab_glyph = "0.2"
+
 [dev-dependencies]
 tempfile = "3"
 

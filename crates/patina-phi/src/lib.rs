@@ -16,8 +16,11 @@
 //! de-identified (Phase 10b).
 
 pub mod cli;
+pub mod corpus;
 pub mod detect;
+pub mod images;
 pub mod inventory;
+pub mod models;
 pub mod rules;
 pub mod synth;
 
@@ -95,7 +98,8 @@ fn is_one(n: &u32) -> bool {
 /// the same field in every page groups together.
 fn group_key(location: &str) -> String {
     static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"(ifd|sub|exif|gps|interop|file)\[\d+\]|/\d+/").expect("group regex")
+        regex::Regex::new(r"(ifd|sub|exif|gps|interop|file|text|writing|barcode|ink)\[\d+\]|/\d+/")
+            .expect("group regex")
     });
     RE.replace_all(location, |c: &regex::Captures| match c.get(1) {
         Some(k) => format!("{}[*]", k.as_str()),
@@ -127,6 +131,22 @@ pub struct Counts {
     pub images: usize,
 }
 
+/// Where on an image the check found text or a barcode, for the reviewer:
+/// boxes go to the review panel (label, macro) or become `Candidate`
+/// regions on the slide.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Region {
+    /// `label`, `macro` or another associated image, or `slide` for writing
+    /// found on the overview (then the box is in level-0 pixels).
+    pub image: String,
+    /// `text` or `barcode`.
+    pub kind: String,
+    /// `[left, top, right, bottom]` in the image's pixels.
+    pub bbox: [f64; 4],
+    /// What was read, masked.
+    pub excerpt: String,
+}
+
 /// The result of one check. Holds no unmasked value from the slide.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Report {
@@ -141,6 +161,9 @@ pub struct Report {
     pub file: Fingerprint,
     pub counts: Counts,
     pub findings: Vec<Finding>,
+    /// Text and barcodes found on images, with their boxes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<Region>,
 }
 
 impl Report {
@@ -153,13 +176,41 @@ impl Report {
     }
 }
 
+/// How to check.
+#[derive(Clone, Copy)]
+pub struct Options<'a> {
+    pub rules: &'a Rules,
+    /// Reads text on the label and macro (and the overview). Without one,
+    /// barcodes are still decoded but a label or macro image stays a
+    /// finding, since its text is unread.
+    pub reader: Option<&'a dyn images::TextReader>,
+    /// Also look for writing on the slide itself, on an overview of about
+    /// 2,000 pixels across. Slower, and tissue can look like writing, so off
+    /// by default.
+    pub overview: bool,
+}
+
 /// Check one slide (a file, or a folder for OME-Zarr and DICOM) with the
-/// given rules.
+/// given rules, metadata and barcodes only.
 pub fn check(path: &Path, rules: &Rules) -> Report {
-    let (format, items) = inventory::scan(path);
-    let (findings, counts) = evaluate(&items, rules);
+    check_with(
+        path,
+        &Options {
+            rules,
+            reader: None,
+            overview: false,
+        },
+    )
+}
+
+/// Check one slide with OCR and the overview pass as `opts` say.
+pub fn check_with(path: &Path, opts: &Options) -> Report {
+    let rules = opts.rules;
+    let (format, mut items) = inventory::scan(path);
     let mut engines = serde_json::Map::new();
     engines.insert("patina-phi".into(), env!("CARGO_PKG_VERSION").into());
+    let regions = read_images(path, &mut items, opts, &mut engines);
+    let (findings, counts) = evaluate(&items, rules);
     Report {
         schema: REPORT_SCHEMA,
         status: if findings.is_empty() {
@@ -177,7 +228,124 @@ pub fn check(path: &Path, rules: &Rules) -> Report {
         file: fingerprint(path),
         counts,
         findings,
+        regions,
     }
+}
+
+/// Read the label, macro and other images (and the overview when asked):
+/// each image item is replaced by the text and barcodes found on it. An
+/// image that cannot be read, or whose text is unread for want of an OCR
+/// engine, stays an image item, so it stays a finding.
+fn read_images(
+    path: &Path,
+    items: &mut Vec<Item>,
+    opts: &Options,
+    engines: &mut serde_json::Map<String, serde_json::Value>,
+) -> Vec<Region> {
+    let names: Vec<String> = items
+        .iter()
+        .filter(|i| matches!(i.value, ItemValue::Image))
+        .filter_map(|i| i.location.strip_prefix("image/").map(str::to_owned))
+        .collect();
+    let mut regions = Vec::new();
+    if names.is_empty() && !opts.overview {
+        return regions;
+    }
+    let Ok(src) = patina_slide::open(path) else {
+        return regions;
+    };
+    engines.insert("barcodes".into(), "rxing 0.9".into());
+    if let Some(r) = opts.reader {
+        engines.insert("ocr".into(), r.engine().into());
+    }
+    let mut add = |image: &str,
+                   kind: &str,
+                   n: usize,
+                   f: &images::Found,
+                   scale: f64,
+                   items: &mut Vec<Item>| {
+        items.push(Item {
+            location: format!("image/{image}/{kind}[{n}]"),
+            value: ItemValue::Text(f.text.clone()),
+        });
+        regions.push(Region {
+            image: if image == "overview" {
+                "slide".into()
+            } else {
+                image.to_owned()
+            },
+            kind: kind.to_owned(),
+            bbox: f.bbox.map(|v| f64::from(v) * scale),
+            excerpt: detect::mask(&f.text),
+        });
+    };
+    for name in names {
+        if name == "thumbnail" {
+            continue;
+        }
+        let Some(img) = pollster::block_on(src.associated(&name))
+            .ok()
+            .as_ref()
+            .and_then(images::tile_rgb)
+        else {
+            continue;
+        };
+        let codes = images::barcodes(&img.pixels, img.width, img.height);
+        for (n, f) in codes.iter().enumerate() {
+            add(&name, "barcode", n, f, 1.0, items);
+        }
+        let Some(reader) = opts.reader else { continue };
+        let Ok(mut text) = images::read_any_orientation(reader, &img) else {
+            continue;
+        };
+        if name != "label" {
+            // A box over most of a macro is the tissue or the slide's edge,
+            // not a line of writing. (A label can be one big word.)
+            let area = f64::from(img.width) * f64::from(img.height);
+            text.retain(|f| {
+                let [l, t, r, b] = f.bbox.map(f64::from);
+                (r - l) * (b - t) < 0.25 * area
+            });
+        }
+        for (n, f) in text.iter().enumerate() {
+            add(&name, "text", n, f, 1.0, items);
+        }
+        // Read: the image itself is no longer a finding; what was on it is.
+        let loc = format!("image/{name}");
+        items.retain(|i| i.location != loc);
+    }
+    if opts.overview
+        && let Some((img, down)) = images::overview(src.as_ref())
+    {
+        // Writing on the slide is marker ink: find the ink first, then read
+        // what is inside each patch. Ink that reads as text is writing;
+        // ink that does not is a pen mark (circling, dots, arrows), still
+        // worth a reviewer's look because it can be initials or numbers.
+        let mut n_text = 0;
+        for (n, bbox) in images::ink_regions(&img).into_iter().enumerate() {
+            let text = opts.reader.and_then(|r| {
+                let part = images::crop(&img, bbox, 8.0);
+                let found = images::read_any_orientation(r, &part).ok()?;
+                let words: Vec<String> = found
+                    .into_iter()
+                    .map(|f| f.text)
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                (!words.is_empty()).then(|| words.join(" "))
+            });
+            let f = images::Found {
+                text: text.clone().unwrap_or_default(),
+                bbox,
+            };
+            if text.is_some() {
+                add("overview", "text", n_text, &f, down, items);
+                n_text += 1;
+            } else {
+                add("overview", "ink", n, &f, down, items);
+            }
+        }
+    }
+    regions
 }
 
 /// Sort the inventory into findings.
@@ -189,10 +357,12 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
     };
     let mut push = |f: Finding| {
         let key = group_key(&f.location);
-        if let Some(o) = out
-            .iter_mut()
-            .find(|o| o.kind == f.kind && o.excerpt == f.excerpt && group_key(&o.location) == key)
-        {
+        if let Some(o) = out.iter_mut().find(|o| {
+            // Everything read on one image is one finding; elsewhere the
+            // same value in another page or instance is.
+            let same_value = o.excerpt == f.excerpt || f.location.starts_with("image/");
+            o.kind == f.kind && same_value && group_key(&o.location) == key
+        }) {
             if o.location != f.location {
                 o.repeats += 1;
             }
@@ -233,11 +403,14 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
                 let kind = rule
                     .and_then(|r| r.kind.clone())
                     .unwrap_or_else(|| "phi-field".into());
+                let severity = rule.and_then(|r| r.severity).unwrap_or(Severity::High);
+                // An image read for nothing is never more than medium.
+                let image_severity = severity.min(Severity::Medium);
                 match &item.value {
                     ItemValue::Image => push(Finding {
                         location: item.location.clone(),
                         kind,
-                        severity: Severity::Medium,
+                        severity: image_severity,
                         excerpt: None,
                         rule: rule_name.clone(),
                         repeats: 1,
@@ -245,18 +418,18 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
                     ItemValue::Binary(n) if *n > 0 => push(Finding {
                         location: item.location.clone(),
                         kind,
-                        severity: Severity::High,
+                        severity,
                         excerpt: Some(format!("({n} bytes)")),
                         rule: rule_name.clone(),
                         repeats: 1,
                     }),
                     ItemValue::Binary(_) => {}
                     ItemValue::Text(v) | ItemValue::Number(v) => {
-                        if !blank(v) {
+                        if !blank(v) || item.location.starts_with("image/") {
                             push(Finding {
                                 location: item.location.clone(),
                                 kind,
-                                severity: Severity::High,
+                                severity,
                                 excerpt: Some(detect::mask(v.trim())),
                                 rule: rule_name.clone(),
                                 repeats: 1,
