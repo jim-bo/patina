@@ -16,13 +16,17 @@
 //! * [`auth`]: password hashing and sign-in tokens.
 //! * [`annotations`]: checking each annotation in a save against its owner.
 //! * [`pixels`]: tiles on the wire, and the Phase 1 prototype routes.
+//! * [`analysis`] and [`jobs`]: cell detection and measuring as background
+//!   jobs, with models downloaded from upstream.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
+pub mod analysis;
 pub mod annotations;
 pub mod auth;
 pub mod cli;
 pub mod db;
 pub mod error;
+pub mod jobs;
 pub mod mcp;
 pub mod pixels;
 pub mod server;

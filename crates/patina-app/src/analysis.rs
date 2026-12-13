@@ -89,11 +89,7 @@ impl AnalysisRun {
 /// Put a finished run's objects into `dets`, replacing those whose
 /// centroid lies in the region. Returns how many were added.
 pub fn apply(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usize {
-    dets.remove_where(|_, c| region.contains([f64::from(c[0]), f64::from(c[1])]));
-    let n = out.rows.len();
-    dets.append(&out.columns, out.rows);
-    dets.runs.push(out.run);
-    n
+    patina_core::analysis::merge_detections(dets, region, out)
 }
 
 // ---- regions ----
@@ -103,22 +99,8 @@ pub fn apply(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usi
 pub fn region_arg(v: &dyn Viewer, args: &Value) -> Result<Region, String> {
     let info = v.slide_info().ok_or("no slide open")?;
     let (w, h) = (info.width() as f64, info.height() as f64);
-    if args["whole_slide"].as_bool() == Some(true) {
-        return Ok(Region::rect(0.0, 0.0, w, h));
-    }
-    if let Some(r) = args["rect"].as_array() {
-        let r: Vec<f64> = r.iter().filter_map(Value::as_f64).collect();
-        if r.len() != 4 || r[2] <= 0.0 || r[3] <= 0.0 {
-            return Err("rect: use [x, y, width, height] in slide pixels".into());
-        }
-        let x0 = r[0].clamp(0.0, w);
-        let y0 = r[1].clamp(0.0, h);
-        return Ok(Region::rect(
-            x0,
-            y0,
-            (r[0] + r[2]).clamp(0.0, w),
-            (r[1] + r[3]).clamp(0.0, h),
-        ));
+    if let Some(r) = Region::from_args(args, w, h)? {
+        return Ok(r);
     }
     let anns = v.annotations().ok_or("no slide open")?;
     let a = match args["annotation"].as_str() {
@@ -129,22 +111,7 @@ pub fn region_arg(v: &dyn Viewer, args: &Value) -> Result<Region, String> {
             .last()
             .ok_or("Select an area annotation to analyse (or pass rect or whole_slide)")?,
     };
-    let mp = a
-        .shape
-        .to_multi_polygon()
-        .filter(|_| a.shape.is_area())
-        .ok_or("the annotation is not an area")?;
-    let b = a.shape.bounds();
-    let rings = mp
-        .iter()
-        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
-        .map(|r| r.0.iter().map(|c| [c.x as f32, c.y as f32]).collect())
-        .collect();
-    Ok(Region {
-        bounds: [b[0].max(0.0), b[1].max(0.0), b[2].min(w), b[3].min(h)],
-        rings,
-        parent: Some(a.id.clone()),
-    })
+    Region::of_annotation(a, w, h)
 }
 
 fn need_detections(v: &mut dyn Viewer) -> Result<&mut Detections, String> {
@@ -210,27 +177,28 @@ fn register(r: &mut Registry) {
             Menu::Analyze,
             json!({"type": "object", "properties": {}}),
             |v, _| {
-                let list: Vec<Value> = v
-                    .detectors()
-                    .iter()
-                    .map(|d| {
-                        json!({
-                            "id": d.id(),
-                            "label": d.label(),
-                            "description": d.description(),
-                            "available": d.available().err().map_or(Value::Bool(true), Value::String),
-                            "params": d.params(),
-                        })
+                let as_json = |d: &Arc<dyn Detector>| {
+                    json!({
+                        "id": d.id(),
+                        "label": d.label(),
+                        "description": d.description(),
+                        "available": d.available().err().map_or(Value::Bool(true), Value::String),
+                        "params": d.params(),
                     })
-                    .collect();
-                Ok(json!({ "detectors": list, "model_folders": model_folders() }))
+                };
+                let list: Vec<Value> = v.detectors().iter().map(as_json).collect();
+                let mut out = json!({ "detectors": list, "model_folders": model_folders() });
+                if let Some(server) = v.server_detectors() {
+                    out["server_detectors"] = Value::Array(server.iter().map(as_json).collect());
+                }
+                Ok(out)
             },
         )
         .read_only()
         .hidden()
         .describe(
             "List the cell detectors (models) this build has, whether each can run, and their \
-             parameters.",
+             parameters; for a slide on a server, also the server's (server_detectors).",
         ),
     );
     r.add(
@@ -243,7 +211,8 @@ fn register(r: &mut Registry) {
                 "annotation": {"type": "string", "description": "Area annotation to analyse; default the selected one"},
                 "rect": {"type": "array", "items": {"type": "number"}, "description": "Or a rectangle [x, y, width, height] in slide pixels"},
                 "whole_slide": {"type": "boolean", "description": "Or the whole slide (slow on large slides)"},
-                "params": {"type": "object", "description": "Detector parameters, such as channel, prob_threshold, cell_expansion_um"}
+                "params": {"type": "object", "description": "Detector parameters, such as channel, prob_threshold, cell_expansion_um"},
+                "on": {"type": "string", "enum": ["local", "server"], "description": "Where to run: this computer, or the server the slide is on (which stores the results with the slide). Default here when this computer has the model, else the server."}
             }}),
             detect,
         )
@@ -251,8 +220,8 @@ fn register(r: &mut Registry) {
         .hidden()
         .describe(
             "Start cell detection in the background on an area annotation, a rectangle or the \
-             whole slide. Detections already inside the region are replaced. Poll \
-             analysis.status or call wait.",
+             whole slide, here or on the slide's server. Detections already inside the region \
+             are replaced. Poll analysis.status or call wait.",
         ),
     );
     r.add(
@@ -642,8 +611,36 @@ fn model_folders() -> Vec<String> {
 }
 
 fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
-    let detectors = v.detectors();
+    let local = v.detectors();
     let multi = v.slide_info().is_some_and(|i| !i.channels.is_rgb());
+    let on = args["on"].as_str();
+    let server = match on {
+        Some("local") => None,
+        Some("server") | None => v.server_detectors(),
+        Some(x) => return Err(format!("on: use local or server, not {x}")),
+    };
+    let on_server = match on {
+        Some("server") => {
+            if server.is_none() {
+                return Err("the open slide is not on a server".into());
+            }
+            true
+        }
+        Some(_) => false,
+        // Here when this computer can run it, else on the slide's server.
+        None => {
+            let here = match args["detector"].as_str() {
+                Some(id) => local.iter().any(|d| d.id() == id && d.available().is_ok()),
+                None => pick_detector(&local, multi).is_some(),
+            };
+            !here && server.is_some()
+        }
+    };
+    let detectors = if on_server {
+        server.unwrap_or_default()
+    } else {
+        local
+    };
     let det = match args["detector"].as_str() {
         Some(id) => detectors
             .iter()
@@ -651,8 +648,13 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
             .cloned()
             .ok_or_else(|| {
                 let ids: Vec<&str> = detectors.iter().map(|d| d.id()).collect();
-                format!("no detector {id}; have {ids:?}")
+                let place = if on_server { "the server has" } else { "have" };
+                format!("no detector {id}; {place} {ids:?}")
             })?,
+        None if on_server => pick_detector(&detectors, multi).ok_or(
+            "The server has no detection models yet; an administrator can download them \
+             (patina-server models download, or the server's download_models tool)",
+        )?,
         None => pick_detector(&detectors, multi).ok_or_else(|| {
             format!(
                 "No cell detection model is installed. Download one with Analyze > \
@@ -665,6 +667,14 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
     det.available()?;
     let region = region_arg(v, args)?;
     let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
+    if on_server {
+        return v.start_server_analysis(json!({
+            "kind": "detect",
+            "detector": det.id(),
+            "region": region,
+            "params": params,
+        }));
+    }
     v.start_detection(det, region, params)
 }
 
@@ -1037,6 +1047,8 @@ pub struct DetectDraft {
     pub cellprob_threshold: f64,
     pub flow_threshold: f64,
     pub whole_slide: bool,
+    /// Run on the server the slide is on, not this computer.
+    pub on_server: bool,
 }
 
 /// Whether a detector takes Cellpose's settings (a cell diameter) rather
@@ -1059,6 +1071,7 @@ impl DetectDraft {
             cellprob_threshold: 0.0,
             flow_threshold: 0.4,
             whole_slide: false,
+            on_server: false,
         };
         if let Some(d) = d {
             draft.defaults_from(d.as_ref(), channels);
@@ -1122,7 +1135,8 @@ fn nuclear_channel(names: &[String]) -> usize {
 pub fn dialog(
     ctx: &egui::Context,
     mut d: DetectDraft,
-    detectors: &[Arc<dyn Detector>],
+    local: &[Arc<dyn Detector>],
+    server: Option<(&str, &[Arc<dyn Detector>])>,
     channels: &[String],
     region: Result<String, String>,
 ) -> (Option<DetectDraft>, Option<Edit>) {
@@ -1134,6 +1148,35 @@ pub fn dialog(
         .resizable(false)
         .default_width(380.0)
         .show(ctx, |ui| {
+            if let Some((name, _)) = server {
+                let before = d.on_server;
+                run_on_row(ui, &mut d.on_server, Some(name));
+                if before != d.on_server {
+                    let list = if d.on_server {
+                        server.map_or(&[][..], |s| s.1)
+                    } else {
+                        local
+                    };
+                    let multi = channels.len() > 1;
+                    if let Some(x) = pick_detector(list, multi).or_else(|| list.first().cloned()) {
+                        d.detector = x.id().to_owned();
+                        d.defaults_from(x.as_ref(), channels);
+                    }
+                }
+                ui.separator();
+            }
+            let detectors = match server {
+                Some((_, list)) if d.on_server => list,
+                _ => local,
+            };
+            if detectors.is_empty() && d.on_server {
+                ui.label("The server has no detection models yet.");
+                ui.weak(
+                    "An administrator can download them (patina-server models download, or \
+                     the download_models tool).",
+                );
+                return;
+            }
             if detectors.is_empty() {
                 ui.label("No detection models are installed.");
                 if ui.button("Download models…").clicked() {
@@ -1237,6 +1280,9 @@ pub fn dialog(
                 if d.whole_slide {
                     args["whole_slide"] = json!(true);
                 }
+                if server.is_some() {
+                    args["on"] = json!(if d.on_server { "server" } else { "local" });
+                }
                 run = Some(("analysis.detect", args));
             }
         });
@@ -1329,6 +1375,35 @@ fn cellpose_rows(ui: &mut egui::Ui, d: &mut DetectDraft, channels: &[String]) {
     ui.add(egui::Slider::new(&mut d.flow_threshold, 0.0..=3.0))
         .on_hover_text("Largest flow error a cell may have; higher keeps more cells, 0 keeps all");
     ui.end_row();
+}
+
+/// Whether this build runs analysis itself (the browser build does not).
+pub const LOCAL: bool = !cfg!(target_arch = "wasm32");
+
+/// "Run on: This computer / <server>" for the analysis dialogs, when the
+/// slide is on a server. In the browser only the server can run it.
+pub fn run_on_row(ui: &mut egui::Ui, on_server: &mut bool, server: Option<&str>) {
+    let Some(name) = server else {
+        *on_server = false;
+        return;
+    };
+    if !LOCAL {
+        *on_server = true;
+        ui.weak(format!("Runs on {name}; results are saved with the slide."));
+        return;
+    }
+    ui.horizontal(|ui| {
+        let label = ui.label("Run on");
+        egui::ComboBox::from_id_salt("run-on")
+            .selected_text(if *on_server { name } else { "This computer" })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(on_server, false, "This computer");
+                ui.selectable_value(on_server, true, name)
+                    .on_hover_text("The server reads the slide and stores the results with it");
+            })
+            .response
+            .labelled_by(label.id);
+    });
 }
 
 /// The selected area annotation's name, for the dialog.

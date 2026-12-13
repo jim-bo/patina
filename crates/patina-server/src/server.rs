@@ -63,6 +63,13 @@ pub struct Config {
     /// How long browser sessions last, and whether their cookie is marked
     /// `Secure` (HTTPS, or behind an HTTPS proxy).
     pub sessions: SessionPolicy,
+    /// Where the server keeps detection models (downloaded from where
+    /// their authors publish them). `None` is `models` in `data_dir`.
+    /// `PATINA_MODELS` folders are searched too.
+    pub models_dir: Option<PathBuf>,
+    /// Analysis jobs run at once; more wait in a queue. 0 means 1. Each
+    /// job uses every core, so more than one rarely helps.
+    pub analysis_workers: usize,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -99,11 +106,11 @@ pub const PLAIN_COOKIE: &str = "patina_session";
 /// that site's CORS consent, which this server never gives.
 pub const CSRF_HEADER: &str = "x-patina-csrf";
 
-struct Handle {
-    store: LocalStore,
+pub(crate) struct Handle {
+    pub(crate) store: LocalStore,
     /// Writes take this, so the store's actor is the caller's for the
     /// whole call.
-    write: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) write: Arc<tokio::sync::Mutex<()>>,
 }
 
 type TileBytes = Arc<(&'static str, Vec<u8>)>;
@@ -112,11 +119,19 @@ pub struct Server {
     pub db: Db,
     cfg: Config,
     projects: Mutex<HashMap<String, Arc<Handle>>>,
-    sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
+    pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
     tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
     /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
     /// sign-in link. They last ten minutes.
     codes: moka::sync::Cache<String, i64>,
+    /// Background analysis: cell detection, measuring, model downloads.
+    pub jobs: Arc<crate::jobs::Jobs>,
+    /// Detectors the server can run: one per model in its model folders,
+    /// plus any added with [`Server::add_detector`].
+    pub(crate) detectors: std::sync::RwLock<Vec<Arc<dyn patina_core::Detector>>>,
+    /// Added by code rather than found in the model folders; kept across
+    /// rescans.
+    pub(crate) extra_detectors: Mutex<Vec<Arc<dyn patina_core::Detector>>>,
 }
 
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
@@ -142,7 +157,11 @@ impl Server {
     }
 
     fn with_db(cfg: Config, db: Db) -> Self {
-        Self {
+        let workers = cfg.analysis_workers.max(1);
+        let s = Self {
+            jobs: Arc::new(crate::jobs::Jobs::new(workers)),
+            detectors: std::sync::RwLock::new(Vec::new()),
+            extra_detectors: Mutex::new(Vec::new()),
             db,
             cfg,
             projects: Mutex::new(HashMap::new()),
@@ -157,7 +176,9 @@ impl Server {
                 .weigher(|_, v: &TileBytes| v.1.len().try_into().unwrap_or(u32::MAX))
                 .max_capacity(TILE_CACHE_BYTES)
                 .build(),
-        }
+        };
+        s.rescan_models();
+        s
     }
 
     pub fn config(&self) -> &Config {
@@ -200,7 +221,7 @@ impl Server {
         Ok(code)
     }
 
-    fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
+    pub(crate) fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
         let mut map = self.projects.lock().expect("project map");
         if let Some(h) = map.get(&row.uuid) {
             return Ok(h.clone());
@@ -227,7 +248,11 @@ impl Server {
     }
 
     /// The project, if the caller may see it.
-    fn visible(&self, user: &User, project: &str) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
+    pub(crate) fn visible(
+        &self,
+        user: &User,
+        project: &str,
+    ) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
         let not_found = || ApiError::not_found(format!("project {project}"));
         let row = self.db.project(project)?.ok_or_else(not_found)?;
         let access = self.access(user, &row)?;
@@ -253,7 +278,7 @@ impl Server {
         Ok((h, guard, access))
     }
 
-    fn audit(
+    pub(crate) fn audit(
         &self,
         user: &User,
         action: &str,
@@ -309,7 +334,7 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     }
 }
 
-type St = State<Arc<Server>>;
+pub(crate) type St = State<Arc<Server>>;
 
 // ---- the caller ----
 
@@ -1031,7 +1056,7 @@ async fn list_slides(
     Ok(Json(v))
 }
 
-fn p_id(h: &Handle) -> String {
+pub(crate) fn p_id(h: &Handle) -> String {
     h.store.id().to_owned()
 }
 
@@ -1669,7 +1694,7 @@ async fn annotations_at(
 
 // ---- pixels ----
 
-async fn slide_source(
+pub(crate) async fn slide_source(
     st: &Server,
     c: &Caller,
     p: &str,
@@ -1852,6 +1877,7 @@ async fn audit_log(
 
 /// The `/api/v1` routes.
 pub fn api(server: Arc<Server>) -> Router {
+    server.audit_jobs();
     let project = "/api/v1/projects/{p}";
     let slide = "/api/v1/projects/{p}/slides/{s}";
     Router::new()
@@ -1949,6 +1975,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route(&format!("{project}/relink"), post(relink))
         .route("/api/v1/files", get(list_files))
         .route("/api/v1/audit", get(audit_log))
+        .merge(crate::analysis::routes())
         .with_state(server)
 }
 

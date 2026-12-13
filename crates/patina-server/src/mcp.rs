@@ -34,7 +34,9 @@ OMERO-style permission levels. You act as the signed-in user and can do only wha
 with list_projects (each entry shows your access), then list_slides. Coordinates are level-0 slide \
 pixels. Annotations are QuPath-compatible GeoJSON FeatureCollections; save_annotations needs the \
 revision you read (a newer one on the server is a conflict, never an overwrite), and you may change \
-only annotations your access allows. Every change is kept in the annotation history and audit log.";
+only annotations your access allows. Every change is kept in the annotation history and audit log. \
+Cell detection and measuring run on the server as background jobs (detect_cells, measure_cells): \
+poll job_status, then read detections_summary.";
 
 struct McpState {
     server: Arc<Server>,
@@ -381,6 +383,183 @@ const TOOLS: &[Tool] = &[
                 body,
             ))
         },
+    },
+    Tool {
+        name: "list_detectors",
+        title: "List cell detectors",
+        description: "Cell detection models this server can run (StarDist, Cellpose-SAM), whether each is ready, and their parameters. Empty until an administrator downloads models (download_models).",
+        schema: empty_schema,
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/analysis/detectors".into())),
+    },
+    Tool {
+        name: "list_models",
+        title: "List detection models",
+        description: "Models on offer from their authors' published weights, with licences, sizes and whether each is installed on this server.",
+        schema: empty_schema,
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/analysis/models".into())),
+    },
+    Tool {
+        name: "download_models",
+        title: "Download detection models",
+        description: "Administrators only: download models onto the server from where their authors publish them, checking each file's SHA-256, as a background job (poll job_status). Default every model; Cellpose-SAM alone is 1.2 GB.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "models": { "type": "array", "items": { "type": "string" }, "description": "Model names from list_models; default all." }
+                }
+            })
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                "/api/v1/analysis/models/download".into(),
+                json!({ "models": strings(a, "models") }),
+            ))
+        },
+    },
+    Tool {
+        name: "detect_cells",
+        title: "Detect cells",
+        description: "Start cell detection on the server, in the background, over an area annotation, a rectangle or the whole slide. Detections already inside the region are replaced and the result is stored with the slide. Returns a job; poll job_status until it is done, then read detections_summary. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slide": { "type": "string", "description": "Slide id, from list_slides." },
+                    "detector": { "type": "string", "description": "Detector id from list_detectors, such as stardist-he for H&E or stardist-fluo for fluorescence." },
+                    "annotation": { "type": "string", "description": "Id of an area annotation to analyse." },
+                    "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "Or a rectangle [x, y, width, height] in level-0 pixels." },
+                    "whole_slide": { "type": "boolean", "description": "Or the whole slide (slow on large slides)." },
+                    "params": { "type": "object", "description": "Detector parameters from list_detectors, such as channel, prob_threshold, cell_expansion_um or diameter_um." }
+                }),
+                &["project", "slide", "detector"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({ "kind": "detect", "detector": text(a, "detector")? });
+            for k in ["annotation", "rect", "whole_slide", "params"] {
+                if !a[k].is_null() {
+                    body[k] = a[k].clone();
+                }
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/analysis", slide(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "measure_cells",
+        title: "Measure cell compartments",
+        description: "Start measuring every channel's intensity in each detected cell's nucleus, cytoplasm, membrane and whole cell, on the server in the background (multiplex). Columns are named like 'Membrane: CD3 mean' and stored with the detections; gating is re-applied. Returns a job; poll job_status. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "compartments": { "type": "array", "items": { "type": "string", "enum": ["nucleus", "cytoplasm", "membrane", "cell"] }, "description": "Default all four." },
+                    "stats": { "type": "array", "items": { "type": "string", "enum": ["mean", "median", "std", "min", "max", "total"] }, "description": "Default mean." },
+                    "channels": { "type": "array", "items": { "type": ["integer", "string"] }, "description": "Channel indices or names; default all." },
+                    "pixel_size_um": { "type": "number", "description": "Measure at this pixel size; default full resolution." },
+                    "membrane_um": { "type": "number", "description": "Membrane thickness in µm (default 1)." }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut params = json!({});
+            for k in [
+                "compartments",
+                "stats",
+                "channels",
+                "pixel_size_um",
+                "membrane_um",
+            ] {
+                if !a[k].is_null() {
+                    params[k] = a[k].clone();
+                }
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/analysis", slide(a)?),
+                json!({ "kind": "measure", "params": params }),
+            ))
+        },
+    },
+    Tool {
+        name: "job_status",
+        title: "Job status",
+        description: "Progress of a background job (detect_cells, measure_cells, download_models): state queued, running, cancelling, done, failed or cancelled; work done of total; seconds; result or error.",
+        schema: || {
+            props(
+                json!({ "job": { "type": "string", "description": "Job id, as the call that started it returned." } }),
+                &["job"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "/api/v1/jobs/{}",
+                seg(&text(a, "job")?)
+            )))
+        },
+    },
+    Tool {
+        name: "list_jobs",
+        title: "List jobs",
+        description: "The user's background jobs, newest first (administrators see everyone's); optionally only one project's or slide's, or only those still running.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "active": { "type": "boolean", "description": "Only queued and running jobs." }
+                }
+            })
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = Vec::new();
+            for k in ["project", "slide"] {
+                if let Some(v) = a[k].as_str() {
+                    q.push(format!("{k}={}", seg(v)));
+                }
+            }
+            if a["active"].as_bool() == Some(true) {
+                q.push("active=true".into());
+            }
+            Ok(ApiCall::get(format!("/api/v1/jobs?{}", q.join("&"))))
+        },
+    },
+    Tool {
+        name: "cancel_job",
+        title: "Cancel a job",
+        description: "Stop a queued or running job; stored detections stay as they were.",
+        schema: || props(json!({ "job": { "type": "string" } }), &["job"]),
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("/api/v1/jobs/{}/cancel", seg(&text(a, "job")?)),
+                json!({}),
+            ))
+        },
+    },
+    Tool {
+        name: "detections_summary",
+        title: "Detection summary",
+        description: "A slide's stored detections: count, cells, classes, per-measurement mean, std, min and max, the runs that made them, and the gating.",
+        schema: ps_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/detections/summary", slide(a)?))),
     },
     Tool {
         name: "audit_log",

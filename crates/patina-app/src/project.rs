@@ -226,6 +226,8 @@ pub struct Session {
     pub server_url: Option<String>,
     /// Opens slides; `None` uses [`open_uri`].
     pub opener: Option<Opener>,
+    /// The server connection, for server projects: analysis can run there.
+    pub server: Option<Arc<patina_remote::ServerStore>>,
 }
 
 /// What the browser calls things: a project's datasets, or the library's
@@ -306,6 +308,7 @@ impl Session {
             source: "This computer".into(),
             server_url: None,
             opener: None,
+            server: None,
         };
         s.refresh();
         Ok(s)
@@ -862,7 +865,8 @@ pub fn open_server(server: &crate::servers::ServerEntry, project: &str) -> Resul
             open_uri(uri)
         }
     });
-    let mut s = Session::new(store, project.to_owned(), None, None)?;
+    let mut s = Session::new(store.clone(), project.to_owned(), None, None)?;
+    s.server = Some(store);
     s.source = server.label();
     s.server_url = Some(server.url.clone());
     s.opener = Some(opener);
