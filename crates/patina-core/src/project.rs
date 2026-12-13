@@ -171,6 +171,27 @@ pub struct Slide {
 }
 
 impl Slide {
+    /// `info` as this record describes the slide: a pixel size set by hand
+    /// and edited channel names replace the file's. Viewers show this, and
+    /// analysis runs on it, so measurements are named after the channels
+    /// people see.
+    pub fn apply_to(&self, info: &crate::SlideInfo) -> crate::SlideInfo {
+        let mut info = info.clone();
+        if self.pixel_size_overridden
+            && let Some([x, y]) = self.pixel_size
+        {
+            info.microns_per_pixel = Some((x + y) / 2.0);
+        }
+        if let crate::Channels::Multi { channels, .. } = &mut info.channels
+            && self.channel_names.len() == channels.len()
+        {
+            for (c, n) in channels.iter_mut().zip(&self.channel_names) {
+                c.name.clone_from(n);
+            }
+        }
+        info
+    }
+
     /// The value for `key`, preferring a person's value, then imported ones,
     /// then the reader's.
     pub fn value(&self, key: &str) -> Option<&str> {

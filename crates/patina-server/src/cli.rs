@@ -17,6 +17,8 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR group add NAME --level LEVEL
   patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
   patina-server --data DIR group list
+  patina-server --data DIR models list
+  patina-server --data DIR models download [NAME...]
   patina-server [--addr HOST:PORT] [--demo] SLIDE...  prototype: serve files, no accounts
 
 Options:
@@ -31,17 +33,25 @@ Options:
   --no-web             do not serve the browser build
   --https-proxy        the server sits behind an HTTPS proxy: mark the browser's
                        session cookie Secure (automatic with --tls-cert)
+  --models DIR         where detection models are kept (default: DIR/models)
+  --analysis-workers N analysis jobs run at once (default 1; each uses every core)
+
+Models are never bundled: `models download` fetches each model's weights from
+where its authors publish them (or the PATINA_MODELS_URL mirror) and checks
+their SHA-256. With no names it downloads every model (Cellpose-SAM is 1.2 GB).
 
 LEVEL is private, read-only, read-annotate or read-write. Passwords are read
 from PATINA_PASSWORD, or from the first line of standard input.";
 
-pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web]
+pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web] [--models DIR]
 
 Runs a Patina server on this computer with a single account that owns
 everything. It listens on 127.0.0.1:7272 unless --addr says otherwise, keeps
 its data in Patina's settings folder (or DIR), and writes a sign-in token to
 local-token there, which the desktop app on this computer uses. When the
-browser build is present it prints a one-time link that signs a browser in.";
+browser build is present it prints a one-time link that signs a browser in.
+Cell detection uses the models the desktop app downloaded (its data folder's
+models folder) unless --models says otherwise.";
 
 struct Args {
     addr: Option<SocketAddr>,
@@ -54,6 +64,8 @@ struct Args {
     web: Option<PathBuf>,
     no_web: bool,
     https_proxy: bool,
+    models: Option<PathBuf>,
+    workers: usize,
     rest: Vec<String>,
 }
 
@@ -69,6 +81,8 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         web: None,
         no_web: false,
         https_proxy: false,
+        models: None,
+        workers: 1,
         rest: Vec::new(),
     };
     let mut it = args.into_iter();
@@ -91,6 +105,15 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--web" => a.web = Some(value("--web")?.into()),
             "--no-web" => a.no_web = true,
             "--https-proxy" => a.https_proxy = true,
+            "--models" => a.models = Some(value("--models")?.into()),
+            "--analysis-workers" => {
+                let v = value("--analysis-workers")?;
+                a.workers = v
+                    .parse()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| format!("--analysis-workers needs a number, not {v}"))?;
+            }
             _ => a.rest.push(arg),
         }
     }
@@ -248,6 +271,63 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `models list` and `models download [NAME...]`, into `dir`.
+fn models(dir: &std::path::Path, rest: &[String]) -> Result<(), String> {
+    use patina_analysis::fetch;
+    match rest.first().map(String::as_str) {
+        Some("list") => {
+            let installed: Vec<String> = patina_analysis::find_models(&[dir.to_path_buf()])
+                .into_iter()
+                .map(|m| m.name)
+                .collect();
+            for o in fetch::catalogue().models {
+                let mb = o.files.iter().map(|f| f.size).sum::<u64>() as f64 / 1e6;
+                println!(
+                    "{}\t{:.0} MB\t{}\t{}",
+                    o.name,
+                    mb,
+                    if installed.contains(&o.name) {
+                        "installed"
+                    } else {
+                        "-"
+                    },
+                    o.title
+                );
+            }
+            println!("Folder: {}", dir.display());
+            Ok(())
+        }
+        Some("download") => {
+            let names: Vec<String> = rest[1..].to_vec();
+            let source = fetch::default_source();
+            let progress = patina_core::Progress::new();
+            println!("Downloading into {} from {source}", dir.display());
+            let got = fetch::install(&source, dir, &names, &progress)?;
+            for o in got {
+                println!("installed {}", o.name);
+            }
+            Ok(())
+        }
+        _ => Err(SERVER_USAGE.into()),
+    }
+}
+
+fn log_models(server: &Server) {
+    let ids: Vec<String> = server
+        .detectors()
+        .iter()
+        .map(|d| d.id().to_owned())
+        .collect();
+    if ids.is_empty() {
+        log::info!(
+            "no detection models in {}; download them with `models download`",
+            server.models_dir().display()
+        );
+    } else {
+        log::info!("detection models: {}", ids.join(", "));
+    }
+}
+
 fn open_slides(a: &Args, files: &[String]) -> Result<Slides, String> {
     let mut slides = Slides::default();
     if a.demo {
@@ -354,6 +434,12 @@ fn server(args: Vec<String>) -> Result<(), String> {
     if matches!(a.rest.first().map(String::as_str), Some("user" | "group")) {
         return admin(&data, &a.rest);
     }
+    if a.rest.first().map(String::as_str) == Some("models") {
+        return models(
+            &a.models.clone().unwrap_or_else(|| data.join("models")),
+            &a.rest[1..],
+        );
+    }
     let cfg = Config {
         data_dir: data.clone(),
         name: a.name.clone().unwrap_or_else(|| "Patina server".into()),
@@ -362,8 +448,11 @@ fn server(args: Vec<String>) -> Result<(), String> {
         open_slides: open_slides(&a, &a.rest)?,
         web_dir: web_dir(&a)?,
         sessions: sessions(&a),
+        models_dir: a.models.clone(),
+        analysis_workers: a.workers,
     };
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
+    log_models(&server);
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
         eprintln!(
             "No accounts yet. Add an administrator with:\n  patina-server --data {} user add LOGIN --admin",
@@ -437,9 +526,13 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         open_slides: open_slides(&a, &[])?,
         web_dir: web_dir(&a)?,
         sessions: sessions(&a),
+        // The desktop app's models, so nothing is downloaded twice.
+        models_dir: a.models.clone().or_else(patina_analysis::user_model_dir),
+        analysis_workers: a.workers,
     };
     let has_web = cfg.web_dir.is_some();
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
+    log_models(&server);
     server
         .setup_single_user(&login)
         .map_err(|e| e.to_string())?;

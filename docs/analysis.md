@@ -183,7 +183,7 @@ Without a pixel size on the slide, lengths and areas are in pixels (`px`,
 | Command | What it does |
 | --- | --- |
 | `analysis.detectors` | The detectors this build has, whether each can run, its parameters, and the model folders |
-| `analysis.detect` | Start detection on an `annotation` (default: the selected one), a `rect` `[x, y, w, h]` or the `whole_slide`, with a `detector` id and `params` |
+| `analysis.detect` | Start detection on an `annotation` (default: the selected one), a `rect` `[x, y, w, h]` or the `whole_slide`, with a `detector` id and `params`; `on` is `local` or `server` (see below) |
 | `analysis.models-available`, `analysis.download-models`, `analysis.download-status`, `settings.data-folder` | Models on offer, downloading them in the background, and the data folder they go in |
 | `analysis.status`, `analysis.cancel` | Progress of the running detection (or the outcome of the last one); stop it |
 | `detections.summary` | Count, classes, runs, and mean, std, min, max of every measurement |
@@ -196,6 +196,41 @@ Without a pixel size on the slide, lengths and areas are in pixels (`px`,
 An agent starts a run with `analysis_detect`, then calls `wait` (which
 returns when the run and every visible tile have finished) or polls
 `analysis_status`.
+
+## On a Patina server
+
+A slide in a server project can be analysed by the server itself: the
+browser version has no detectors of its own and always does this, and the
+desktop app offers it as **Run on: This computer / <server>** in the cell
+detection and measure dialogs. The server reads the slide file directly,
+runs the same Rust StarDist and Cellpose-SAM code as the desktop, and
+stores the result with the slide, merged as a local run merges it (objects
+inside the region replaced; measurements put on the cells they were taken
+for; gating re-applied). The viewer reloads the slide's detections when the
+job ends; nothing has to stay connected meanwhile.
+
+- **Models.** The server hosts none and the project hosts none: an
+  administrator downloads them from where their authors publish them, with
+  the same pinned SHA-256 checksums
+  (`patina-server --data DIR models download [NAME...]`, or the
+  `download_models` tool / `POST /api/v1/analysis/models/download`). They go
+  in `DIR/models` (`--models` to change it; `PATINA_MODELS` folders are
+  searched too). `patina serve` uses the desktop app's model folder, so
+  nothing is downloaded twice.
+- **Jobs.** Each run is a background job with progress and cancel. Jobs run
+  one at a time by default (`--analysis-workers N`), since each already
+  uses every core; others wait in a queue. Jobs are kept in memory, so a
+  restart forgets them; the audit log keeps who ran what.
+- **Permissions.** Starting a job needs the right to annotate the project,
+  the same as storing detections, and the check is repeated when results
+  are written. Every start, finish, failure and cancel is in the audit log.
+- **Agents.** In the viewer, `analysis.detect` and `multiplex.measure` take
+  `on: "server"` (`analysis.detect` picks the server by itself when this
+  computer lacks the model); `analysis.detectors` lists the server's as
+  `server_detectors`; `analysis.status`, `analysis.cancel` and `wait` follow
+  the job. Without a viewer, remote MCP has `list_detectors`, `list_models`,
+  `download_models`, `detect_cells`, `measure_cells`, `job_status`,
+  `list_jobs`, `cancel_job` and `detections_summary` ([web.md](web.md)).
 
 ## Does it match StarDist in Python?
 

@@ -440,15 +440,34 @@ fn register(r: &mut Registry) {
                 "stats": {"type": "array", "items": {"type": "string", "enum": ["mean", "median", "std", "min", "max", "total"]}, "description": "Default mean"},
                 "channels": {"type": "array", "items": {"type": ["integer", "string"]}, "description": "Channel indices or names; default all"},
                 "pixel_size_um": {"type": "number", "description": "Measure at this pixel size; default the slide's full resolution"},
-                "membrane_um": {"type": "number", "description": "Membrane thickness in µm (default 1, at least one pixel)"}
+                "membrane_um": {"type": "number", "description": "Membrane thickness in µm (default 1, at least one pixel)"},
+                "on": {"type": "string", "enum": ["local", "server"], "description": "Where to measure: this computer, or the server the slide is on (which reads the pixels directly and stores the results). Default this computer; the browser always uses the server."}
             }}),
-            |v, args| v.start_measure(args.clone()),
+            |v, args| {
+                let mut params = args.clone();
+                let on = params
+                    .as_object_mut()
+                    .and_then(|o| o.remove("on"))
+                    .and_then(|x| x.as_str().map(str::to_owned));
+                let server = match on.as_deref() {
+                    Some("server") => true,
+                    Some("local") => false,
+                    None => !crate::analysis::LOCAL,
+                    Some(x) => return Err(format!("on: use local or server, not {x}")),
+                };
+                if server {
+                    v.start_server_analysis(json!({ "kind": "measure", "params": params }))
+                } else {
+                    v.start_measure(params)
+                }
+            },
         )
         .needs_slide()
         .hidden()
         .describe(
             "Measure intensity per channel in each cell's nucleus, cytoplasm, membrane and whole \
-             cell, in the background (poll analysis.status or call wait). Columns are named \
+             cell, in the background, here or on the slide's server (poll analysis.status or \
+             call wait). Columns are named \
              like 'Membrane: CD3 mean' and replace earlier ones.",
         ),
     );
