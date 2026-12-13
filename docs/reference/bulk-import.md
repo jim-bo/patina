@@ -619,24 +619,21 @@ Decided by the owner on 2026-12-12:
    architecture call made in the design, since the two need the same queue,
    leases, retries and progress).
 6. **Cases are records**, not only labels.
+7. **In place first.** The server registers slides where they sit on shared
+   storage (12b); upload into server storage follows (12c).
 
 Still open:
 
-1. **Server storage first:** in place (the server reads files where they sit
-   on shared storage; no copy, fast, breaks if files move) or upload (files
-   are copied into the server's own storage; safe and works from the browser,
-   but doubles disk and takes time)? With the worker, both use the same tool;
-   in place first suits a hospital share.
-2. **OME-Zarr:** only when a dataset is published or a slide needs it
+1. **OME-Zarr:** only when a dataset is published or a slide needs it
    (proposed; see "Distributing images for ML"), or convert every server
    slide?
-3. **Desktop to server:** one-way publish now and two-way sync later or never
+2. **Desktop to server:** one-way publish now and two-way sync later or never
    (proposed)?
-4. **Agents:** the assistant never starts a job (proposed); may other agents
+3. **Agents:** the assistant never starts a job (proposed); may other agents
    start small imports (under 20 slides) on their own?
-5. **Path mapping:** named storage locations with per-computer roots
+4. **Path mapping:** named storage locations with per-computer roots
    (proposed), or absolute paths with search-to-relink?
-6. **Release:** does the submitter release, or does release happen
+5. **Release:** does the submitter release, or does release happen
    automatically when checks pass?
-7. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+6. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
    (PHI)? 12a needs neither.
