@@ -453,6 +453,16 @@ struct State {
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+    /// The review queue being worked through, with the panel's note draft.
+    review: Option<patina_api::ReviewSession>,
+    review_note: ReviewNote,
+}
+
+/// The review panel's note field, and the slide it was loaded for.
+#[derive(Default)]
+struct ReviewNote {
+    slide: Option<String>,
+    text: String,
 }
 
 /// The sign-in dialog's fields.
@@ -964,6 +974,10 @@ impl State {
             "query": p.query,
             "reading": p.busy(),
             "scratch": p.scratch,
+            "review": self
+                .review
+                .as_ref()
+                .map(|r| serde_json::json!({ "tag": r.tag, "blind": r.blind })),
         })
     }
 
@@ -1198,7 +1212,17 @@ impl Viewer for State {
         Ok(info)
     }
 
+    fn review(&self) -> Option<patina_api::ReviewSession> {
+        self.review.clone()
+    }
+
+    fn set_review(&mut self, review: Option<patina_api::ReviewSession>) {
+        self.review = review;
+        self.review_note = ReviewNote::default();
+    }
+
     fn close_project(&mut self) {
+        self.review = None;
         self.project_autosave(f64::INFINITY, true);
         if self.project.take().is_some_and(|p| p.open.is_some()) {
             // The slide belonged to the project; close it too.
@@ -1733,6 +1757,8 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 start_source: None,
                 ann_baseline: None,
+                review: None,
+                review_note: ReviewNote::default(),
                 detectors: Vec::new(),
                 analysis: None,
                 last_analysis: Value::Null,
@@ -1851,12 +1877,26 @@ impl ViewerApp {
         if ctx.egui_wants_keyboard_input() {
             return;
         }
+        // egui matches a shortcut without Shift or Alt even when they are
+        // held, so bare 3 would take Alt+3. Try ones with more modifiers
+        // first so each key combination goes to its most specific command.
+        let mut all: Vec<_> = self
+            .registry
+            .commands()
+            .iter()
+            .flat_map(|c| c.shortcuts.iter().map(move |sc| (c.id, sc)))
+            .collect();
+        let held = |m: egui::Modifiers| {
+            [m.alt, m.ctrl, m.shift, m.mac_cmd, m.command]
+                .iter()
+                .filter(|b| **b)
+                .count()
+        };
+        all.sort_by_key(|(_, sc)| std::cmp::Reverse(held(sc.modifiers)));
         let mut fire = Vec::new();
-        for c in self.registry.commands() {
-            for sc in &c.shortcuts {
-                if ctx.input_mut(|i| i.consume_shortcut(sc)) {
-                    fire.push(c.id);
-                }
+        for (id, sc) in all {
+            if ctx.input_mut(|i| i.consume_shortcut(sc)) {
+                fire.push(id);
             }
         }
         for id in fire {
@@ -1939,6 +1979,7 @@ impl ViewerApp {
                 }
                 if let Some(s) = &self.state.slide
                     && !self.state.project_browser_visible()
+                    && !self.state.review.as_ref().is_some_and(|r| r.blind)
                 {
                     ui.separator();
                     ui.strong(&s.info().name);
@@ -2034,7 +2075,8 @@ impl ViewerApp {
     fn side_panel(&mut self, ui: &mut egui::Ui) {
         let show_slide = self.state.layer_visible(Layer::SlidePanel);
         let show_adjust = self.state.layer_visible(Layer::AdjustPanel);
-        if self.state.slide.is_none() || !(show_slide || show_adjust) {
+        let reviewing = self.state.review.is_some();
+        if self.state.slide.is_none() || !(show_slide || show_adjust || reviewing) {
             return;
         }
         let multi = self
@@ -2048,6 +2090,10 @@ impl ViewerApp {
             .default_size(if multi { 340.0 } else { 280.0 })
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
+                    if reviewing {
+                        self.review_section(ui);
+                        ui.separator();
+                    }
                     if show_adjust {
                         self.adjust_section(ui);
                         ui.separator();
@@ -2136,13 +2182,164 @@ impl ViewerApp {
         ui.separator();
     }
 
+    /// The review panel: progress, the slide's label and macro images large
+    /// enough to read, the decision buttons, a note and the queue controls.
+    /// Every button runs a `review.*` command.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn review_section(&mut self, ui: &mut egui::Ui) {
+        use crate::review::{self, Decision};
+        let Some(r) = self.state.review.clone() else {
+            return;
+        };
+        let Some(p) = self.state.project.as_ref() else {
+            return;
+        };
+        let open = p.open.as_ref().map(|o| o.slide.clone());
+        let q = review::queue(&p.slides, &r.tag);
+        let sum = review::summary(&q, open.as_deref(), &r);
+        let current: Option<patina_core::Slide> = open
+            .as_deref()
+            .and_then(|o| q.iter().find(|s| s.id == o))
+            .map(|s| (*s).clone());
+        let total = q.len();
+        drop(q);
+        if self.state.review_note.slide != open {
+            self.state.review_note = ReviewNote {
+                slide: open.clone(),
+                text: current
+                    .as_ref()
+                    .and_then(|s| review::pair(s, review::KEY_NOTE))
+                    .unwrap_or_default()
+                    .to_owned(),
+            };
+        }
+        let decided = sum["decided"].as_u64().unwrap_or(0);
+        let now = current.as_ref().and_then(review::decision);
+        let mut run: Option<(&'static str, Value)> = None;
+
+        ui.heading("Review");
+        ui.add(
+            egui::ProgressBar::new(if total == 0 {
+                0.0
+            } else {
+                decided as f32 / total as f32
+            })
+            .text(format!("{decided} of {total} decided")),
+        );
+        match sum["position"].as_u64() {
+            Some(i) => {
+                let name = match (&current, r.blind) {
+                    (Some(s), false) => format!(": {}", s.name),
+                    _ => String::new(),
+                };
+                ui.label(format!("Slide {i} of {total}{name}"));
+            }
+            None => {
+                ui.weak(format!("The open slide is not tagged {}", r.tag));
+            }
+        }
+        ui.label(match now {
+            Some(d) => format!("Decision: {}", d.label()),
+            None => "No decision yet".to_owned(),
+        });
+        if let Some(s) = &self.state.slide {
+            for (name, tex) in &s.associated {
+                ui.add_space(4.0);
+                ui.strong(capitalise(name));
+                let w = ui.available_width();
+                let size = tex.size_vec2();
+                ui.image((tex.id(), size * (w / size.x.max(1.0))));
+            }
+            if s.assoc_job.is_some() {
+                ui.spinner();
+            } else if s.associated.is_empty() {
+                ui.weak("This slide has no label or macro image");
+            }
+        }
+        ui.add_space(4.0);
+        let l = ui.label("Note");
+        ui.add(
+            egui::TextEdit::multiline(&mut self.state.review_note.text)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY),
+        )
+        .labelled_by(l.id);
+        let note = self.state.review_note.text.clone();
+        let in_queue = current.is_some();
+        egui::Grid::new("review-decisions")
+            .num_columns(2)
+            .show(ui, |ui| {
+                for (i, d) in Decision::ALL.into_iter().enumerate() {
+                    let sc = egui::KeyboardShortcut::new(review::SHORTCUT_MODIFIERS, d.key());
+                    let b = egui::Button::new(d.label())
+                        .selected(now == Some(d))
+                        .shortcut_text(ui.ctx().format_shortcut(&sc));
+                    if ui.add_enabled(in_queue, b).clicked() {
+                        run = Some((
+                            "review.decide",
+                            serde_json::json!({ "decision": d.id(), "note": note }),
+                        ));
+                    }
+                    if i % 2 == 1 {
+                        ui.end_row();
+                    }
+                }
+            });
+        ui.horizontal(|ui| {
+            if ui.button("Previous").clicked() {
+                run = Some(("review.previous", serde_json::json!({})));
+            }
+            if ui.button("Next").clicked() {
+                run = Some(("review.next", serde_json::json!({})));
+            }
+            if ui.button("Next undecided").clicked() {
+                run = Some(("review.next-undecided", serde_json::json!({})));
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Export decisions…").clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .set_file_name("review-decisions.csv")
+                    .add_filter("CSV", &["csv"])
+                    .save_file()
+            {
+                let gj = path.with_extension("redactions.geojson");
+                run = Some((
+                    "review.export",
+                    serde_json::json!({
+                        "path": path.to_string_lossy(),
+                        "redactions": gj.to_string_lossy(),
+                    }),
+                ));
+            }
+            if ui.button("Stop review").clicked() {
+                run = Some(("review.stop", serde_json::json!({})));
+            }
+        });
+        ui.weak(format!(
+            "Draw {} regions over writing to redact.",
+            review::REDACT_CLASS
+        ));
+        if let Some((id, args)) = run {
+            self.invoke_ui(id, &args);
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn review_section(&mut self, _ui: &mut egui::Ui) {}
+
     fn slide_section(&mut self, ui: &mut egui::Ui) {
         let Some(s) = &self.state.slide else { return };
         let info = s.info();
+        let blind = self.state.review.as_ref().is_some_and(|r| r.blind);
         ui.heading("Slide");
         egui::Grid::new("slide-info").num_columns(2).show(ui, |ui| {
             ui.label("Name");
-            ui.label(&info.name);
+            if blind {
+                ui.weak("hidden (blind review)");
+            } else {
+                ui.label(&info.name);
+            }
             ui.end_row();
             ui.label("Size");
             ui.label(format!("{} × {} px", info.width(), info.height()));

@@ -18,6 +18,9 @@ settings in one SQLite file, with a browser laid out like OMERO.web; see
 detection runs StarDist (H&E and fluorescence) in pure Rust, grows cells,
 measures shape and per-channel intensity with QuPath's measurement names, and
 exports CSV and QuPath GeoJSON; see [docs/analysis.md](docs/analysis.md).
+Review queues step through a project's tagged slides, one decision each,
+with the label and macro images large, and export the decisions and any
+regions drawn to redact; see [docs/review.md](docs/review.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)

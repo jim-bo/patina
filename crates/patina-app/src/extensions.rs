@@ -15,6 +15,8 @@ pub fn registry() -> Registry {
     list.push(&crate::project_cmds::ProjectCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::server_cmds::ServerCommands);
+    #[cfg(not(target_arch = "wasm32"))]
+    list.push(&crate::review::ReviewCommands);
     list.push(&crate::analysis::AnalysisCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&InstalledModels);
