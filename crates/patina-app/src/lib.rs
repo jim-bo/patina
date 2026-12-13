@@ -14,6 +14,8 @@ mod explore;
 mod explore_ui;
 mod extensions;
 mod icons;
+#[cfg(not(target_arch = "wasm32"))]
+mod keychain;
 mod lens;
 mod loader;
 mod mcp;

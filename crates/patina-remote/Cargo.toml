@@ -19,6 +19,10 @@ serde_json.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "platform-verifier"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Single sign-on: PKCE for the loopback redirect.
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
 
 # The browser build: the page's own XMLHttpRequest and fetch, so requests
 # carry the session cookie and Rust never holds a token.

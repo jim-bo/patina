@@ -54,10 +54,10 @@ The browser never holds a credential that page scripts can read:
   `Referrer-Policy: same-origin`. Tiles of project slides are
   `Cache-Control: private`.
 
-This is the shape single sign-on (Phase 9, [reference/sign-in.md](reference/sign-in.md))
-needs: the server will be the only OIDC client, and after the identity
-provider's redirect it creates exactly this kind of cookie session. The page
-code does not change.
+Single sign-on ([sign-in.md](sign-in.md)) ends in exactly this kind of
+cookie session: the sign-in dialog lists the server's providers, a button
+sends the page to the provider, and the server sets the cookie when the
+provider sends the browser back. The page never holds a token.
 
 ## Agents in the page
 
@@ -77,7 +77,7 @@ uses, so it lands in the undo history and the action log as an agent's, and
 the person watching sees it happen. The tools are the desktop's MCP tools
 ([mcp.md](mcp.md)) less those that need this computer's files
 (`file.open-path`, `project.new`, model downloads and so on; the list is
-`DESKTOP_ONLY` in `crates/patina-app/src/mcp.rs`) and password sign-in.
+`DESKTOP_ONLY` in `crates/patina-app/src/mcp.rs`) and sign-in.
 
 ### WebMCP
 

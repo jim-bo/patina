@@ -102,9 +102,10 @@ refuses updates and deletes of its rows.
 The start screen lists **Sources**: *This computer* (the slide library and
 its projects) and each server you have signed in to, with `patina serve`'s
 server added automatically when it is running on this computer. **Sign in
-to a server…** asks for the address, login and password; the server and a
-sign-in token are remembered in `servers.json` in the settings folder, the
-password is not. Choosing a server lists the projects you may see, with
+to a server…** asks for the address, then offers the server's single
+sign-on providers and a login and password ([sign-in.md](sign-in.md)); the
+server is remembered in `servers.json` in the settings folder and its
+sign-in token in the system's credential store, the password is not. Choosing a server lists the projects you may see, with
 their group, level and owner, and lets you create one.
 
 A server project opens in the same browser and viewer as a local one. What
@@ -118,7 +119,8 @@ project picks files from the server's slide folders, not this computer.
 Members who may not change the project still see thumbnails, made on their
 computer and not stored.
 
-Agent commands: `server.sign-in`, `server.sign-out`, `server.list`,
+Agent commands: `server.sign-in`, `server.sign-in-methods`,
+`server.sign-in-sso`, `server.sign-in-device`, `server.sign-out`, `server.list`,
 `server.projects`, `server.new-project`, `server.open-project`,
 `project.access`.
 
@@ -137,6 +139,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `POST /auth/login`, `POST /auth/logout`, `GET /me` | sign in and out; the user and their groups |
 | `POST, DELETE /auth/session` | browser sign-in (password or one-time code) and sign-out, with an HttpOnly cookie |
 | `POST /auth/sign-in-link` | a new one-time sign-in code for the caller (`patina serve` run again uses it) |
+| `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
 | `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
@@ -162,8 +165,6 @@ version when the server has one ([web.md](web.md)).
 
 ## Not yet
 
-- **Single sign-on (OIDC).** The `user` table already has the issuer and
-  subject columns.
 - **Analysis jobs that survive a restart**, and GPU inference. Cell
   detection and measuring on the server are in
   [analysis.md](analysis.md#on-a-patina-server); the browser version,

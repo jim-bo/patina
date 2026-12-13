@@ -251,11 +251,14 @@ fn schema_1_databases_are_upgraded() {
         let db = patina_server::db::Db::open(dir.path()).unwrap();
         db.create_user("u", "U", None, false).unwrap();
     }
-    // Make it look like a schema 1 database: no idle_secs column.
+    // Make it look like a schema 1 database: no idle_secs column (schema
+    // 2), and no single sign-on management columns (schema 3).
     {
         let c = rusqlite::Connection::open(dir.path().join("server.db")).unwrap();
         c.execute_batch(
             "ALTER TABLE token DROP COLUMN idle_secs;
+             ALTER TABLE member DROP COLUMN managed_by;
+             ALTER TABLE user DROP COLUMN admin_managed_by;
              UPDATE meta SET value = '1' WHERE key = 'schema_version';",
         )
         .unwrap();
@@ -264,6 +267,7 @@ fn schema_1_databases_are_upgraded() {
     let u = db.user_by_login("u").unwrap();
     db.add_session(u.id, "h", "", None, Some(60)).unwrap();
     assert!(db.user_for_token("h").unwrap().is_some());
+    assert_eq!(db.admin_managed_by(u.id).unwrap(), None);
 }
 
 #[test]

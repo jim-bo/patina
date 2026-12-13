@@ -114,7 +114,9 @@ In the app, **Sign in to a server…** on the start screen adds the server to
 the Sources list; its projects open in the same browser as local ones, with
 what your group's level forbids greyed out and the reason on hover.
 [docs/server.md](docs/server.md) covers groups, permissions, the app and the
-API. The Phase 1 prototype still serves
+API; [docs/sign-in.md](docs/sign-in.md) covers single sign-on through
+Keycloak, Entra ID, Google or any OpenID Connect provider, and signing in
+headless tools with a code. The Phase 1 prototype still serves
 plain slide files with no accounts, for quick remote viewing:
 
 ```sh
