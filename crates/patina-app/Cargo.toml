@@ -58,6 +58,20 @@ tempfile = "3"
 rfd.workspace = true
 env_logger.workspace = true
 egui_kittest = { version = "0.37", features = ["wgpu", "eframe"], optional = true }
+# Single sign-on: the system browser, and server tokens in the operating
+# system's credential store rather than in a settings file.
+webbrowser = "1.2"
+keyring-core = "1.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = "1.0"
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1.1"
+
+# Secret Service (GNOME Keyring, KWallet) over zbus: pure Rust, no libdbus.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { version = "1.0", features = ["rt-async-io-crypto-rust"] }
 
 # The browser build (`trunk build`, see web/index.html): the page's fetch,
 # the window.patina API, WebMCP and the accessible DOM layer.
@@ -73,6 +87,8 @@ console_log = "1"
 workspace = true
 
 [dev-dependencies]
+# Approving a device sign-in from the test, as a browser would.
+ureq = { version = "3", default-features = false }
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot", "eframe"] }
 pollster.workspace = true
 tempfile = "3"

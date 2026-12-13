@@ -1547,7 +1547,10 @@ pub fn sources(
         }
         ui.horizontal(|ui| {
             ui.add_space(12.0);
-            if s.connecting() {
+            if let Some(w) = &s.waiting {
+                ui.spinner();
+                waiting_note(ui, w);
+            } else if s.connecting() {
                 ui.spinner();
                 ui.weak("Connecting…");
             } else if let Some(e) = &s.error {
@@ -1566,6 +1569,26 @@ pub fn sources(
     choice
 }
 
+/// What a single sign-on in progress needs from the person.
+fn waiting_note(ui: &mut Ui, w: &crate::servers::Waiting) {
+    use crate::servers::Waiting;
+    ui.vertical(|ui| match w {
+        Waiting::Browser { url } => {
+            ui.weak(RichText::new("Finish signing in in your browser").small());
+            ui.hyperlink_to(RichText::new("Open the sign-in page again").small(), url);
+        }
+        Waiting::Device {
+            code,
+            uri,
+            complete,
+        } => {
+            ui.label(RichText::new(format!("Open {uri} and type")).small());
+            ui.label(RichText::new(code).monospace().strong());
+            ui.hyperlink_to(RichText::new("Open it here").small(), complete);
+        }
+    });
+}
+
 /// A server's projects, with the group, level and owner of each, and
 /// controls to open, create and sign out.
 pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
@@ -1574,6 +1597,13 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         ui.heading(server.label());
         ui.weak(&server.url);
     });
+    if let Some(w) = &server.waiting {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            waiting_note(ui, w);
+        });
+        return;
+    }
     if server.connecting() {
         ui.horizontal(|ui| {
             ui.spinner();

@@ -12,6 +12,8 @@ mod decode;
 mod dialog;
 mod extensions;
 mod icons;
+#[cfg(not(target_arch = "wasm32"))]
+mod keychain;
 mod lens;
 mod loader;
 mod mcp;

@@ -433,6 +433,28 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
+    /// What a server offers for signing in (methods and single sign-on
+    /// providers), without signing in.
+    fn sign_in_methods(&mut self, url: &str) -> Result<Value, String> {
+        let _ = url;
+        Err("servers are not available here".into())
+    }
+
+    /// Start single sign-on through the system browser with `provider` (or
+    /// the server's only one). Returns at once; the server connects when
+    /// the browser comes back.
+    fn sign_in_sso(&mut self, url: &str, provider: Option<&str>) -> Result<Value, String> {
+        let _ = (url, provider);
+        Err("servers are not available here".into())
+    }
+
+    /// Start single sign-on with a device code to type into any browser.
+    /// Returns the code and where to type it.
+    fn sign_in_device(&mut self, url: &str) -> Result<Value, String> {
+        let _ = url;
+        Err("servers are not available here".into())
+    }
+
     /// Sign out of a server and forget its token.
     fn sign_out(&mut self, server: &str) -> Result<(), String> {
         let _ = server;
@@ -468,8 +490,10 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
-    /// Ask the app to show its sign-in dialog.
-    fn request_sign_in(&mut self) {}
+    /// Ask the app to show its sign-in dialog, with `url` filled in.
+    fn request_sign_in(&mut self, url: Option<&str>) {
+        let _ = url;
+    }
 
     // ---- Phase 4: analysis ----
 
