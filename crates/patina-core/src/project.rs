@@ -117,6 +117,13 @@ pub struct Tag {
 pub const SOURCE_USER: &str = "user";
 /// Source of key-value pairs read from the slide file.
 pub const SOURCE_READER: &str = "reader";
+/// Source of the PHI check's pairs (`patina-phi`, Phase 10a).
+pub const SOURCE_PHI: &str = "phi";
+/// The PHI check's result for a slide: `flagged` or `no_findings`.
+pub const KEY_PHI_CHECK: &str = "PHI check";
+/// The PHI check's whole masked report, as JSON. Kept with the slide but
+/// not shown as a column or in the pairs list.
+pub const KEY_PHI_REPORT: &str = "PHI report";
 
 /// One metadata pair. `source` says where it came from: [`SOURCE_USER`],
 /// [`SOURCE_READER`] or `import:<file name>`. A slide has at most one value

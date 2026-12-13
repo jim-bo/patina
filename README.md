@@ -35,6 +35,9 @@ agreement statistics and iMRMC export; see [docs/studies.md](docs/studies.md).
 Review queues step through a project's tagged slides, one decision each,
 with the label and macro images large, and export the decisions and any
 regions drawn to redact; see [docs/review.md](docs/review.md).
+`patina phi check` reads a slide's own metadata, file name and images for
+protected health information, on this computer, and reports what it found
+with the values masked; see [docs/phi.md](docs/phi.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 On the Mac it is a Mac app: the system menu bar, a unified title bar, the
 system font and accent colour, trackpad panning and files opened from
@@ -180,6 +183,7 @@ with no blank tiles after the first frame.
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
 | `crates/patina-remote` | The server from the client side: `HttpSource`, a `TileSource` over HTTP(S) behind the encoded-tile cache, and `ServerStore`, a server's projects behind `ProjectStore`. Builds for wasm32, where it uses the page's own XHR and fetch with the session cookie. |
 | `crates/patina-analysis` | Cell detection: StarDist and Cellpose-SAM built natively (candle) from the weights their authors publish, downloaded from a built-in catalogue; tiling with seam handling, cell expansion, shape and intensity measurements, H&E colour deconvolution, model cards and folders. ONNX models through tract. Native only. |
+| `crates/patina-phi` | The local PHI check (Phase 10a): a raw inventory of every TIFF tag, vendor XML field, DICOM attribute, MRXS and Zarr attribute, file name and label or macro image; field rules as data (`rules/default.toml`, fail-closed); value detectors; a report with masked excerpts; `patina phi`. Native only. |
 | `extensions/example` | An example extension (a threshold detector and a command), built into the app with `--features ext-example`. |
 | `crates/patina-project` | The slide library and project files: a `ProjectStore` backed by SQLite (bundled), one library per computer holding every slide with projects as collections, standalone `.patina` project files to import and export, and the QuPath `project.qpproj` reader. |
 | `crates/patina-app` | The eframe/egui viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. `trunk build` here makes the browser version (`index.html`, `web/`, `src/web.rs`). |

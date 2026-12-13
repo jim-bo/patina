@@ -379,6 +379,11 @@ pub trait Viewer {
     /// thumbnails and file details read in the background.
     fn project_changed(&mut self) {}
 
+    /// Something other than the viewer (the PHI check) changed the stored
+    /// annotations of `slide`. If it is open, its candidate boxes are taken
+    /// from the store, keeping the viewer's own unsaved edits.
+    fn sync_open_annotations(&mut self, _slide: &str) {}
+
     /// Slides selected in the project browser, by id.
     fn project_selection(&self) -> Vec<String> {
         Vec::new()

@@ -14,10 +14,13 @@ shared by copying the `.patina` file, and be read by scripts.
 
 1. Put the slides in a project and tag the ones to check `needs-review`
    (File > Add slides… with that tag, a CSV import, or `project.tag`).
+   Patina's own PHI check ([phi.md](phi.md)) does this for you: every new
+   slide file it flags is tagged `needs-review`.
 2. Tools > Start review. The queue order is fixed, the review panel opens
    on the right and the first slide without a decision opens.
 3. The panel shows progress, the slide's position in the queue, its label
-   and macro images as wide as the panel, a note field and the decisions.
+   and macro images as wide as the panel, what the PHI check found (masked),
+   a note field and the decisions.
 4. Choose a decision. It is saved with your name and the time, and the next
    undecided slide opens.
 5. To redact writing on the slide itself, draw regions of class `Redact`
@@ -69,6 +72,10 @@ and never mix with pairs a person types (source `user`):
 slide.
 
 ## Candidate regions
+
+The PHI check adds a `Candidate` box wherever it finds writing or marker
+ink on the slide itself; checking again replaces its own boxes and leaves
+the ones a reviewer reclassified.
 
 A detector run outside Patina (for text or ink on the label, macro or slide)
 can hand its findings to the reviewer. Write one GeoJSON file per slide,

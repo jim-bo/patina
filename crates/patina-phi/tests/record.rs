@@ -1,0 +1,108 @@
+//! Keeping a check's result with the slide in a project.
+
+use patina_core::NewSlide;
+use patina_core::project::ProjectStore;
+use patina_phi::record::{self, CANDIDATE_CLASS, REVIEW_TAG};
+use patina_phi::{Counts, Finding, Fingerprint, Region, Report, Severity, Status};
+use patina_project::LocalStore;
+use pollster::block_on;
+
+fn report(status: Status, regions: Vec<Region>) -> Report {
+    Report {
+        schema: patina_phi::REPORT_SCHEMA,
+        status,
+        checked_at: "2026-12-13T00:00:00Z".into(),
+        format: "tiff".into(),
+        rules_version: "test".into(),
+        engines: Default::default(),
+        file: Fingerprint::default(),
+        counts: Counts::default(),
+        findings: if status == Status::Flagged {
+            vec![Finding {
+                location: "image/overview/text[0]".into(),
+                kind: "slide-writing".into(),
+                severity: Severity::High,
+                excerpt: Some("J**n".into()),
+                rule: None,
+                repeats: 1,
+            }]
+        } else {
+            Vec::new()
+        },
+        regions,
+    }
+}
+
+fn writing() -> Region {
+    Region {
+        image: "slide".into(),
+        kind: "text".into(),
+        bbox: [100.0, 200.0, 400.0, 260.0],
+        excerpt: "J**n".into(),
+    }
+}
+
+#[test]
+fn flagged_slides_get_pairs_the_review_tag_and_candidate_boxes() {
+    let store = LocalStore::library_in_memory("tester").unwrap();
+    let p = patina_project::LIBRARY_ID.to_owned();
+    let id = block_on(store.add_slide(
+        &p,
+        NewSlide {
+            name: "a.svs".into(),
+            uri: "/data/a.svs".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+
+    let r = report(Status::Flagged, vec![writing()]);
+    let done = block_on(record::record(&store, &p, &id, &r)).unwrap();
+    assert!(done.flagged);
+    assert_eq!(done.candidates, 1);
+
+    let slide = block_on(store.get_slide(&p, &id)).unwrap();
+    assert_eq!(record::status(&slide), Some("flagged"));
+    assert!(slide.tags.iter().any(|t| t == REVIEW_TAG));
+    assert_eq!(record::stored_report(&slide).unwrap(), r);
+
+    let anns = block_on(store.load_annotations(&p, &id)).unwrap();
+    let feats = anns.features["features"].as_array().unwrap();
+    assert_eq!(feats.len(), 1);
+    let (a, class) = patina_core::geojson::from_feature(&feats[0]).unwrap();
+    assert_eq!(class.unwrap().name, CANDIDATE_CLASS);
+    assert!(matches!(
+        a.shape,
+        patina_core::Shape::Rectangle { x, y, w, h } if (x, y, w, h) == (100.0, 200.0, 300.0, 60.0)
+    ));
+
+    // A reviewer reclassifies the box; checking again keeps theirs and
+    // replaces only the check's own candidates.
+    let mut kept = feats[0].clone();
+    kept["properties"]["classification"]["name"] = "Redact".into();
+    let mut again = feats[0].clone();
+    again["id"] = "phi-old".into();
+    block_on(store.save_annotations(
+        &p,
+        &id,
+        serde_json::json!({"type": "FeatureCollection", "features": [kept, again]}),
+        anns.revision,
+    ))
+    .unwrap();
+    let clean = report(Status::NoFindings, Vec::new());
+    let done = block_on(record::record(&store, &p, &id, &clean)).unwrap();
+    assert!(!done.flagged && done.annotations_changed);
+    let feats = block_on(store.load_annotations(&p, &id)).unwrap().features["features"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(feats.len(), 1);
+    assert_eq!(
+        feats[0]["properties"]["classification"]["name"].as_str(),
+        Some("Redact")
+    );
+    let slide = block_on(store.get_slide(&p, &id)).unwrap();
+    assert_eq!(record::status(&slide), Some("no_findings"));
+    // A clean check leaves the tag: a person may have added it.
+    assert!(slide.tags.iter().any(|t| t == REVIEW_TAG));
+}

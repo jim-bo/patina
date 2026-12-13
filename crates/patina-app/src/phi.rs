@@ -1,0 +1,235 @@
+//! The PHI check in the app (Phase 10a; see `docs/phi.md`): new local slides
+//! are checked in the background as they are read for their thumbnails,
+//! and `phi.*` commands check, report and fetch the OCR models. The result is
+//! kept with the slide by [`patina_phi::record`]: pairs under the source
+//! `phi`, the `needs-review` tag when flagged, and Candidate boxes for writing
+//! on the slide.
+//!
+//! Server projects are checked by their server, which holds the files.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use patina_api::{Command, Extension, Menu, Registry, Viewer};
+use patina_core::Action as Permission;
+use patina_core::project::{ProjectId, ProjectStore, SlideId};
+use patina_phi::images::Ocrs;
+use patina_phi::record::{self, Recorded};
+use patina_phi::{Options, Report, Rules};
+use serde_json::{Value, json};
+
+use crate::loader::block_on;
+
+/// The OCR models, loaded once they are installed and then kept.
+static READER: Mutex<Option<Arc<Ocrs>>> = Mutex::new(None);
+
+fn ocr_dir() -> Option<std::path::PathBuf> {
+    patina_analysis::model::data_dir().map(|d| patina_phi::models::ocrs_dir(&d))
+}
+
+/// The OCR reader, or `None` while the models are not installed.
+pub fn reader() -> Option<Arc<Ocrs>> {
+    let mut r = READER.lock().ok()?;
+    if r.is_none() {
+        let dir = ocr_dir().filter(|d| patina_phi::models::ocrs_installed(d))?;
+        match Ocrs::load(&dir) {
+            Ok(o) => *r = Some(Arc::new(o)),
+            Err(e) => log::warn!("PHI check: OCR models did not load: {e}"),
+        }
+    }
+    r.clone()
+}
+
+/// Whether a slide URI is a file or folder on this computer that the
+/// check can read.
+pub fn is_local_file(uri: &str) -> bool {
+    !uri.contains("://") && !uri.starts_with("patina:") && Path::new(uri).exists()
+}
+
+/// Check one local slide file and keep the result with the slide.
+pub fn check_and_record(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    slide: &SlideId,
+    uri: &str,
+    overview: bool,
+) -> Result<(Report, Recorded), String> {
+    if !is_local_file(uri) {
+        return Err(format!(
+            "{uri} is not a file on this computer; a server checks its own slides"
+        ));
+    }
+    let rules = Rules::default_rules();
+    let reader = reader();
+    let report = patina_phi::check_with(
+        Path::new(uri),
+        &Options {
+            rules: &rules,
+            reader: reader
+                .as_deref()
+                .map(|r| r as &dyn patina_phi::images::TextReader),
+            overview,
+        },
+    );
+    let done =
+        block_on(record::record(store, project, slide, &report)).map_err(|e| e.to_string())?;
+    Ok((report, done))
+}
+
+/// What a command returns about one report: no file names, masked
+/// excerpts only.
+fn summary(report: &Report) -> Value {
+    json!({
+        "status": report.status.as_str(),
+        "findings": report.findings.len(),
+        "high": report.high(),
+        "checked_at": report.checked_at,
+        "rules_version": report.rules_version,
+        "ocr": report.engines.contains_key("ocr"),
+    })
+}
+
+type Ctx = (Arc<dyn ProjectStore>, ProjectId);
+
+fn project(v: &dyn Viewer) -> Result<Ctx, String> {
+    v.project().ok_or_else(|| "no project is open".to_owned())
+}
+
+/// The slides a command means: `slides` (ids or names), `all`, or else the
+/// selection, or else the open slide.
+fn targets(v: &dyn Viewer, ctx: &Ctx, args: &Value) -> Result<Vec<patina_core::Slide>, String> {
+    let all =
+        block_on(ctx.0.query_slides(&ctx.1, &Default::default())).map_err(|e| e.to_string())?;
+    if args["all"].as_bool() == Some(true) {
+        return Ok(all);
+    }
+    let wanted: Vec<String> = match args["slides"].as_array() {
+        Some(a) => a
+            .iter()
+            .filter_map(|s| s.as_str().map(str::to_owned))
+            .collect(),
+        None => {
+            let sel = v.project_selection();
+            if sel.is_empty() {
+                v.open_project_slide_id().into_iter().collect()
+            } else {
+                sel
+            }
+        }
+    };
+    if wanted.is_empty() {
+        return Err("no slide: open one, select some, or pass slides or all".into());
+    }
+    wanted
+        .iter()
+        .map(|w| {
+            all.iter()
+                .find(|s| &s.id == w || &s.name == w)
+                .cloned()
+                .ok_or_else(|| format!("no slide {w} in this project"))
+        })
+        .collect()
+}
+
+fn check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let slides = targets(v, &ctx, args)?;
+    let overview = args["overview"].as_bool().unwrap_or(true);
+    let open = v.open_project_slide_id();
+    let mut out = Vec::new();
+    let mut sync_open = false;
+    for s in &slides {
+        match check_and_record(ctx.0.as_ref(), &ctx.1, &s.id, &s.uri, overview) {
+            Ok((report, done)) => {
+                sync_open |= done.annotations_changed && open.as_deref() == Some(s.id.as_str());
+                let mut r = summary(&report);
+                r["slide"] = json!(s.id);
+                r["candidates"] = json!(done.candidates);
+                out.push(r);
+            }
+            Err(e) => out.push(json!({"slide": s.id, "error": e})),
+        }
+    }
+    if sync_open && let Some(o) = &open {
+        v.sync_open_annotations(o);
+    }
+    v.project_changed();
+    let flagged = out.iter().filter(|r| r["status"] == "flagged").count();
+    Ok(json!({
+        "checked": out.len(),
+        "flagged": flagged,
+        "ocr": reader().is_some(),
+        "slides": out,
+    }))
+}
+
+fn report(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let mut slides = targets(v, &ctx, args)?;
+    if slides.len() != 1 {
+        return Err("give one slide".into());
+    }
+    let s = slides.remove(0);
+    match record::stored_report(&s) {
+        Some(r) => serde_json::to_value(&r).map_err(|e| e.to_string()),
+        None => Ok(json!({"status": "unchecked"})),
+    }
+}
+
+fn install_models(_v: &mut dyn Viewer, _args: &Value) -> Result<Value, String> {
+    let dir = ocr_dir().ok_or("no data folder (set one in Settings or PATINA_DATA_DIR)")?;
+    patina_phi::models::install_ocrs(&dir)?;
+    Ok(json!({"installed": patina_phi::models::OCRS_MODELS, "ocr": reader().is_some()}))
+}
+
+pub struct PhiCommands;
+
+impl Extension for PhiCommands {
+    fn name(&self) -> &'static str {
+        "phi"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        let slides = json!({
+            "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids or names; defaults to the selected slides, else the open slide"},
+            "all": {"type": "boolean", "description": "Every slide in the project"}
+        });
+        let mut check_args = slides.clone();
+        check_args["overview"] = json!({"type": "boolean", "description": "Also look for writing on the slide itself (default true)"});
+        r.add(
+            Command::with_args(
+                "phi.check",
+                "Check for PHI",
+                Menu::Tools,
+                json!({"type": "object", "properties": check_args}),
+                check,
+            )
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Check slide files on this computer for PHI: every metadata field, the file name, label and macro text and barcodes, and writing on the slide. Keeps the result with each slide (pairs under source phi), tags flagged slides needs-review and adds Candidate boxes where writing is. Returns each slide's status and finding count; excerpts stay masked. A clean result is not a certificate."),
+        );
+        r.add(
+            Command::with_args(
+                "phi.report",
+                "PHI report",
+                Menu::Tools,
+                json!({"type": "object", "properties": slides}),
+                report,
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("One slide's last PHI check report: status, findings with masked excerpts, and regions on its images. {status: unchecked} when it has not been checked."),
+        );
+        r.add(
+            Command::with_args(
+                "phi.install-models",
+                "Download PHI check OCR models",
+                Menu::Tools,
+                json!({"type": "object"}),
+                install_models,
+            )
+            .describe("Download the OCR models the PHI check uses to read label and macro text (ocrs, about 12 MB) from the ocrs project's own storage, pinned by size and SHA-256, into the data folder."),
+        );
+    }
+}

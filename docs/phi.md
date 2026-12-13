@@ -1,0 +1,209 @@
+# PHI check
+
+Patina can check a slide for protected health information (PHI) before you
+share it, publish it, or send it to an AI model. The check runs on your
+computer, sends nothing anywhere, and never changes the slide. This is
+Phase 10a of the plan; the research behind it is
+[reference/phi-checks.md](reference/phi-checks.md).
+
+A clean result means the check found nothing, not that the slide is
+de-identified. Only a person can certify that (Phase 10b), and the review
+queue ([review.md](review.md)) is where a person looks.
+
+## Running it
+
+```
+patina phi check slide.svs other.ndpi folder-of-dicom/
+patina phi check --json --out reports/ *.svs
+patina phi inventory slide.svs
+patina phi models                 # once: download the OCR models
+patina phi check --overview slide.svs
+patina phi images --out seen/ slide.svs
+```
+
+`check` prints each slide's result and findings. The exit status is 0 when
+every slide has no findings, 1 when any is flagged and 2 on errors, so a
+script can stop before an upload. `--json` prints the reports;
+`--out DIR` writes `DIR/<slide>.phi.json`. `inventory` lists every field the
+check found in one slide, with the class its rule gives it and a masked
+value, which is what you need to write site rules. `models` downloads the
+OCR models (below). `images` saves the label, macro and overview as PNGs,
+so you can see what the check read.
+
+## What it reads
+
+The slide reader shows only what it understands, so the check reads the
+file itself:
+
+| Where | What |
+| --- | --- |
+| File name and up to five folders above it | Detectors only (`name`, `path/0`…) |
+| TIFF, SVS, NDPI, Philips TIFF, OME-TIFF, SCN, BIF | Every tag of every page, SubIFDs and EXIF, GPS and interoperability IFDs, private tags included. ImageDescription is split when it is Aperio (`Key = Value` after `\|`), XML (OME, Philips, Leica, Ventana) or `key=value` lines (NDPI, ImageJ). XMP is read as XML. OME `OriginalMetadata` and map annotations are located by their keys |
+| DICOM WSI | Every attribute of every instance in the folder, inside sequences too, without the pixel data |
+| MRXS | `Slidedat.ini` in the slide's folder |
+| Hamamatsu VMS and VMU | The key=value file |
+| OME-Zarr | Every `.zattrs`, `zarr.json`, `.zarray`, `.zgroup` and bioformats2raw's `OME/METADATA.ome.xml` |
+| Images | The label, macro and other non-pyramid images: barcodes, and text when the OCR models are installed (next section) |
+
+Each value gets a location such as `tiff/ifd[0]/tag 270/aperio/Filename`,
+`dicom/file[0]/(0010,0010)` or `zarr/.zattrs/omero/name`.
+
+## Label, macro and overview
+
+Barcodes are decoded with [rxing](https://github.com/rxing-core/rxing)
+(QR, DataMatrix, PDF417, Code 128 and the rest). Text is read with
+[ocrs](https://github.com/robertknight/ocrs), a pure Rust OCR engine, in all
+four orientations, since labels are often scanned sideways; boxes with no
+ink in them are dropped, so a blank label reads as blank. What it reads on
+a label is `image/label/text[0]`, `image/label/barcode[0]` and so on; the
+label and macro are always findings when they hold text or a code (medium
+severity), with the masked text as the excerpt, because a name written by
+hand reads badly but still counts.
+
+The OCR models are not shipped. `patina phi models` downloads them from the
+ocrs project's own storage, the same files its download script fetches,
+pinned by size and SHA-256, into `<data dir>/models/ocrs`. Without them the
+check still decodes barcodes and lists a label or macro image as a finding
+of its own, and says that text was not read.
+
+`--overview` also looks for writing on the slide itself. It builds an
+overview of at most 2048 pixels, finds marker ink by colour (blue, green and
+black pens; red is too close to eosin), and reads each inked region: ink
+that reads as text is
+`image/overview/text[n]` (slide writing, high), other ink is
+`image/overview/ink[n]` (a pen mark, medium). Every image finding carries
+its box, in level-0 pixels for the overview, as `regions` in the report, so
+the review queue can show it as a Candidate.
+
+## In the app
+
+Every slide file added from this computer is checked in the background,
+as it is read for its thumbnail, with OCR when the models are installed and
+the overview pass on. The result stays with the slide:
+
+- key-value pairs under the source `phi`: `PHI check` (`flagged` or
+  `no_findings`), `PHI findings`, `PHI checked`, `PHI rules`, and the whole
+  masked report (`PHI report`, kept but not shown as a column);
+- a flagged slide gets the tag `needs-review`, so Tools > Start review
+  ([review.md](review.md)) takes it up; a clean check never removes the tag;
+- writing or ink on the slide becomes `Candidate` boxes; checking again
+  replaces the check's own boxes and keeps any a reviewer reclassified.
+
+Slide cards show a **PHI?** chip when the check found something and a quiet
+**checked** chip when it found nothing; the list view has a PHI check
+column. The review panel lists the open slide's findings.
+
+| Command | What it does |
+| --- | --- |
+| `phi.check` | Check the selected slides, the open one, `slides` or `all` again (`overview` defaults to true) |
+| `phi.report` | One slide's stored report |
+| `phi.install-models` | Download the OCR models, as `patina phi models` does |
+
+All three are MCP tools too. Slides in a server project are not checked by
+the desktop; the server, which holds the files, will check them (next).
+
+The recording step, `patina_phi::record::record`, works on any
+`ProjectStore`, so the server and bulk import (Phase 12) use the same one.
+
+## Rules
+
+[`crates/patina-phi/rules/default.toml`](../crates/patina-phi/rules/default.toml)
+sorts locations into three classes. The first rule that matches wins.
+
+| Class | Meaning |
+| --- | --- |
+| `safe` | Not checked: dimensions, pixel size, compression, channel settings |
+| `phi` | A finding whenever it holds a value: patient fields, accession and barcode fields, dates and times, operators, scanner serial numbers |
+| `check` | The value detectors decide |
+
+**A text field no rule knows is a finding** (`unclassified`, low severity).
+A field nobody has looked at blocks a clean result instead of passing, as in
+Kitware's ImageDePHI. Numbers no rule knows go to the detectors.
+
+The field lists come from wsi-anon's per-format work (EMPAIA, MIT), Bauer et
+al. 2023, ImageDePHI's rule sets and DICOM PS3.15 Annex E.
+
+### Site rules
+
+A site adds its own file with `--rules site.toml`. Its rules come before the
+defaults, and its patterns are added to the detectors:
+
+```toml
+version = "site-2026-12"
+
+[[rule]]
+match = "tiff/**/aperio/Rack"   # we do not consider rack numbers PHI
+class = "safe"
+
+[[pattern]]
+name = "accession"
+regex = 'QX\d{2}-\d{5}'
+```
+
+`match` is a glob over the location, case-insensitive: `*` stays inside one
+segment, `**` crosses segments, `{a,b}` gives alternatives.
+
+## Detectors
+
+Dates (ISO, US and European orders, month names, `YYYYMMDD`), surgical
+pathology accession numbers (`S24-01234`, `SP-24-1234`), MRN-like runs of 6
+to 10 digits (not in numeric fields, where sizes and offsets look the same),
+phone numbers, US social security numbers, e-mail addresses, and the site's
+patterns. They are loose on purpose: a false alarm costs a reviewer a
+second; a miss can leak a patient. Values that are never PHI are made safe
+by a rule, not by narrowing a detector.
+
+## The report
+
+```json
+{
+  "schema": 1,
+  "status": "flagged",
+  "checked_at": "2026-12-13T18:33:23Z",
+  "format": "tiff",
+  "rules_version": "2026-12-13.2",
+  "engines": { "patina-phi": "0.1.0" },
+  "file": { "size": 177552579, "modified": "…", "head_sha256": "…" },
+  "counts": { "items": 140, "safe": 120, "checked": 18, "unclassified": 0, "images": 2 },
+  "findings": [
+    { "location": "tiff/ifd[0]/tag 270/aperio/Filename", "kind": "aperio-field",
+      "severity": "high", "excerpt": "S**-0***4", "rule": "tiff/**/aperio/{Filename,…}", "repeats": 2 }
+  ]
+}
+```
+
+- **Excerpts are masked**: in each run of letters or digits the first
+  character stays, and the last in runs of four or more. The report never
+  holds a value from the slide, and leaves out the file's path, because a
+  file name can itself be PHI.
+- `repeats` counts the same finding in other pages, instances or sequence
+  items.
+- `status` is `flagged` when there is any finding, else `no_findings`.
+- The fingerprint lets a later check notice that the file changed.
+
+On the public sample slides (OpenSlide's CMU-1 SVS, OS-2 NDPI, a JPEG 2000
+DICOM WSI, CyCIF OME-TIFF, Leica OME-TIFF, CMU-1 VMS) a metadata check takes
+about 0.1 s and flags the scan dates, file names, user and scanner fields
+those files really carry. With label and macro OCR, on an M-series Mac
+(Linux VM, models loaded per run) CMU-1 takes 0.69 s, OS-2 0.51 s, the
+Leica OME-TIFF 0.87 s and the rest under 0.4 s: a median of about 0.3 s per
+slide. `--overview` adds up to about 2 s (OS-2).
+
+## Testing it
+
+`cargo run --release -p patina-phi --example gate -- DIR N` writes a
+synthetic corpus of N slides with invented patients (SVS with printed and
+handwritten labels, sideways labels, OME-TIFF, Philips, marker writing on
+the tissue, and clean controls), checks them, and scores the result
+against the truth it wrote. The gate: every metadata field caught, at least
+95% of labels flagged, no labelled slide returned as `no_findings`. On 35
+slides: metadata 75/75, labels 15/15 (24 of 30 label lines read exactly),
+file names 5/5, slide writing 5/5, no labelled slide missed.
+
+## Not yet
+
+- Clean controls are still flagged, because OCR reads tissue in the macro
+  as text. That costs a reviewer a look, not a leak.
+- Checking on the server when slides are added to a server project.
+- PHI states and certification (10b), de-identified copies (10c), and the
+  optional agentic check (10d).

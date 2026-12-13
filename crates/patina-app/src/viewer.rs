@@ -577,6 +577,64 @@ struct State {
     review_note: ReviewNote,
 }
 
+/// The PHI check's findings for a slide in the review panel: what it
+/// found and where, masked as stored.
+#[cfg(not(target_arch = "wasm32"))]
+fn phi_findings(ui: &mut egui::Ui, slide: &patina_core::Slide) {
+    use patina_phi::record;
+    let Some(report) = record::stored_report(slide) else {
+        ui.weak("Not checked for PHI (Tools > Check for PHI)");
+        return;
+    };
+    let n = report.findings.len();
+    if n == 0 {
+        ui.label("PHI check: no findings");
+        return;
+    }
+    let title = format!(
+        "PHI check: {n} finding{}, {} high",
+        if n == 1 { "" } else { "s" },
+        report.high()
+    );
+    egui::CollapsingHeader::new(title)
+        .id_salt("phi-findings")
+        .default_open(true)
+        .show(ui, |ui| {
+            const SHOWN: usize = 12;
+            for f in report.findings.iter().take(SHOWN) {
+                let sev = format!("{:?}", f.severity).to_lowercase();
+                let colour = match f.severity {
+                    patina_phi::Severity::High => crate::theme::tokens::WARNING,
+                    _ => ui.visuals().text_color(),
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(colour, &f.kind)
+                        .on_hover_text(format!("{sev}: {}", f.location));
+                    if let Some(x) = &f.excerpt {
+                        ui.weak(x);
+                    }
+                    if f.repeats > 1 {
+                        ui.weak(format!("×{}", f.repeats));
+                    }
+                });
+            }
+            if n > SHOWN {
+                ui.weak(format!(
+                    "and {} more (phi.report lists them all)",
+                    n - SHOWN
+                ));
+            }
+            let boxes = report.regions.iter().filter(|r| r.image == "slide").count();
+            if boxes > 0 {
+                ui.weak(format!(
+                    "{boxes} Candidate box{} on the slide mark{} writing or ink",
+                    if boxes == 1 { "" } else { "es" },
+                    if boxes == 1 { "s" } else { "" }
+                ));
+            }
+        });
+}
+
 /// The review panel's note field, and the slide it was loaded for.
 #[derive(Default)]
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -1710,6 +1768,50 @@ impl Viewer for State {
             && let Some(rec) = p.slides.iter().find(|r| r.id == o.slide)
         {
             s.apply_record(rec);
+        }
+    }
+
+    fn sync_open_annotations(&mut self, slide: &str) {
+        let Some(p) = &mut self.project else { return };
+        let Some(open) = &mut p.open else { return };
+        let Some(s) = &mut self.slide else { return };
+        if open.slide != slide {
+            return;
+        }
+        let Ok(saved) = crate::loader::block_on(p.store.load_annotations(&p.id, &open.slide))
+        else {
+            return;
+        };
+        let Ok((stored, classes)) = patina_core::geojson::parse(&saved.features) else {
+            return;
+        };
+        // The check's own boxes are `phi-<n>` Candidates; everything else
+        // stays as it is in the viewer, unsaved edits included.
+        let ours = |a: &patina_core::Annotation| {
+            a.id.starts_with("phi-") && a.class.as_deref() == Some("Candidate")
+        };
+        let clean = s.annotations.generation() == open.saved_generation;
+        let old: Vec<String> = s
+            .annotations
+            .all()
+            .iter()
+            .filter(|a| ours(a))
+            .map(|a| a.id.clone())
+            .collect();
+        if !old.is_empty() {
+            s.annotations.remove(&old, true);
+        }
+        for c in classes {
+            if !s.annotations.classes().iter().any(|k| k.name == c.name) {
+                s.annotations.set_class_color(&c.name, c.color);
+            }
+        }
+        for a in stored.into_iter().filter(|a| ours(a)) {
+            s.annotations.add(a);
+        }
+        open.revision = saved.revision;
+        if clean {
+            open.saved_generation = s.annotations.generation();
         }
     }
 
@@ -3223,6 +3325,9 @@ impl ViewerApp {
             Some(d) => format!("Decision: {}", d.label()),
             None => "No decision yet".to_owned(),
         });
+        if let Some(s) = &current {
+            phi_findings(ui, s);
+        }
         if let Some(s) = &self.state.slide {
             for (name, tex) in &s.associated {
                 ui.add_space(4.0);
@@ -5745,9 +5850,14 @@ impl eframe::App for ViewerApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         if let Some(p) = &mut self.state.project {
-            p.poll(&ctx);
+            let annotated = p.poll(&ctx);
             if p.browser || self.state.slide.is_none() {
                 p.browser = true;
+            }
+            if let Some(o) = self.state.open_project_slide_id()
+                && annotated.contains(&o)
+            {
+                self.state.sync_open_annotations(&o);
             }
         }
         if self.options.mac_chrome {

@@ -207,6 +207,14 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `objects.get` | Get annotations | yes | yes |  | Annotations as a QuPath-compatible GeoJSON FeatureCollection, with measurements (area, perimeter, length in px and µm) under properties.patina. |
 | `objects.classes` | List classes | yes | yes |  | The classification list with colours. |
 
+## `phi`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `phi.check` | Check for PHI | yes |  |  | Check slide files on this computer for PHI: every metadata field, the file name, label and macro text and barcodes, and writing on the slide. Keeps the result with each slide (pairs under source phi), tags flagged slides needs-review and adds Candidate boxes where writing is. Returns each slide's status and finding count; excerpts stay masked. A clean result is not a certificate. |
+| `phi.report` | PHI report | yes | yes |  | One slide's last PHI check report: status, findings with masked excerpts, and regions on its images. {status: unchecked} when it has not been checked. |
+| `phi.install-models` | Download PHI check OCR models | yes |  |  | Download the OCR models the PHI check uses to read label and macro text (ocrs, about 12 MB) from the ocrs project's own storage, pinned by size and SHA-256, into the data folder. |
+
 ## `population`
 
 | Command | Label | Args | Read | Notes | What it does |

@@ -75,7 +75,12 @@ pub type Exporter = Arc<dyn Fn(&str) -> Result<serde_json::Value, String> + Send
 /// Opens a project's slides; server projects need the sign-in token.
 pub type Opener = Arc<dyn Fn(&str) -> Result<Arc<dyn TileSource>, String> + Send + Sync>;
 
-type ScanJob = Job<Vec<(SlideId, Result<Option<Vec<u8>>, String>)>>;
+/// Each slide's result (a thumbnail kept here only, or an error), and the
+/// slides whose stored annotations the PHI check changed.
+type ScanJob = Job<(
+    Vec<(SlideId, Result<Option<Vec<u8>>, String>)>,
+    Vec<SlideId>,
+)>;
 
 /// The slide from the project that is open in the viewer, and what of it
 /// has been saved.
@@ -415,7 +420,9 @@ impl Session {
         let mut keys: Vec<String> = Vec::new();
         for s in &self.slides {
             for kv in &s.metadata {
-                if !keys.iter().any(|k| k.eq_ignore_ascii_case(&kv.key)) {
+                if kv.key != patina_core::KEY_PHI_REPORT
+                    && !keys.iter().any(|k| k.eq_ignore_ascii_case(&kv.key))
+                {
                     keys.push(kv.key.clone());
                 }
             }
@@ -466,9 +473,13 @@ impl Session {
     }
 
     /// Collect a finished background batch and start the next one.
-    pub fn poll(&mut self, ctx: &egui::Context) {
-        if let Some(done) = self.scan.as_mut().and_then(Job::take) {
+    /// Returns the slides whose stored annotations changed in the
+    /// background (the PHI check's candidate boxes).
+    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<SlideId> {
+        let mut annotated = Vec::new();
+        if let Some((done, changed)) = self.scan.as_mut().and_then(Job::take) {
             self.scan = None;
+            annotated = changed;
             for (id, r) in done {
                 match r {
                     Err(e) => {
@@ -490,7 +501,18 @@ impl Session {
         // made and kept here only.
         let store_results = self.access.allows(patina_core::Action::Organise);
         if self.scan.is_none() {
-            let todo: Vec<(SlideId, String)> = self
+            // New local slides are checked for PHI as they are read; a
+            // server checks its own.
+            #[cfg(not(target_arch = "wasm32"))]
+            let check_phi = |s: &Slide| {
+                store_results
+                    && self.opener.is_none()
+                    && patina_phi::record::status(s).is_none()
+                    && crate::phi::is_local_file(&s.uri)
+            };
+            #[cfg(target_arch = "wasm32")]
+            let check_phi = |_: &Slide| false;
+            let todo: Vec<(SlideId, String, bool)> = self
                 .slides
                 .iter()
                 .filter(|s| {
@@ -499,15 +521,18 @@ impl Session {
                         && !self.local_thumbs.contains_key(&s.id)
                 })
                 .take(SCAN_BATCH)
-                .map(|s| (s.id.clone(), s.uri.clone()))
+                .map(|s| (s.id.clone(), s.uri.clone(), check_phi(s)))
                 .collect();
             if !todo.is_empty() {
                 let store = self.store.clone();
                 let project = self.id.clone();
                 let opener = self.opener.clone();
                 self.scan = Some(Job::spawn(ctx, move || {
-                    todo.into_iter()
-                        .map(|(id, uri)| {
+                    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+                    let mut annotated = Vec::new();
+                    let results = todo
+                        .into_iter()
+                        .map(|(id, uri, phi)| {
                             let source = match &opener {
                                 Some(f) => f(&uri),
                                 None => open_uri(&uri),
@@ -520,12 +545,32 @@ impl Session {
                                     thumbnail_png(src.as_ref()).map(Some)
                                 }
                             });
+                            #[cfg(not(target_arch = "wasm32"))]
+                            if phi && r.is_ok() {
+                                match crate::phi::check_and_record(
+                                    store.as_ref(),
+                                    &project,
+                                    &id,
+                                    &uri,
+                                    true,
+                                ) {
+                                    Ok((_, done)) if done.annotations_changed => {
+                                        annotated.push(id.clone());
+                                    }
+                                    Ok(_) => {}
+                                    Err(e) => log::warn!("PHI check of a new slide failed: {e}"),
+                                }
+                            }
+                            #[cfg(target_arch = "wasm32")]
+                            let _ = phi;
                             (id, r)
                         })
-                        .collect()
+                        .collect();
+                    (results, annotated)
                 }));
             }
         }
+        annotated
     }
 }
 
