@@ -24,8 +24,9 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 
 /// Commands that only make sense for a person at the keyboard: they open
 /// dialogs or edit the clipboard.
-const UI_ONLY: [&str; 8] = [
+pub(crate) const UI_ONLY: [&str; 9] = [
     "file.open",
+    "catalog.browse",
     "project.add-folder",
     "file.open-folder",
     "file.open-url",
@@ -115,7 +116,7 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "project.relink",
     "analysis.download-models",
     "analysis.download-status",
-    "analysis.models-available",
+    "analysis.list-models",
     "settings.data-folder",
     "detections.export-csv",
     "detections.export-geojson",
@@ -165,10 +166,18 @@ pub fn to_cmd(name: &str, args: &Value, commands: &[Value]) -> Result<Cmd, Strin
         }
         "wait" => Ok(Cmd::Wait),
         _ => {
-            let id = commands
-                .iter()
-                .filter_map(|c| c["id"].as_str())
-                .find(|id| tool_name(id) == name && !UI_ONLY.contains(id))
+            let ids = || commands.iter().filter_map(|c| c["id"].as_str());
+            // A tool named after a renamed command runs the new one, if
+            // this tool list offers it.
+            let id = ids()
+                .find(|id| tool_name(id) == name)
+                .or_else(|| {
+                    crate::extensions::RENAMED
+                        .iter()
+                        .find(|(old, _)| tool_name(old) == name)
+                        .and_then(|(_, new)| ids().find(|id| id == new))
+                })
+                .filter(|id| !UI_ONLY.contains(id))
                 .ok_or_else(|| format!("unknown tool {name}"))?;
             let args = if args.is_null() {
                 json!({})
@@ -446,5 +455,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r["result"]["isError"], true);
+    }
+
+    #[test]
+    fn old_tool_names_run_renamed_commands() {
+        let cmds = commands();
+        let cmd = to_cmd("image_channels_show_all", &json!({}), &cmds).unwrap();
+        assert_eq!(cmd, Cmd::Run("image.show-all-channels".into(), json!({})));
+        let list = tools(&cmds);
+        assert!(!list.iter().any(|t| t["name"] == "image_channels_show_all"));
+        // Not offered when the new command is not in this tool list.
+        assert!(to_cmd("stats_view_open", &json!({}), &cmds).is_err());
     }
 }

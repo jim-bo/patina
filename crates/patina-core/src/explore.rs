@@ -215,7 +215,7 @@ impl CellSet {
 
 /// A description of a set of cells. Every brush in the app (a lasso on a
 /// plot, a range on a histogram, a shape on the slide, a click on a heatmap
-/// row) becomes one of these and goes through the `select.cells` command.
+/// row) becomes one of these and goes through the `selection.set` command.
 ///
 /// As JSON it is tagged by `kind`, for example
 /// `{"kind": "range", "column": "Cell: CD8 mean", "min": 0.3}`.

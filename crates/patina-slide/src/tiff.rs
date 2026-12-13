@@ -11,12 +11,13 @@
 //! acquisition software and MCMICRO's raw CyCIF cycles.
 
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::Arc;
 
 use patina_core::{PatinaError, Result};
+
+use crate::source::{ByteSource, FileSource};
 
 fn bad(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("TIFF: {}", msg.into()))
@@ -43,6 +44,8 @@ const TILE_LENGTH: u16 = 323;
 const TILE_OFFSETS: u16 = 324;
 const TILE_BYTE_COUNTS: u16 = 325;
 const SUB_IFDS: u16 = 330;
+const X_RESOLUTION: u16 = 282;
+const RESOLUTION_UNIT: u16 = 296;
 const SAMPLE_FORMAT: u16 = 339;
 const JPEG_TABLES: u16 = 347;
 
@@ -56,6 +59,7 @@ const MAX_CHUNK_BYTES: u64 = 1 << 30;
 enum Value {
     Ints(Vec<u64>),
     Bytes(Vec<u8>),
+    Floats(Vec<f64>),
 }
 
 /// How a sample is stored, after decoding.
@@ -152,9 +156,10 @@ impl Image {
 }
 
 /// An open TIFF file. Reads are positioned, so one handle serves many
-/// threads; the lock is held only for the read itself, never for decoding.
+/// threads. The bytes come from a [`ByteSource`]: a local file, or a URL
+/// read with range requests.
 pub struct Tiff {
-    file: Mutex<File>,
+    src: Arc<dyn ByteSource>,
     little_endian: bool,
     big_tiff: bool,
     first_ifd: u64,
@@ -163,13 +168,17 @@ pub struct Tiff {
 
 impl Tiff {
     pub fn open(path: &Path) -> Result<Self> {
-        let mut file = File::open(path)?;
-        let len = file.metadata()?.len();
-        let mut head = [0u8; 16];
-        let n = file.read(&mut head)?;
-        if n < 8 {
+        Self::from_source(Arc::new(FileSource::open(path)?))
+    }
+
+    /// Read a TIFF from any byte source.
+    pub fn from_source(src: Arc<dyn ByteSource>) -> Result<Self> {
+        let len = src.len();
+        if len < 8 {
             return Err(bad("file too short"));
         }
+        let n = len.min(16) as usize;
+        let head = src.read_at(0, n)?;
         let little_endian = match &head[..2] {
             b"II" => true,
             b"MM" => false,
@@ -188,7 +197,7 @@ impl Tiff {
             _ => return Err(bad("not a TIFF file")),
         };
         Ok(Self {
-            file: Mutex::new(file),
+            src,
             little_endian,
             big_tiff,
             first_ifd,
@@ -212,11 +221,12 @@ impl Tiff {
                 "read of {len} bytes at {offset} is past the end of the file"
             )));
         }
-        let mut buf = vec![0u8; len];
-        let mut f = self.file.lock().map_err(|_| bad("file lock poisoned"))?;
-        f.seek(SeekFrom::Start(offset))?;
-        f.read_exact(&mut buf)?;
-        Ok(buf)
+        self.src.read_at(offset, len)
+    }
+
+    /// The byte source: its name and location.
+    pub fn source(&self) -> &Arc<dyn ByteSource> {
+        &self.src
     }
 
     /// Offsets of every IFD in the main chain, in order.
@@ -318,7 +328,21 @@ impl Tiff {
                         .map(|b| read_u64(b, le))
                         .collect(),
                 ),
-                _ => continue, // rationals and floats: not needed
+                5 => Value::Floats(
+                    data.as_chunks::<8>()
+                        .0
+                        .iter()
+                        .map(|b| {
+                            let d = read_u32(&b[4..], le);
+                            if d == 0 {
+                                0.0
+                            } else {
+                                f64::from(read_u32(&b[..4], le)) / f64::from(d)
+                            }
+                        })
+                        .collect(),
+                ),
+                _ => continue, // other rationals and floats: not needed
             };
             tags.insert(tag, value);
         }
@@ -332,6 +356,25 @@ impl Tiff {
                 let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
                 Some(String::from_utf8_lossy(&b[..end]).into_owned())
             }
+            _ => None,
+        })
+    }
+
+    /// Microns per pixel from XResolution and ResolutionUnit, when they
+    /// give a plausible pixel size.
+    pub fn mpp(&self, off: u64) -> Result<Option<f64>> {
+        let tags = self.read_tags(off)?;
+        let unit_um = match tags.get(&RESOLUTION_UNIT) {
+            Some(Value::Ints(v)) if v.first() == Some(&3) => 10_000.0,
+            Some(Value::Ints(v)) if v.first() == Some(&1) => return Ok(None),
+            _ => 25_400.0, // inches, the default
+        };
+        Ok(match tags.get(&X_RESOLUTION) {
+            Some(Value::Floats(v)) => v
+                .first()
+                .filter(|&&r| r > 0.0)
+                .map(|r| unit_um / r)
+                .filter(|m| (0.01..=100.0).contains(m)),
             _ => None,
         })
     }

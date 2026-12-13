@@ -157,7 +157,8 @@ claude mcp add patina -- /path/to/patina --mcp
 Every registry command is an MCP tool, plus `screenshot` (the canvas or a
 slide region as an image) and `wait`. Agents read state and annotations as
 JSON and GeoJSON, and their changes go into the same undo history and action
-log as yours. [docs/mcp.md](docs/mcp.md) has the tool list.
+log as yours. [docs/mcp.md](docs/mcp.md) has the tool list, and
+[docs/commands.md](docs/commands.md) every command.
 
 ### Checking performance
 

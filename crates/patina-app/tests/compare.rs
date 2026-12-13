@@ -178,7 +178,7 @@ fn landmarks_auto_registration_overlay_and_lens() {
         let q = apply(&m, Vec2::new(p[0], p[1]));
         last = run(
             &mut h,
-            "registration.landmark-add",
+            "registration.add-landmark",
             json!({"fixed_px": [q.x, q.y], "moving_px": p}),
         );
     }

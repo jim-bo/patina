@@ -287,7 +287,7 @@ impl Extension for CompareCommands {
             "Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair.",
         ));
         r.add(with_args(
-            "registration.landmark-add",
+            "registration.add-landmark",
             "Add landmark pair",
             Menu::Analyze,
             "landmark-add",
@@ -300,7 +300,7 @@ impl Extension for CompareCommands {
             "Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns.",
         ));
         r.add(with_args(
-            "registration.landmark-remove",
+            "registration.remove-landmark",
             "Remove landmark pair",
             Menu::Analyze,
             "landmark-remove",

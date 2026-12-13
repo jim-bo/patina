@@ -34,6 +34,7 @@ use crate::auth;
 use crate::db::{self, AuditEntry, Db, Group, Member, Membership, ProjectRow, User};
 use crate::error::{ApiError, ApiResult};
 use crate::pixels;
+use crate::sso::Peer;
 
 /// Encoded tiles kept in memory, across all slides.
 pub const TILE_CACHE_BYTES: u64 = 512 << 20;
@@ -129,6 +130,8 @@ pub struct Server {
     /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
     /// sign-in link. They last ten minutes.
     codes: moka::sync::Cache<String, i64>,
+    /// Failed password sign-ins, per account and per address.
+    throttle: crate::throttle::Throttle,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
     /// Background analysis: cell detection, measuring, model downloads.
@@ -168,6 +171,7 @@ impl Server {
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),
+            throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
             db,
@@ -217,7 +221,7 @@ impl Server {
         self.db
             .add_token(user.id, &auth::token_hash(&token), "local")?;
         let path = self.cfg.data_dir.join("local-token");
-        write_private(&path, &token)?;
+        patina_core::files::write_private(&path, &token)?;
         Ok(token)
     }
 
@@ -313,8 +317,13 @@ impl Server {
         Ok(token)
     }
 
-    pub(crate) async fn check_password(&self, login: &str, password: String) -> ApiResult<User> {
-        check_password(self, login, password).await
+    pub(crate) async fn check_password(
+        &self,
+        login: &str,
+        password: String,
+        peer: Option<std::net::IpAddr>,
+    ) -> ApiResult<User> {
+        check_password(self, login, password, peer).await
     }
 
     pub(crate) fn audit(
@@ -351,25 +360,6 @@ impl Server {
                 "{uri} is outside the server's slide folders"
             )))
         }
-    }
-}
-
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        f.write_all(text.as_bytes())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, text)
     }
 }
 
@@ -502,8 +492,22 @@ struct LoginReply {
 }
 
 /// Check a login and password; a wrong login takes as long as a wrong
-/// password, and failures are audited.
-async fn check_password(st: &Server, login: &str, password: String) -> ApiResult<User> {
+/// password, and failures are audited. After repeated failures for the
+/// login or from `peer`, attempts must wait ([`crate::throttle`]) and are
+/// refused with 429 without the password being checked.
+async fn check_password(
+    st: &Server,
+    login: &str,
+    password: String,
+    peer: Option<std::net::IpAddr>,
+) -> ApiResult<User> {
+    let attempt = st.throttle.begin(login, peer).map_err(|wait| {
+        log::warn!(
+            "password sign-in for {:?} slowed down: wait {wait:?}",
+            login.trim()
+        );
+        ApiError::rate_limited(wait)
+    })?;
     let found = st.db.password_hash(login.trim())?;
     let (user, hash) = match found {
         Some((u, Some(h))) if !u.disabled => (Some(u), h),
@@ -518,6 +522,7 @@ async fn check_password(st: &Server, login: &str, password: String) -> ApiResult
             .audit(login.trim(), "login_failed", None, None, json!({}));
         ApiError::unauthorized("wrong login or password")
     })?;
+    st.throttle.succeeded(attempt);
     if !st.passwords_allowed() && !user.admin {
         return Err(ApiError::unauthorized(
             "this server signs in through single sign-on only",
@@ -526,8 +531,12 @@ async fn check_password(st: &Server, login: &str, password: String) -> ApiResult
     Ok(user)
 }
 
-async fn login(State(st): St, Json(b): Json<Login>) -> ApiResult<Json<LoginReply>> {
-    let user = check_password(&st, &b.login, b.password).await?;
+async fn login(
+    State(st): St,
+    Peer(peer): Peer,
+    Json(b): Json<Login>,
+) -> ApiResult<Json<LoginReply>> {
+    let user = check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?;
     let token = auth::new_token()?;
     st.db
         .add_token(user.id, &auth::token_hash(&token), &b.client)?;
@@ -564,6 +573,7 @@ impl Server {
 /// anything injected into the page) cannot read it.
 async fn session_login(
     State(st): St,
+    Peer(peer): Peer,
     headers: axum::http::HeaderMap,
     Json(b): Json<SessionLogin>,
 ) -> ApiResult<Response> {
@@ -584,7 +594,7 @@ async fn session_login(
             }
             user
         }
-        None => check_password(&st, &b.login, b.password).await?,
+        None => check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?,
     };
     let token = st.new_session(&user, &format!("browser: {}", b.client))?;
     st.audit(
@@ -603,6 +613,18 @@ async fn session_login(
         Json(json!({ "user": user })),
     )
         .into_response())
+}
+
+/// `POST /auth/sign-in-link`: a new one-time sign-in code for the caller,
+/// which signs a browser in as them (`/#sign-in=CODE`). `patina serve` asks
+/// its running server for one when started again, since its account has no
+/// password to type.
+async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<serde_json::Value>> {
+    let code = st.sign_in_code(&c.user.login)?;
+    st.audit(&c.user, "sign-in-link", None, None, json!({}));
+    Ok(Json(
+        json!({ "code": code, "path": format!("/#sign-in={code}") }),
+    ))
 }
 
 /// `DELETE /auth/session`: sign out in the browser.
@@ -1570,7 +1592,9 @@ async fn get_detections(
         Some(data) => {
             Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
         }
-        None => Err(ApiError::not_found("no detections")),
+        // None yet is the usual case, not an error: browsers log every
+        // 404 as one.
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
     }
 }
 
@@ -1777,19 +1801,54 @@ async fn slide_info(
     Ok(Json(source.info().clone()))
 }
 
+#[derive(Deserialize)]
+struct TileQuery {
+    /// Channels to send, as `0,3,5`, for multichannel slides; all when
+    /// left out. A viewer shows a few of many channels at a time.
+    #[serde(default)]
+    c: Option<String>,
+}
+
+/// The channel list of a tile request, checked and in a canonical form.
+pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, ApiError> {
+    let Some(q) = q.filter(|q| !q.is_empty()) else {
+        return Ok(None);
+    };
+    q.split(',')
+        .map(|c| {
+            c.trim()
+                .parse::<u32>()
+                .map_err(|_| ApiError::bad(format!("bad channel list {q:?}")))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
 async fn slide_tile(
     State(st): St,
     c: Caller,
     UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
+    Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
+    let channels = tile_channels_query(q.c.as_deref())?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
+    let uri = match &channels {
+        Some(cs) => format!(
+            "{uri}?c={}",
+            cs.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
+        ),
+        None => uri,
+    };
     let key = (uri, level, col, row);
     if let Some(t) = st.tiles.get(&key) {
         return Ok(pixels::private_image_response(t.0, t.1.clone()));
     }
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
-        let t = pixels::pollster_block_on(source.tile(tk))?;
+        let t = match &channels {
+            Some(cs) => pixels::pollster_block_on(source.tile_channels(tk, cs))?,
+            None => pixels::pollster_block_on(source.tile(tk))?,
+        };
         pixels::encode(t, true)
     })
     .await
@@ -1935,6 +1994,7 @@ pub fn api(server: Arc<Server>) -> Router {
             "/api/v1/auth/session",
             post(session_login).delete(session_logout),
         )
+        .route("/api/v1/auth/sign-in-link", post(new_sign_in_link))
         .route(
             "/api/v1/auth/oidc/{provider}/authorize",
             get(crate::sso::authorize),

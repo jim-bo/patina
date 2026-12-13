@@ -173,14 +173,20 @@ impl Servers {
         let code = take_sign_in_code();
         let u = url.clone();
         let connecting = Job::spawn(ctx, move || {
-            match code {
-                Some(c) => ServerStore::browser_code(&u, &c),
-                None => ServerStore::browser_session(&u),
+            let Some(c) = code else {
+                return ServerStore::browser_session(&u).map_err(|e| match e {
+                    patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
+                    e => e.to_string(),
+                });
+            };
+            match ServerStore::browser_code(&u, &c) {
+                Ok(s) => Ok(s),
+                // A spent link in a browser that is already signed in.
+                Err(patina_core::PatinaError::Unauthorized(_)) => {
+                    ServerStore::browser_session(&u).map_err(|_| SPENT_LINK.to_owned())
+                }
+                Err(e) => Err(e.to_string()),
             }
-            .map_err(|e| match e {
-                patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
-                e => e.to_string(),
-            })
         });
         let mut e = ServerEntry::new(url, String::new());
         e.connecting = Some(connecting);
@@ -522,11 +528,17 @@ impl Servers {
             .collect();
         let _ = std::fs::create_dir_all(dir);
         let text = serde_json::to_string_pretty(&saved).unwrap_or_default();
-        if let Err(e) = write_private(&dir.join("servers.json"), &text) {
+        if let Err(e) = patina_core::files::write_private(&dir.join("servers.json"), &text) {
             log::warn!("could not save servers: {e}");
         }
     }
 }
+
+/// What the page says when a sign-in link no longer works.
+#[cfg(target_arch = "wasm32")]
+pub const SPENT_LINK: &str = "That sign-in link has expired or was already used. \
+     Links work once, for 10 minutes. If the server runs with `patina serve`, run it \
+     again on that computer for a new link.";
 
 /// Take the one-time code from a `#sign-in=CODE` link, and remove it from
 /// the address bar so it is not bookmarked or shared.
@@ -552,25 +564,6 @@ pub fn normalise(url: &str) -> Result<String, String> {
     } else {
         format!("https://{url}")
     })
-}
-
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        f.write_all(text.as_bytes())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, text)
-    }
 }
 
 /// A project of a server as JSON for commands and agents.

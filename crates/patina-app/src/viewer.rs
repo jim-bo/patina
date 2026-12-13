@@ -463,6 +463,9 @@ fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
 
 struct State {
     ctx: egui::Context,
+    /// When the open project slide's changes were last saved (egui time),
+    /// for the status bar's "Saved".
+    saved_at: Option<f64>,
     slide: Option<OpenSlide>,
     renderer: Option<TileRenderer>,
     adjust: DisplayAdjust,
@@ -566,6 +569,9 @@ struct State {
     /// The open reader study and the case being read.
     #[cfg(not(target_arch = "wasm32"))]
     study: Option<crate::study::StudySession>,
+    /// The public datasets window and its resolved locks.
+    #[cfg(not(target_arch = "wasm32"))]
+    catalog: crate::catalog::CatalogPanel,
 }
 
 /// The sign-in dialog's fields.
@@ -603,7 +609,7 @@ impl State {
         // is open), so its annotations and display settings are kept and
         // it shows up there next time.
         if self.library.is_some()
-            && crate::project::is_local_file(target)
+            && (crate::project::is_local_file(target) || crate::project::is_stream_url(target))
             && self.project.as_ref().is_none_or(|p| p.in_library)
         {
             match self.open_in_library(target) {
@@ -832,6 +838,9 @@ impl State {
             // Stop retrying every frame; the next change tries again.
             open.saved_generation = generation;
             self.notice = Some(e);
+            self.saved_at = None;
+        } else {
+            self.saved_at = Some(self.ctx.input(|i| i.time));
         }
     }
     /// Change one channel's display with `f`.
@@ -1301,6 +1310,17 @@ impl crate::study::StudyHost for State {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl crate::catalog::CatalogHost for State {
+    fn catalog_panel(&mut self) -> &mut crate::catalog::CatalogPanel {
+        &mut self.catalog
+    }
+
+    fn catalog_config_dir(&self) -> Option<std::path::PathBuf> {
+        self.config_dir.clone()
+    }
+}
+
 impl Viewer for State {
     fn compare(&mut self) -> Option<&mut dyn patina_api::Compare> {
         Some(self)
@@ -1761,6 +1781,11 @@ impl Viewer for State {
     #[cfg(not(target_arch = "wasm32"))]
     fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::study::run(self, op, args)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        crate::catalog::run(self, op, args)
     }
 
     fn servers(&self) -> Value {
@@ -2300,7 +2325,15 @@ pub struct ViewerApp {
     /// Choices from the native menu bar, run after the frame's UI.
     #[cfg(target_os = "macos")]
     menu_actions: Vec<crate::macos::MenuAction>,
+    /// Where the browser build's page reads what is open and which commands
+    /// can run, as JSON; see [`ViewerApp::page_state`].
+    page: Option<PageState>,
 }
+
+/// What a web page around the viewer shows: the open project, slide and
+/// view (for the address bar), and each command's state (for the
+/// accessible controls). Written by the UI thread when it changes.
+pub type PageState = std::sync::Arc<std::sync::Mutex<String>>;
 
 impl ViewerApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: StartOptions) -> Self {
@@ -2344,6 +2377,7 @@ impl ViewerApp {
             registry: crate::extensions::registry(),
             state: State {
                 ctx: cc.egui_ctx.clone(),
+                saved_at: None,
                 slide: None,
                 renderer,
                 adjust: options.adjust.unwrap_or_default().clamped(),
@@ -2408,6 +2442,8 @@ impl ViewerApp {
                 toasts: crate::toasts::Toasts::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 study: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                catalog: crate::catalog::CatalogPanel::default(),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -2426,6 +2462,7 @@ impl ViewerApp {
             native_menu: None,
             #[cfg(target_os = "macos")]
             menu_actions: Vec::new(),
+            page: None,
         };
         #[cfg(target_os = "macos")]
         if options.mac_native && !options.headless {
@@ -2601,11 +2638,7 @@ impl ViewerApp {
                             last_group = Some(group);
                             // Toggles get a tick column, as in native menus,
                             // instead of a highlighted row.
-                            let on = toggled_layer(c.id)
-                                .map(|layer| self.state.layer_visible(layer))
-                                .or_else(|| {
-                                    crate::objects::tool_of(c.id).map(|t| self.state.tool == t)
-                                });
+                            let on = self.command_on(c.id);
                             let text = match on {
                                 Some(on) => crate::icons::ticked(ui, on, c.label),
                                 None => c.label.into(),
@@ -2908,6 +2941,23 @@ impl ViewerApp {
                 if s.loader.busy() {
                     ui.separator();
                     ui.spinner();
+                }
+                // A short "Saved" after each autosave of a project slide, so
+                // people can see their annotations reached the project.
+                let saving = self
+                    .state
+                    .project
+                    .as_ref()
+                    .and_then(|p| p.open.as_ref())
+                    .is_some_and(|o| o.dirty_since.is_some());
+                let now = ui.input(|i| i.time);
+                if saving {
+                    ui.separator();
+                    ui.weak("Saving…");
+                } else if let Some(t) = self.state.saved_at.filter(|t| now - t < 4.0) {
+                    ui.separator();
+                    ui.weak("Saved").on_hover_text("Changes are saved to the project as you work.");
+                    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(4.0 - (now - t)));
                 }
                 if let Some(a) = &self.state.analysis {
                     ui.separator();
@@ -3318,7 +3368,13 @@ impl ViewerApp {
                     ui.colored_label(crate::theme::tokens::ERROR, e);
                 }
                 if passwords {
+                    #[cfg(not(target_arch = "wasm32"))]
                     ui.weak("The server is remembered; your password is not.");
+                    #[cfg(target_arch = "wasm32")]
+                    ui.weak(
+                        "Started with `patina serve`? Its account has no password: run \
+                         `patina serve` again on that computer and open the link it prints.",
+                    );
                     let row = egui::vec2(ui.available_width(), 28.0);
                     let rtl = egui::Layout::right_to_left(egui::Align::Center);
                     ui.allocate_ui_with_layout(row, rtl, |ui| {
@@ -3590,7 +3646,7 @@ impl ViewerApp {
                     // The cell joins the shared selection, so the plots
                     // and the table show it too; Shift adds to it.
                     self.pending.push((
-                        "select.cells",
+                        "selection.set",
                         serde_json::json!({"indices": [i], "op": if shift { "add" } else { "set" }}),
                     ));
                 } else if hit != s.detections.selected() {
@@ -3736,6 +3792,23 @@ impl ViewerApp {
         renderer.evict(MAX_TEXTURES, |k| k.level == coarsest);
 
         painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
+        // Nothing to draw yet: say so, rather than show a black canvas.
+        if quads.is_empty() {
+            let text = if !s.failed.is_empty() {
+                "This slide's tiles could not be read; the status bar says why."
+            } else if s.stats_job.is_some() {
+                "Reading the channels…"
+            } else {
+                "Loading the slide…"
+            };
+            painter.text(
+                screen_e.center(),
+                egui::Align2::CENTER_CENTER,
+                text,
+                egui::FontId::proportional(18.0),
+                Color32::from_gray(180),
+            );
+        }
         let overlay_loaded = self.compare_paint_overlay(&painter, screen_e);
         let st = &mut self.state;
         let Some(s) = &mut st.slide else { return };
@@ -3889,6 +3962,54 @@ impl ViewerApp {
     /// command comes with a channel for its one-line JSON reply, and counts
     /// as an agent's in the undo history and action log. Replaces any
     /// earlier channel.
+    pub fn page_state(&mut self) -> PageState {
+        let page = PageState::default();
+        self.page = Some(page.clone());
+        page
+    }
+
+    /// Whether a toggle command is on: a layer shown or a tool picked.
+    /// `None` for commands that are not toggles.
+    fn command_on(&self, id: &str) -> Option<bool> {
+        toggled_layer(id)
+            .map(|layer| self.state.layer_visible(layer))
+            .or_else(|| crate::objects::tool_of(id).map(|t| self.state.tool == t))
+    }
+
+    /// Refresh [`Self::page_state`], if an embedding asked for it.
+    fn publish_page_state(&self) {
+        let Some(page) = &self.page else { return };
+        let commands: Vec<serde_json::Value> = self
+            .registry
+            .commands()
+            .iter()
+            .filter(|c| !c.hidden)
+            .map(|c| {
+                serde_json::json!({
+                    "id": c.id,
+                    "reason": c.disabled_reason(&self.state),
+                    "on": self.command_on(c.id),
+                })
+            })
+            .collect();
+        let s = &self.state;
+        let project = s.project.as_ref();
+        let place = serde_json::json!({
+            "server": project.and_then(|p| p.server_url.clone()),
+            "project": project.map(|p| p.id.to_string()),
+            "slide": project.and_then(|p| p.open.as_ref().map(|o| o.slide.to_string())),
+            "slide_name": s.slide.as_ref().map(|sl| sl.info().name.clone()),
+            "browser": project.is_some_and(|p| p.browser),
+            "view": s.slide.as_ref().and_then(|sl| sl.viewport).map(|v| [v.center.x, v.center.y, v.zoom]),
+        });
+        let text = serde_json::json!({ "place": place, "commands": commands }).to_string();
+        if let Ok(mut p) = page.lock()
+            && *p != text
+        {
+            *p = text;
+        }
+    }
+
     pub fn agent_channel(&mut self) -> AgentSender {
         let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
         self.auto.rx = Some(rx);
@@ -5410,6 +5531,7 @@ impl eframe::App for ViewerApp {
             self.stats.push(cpu);
         }
         self.step_automation(&ctx);
+        self.publish_page_state();
         self.handle_drops(&ctx);
         if std::mem::take(&mut self.state.want_open_file) {
             self.pick_file();
@@ -5477,6 +5599,14 @@ impl eframe::App for ViewerApp {
             }
         }
         self.url_dialog(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let config = self.state.config_dir.clone();
+            crate::catalog::window(&ctx, &mut self.state.catalog, config.as_deref());
+            if let Some(url) = self.state.catalog.want_open.take() {
+                self.state.open_target(&url);
+            }
+        }
         self.about_dialog(&ctx);
         self.settings_dialog(&ctx);
         self.sign_in_dialog(&ctx);

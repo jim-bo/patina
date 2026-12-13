@@ -35,6 +35,7 @@ use patina_core::{
     TileData, TileKey, TileSource, Weigh,
 };
 
+use crate::source::ByteSource;
 use crate::tiff::{Image, SampleKind, Tiff};
 use crate::wsi::TILE_SIZE;
 
@@ -93,6 +94,10 @@ pub struct OmeTiffSlide {
     images: Vec<Vec<Mutex<Option<Arc<Image>>>>>,
     /// Number of levels stored in the file; the rest are averaged.
     stored_levels: usize,
+    /// A plain pyramidal TIFF (no OME-XML): the IFDs of levels 1 and up,
+    /// in the main chain rather than in SubIFDs. Their images may be
+    /// padded to whole tiles.
+    chain_levels: Option<Vec<u64>>,
     level0_tiled: bool,
     /// Associated image name to the IFD offset of its first plane.
     associated: HashMap<String, u64>,
@@ -118,18 +123,37 @@ pub fn is_ome_tiff(path: &Path) -> bool {
 
 impl OmeTiffSlide {
     pub fn open(path: &Path) -> Result<Self> {
-        let tiff = Tiff::open(path)?;
+        Self::from_tiff(Tiff::open(path)?)
+    }
+
+    /// Open from any byte source, such as a slide streamed from S3. Plain
+    /// pyramidal TIFF without OME-XML (CAMELYON, ASAP and libvips output,
+    /// Aperio SVS) is read too: see [`Self::from_tiff`].
+    pub fn open_source(src: Arc<dyn ByteSource>) -> Result<Self> {
+        Self::from_tiff(Tiff::from_source(src)?)
+    }
+
+    /// Read an open TIFF. With OME-XML, as the module docs say; without,
+    /// as a plain pyramid: the first IFD is the full-resolution image, and
+    /// the tiled IFDs after it that are smaller by a power of two are its
+    /// levels (padding to whole tiles allowed). Untiled IFDs are offered
+    /// as associated images (`thumbnail`, or `label` and `macro` when
+    /// their description says so).
+    pub fn from_tiff(tiff: Tiff) -> Result<Self> {
         let ifds = tiff.ifd_offsets()?;
         let first = *ifds.first().ok_or_else(|| bad("no IFDs"))?;
-        let xml = tiff
-            .description(first)?
-            .filter(|d| d.contains("<OME"))
-            .ok_or_else(|| PatinaError::Unsupported("TIFF has no OME-XML".into()))?;
-        let file_name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let (ome, associated_idx) = parse_ome(&xml, &file_name)?;
+        let file_name = tiff.source().name().to_owned();
+        let (ome, associated_idx, chain) =
+            match tiff.description(first)?.filter(|d| d.contains("<OME")) {
+                Some(xml) => {
+                    let (ome, assoc) = parse_ome(&xml, &file_name)?;
+                    (ome, assoc, None)
+                }
+                None => plain_pyramid(&tiff, &ifds, &file_name)?,
+            };
+        let chain_levels = chain
+            .as_ref()
+            .map(|c: &Vec<(u64, f64)>| c.iter().map(|l| l.0).collect::<Vec<u64>>());
 
         let ifd_at = |i: usize| -> Result<u64> {
             ifds.get(i).copied().ok_or_else(|| {
@@ -191,7 +215,18 @@ impl OmeTiffSlide {
             downsample: 1.0,
         }];
         let mut level_images = vec![base0.clone()];
-        for &off in &base0.sub_ifds {
+        if let Some(chain) = &chain {
+            for &(off, ds) in chain {
+                let img = tiff.image(off)?;
+                levels.push(LevelInfo {
+                    width: (base0.width as f64 / ds).ceil() as u64,
+                    height: (base0.height as f64 / ds).ceil() as u64,
+                    downsample: ds,
+                });
+                level_images.push(Arc::new(img));
+            }
+        }
+        for &off in base0.sub_ifds.iter().filter(|_| chain.is_none()) {
             let Ok(img) = tiff.image(off) else { break };
             let prev = &levels[levels.len() - 1];
             if img.width >= prev.width || img.height >= prev.height || img.sample != kind {
@@ -259,7 +294,7 @@ impl OmeTiffSlide {
             levels,
             tile_size: TILE_SIZE,
             microns_per_pixel: ome.mpp,
-            vendor: Some("OME-TIFF".into()),
+            vendor: Some(if chain.is_some() { "TIFF" } else { "OME-TIFF" }.into()),
             associated: associated_names,
             channels,
         };
@@ -273,6 +308,7 @@ impl OmeTiffSlide {
             planes,
             images,
             stored_levels,
+            chain_levels,
             associated,
             chunks: Mutex::new(LruCache::new(CHUNK_CACHE_BYTES)),
             virtual_tiles: Mutex::new(LruCache::new(VIRTUAL_CACHE_BYTES)),
@@ -298,6 +334,8 @@ impl OmeTiffSlide {
         let base = self.tiff.image(self.planes[channel].ifd)?;
         let img = if level == 0 {
             base
+        } else if let Some(chain) = &self.chain_levels {
+            self.tiff.image(chain[level - 1])?
         } else {
             let off = *base
                 .sub_ifds
@@ -306,7 +344,12 @@ impl OmeTiffSlide {
             self.tiff.image(off)?
         };
         let expect = &self.info.levels[level];
-        if (img.width, img.height) != (expect.width, expect.height) || img.sample != self.kind {
+        let fits = if self.chain_levels.is_some() {
+            img.width >= expect.width && img.height >= expect.height
+        } else {
+            (img.width, img.height) == (expect.width, expect.height)
+        };
+        if !fits || img.sample != self.kind {
             return Err(bad(format!(
                 "channel {channel} level {level} is {}x{}, channel 0 is {}x{}",
                 img.width, img.height, expect.width, expect.height
@@ -756,6 +799,86 @@ fn is_associated_name(name: &str) -> Option<&'static str> {
 
 /// Pick the image to show and map its channels to IFD indices. Also returns
 /// associated images as (name, IFD index of their first plane).
+/// A plain pyramidal TIFF as an [`OmeImage`], with the main-chain IFDs of
+/// its levels (offset, downsample) and its associated images.
+#[allow(clippy::type_complexity)]
+fn plain_pyramid(
+    tiff: &Tiff,
+    ifds: &[u64],
+    file_name: &str,
+) -> Result<(OmeImage, Vec<(String, usize)>, Option<Vec<(u64, f64)>>)> {
+    let base = tiff.image(ifds[0])?;
+    let spp = base.samples_per_pixel;
+    let rgb = spp == 3 && base.sample == SampleKind::U8;
+    if !(rgb || spp == 1) {
+        return Err(PatinaError::Unsupported(format!(
+            "TIFF without OME-XML with {spp} samples per pixel"
+        )));
+    }
+    let mut chain = Vec::new();
+    let mut associated = Vec::new();
+    let mut prev_ds = 1.0;
+    for (i, &off) in ifds.iter().enumerate().skip(1) {
+        let Ok(img) = tiff.image(off) else { continue };
+        if !img.tiled {
+            let desc = tiff
+                .description(off)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_lowercase();
+            let name = if desc.contains("label") {
+                "label"
+            } else if desc.contains("macro") {
+                "macro"
+            } else {
+                "thumbnail"
+            };
+            if !associated.iter().any(|(n, _): &(String, usize)| n == name) {
+                associated.push((name.to_string(), i));
+            }
+            continue;
+        }
+        if img.samples_per_pixel != spp || img.sample != base.sample {
+            continue;
+        }
+        let ratio = base.width as f64 / img.width as f64;
+        let ds = 2f64.powi(ratio.log2().round() as i32);
+        // Padded to whole tiles at most; the height must agree too.
+        let (w, h) = (
+            (base.width as f64 / ds).ceil() as u64,
+            (base.height as f64 / ds).ceil() as u64,
+        );
+        let fits = img.width >= w
+            && img.height >= h
+            && img.width < w + img.chunk_width
+            && img.height < h + img.chunk_height;
+        if ds <= prev_ds || !fits {
+            continue;
+        }
+        prev_ds = ds;
+        chain.push((off, ds));
+    }
+    let channels = vec![ChannelInfo {
+        name: if rgb {
+            "RGB".into()
+        } else {
+            "Channel 1".into()
+        },
+        ..Default::default()
+    }];
+    let ome = OmeImage {
+        name: file_name.to_owned(),
+        width: base.width,
+        height: base.height,
+        channels,
+        samples_per_channel: spp,
+        ifd_index: vec![0],
+        mpp: tiff.mpp(ifds[0]).ok().flatten(),
+    };
+    Ok((ome, associated, Some(chain)))
+}
+
 fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize)>)> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| bad(format!("OME-XML: {e}")))?;
     let images: Vec<_> = doc

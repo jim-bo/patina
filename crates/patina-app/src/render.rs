@@ -798,7 +798,7 @@ impl TileRenderer {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let layers = channels.len().max(1) as u32;
+        let layers = gl_safe_layers(channels.len() as u32);
         let raw_texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("patina_tile_channels"),
             size: wgpu::Extent3d {
@@ -1770,5 +1770,29 @@ mod tests {
             }
         }
         assert!(super::SHADER.contains("(c - vec3<f32>(0.5)) * adj.y + vec3<f32>(0.5 + adj.x)"));
+    }
+}
+
+/// Array layers for a channel texture that the GL backend (WebGL in the
+/// browser) reads as a 2D array. wgpu-hal's GL backend fixes a texture's
+/// view dimension when it is created, from its layer count alone: 1 layer
+/// is a plain 2D texture, 6 a cube map and a multiple of 6 a cube array, so
+/// such counts are padded with unused layers.
+fn gl_safe_layers(channels: u32) -> u32 {
+    let mut n = channels.max(2);
+    while n == 6 || (n > 6 && n.is_multiple_of(6)) {
+        n += 1;
+    }
+    n
+}
+
+#[cfg(test)]
+mod layer_tests {
+    #[test]
+    fn layer_counts_avoid_gl_cube_heuristics() {
+        let got: Vec<u32> = [0, 1, 2, 5, 6, 7, 12, 13, 18]
+            .map(super::gl_safe_layers)
+            .to_vec();
+        assert_eq!(got, [2, 2, 2, 5, 7, 7, 13, 13, 19]);
     }
 }

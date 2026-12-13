@@ -45,6 +45,12 @@ pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
         DEMO_MOVED_URI => return Ok(Arc::new(SyntheticSource::demo_moved())),
         _ => {}
     }
+    // Object storage first: an https:// URL on S3 or GCS is a slide to
+    // stream, not a Patina server.
+    if is_stream_url(uri) {
+        #[cfg(not(target_arch = "wasm32"))]
+        return patina_slide::open_url(uri).map_err(|e| e.to_string());
+    }
     if patina_remote::is_url(uri) {
         return patina_remote::open(uri).map_err(|e| e.to_string());
     }
@@ -867,6 +873,19 @@ pub fn is_local_file(target: &str) -> bool {
     !target.starts_with("patina:")
         && !target.contains("://")
         && std::path::Path::new(target).exists()
+}
+
+/// True for a slide streamed from object storage (`s3://`, `gs://`).
+pub fn is_stream_url(target: &str) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        patina_slide::is_stream_url(target)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = target;
+        false
+    }
 }
 
 /// Open or create a local project file.

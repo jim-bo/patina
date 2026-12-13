@@ -18,8 +18,12 @@ use patina_app::{AutomationCmd as Cmd, StartOptions, ViewerApp};
 const SIZE: egui::Vec2 = egui::vec2(1024.0, 640.0);
 
 fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
+    harness_sized(options, SIZE)
+}
+
+fn harness_sized(options: StartOptions, size: egui::Vec2) -> Harness<'static, ViewerApp> {
     Harness::builder()
-        .with_size(SIZE)
+        .with_size(size)
         .with_pixels_per_point(2.0)
         .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options))
@@ -91,10 +95,14 @@ fn other_systems_keep_the_window_menus() {
 
 #[test]
 fn settings_turn_the_overview_off() {
-    let mut h = harness(StartOptions {
-        demo: true,
-        ..Default::default()
-    });
+    // Tall enough for the whole File menu, so Settings is on screen.
+    let mut h = harness_sized(
+        StartOptions {
+            demo: true,
+            ..Default::default()
+        },
+        egui::vec2(1024.0, 1000.0),
+    );
     settle(&mut h);
     let overview = |h: &Harness<'_, ViewerApp>| {
         let hidden = h.state().state_json()["hidden_layers"].clone();

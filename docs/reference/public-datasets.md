@@ -1,6 +1,10 @@
 # Public slide datasets: inventory and loading (research)
 
-Researched 2026-12-13 for a proposed Phase 13. Nothing here is built yet.
+Researched 2026-12-13 for a proposed Phase 13. **Status:** 13a (catalog
+and resolver, S3 only) and the first part of 13b (streaming TIFF-based
+slides from S3 and GCS) are built; see [catalog.md](catalog.md) for what
+exists and how it differs from the sketch below. The decisions at the end
+were taken at their recommended defaults for that work.
 
 **Recommendation in one paragraph.** Patina should load public data the way
 it already loads test slides: from the source that publishes it, never from a
@@ -402,7 +406,22 @@ Needs Phase 12a (the desktop import pipeline). 13b can start in parallel with
 
 ## Decisions
 
-For the owner:
+For the owner. The 13a/13b build (December 2026) assumed the recommended
+answer to each; where it did not exercise one, it says so:
+
+| # | Assumed | In the build |
+| --- | --- | --- |
+| 1 | Catalog in this repository under `catalog/` | Yes, compiled into the app; groups add their own folder |
+| 2 | Stream where the source allows, download otherwise | Slides in TIFF-based formats stream; masks, tables and annotations are `download` |
+| 3 | A server may stream public slides to its signed-in users | Not exercised: no server part yet |
+| 4 | Non-commercial data allowed with labels | Not exercised: both first entries are CC0 or state no licence |
+| 5 | The person's own tokens for gated sources | Not exercised: sign-in sources are refused for now |
+| 6 | Commit locks for small datasets | Yes: `catalog/locks/` holds CAMELYON16 and Orion CRC |
+| 7 | Link copies across sources by `same_as` | Not exercised: no second source of the same slides yet |
+| 8 | Which first | CAMELYON16 and Orion CRC (asked for: open, on S3); TCGA through IDC next |
+| 9 | Phase 13 after 12a, 13d replacing 12e | 13a and 13b went ahead of 12a, which the plan allowed for 13b |
+
+The questions as first put:
 
 1. **Where the catalog lives:** in this repository under `catalog/`
    (recommended: reviewed like code, versioned with the app, and the test

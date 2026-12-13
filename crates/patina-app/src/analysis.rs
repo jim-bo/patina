@@ -14,6 +14,7 @@ use patina_api::{
     PathClass, Progress, Region, Registry, Shape, Value, Viewer, json,
 };
 use patina_core::annotation::UNCLASSIFIED_COLOR;
+use patina_core::markers;
 use patina_core::{Rect, Vec2, Viewport};
 
 use crate::annotate::Edit;
@@ -163,7 +164,7 @@ fn register(r: &mut Registry) {
     let none = Modifiers::NONE;
     r.add(
         Command::new(
-            "analysis.detect-cells",
+            "analysis.detect-dialog",
             "Cell detection…",
             Menu::Analyze,
             |v| v.request_analysis_dialog("detect"),
@@ -227,7 +228,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::new(
-            "analysis.models",
+            "analysis.download-models-dialog",
             "Download models…",
             Menu::Analyze,
             |v| v.request_analysis_dialog("models"),
@@ -236,7 +237,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
-            "analysis.models-available",
+            "analysis.list-models",
             "Models available to download",
             Menu::Analyze,
             json!({"type": "object", "properties": {
@@ -987,7 +988,7 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
                                 json!({ "index": i, "center": !shift }),
                             ));
                             edits.push((
-                                "select.cells",
+                                "selection.set",
                                 json!({"indices": [i], "op": if shift { "add" } else { "set" }}),
                             ));
                         }
@@ -1112,7 +1113,7 @@ impl DetectDraft {
         let d = pick_detector(detectors, multi).or_else(|| detectors.first().cloned());
         let mut draft = Self {
             detector: d.as_ref().map(|d| d.id().to_owned()).unwrap_or_default(),
-            channel: nuclear_channel(channels),
+            channel: markers::nuclear_channel(channels),
             pixel_size_um: 0.5,
             prob_threshold: 0.5,
             cell_expansion_um: 5.0,
@@ -1155,7 +1156,7 @@ impl DetectDraft {
                 }
             }
             // Cytoplasm: the first channel that is not nuclear.
-            let nuc = nuclear_channel(channels);
+            let nuc = markers::nuclear_channel(channels);
             let named = channels.get(nuc).is_some_and(|n| {
                 let n = n.to_ascii_lowercase();
                 n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear")
@@ -1166,7 +1167,7 @@ impl DetectDraft {
                 .unwrap_or(0);
             return;
         }
-        self.channel = nuclear_channel(channels);
+        self.channel = markers::nuclear_channel(channels);
         if let Some(v) = num("pixel_size_um") {
             self.pixel_size_um = v;
         }
@@ -1174,10 +1175,6 @@ impl DetectDraft {
             self.prob_threshold = v;
         }
     }
-}
-
-fn nuclear_channel(names: &[String]) -> usize {
-    patina_core::markers::nuclear_channel(names)
 }
 
 /// The cell detection window. Returns the draft to keep (None when closed)
@@ -1230,7 +1227,7 @@ pub fn dialog(
             if detectors.is_empty() {
                 ui.label("No detection models are installed.");
                 if ui.button("Download models…").clicked() {
-                    run = Some(("analysis.models", json!({})));
+                    run = Some(("analysis.download-models-dialog", json!({})));
                 }
                 ui.weak("Or put a model card (.json) and its weights in one of:");
                 for f in model_folders() {

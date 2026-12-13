@@ -14,6 +14,7 @@
 //! * [`server`]: the state and the `/api/v1` routes.
 //! * [`db`]: users, tokens, groups, the project index, history, audit.
 //! * [`auth`]: password hashing and sign-in tokens.
+//! * [`throttle`]: slowing down password guessing.
 //! * [`oidc`], [`sso`]: single sign-on through OpenID Connect providers,
 //!   and the broker that gives the desktop app, the browser build and
 //!   headless tools a Patina token after it.
@@ -37,6 +38,7 @@ pub mod pixels;
 pub mod server;
 pub mod sso;
 pub mod studies;
+pub mod throttle;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

@@ -1055,7 +1055,11 @@ pub(crate) struct DeviceForm {
 }
 
 /// `POST /device`: approve with a password, or refuse.
-pub(crate) async fn device_post(State(st): St, Form(f): Form<DeviceForm>) -> Response {
+pub(crate) async fn device_post(
+    State(st): St,
+    Peer(peer): Peer,
+    Form(f): Form<DeviceForm>,
+) -> Response {
     let code = normalise_user_code(&f.user_code);
     if f.action == "deny" {
         if let Some(dev) = st
@@ -1082,7 +1086,10 @@ pub(crate) async fn device_post(State(st): St, Form(f): Form<DeviceForm>) -> Res
             "<p>The tool will not be signed in. If you did not start this, tell your server administrator.</p>",
         );
     }
-    let user = match st.check_password(&f.login, f.password).await {
+    let user = match st
+        .check_password(&f.login, f.password, peer.map(|p| p.ip()))
+        .await
+    {
         Ok(u) => u,
         Err(e) => {
             return page(

@@ -356,7 +356,7 @@ mod web {
                     }
                     inner.wanted.remove(0)
                 };
-                match self.source.tile_url(key) {
+                match self.source.tile_url(key, &visible_channels(&displays)) {
                     Some(url) => self.fetch(key, url, generation, displays.clone()),
                     None => {
                         if read_here >= PER_FRAME {
@@ -396,6 +396,11 @@ mod web {
                 let r = patina_remote::http::fetch_bytes(&url).await;
                 let result = r.map_err(|e| e.to_string()).and_then(|(ctype, bytes)| {
                     let (_, _, width, height) = bounds.ok_or("tile out of range")?;
+                    if ctype.as_deref() == Some(patina_core::wire::CHANNELS_MIME) {
+                        let tile = patina_core::wire::decode_channels(&bytes)
+                            .map_err(|e| e.to_string())?;
+                        return crate::decode::decode(tile, true, &displays).map(TileImage::Rgba);
+                    }
                     let format = match ctype.as_deref() {
                         Some("image/png") => TileFormat::Png,
                         _ => TileFormat::Jpeg,
@@ -422,7 +427,15 @@ pub struct Job<T> {
     #[cfg(not(target_arch = "wasm32"))]
     rx: std::sync::mpsc::Receiver<T>,
     #[cfg(target_arch = "wasm32")]
-    value: Option<T>,
+    work: Option<WebWork<T>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct WebWork<T> {
+    ctx: egui::Context,
+    /// The frame it was asked for in; it runs from the next one on.
+    frame: u64,
+    f: Box<dyn FnOnce() -> T>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -443,14 +456,29 @@ impl<T: Send + 'static> Job<T> {
     }
 }
 
-/// The browser has no threads here yet, so jobs run at once.
+/// The browser has no threads here yet, so a job runs on the UI thread,
+/// but not before the frame that started it has been drawn, so the page
+/// can say what it is waiting for instead of freezing on the old picture.
 #[cfg(target_arch = "wasm32")]
 impl<T> Job<T> {
-    pub fn spawn(_ctx: &egui::Context, f: impl FnOnce() -> T) -> Self {
-        Self { value: Some(f()) }
+    pub fn spawn(ctx: &egui::Context, f: impl FnOnce() -> T + 'static) -> Self {
+        ctx.request_repaint();
+        Self {
+            work: Some(WebWork {
+                ctx: ctx.clone(),
+                frame: ctx.cumulative_frame_nr(),
+                f: Box::new(f),
+            }),
+        }
     }
 
     pub fn take(&mut self) -> Option<T> {
-        self.value.take()
+        let w = self.work.as_ref()?;
+        if w.ctx.cumulative_frame_nr() <= w.frame {
+            w.ctx.request_repaint();
+            return None;
+        }
+        let w = self.work.take()?;
+        Some((w.f)())
     }
 }
