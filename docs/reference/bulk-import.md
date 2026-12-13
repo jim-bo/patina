@@ -634,12 +634,12 @@ Decided by the owner on 2026-12-12:
 10. **A person always starts an import job.** Agents scan, plan and preview;
     `import.start` from an agent creates a request that waits for a person to
     click Start on the reviewed plan.
+11. **Named storage locations** with a root per computer, so one share is
+    the same location on the Mac, on Windows and on the server.
 
 Still open:
 
-1. **Path mapping:** named storage locations with per-computer roots
-   (proposed), or absolute paths with search-to-relink?
-2. **Release:** does the submitter release, or does release happen
+1. **Release:** does the submitter release, or does release happen
    automatically when checks pass?
-3. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+2. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
    (PHI)? 12a needs neither.
