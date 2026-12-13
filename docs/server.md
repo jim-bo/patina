@@ -170,5 +170,8 @@ version when the server has one ([web.md](web.md)).
   uses rusqlite, like local projects, so a server project file is the same
   file the desktop writes; a Postgres back end can come when one server
   serves many groups.
+- **Bulk import** (uploads, import jobs, in-place registration with path
+  mapping, publishing a desktop project). A proposal is in
+  [reference/bulk-import.md](reference/bulk-import.md).
 - Multichannel tiles over the wire (with the multiplex phase), filesets
   that move together, and server-side search.
