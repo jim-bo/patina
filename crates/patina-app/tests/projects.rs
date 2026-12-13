@@ -436,7 +436,11 @@ fn create_dataset_reports_the_slides_it_was_given() {
     let path = dir.join("count.patina").to_string_lossy().into_owned();
     let mut h = harness(StartOptions::default());
     settle(&mut h);
-    run(&mut h, "project.new", json!({ "path": path, "name": "Count" }));
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path, "name": "Count" }),
+    );
     run(
         &mut h,
         "project.add-slides",

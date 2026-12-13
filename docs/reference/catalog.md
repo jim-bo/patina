@@ -35,10 +35,21 @@ patina catalog fetch camelyon16@2016.1.lock.tsv annotations/tumor_001.xml --to d
 | `catalog.resolve` | List the source, save the lock file, report drift since the last one |
 | `catalog.slides` | Slides of a resolved dataset, with a filter |
 | `catalog.open` | Stream a slide (`id` and `slide`, or `url`) |
+| `catalog.add-to-project` | Add a resolved dataset's slides (all, a `filter`, or named `slides`) to the open project, streamed, with catalog info and a dataset per label |
 
 Resolving only reads the source's listing, so it is safe for agents.
-Importing a whole dataset as a project with cases waits for the bulk import
-pipeline (Phase 12a).
+
+`catalog.add-to-project` (the window's **Add all to project** button) records
+what the lock says about each slide on its entry in the project, never in the
+image file: key-values `Catalog` (id and version), `Case`, `Label`, `Stain`,
+`Licence` and `Source file`, under the metadata source `catalog:<id>`. With
+`group` on (the default) each slide also goes into a dataset named after its
+label (`normal` becomes **Normal**), reusing a dataset of that name if the
+project has one. Download-only slides are skipped and listed. Adding again is
+safe: the same URL is the same slide.
+
+Importing a whole dataset as a project with cases (patients) still waits for
+the bulk import pipeline (Phase 12a).
 
 ## Catalog entries (schema 1)
 

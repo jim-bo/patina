@@ -5606,6 +5606,9 @@ impl eframe::App for ViewerApp {
             if let Some(url) = self.state.catalog.want_open.take() {
                 self.state.open_target(&url);
             }
+            if let Some(args) = self.state.catalog.want_add.take() {
+                self.invoke_ui("catalog.add-to-project", &args);
+            }
         }
         self.about_dialog(&ctx);
         self.settings_dialog(&ctx);

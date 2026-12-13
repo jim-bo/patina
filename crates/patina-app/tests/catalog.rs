@@ -182,3 +182,103 @@ fn stream_a_camelyon16_slide_live() {
             .unwrap();
     }
 }
+
+#[test]
+fn catalog_slides_join_a_project_with_their_catalog_info() {
+    let config = temp_dir("to-project");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    let row = |name: &str, label: &str, action: &str| {
+        format!(
+            "images/{name}.tif\ts3://camelyon-dataset/CAMELYON16/images/{name}.tif\t100\tmd5:00\t{name}\t{name}\tslide\t{label}\tH&E\tCC0-1.0\t{action}\n"
+        )
+    };
+    let mut lock = "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\n".to_owned();
+    lock += &row("normal_001", "normal", "stream");
+    lock += &row("normal_002", "normal", "stream");
+    lock += &row("tumor_001", "tumor", "stream");
+    lock += &row("test_001", "test", "download");
+    std::fs::write(
+        config.join("catalog-locks/camelyon16@2016.1.lock.tsv"),
+        lock,
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let path = config.join("c16.patina").to_string_lossy().into_owned();
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path, "name": "C16" }),
+    );
+    // A dataset made by hand earlier is reused, whatever its case.
+    run(
+        &mut h,
+        "project.create-dataset",
+        json!({ "name": "normal" }),
+    );
+
+    let r = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({ "id": "camelyon16" }),
+    );
+    assert_eq!(r["added"], 3, "{r}");
+    assert_eq!(r["datasets"], json!({ "Normal": 2, "Tumor": 1 }), "{r}");
+    assert_eq!(r["skipped"], json!(["test_001"]), "{r}");
+
+    let ds = run(&mut h, "project.datasets", json!({}));
+    let counts: Vec<(String, u64)> = ds
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                d["name"].as_str().unwrap().to_owned(),
+                d["slide_count"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        counts,
+        [("normal".to_owned(), 2), ("Tumor".to_owned(), 1)],
+        "{ds}"
+    );
+
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let tumour = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "tumor_001")
+        .unwrap_or_else(|| panic!("{slides}"))
+        .clone();
+    let text = tumour.to_string();
+    for want in [
+        "camelyon16 2016.1",
+        "tumor_001",
+        "CC0-1.0",
+        "catalog:camelyon16",
+    ] {
+        assert!(text.contains(want), "{want} missing from {text}");
+    }
+
+    // Adding again changes nothing: the same files are the same slides.
+    let again = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({ "id": "camelyon16", "filter": "tumor" }),
+    );
+    assert_eq!(again["added"], 1, "{again}");
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(slides["slides"].as_array().unwrap().len(), 3, "{slides}");
+
+    let e = fails(
+        &mut h,
+        "catalog.add-to-project",
+        json!({ "id": "camelyon16", "filter": "test" }),
+    );
+    assert!(e.contains("download-only"), "{e}");
+}
