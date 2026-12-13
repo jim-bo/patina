@@ -20,7 +20,7 @@ use crate::annotate::Edit;
 use crate::loader::Job;
 use crate::objects::write_file;
 
-const SELECTED: Color32 = Color32::from_rgb(255, 255, 0);
+pub(crate) const SELECTED: Color32 = Color32::from_rgb(255, 255, 0);
 /// Above this many detections on screen, draw centroids rather than
 /// outlines, so panning stays smooth when zoomed out.
 const MAX_OUTLINES: usize = 25_000;
@@ -173,6 +173,7 @@ pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
 pub fn det_color(dets: &Detections, classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
     class
         .and_then(|c| dets.gating.as_ref().and_then(|g| g.color_of(c)))
+        .or_else(|| class.and_then(|c| dets.explore.population(c).map(|p| p.color)))
         .unwrap_or_else(|| class_color(classes, class))
 }
 
@@ -749,23 +750,56 @@ pub fn paint(
     };
     // Screen points per slide pixel.
     let scale = vp.zoom as f32;
+    // With cells selected (Explore), the rest fade so the selection
+    // stands out wherever it is brushed from.
+    let cells = dets.cell_selection();
+    // One cell (a click) is highlighted without fading the others, as a
+    // plain detection selection always was.
+    let fade = if cells.count() > 1 { 0.35 } else { 1.0 };
     if idx.len() > MAX_OUTLINES || scale < 0.02 {
+        let mut mesh = egui::Mesh::default();
+        let mut top = egui::Mesh::default();
         for &i in idx.iter().step_by((idx.len() / 200_000).max(1)) {
-            let c = det_color(dets, classes, dets.items()[i].class.as_deref());
             let p = to_screen(vp, screen, dets.centroid(i));
-            painter.rect_filled(
-                ERect::from_center_size(p, egui::vec2(1.5, 1.5)),
-                0.0,
-                alpha(c, 0.9),
-            );
+            if cells.contains(i) {
+                top.add_colored_rect(ERect::from_center_size(p, egui::vec2(2.5, 2.5)), SELECTED);
+            } else {
+                let c = det_color(dets, classes, dets.items()[i].class.as_deref());
+                mesh.add_colored_rect(
+                    ERect::from_center_size(p, egui::vec2(1.5, 1.5)),
+                    alpha(c, 0.9 * fade),
+                );
+            }
         }
+        // Selected cells the stride skipped still show.
+        if !cells.is_empty() && idx.len() > 200_000 {
+            for i in cells.iter() {
+                let c = dets.centroid(i);
+                let r = [
+                    vis.min.x as f32,
+                    vis.min.y as f32,
+                    vis.max.x as f32,
+                    vis.max.y as f32,
+                ];
+                if c[0] >= r[0] && c[0] <= r[2] && c[1] >= r[1] && c[1] <= r[3] {
+                    let p = to_screen(vp, screen, c);
+                    top.add_colored_rect(
+                        ERect::from_center_size(p, egui::vec2(2.5, 2.5)),
+                        SELECTED,
+                    );
+                }
+            }
+        }
+        painter.add(mesh);
+        painter.add(top);
         return;
     }
     let selected = dets.selected();
     for &i in &idx {
         let d = &dets.items()[i];
         let c = det_color(dets, classes, d.class.as_deref());
-        let is_sel = selected == Some(i);
+        let is_sel = selected == Some(i) || cells.contains(i);
+        let alpha = |c: [u8; 3], a: f32| alpha(c, if is_sel { a } else { a * fade });
         let line =
             |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
         if fill {
@@ -818,6 +852,8 @@ pub struct TableUi {
     pub summary: bool,
     /// Narrows the columns by name.
     pub filter: String,
+    /// Show only the selected cells (Explore).
+    pub selected_only: bool,
 }
 
 /// The measurement table, at the bottom of the window. Returns commands to
@@ -836,6 +872,11 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
         }
         ui.separator();
         ui.toggle_value(&mut state.summary, "Summary");
+        let n_sel = dets.cell_selection().count();
+        ui.add_enabled_ui(n_sel > 0 || state.selected_only, |ui| {
+            ui.toggle_value(&mut state.selected_only, format!("Selected ({n_sel})"))
+                .on_hover_text("Show only the selected cells");
+        });
         ui.add(
             egui::TextEdit::singleline(&mut state.filter)
                 .hint_text("Filter columns")
@@ -916,19 +957,29 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             }
         });
         let selected = dets.selected();
-        egui::ScrollArea::vertical().id_salt("rows").show_rows(
-            ui,
-            row_h,
-            dets.len(),
-            |ui, range| {
-                for i in range {
+        let cells = dets.cell_selection();
+        // Rows to show: every detection, or only the selected cells.
+        let only: Option<Vec<usize>> = state.selected_only.then(|| cells.iter().collect());
+        let n_rows = only.as_ref().map_or(dets.len(), Vec::len);
+        egui::ScrollArea::vertical()
+            .id_salt("rows")
+            .show_rows(ui, row_h, n_rows, |ui, range| {
+                for r in range {
+                    let i = only.as_ref().map_or(r, |o| o[r]);
                     ui.horizontal(|ui| {
-                        let sel = selected == Some(i);
+                        let sel = selected == Some(i) || cells.contains(i);
                         // Numbered from 1, as people count rows.
                         let num = egui::Button::selectable(sel, (i + 1).to_string());
                         if ui.add_sized([56.0, row_h - 2.0], num).clicked() {
-                            edits
-                                .push(("detections.select", json!({ "index": i, "center": true })));
+                            let shift = ui.input(|inp| inp.modifiers.shift);
+                            edits.push((
+                                "detections.select",
+                                json!({ "index": i, "center": !shift }),
+                            ));
+                            edits.push((
+                                "select.cells",
+                                json!({"indices": [i], "op": if shift { "add" } else { "set" }}),
+                            ));
                         }
                         cell(
                             ui,
@@ -943,8 +994,7 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
                         }
                     });
                 }
-            },
-        );
+            });
     });
     edits
 }

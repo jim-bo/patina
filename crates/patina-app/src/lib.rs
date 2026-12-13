@@ -10,6 +10,8 @@ mod channels_ui;
 mod compare_cmds;
 mod decode;
 mod dialog;
+mod explore;
+mod explore_ui;
 mod extensions;
 mod icons;
 mod lens;
@@ -29,6 +31,10 @@ mod readout;
 mod render;
 mod server_cmds;
 mod servers;
+#[cfg(not(target_arch = "wasm32"))]
+mod study;
+#[cfg(not(target_arch = "wasm32"))]
+mod study_ui;
 mod theme;
 mod toasts;
 mod viewer;

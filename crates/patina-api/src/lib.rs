@@ -161,6 +161,11 @@ pub enum Layer {
     GatingPanel,
     /// The channel lens: a magnifier showing other channels of the image.
     Lens,
+    /// The Explore panel: cell selection, populations, linked plots,
+    /// embeddings and density maps.
+    ExplorePanel,
+    /// Density maps drawn over the slide.
+    DensityMaps,
 }
 
 /// The viewer as commands see it.
@@ -471,11 +476,46 @@ pub trait Viewer {
     /// Ask the app to show its sign-in dialog.
     fn request_sign_in(&mut self) {}
 
+    // ---- Phase 6: reader studies ----
+
+    /// Run a reader-study operation (`open`, `start`, `answer`, `submit`,
+    /// ...; see the `study.*` commands) on the app's study session.
+    fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("reader studies are not available here".into())
+    }
+
     // ---- Phase 4: analysis ----
 
     /// The open slide's detections; `None` with no slide open.
     fn detections(&self) -> Option<&Detections> {
         None
+    }
+
+    /// The Explore plots and density layers of the open slide.
+    fn explore(&self) -> Option<&patina_core::explore::ExploreState> {
+        None
+    }
+
+    fn explore_mut(&mut self) -> Option<&mut patina_core::explore::ExploreState> {
+        None
+    }
+
+    /// Both at once: the detections and the Explore state of the open
+    /// slide, for commands that read one and change the other.
+    fn detections_and_explore(
+        &mut self,
+    ) -> Option<(&mut Detections, &mut patina_core::explore::ExploreState)> {
+        None
+    }
+
+    /// Start an embedding on a worker thread. A viewer that cannot hands
+    /// the job back, and the command computes it at once.
+    fn spawn_embedding(
+        &mut self,
+        job: patina_core::explore::EmbeddingJob,
+    ) -> Result<Value, Box<patina_core::explore::EmbeddingJob>> {
+        Err(Box::new(job))
     }
 
     fn detections_mut(&mut self) -> Option<&mut Detections> {

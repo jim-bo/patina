@@ -1017,14 +1017,14 @@ pub fn panel(
                 ui.horizontal(|ui| {
                     swatch(ui, c.color);
                     let picked = it.picked_class.as_deref() == Some(c.name.as_str());
-                    if ui
-                        .selectable_label(picked, &c.name)
-                        .on_hover_text(
-                            "Picked classes apply to new annotations; click again to unpick",
-                        )
-                        .clicked()
-                    {
+                    let r = ui.selectable_label(picked, &c.name).on_hover_text(
+                        "Picked classes apply to new annotations; click again to unpick",
+                    );
+                    if r.clicked() {
                         it.picked_class = if picked { None } else { Some(c.name.clone()) };
+                        // A mouse click leaves no keyboard focus ring behind;
+                        // the selected state already shows the pick.
+                        r.surrender_focus();
                     }
                 });
             }

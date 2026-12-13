@@ -285,6 +285,24 @@ impl Extension for Builtins {
             ),
         );
         r.add(
+            Command::new("image.reset-channels", "Reset channels", Menu::Image, |v| {
+                let Some(info) = v.slide_info() else { return };
+                let fresh = patina_api::ChannelDisplay::defaults(&info.channels);
+                if fresh.is_empty() {
+                    v.notify("This slide has no separate channels".into());
+                    return;
+                }
+                if let Err(e) = v
+                    .set_channel_displays(fresh)
+                    .and_then(|()| v.apply_range_preset(RangePreset::Auto, None))
+                {
+                    v.notify(e);
+                }
+            })
+            .needs_slide()
+            .describe("Put every channel back to its default colour, visibility and Auto range."),
+        );
+        r.add(
             Command::new(
                 "image.channels-show-all",
                 "Show all channels",
