@@ -263,8 +263,9 @@ every slide, and nothing can point at "case S21-0412" as one thing. Option B
 adds a **case** record: a project holds cases, a case holds slides (and
 blocks), and case-level facts live once on the case. Phase 6 reader studies
 already have cases (study > arm > case), so a study import that creates cases
-would feed reader studies directly. With formal study import as the goal,
-option B looks like the better fit; it is still the owner's call.
+would feed reader studies directly. **Decided 2026-12-12: option B, a case
+record** (project > case > slides), with case-level facts kept once and
+registration pairs proposed within a case.
 
 ## Detecting format and validity at scale
 
@@ -423,6 +424,50 @@ the converter's version; the original stays linked and is what exports and
 de-identified copies start from. Conversion is a job stage that can run
 later, in bulk, on chosen slides.
 
+## Distributing images for ML and other tools
+
+Patina's own browser does not need OME-Zarr: it asks the server for tiles,
+and the server reads the original file. OME-Zarr matters when something other
+than Patina reads the pixels: an HTML viewer that reads storage directly
+(Vizarr, Viv), a training job reading from S3, or an archive. Most ML
+pipelines on a cluster (OpenSlide, cuCIM, TIAToolbox) read vendor files from
+a shared filesystem without trouble; OME-Zarr helps most for object storage,
+where each chunk is its own object and many GPUs read in parallel with no
+vendor library.
+
+So distribution is its own step, not a property of every slide:
+**publish a dataset**.
+
+- Pick what goes out: cases, a dataset, or a saved filter (for example
+  "released, stain = H&E, diagnosis known").
+- Patina writes a **distribution folder** to a path or an S3 prefix:
+  - `manifest.parquet` and `manifest.csv`: one row per slide with the slide
+    and case ids, file path or URL inside the folder, pixel size, channel
+    names, labels and key-values chosen for export, and a train/validation/
+    test split column (split by case, so one patient never lands in two
+    splits);
+  - images, as the originals (copied, or linked when the target is the same
+    storage) or as OME-Zarr (v0.5, sharded), chosen per publish;
+  - annotations as GeoJSON and detections and measurements as Parquet, per
+    slide;
+  - `dataset.json`: who published it, when, from which project, the filter,
+    the Patina version and a content hash per file, so a training run can
+    cite exactly what it used.
+- Only **released** slides can be published, and a group can require a PHI
+  state (Phase 10) of `deidentified`. Publishing is where de-identified copies
+  are made, so converting to OME-Zarr and de-identifying are one pass over the
+  pixels.
+- Each publish is a job (same queue as import) and an audit entry.
+- The cluster reads the folder; Patina stays the catalogue and is not in the
+  training data path. Access to the folder or bucket is managed by the
+  storage (POSIX groups, S3 policies), with optional time-limited presigned
+  URLs in the manifest for S3.
+- Re-publishing the same selection writes only what changed, by content hash.
+
+Loading public datasets from their original sources (proposed separately in
+[public-datasets.md](public-datasets.md) when that lands) is the reverse
+direction and uses the same manifests.
+
 ## How the desktop library and a server relate
 
 ### Storage locations and path mapping
@@ -555,6 +600,7 @@ a hook that Phase 10 fills; the assistant (12f) needs Phase 11.
 | 12d Publish to server | **Publish to server…** and `patina publish`: `.patina` export, per-slide in-place/link/upload choice, server-side import with relinking | A local project with datasets, tags, key-values, annotations, detections and registrations published and pulled back compares equal, and slides the server could see were not uploaded |
 | 12e Study templates from public studies | Import the candidate public studies (TCGA, CAMELYON, PANDA, Orion CRC, MCMICRO, an IDR/BIA study, HTAN) and keep a built-in template for each layout that generalises | Each study imports from its template with no hand edits to the plan; a re-import adds nothing |
 | 12f Study import assistant | Agent that scans, proposes a plan and asks questions, on Phase 11 providers | On the public studies, the assistant reaches the same plan as the template with at most five questions; no job starts without the person |
+| 12h Publish a dataset | Distribution folders: manifest (Parquet and CSV) with case-level splits, originals or OME-Zarr, GeoJSON and Parquet results, `dataset.json` with hashes, release and PHI gate, presigned URLs, incremental re-publish | A 100-slide dataset publishes to a local folder and to S3 (MinIO in CI); a training-style reader loads every tile listed in the manifest; no case appears in two splits; a re-publish copies nothing unchanged |
 | 12g Derivatives and watch folder (later) | Pyramid and OME-Zarr derivatives as a job stage; polled drop folders | A single-resolution 40k × 40k image gets a pyramid and opens as fast as an SVS; an overnight drop of 50 slides imports with no partial files |
 
 ## Decisions
@@ -572,26 +618,25 @@ Decided by the owner on 2026-12-12:
 5. **One job framework** for import and server-side detection (an
    architecture call made in the design, since the two need the same queue,
    leases, retries and progress).
+6. **Cases are records**, not only labels.
 
 Still open:
 
-1. **Cases:** labels on slides (option A) or a case record (option B,
-   recommended now that study import is the goal)? See "Cases, serial
-   sections and pairs".
-2. **Server storage first:** in place (the server reads files where they sit
+1. **Server storage first:** in place (the server reads files where they sit
    on shared storage; no copy, fast, breaks if files move) or upload (files
    are copied into the server's own storage; safe and works from the browser,
    but doubles disk and takes time)? With the worker, both use the same tool;
    in place first suits a hospital share.
-3. **OME-Zarr:** derivatives only where they help (proposed), or convert every
-   server slide?
-4. **Desktop to server:** one-way publish now and two-way sync later or never
+2. **OME-Zarr:** only when a dataset is published or a slide needs it
+   (proposed; see "Distributing images for ML"), or convert every server
+   slide?
+3. **Desktop to server:** one-way publish now and two-way sync later or never
    (proposed)?
-5. **Agents:** the assistant never starts a job (proposed); may other agents
+4. **Agents:** the assistant never starts a job (proposed); may other agents
    start small imports (under 20 slides) on their own?
-6. **Path mapping:** named storage locations with per-computer roots
+5. **Path mapping:** named storage locations with per-computer roots
    (proposed), or absolute paths with search-to-relink?
-7. **Release:** does the submitter release, or does release happen
+6. **Release:** does the submitter release, or does release happen
    automatically when checks pass?
-8. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
+7. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
    (PHI)? 12a needs neither.
