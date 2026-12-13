@@ -2,6 +2,7 @@
 //! one-time sign-in links, the web bundle at `/`, and remote MCP scoped by
 //! the caller's group permissions.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use patina_core::project::{NewSlide, ProjectStore};
@@ -512,8 +513,13 @@ fn remote_mcp_sets_up_a_study() {
     let b1 = tiny_zarr(&root, "C2-B1.ome.zarr");
     let missing = root.join("nope.svs").to_string_lossy().into_owned();
     let roots = vec![root.clone()];
+    // The PHI check is off here, so the statuses below are only what
+    // people and agents set; `phi_check_on_add` tests the check.
     let t = start(move |d| Config {
         slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+        },
         ..plain(d)
     });
     let opts = ConnectOptions::default();
@@ -689,6 +695,126 @@ fn remote_mcp_sets_up_a_study() {
         assert!(log.contains(a), "{a} missing from {log}");
     }
     assert!(log.contains("name on the label"), "{log}");
+}
+
+/// Each slide's PHI status, by slide id.
+fn phi_states(t: &T, token: &str, p: &str) -> HashMap<String, Value> {
+    let r = call(t, token, "phi_status", json!({"project": p}));
+    let st: Vec<Value> = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
+    st.into_iter()
+        .map(|x| (x["slide"].as_str().unwrap().to_owned(), x))
+        .collect()
+}
+
+#[test]
+fn phi_check_on_add() {
+    let slides = tempfile::tempdir().unwrap();
+    let root = slides.path().to_path_buf();
+    // Made-up slides: an SVS with invented PHI in its metadata, file name
+    // and label, and a tiny OME-Zarr with nothing in it.
+    let truth = patina_phi::corpus::make(&root.join("svs"), 1, 3).expect("synthetic slide");
+    let svs = truth[0].file.to_string_lossy().into_owned();
+    let zarr = tiny_zarr(&root, "plain.ome.zarr");
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        slide_roots: roots,
+        ..plain(d)
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    let at = admin.token();
+    admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    let r = call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "Check", "group": "lab"}),
+    );
+    let p = r["structuredContent"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{r}"))
+        .to_owned();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": [{"path": svs}, {"path": zarr}]}),
+    );
+    assert_eq!(r["structuredContent"]["added"], 2, "{r}");
+    let s_svs = r["structuredContent"]["slides"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let s_zarr = r["structuredContent"]["slides"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // The background job sets each slide's status.
+    let mut states = HashMap::new();
+    for _ in 0..600 {
+        states = phi_states(&t, at, &p);
+        if states.values().all(|x| x["phi"] != "unknown") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(states[&s_svs]["phi"], "flagged", "{states:?}");
+    assert_eq!(states[&s_svs]["set_by"], patina_server::phi::CHECKER);
+    assert_ne!(states[&s_zarr]["phi"], "unknown", "{states:?}");
+
+    // The result stays with the slide: masked report, review tag.
+    let slide = b!(admin.get_slide(&p, &s_svs)).unwrap();
+    assert!(slide.tags.iter().any(|t| t == "needs-review"), "{slide:?}");
+    let report = slide
+        .metadata
+        .iter()
+        .find(|kv| kv.source == "phi" && kv.key == "PHI report")
+        .expect("report kept");
+    for planted in &truth[0].planted {
+        if planted.value.len() >= 4 {
+            assert!(!report.value.contains(&planted.value), "{}", planted.value);
+        }
+    }
+
+    // A person's verdict stands when the check runs again.
+    let auth = format!("Bearer {at}");
+    let r = send(
+        "PUT",
+        &format!("{}/api/v1/projects/{p}/phi", t.url),
+        &[("authorization", &auth), ("x-patina-csrf", "1")],
+        Some(json!({"slides": [s_svs], "state": "contains_phi"})),
+    );
+    assert_eq!(r.status, 200);
+    let r = call(
+        &t,
+        at,
+        "phi_check",
+        json!({"project": p, "slides": [s_svs]}),
+    );
+    assert!(r["isError"].is_null(), "{r}");
+    let job = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    for _ in 0..600 {
+        let r = call(&t, at, "job_status", json!({"job": job}));
+        if r["structuredContent"]["state"] == "done" {
+            assert_eq!(
+                r["structuredContent"]["result"]["slides"][0]["phi"], "contains_phi",
+                "{r}"
+            );
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(phi_states(&t, at, &p)[&s_svs]["phi"], "contains_phi");
+    let r = call(&t, at, "audit_log", json!({"project": p}));
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("phi_check")
+    );
 }
 
 #[test]

@@ -444,8 +444,16 @@ fn agents_detect_cells_over_remote_mcp() {
         json!({ "project": p, "slide": s }),
     );
     assert_eq!(summary["count"], 16);
+    // The slide's PHI check (run when it was added) is a job too.
     let jobs = mcp(&t, &token, "list_jobs", json!({ "slide": s }));
-    assert_eq!(jobs.as_array().unwrap().len(), 1);
+    let kinds: Vec<&str> = jobs
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|j| j["kind"].as_str())
+        .filter(|k| *k != "phi_check")
+        .collect();
+    assert_eq!(kinds, ["detect"], "{jobs}");
     let models = mcp(&t, &token, "list_models", json!({}));
     assert!(
         models["models"]

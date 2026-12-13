@@ -490,6 +490,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         auth: file.auth,
         models_dir: a.models.clone(),
         analysis_workers: a.workers,
+        phi: file.phi,
     };
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);

@@ -100,10 +100,31 @@ column. The review panel lists the open slide's findings.
 | `phi.install-models` | Download the OCR models, as `patina phi models` does |
 
 All three are MCP tools too. Slides in a server project are not checked by
-the desktop; the server, which holds the files, will check them (next).
+the desktop; the server, which holds the files, checks them.
 
 The recording step, `patina_phi::record::record`, works on any
 `ProjectStore`, so the server and bulk import (Phase 12) use the same one.
+
+## On a server
+
+A Patina server ([server.md](server.md)) checks every slide added to a
+project (`POST /projects/{p}/slides` or `.../slides/register`, so also the
+`register_slides` MCP tool) in one background job per call, and keeps the
+result as the desktop does. It also sets the slide's PHI status in
+`server.db` to `flagged` or `no_findings`, recorded as set by `phi-check`.
+A status a person set (`contains_phi`, `deidentified`) is kept.
+
+- `POST /api/v1/projects/{p}/phi/check` with `{"slides": [...]}` (or none
+  for every slide) checks again and returns a job; poll
+  `GET /api/v1/jobs/{id}`. The MCP tool is `phi_check`. It needs the right
+  to annotate.
+- OCR reads labels once the models are in the server's model folder, as
+  `ocrs` beside the detectors. An administrator downloads them with
+  `POST /api/v1/analysis/models/download` and `{"models": ["ocrs"]}` (or
+  with no names, which fetches every model).
+- `[phi] check_on_add = false` in `server.toml` turns off the check on add.
+  `phi_check` still works.
+- Every check is in the audit log as `phi_check`.
 
 ## Rules
 
@@ -204,6 +225,5 @@ file names 5/5, slide writing 5/5, no labelled slide missed.
 
 - Clean controls are still flagged, because OCR reads tissue in the macro
   as text. That costs a reviewer a look, not a leak.
-- Checking on the server when slides are added to a server project.
 - PHI states and certification (10b), de-identified copies (10c), and the
   optional agentic check (10d).

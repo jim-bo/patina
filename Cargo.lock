@@ -5707,6 +5707,7 @@ dependencies = [
  "openidconnect",
  "patina-analysis",
  "patina-core",
+ "patina-phi",
  "patina-project",
  "patina-remote",
  "patina-slide",

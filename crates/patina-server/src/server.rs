@@ -76,6 +76,8 @@ pub struct Config {
     /// Analysis jobs run at once; more wait in a queue. 0 means 1. Each
     /// job uses every core, so more than one rarely helps.
     pub analysis_workers: usize,
+    /// The PHI check (`[phi]` in the config file).
+    pub phi: crate::phi::PhiConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -278,7 +280,7 @@ impl Server {
 
     /// The project for a change that needs `action`, locked for writing
     /// with the caller as the store's actor.
-    async fn writable(
+    pub(crate) async fn writable(
         &self,
         user: &User,
         project: &str,
@@ -1183,6 +1185,10 @@ async fn add_slide(
         Some(&id),
         json!({ "name": b.name, "path": b.uri }),
     );
+    // Check the new slide for PHI in the background (docs/phi.md).
+    if st.check_phi_on_add() {
+        st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())]);
+    }
     Ok(Json(Created { id }))
 }
 
@@ -1530,6 +1536,15 @@ async fn register_slides(
             .find(|x| x.id == d.id);
     }
 
+    // New slides are checked for PHI in one background job (docs/phi.md).
+    let new: Vec<(String, String)> = out
+        .iter()
+        .filter(|r| !r.existing)
+        .filter_map(|r| Some((r.id.clone()?, r.path.trim().to_owned())))
+        .collect();
+    if !new.is_empty() && st.check_phi_on_add() {
+        st.start_phi_check(&c.user, &p, new);
+    }
     let added = out.iter().filter(|r| r.id.is_some() && !r.existing).count();
     let existing = out.iter().filter(|r| r.existing).count();
     let failed = out.iter().filter(|r| r.error.is_some()).count();
@@ -1669,8 +1684,9 @@ struct SetPhi {
 /// (docs/reference/phi-checks.md): anyone who may annotate can mark a
 /// slide `flagged` or `contains_phi`; moving one back to `unknown` (to be
 /// checked again) needs the right to organise the project. `no_findings`
-/// comes only from the automated PHI check and `deidentified` only from a
-/// certifier, neither of which exists yet, so both are refused here.
+/// comes only from the automated PHI check (`crate::phi`) and
+/// `deidentified` only from a certifier (Phase 10b), so both are refused
+/// here.
 async fn set_phi(
     State(st): St,
     c: Caller,
@@ -2477,6 +2493,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/files", get(list_files))
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
+        .merge(crate::phi::routes())
         .with_state(server)
 }
 

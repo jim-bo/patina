@@ -171,12 +171,13 @@ version when the server has one ([web.md](web.md)).
   detection and measuring on the server are in
   [analysis.md](analysis.md#on-a-patina-server); the browser version,
   WebMCP and remote MCP are in [web.md](web.md).
-- **PHI status.** Each slide has a `phi` flag in `server.db` (default
-  `unknown`), read and tightened through `/projects/{p}/phi` and the
-  `phi_status` and `set_phi` MCP tools, but not enforced: the PHI check that
-  sets `no_findings`, who may certify `deidentified`, and what each state
-  gates (sharing, export, cloud AI) are still being designed. A proposal is in
-  [reference/phi-checks.md](reference/phi-checks.md).
+- **PHI status gates.** Each slide has a `phi` flag in `server.db` (default
+  `unknown`). The PHI check sets it to `flagged` or `no_findings` when a
+  slide is added ([phi.md](phi.md#on-a-server)), and people and agents
+  tighten it through `/projects/{p}/phi` and the `phi_status` and `set_phi`
+  MCP tools. It is not enforced yet: who may certify `deidentified` and what
+  each state gates (sharing, export, cloud AI) are Phase 10b. A proposal is
+  in [reference/phi-checks.md](reference/phi-checks.md).
 - **Postgres.** The plan suggested sqlx with SQLite or Postgres. The server
   uses rusqlite, like local projects, so a server project file is the same
   file the desktop writes; a Postgres back end can come when one server
