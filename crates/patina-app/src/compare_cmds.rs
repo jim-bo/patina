@@ -1,0 +1,394 @@
+//! Phase 7 commands: panes and layouts, links, registrations, the
+//! registered overlay and the lens. Each forwards to the viewer's
+//! [`patina_api::Compare`] so the menus, scripts and agents (over MCP)
+//! share one path and one action log.
+
+use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewer, json};
+
+pub struct CompareCommands;
+
+fn op(v: &mut dyn Viewer, name: &str, args: &Value) -> CommandResult {
+    match v.compare() {
+        Some(c) => c.compare_op(name, args),
+        None => Err("comparing slides is not available here".into()),
+    }
+}
+
+fn obj(props: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": props, "required": required})
+}
+
+fn point() -> Value {
+    json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2})
+}
+
+/// A menu entry that runs `name` with fixed arguments.
+fn preset(
+    id: &'static str,
+    label: &'static str,
+    menu: Menu,
+    name: &'static str,
+    args: Value,
+    description: &'static str,
+) -> Command {
+    Command::new(id, label, menu, move |v: &mut dyn Viewer| {
+        if let Err(e) = op(v, name, &args) {
+            v.notify(e);
+        }
+    })
+    .needs_slide()
+    .describe(description)
+}
+
+/// A hidden command with arguments that runs `name`.
+fn with_args(
+    id: &'static str,
+    label: &'static str,
+    menu: Menu,
+    name: &'static str,
+    params: Value,
+    description: &'static str,
+) -> Command {
+    Command::with_args(id, label, menu, params, move |v, args| op(v, name, args))
+        .describe(description)
+        .hidden()
+}
+
+impl Extension for CompareCommands {
+    fn name(&self) -> &'static str {
+        "compare"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        // ---- Layouts and panes ----
+        r.add(preset(
+            "compare.layout-1x1",
+            "Single pane",
+            Menu::View,
+            "layout",
+            json!({"rows": 1, "cols": 1}),
+            "Show only the main slide (pane 0).",
+        ));
+        r.add(preset(
+            "compare.layout-1x2",
+            "Two panes side by side",
+            Menu::View,
+            "layout",
+            json!({"rows": 1, "cols": 2}),
+            "Split the canvas into two panes; the main slide is pane 0.",
+        ));
+        r.add(preset(
+            "compare.layout-2x2",
+            "Four panes (2 × 2)",
+            Menu::View,
+            "layout",
+            json!({"rows": 2, "cols": 2}),
+            "Split the canvas into a 2 × 2 grid of panes.",
+        ));
+        r.add(
+            with_args(
+                "compare.layout",
+                "Pane layout",
+                Menu::View,
+                "layout",
+                obj(
+                    json!({"rows": {"type": "integer", "minimum": 1, "maximum": 4},
+                           "cols": {"type": "integer", "minimum": 1, "maximum": 4}}),
+                    &["rows", "cols"],
+                ),
+                "Arrange the canvas as rows × cols panes. Pane 0 is the main slide; existing commands act on it.",
+            ),
+        );
+        r.add(with_args(
+            "compare.open",
+            "Open slide in pane",
+            Menu::View,
+            "open",
+            obj(
+                json!({"pane": {"type": "integer", "minimum": 0, "description": "Pane number; 0 replaces the main slide. Default 1."},
+                       "slide": {"type": "string", "description": "Project slide id or name, or a slide file path"}}),
+                &["slide"],
+            ),
+            "Show a slide in a pane, growing the layout if needed. Links and registrations apply at once.",
+        ));
+        r.add(with_args(
+            "compare.close",
+            "Close pane",
+            Menu::View,
+            "close",
+            obj(
+                json!({"pane": {"type": "integer", "minimum": 1}}),
+                &["pane"],
+            ),
+            "Empty a pane (1 and up).",
+        ));
+        r.add(
+            with_args(
+                "compare.view",
+                "Set a pane's view",
+                Menu::View,
+                "view",
+                obj(
+                    json!({"pane": {"type": "integer", "minimum": 0},
+                           "center_px": point(), "center_um": point(),
+                           "zoom": {"type": "number", "description": "Screen points per level-0 pixel"}}),
+                    &[],
+                ),
+                "Move one pane (level-0 pixels or microns) and zoom it; linked panes follow.",
+            ),
+        );
+        r.add(
+            Command::with_args("compare.state", "Compare state", Menu::View, obj(json!({}), &[]), |v, _| {
+                v.compare_ref()
+                    .map(|c| c.compare_state())
+                    .ok_or_else(|| "comparing slides is not available here".into())
+            })
+            .read_only()
+            .hidden()
+            .describe("Layout, panes with their views, link mode, overlay, lens, registrations and the running registration."),
+        );
+
+        // ---- Links ----
+        for (id, label, mode, desc) in [
+            (
+                "compare.link-off",
+                "Unlink panes",
+                "off",
+                "Panes move independently.",
+            ),
+            (
+                "compare.link-screen",
+                "Link panes: same screen movement",
+                "screen",
+                "Every pane pans and zooms by the same screen amount (QuPath's synchronise).",
+            ),
+            (
+                "compare.link-physical",
+                "Link panes: same position in microns",
+                "physical",
+                "Panes show the same position and field of view in microns.",
+            ),
+            (
+                "compare.link-offset",
+                "Link panes: keep current offsets",
+                "offset",
+                "Panes keep their hand-set offsets (nudge a pane, then move them together).",
+            ),
+            (
+                "compare.link-registered",
+                "Link panes through registrations",
+                "registered",
+                "Panes follow each other through the project's registrations; unregistered pairs link physically.",
+            ),
+        ] {
+            r.add(preset(
+                id,
+                label,
+                Menu::View,
+                "link",
+                json!({"mode": mode}),
+                desc,
+            ));
+        }
+        r.add(preset(
+            "compare.shared-cursor",
+            "Shared cursor in linked panes",
+            Menu::View,
+            "link",
+            json!({"cursor": true}),
+            "Draw the pointer's matching position in every other pane.",
+        ));
+        r.add(with_args(
+            "compare.link",
+            "Link panes",
+            Menu::View,
+            "link",
+            obj(
+                json!({"mode": {"type": "string", "enum": ["off", "screen", "physical", "offset", "registered"]},
+                       "cursor": {"type": "boolean", "description": "Shared cursor"}}),
+                &[],
+            ),
+            "Choose how panes follow the pane being moved, and turn the shared cursor on or off.",
+        ));
+        r.add(with_args(
+            "compare.nudge",
+            "Nudge pane",
+            Menu::View,
+            "nudge",
+            obj(
+                json!({"pane": {"type": "integer", "minimum": 0},
+                       "dx_um": {"type": "number"}, "dy_um": {"type": "number"},
+                       "reset": {"type": "boolean"}}),
+                &["pane"],
+            ),
+            "Shift a pane's offset in microns (offset link, or a correction on top of a registration).",
+        ));
+
+        // ---- Registrations ----
+        r.add(preset(
+            "registration.run-similarity",
+            "Register panes (rigid)",
+            Menu::Analyze,
+            "run",
+            json!({"method": "similarity"}),
+            "Align pane 1's slide onto pane 0's: features, RANSAC and a similarity transform (VALIS's rigid step).",
+        ));
+        r.add(preset(
+            "registration.run-non-rigid",
+            "Register panes (non-rigid)",
+            Menu::Analyze,
+            "run",
+            json!({"method": "non_rigid"}),
+            "Align pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS).",
+        ));
+        r.add(with_args(
+            "registration.run",
+            "Register slides",
+            Menu::Analyze,
+            "run",
+            obj(
+                json!({"fixed": {"type": "string", "description": "Slide id, name or path; default pane 0"},
+                       "moving": {"type": "string", "description": "Default pane 1, or the overlay slide"},
+                       "method": {"type": "string", "enum": ["rigid", "similarity", "affine", "non_rigid"]},
+                       "non_rigid_dim": {"type": "integer", "description": "Longest side for the non-rigid field (default 2048)"}}),
+                &[],
+            ),
+            "Start an automatic registration in the background; poll registration.status. The result is saved in the project with its expected error.",
+        ));
+        r.add(
+            Command::with_args("registration.status", "Registration status", Menu::Analyze, obj(json!({}), &[]), |v, a| op(v, "status", a))
+                .read_only()
+                .hidden()
+                .describe("The running or last registration: state, registration id, median and p90 error in microns."),
+        );
+        r.add(
+            Command::with_args("registration.list", "Registrations", Menu::Analyze, obj(json!({}), &[]), |v, a| op(v, "list", a))
+                .read_only()
+                .hidden()
+                .describe("Every registration in the project with its slides, method, kind and expected error."),
+        );
+        r.add(with_args(
+            "registration.delete",
+            "Delete registration",
+            Menu::Analyze,
+            "delete",
+            obj(
+                json!({"registration": {"type": "string"}}),
+                &["registration"],
+            ),
+            "Delete a registration from the project.",
+        ));
+        r.add(preset(
+            "registration.landmark-mode",
+            "Place landmarks",
+            Menu::Analyze,
+            "landmark-mode",
+            json!({}),
+            "Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair.",
+        ));
+        r.add(with_args(
+            "registration.add-landmark",
+            "Add landmark pair",
+            Menu::Analyze,
+            "landmark-add",
+            obj(
+                json!({"fixed": {"type": "string"}, "moving": {"type": "string"},
+                       "registration": {"type": "string"},
+                       "fixed_px": point(), "moving_px": point()}),
+                &["fixed_px", "moving_px"],
+            ),
+            "Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns.",
+        ));
+        r.add(with_args(
+            "registration.remove-landmark",
+            "Remove landmark pair",
+            Menu::Analyze,
+            "landmark-remove",
+            obj(
+                json!({"registration": {"type": "string"}, "index": {"type": "integer", "minimum": 0}}),
+                &["registration", "index"],
+            ),
+            "Remove a landmark pair by index and refit.",
+        ));
+        r.add(with_args(
+            "registration.import",
+            "Import registration",
+            Menu::Analyze,
+            "import",
+            obj(
+                json!({"path": {"type": "string"},
+                       "format": {"type": "string", "enum": ["csv", "json"]},
+                       "fixed": {"type": "string"}, "moving": {"type": "string"}}),
+                &["path"],
+            ),
+            "Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON).",
+        ));
+        r.add(with_args(
+            "registration.export",
+            "Export registration",
+            Menu::Analyze,
+            "export",
+            obj(
+                json!({"registration": {"type": "string"}, "path": {"type": "string"}}),
+                &["registration", "path"],
+            ),
+            "Write a registration (transform, landmarks, error) as JSON.",
+        ));
+
+        // ---- Overlay and lens ----
+        r.add(with_args(
+            "compare.overlay",
+            "Registered overlay",
+            Menu::View,
+            "overlay",
+            obj(
+                json!({"slide": {"type": "string", "description": "Slide to draw over pane 0"},
+                       "registration": {"type": "string", "description": "Default: the best registration between the two"},
+                       "opacity": {"type": "number", "minimum": 0, "maximum": 1},
+                       "visible": {"type": "boolean"},
+                       "remove": {"type": "boolean"}}),
+                &[],
+            ),
+            "Draw another slide over pane 0 through a registration (warped for non-rigid), with an opacity.",
+        ));
+        r.add(preset(
+            "compare.lens-registered",
+            "Lens: registered slide",
+            Menu::View,
+            "lens",
+            json!({"mode": "registered"}),
+            "A circular lens at the pointer showing the registered overlay slide, with the expected error on its rim.",
+        ));
+        r.add(preset(
+            "compare.lens-split",
+            "Lens: split",
+            Menu::View,
+            "lens",
+            json!({"mode": "split"}),
+            "A split lens: the registered slide in the right half, pane 0's slide in the left.",
+        ));
+        r.add(preset(
+            "compare.lens-off",
+            "Lens off (compare)",
+            Menu::View,
+            "lens",
+            json!({"off": true}),
+            "Hide the registered-image lens.",
+        ));
+        r.add(with_args(
+            "compare.lens",
+            "Registered-image lens",
+            Menu::View,
+            "lens",
+            obj(
+                json!({"mode": {"type": "string", "enum": ["registered", "split", "magnifier"]},
+                       "radius": {"type": "number", "description": "Screen points"},
+                       "magnification": {"type": "number"},
+                       "at": {"description": "Pin at pane 0 level-0 [x, y]; null follows the pointer", "oneOf": [point(), {"type": "null"}]},
+                       "off": {"type": "boolean"}}),
+                &[],
+            ),
+            "Show a lens over pane 0: the registered slide, a split view, or a magnifier. Pin it with `at` for screenshots.",
+        ));
+    }
+}

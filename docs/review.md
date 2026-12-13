@@ -75,9 +75,11 @@ can hand its findings to the reviewer. Write one GeoJSON file per slide,
 named after the slide (for a slide `Slide 12.ome.tiff`: `Slide 12.ome.tiff.geojson`,
 `Slide 12.ome.geojson` or `Slide 12.geojson`), into one folder, then run
 `review.import-candidates` with that folder. Features are added to each
-queue slide's saved annotations; those without a class get `Candidate`. The
-open slide is skipped (close it or move to another slide first), and slides
-with no file are listed in the result.
+queue slide's annotations (the open slide's go straight onto the screen);
+those without a class get `Candidate`, drawn in the review colours unless the
+file gives one. Importing again replaces earlier `Candidate` boxes, so a
+detector can be re-run; boxes the reviewer reclassified (to `Redact`, say)
+stay. Slides with no file are listed in the result.
 
 ## Exports
 
@@ -107,7 +109,7 @@ run a review or read one:
 | `review.stop` | Hide the panel; decisions stay |
 | `review.status` | Total, decided, remaining, counts per decision, the open slide's position, decision and note |
 | `review.decide` | `decision`, optional `note`, `slide` (default the open one) and `advance` (default true) |
-| `review.pen-mark`, `review.text`, `review.clear`, `review.unsure` | The four decisions on the open slide, as the shortcuts run them |
+| `review.mark-pen`, `review.mark-text`, `review.mark-clear`, `review.mark-unsure` | The four decisions on the open slide, as the shortcuts run them |
 | `review.next`, `review.previous`, `review.next-undecided` | Move through the queue |
 | `review.export` | `path` for the CSV, optional `redactions` for the GeoJSON |
 | `review.import-candidates` | `dir` of `<slide name>.geojson` files |

@@ -1,0 +1,60 @@
+# CAMELYON16 on the AWS Open Data registry. Checked 2026-12-13 against the
+# bucket's README.md, license.txt and listing: 399 slides (generic tiled
+# TIFF written by ASAP, JPEG, 512-pixel tiles), ASAP XML annotations,
+# label masks, tissue masks and the reference table, with an MD5 list.
+schema = 1
+id = "camelyon16"
+version = "2016.1"
+title = "CAMELYON16: lymph node metastases in breast cancer"
+homepage = "https://camelyon16.grand-challenge.org"
+citation = "doi:10.1001/jama.2017.14585"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 399
+size_bytes = 762_000_000_000
+description = "Sentinel lymph node sections from Radboud UMC and UMC Utrecht, with tumour annotations. The TIFFs carry no pixel size; it is about 0.24 µm (Radboud) or 0.23 µm (Utrecht)."
+
+[source]
+adapter = "s3"
+bucket = "camelyon-dataset"
+region = "us-east-1"
+prefix = "CAMELYON16/"
+anonymous = true
+checksums = { file = "checksums.md5", kind = "md5" }
+
+[[files]]
+match = "images/{label:normal|tumor|test}_{n:\\d+}.tif"
+role = "slide"
+case = "{label}_{n}"
+slide = "{label}_{n}"
+dataset = "{label}"
+stain = "H&E"
+
+[[files]]
+match = "annotations/{label:normal|tumor|test}_{n:\\d+}.xml"
+role = "annotation"
+case = "{label}_{n}"
+slide = "{label}_{n}"
+dataset = "{label}"
+
+[[files]]
+match = "masks/{label:normal|tumor|test}_{n:\\d+}_mask.tif"
+role = "mask"
+case = "{label}_{n}"
+slide = "{label}_{n}"
+dataset = "{label}"
+action = "download"
+
+[[files]]
+match = "background_tissue/{label:normal|tumor|test}_{n:\\d+}_tissue.tif"
+role = "mask"
+case = "{label}_{n}"
+slide = "{label}_{n}"
+dataset = "{label}"
+action = "download"
+
+[[files]]
+match = "evaluation/reference.csv"
+role = "sidecar"

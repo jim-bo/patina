@@ -22,6 +22,11 @@ claude mcp add patina -- /path/to/patina --mcp
 Logs go to stderr; stdout carries only MCP messages. When the client closes
 stdin, Patina quits.
 
+Two more ways in, described in [web.md](web.md): in the browser version the
+same tools are on `window.patina` and registered with WebMCP, and a Patina
+server answers MCP at `/mcp` for agents that work on its projects without a
+viewer, with the signed-in user's permissions.
+
 ## Tools
 
 Every command in the registry is a tool, with its description and a JSON
@@ -29,7 +34,9 @@ Schema for its arguments. A command id becomes a tool name by replacing `.`
 and `-` with `_` (`objects.add` is `objects_add`). Commands that only make
 sense at the keyboard (file dialogs, the properties dialog, the clipboard)
 are left out. New registry commands, including those from extensions, show
-up as tools with no extra work.
+up as tools with no extra work. [commands.md](commands.md) lists every
+built-in command; a test regenerates it from the registry, so it stays
+current.
 
 | Tool | What it does |
 | --- | --- |
@@ -51,7 +58,10 @@ up as tools with no extra work.
 | `project_new`, `project_open`, `project_add_slides`, `project_list_slides`, `project_open_slide`, `project_tag`, `project_set_metadata`, `project_import_csv`, `project_import_qupath`, `project_link`, `project_move`, `project_paste_display`, ... | Projects: create and open them, add slides, filter, organise into datasets, tag, set and import metadata, copy display settings. See [projects.md](projects.md) |
 | `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions. See [review.md](review.md) |
 | `analysis_detectors`, `analysis_detect`, `analysis_status`, `analysis_cancel` | Cell detection (StarDist and any detector an extension adds) on an annotation, a rectangle or the whole slide, in the background. `wait` returns when it has finished. See [analysis.md](analysis.md) |
-| `analysis_models_available`, `analysis_download_models`, `analysis_download_status`, `settings_data_folder` | Download models into the data folder, and get or set that folder |
+| `analysis_list_models`, `analysis_download_models`, `analysis_download_status`, `settings_data_folder` | Download models into the data folder, and get or set that folder |
+| `multiplex_measure`, `multiplex_set_gate`, `multiplex_set_phenotype`, `multiplex_override`, `multiplex_counts`, `multiplex_export_positivity`, `multiplex_compare`, `multiplex_set_channel_names`, ... | Multiplex: compartment measurements, marker gates, phenotypes, counts, positivity export and reader agreement. See [multiplex.md](multiplex.md) |
+| `selection_set`, `stats_summary`, `stats_histogram`, `stats_open_plot`, `population_save`, `embedding_compute`, `density_create`, `explore_state`, ... | Explore: the shared cell selection, statistics for a scope (slide, view, lens, annotation, selection, population), linked plots, populations, UMAP/PCA and density maps. See [explore.md](explore.md) |
+| `view_lens`, `lens_set`, `lens_state`, `lens_stats` | The channel lens |
 | `detections_summary`, `detections_table`, `detections_select`, `detections_classify`, `detections_export_csv`, `detections_export_geojson`, `detections_import_geojson`, `detections_clear` | The detections and their measurement table |
 | `state_action_log` | Recent commands: who ran them (`user`, `script` or `agent`), arguments, results |
 | `view_*`, `image_*`, `tools_*` | Everything in the menus |

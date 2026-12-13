@@ -1,0 +1,428 @@
+<!-- Generated from the command registry by a test in crates/patina-app/src/extensions.rs. Do not edit by hand: run
+     PATINA_UPDATE_DOCS=1 cargo test -p patina-app --lib commands_reference -->
+
+# Command reference
+
+Every action in Patina is a registry command: menus, shortcuts, `--automation` scripts and agents all run the same ones. An MCP tool's name is the command id with `.` and `-` replaced by `_` (see [mcp.md](mcp.md)). This list covers the commands built into the desktop app; the browser build leaves out the desktop-only ones and study commands, and compiled-in extensions add their own.
+
+Columns: **Args** marks commands that take a JSON object of arguments (its schema is in the MCP tool list); **Read** marks pure queries, which are never logged or undone; **Notes** marks commands that are not MCP tools (they need the keyboard or a file dialog) and those the browser build leaves out.
+
+## `analysis`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `analysis.detect-dialog` | Cell detection… |  |  |  | Open the cell detection dialog for the selected annotation. |
+| `analysis.detectors` | List detectors | yes | yes |  | List the cell detectors (models) this build has, whether each can run, and their parameters; for a slide on a server, also the server's (server_detectors). |
+| `analysis.detect` | Detect cells | yes |  |  | Start cell detection in the background on an area annotation, a rectangle or the whole slide, here or on the slide's server. Detections already inside the region are replaced. Poll analysis.status or call wait. |
+| `analysis.download-models-dialog` | Download models… |  |  |  | Open the dialog to download detection models and choose the data folder. |
+| `analysis.list-models` | Models available to download | yes | yes | desktop only | List the models a source offers, with licences, sizes and whether each is installed. |
+| `analysis.download-models` | Download models | yes |  | desktop only | Download models into the data folder's models folder in the background, checking each file's SHA-256. Poll analysis.download-status or call wait; new models then appear in analysis.detectors. |
+| `analysis.download-status` | Model download status | yes | yes | desktop only | Progress of the running model download, or the outcome of the last one. |
+| `analysis.status` | Analysis status | yes | yes |  | Progress of the running analysis, or the outcome of the last one. |
+| `analysis.cancel` | Cancel analysis |  |  |  | Stop the running analysis; detections stay as they were. |
+
+## `catalog`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `catalog.browse` | Public datasets… | yes |  | not an MCP tool | Show the public datasets window: datasets where their publishers keep them, to resolve and stream. |
+| `catalog.list` | List public datasets | yes | yes |  | The public datasets in the catalog: id, title, licence, terms, slide count, size and source. Patina never hosts these; it reads them from their publishers. |
+| `catalog.show` | Show a public dataset | yes | yes |  | One dataset: licence and note, citation, description, file rules, and the last resolve if any. |
+| `catalog.resolve` | Resolve a public dataset | yes |  |  | List the dataset's source and save a lock file (URL, size, checksum, case, slide, role, licence and action per file). Read-only at the source; reports drift since the last lock. |
+| `catalog.slides` | Slides of a public dataset | yes | yes |  | The slides of a resolved dataset, from its lock file. |
+| `catalog.open` | Open a public slide | yes |  |  | Open a slide from a public dataset, streamed from its source with range requests and a local block cache (nothing is downloaded whole). Give id and slide, or url. |
+| `catalog.add-to-project` | Add public slides to project | yes |  |  | Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:<id>, and slides go into a dataset per label. Nothing is downloaded and the image files are not changed. |
+
+## `compare`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `compare.layout-1x1` | Single pane |  |  |  | Show only the main slide (pane 0). |
+| `compare.layout-1x2` | Two panes side by side |  |  |  | Split the canvas into two panes; the main slide is pane 0. |
+| `compare.layout-2x2` | Four panes (2 × 2) |  |  |  | Split the canvas into a 2 × 2 grid of panes. |
+| `compare.layout` | Pane layout | yes |  |  | Arrange the canvas as rows × cols panes. Pane 0 is the main slide; existing commands act on it. |
+| `compare.open` | Open slide in pane | yes |  |  | Show a slide in a pane, growing the layout if needed. Links and registrations apply at once. |
+| `compare.close` | Close pane | yes |  |  | Empty a pane (1 and up). |
+| `compare.view` | Set a pane's view | yes |  |  | Move one pane (level-0 pixels or microns) and zoom it; linked panes follow. |
+| `compare.state` | Compare state | yes | yes |  | Layout, panes with their views, link mode, overlay, lens, registrations and the running registration. |
+| `compare.link-off` | Unlink panes |  |  |  | Panes move independently. |
+| `compare.link-screen` | Link panes: same screen movement |  |  |  | Every pane pans and zooms by the same screen amount (QuPath's synchronise). |
+| `compare.link-physical` | Link panes: same position in microns |  |  |  | Panes show the same position and field of view in microns. |
+| `compare.link-offset` | Link panes: keep current offsets |  |  |  | Panes keep their hand-set offsets (nudge a pane, then move them together). |
+| `compare.link-registered` | Link panes through registrations |  |  |  | Panes follow each other through the project's registrations; unregistered pairs link physically. |
+| `compare.shared-cursor` | Shared cursor in linked panes |  |  |  | Draw the pointer's matching position in every other pane. |
+| `compare.link` | Link panes | yes |  |  | Choose how panes follow the pane being moved, and turn the shared cursor on or off. |
+| `compare.nudge` | Nudge pane | yes |  |  | Shift a pane's offset in microns (offset link, or a correction on top of a registration). |
+| `compare.overlay` | Registered overlay | yes |  |  | Draw another slide over pane 0 through a registration (warped for non-rigid), with an opacity. |
+| `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer showing the registered overlay slide, with the expected error on its rim. |
+| `compare.lens-split` | Lens: split |  |  |  | A split lens: the registered slide in the right half, pane 0's slide in the left. |
+| `compare.lens-off` | Lens off (compare) |  |  |  | Hide the registered-image lens. |
+| `compare.lens` | Registered-image lens | yes |  |  | Show a lens over pane 0: the registered slide, a split view, or a magnifier. Pin it with `at` for screenshots. |
+
+## `density`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `density.create` | Create density map | yes |  |  | Draw a density map over the slide: cells per mm² of a set of cells, or the percent of them that are positive (a class, population or query), smoothed with a Gaussian. Returns the peak (hotspot) position. |
+| `density.set` | Change density map | yes |  |  | Show, hide, fade or recompute a density map. |
+| `density.remove` | Remove density map | yes |  |  | Remove a density map. |
+| `density.list` | List density maps | yes | yes |  | The density maps with their peaks, ranges and units. |
+| `density.value` | Density map value | yes | yes |  | The value of a density map at a level-0 slide position. |
+
+## `detections`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `detections.summary` | Detection summary | yes | yes |  | Count, classes and per-measurement mean, std, min and max of the detections. |
+| `detections.table` | Detection table | yes | yes |  | Rows of the measurement table: id, class, parent, centroid and measurements. |
+| `detections.select` | Select detection | yes |  |  | Select a detection by table row, optionally centring the view on it. |
+| `detections.classify` | Classify by measurement | yes |  |  | Classify detections by one measurement against a threshold, as QuPath's single measurement classifier. |
+| `detections.export-csv` | Export measurements… | yes |  | desktop only | Write the measurement table as CSV with QuPath's columns. |
+| `detections.export-geojson` | Export detections as GeoJSON… | yes |  | desktop only | Write the detections as QuPath-compatible GeoJSON cells with measurements. |
+| `detections.import-geojson` | Import detections… | yes |  | desktop only | Add cells or detections from GeoJSON written by QuPath or Patina. |
+| `detections.clear` | Clear detections | yes |  |  | Delete all detections, or those inside the selected annotation. |
+
+## `edit`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `edit.redo` | Redo | yes |  |  | Redo the last undone annotation change. |
+| `edit.undo` | Undo | yes |  |  | Undo the last annotation change, whoever made it (person, script or agent). |
+| `edit.copy` | Copy annotations |  |  | not an MCP tool | Copy the selected annotations to the clipboard as GeoJSON. |
+| `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. |
+| `edit.select-all` | Select all annotations |  |  |  | Select every annotation. |
+| `edit.escape` | Cancel and clear selection |  |  | not an MCP tool | Cancel the shape being drawn and clear the selection. |
+
+## `embedding`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `embedding.compute` | Compute embedding | yes |  |  | Compute a 2D embedding of the cells (UMAP or PCA, in Rust) from standardised measurements, stored as measurement columns ("UMAP 1", "UMAP 2" or "PC 1", "PC 2") with the parameters and seed, and open a linked scatter of it. UMAP of more than 5,000 cells runs in the background: the reply has state running, and analysis.status reports when it is done. |
+| `embedding.import` | Import embedding or clusters | yes |  |  | Import embedding coordinates, cluster labels or other per-cell columns from a CSV (such as one written by scanpy, scimap or Squidpy), matched by detection id or UUID or by row order. |
+
+## `explore`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `explore.panel` | Explore panel |  |  |  | Show or hide the Explore panel: the cell selection, populations, linked plots, embeddings and density maps. |
+| `explore.state` | Explore state | yes | yes |  | What the Explore panel shows: selection size, populations, embeddings, open plots and density layers. |
+
+## `file`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `file.open` | Open slide… |  |  | not an MCP tool | Show the file dialog and open a slide file. |
+| `file.open-folder` | Open OME-Zarr folder… |  |  | not an MCP tool | Show a folder dialog and open an OME-Zarr (.zarr) folder. |
+| `file.open-url` | Open from server… |  |  | not an MCP tool | Ask for a Patina server or slide URL and open it. |
+| `file.demo` | Open demo slide |  |  |  | Open the generated H&E-like demo slide. |
+| `file.demo-multiplex` | Open multiplex demo slide |  |  | not an MCP tool | Open the generated 6-channel, 16-bit multiplex demo slide. |
+| `file.open-path` | Open slide by path or URL | yes |  | desktop only | Open a slide file (SVS, NDPI, MRXS, OME-TIFF, DICOM...) or a patina-server URL. |
+| `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
+| `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
+
+## `image`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `image.adjust-panel` | Brightness and contrast |  |  |  | Show or hide the brightness, contrast and gamma panel. |
+| `image.reset` | Reset display |  |  |  | Reset brightness, contrast and gamma to unchanged. |
+| `image.auto-range` | Auto range |  |  |  | Set every channel's display range so 0.1% of pixels saturate at each end. |
+| `image.min-max-range` | Min/Max range |  |  |  | Set every channel's display range to its smallest and largest value. |
+| `image.full-range` | Full range |  |  |  | Set every channel's display range to the whole pixel type, such as 0 to 65535. |
+| `image.reset-channels` | Reset channels |  |  |  | Put every channel back to its default colour, visibility and Auto range. |
+| `image.show-all-channels` | Show all channels |  |  |  | Show every channel of a multichannel slide. |
+| `image.hide-all-channels` | Hide all channels |  |  |  | Hide every channel of a multichannel slide. |
+| `image.channel-1` | Toggle channel 1 |  |  |  | Show or hide channel 1 of a multichannel slide. |
+| `image.channel-2` | Toggle channel 2 |  |  |  | Show or hide channel 2 of a multichannel slide. |
+| `image.channel-3` | Toggle channel 3 |  |  |  | Show or hide channel 3 of a multichannel slide. |
+| `image.channel-4` | Toggle channel 4 |  |  |  | Show or hide channel 4 of a multichannel slide. |
+| `image.channel-5` | Toggle channel 5 |  |  |  | Show or hide channel 5 of a multichannel slide. |
+| `image.channel-6` | Toggle channel 6 |  |  |  | Show or hide channel 6 of a multichannel slide. |
+| `image.channel-7` | Toggle channel 7 |  |  |  | Show or hide channel 7 of a multichannel slide. |
+| `image.channel-8` | Toggle channel 8 |  |  |  | Show or hide channel 8 of a multichannel slide. |
+| `image.channel-9` | Toggle channel 9 |  |  |  | Show or hide channel 9 of a multichannel slide. |
+| `image.set-channel` | Set channel display | yes |  |  | Change one channel's visibility, colour, display range or gamma on a multichannel slide. |
+| `image.pixel` | Pixel values | yes | yes |  | Raw values at a level-0 pixel: one per channel, or R, G, B for brightfield slides. |
+
+## `lens`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `lens.set` | Set lens | yes |  |  | Turn the lens on or off, set its magnification, size and channels, and pin it to a point. |
+| `lens.state` | Lens state | yes | yes |  | The lens's settings and the slide region under it. |
+| `lens.stats` | Cells under the lens | yes | yes |  | Cells under the lens by class and positive marker. |
+
+## `library`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `library.open` | Slide library | yes |  |  | Show the slide library: every slide opened or added on this computer, wherever it is, with the projects that hold them. |
+
+## `multiplex`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `multiplex.panel` | Gating panel |  |  |  | Show or hide the multiplex gating panel: marker thresholds, phenotypes and counts. |
+| `multiplex.markers` | List markers | yes | yes |  | List the slide's channels as markers: cycle, nuclear or background stain, the measurements each has and its gate, if any. |
+| `multiplex.set-channel-names` | Set channel names | yes |  |  | Rename the slide's channels from a list or an MCMICRO markers.csv (cycle-aware), saved with the project. Measure or detect again for measurement names to follow. |
+| `multiplex.measure-dialog` | Measure cell compartments… |  |  |  | Open the dialog to measure every channel in nucleus, cytoplasm, membrane and cell. |
+| `multiplex.measure` | Measure cell compartments | yes |  |  | Measure intensity per channel in each cell's nucleus, cytoplasm, membrane and whole cell, in the background, here or on the slide's server (poll analysis.status or call wait). Columns are named like 'Membrane: CD3 mean' and replace earlier ones. |
+| `multiplex.gating` | Gating | yes | yes |  | The marker gates, phenotypes and overrides, with positive counts per marker and cells per class. |
+| `multiplex.set-gate` | Set marker gate | yes |  |  | Set one marker's positivity threshold (a value, or auto: otsu, otsu-log, percentile:N) and re-classify the cells at once. |
+| `multiplex.remove-gate` | Remove marker gate | yes |  |  | Stop gating a marker and re-classify the cells. |
+| `multiplex.set-phenotype` | Set phenotype | yes |  |  | Add or change a phenotype (for example Cytotoxic T = CD3+ CD8+, parent T cell) and re-classify the cells. Cells take the most specific phenotype that fits. |
+| `multiplex.remove-phenotype` | Remove phenotype | yes |  |  | Remove a phenotype and re-classify the cells. |
+| `multiplex.set-gating` | Set gating | yes |  |  | Replace the gating (from JSON or a file saved from another slide or reader) and re-classify the cells. |
+| `multiplex.save-gating` | Save gating… | yes | yes |  | Write the marker gates and phenotypes as JSON, to reuse on other slides or compare readers. |
+| `multiplex.load-gating` | Load gating… |  |  |  | Pick a gating JSON file and apply it to this slide's cells. |
+| `multiplex.load-markers` | Load channel names (markers.csv)… |  |  |  | Pick an MCMICRO markers.csv or a list of names and rename the channels. |
+| `multiplex.override` | Override a cell's call | yes |  |  | Call one cell positive or negative for a marker regardless of the threshold (a reader's correction), or clear the override. |
+| `multiplex.histogram` | Marker histogram | yes | yes |  | A histogram of one marker's measurement with the current and automatic thresholds. |
+| `multiplex.counts` | Phenotype counts | yes | yes |  | Cells per phenotype and positive cells per marker in each area annotation, with area and density per mm². |
+| `multiplex.export-counts` | Export phenotype counts… | yes | yes |  | Write cells per phenotype and positive marker per region, with densities, as CSV. |
+| `multiplex.export-positivity` | Export positivity… | yes | yes |  | Write every cell's positive/negative call per marker and its class as CSV (stable object ids, for reader studies), with the gating beside it as JSON. |
+| `multiplex.compare` | Compare positivity | yes | yes |  | Agreement between two readers' marker calls, matched by object id: per marker agreement, Cohen's kappa and positive rates, and class agreement. |
+
+## `objects`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `objects.add` | Add annotation | yes |  |  | Add an annotation from a GeoJSON geometry, a rectangle or an ellipse, with optional name, class, colour, lock and description. Returns its id. |
+| `objects.update` | Update annotation | yes |  |  | Change an annotation's shape, name, class, colour, lock or description. |
+| `objects.select` | Select annotations | yes |  |  | Select annotations by id. |
+| `objects.select-in` | Select annotations in a shape | yes |  |  | Select the visible annotations whose centre lies inside an area (or that a line crosses), as selection mode does with the drawing tools. An area also selects the cells inside it (Explore); toggle adds them. |
+| `objects.wand` | Wand annotation | yes |  |  | Grow a wand region from a seed point, using the displayed colours, and add it as an annotation (as the wand tool does with one click). Returns its id and geometry. |
+| `objects.properties` | Set properties… |  |  | not an MCP tool | Edit the selected annotation's name, class, colour, lock and description. |
+| `objects.set-class` | Set class of selected | yes |  |  | Set the classification of annotations (the selection by default). |
+| `objects.lock` | Lock selected | yes |  |  | Lock annotations (the selection by default) so tools cannot move or delete them. |
+| `objects.unlock` | Unlock selected | yes |  |  | Unlock annotations (the selection by default). |
+| `objects.translate` | Move annotations | yes |  |  | Move annotations (the selection by default) by dx, dy slide pixels. Locked ones stay put. |
+| `objects.merge` | Merge selected | yes |  |  | Merge the selected area annotations into one. |
+| `objects.subtract` | Subtract from first selected | yes |  |  | Cut the other selected areas out of the first selected one. |
+| `objects.fill-holes` | Fill holes | yes |  |  | Remove the holes from the selected areas. |
+| `objects.simplify` | Simplify shapes | yes |  |  | Reduce the vertices of the selected polygons and polylines. |
+| `objects.full-image` | Create full image annotation | yes |  |  | Add a rectangle covering the whole slide. |
+| `objects.import` | Import GeoJSON | yes |  |  | Add annotations from GeoJSON text or an object. Ids already present get new ids; unknown classes are added. |
+| `objects.add-class` | Add class | yes |  |  | Add a classification, or recolour an existing one. |
+| `objects.get` | Get annotations | yes | yes |  | Annotations as a QuPath-compatible GeoJSON FeatureCollection, with measurements (area, perimeter, length in px and µm) under properties.patina. |
+| `objects.classes` | List classes | yes | yes |  | The classification list with colours. |
+
+## `population`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `population.save` | Save population | yes |  |  | Save the selected cells (or the cells of a query) as a named population, kept with the detections in the project. |
+| `population.list` | List populations | yes | yes |  | The saved populations with their colours, cell counts and how they were made. |
+| `population.delete` | Delete population | yes |  |  | Delete a saved population (the cells stay). |
+| `population.combine` | Combine populations | yes |  |  | Make a population from two others: their union, intersection or difference. |
+| `population.apply-class` | Classify population | yes |  |  | Set the class of a population's cells (default: the population's name), so it shows in counts and QuPath-compatible exports. Gating again re-classifies them. |
+
+## `project`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `project.new` | New project… | yes |  | desktop only | Create a project and open it. With the slide library (the normal desktop app) it is made in the library and only `name` is needed; use project.export to write it to a file. Slides stay where they are. |
+| `project.open` | Open project… | yes |  | desktop only | Open a project and show its browser: one of the library's projects by id or name (see project.recent), or a project file, which is imported into the library the first time (the file is not changed). |
+| `project.export` | Save project as file… | yes |  |  | Write the open project to a standalone project file, to share or back up: slides (paths beside the file stored relative to it), datasets, tags, metadata, display settings, annotations and detections. Slide files are not copied. |
+| `project.close` | Close project |  |  |  | Save and close the open project. |
+| `project.browser` | Project browser |  |  |  | Switch between the project browser and the open slide. |
+| `project.add-slides` | Add slides… | yes |  |  | Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide. |
+| `project.add-folder` | Add folder of slides… |  |  | not an MCP tool | Pick a folder and add every slide in it and its subfolders, or the folder itself if it is an OME-Zarr image. |
+| `project.import-csv` | Import metadata from CSV… | yes |  | desktop only | Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import. |
+| `project.import-qupath` | Import QuPath project… | yes |  |  | Import a QuPath project's images, names, descriptions, metadata and tags (not its objects; export those as GeoJSON). |
+| `project.relink` | Relink moved slides… | yes |  | desktop only | Point slides whose path starts with one prefix at another, for slide files that moved. |
+| `project.info` | Project info | yes | yes |  | The open project: name, slide count, datasets and tags. |
+| `project.list-slides` | List slides | yes | yes |  | The project's slides that pass a filter (dataset, unsorted or tag node; name text; tags; key-value conditions such as age > 60), sorted by name, date added or a key. |
+| `project.slide` | Slide details | yes | yes |  | Everything the project records about one slide. |
+| `project.trash` | Project trash | yes | yes |  | What was removed from the project (slides with their annotations, datasets, tags), kept for recovery. |
+| `project.recent` | Recent projects | yes | yes | desktop only | The slide library's projects, last opened first: id, name, slide and dataset counts. |
+| `project.open-slide` | Open slide from project | yes |  |  | Open one of the project's slides in the viewer with its saved annotations and display settings. |
+| `project.filter` | Filter slides | yes |  |  | Set the project browser's tree node, filters and order (empty arguments clear them). |
+| `project.select` | Select slides | yes |  |  | Select slides in the project browser; later commands act on the selection by default. |
+| `project.update` | Edit project | yes |  |  | Rename the project or change its description. |
+| `project.update-slide` | Edit slide | yes |  |  | Change a slide's name, description, pixel size (or reset it) or channel names. |
+| `project.remove-slides` | Remove from project | yes |  |  | Remove slides from the project. Their annotations go to the project trash; slide files are never touched. |
+| `project.datasets` | Datasets | yes | yes |  | The project's datasets with slide counts. |
+| `project.create-dataset` | New dataset | yes |  |  | Create a dataset, optionally with slides in it. |
+| `project.update-dataset` | Edit dataset | yes |  |  | Rename a dataset or change its description. |
+| `project.delete-dataset` | Delete dataset | yes |  |  | Delete a dataset. Its slides stay in the project, in their other datasets or Unsorted. |
+| `project.link` | Add to dataset | yes |  |  | Put slides in a dataset as well as any they are already in. |
+| `project.unlink` | Remove from dataset | yes |  |  | Take slides out of a dataset; they stay in the project. |
+| `project.move` | Move to dataset | yes |  |  | Move slides into a dataset, out of the one named in from (or out of every other). |
+| `project.tags` | Tags | yes | yes |  | The project's tags with slide counts. |
+| `project.tag` | Tag slides | yes |  |  | Add and remove tags (by name) on slides; new tag names are created project-wide. |
+| `project.update-tag` | Edit tag | yes |  |  | Rename a tag or change its description or colour (created if missing). |
+| `project.delete-tag` | Delete tag | yes |  |  | Delete a tag from the project and every slide. |
+| `project.set-metadata` | Set metadata | yes |  |  | Set key-value pairs on slides (one value per key per source; source defaults to user). |
+| `project.remove-metadata` | Remove metadata | yes |  |  | Remove keys from slides. |
+| `project.copy-display` | Copy display settings | yes |  |  | Copy the open slide's brightness, contrast, gamma and channel colours and ranges. |
+| `project.paste-display` | Paste display settings | yes |  |  | Apply copied display settings to slides, or to every slide in a dataset. Channel settings apply to slides with the same number of channels. |
+| `project.reset-display` | Reset saved display settings | yes |  |  | Go back to default display settings on slides. |
+| `project.access` | Project access | yes | yes |  | What you may do in the open project (view, annotate, edit others' annotations, organise, manage) and why not. Local projects allow everything. |
+
+## `registration`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `registration.run-similarity` | Register panes (rigid) |  |  |  | Align pane 1's slide onto pane 0's: features, RANSAC and a similarity transform (VALIS's rigid step). |
+| `registration.run-non-rigid` | Register panes (non-rigid) |  |  |  | Align pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS). |
+| `registration.run` | Register slides | yes |  |  | Start an automatic registration in the background; poll registration.status. The result is saved in the project with its expected error. |
+| `registration.status` | Registration status | yes | yes |  | The running or last registration: state, registration id, median and p90 error in microns. |
+| `registration.list` | Registrations | yes | yes |  | Every registration in the project with its slides, method, kind and expected error. |
+| `registration.delete` | Delete registration | yes |  |  | Delete a registration from the project. |
+| `registration.landmark-mode` | Place landmarks |  |  |  | Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. |
+| `registration.add-landmark` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns. |
+| `registration.remove-landmark` | Remove landmark pair | yes |  |  | Remove a landmark pair by index and refit. |
+| `registration.import` | Import registration | yes |  |  | Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON). |
+| `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
+
+## `review`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `review.start` | Start review | yes |  |  | Start or resume a review queue of the project's slides with one tag (default needs-review): fixes the queue order, shows the review panel and opens the first undecided slide. Returns the queue status. |
+| `review.stop` | Stop review |  |  |  | Hide the review panel. Decisions stay in the project; Start review resumes. |
+| `review.status` | Review status | yes | yes |  | The running review: queue size, decided and remaining counts, counts per decision, and the open slide's position, decision and note (names left out in a blind review). |
+| `review.decide` | Record review decision | yes |  |  | Record a decision on a queue slide: pen-mark (marker ink only, nothing to redact), text (writing to redact; draw Redact regions over it), clear (nothing written) or unsure. Saved as the slide's review.* key-value pairs with who and when. |
+| `review.mark-pen` | Pen mark only |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.mark-text` | Text: redact |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.mark-clear` | Clear |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.mark-unsure` | Unsure |  |  |  | Record this decision on the open queue slide and open the next undecided one. |
+| `review.next` | Next slide in review | yes |  |  | Open the next slide in the review queue (wrapping). |
+| `review.previous` | Previous slide in review | yes |  |  | Open the previous slide in the review queue (wrapping). |
+| `review.next-undecided` | Next undecided slide | yes |  |  | Open the next slide in the review queue that has no decision. |
+| `review.export` | Export review decisions | yes | yes |  | Write the queue's decisions as CSV (order, slide id, name, path, decision, note, who, when) and, optionally, every annotation of class Redact on queue slides as one GeoJSON FeatureCollection with the slide named in each feature. |
+| `review.import-candidates` | Import candidate regions | yes |  |  | Add regions a detector flagged to each queue slide's saved annotations, from <slide name>.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay. |
+
+## `selection`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `selection.set` | Select cells | yes |  |  | Select cells by a query (measurement range, class, population, a shape on the slide, a lasso on a scatter of two measurements, ids or a scope). The selection is shared by the slide, the measurement table and every plot. |
+| `selection.clear` | Clear cell selection |  |  |  | Clear the cell selection. |
+| `selection.invert` | Invert cell selection |  |  |  | Select every cell that is not selected, and none that is. |
+| `selection.get` | Cell selection | yes | yes |  | The selected cells: count, table rows, ids, bounds and class counts. |
+
+## `server`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `server.sign-in` | Sign in to a server… | yes |  | desktop only | Sign in to a Patina server with a login and password. The server is remembered, so its projects show under Sources next time. |
+| `server.sign-in-methods` | Sign-in methods | yes | yes |  | What a server offers for signing in, before signing in: password and single sign-on, with each provider's id and label. |
+| `server.sign-in-sso` | Sign in with single sign-on | yes |  | desktop only | Sign in to a server through its single sign-on provider (Keycloak, Entra ID, Google, ...) in the system browser. Returns at once; the person finishes in the browser and the server then shows as signed in (see server.list). Needs a browser on this computer: use server.sign-in-device otherwise. |
+| `server.sign-in-device` | Sign in with a code | yes |  | desktop only | Sign in with a device code, for when there is no browser here (headless, over SSH, an agent). Returns user_code and verification_uri: tell the person to open the address and type the code, then sign in there with single sign-on or a password. The server shows as signed in (server.list) once they approve; codes last 10 minutes. |
+| `server.sign-out` | Sign out of a server | yes |  |  | Sign out of a server and forget its sign-in. |
+| `server.list` | Servers | yes | yes |  | The servers the app knows: URL, name, login, whether signed in, and any error. |
+| `server.projects` | Server projects | yes | yes |  | The projects on a server you may see, with group, permission level, owner and what you may do in each. |
+| `server.new-project` | New server project | yes |  |  | Create a project on a server, in one of your groups, and open it. |
+| `server.open-project` | Open server project | yes |  |  | Open a project on a signed-in server in the browser. It behaves like a local project, within your group's permissions. |
+
+## `settings`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `settings.data-folder` | Data folder | yes |  | desktop only | Get or set the data folder, where Patina keeps downloaded models (in its models folder). PATINA_DATA_DIR overrides it. |
+
+## `state`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `state.get` | Viewer state | yes | yes |  | The viewer state as JSON: slide, size, pixel size, viewport, visible region, channels, layers, tool, selection, undo labels. |
+| `state.action-log` | Action log | yes | yes |  | Recent commands with who ran them (user, script or agent), their arguments and results. |
+
+## `stats`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `stats.summary` | Summarise cells | yes | yes |  | Statistics of the cells in a scope (slide, view, lens, annotation, selection, population or any query): count, class counts, and per measurement the mean, standard deviation, quantiles, minimum and maximum, optionally per class. |
+| `stats.histogram` | Histogram of a measurement | yes | yes |  | A histogram of one measurement over a scope, with the selected cells counted separately (highlighted). |
+| `stats.class-means` | Class by measurement means | yes | yes |  | Mean of each measurement per class over a scope, and the same as z-scores across classes: the data of the heatmap plot. |
+| `stats.open-plot` | Open a plot | yes |  |  | Open a linked plot in the Explore panel: a histogram of a measurement, a scatter of two (such as an embedding), or a class by measurement heatmap. Brushing in a plot selects cells everywhere. |
+| `stats.set-plot` | Change a plot | yes |  |  | Change a plot's measurements or log scale. |
+| `stats.close-plot` | Close a plot | yes |  |  | Close a plot in the Explore panel. |
+
+## `study`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `study.list` | Reader studies | yes | yes |  | Reader studies on a server that you coordinate or read in: id, title, status and your role. |
+| `study.open` | Open reader study | yes |  |  | Open a reader study. Readers see it blinded: case ids, the task form and their own worklist, never slide names or other readers' answers. |
+| `study.state` | Study state | yes | yes |  | The open study and the case being read: arm, mode, typed answers, time spent, whether AI output is available or shown. |
+| `study.worklist` | Study worklist | yes | yes |  | Your cases in reading order, per arm, with status and any washout date. |
+| `study.start` | Start case | yes |  |  | Open a case from your worklist (the next one if none is given) with your saved draft. Draw regions and points with the annotation tools, detect cells and gate markers for cells questions, and type the rest with study.answer. |
+| `study.next` | Next case | yes |  |  | Save the current case as a draft and open the next one on your worklist. |
+| `study.answer` | Answer question | yes |  |  | Answer a typed question of the task form for the open case. |
+| `study.save` | Save read | yes |  |  | Save the open case's answers, drawn shapes and cells as a draft. |
+| `study.submit` | Submit read | yes |  |  | Submit the open case. In a second-read arm the first submit locks your first answers and reveals the AI output; submit again to finish. A submitted read can still be changed, as a new audited revision. |
+| `study.ai` | Show AI output | yes |  |  | Show or hide the AI output on the open case, where the arm allows it. Every toggle is recorded with the read. |
+| `study.close` | Close study | yes |  |  | Save the open case as a draft and close the study. |
+| `study.create` | Create study | yes |  |  | Create a draft reader study in a server project; you become its coordinator. |
+| `study.update` | Update study | yes |  |  | Replace a draft study's definition. |
+| `study.publish` | Open study for reading | yes |  |  | Check a draft study and open it to its readers. The case list, form and arms are frozen from then on. |
+| `study.lock` | Lock study | yes |  |  | Lock a study: no more reads. Results and exports become available to a blinded coordinator. |
+| `study.reference` | Set reference | yes |  |  | Set the reference (ground-truth) answers for a case. |
+| `study.ai-reads` | AI reads from detections | yes |  |  | Make the AI model's read of every case from the detections and gating stored on the project's slides. |
+| `study.progress` | Study progress | yes | yes |  | Reads done per reader and arm, without answers. |
+| `study.results` | Study results | yes | yes |  | Agreement per question and arm (kappa, weighted kappa, Fleiss, Krippendorff, ICC, Bland-Altman, Dice, IoU, Hausdorff, point and cell F1, aggregated Jaccard, per-marker kappa), against the reference and the AI, second-read changes, seeded-error follow rate, assisted versus unaided with a non-inferiority test, and cases ranked by disagreement. |
+| `study.export` | Export study | yes | yes |  | Export a locked study: reads as CSV for R or Python, drawn answers as GeoJSON, the iMRMC input file, the protocol or the audit log. Writes to path, or returns the text. |
+
+## `tools`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `tools.move` | Move |  |  |  | Move tool: pan, click to select, drag a selected annotation to move it, drag its vertices to edit. |
+| `tools.rectangle` | Rectangle |  |  |  | Rectangle tool: drag a box. |
+| `tools.ellipse` | Ellipse |  |  |  | Ellipse tool: drag a box to fit an ellipse in. |
+| `tools.line` | Line |  |  |  | Line tool: drag a straight line. |
+| `tools.polygon` | Polygon |  |  |  | Polygon tool: click vertices, then double-click or click the first vertex to close; or drag freehand. |
+| `tools.polyline` | Polyline |  |  |  | Polyline tool: click vertices and double-click to finish, or drag freehand. |
+| `tools.brush` | Brush |  |  |  | Brush tool: paint an area; the brush scales with zoom. Hold Alt to erase. Starting inside the selected area adds to it. |
+| `tools.wand` | Wand |  |  |  | Wand tool: like the brush, but grows into nearby pixels of similar colour so it snaps to tissue edges. Hold Alt to erase. |
+| `tools.points` | Points |  |  |  | Points tool: click to add points, such as cell counts. |
+| `tools.selection-mode` | Selection mode |  |  |  | Turn selection mode on or off: the rectangle, ellipse, polygon, brush and wand tools select the annotations whose centre lies inside the shape, and line tools select what they cross, instead of drawing. |
+
+## `view`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `view.zoom-in` | Zoom in |  |  |  | Zoom in 1.5 times about the centre of the view. |
+| `view.zoom-out` | Zoom out |  |  |  | Zoom out 1.5 times about the centre of the view. |
+| `view.fit` | Fit slide |  |  |  | Zoom out to show the whole slide. |
+| `view.native` | Actual pixels (1:1) |  |  |  | Zoom to one slide pixel per screen pixel. |
+| `view.pan-left` | Pan left |  |  |  | Pan a quarter of the view. |
+| `view.pan-right` | Pan right |  |  |  | Pan a quarter of the view. |
+| `view.pan-up` | Pan up |  |  |  | Pan a quarter of the view. |
+| `view.pan-down` | Pan down |  |  |  | Pan a quarter of the view. |
+| `view.overview` | Overview map |  |  |  | Show or hide the overview map. |
+| `view.scale-bar` | Scale bar |  |  |  | Show or hide the scale bar. |
+| `view.slide-panel` | Slide details |  |  |  | Show or hide the slide details panel. |
+| `view.annotation-panel` | Annotation panel |  |  |  | Show or hide the annotation and class lists. |
+| `view.annotations` | Show annotations |  |  |  | Show or hide annotations on the slide. |
+| `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |
+| `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
+| `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
+| `view.detections` | Show detections |  |  |  | Show or hide detected nuclei and cells. |
+| `view.fill-detections` | Fill detections |  |  |  | Fill detections with their class colour. |
+| `view.measurements` | Measurement table |  |  |  | Show or hide the measurement table of the detections. |
+| `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
+| `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
+
+## Renamed commands
+
+These ids were renamed so every id reads `namespace.verb-object`. The old ids, and their MCP tool names, still run the new command; new scripts should use the new ids.
+
+| Old id | New id |
+| --- | --- |
+| `select.cells` | `selection.set` |
+| `select.clear` | `selection.clear` |
+| `select.invert` | `selection.invert` |
+| `analysis.models` | `analysis.download-models-dialog` |
+| `analysis.models-available` | `analysis.list-models` |
+| `analysis.detect-cells` | `analysis.detect-dialog` |
+| `stats.view-open` | `stats.open-plot` |
+| `stats.view-set` | `stats.set-plot` |
+| `stats.view-close` | `stats.close-plot` |
+| `registration.landmark-add` | `registration.add-landmark` |
+| `registration.landmark-remove` | `registration.remove-landmark` |
+| `image.channels-show-all` | `image.show-all-channels` |
+| `image.channels-hide-all` | `image.hide-all-channels` |

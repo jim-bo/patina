@@ -12,11 +12,14 @@ publish.workspace = true
 patina-core.workspace = true
 patina-slide.workspace = true
 patina-project.workspace = true
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+patina-analysis.workspace = true
+pollster.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "form"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
-tower-http = { version = "0.6", features = ["trace"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["trace", "fs", "set-header", "compression-gzip"] }
 moka = { version = "0.12", features = ["sync"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 argon2 = "0.5"
@@ -28,8 +31,16 @@ serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 log.workspace = true
 env_logger.workspace = true
+# Single sign-on: the server is the only OpenID Connect client of the
+# identity provider. openidconnect's own ureq feature is ureq 2; its HTTP
+# trait is implemented over ureq 3 here, so there is one TLS stack. A second
+# `patina serve` also uses it to ask the running one for a new sign-in link.
+openidconnect = { version = "4.1", default-features = false }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+toml = "1"
 
 [dev-dependencies]
+patina-stats.workspace = true
 patina-remote.workspace = true
 pollster.workspace = true
 rcgen = "0.13"

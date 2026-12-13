@@ -221,6 +221,15 @@ pub trait TileSource: MaybeSendSync {
     fn cache_stats(&self) -> Option<CacheStats> {
         None
     }
+
+    /// Where an encoded RGB tile can be fetched over HTTP, for sources that
+    /// live on a server. The browser build fetches these asynchronously
+    /// (and lets the browser cache them) instead of polling [`Self::tile`].
+    /// For multichannel slides the URL asks for `channels` only, as
+    /// [`Self::tile_channels`] would; RGB slides ignore them.
+    fn tile_url(&self, _key: TileKey, _channels: &[u32]) -> Option<String> {
+        None
+    }
 }
 
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
@@ -244,5 +253,51 @@ impl<T: TileSource + ?Sized> TileSource for Arc<T> {
 
     fn cache_stats(&self) -> Option<CacheStats> {
         (**self).cache_stats()
+    }
+
+    fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
+        (**self).tile_url(key, channels)
+    }
+}
+
+/// Another source's tiles with different details, such as the channel
+/// names and pixel size a project records for a slide. Analysis runs on
+/// this, so measurement names match the names the viewer shows.
+pub struct WithInfo {
+    inner: Arc<dyn TileSource>,
+    info: SlideInfo,
+}
+
+impl WithInfo {
+    pub fn new(inner: Arc<dyn TileSource>, info: SlideInfo) -> Self {
+        Self { inner, info }
+    }
+}
+
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+impl TileSource for WithInfo {
+    fn info(&self) -> &SlideInfo {
+        &self.info
+    }
+
+    async fn tile(&self, key: TileKey) -> Result<Tile> {
+        self.inner.tile(key).await
+    }
+
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        self.inner.tile_channels(key, channels).await
+    }
+
+    async fn associated(&self, name: &str) -> Result<Tile> {
+        self.inner.associated(name).await
+    }
+
+    fn cache_stats(&self) -> Option<CacheStats> {
+        self.inner.cache_stats()
+    }
+
+    fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
+        self.inner.tile_url(key, channels)
     }
 }

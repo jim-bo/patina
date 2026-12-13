@@ -14,13 +14,14 @@ use patina_api::{
     PathClass, Progress, Region, Registry, Shape, Value, Viewer, json,
 };
 use patina_core::annotation::UNCLASSIFIED_COLOR;
+use patina_core::markers;
 use patina_core::{Rect, Vec2, Viewport};
 
 use crate::annotate::Edit;
 use crate::loader::Job;
 use crate::objects::write_file;
 
-const SELECTED: Color32 = Color32::from_rgb(255, 255, 0);
+pub(crate) const SELECTED: Color32 = Color32::from_rgb(255, 255, 0);
 /// Above this many detections on screen, draw centroids rather than
 /// outlines, so panning stays smooth when zoomed out.
 const MAX_OUTLINES: usize = 25_000;
@@ -44,16 +45,20 @@ impl AnalysisRun {
         ctx: &egui::Context,
         detector: Arc<dyn Detector>,
         source: Arc<dyn patina_core::TileSource>,
+        info: patina_core::SlideInfo,
         region: Region,
         params: Value,
     ) -> Self {
         let progress = Arc::new(Progress::new());
-        let (p, s, r, d) = (
-            progress.clone(),
-            source.clone(),
-            region.clone(),
-            detector.clone(),
-        );
+        // The detector sees the slide as the viewer shows it, with a
+        // project's channel names and pixel size, so measurements are named
+        // after the channels on screen.
+        // Sources are `Send + Sync` on native targets; the browser build has
+        // one thread, where the trait asks for neither.
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+        let s: Arc<dyn patina_core::TileSource> =
+            Arc::new(patina_core::WithInfo::new(source.clone(), info));
+        let (p, r, d) = (progress.clone(), region.clone(), detector.clone());
         let job = Job::spawn(ctx, move || d.detect(s.as_ref(), &r, &params, &p));
         Self {
             detector: detector.id().to_owned(),
@@ -85,11 +90,7 @@ impl AnalysisRun {
 /// Put a finished run's objects into `dets`, replacing those whose
 /// centroid lies in the region. Returns how many were added.
 pub fn apply(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usize {
-    dets.remove_where(|_, c| region.contains([f64::from(c[0]), f64::from(c[1])]));
-    let n = out.rows.len();
-    dets.append(&out.columns, out.rows);
-    dets.runs.push(out.run);
-    n
+    patina_core::analysis::merge_detections(dets, region, out)
 }
 
 // ---- regions ----
@@ -99,22 +100,8 @@ pub fn apply(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usi
 pub fn region_arg(v: &dyn Viewer, args: &Value) -> Result<Region, String> {
     let info = v.slide_info().ok_or("no slide open")?;
     let (w, h) = (info.width() as f64, info.height() as f64);
-    if args["whole_slide"].as_bool() == Some(true) {
-        return Ok(Region::rect(0.0, 0.0, w, h));
-    }
-    if let Some(r) = args["rect"].as_array() {
-        let r: Vec<f64> = r.iter().filter_map(Value::as_f64).collect();
-        if r.len() != 4 || r[2] <= 0.0 || r[3] <= 0.0 {
-            return Err("rect: use [x, y, width, height] in slide pixels".into());
-        }
-        let x0 = r[0].clamp(0.0, w);
-        let y0 = r[1].clamp(0.0, h);
-        return Ok(Region::rect(
-            x0,
-            y0,
-            (r[0] + r[2]).clamp(0.0, w),
-            (r[1] + r[3]).clamp(0.0, h),
-        ));
+    if let Some(r) = Region::from_args(args, w, h)? {
+        return Ok(r);
     }
     let anns = v.annotations().ok_or("no slide open")?;
     let a = match args["annotation"].as_str() {
@@ -125,22 +112,7 @@ pub fn region_arg(v: &dyn Viewer, args: &Value) -> Result<Region, String> {
             .last()
             .ok_or("Select an area annotation to analyse (or pass rect or whole_slide)")?,
     };
-    let mp = a
-        .shape
-        .to_multi_polygon()
-        .filter(|_| a.shape.is_area())
-        .ok_or("the annotation is not an area")?;
-    let b = a.shape.bounds();
-    let rings = mp
-        .iter()
-        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
-        .map(|r| r.0.iter().map(|c| [c.x as f32, c.y as f32]).collect())
-        .collect();
-    Ok(Region {
-        bounds: [b[0].max(0.0), b[1].max(0.0), b[2].min(w), b[3].min(h)],
-        rings,
-        parent: Some(a.id.clone()),
-    })
+    Region::of_annotation(a, w, h)
 }
 
 fn need_detections(v: &mut dyn Viewer) -> Result<&mut Detections, String> {
@@ -164,6 +136,15 @@ pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
     )
 }
 
+/// A detection's colour: its phenotype's colour from the multiplex gating,
+/// else its class colour.
+pub fn det_color(dets: &Detections, classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
+    class
+        .and_then(|c| dets.gating.as_ref().and_then(|g| g.color_of(c)))
+        .or_else(|| class.and_then(|c| dets.explore.population(c).map(|p| p.color)))
+        .unwrap_or_else(|| class_color(classes, class))
+}
+
 // ---- commands ----
 
 /// The `analysis.*` and `detections.*` commands.
@@ -183,7 +164,7 @@ fn register(r: &mut Registry) {
     let none = Modifiers::NONE;
     r.add(
         Command::new(
-            "analysis.detect-cells",
+            "analysis.detect-dialog",
             "Cell detection…",
             Menu::Analyze,
             |v| v.request_analysis_dialog("detect"),
@@ -198,27 +179,28 @@ fn register(r: &mut Registry) {
             Menu::Analyze,
             json!({"type": "object", "properties": {}}),
             |v, _| {
-                let list: Vec<Value> = v
-                    .detectors()
-                    .iter()
-                    .map(|d| {
-                        json!({
-                            "id": d.id(),
-                            "label": d.label(),
-                            "description": d.description(),
-                            "available": d.available().err().map_or(Value::Bool(true), Value::String),
-                            "params": d.params(),
-                        })
+                let as_json = |d: &Arc<dyn Detector>| {
+                    json!({
+                        "id": d.id(),
+                        "label": d.label(),
+                        "description": d.description(),
+                        "available": d.available().err().map_or(Value::Bool(true), Value::String),
+                        "params": d.params(),
                     })
-                    .collect();
-                Ok(json!({ "detectors": list, "model_folders": model_folders() }))
+                };
+                let list: Vec<Value> = v.detectors().iter().map(as_json).collect();
+                let mut out = json!({ "detectors": list, "model_folders": model_folders() });
+                if let Some(server) = v.server_detectors() {
+                    out["server_detectors"] = Value::Array(server.iter().map(as_json).collect());
+                }
+                Ok(out)
             },
         )
         .read_only()
         .hidden()
         .describe(
             "List the cell detectors (models) this build has, whether each can run, and their \
-             parameters.",
+             parameters; for a slide on a server, also the server's (server_detectors).",
         ),
     );
     r.add(
@@ -231,7 +213,8 @@ fn register(r: &mut Registry) {
                 "annotation": {"type": "string", "description": "Area annotation to analyse; default the selected one"},
                 "rect": {"type": "array", "items": {"type": "number"}, "description": "Or a rectangle [x, y, width, height] in slide pixels"},
                 "whole_slide": {"type": "boolean", "description": "Or the whole slide (slow on large slides)"},
-                "params": {"type": "object", "description": "Detector parameters, such as channel, prob_threshold, cell_expansion_um"}
+                "params": {"type": "object", "description": "Detector parameters, such as channel, prob_threshold, cell_expansion_um"},
+                "on": {"type": "string", "enum": ["local", "server"], "description": "Where to run: this computer, or the server the slide is on (which stores the results with the slide). Default here when this computer has the model, else the server."}
             }}),
             detect,
         )
@@ -239,13 +222,13 @@ fn register(r: &mut Registry) {
         .hidden()
         .describe(
             "Start cell detection in the background on an area annotation, a rectangle or the \
-             whole slide. Detections already inside the region are replaced. Poll \
-             analysis.status or call wait.",
+             whole slide, here or on the slide's server. Detections already inside the region \
+             are replaced. Poll analysis.status or call wait.",
         ),
     );
     r.add(
         Command::new(
-            "analysis.models",
+            "analysis.download-models-dialog",
             "Download models…",
             Menu::Analyze,
             |v| v.request_analysis_dialog("models"),
@@ -254,7 +237,7 @@ fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
-            "analysis.models-available",
+            "analysis.list-models",
             "Models available to download",
             Menu::Analyze,
             json!({"type": "object", "properties": {
@@ -630,8 +613,36 @@ fn model_folders() -> Vec<String> {
 }
 
 fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
-    let detectors = v.detectors();
+    let local = v.detectors();
     let multi = v.slide_info().is_some_and(|i| !i.channels.is_rgb());
+    let on = args["on"].as_str();
+    let server = match on {
+        Some("local") => None,
+        Some("server") | None => v.server_detectors(),
+        Some(x) => return Err(format!("on: use local or server, not {x}")),
+    };
+    let on_server = match on {
+        Some("server") => {
+            if server.is_none() {
+                return Err("the open slide is not on a server".into());
+            }
+            true
+        }
+        Some(_) => false,
+        // Here when this computer can run it, else on the slide's server.
+        None => {
+            let here = match args["detector"].as_str() {
+                Some(id) => local.iter().any(|d| d.id() == id && d.available().is_ok()),
+                None => pick_detector(&local, multi).is_some(),
+            };
+            !here && server.is_some()
+        }
+    };
+    let detectors = if on_server {
+        server.unwrap_or_default()
+    } else {
+        local
+    };
     let det = match args["detector"].as_str() {
         Some(id) => detectors
             .iter()
@@ -639,8 +650,13 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
             .cloned()
             .ok_or_else(|| {
                 let ids: Vec<&str> = detectors.iter().map(|d| d.id()).collect();
-                format!("no detector {id}; have {ids:?}")
+                let place = if on_server { "the server has" } else { "have" };
+                format!("no detector {id}; {place} {ids:?}")
             })?,
+        None if on_server => pick_detector(&detectors, multi).ok_or(
+            "The server has no detection models yet; an administrator can download them \
+             (patina-server models download, or the server's download_models tool)",
+        )?,
         None => pick_detector(&detectors, multi).ok_or_else(|| {
             format!(
                 "No cell detection model is installed. Download one with Analyze > \
@@ -653,6 +669,14 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
     det.available()?;
     let region = region_arg(v, args)?;
     let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
+    if on_server {
+        return v.start_server_analysis(json!({
+            "kind": "detect",
+            "detector": det.id(),
+            "region": region,
+            "params": params,
+        }));
+    }
     v.start_detection(det, region, params)
 }
 
@@ -737,23 +761,56 @@ pub fn paint(
     };
     // Screen points per slide pixel.
     let scale = vp.zoom as f32;
+    // With cells selected (Explore), the rest fade so the selection
+    // stands out wherever it is brushed from.
+    let cells = dets.cell_selection();
+    // One cell (a click) is highlighted without fading the others, as a
+    // plain detection selection always was.
+    let fade = if cells.count() > 1 { 0.35 } else { 1.0 };
     if idx.len() > MAX_OUTLINES || scale < 0.02 {
+        let mut mesh = egui::Mesh::default();
+        let mut top = egui::Mesh::default();
         for &i in idx.iter().step_by((idx.len() / 200_000).max(1)) {
-            let c = class_color(classes, dets.items()[i].class.as_deref());
             let p = to_screen(vp, screen, dets.centroid(i));
-            painter.rect_filled(
-                ERect::from_center_size(p, egui::vec2(1.5, 1.5)),
-                0.0,
-                alpha(c, 0.9),
-            );
+            if cells.contains(i) {
+                top.add_colored_rect(ERect::from_center_size(p, egui::vec2(2.5, 2.5)), SELECTED);
+            } else {
+                let c = det_color(dets, classes, dets.items()[i].class.as_deref());
+                mesh.add_colored_rect(
+                    ERect::from_center_size(p, egui::vec2(1.5, 1.5)),
+                    alpha(c, 0.9 * fade),
+                );
+            }
         }
+        // Selected cells the stride skipped still show.
+        if !cells.is_empty() && idx.len() > 200_000 {
+            for i in cells.iter() {
+                let c = dets.centroid(i);
+                let r = [
+                    vis.min.x as f32,
+                    vis.min.y as f32,
+                    vis.max.x as f32,
+                    vis.max.y as f32,
+                ];
+                if c[0] >= r[0] && c[0] <= r[2] && c[1] >= r[1] && c[1] <= r[3] {
+                    let p = to_screen(vp, screen, c);
+                    top.add_colored_rect(
+                        ERect::from_center_size(p, egui::vec2(2.5, 2.5)),
+                        SELECTED,
+                    );
+                }
+            }
+        }
+        painter.add(mesh);
+        painter.add(top);
         return;
     }
     let selected = dets.selected();
     for &i in &idx {
         let d = &dets.items()[i];
-        let c = class_color(classes, d.class.as_deref());
-        let is_sel = selected == Some(i);
+        let c = det_color(dets, classes, d.class.as_deref());
+        let is_sel = selected == Some(i) || cells.contains(i);
+        let alpha = |c: [u8; 3], a: f32| alpha(c, if is_sel { a } else { a * fade });
         let line =
             |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
         if fill {
@@ -806,6 +863,8 @@ pub struct TableUi {
     pub summary: bool,
     /// Narrows the columns by name.
     pub filter: String,
+    /// Show only the selected cells (Explore).
+    pub selected_only: bool,
 }
 
 /// The measurement table, at the bottom of the window. Returns commands to
@@ -824,6 +883,11 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
         }
         ui.separator();
         ui.toggle_value(&mut state.summary, "Summary");
+        let n_sel = dets.cell_selection().count();
+        ui.add_enabled_ui(n_sel > 0 || state.selected_only, |ui| {
+            ui.toggle_value(&mut state.selected_only, format!("Selected ({n_sel})"))
+                .on_hover_text("Show only the selected cells");
+        });
         ui.add(
             egui::TextEdit::singleline(&mut state.filter)
                 .hint_text("Filter columns")
@@ -852,13 +916,20 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
         .filter(|&c| f.is_empty() || dets.columns()[c].to_lowercase().contains(&f))
         .collect();
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+    // Each column is as wide as its heading (within limits) and keeps one
+    // number of decimals all the way down, right-aligned, so values line up.
+    let widths: Vec<f32> = cols
+        .iter()
+        .map(|&c| header_width(ui, &dets.columns()[c]))
+        .collect();
+    let decimals: Vec<usize> = cols.iter().map(|&c| column_decimals(dets, c)).collect();
     egui::ScrollArea::horizontal().show(ui, |ui| {
         if state.summary {
             let stats = dets.summary();
             ui.horizontal(|ui| {
-                cell(ui, "Measurement", 220.0, true);
+                cell(ui, "Measurement", 240.0, true, false);
                 for h in ["Count", "Mean", "Std", "Min", "Max"] {
-                    cell(ui, h, COL_W, true);
+                    cell(ui, h, COL_W, true, true);
                 }
             });
             egui::ScrollArea::vertical().id_salt("summary").show_rows(
@@ -866,13 +937,21 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
                 row_h,
                 cols.len(),
                 |ui, range| {
-                    for &c in &cols[range] {
+                    for (k, &c) in cols.iter().enumerate().skip(range.start).take(range.len()) {
                         let s = &stats[c];
+                        let dp = decimals[k];
                         ui.horizontal(|ui| {
-                            cell(ui, &s.name, 220.0, false);
-                            cell(ui, &s.count.to_string(), COL_W, false);
-                            for v in [s.mean, s.std, s.min, s.max] {
-                                cell(ui, &fmt(v), COL_W, false);
+                            cell(ui, &s.name, 240.0, false, false).on_hover_text(&s.name);
+                            cell(ui, &s.count.to_string(), COL_W, false, true);
+                            // The mean and spread of a whole-number column
+                            // still need a decimal.
+                            for (v, d) in [
+                                (s.mean, dp.max(1)),
+                                (s.std, dp.max(1)),
+                                (s.min, dp),
+                                (s.max, dp),
+                            ] {
+                                cell(ui, &fmt(v, d), COL_W, false, true);
                             }
                         });
                     }
@@ -881,69 +960,125 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             return;
         }
         ui.horizontal(|ui| {
-            cell(ui, "#", 56.0, true);
-            cell(ui, "Class", COL_W, true);
-            for &c in &cols {
-                cell(ui, &dets.columns()[c], COL_W, true).on_hover_text(&dets.columns()[c]);
+            cell(ui, "#", 56.0, true, true);
+            cell(ui, "Class", COL_W, true, false);
+            for (k, &c) in cols.iter().enumerate() {
+                cell(ui, &dets.columns()[c], widths[k], true, true)
+                    .on_hover_text(&dets.columns()[c]);
             }
         });
         let selected = dets.selected();
-        egui::ScrollArea::vertical().id_salt("rows").show_rows(
-            ui,
-            row_h,
-            dets.len(),
-            |ui, range| {
-                for i in range {
-                    let r = ui
-                        .horizontal(|ui| {
-                            let sel = selected == Some(i);
-                            let num = egui::Button::selectable(sel, i.to_string());
-                            if ui.add_sized([56.0, row_h - 2.0], num).clicked() {
-                                edits.push((
-                                    "detections.select",
-                                    json!({ "index": i, "center": true }),
-                                ));
-                            }
-                            cell(
-                                ui,
-                                dets.items()[i].class.as_deref().unwrap_or(""),
-                                COL_W,
-                                false,
-                            );
-                            for &c in &cols {
-                                cell(ui, &fmt(f64::from(dets.value(i, c))), COL_W, false);
-                            }
-                        })
-                        .response;
-                    let _ = r;
+        let cells = dets.cell_selection();
+        // Rows to show: every detection, or only the selected cells.
+        let only: Option<Vec<usize>> = state.selected_only.then(|| cells.iter().collect());
+        let n_rows = only.as_ref().map_or(dets.len(), Vec::len);
+        egui::ScrollArea::vertical()
+            .id_salt("rows")
+            .show_rows(ui, row_h, n_rows, |ui, range| {
+                for r in range {
+                    let i = only.as_ref().map_or(r, |o| o[r]);
+                    ui.horizontal(|ui| {
+                        let sel = selected == Some(i) || cells.contains(i);
+                        // Numbered from 1, as people count rows.
+                        let num = egui::Button::selectable(sel, (i + 1).to_string());
+                        if ui.add_sized([56.0, row_h - 2.0], num).clicked() {
+                            let shift = ui.input(|inp| inp.modifiers.shift);
+                            edits.push((
+                                "detections.select",
+                                json!({ "index": i, "center": !shift }),
+                            ));
+                            edits.push((
+                                "selection.set",
+                                json!({"indices": [i], "op": if shift { "add" } else { "set" }}),
+                            ));
+                        }
+                        cell(
+                            ui,
+                            dets.items()[i].class.as_deref().unwrap_or(""),
+                            COL_W,
+                            false,
+                            false,
+                        );
+                        for (k, &c) in cols.iter().enumerate() {
+                            let v = f64::from(dets.value(i, c));
+                            cell(ui, &fmt(v, decimals[k]), widths[k], false, true);
+                        }
+                    });
                 }
-            },
-        );
+            });
     });
     edits
 }
 
-fn cell(ui: &mut egui::Ui, text: &str, w: f32, strong: bool) -> egui::Response {
+/// A column wide enough for its heading, from [`COL_W`] to twice that;
+/// longer headings are cut short and shown whole on hover.
+fn header_width(ui: &egui::Ui, name: &str) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let w = ui.fonts_mut(|f| {
+        f.layout_no_wrap(name.to_owned(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    });
+    (w + 16.0).clamp(COL_W, 2.0 * COL_W)
+}
+
+fn cell(ui: &mut egui::Ui, text: &str, w: f32, strong: bool, right: bool) -> egui::Response {
     let t = if strong {
         egui::RichText::new(text).strong()
     } else {
         egui::RichText::new(text)
     };
-    ui.add_sized(
-        [w, ui.text_style_height(&egui::TextStyle::Body)],
-        egui::Label::new(t).truncate(),
+    let layout = if right {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.allocate_ui_with_layout(
+        egui::vec2(w, ui.text_style_height(&egui::TextStyle::Body)),
+        layout,
+        |ui| {
+            ui.set_min_width(w);
+            // Padding on the right so numbers do not run into the next
+            // column's text.
+            if right {
+                ui.add_space(8.0);
+            }
+            ui.add(egui::Label::new(t).truncate())
+        },
     )
+    .inner
 }
 
-fn fmt(v: f64) -> String {
-    if !v.is_finite() {
-        String::new()
-    } else if v.abs() >= 1000.0 || v.fract() == 0.0 {
-        format!("{v:.0}")
-    } else if v.abs() >= 10.0 {
-        format!("{v:.2}")
+/// Decimals for a column, from its values: none for whole numbers, then
+/// fewer the larger the values, so a column reads at one precision.
+fn column_decimals(dets: &Detections, c: usize) -> usize {
+    let n = dets.len().min(500);
+    let mut whole = true;
+    let mut big = 0.0f64;
+    for i in 0..n {
+        let v = f64::from(dets.value(i, c));
+        if !v.is_finite() {
+            continue;
+        }
+        whole &= v.fract() == 0.0;
+        big = big.max(v.abs());
+    }
+    if whole {
+        0
+    } else if big >= 100.0 {
+        1
+    } else if big >= 1.0 {
+        2
     } else {
-        format!("{v:.3}")
+        3
+    }
+}
+
+fn fmt(v: f64, decimals: usize) -> String {
+    if v.is_finite() {
+        format!("{v:.decimals$}")
+    } else {
+        String::new()
     }
 }
 
@@ -963,6 +1098,8 @@ pub struct DetectDraft {
     pub cellprob_threshold: f64,
     pub flow_threshold: f64,
     pub whole_slide: bool,
+    /// Run on the server the slide is on, not this computer.
+    pub on_server: bool,
 }
 
 /// Whether a detector takes Cellpose's settings (a cell diameter) rather
@@ -976,7 +1113,7 @@ impl DetectDraft {
         let d = pick_detector(detectors, multi).or_else(|| detectors.first().cloned());
         let mut draft = Self {
             detector: d.as_ref().map(|d| d.id().to_owned()).unwrap_or_default(),
-            channel: nuclear_channel(channels),
+            channel: markers::nuclear_channel(channels),
             pixel_size_um: 0.5,
             prob_threshold: 0.5,
             cell_expansion_um: 5.0,
@@ -985,6 +1122,7 @@ impl DetectDraft {
             cellprob_threshold: 0.0,
             flow_threshold: 0.4,
             whole_slide: false,
+            on_server: false,
         };
         if let Some(d) = d {
             draft.defaults_from(d.as_ref(), channels);
@@ -1018,7 +1156,7 @@ impl DetectDraft {
                 }
             }
             // Cytoplasm: the first channel that is not nuclear.
-            let nuc = nuclear_channel(channels);
+            let nuc = markers::nuclear_channel(channels);
             let named = channels.get(nuc).is_some_and(|n| {
                 let n = n.to_ascii_lowercase();
                 n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear")
@@ -1029,7 +1167,7 @@ impl DetectDraft {
                 .unwrap_or(0);
             return;
         }
-        self.channel = nuclear_channel(channels);
+        self.channel = markers::nuclear_channel(channels);
         if let Some(v) = num("pixel_size_um") {
             self.pixel_size_um = v;
         }
@@ -1039,38 +1177,57 @@ impl DetectDraft {
     }
 }
 
-fn nuclear_channel(names: &[String]) -> usize {
-    names
-        .iter()
-        .position(|n| {
-            let n = n.to_ascii_lowercase();
-            n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear")
-        })
-        .unwrap_or(0)
-}
-
 /// The cell detection window. Returns the draft to keep (None when closed)
 /// and a command to run.
 pub fn dialog(
     ctx: &egui::Context,
     mut d: DetectDraft,
-    detectors: &[Arc<dyn Detector>],
+    local: &[Arc<dyn Detector>],
+    server: Option<(&str, &[Arc<dyn Detector>])>,
     channels: &[String],
     region: Result<String, String>,
 ) -> (Option<DetectDraft>, Option<Edit>) {
-    let mut open = true;
+    let mut open = !crate::dialog::escape(ctx);
     let mut run = None;
     let mut cancel = false;
-    egui::Window::new("Cell detection")
+    crate::dialog::window("Cell detection", ctx)
         .open(&mut open)
-        .collapsible(false)
         .resizable(false)
         .default_width(380.0)
         .show(ctx, |ui| {
+            if let Some((name, _)) = server {
+                let before = d.on_server;
+                run_on_row(ui, &mut d.on_server, Some(name));
+                if before != d.on_server {
+                    let list = if d.on_server {
+                        server.map_or(&[][..], |s| s.1)
+                    } else {
+                        local
+                    };
+                    let multi = channels.len() > 1;
+                    if let Some(x) = pick_detector(list, multi).or_else(|| list.first().cloned()) {
+                        d.detector = x.id().to_owned();
+                        d.defaults_from(x.as_ref(), channels);
+                    }
+                }
+                ui.separator();
+            }
+            let detectors = match server {
+                Some((_, list)) if d.on_server => list,
+                _ => local,
+            };
+            if detectors.is_empty() && d.on_server {
+                ui.label("The server has no detection models yet.");
+                ui.weak(
+                    "An administrator can download them (patina-server models download, or \
+                     the download_models tool).",
+                );
+                return;
+            }
             if detectors.is_empty() {
                 ui.label("No detection models are installed.");
                 if ui.button("Download models…").clicked() {
-                    run = Some(("analysis.models", json!({})));
+                    run = Some(("analysis.download-models-dialog", json!({})));
                 }
                 ui.weak("Or put a model card (.json) and its weights in one of:");
                 for f in model_folders() {
@@ -1124,15 +1281,18 @@ pub fn dialog(
                     true
                 }
                 (Err(e), false) => {
-                    ui.colored_label(Color32::from_rgb(220, 120, 60), e);
+                    ui.colored_label(crate::theme::tokens::WARNING, e);
                     false
                 }
             };
             ui.add_space(4.0);
             let mut go = false;
-            ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 go = ui
-                    .add_enabled(ok && !d.detector.is_empty(), egui::Button::new("Run"))
+                    .add_enabled(
+                        ok && !d.detector.is_empty(),
+                        crate::theme::primary_button("Run"),
+                    )
                     .clicked();
                 if ui.button("Cancel").clicked() {
                     cancel = true;
@@ -1166,6 +1326,9 @@ pub fn dialog(
                 let mut args = json!({ "detector": d.detector, "params": params });
                 if d.whole_slide {
                     args["whole_slide"] = json!(true);
+                }
+                if server.is_some() {
+                    args["on"] = json!(if d.on_server { "server" } else { "local" });
                 }
                 run = Some(("analysis.detect", args));
             }
@@ -1259,6 +1422,35 @@ fn cellpose_rows(ui: &mut egui::Ui, d: &mut DetectDraft, channels: &[String]) {
     ui.add(egui::Slider::new(&mut d.flow_threshold, 0.0..=3.0))
         .on_hover_text("Largest flow error a cell may have; higher keeps more cells, 0 keeps all");
     ui.end_row();
+}
+
+/// Whether this build runs analysis itself (the browser build does not).
+pub const LOCAL: bool = !cfg!(target_arch = "wasm32");
+
+/// "Run on: This computer / <server>" for the analysis dialogs, when the
+/// slide is on a server. In the browser only the server can run it.
+pub fn run_on_row(ui: &mut egui::Ui, on_server: &mut bool, server: Option<&str>) {
+    let Some(name) = server else {
+        *on_server = false;
+        return;
+    };
+    if !LOCAL {
+        *on_server = true;
+        ui.weak(format!("Runs on {name}; results are saved with the slide."));
+        return;
+    }
+    ui.horizontal(|ui| {
+        let label = ui.label("Run on");
+        egui::ComboBox::from_id_salt("run-on")
+            .selected_text(if *on_server { name } else { "This computer" })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(on_server, false, "This computer");
+                ui.selectable_value(on_server, true, name)
+                    .on_hover_text("The server reads the slide and stores the results with it");
+            })
+            .response
+            .labelled_by(label.id);
+    });
 }
 
 /// The selected area annotation's name, for the dialog.

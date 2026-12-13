@@ -18,6 +18,13 @@ pub fn run_headless(options: StartOptions, size: [f32; 2]) -> Result<(), String>
         .wgpu()
         .build_eframe(move |cc| ViewerApp::new(cc, options));
     loop {
+        // Kittest does not call `raw_input_hook`, so hand injected input to
+        // the harness here; without it `key` and `click` never finished.
+        if let Some(events) = h.state_mut().take_input_frame() {
+            for e in events {
+                h.event(e);
+            }
+        }
         h.step();
         if h.state().wants_render() {
             let img = h.render()?;

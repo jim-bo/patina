@@ -14,17 +14,31 @@
 //! * [`server`]: the state and the `/api/v1` routes.
 //! * [`db`]: users, tokens, groups, the project index, history, audit.
 //! * [`auth`]: password hashing and sign-in tokens.
+//! * [`throttle`]: slowing down password guessing.
+//! * [`oidc`], [`sso`]: single sign-on through OpenID Connect providers,
+//!   and the broker that gives the desktop app, the browser build and
+//!   headless tools a Patina token after it.
 //! * [`annotations`]: checking each annotation in a save against its owner.
 //! * [`pixels`]: tiles on the wire, and the Phase 1 prototype routes.
+//! * [`analysis`] and [`jobs`]: cell detection and measuring as background
+//!   jobs, with models downloaded from upstream.
+//! * [`studies`]: reader studies, with blinding enforced here.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
+pub mod analysis;
 pub mod annotations;
 pub mod auth;
 pub mod cli;
 pub mod db;
 pub mod error;
+pub mod jobs;
+pub mod mcp;
+pub mod oidc;
 pub mod pixels;
 pub mod server;
+pub mod sso;
+pub mod studies;
+pub mod throttle;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -51,11 +65,14 @@ pub async fn run(
         None => {
             let listener = tokio::net::TcpListener::bind(addr).await?;
             ready(listener.local_addr()?);
-            axum::serve(listener, router)
-                .with_graceful_shutdown(async {
-                    let _ = tokio::signal::ctrl_c().await;
-                })
-                .await
+            axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(async {
+                let _ = tokio::signal::ctrl_c().await;
+            })
+            .await
         }
         Some(t) => {
             let config = rustls_config(&t)?;
@@ -70,7 +87,7 @@ pub async fn run(
             });
             axum_server::from_tcp_rustls(listener, config)
                 .handle(handle)
-                .serve(router.into_make_service())
+                .serve(router.into_make_service_with_connect_info::<SocketAddr>())
                 .await
         }
     }
@@ -128,7 +145,11 @@ pub fn spawn(server: std::sync::Arc<Server>) -> std::io::Result<Background> {
     let addr = listener.local_addr()?;
     let app = app(server.clone());
     rt.spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await;
     });
     Ok(Background {
         url: format!("http://{addr}"),

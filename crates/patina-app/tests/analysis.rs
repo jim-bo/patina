@@ -225,17 +225,13 @@ fn cancelling_keeps_the_detections_as_they_were() {
 #[test]
 fn detections_are_saved_with_the_project() {
     let dir = temp_dir("analysis-project");
-    let path = dir.join("cells.patina").to_string_lossy().into_owned();
     let mut h = harness(StartOptions {
         config_dir: Some(dir.join("config")),
         ..Default::default()
     });
     settle(&mut h);
-    run(
-        &mut h,
-        "project.new",
-        json!({ "path": path, "name": "Cells" }),
-    );
+    // The project lives in the slide library in the settings folder.
+    run(&mut h, "project.new", json!({ "name": "Cells" }));
     run(
         &mut h,
         "project.add-slides",
@@ -251,7 +247,7 @@ fn detections_are_saved_with_the_project() {
     settle(&mut h);
 
     let mut h = harness(StartOptions {
-        project: Some(path.clone()),
+        project: Some("Cells".into()),
         config_dir: Some(dir.join("config")),
         ..Default::default()
     });
@@ -362,7 +358,7 @@ fn models_download_into_the_chosen_data_folder() {
 
     let offer = run(
         &mut h,
-        "analysis.models-available",
+        "analysis.list-models",
         json!({ "source": src.to_str().unwrap() }),
     );
     assert_eq!(offer["models"][0]["name"], "tiny-stardist");

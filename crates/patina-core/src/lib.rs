@@ -20,33 +20,42 @@ pub mod channels;
 pub mod detection;
 pub mod display;
 pub mod error;
+pub mod explore;
+pub mod files;
 pub mod geojson;
 pub mod histogram;
+pub mod markers;
 pub mod metadata_csv;
+pub mod multiplex;
 pub mod project;
 pub mod source;
+pub mod study;
+pub mod study_results;
 pub mod synthetic;
 pub mod time;
+pub mod transform;
 pub mod viewport;
 pub mod wand;
+pub mod wire;
 
 pub use access::{Access, Action, GroupRole, PermissionLevel};
-pub use analysis::{Detector, DetectorOutput, Progress, Region};
+pub use analysis::{Detector, DetectorOutput, JobStatus, Progress, Region};
 pub use annotation::{Annotation, Annotations, PathClass, Shape};
 pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
-pub use channels::{ChannelDisplay, ChannelInfo, Channels, PixelType, composite};
+pub use channels::{ChannelDisplay, ChannelInfo, Channels, PixelType, composite, is_mask_channel};
 pub use detection::{Detection, Detections, Ring};
 pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};
 pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};
 pub use project::{
     AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, KvCondition,
-    MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore, RevisionInfo, SOURCE_READER,
-    SOURCE_USER, Scope, Slide, SlideFilter, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId,
-    TrashEntry,
+    MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore, RegistrationId,
+    RegistrationRecord, RevisionInfo, SOURCE_READER, SOURCE_USER, Scope, Slide, SlideFilter,
+    SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId, TrashEntry,
 };
-pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource};
+pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource, WithInfo};
 pub use synthetic::SyntheticSource;
+pub use transform::{DisplacementField, PointPair, Transform};
 pub use viewport::{Rect, Vec2, Viewport, VisibleTile};
 
 /// `Send + Sync` on native targets and nothing on wasm32, where futures and

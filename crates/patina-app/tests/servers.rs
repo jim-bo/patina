@@ -251,3 +251,194 @@ fn signed_in_servers_are_remembered() {
     let servers = run(&mut h, "server.list", json!({}));
     assert_eq!(servers.as_array().map_or(0, Vec::len), 0, "{servers}");
 }
+
+/// Signing in with a device code, as `--headless` and agents do: the app
+/// shows a code, the person approves it in a browser (here with a
+/// password), and the server shows as signed in and is remembered.
+#[test]
+fn device_code_sign_in() {
+    let lab = lab(PermissionLevel::ReadOnly);
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let methods = run(
+        &mut h,
+        "server.sign-in-methods",
+        json!({ "url": lab.server.url }),
+    );
+    assert_eq!(methods["sign_in"], json!(["password"]), "{methods}");
+    assert_eq!(methods["providers"], json!([]), "{methods}");
+    let e = refused(
+        &mut h,
+        "server.sign-in-sso",
+        json!({ "url": lab.server.url }),
+    );
+    assert!(e.contains("no single sign-on"), "{e}");
+
+    let dev = run(
+        &mut h,
+        "server.sign-in-device",
+        json!({ "url": lab.server.url }),
+    );
+    let code = dev["user_code"].as_str().unwrap().to_owned();
+    let servers = run(&mut h, "server.list", json!({}));
+    assert_eq!(
+        servers[0]["waiting"]["user_code"],
+        code.as_str(),
+        "{servers}"
+    );
+    assert_eq!(servers[0]["signed_in"], false);
+
+    // The person approves in a browser.
+    let r = ureq::post(dev["verification_uri"].as_str().unwrap())
+        .send_form([
+            ("user_code", code.as_str()),
+            ("action", "approve"),
+            ("login", "bob"),
+            ("password", PASSWORD),
+        ])
+        .unwrap();
+    assert_eq!(r.status(), 200);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        h.step();
+        let s = run(&mut h, "server.list", json!({}));
+        if s[0]["signed_in"] == true {
+            assert_eq!(s[0]["login"], "bob", "{s}");
+            assert!(s[0]["waiting"].is_null(), "{s}");
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "never signed in: {s}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    // Remembered for next time (in servers.json here: a temporary settings
+    // folder never touches the system keychain).
+    let saved = std::fs::read_to_string(lab.config.path().join("servers.json")).unwrap();
+    assert!(saved.contains("\"login\": \"bob\""), "{saved}");
+}
+
+/// A stand-in for a model on the server (CI downloads none): one cell
+/// per 64-pixel grid square inside the region.
+struct Grid;
+
+impl patina_core::Detector for Grid {
+    fn id(&self) -> &str {
+        "grid"
+    }
+
+    fn label(&self) -> &str {
+        "Grid cells"
+    }
+
+    fn detect(
+        &self,
+        _source: &dyn patina_core::TileSource,
+        region: &patina_core::Region,
+        _params: &Value,
+        _progress: &patina_core::Progress,
+    ) -> Result<patina_core::DetectorOutput, String> {
+        let sq = |x: f32, y: f32, r: f32| {
+            vec![
+                [x - r, y - r],
+                [x + r, y - r],
+                [x + r, y + r],
+                [x - r, y + r],
+            ]
+        };
+        let b = region.bounds;
+        let mut rows = Vec::new();
+        let mut y = (b[1] / 64.0).ceil() * 64.0 + 32.0;
+        while y < b[3] {
+            let mut x = (b[0] / 64.0).ceil() * 64.0 + 32.0;
+            while x < b[2] {
+                if region.contains([x, y]) {
+                    let d = patina_core::Detection {
+                        id: 0,
+                        nucleus: sq(x as f32, y as f32, 8.0),
+                        cell: sq(x as f32, y as f32, 16.0),
+                        class: None,
+                        parent: region.parent.clone(),
+                    };
+                    rows.push((d, vec![256.0]));
+                }
+                x += 64.0;
+            }
+            y += 64.0;
+        }
+        Ok(patina_core::DetectorOutput {
+            columns: vec!["Nucleus: Area px^2".into()],
+            rows,
+            run: json!({ "detector": "grid" }),
+        })
+    }
+}
+
+#[test]
+fn analysis_runs_on_the_server_and_results_come_back() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    lab.server.server.add_detector(Arc::new(Grid));
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+
+    let list = run(&mut h, "analysis.detectors", json!({}));
+    let server = list["server_detectors"]
+        .as_array()
+        .expect("server detectors");
+    assert!(server.iter().any(|d| d["id"] == "grid"), "{list}");
+
+    // This computer has no "grid" model, so it runs on the server, over
+    // alice's annotation.
+    let started = run(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "grid", "annotation": "alice-1" }),
+    );
+    assert_eq!(started["on"], "server", "{started}");
+    // `wait` (settling) lasts until the server's job is done.
+    settle(&mut h);
+    let status = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    let summary = run(&mut h, "detections.summary", json!({}));
+    let n = summary["count"].as_u64().unwrap();
+    assert!(n > 5, "{summary}");
+
+    // The server stored them with the slide, as bob's work.
+    let bytes = pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide))
+        .unwrap()
+        .expect("stored on the server");
+    assert_eq!(
+        patina_core::Detections::decode(&bytes).unwrap().len() as u64,
+        n
+    );
+
+    // Measuring runs there too; the new columns come back.
+    run(
+        &mut h,
+        "multiplex.measure",
+        json!({ "on": "server", "compartments": ["cell"] }),
+    );
+    settle(&mut h);
+    let status = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    let summary = run(&mut h, "detections.summary", json!({}));
+    assert!(
+        summary["measurements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["name"].as_str().unwrap().starts_with("Cell: ")),
+        "{summary}"
+    );
+
+    // A model the server lacks is refused at once.
+    let why = refused(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "nope", "on": "server", "whole_slide": true }),
+    );
+    assert!(why.contains("nope"), "{why}");
+}

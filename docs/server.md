@@ -99,12 +99,13 @@ refuses updates and deletes of its rows.
 
 ## In the desktop app
 
-The start screen lists **Sources**: *This computer* (local projects and
-recent files) and each server you have signed in to, with `patina serve`'s
+The start screen lists **Sources**: *This computer* (the slide library and
+its projects) and each server you have signed in to, with `patina serve`'s
 server added automatically when it is running on this computer. **Sign in
-to a server…** asks for the address, login and password; the server and a
-sign-in token are remembered in `servers.json` in the settings folder, the
-password is not. Choosing a server lists the projects you may see, with
+to a server…** asks for the address, then offers the server's single
+sign-on providers and a login and password ([sign-in.md](sign-in.md)); the
+server is remembered in `servers.json` in the settings folder and its
+sign-in token in the system's credential store, the password is not. Choosing a server lists the projects you may see, with
 their group, level and owner, and lets you create one.
 
 A server project opens in the same browser and viewer as a local one. What
@@ -118,14 +119,17 @@ project picks files from the server's slide folders, not this computer.
 Members who may not change the project still see thumbnails, made on their
 computer and not stored.
 
-Agent commands: `server.sign-in`, `server.sign-out`, `server.list`,
+Agent commands: `server.sign-in`, `server.sign-in-methods`,
+`server.sign-in-sso`, `server.sign-in-device`, `server.sign-out`, `server.list`,
 `server.projects`, `server.new-project`, `server.open-project`,
 `project.access`.
 
 ## The HTTP API
 
-Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
-(browsers will use the `patina_token` cookie). Errors are
+Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`.
+The browser version signs in with an HttpOnly session cookie instead, and
+must send an `x-patina-csrf` header on anything that changes data (see
+[web.md](web.md)). Errors are
 `{"error": "<kind>", "message": "..."}` with status 400, 401, 403, 404, 409
 (with `expected` and `actual` revisions) or 501.
 
@@ -133,11 +137,14 @@ Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
 | --- | --- |
 | `GET /server` | name, version, sign-in methods (no token needed) |
 | `POST /auth/login`, `POST /auth/logout`, `GET /me` | sign in and out; the user and their groups |
+| `POST, DELETE /auth/session` | browser sign-in (password or one-time code) and sign-out, with an HttpOnly cookie |
+| `POST /auth/sign-in-link` | a new one-time sign-in code for the caller (`patina serve` run again uses it) |
+| `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
 | `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
 | `GET, POST /projects/{p}/slides`, `POST .../slides/query`, `POST .../slides/remove`, `GET, PATCH .../slides/{s}` | slides |
-| `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory) |
+| `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory; multichannel tiles as `application/x-patina-channels`, `?c=0,3` for some channels) |
 | `GET, PUT .../slides/{s}/annotations`, `GET .../annotations/revisions[/{n}]` | annotations and their history |
 | `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |
@@ -146,20 +153,33 @@ Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`
 | `GET /projects/{p}/trash`, `POST /projects/{p}/relink` | trash; relink moved files (administrators) |
 | `GET /files?dir=...` | browse the slide folders to pick files to add |
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
+| `GET /analysis/detectors`, `GET /analysis/models`, `POST /analysis/models/download` | detectors the server can run; models on offer; download them (administrators) |
+| `POST .../slides/{s}/analysis` | start cell detection (`kind: detect`, `detector`, `params`, and `region`, `rect`, `whole_slide` or `annotation`) or compartment measuring (`kind: measure`) as a background job |
+| `GET .../slides/{s}/detections`, `PUT`, `DELETE`, `GET .../detections/summary` | stored detections (the app's binary format), and their summary as JSON |
+| `GET /jobs?project=&slide=&active=`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | the caller's jobs (administrators: all), one job's progress, cancel |
+| `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
+
+Outside `/api/v1`: `POST /mcp` is remote MCP for agents, acting as the
+signed-in user through these same routes, and `/` serves the browser
+version when the server has one ([web.md](web.md)).
 
 ## Not yet
 
-- **Single sign-on (OIDC).** The `user` table already has the issuer and
-  subject columns.
-- **The browser build, WebMCP and remote MCP**, and **server-side ONNX
-  jobs**.
+- **Analysis jobs that survive a restart**, and GPU inference. Cell
+  detection and measuring on the server are in
+  [analysis.md](analysis.md#on-a-patina-server); the browser version,
+  WebMCP and remote MCP are in [web.md](web.md).
 - **PHI status.** Each slide has a `phi` flag in `server.db` (default
   `unknown`), recorded but not enforced: which states exist, who may certify
   them and what each one gates (sharing, export, cloud AI) is still being
-  designed.
+  designed. A proposal is in
+  [reference/phi-checks.md](reference/phi-checks.md).
 - **Postgres.** The plan suggested sqlx with SQLite or Postgres. The server
   uses rusqlite, like local projects, so a server project file is the same
   file the desktop writes; a Postgres back end can come when one server
   serves many groups.
+- **Bulk import** (uploads, import jobs, in-place registration with path
+  mapping, publishing a desktop project). A proposal is in
+  [reference/bulk-import.md](reference/bulk-import.md).
 - Multichannel tiles over the wire (with the multiplex phase), filesets
   that move together, and server-side search.

@@ -79,13 +79,59 @@ impl Extension for ServerCommands {
                         opt_str(args, "login"),
                         args["password"].as_str().map(str::to_owned),
                     ) else {
-                        v.request_sign_in();
+                        v.request_sign_in(opt_str(args, "url").as_deref());
                         return Ok(Value::Null);
                     };
                     v.sign_in(&url, &login, &password)
                 },
             )
             .describe("Sign in to a Patina server with a login and password. The server is remembered, so its projects show under Sources next time."),
+        );
+        r.add(
+            Command::with_args(
+                "server.sign-in-methods",
+                "Sign-in methods",
+                Menu::File,
+                obj(
+                    json!({"url": {"type": "string", "description": "The server's address"}}),
+                    &["url"],
+                ),
+                |v, args| v.sign_in_methods(&need(args, "url")?),
+            )
+            .read_only()
+            .hidden()
+            .describe("What a server offers for signing in, before signing in: password and single sign-on, with each provider's id and label."),
+        );
+        r.add(
+            Command::with_args(
+                "server.sign-in-sso",
+                "Sign in with single sign-on",
+                Menu::File,
+                obj(
+                    json!({
+                        "url": {"type": "string", "description": "The server's address"},
+                        "provider": {"type": "string", "description": "A provider id from server.sign-in-methods; optional when the server has one"}
+                    }),
+                    &["url"],
+                ),
+                |v, args| v.sign_in_sso(&need(args, "url")?, opt_str(args, "provider").as_deref()),
+            )
+            .hidden()
+            .describe("Sign in to a server through its single sign-on provider (Keycloak, Entra ID, Google, ...) in the system browser. Returns at once; the person finishes in the browser and the server then shows as signed in (see server.list). Needs a browser on this computer: use server.sign-in-device otherwise."),
+        );
+        r.add(
+            Command::with_args(
+                "server.sign-in-device",
+                "Sign in with a code",
+                Menu::File,
+                obj(
+                    json!({"url": {"type": "string", "description": "The server's address"}}),
+                    &["url"],
+                ),
+                |v, args| v.sign_in_device(&need(args, "url")?),
+            )
+            .hidden()
+            .describe("Sign in with a device code, for when there is no browser here (headless, over SSH, an agent). Returns user_code and verification_uri: tell the person to open the address and type the code, then sign in there with single sign-on or a password. The server shows as signed in (server.list) once they approve; codes last 10 minutes."),
         );
         r.add(
             Command::with_args(

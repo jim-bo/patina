@@ -119,10 +119,8 @@ pub(crate) fn encode(tile: Tile, jpeg: bool) -> Result<(&'static str, Vec<u8>), 
         }
         TileData::Rgba8(px) => px,
         TileData::Channels { .. } => {
-            return Err(ApiError::new(
-                StatusCode::NOT_IMPLEMENTED,
-                "multichannel tiles are served from the multiplex phase on",
-            ));
+            let bytes = patina_core::wire::encode_channels(&tile).expect("channel tile");
+            return Ok((patina_core::wire::CHANNELS_MIME, bytes));
         }
     };
     let internal =
@@ -144,12 +142,19 @@ pub(crate) fn encode(tile: Tile, jpeg: bool) -> Result<(&'static str, Vec<u8>), 
 }
 
 pub(crate) fn image_response(mime: &'static str, bytes: Vec<u8>) -> Response {
+    // Tiles of a slide never change.
+    cached_image(mime, bytes, "public, max-age=86400, immutable")
+}
+
+/// A tile of a project slide: the browser may keep it, shared caches may
+/// not, since it needed a sign-in.
+pub(crate) fn private_image_response(mime: &'static str, bytes: Vec<u8>) -> Response {
+    cached_image(mime, bytes, "private, max-age=86400, immutable")
+}
+
+fn cached_image(mime: &'static str, bytes: Vec<u8>, cache: &'static str) -> Response {
     (
-        [
-            (header::CONTENT_TYPE, mime),
-            // Tiles of a slide never change.
-            (header::CACHE_CONTROL, "public, max-age=86400, immutable"),
-        ],
+        [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, cache)],
         bytes,
     )
         .into_response()

@@ -19,9 +19,13 @@ use patina_core::{
 };
 use serde::Deserialize;
 
+pub mod http;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sso;
 pub mod store;
+pub mod studies;
 
-pub use store::{ConnectOptions, ServerStore, server_info};
+pub use store::{ConnectOptions, Provider, ServerStore, server_info};
 
 /// Encoded tiles kept in memory per remote slide.
 pub const CACHE_BYTES: usize = 256 << 20;
@@ -30,7 +34,7 @@ pub const CACHE_BYTES: usize = 256 << 20;
 /// `http://127.0.0.1:7171/slides/demo`.
 pub struct HttpSource {
     base: String,
-    agent: ureq::Agent,
+    agent: http::Agent,
     token: Option<String>,
     info: SlideInfo,
 }
@@ -55,12 +59,12 @@ impl HttpSource {
     /// Connect to a slide URL. A bare server URL (no `/slides/` in it) opens
     /// the first slide the server lists.
     pub fn connect(url: &str) -> Result<Self> {
-        Self::connect_with(url, store::agent(&ConnectOptions::default())?, None)
+        Self::connect_with(url, http::Agent::new(&ConnectOptions::default())?, None)
     }
 
     /// Connect with a given HTTP agent and, for a project slide on the full
     /// server, a sign-in token.
-    pub fn connect_with(url: &str, agent: ureq::Agent, token: Option<String>) -> Result<Self> {
+    pub fn connect_with(url: &str, agent: http::Agent, token: Option<String>) -> Result<Self> {
         let url = url.trim_end_matches('/');
         let get =
             |u: &str| -> Result<Vec<u8>> { Ok(store::call_get(&agent, u, token.as_deref())?.1) };
@@ -91,8 +95,22 @@ impl HttpSource {
         &self.base
     }
 
+    /// A tile's URL; for a multichannel slide, with only `channels`.
+    fn tile_path(&self, key: TileKey, channels: &[u32]) -> String {
+        let mut url = format!("{}/tiles/{}/{}/{}", self.base, key.level, key.col, key.row);
+        if !self.info.channels.is_rgb() {
+            let list: Vec<String> = channels.iter().map(u32::to_string).collect();
+            url.push_str("?c=");
+            url.push_str(&list.join(","));
+        }
+        url
+    }
+
     fn get_image(&self, url: &str, width: u32, height: u32) -> Result<Tile> {
         let (ctype, bytes) = store::call_get(&self.agent, url, self.token.as_deref())?;
+        if ctype.as_deref() == Some(patina_core::wire::CHANNELS_MIME) {
+            return patina_core::wire::decode_channels(&bytes);
+        }
         let format = match ctype.as_deref() {
             Some("image/png") => TileFormat::Png,
             _ => TileFormat::Jpeg,
@@ -109,7 +127,8 @@ fn parse_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     serde_json::from_slice(bytes).map_err(http_err)
 }
 
-#[async_trait]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 impl TileSource for HttpSource {
     fn info(&self) -> &SlideInfo {
         &self.info
@@ -132,6 +151,32 @@ impl TileSource for HttpSource {
     async fn associated(&self, name: &str) -> Result<Tile> {
         // Size is unknown until decoded; the viewer reads it from the image.
         self.get_image(&format!("{}/associated/{name}", self.base), 0, 0)
+    }
+
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        if self.info.channels.is_rgb() {
+            return self.tile(key).await;
+        }
+        self.info.check_key(key)?;
+        let (_, _, w, h) = self
+            .info
+            .tile_bounds(key)
+            .ok_or(PatinaError::TileOutOfRange {
+                level: key.level,
+                col: key.col,
+                row: key.row,
+            })?;
+        self.get_image(&self.tile_path(key, channels), w, h)
+    }
+
+    fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
+        // A bearer token cannot ride along on a plain URL; the browser build
+        // signs in with a cookie instead and has no token.
+        if self.token.as_deref().is_some_and(|t| !t.is_empty()) {
+            return None;
+        }
+        self.info.tile_bounds(key)?;
+        Some(self.tile_path(key, channels))
     }
 }
 

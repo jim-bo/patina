@@ -6,37 +6,59 @@ mod analysis;
 mod annotate;
 mod automation;
 mod builtin;
-mod channels_ui;
-mod decode;
-mod extensions;
-mod loader;
 #[cfg(not(target_arch = "wasm32"))]
+mod catalog;
+mod channels_ui;
+mod compare_cmds;
+mod decode;
+mod dialog;
+mod explore;
+mod explore_ui;
+mod extensions;
+mod icons;
+#[cfg(not(target_arch = "wasm32"))]
+mod keychain;
+mod lens;
+mod loader;
+#[cfg(target_os = "macos")]
+mod macos;
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
+mod multiplex;
+mod multiplex_ui;
 mod objects;
 mod overview;
+mod prefs;
 mod project;
-#[cfg(not(target_arch = "wasm32"))]
 mod project_cmds;
 mod project_ui;
 mod readout;
 mod render;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
-#[cfg(not(target_arch = "wasm32"))]
+mod server_analysis;
 mod server_cmds;
-#[cfg(not(target_arch = "wasm32"))]
 mod servers;
+#[cfg(not(target_arch = "wasm32"))]
+mod study;
+#[cfg(not(target_arch = "wasm32"))]
+mod study_ui;
+mod theme;
+mod toasts;
 mod viewer;
 mod wand;
 
 pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};
 pub use builtin::Builtins;
+#[cfg(target_os = "macos")]
+pub use macos::install_open_files_handler;
 pub use project::default_config_dir;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 mod headless;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 pub use headless::run_headless;
-pub use viewer::{StartOptions, ViewerApp, automation_failed};
+pub use viewer::{AgentSender, PageState, StartOptions, ViewerApp, automation_failed};
+#[cfg(target_arch = "wasm32")]
+pub mod web;

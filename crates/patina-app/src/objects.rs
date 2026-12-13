@@ -664,21 +664,40 @@ pub fn register(r: &mut Registry) {
             ),
             |v, args| {
                 let shape = shape_arg(args)?;
+                let toggle = args["toggle"].as_bool().unwrap_or(false);
                 let set = need_annotations(v)?;
                 let ids = set.ids_in(&shape);
-                if args["toggle"].as_bool().unwrap_or(false) {
+                if toggle {
                     for id in &ids {
                         set.toggle_selected(id);
                     }
                 } else {
                     set.select(&ids);
                 }
-                Ok(json!({ "selected": set.selected_ids() }))
+                let selected = set.selected_ids().to_vec();
+                // Brushing on the slide (Explore): an area also selects the
+                // cells inside it, shared with the plots and the table.
+                let mut cells = Value::Null;
+                if let Some(d) = v.detections_mut()
+                    && !d.is_empty()
+                    && let Some(inside) = crate::explore::cells_in_shape(d, &shape)
+                {
+                    let mut cur = d.cell_selection().clone();
+                    let op = if toggle {
+                        patina_core::explore::SetOp::Add
+                    } else {
+                        patina_core::explore::SetOp::Set
+                    };
+                    cur.apply(&inside, op);
+                    cells = json!(cur.count());
+                    d.set_cell_selection(cur);
+                }
+                Ok(json!({ "selected": selected, "cells": cells }))
             },
         )
         .hidden()
         .needs_slide()
-        .describe("Select the visible annotations whose centre lies inside an area (or that a line crosses), as selection mode does with the drawing tools."),
+        .describe("Select the visible annotations whose centre lies inside an area (or that a line crosses), as selection mode does with the drawing tools. An area also selects the cells inside it (Explore); toggle adds them."),
     );
     r.add(
         Command::with_args(
@@ -1163,6 +1182,10 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.detections" => Some(Layer::Detections),
         "view.fill-detections" => Some(Layer::DetectionFill),
         "view.measurements" => Some(Layer::MeasurementPanel),
+        "multiplex.panel" => Some(Layer::GatingPanel),
+        "view.lens" => Some(Layer::Lens),
+        "explore.panel" => Some(Layer::ExplorePanel),
+        "view.density-maps" => Some(Layer::DensityMaps),
         _ => None,
     }
 }

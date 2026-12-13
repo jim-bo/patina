@@ -202,6 +202,10 @@ impl<S: TileSource> TileSource for CachedSource<S> {
     fn cache_stats(&self) -> Option<CacheStats> {
         Some(self.stats())
     }
+
+    fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
+        self.inner.tile_url(key, channels)
+    }
 }
 
 #[cfg(test)]

@@ -10,18 +10,35 @@ bar, adjusts brightness, contrast and gamma, and shows the label and macro
 images. You can draw and edit annotations with QuPath's tools (rectangle,
 ellipse, line, polygon, polyline, brush, points), classify them, undo, and
 move them in and out as QuPath-compatible GeoJSON. AI agents can drive all of
-it over MCP (`patina --mcp`). Projects keep slides, datasets, tags, key-value
-metadata (with CSV and QuPath project import), annotations and display
-settings in one SQLite file, with a browser laid out like OMERO.web; see
+it over MCP (`patina --mcp`). One slide library per computer indexes every
+slide you open or add, wherever it lives, with tags, key-value metadata (with
+CSV and QuPath project import), annotations and display settings; projects
+are collections in it, with datasets and a browser laid out like OMERO.web,
+and can be saved as a single `.patina` file to share; see
 [docs/projects.md](docs/projects.md). It reads multichannel images
 (fluorescence and multiplexed imaging) as well as brightfield. Cell
 detection runs StarDist (H&E and fluorescence) in pure Rust, grows cells,
 measures shape and per-channel intensity with QuPath's measurement names, and
 exports CSV and QuPath GeoJSON; see [docs/analysis.md](docs/analysis.md).
+For multiplexed images it measures every channel per cell compartment, gates
+markers, classifies phenotypes, counts them per region, exports and compares
+readers' calls, and has a channel lens; see [docs/multiplex.md](docs/multiplex.md).
+Compare puts slides side by side in linked panes, registers them in pure Rust
+(landmarks, automatic similarity and non-rigid alignment after VALIS's
+method), and shows the registered slide as an overlay or a lens with its
+measured error; see [docs/compare.md](docs/compare.md).
+Explore links the cells to plots: one cell selection shared by the slide, the
+table, histograms, scatter plots and heatmaps, with saved populations, UMAP
+and PCA computed in Rust, and density maps; see [docs/explore.md](docs/explore.md).
+On a server it runs blinded reader studies, with AI as a reader or an aid,
+agreement statistics and iMRMC export; see [docs/studies.md](docs/studies.md).
 Review queues step through a project's tagged slides, one decision each,
 with the label and macro images large, and export the decisions and any
 regions drawn to redact; see [docs/review.md](docs/review.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
+On the Mac it is a Mac app: the system menu bar, a unified title bar, the
+system font and accent colour, trackpad panning and files opened from
+Finder; see [docs/mac.md](docs/mac.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
 
@@ -103,7 +120,9 @@ In the app, **Sign in to a server…** on the start screen adds the server to
 the Sources list; its projects open in the same browser as local ones, with
 what your group's level forbids greyed out and the reason on hover.
 [docs/server.md](docs/server.md) covers groups, permissions, the app and the
-API. The Phase 1 prototype still serves
+API; [docs/sign-in.md](docs/sign-in.md) covers single sign-on through
+Keycloak, Entra ID, Google or any OpenID Connect provider, and signing in
+headless tools with a code. The Phase 1 prototype still serves
 plain slide files with no accounts, for quick remote viewing:
 
 ```sh
@@ -113,6 +132,22 @@ cargo run --release -p patina-app -- http://127.0.0.1:7171/slides/demo
 
 Remote tiles arrive as JPEG and are kept encoded in a 256 MB cache, so
 revisiting a region does not touch the network.
+
+### In a browser
+
+The same viewer runs in a browser, served by a Patina server: its projects,
+browser and tools, with slides read from the server and sign-in kept in an
+HttpOnly session cookie. Agents in the page get every tool through
+`window.patina` and, where the browser supports it, WebMCP.
+
+```sh
+cd crates/patina-app && trunk build --release && cd ../..
+patina serve --web crates/patina-app/dist    # prints a one-time sign-in link
+```
+
+[docs/web.md](docs/web.md) covers building, sign-in, WebMCP, the server's
+remote MCP endpoint (`/mcp`, scoped by the user's permissions) and the
+accessible controls beside the canvas.
 
 ### Driving it from an AI agent
 
@@ -125,7 +160,8 @@ claude mcp add patina -- /path/to/patina --mcp
 Every registry command is an MCP tool, plus `screenshot` (the canvas or a
 slide region as an image) and `wait`. Agents read state and annotations as
 JSON and GeoJSON, and their changes go into the same undo history and action
-log as yours. [docs/mcp.md](docs/mcp.md) has the tool list.
+log as yours. [docs/mcp.md](docs/mcp.md) has the tool list, and
+[docs/commands.md](docs/commands.md) every command.
 
 ### Checking performance
 
@@ -139,14 +175,15 @@ with no blank tiles after the first frame.
 | Crate | What it holds |
 | --- | --- |
 | `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides; annotations (shapes, classes, undo, geometry operations through `geo`) and QuPath-compatible GeoJSON. No GUI or file-format dependencies, so it builds for wasm32. |
+| `crates/patina-stats` | Agreement statistics for reader studies (Cohen's, weighted and Fleiss' kappa, Krippendorff's alpha, ICC, Bland-Altman, AUC, point matching, bootstrap), with no dependencies. |
 | `crates/patina-api` | The small, stable surface extensions build against: `Command` (optionally with JSON arguments and results), `Registry`, `Extension`, `Tool` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
-| `crates/patina-remote` | The server from the client side: `HttpSource`, a `TileSource` over HTTP(S) behind the encoded-tile cache, and `ServerStore`, a server's projects behind `ProjectStore`. |
+| `crates/patina-remote` | The server from the client side: `HttpSource`, a `TileSource` over HTTP(S) behind the encoded-tile cache, and `ServerStore`, a server's projects behind `ProjectStore`. Builds for wasm32, where it uses the page's own XHR and fetch with the session cookie. |
 | `crates/patina-analysis` | Cell detection: StarDist and Cellpose-SAM built natively (candle) from the weights their authors publish, downloaded from a built-in catalogue; tiling with seam handling, cell expansion, shape and intensity measurements, H&E colour deconvolution, model cards and folders. ONNX models through tract. Native only. |
 | `extensions/example` | An example extension (a threshold detector and a command), built into the app with `--features ext-example`. |
-| `crates/patina-project` | Local projects: a `ProjectStore` backed by one SQLite file per project (bundled SQLite), and the QuPath `project.qpproj` reader. |
-| `crates/patina-app` | The eframe/egui desktop viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. |
-| `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log; `patina-server` and `patina serve`. The desktop app never needs it. |
+| `crates/patina-project` | The slide library and project files: a `ProjectStore` backed by SQLite (bundled), one library per computer holding every slide with projects as collections, standalone `.patina` project files to import and export, and the QuPath `project.qpproj` reader. |
+| `crates/patina-app` | The eframe/egui viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. `trunk build` here makes the browser version (`index.html`, `web/`, `src/web.rs`). |
+| `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log, browser sessions, the browser version at `/` and remote MCP at `/mcp`; `patina-server` and `patina serve`. The desktop app never needs it. |
 
 Two design rules from the plan are already in place:
 
@@ -279,6 +316,10 @@ keeps its own licence:
   model was trained on MoNuSeg (CC BY-NC-SA 4.0), so check that suits your
   use. Patina shows each model's licence before download (see
   [docs/analysis.md](docs/analysis.md)).
+- **Registration** in `crates/patina-register` reimplements methods from
+  [VALIS](https://github.com/MathOnco/valis) (MIT, © 2021-2025
+  Chandler Gatenbee); its notice is in
+  [crates/patina-register/NOTICE-VALIS.md](crates/patina-register/NOTICE-VALIS.md).
 - **Dependencies** are permissively licensed (MIT, Apache-2.0, BSD and
   similar). CI runs `cargo deny check licenses` against the list in
   [deny.toml](deny.toml). egui bundles fonts under the SIL Open Font

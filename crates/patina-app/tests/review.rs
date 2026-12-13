@@ -209,7 +209,7 @@ fn blind_review_hides_names_and_keeps_its_order() {
 }
 
 #[test]
-fn candidate_regions_import_into_closed_slides() {
+fn candidate_regions_import_into_queue_slides() {
     let dir = temp_dir("candidates");
     let mut h = harness();
     settle(&mut h);
@@ -236,13 +236,20 @@ fn candidate_regions_import_into_closed_slides() {
         "review.import-candidates",
         json!({ "dir": cand.to_string_lossy() }),
     );
-    assert_eq!(out["slides"], 1, "{out}");
-    assert_eq!(out["features"], 2);
-    assert_eq!(
-        out["skipped_open"],
-        json!(["Demo multiplex"]),
-        "the open slide is skipped"
+    assert_eq!(out["slides"], 2, "{out}");
+    assert_eq!(out["features"], 4);
+    assert_eq!(out["skipped_open"], json!([]));
+    // The open slide's boxes go straight into its live annotations.
+    assert_eq!(h.state().state_json()["annotations"], 2);
+
+    // Importing again replaces earlier candidate boxes instead of adding more.
+    let again = run(
+        &mut h,
+        "review.import-candidates",
+        json!({ "dir": cand.to_string_lossy() }),
     );
+    assert_eq!(again["features"], 4, "{again}");
+    assert_eq!(h.state().state_json()["annotations"], 2);
 
     // The other slide opens with the candidates, classed Candidate.
     let st = run(&mut h, "review.next", json!({}));

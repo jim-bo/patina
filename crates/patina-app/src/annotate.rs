@@ -351,7 +351,30 @@ fn input_inner(
                     }
                 }
             }
-            if (freehand_done || closed || resp.double_clicked_by(Primary))
+            // Enter closes a clicked polygon or ends a polyline, as in
+            // QuPath; Backspace takes back the last vertex. Both are taken
+            // here so the Enter shortcut (properties) does not also fire.
+            let mut enter = false;
+            if matches!(
+                it.drawing,
+                Some(Drawing::Path {
+                    freehand: false,
+                    ..
+                })
+            ) && !ctx.egui_wants_keyboard_input()
+            {
+                let none = egui::Modifiers::NONE;
+                enter = ctx.input_mut(|i| i.consume_key(none, egui::Key::Enter));
+                if ctx.input_mut(|i| i.consume_key(none, egui::Key::Backspace))
+                    && let Some(Drawing::Path { pts, .. }) = &mut it.drawing
+                {
+                    pts.pop();
+                    if pts.is_empty() {
+                        it.drawing = None;
+                    }
+                }
+            }
+            if (freehand_done || closed || enter || resp.double_clicked_by(Primary))
                 && let Some(Drawing::Path { tool, pts, .. }) = it.drawing.take()
                 && let Some(e) = finish_path(tool, pts, min_step)
             {
@@ -753,15 +776,32 @@ fn draw_annotation(
     if opts.names
         && let Some(n) = &a.name
     {
+        // On a dark label, kept inside the canvas so names of shapes at
+        // the edge stay readable; long names are cut short.
         let b = a.shape.bounds();
         let c = map(&[(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-        painter.text(
-            c,
-            egui::Align2::CENTER_CENTER,
-            n,
-            egui::FontId::proportional(13.0),
-            Color32::WHITE,
-        );
+        let text: String = if n.chars().count() > 40 {
+            n.chars().take(39).chain(['…']).collect()
+        } else {
+            n.clone()
+        };
+        let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), Color32::WHITE);
+        let pad = egui::vec2(6.0, 3.0);
+        let size = galley.size() + 2.0 * pad;
+        let bounds = painter.clip_rect().shrink(4.0);
+        let shape_rect = ERect::from_two_pos(map(&[b[0], b[1]]), map(&[b[2], b[3]]));
+        let mut r = ERect::from_center_size(c, size);
+        if !shape_rect.intersects(painter.clip_rect()) {
+            return;
+        }
+        if bounds.width() > size.x && bounds.height() > size.y {
+            r = r.translate(egui::vec2(
+                (bounds.left() - r.left()).max(0.0) + (bounds.right() - r.right()).min(0.0),
+                (bounds.top() - r.top()).max(0.0) + (bounds.bottom() - r.bottom()).min(0.0),
+            ));
+        }
+        painter.rect_filled(r, 4.0, Color32::from_black_alpha(170));
+        painter.galley(r.min + pad, galley, Color32::WHITE);
     }
 }
 
@@ -799,47 +839,56 @@ pub fn toolbar(
     let mut run = Vec::new();
     ui.horizontal(|ui| {
         ui.add_enabled_ui(has_slide, |ui| {
-            for (t, label, key) in [
-                (Tool::Move, "Move", "M"),
-                (Tool::Rectangle, "Rectangle", "R"),
-                (Tool::Ellipse, "Ellipse", "O"),
-                (Tool::Line, "Line", "L"),
-                (Tool::Polygon, "Polygon", "P"),
-                (Tool::Polyline, "Polyline", "V"),
-                (Tool::Brush, "Brush", "B"),
-                (Tool::Wand, "Wand", "W"),
-                (Tool::Points, "Points", "."),
+            use crate::icons as ic;
+            // Icon buttons with the name and key on hover, as in QuPath and
+            // Rerun; screen readers (and tests) get the plain name.
+            let toggle = |ui: &mut egui::Ui, on: bool, text: egui::WidgetText, name: &str, tip: &str| {
+                let r = ui.selectable_label(on, text).on_hover_text(tip);
+                let name = name.to_owned();
+                r.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, on, &name)
+                });
+                r.clicked()
+            };
+            for (t, icon, label, key) in [
+                (Tool::Move, ic::HAND, "Move", "M"),
+                (Tool::Rectangle, ic::RECTANGLE, "Rectangle", "R"),
+                (Tool::Ellipse, ic::CIRCLE, "Ellipse", "O"),
+                (Tool::Line, ic::LINE_SEGMENT, "Line", "L"),
+                (Tool::Polygon, ic::POLYGON, "Polygon", "P"),
+                (Tool::Polyline, ic::PATH, "Polyline", "V"),
+                (Tool::Brush, ic::PAINT_BRUSH, "Brush", "B"),
+                (Tool::Wand, ic::MAGIC_WAND, "Wand", "W"),
+                (Tool::Points, ic::MAP_PIN, "Points", "."),
             ] {
-                if ui
-                    .selectable_label(tool == t, label)
-                    .on_hover_text(format!("{label} tool ({key})"))
-                    .clicked()
-                {
+                let tip = format!("{label} tool ({key})");
+                if toggle(ui, tool == t, ic::icon(icon).size(17.0).into(), label, &tip) {
                     run.push((t.command_id(), json!({})));
                 }
             }
-            if ui
-                .selectable_label(selecting, "Select")
-                .on_hover_text(
-                    "Selection mode (S): the drawing tools select annotations inside the shape instead of drawing",
-                )
-                .clicked()
-            {
+            if toggle(
+                ui,
+                selecting,
+                ic::with_label(ui, ic::SELECTION, "Select"),
+                "Select",
+                "Selection mode (S): the drawing tools select annotations inside the shape instead of drawing",
+            ) {
                 run.push(("tools.selection-mode", json!({})));
             }
             ui.separator();
             let [show, fill, names] = layers;
-            for (on, label, id, tip) in [
-                (show, "Show", "view.annotations", "Show annotations"),
+            for (on, icon, label, id, tip) in [
+                (show, ic::EYE, "Show", "view.annotations", "Show annotations"),
                 (
                     fill,
+                    ic::PAINT_BUCKET,
                     "Fill",
                     "view.fill-annotations",
                     "Fill annotations (F)",
                 ),
-                (names, "Names", "view.annotation-names", "Show names (N)"),
+                (names, ic::TEXT_AA, "Names", "view.annotation-names", "Show names (N)"),
             ] {
-                if ui.selectable_label(on, label).on_hover_text(tip).clicked() {
+                if toggle(ui, on, ic::with_label(ui, icon, label), label, tip) {
                     run.push((id, json!({})));
                 }
             }
@@ -968,14 +1017,14 @@ pub fn panel(
                 ui.horizontal(|ui| {
                     swatch(ui, c.color);
                     let picked = it.picked_class.as_deref() == Some(c.name.as_str());
-                    if ui
-                        .selectable_label(picked, &c.name)
-                        .on_hover_text(
-                            "Picked classes apply to new annotations; click again to unpick",
-                        )
-                        .clicked()
-                    {
+                    let r = ui.selectable_label(picked, &c.name).on_hover_text(
+                        "Picked classes apply to new annotations; click again to unpick. To class annotations you have selected, pick one and use Set selected to … below.",
+                    );
+                    if r.clicked() {
                         it.picked_class = if picked { None } else { Some(c.name.clone()) };
+                        // A mouse click leaves no keyboard focus ring behind;
+                        // the selected state already shows the pick.
+                        r.surrender_focus();
                     }
                 });
             }
@@ -1106,11 +1155,10 @@ pub fn properties_window(
     mut d: PropsDraft,
     classes: &[PathClass],
 ) -> (Option<PropsDraft>, Option<Edit>) {
-    let mut open = true;
+    let mut open = !crate::dialog::escape(ctx);
     let mut ok = false;
     let mut cancel = false;
-    egui::Window::new("Annotation properties")
-        .collapsible(false)
+    crate::dialog::window("Annotation properties", ctx)
         .resizable(false)
         .open(&mut open)
         .show(ctx, |ui| {
@@ -1140,8 +1188,8 @@ pub fn properties_window(
                     ui.text_edit_multiline(&mut d.description);
                     ui.end_row();
                 });
-            ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(crate::theme::primary_button("OK")).clicked() {
                     ok = true;
                 }
                 if ui.button("Cancel").clicked() {

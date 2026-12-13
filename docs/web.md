@@ -1,0 +1,199 @@
+# Patina in the browser
+
+The browser version is the same egui viewer as the desktop app, compiled to
+WebAssembly and served by a Patina server. It opens the server's projects in
+the same project browser and viewer, with the same tools, the same greyed-out
+controls and reasons, and the same command registry. Every slide comes from
+the server: a browser cannot read files on your computer.
+
+```sh
+# Build it once (needs the wasm32 target and trunk).
+rustup target add wasm32-unknown-unknown
+cargo install trunk --locked           # or download a release binary
+cd crates/patina-app && trunk build --release && cd ../..
+
+# Serve it. patina serve prints a one-time link that signs the browser in.
+patina serve --web crates/patina-app/dist
+#   Open Patina in a browser: http://127.0.0.1:7272/#sign-in=...
+
+# A shared server serves it the same way; people sign in with their password.
+patina-server --data /srv/patina --web /opt/patina/web --tls-cert cert.pem --tls-key key.pem ...
+```
+
+Without `--web`, the server looks for `PATINA_WEB_DIR`, then a `web/` folder
+next to its own binary; `--no-web` turns the browser version off. During
+development `trunk serve` is not needed: rebuild with `trunk build` and
+reload.
+
+## Signing in
+
+The browser never holds a credential that page scripts can read:
+
+- Signing in (`POST /api/v1/auth/session`, password or a one-time code from
+  a sign-in link) answers with an **HttpOnly, SameSite=Strict** session
+  cookie. The token is not in the reply body. Over HTTPS (`--tls-cert`, or
+  `--https-proxy` behind a proxy) the cookie is `__Host-patina_session` and
+  `Secure`; over plain HTTP on this computer it is `patina_session`.
+- Sessions end after **12 hours unused** or **7 days** after sign-in,
+  whichever comes first (`SessionPolicy` in `patina_server::server`). These
+  are the defaults the single sign-on plan proposed and are still open for
+  review.
+- Requests the cookie authenticates must carry an `x-patina-csrf` header if
+  they change anything (and sign-in itself must too). Browsers will not send
+  a custom header to another site without CORS consent, which the server
+  never gives, so another site's page cannot act as you.
+- `patina serve` has one account with no password, so it prints a link with
+  a one-time code in the `#` fragment (never sent to the server or written to
+  its logs). The code works once, within ten minutes, and the page removes it
+  from the address bar. **For another link, run `patina serve` again** (in a
+  second terminal): it finds the server already running, asks it for a new
+  code (`POST /api/v1/auth/sign-in-link` with the `local-token`), prints the
+  link and exits. A spent or expired link says so on the page, and a link
+  pasted into a tab that is already open works too.
+- Pages are sent with `X-Frame-Options: DENY`, `nosniff` and
+  `Referrer-Policy: same-origin`. Tiles of project slides are
+  `Cache-Control: private`.
+
+Single sign-on ([sign-in.md](sign-in.md)) ends in exactly this kind of
+cookie session: the sign-in dialog lists the server's providers, a button
+sends the page to the provider, and the server sets the cookie when the
+provider sends the browser back. The page never holds a token.
+
+## Agents in the page
+
+### `window.patina`
+
+```js
+await patina.ready;
+patina.tools();                                   // MCP tool list
+await patina.call("view_set", { region: [0, 0, 5000, 4000] });  // MCP tools/call result
+await patina.run("objects.add", { rectangle: [100, 100, 600, 400], class: "Tumor" });
+await patina.state();                             // state.get
+await patina.call("screenshot", { max_size: 512 }); // image content
+```
+
+Every call runs on the viewer's UI thread through the queue `patina --mcp`
+uses, so it lands in the undo history and the action log as an agent's, and
+the person watching sees it happen. The tools are the desktop's MCP tools
+([mcp.md](mcp.md)) less those that need this computer's files
+(`file.open-path`, `project.new`, model downloads and so on; the list is
+`DESKTOP_ONLY` in `crates/patina-app/src/mcp.rs`) and sign-in.
+
+### WebMCP
+
+When the browser offers [WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api)
+(`document.modelContext`, or `navigator.modelContext` in older builds and
+polyfills), `web/patina.js` registers every tool with `registerTool`, with
+its description, input schema and read-only hint. A browser agent then sees
+Patina's tools directly. `execute` returns the tool's text, or the MCP
+result object when it holds an image (screenshots). Without WebMCP nothing
+is registered and `window.patina` still works.
+
+### Remote MCP on the server
+
+`POST /mcp` serves MCP (Streamable HTTP, JSON replies) for agents that work
+on the server's data without a viewer:
+
+```sh
+claude mcp add --transport http patina https://patina.example.org/mcp \
+    --header "Authorization: Bearer $TOKEN"
+```
+
+Tools: `whoami`, `list_projects`, `project_access`, `list_slides`,
+`get_slide`, `slide_info`, `get_tile` (an image), `get_annotations`,
+`save_annotations`, `annotation_revisions`, `list_datasets`, `list_tags`,
+`tag_slides`, `set_metadata`, `audit_log`, and for analysis on the server
+`list_detectors`, `list_models`, `download_models` (administrators),
+`detect_cells`, `measure_cells`, `job_status`, `list_jobs`, `cancel_job`
+and `detections_summary`. Each call is replayed as a
+request to the server's own `/api/v1` routes with the caller's credentials,
+so an agent can see and change exactly what its user can: the same group
+levels, the same per-owner annotation rules, the same "not found" for
+projects it may not see, and every change in the audit log under the user's
+name. Requests from another site's page (an `Origin` that is not the server)
+are refused. A per-slide PHI rule, once designed, is enforced in the routes
+that read pixels and associated images, so it covers the desktop, the
+browser and agents alike.
+
+## Accessibility
+
+The viewer is a canvas, which screen readers cannot see into, so the page
+keeps an accessible layer beside it (`#patina-a11y`):
+
+- every command without required arguments as a real `<button>`, grouped by
+  menu in `<details>`, which runs it as the menu item would;
+- each button carries the state the desktop menus show: commands that
+  cannot run now (Zoom in with no slide, a write the group level forbids)
+  are `aria-disabled` with the reason as their title and announcement, and
+  toggles (layers, tools) have `aria-pressed`;
+- "What is open": project, slide, size, pixel size, how much of the slide is
+  on screen and where, zoom, visible channels, tool and annotation count, in
+  words, refreshed every few seconds;
+- a polite live region announcing what each button did.
+
+The layer is off screen until it has focus. **F6** moves between the viewer
+and the layer (the canvas keeps Tab for its own controls), and a skip link
+comes first in the page.
+
+## How it works
+
+- `patina-remote` builds for wasm32. Its HTTP calls use the page's own
+  `XMLHttpRequest` (so the cookie rides along); tiles are fetched with
+  `fetch`, up to twelve at a time, decoded when they arrive, and cached by
+  the browser. Store calls (project lists, annotations, display settings)
+  are still synchronous, as on the desktop's UI thread; moving them to
+  background jobs is a follow-up that will help slow networks.
+- `crates/patina-app/src/web.rs` starts eframe's web runner on
+  `<canvas id="patina">` and exports `patina_tools`, `patina_call` and
+  `patina_instructions` to `web/patina.js`.
+- The start screen shows the page's server only: its projects, Sign in and
+  Sign out.
+- The address bar follows the viewer: `#project=ID&slide=ID&view=X,Y,ZOOM`.
+  Opening a project or slide adds a history entry (Back returns to it);
+  panning and zooming update the current one. Reloading, or opening a copied
+  link, comes back to the same place once signed in. `web.rs` exports
+  `patina_page_state`, a JSON snapshot the UI thread keeps current (the
+  place and every command's state), which `patina.js` reads four times a
+  second.
+- Multichannel tiles travel as `application/x-patina-channels`
+  (`patina_core::wire`) with only the visible channels: tile URLs carry
+  `?c=0,3,5`, which the server passes to `TileSource::tile_channels`.
+- Slides with no detections answer `204 No Content`, not 404, so the
+  browser console stays clean.
+
+## Tests
+
+- `crates/patina-server/tests/web.rs`: cookie flags, CSRF refusals, sign-in
+  links working once, new links for signed-in callers, idle and absolute
+  expiry, the schema upgrade, the web bundle's headers, channel-subset
+  tiles, 204 for missing detections, and remote MCP acting with the
+  caller's permissions.
+- `e2e/web.mjs` (CI's end-to-end job): `patina serve` with the release
+  bundle in headless Chromium (SwiftShader WebGL). It signs in with the link,
+  checks the cookie is HttpOnly and unreadable from script, lists and calls
+  tools through `window.patina` and a stand-in `document.modelContext`, opens
+  a project slide and a 16-bit multiplex slide (and fails if it stays dark or
+  any tile request fails), checks the address bar, reload and Back, takes
+  screenshots, draws an annotation and finds it on the server, checks a
+  forged write is refused, uses the accessible layer from the keyboard
+  (disabled and pressed states included), signs out, opens a spent link,
+  gets a new one from a second `patina serve` and pastes it into the open
+  tab. It fails on any page error or unexpected failed request.
+  Screenshots land in `e2e-out/web-*.png`.
+
+```sh
+npm install --no-save playwright@1 && npx playwright install chromium
+node e2e/web.mjs target/release/patina crates/patina-app/dist
+```
+
+## Not yet
+
+- Analysis runs on the server ([analysis.md](analysis.md#on-a-patina-server)),
+  so a slide on this computer opened in the browser cannot be analysed.
+- Store calls off the UI thread (see above).
+- A real HTML sign-in form, so password managers can fill it on shared
+  servers; it will come with single sign-on's provider buttons.
+- A Content Security Policy: trunk's loader is an inline module script, so
+  a strict policy needs its hash; worth adding with the release packaging.
+- Release archives that carry the `web/` folder next to `patina-server`.
+- Single sign-on (Phase 9) and the PHI policy.

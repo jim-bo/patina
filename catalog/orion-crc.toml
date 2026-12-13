@@ -1,0 +1,61 @@
+# Orion CRC (Lin, Chen, Campton et al. 2023) on S3. Checked 2026-12-13
+# against the bucket listing and datarelease-README.md in
+# github.com/labsyspharm/ORION-CRC: 40 colorectal cancer cases (CRC33 in
+# two parts), each a 19-channel Orion immunofluorescence OME-TIFF (16-bit,
+# zlib, about 110 GB), an H&E of the same section registered to it, a cell
+# mask and a single-cell table. No checksum list; the S3 ETags are
+# multipart, so files are checked by size only.
+schema = 1
+id = "orion-crc"
+version = "2023.1"
+title = "Orion CRC: 19-plex immunofluorescence and H&E of the same section"
+homepage = "https://www.tissue-atlas.org/atlas-datasets/lin-chen-campton-2023/"
+citation = "doi:10.1038/s43018-023-00576-1"
+licence = "NOASSERTION"
+licence_note = "The data release states no licence; the code repository is MIT. Cite Lin, Chen, Campton et al., Nature Cancer 2023."
+terms = "none"
+modalities = ["multiplex immunofluorescence", "brightfield"]
+stains = ["Orion 19-channel IF", "H&E"]
+slides = 82
+size_bytes = 4_560_000_000_000
+description = "Each case is a same-section pair: the Orion image and an H&E registered to it."
+
+[source]
+adapter = "s3"
+bucket = "lin-2023-orion-crc"
+region = "us-east-1"
+prefix = "data/"
+anonymous = true
+
+[[files]]
+match = "{case}/markers.csv"
+role = "sidecar"
+case = "{case}"
+slide = "{case}-orion"
+
+[[files]]
+match = "{case}/{scan}-registered.ome.tif"
+role = "slide"
+case = "{case}"
+slide = "{case}-he"
+stain = "H&E"
+
+[[files]]
+match = "{case}/{scan}-zlib.ome.tiff"
+role = "slide"
+case = "{case}"
+slide = "{case}-orion"
+stain = "Orion 19-channel IF"
+
+[[files]]
+match = "{case}/{name}-mask.ome.tif"
+role = "mask"
+case = "{case}"
+slide = "{case}-orion"
+action = "download"
+
+[[files]]
+match = "{case}/{name}.csv"
+role = "sidecar"
+case = "{case}"
+slide = "{case}-orion"

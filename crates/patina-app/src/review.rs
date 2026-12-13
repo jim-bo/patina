@@ -80,10 +80,10 @@ impl Decision {
 
     pub fn command(self) -> &'static str {
         match self {
-            Decision::PenMark => "review.pen-mark",
-            Decision::Text => "review.text",
-            Decision::Clear => "review.clear",
-            Decision::Unsure => "review.unsure",
+            Decision::PenMark => "review.mark-pen",
+            Decision::Text => "review.mark-text",
+            Decision::Clear => "review.mark-clear",
+            Decision::Unsure => "review.mark-unsure",
         }
     }
 
@@ -756,7 +756,7 @@ impl Extension for ReviewCommands {
             .hidden()
             .needs_project()
             .requires(Permission::Annotate)
-            .describe("Add regions a detector flagged to each queue slide's saved annotations, from <slide name>.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide is skipped; close it first."),
+            .describe("Add regions a detector flagged to each queue slide's saved annotations, from <slide name>.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay."),
         );
     }
 }

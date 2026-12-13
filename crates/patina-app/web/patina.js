@@ -1,0 +1,428 @@
+// Patina in the browser: window.patina, WebMCP tools and the accessible
+// DOM layer. The viewer itself is Rust (crates/patina-app/src/web.rs); this
+// file only connects it to the page.
+//
+// window.patina
+//   ready                 Promise, resolves once the viewer runs
+//   instructions()        how an agent should use the tools
+//   tools()               MCP tool list: name, title, description,
+//                         inputSchema, annotations, command, menu
+//   call(name, args)      run a tool: MCP tools/call result
+//                         ({content, structuredContent?, isError?})
+//   run(commandId, args)  run a registry command by id ("view.set"); the
+//                         result value, or throws with the reason
+//   state()               the viewer state (state.get)
+//
+// The address bar follows the viewer: #project=ID&slide=ID&view=X,Y,ZOOM.
+// Reloading, Back and Forward, and shared links come back to the same
+// place (after signing in).
+//
+// Every call runs on the viewer's UI thread through the same queue as the
+// desktop's `patina --mcp`, so it is undoable and recorded in the action
+// log as an agent's. The page holds no credential: the server's session
+// cookie is HttpOnly.
+(() => {
+  "use strict";
+
+  let bindings = null;
+  let resolveReady;
+  const ready = new Promise((r) => (resolveReady = r));
+
+  const parse = (text) => JSON.parse(text);
+
+  async function call(name, args = {}) {
+    await ready;
+    return parse(await bindings.patina_call(name, JSON.stringify(args ?? {})));
+  }
+
+  function toolName(id) {
+    return id.replace(/[.-]/g, "_");
+  }
+
+  /// The value of a call, or an Error with the reason.
+  function unwrap(result) {
+    const text = (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    if (result.isError) throw new Error(text || "failed");
+    if (result.structuredContent !== undefined) return result.structuredContent;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  }
+
+  const patina = {
+    ready,
+    instructions: () => (bindings ? bindings.patina_instructions() : ""),
+    tools: () => (bindings ? parse(bindings.patina_tools()) : []),
+    call,
+    run: async (id, args = {}) => unwrap(await call(toolName(id), args)),
+    state: async () => unwrap(await call("state_get", {})),
+  };
+  Object.defineProperty(window, "patina", { value: Object.freeze(patina) });
+
+  // ---- WebMCP ----
+
+  /// What a WebMCP execute() returns: text for text results; the MCP
+  /// result object when it holds an image (screenshots).
+  function forWebMcp(result) {
+    const content = result.content || [];
+    if (result.isError) throw new Error(content.map((c) => c.text || "").join("\n") || "failed");
+    if (content.some((c) => c.type !== "text")) return result;
+    return content.map((c) => c.text).join("\n");
+  }
+
+  /// Register every tool with the browser's model context, if it has one
+  /// (document.modelContext; navigator.modelContext in older builds and
+  /// polyfills). Without it nothing happens: window.patina still works.
+  async function registerWebMcp(tools) {
+    const mc = document.modelContext || navigator.modelContext;
+    if (!mc || typeof mc.registerTool !== "function") return 0;
+    const done = [];
+    for (const t of tools) {
+      const tool = {
+        name: t.name,
+        title: t.title || undefined,
+        description: t.description,
+        inputSchema: t.inputSchema,
+        annotations: { readOnlyHint: !!(t.annotations && t.annotations.readOnlyHint) },
+        execute: async (input) => forWebMcp(await call(t.name, input || {})),
+      };
+      try {
+        done.push(Promise.resolve(mc.registerTool(tool)));
+      } catch (e) {
+        console.warn("WebMCP: could not register", t.name, e);
+      }
+    }
+    if (typeof mc.waitForToolsUntil === "function") mc.waitForToolsUntil(Promise.allSettled(done));
+    await Promise.allSettled(done);
+    return done.length;
+  }
+
+  // ---- the accessible layer ----
+
+  const status = (text) => {
+    const el = document.getElementById("patina-status");
+    if (el) el.textContent = text;
+  };
+
+  /// What the viewer publishes for the page (see web.rs patina_page_state).
+  function pageState() {
+    if (!bindings) return null;
+    try {
+      return JSON.parse(bindings.patina_page_state() || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  /// Why each command cannot run now (null when it can), and whether
+  /// toggles are on, by command id.
+  let commandStates = new Map();
+
+  /// Grey out buttons that cannot run now, with the reason, and mark
+  /// toggles pressed or not, as the desktop menus do. aria-disabled (not
+  /// disabled) keeps them focusable, so the reason can be read.
+  function applyCommandStates(page) {
+    commandStates = new Map((page?.commands || []).map((c) => [c.id, c]));
+    for (const b of document.querySelectorAll("#patina-commands button[data-command]")) {
+      const c = commandStates.get(b.dataset.command);
+      const reason = c?.reason || null;
+      if (reason) {
+        b.setAttribute("aria-disabled", "true");
+        b.title = reason;
+      } else {
+        b.removeAttribute("aria-disabled");
+        b.removeAttribute("title");
+      }
+      if (c && c.on !== null && c.on !== undefined) b.setAttribute("aria-pressed", String(c.on));
+      else b.removeAttribute("aria-pressed");
+    }
+  }
+
+  /// Commands as buttons, grouped by menu. Commands that need arguments
+  /// are listed with their description; agents and scripts call them.
+  function buildCommands(tools) {
+    const nav = document.getElementById("patina-commands");
+    if (!nav) return;
+    nav.replaceChildren();
+    const h = document.createElement("h2");
+    h.textContent = "Commands";
+    nav.append(h);
+    const menus = new Map();
+    for (const t of tools) {
+      if (!t.command) continue;
+      const m = t.menu || "Other";
+      if (!menus.has(m)) menus.set(m, []);
+      menus.get(m).push(t);
+    }
+    for (const [menu, list] of menus) {
+      const d = document.createElement("details");
+      const s = document.createElement("summary");
+      s.textContent = menu;
+      d.append(s);
+      const ul = document.createElement("ul");
+      for (const t of list) {
+        const li = document.createElement("li");
+        const required = (t.inputSchema && t.inputSchema.required) || [];
+        if (required.length === 0) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = t.title || t.command;
+          b.dataset.command = t.command;
+          b.setAttribute("aria-description", t.description || "");
+          b.addEventListener("click", () => act(t));
+          li.append(b);
+        } else {
+          li.textContent = `${t.title || t.command}: ${t.description || ""}`;
+        }
+        ul.append(li);
+      }
+      d.append(ul);
+      nav.append(d);
+    }
+  }
+
+  async function act(t) {
+    const reason = commandStates.get(t.command)?.reason;
+    if (reason) {
+      status(`${t.title}: not available. ${humanReason(reason)}`);
+      return;
+    }
+    try {
+      const r = await call(t.name, {});
+      const text = (r.content || []).filter((c) => c.type === "text").map((c) => c.text).join(" ");
+      status(r.isError ? `${t.title}: ${text}` : `${t.title}: done`);
+    } catch (e) {
+      status(`${t.title}: ${e.message || e}`);
+    }
+    refreshState();
+  }
+
+  /// "view.zoom-in needs an open slide" reads "Open a slide first."
+  function humanReason(r) {
+    if (/needs an open slide/.test(r)) return "Open a slide first.";
+    if (/needs an open project/.test(r)) return "Open a project first.";
+    return r;
+  }
+
+  /// Numbers people read: 0.6499999761581421 becomes 0.65.
+  const num = (v, digits = 3) => Number(Number(v).toPrecision(digits)).toLocaleString();
+
+  function toolTitle(name) {
+    const t = patina.tools().find((t) => t.command === `tools.${name}`);
+    return t ? t.title || name : name;
+  }
+
+  /// How much of the slide is on screen, in words.
+  function describeView(s) {
+    const r = s.visible_rect;
+    if (!r || !s.width || !s.height) return null;
+    const x0 = Math.max(0, r[0]), y0 = Math.max(0, r[1]);
+    const x1 = Math.min(s.width, r[2]), y1 = Math.min(s.height, r[3]);
+    const shown = Math.max(0, x1 - x0) * Math.max(0, y1 - y0) / (s.width * s.height);
+    if (shown >= 0.98) return "the whole slide";
+    const cx = Math.round(((x0 + x1) / 2 / s.width) * 100);
+    const cy = Math.round(((y0 + y1) / 2 / s.height) * 100);
+    const pct = shown < 0.001 ? "under 0.1%" : `${num(shown * 100, 2)}%`;
+    let text = `${pct} of the slide, centred ${cx}% across and ${cy}% down`;
+    if (s.microns_per_pixel) {
+      const w = (x1 - x0) * s.microns_per_pixel;
+      text += w >= 1000 ? `, ${num(w / 1000)} mm wide` : `, ${num(w)} µm wide`;
+    }
+    return text;
+  }
+
+  /// A short description of what is open, as a definition list.
+  async function refreshState() {
+    const dl = document.getElementById("patina-state");
+    if (!dl || document.hidden) return;
+    let s;
+    try {
+      s = await patina.state();
+    } catch {
+      return;
+    }
+    const rows = [];
+    if (s.project) rows.push(["Project", `${s.project.name} (${s.project.slides} ${s.project.slides === 1 ? "slide" : "slides"})`]);
+    if (s.slide) {
+      rows.push(["Slide", s.slide]);
+      rows.push(["Size", `${Number(s.width).toLocaleString()} × ${Number(s.height).toLocaleString()} pixels`]);
+      if (s.microns_per_pixel) rows.push(["Pixel size", `${num(s.microns_per_pixel)} µm`]);
+      const view = describeView(s);
+      if (view) rows.push(["Showing", view]);
+      if (s.zoom) rows.push(["Zoom", `${num(s.zoom * 100)}% of full resolution`]);
+      if (s.channels && s.channels.length) rows.push(["Channels shown", s.channels.filter((c) => c.visible).map((c) => c.name).join(", ") || "none"]);
+      rows.push(["Tool", toolTitle(s.tool)]);
+      const sel = s.selected && s.selected.length ? `, ${s.selected.length} selected` : "";
+      rows.push(["Annotations", `${s.annotations}${sel}`]);
+      if (s.detections) rows.push(["Detections", Number(s.detections).toLocaleString()]);
+      if (s.undo) rows.push(["Undo", s.undo]);
+    } else if (s.project) {
+      rows.push(["Slide", "none open; pick one in the project browser"]);
+    } else {
+      rows.push(["Slide", "none open"]);
+    }
+    const frag = document.createDocumentFragment();
+    for (const [k, v] of rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = k;
+      const dd = document.createElement("dd");
+      dd.textContent = v;
+      frag.append(dt, dd);
+    }
+    dl.replaceChildren(frag);
+  }
+
+  // ---- the address bar ----
+
+  /// #project=ID&slide=ID&view=X,Y,ZOOM as an object.
+  function parsePlace(hash) {
+    const p = new URLSearchParams((hash || "").replace(/^#/, ""));
+    if (p.has("sign-in")) return null;
+    const view = (p.get("view") || "").split(",").map(Number);
+    return {
+      project: p.get("project"),
+      slide: p.get("slide"),
+      view: view.length === 3 && view.every(Number.isFinite) ? view : null,
+    };
+  }
+
+  function placeHash(place) {
+    if (!place?.project) return "";
+    // Written by hand so the view's commas stay readable.
+    let h = `#project=${encodeURIComponent(place.project)}`;
+    if (place.slide && !place.browser) {
+      h += `&slide=${encodeURIComponent(place.slide)}`;
+      if (place.view) h += `&view=${place.view.map((v, i) => (i < 2 ? Math.round(v) : Number(v.toPrecision(4)))).join(",")}`;
+    }
+    return h;
+  }
+
+  let lastPlace = null;
+  let restoring = false;
+
+  /// Follow the viewer: a new project or slide is a new history entry, so
+  /// Back returns to it; panning and zooming only update the current one.
+  function trackPlace(place) {
+    if (restoring || !place) return;
+    const hash = placeHash(place);
+    if (hash === (location.hash || "")) {
+      lastPlace = place;
+      return;
+    }
+    const moved = !lastPlace || lastPlace.project !== place.project || (lastPlace.browser ? null : lastPlace.slide) !== (place.browser ? null : place.slide);
+    const url = hash || location.pathname;
+    if (moved && lastPlace) history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
+    lastPlace = place;
+    document.title = place.slide_name && !place.browser ? `${place.slide_name} – Patina` : "Patina";
+  }
+
+  /// Go to a place from the address bar: open the project and slide and
+  /// set the view, through the same commands an agent would use.
+  async function goTo(want) {
+    if (!want?.project) return;
+    restoring = true;
+    try {
+      const now = pageState()?.place || {};
+      if (now.project !== want.project) {
+        await patina.run("server.open-project", { server: location.origin, project: want.project });
+      }
+      if (want.slide) {
+        const cur = pageState()?.place || {};
+        if (cur.slide !== want.slide || cur.browser) {
+          await patina.run("project.open-slide", { slide: want.slide });
+        }
+        await call("wait", {});
+        if (want.view) await patina.run("view.set", { center: [want.view[0], want.view[1]], zoom: want.view[2] });
+      } else if (!(pageState()?.place || {}).browser) {
+        await patina.run("project.browser");
+      }
+    } catch (e) {
+      status(`Could not open the linked place: ${e.message || e}`);
+    } finally {
+      restoring = false;
+      lastPlace = pageState()?.place || null;
+    }
+  }
+
+  /// After sign-in, return to the place in the address bar.
+  /// The address bar keeps the place until then, even if signing in by
+  /// hand takes a while.
+  async function restorePlace(want) {
+    if (!want?.project) return;
+    restoring = true;
+    for (;;) {
+      let servers = [];
+      try {
+        servers = await patina.run("server.list");
+      } catch {}
+      if (servers[0]?.signed_in) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await goTo(want);
+  }
+
+  addEventListener("popstate", () => {
+    const want = parsePlace(location.hash);
+    if (want?.project) goTo(want);
+  });
+
+  // A sign-in link pasted into an open tab changes only the fragment,
+  // which does not reload the page; reload so the new code is used.
+  addEventListener("hashchange", () => {
+    if (location.hash.startsWith("#sign-in=")) location.reload();
+  });
+
+  function watchPage() {
+    const page = pageState();
+    if (!page) return;
+    applyCommandStates(page);
+    trackPlace(page.place);
+  }
+
+  // The canvas keeps keyboard focus for its own shortcuts (Tab included),
+  // so F6, the usual key for moving between parts of a page, moves
+  // between the viewer and the accessible controls.
+  addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "F6") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const panel = document.getElementById("patina-a11y");
+      const canvas = document.getElementById("patina");
+      if (panel && panel.contains(document.activeElement)) canvas?.focus();
+      else panel?.querySelector("summary, button, a, [tabindex]")?.focus();
+    },
+    { capture: true },
+  );
+
+  // ---- start ----
+
+  async function connect(b) {
+    bindings = b;
+    while (!bindings.patina_is_ready()) await new Promise((r) => setTimeout(r, 25));
+    const loading = document.getElementById("patina-loading");
+    if (loading) loading.hidden = true;
+    const tools = patina.tools();
+    resolveReady(patina);
+    buildCommands(tools);
+    const linked = parsePlace(location.hash);
+    if (linked?.project) restoring = true;
+    watchPage();
+    setInterval(watchPage, 250);
+    refreshState();
+    setInterval(refreshState, 3000);
+    restorePlace(linked);
+    const n = await registerWebMcp(tools);
+    if (n) console.info(`Patina: ${n} WebMCP tools registered`);
+    window.dispatchEvent(new CustomEvent("patina-api-ready", { detail: { tools: tools.length, webmcp: n } }));
+  }
+
+  // Trunk's loader puts the wasm exports on window.wasmBindings and then
+  // fires TrunkApplicationStarted.
+  if (window.wasmBindings) connect(window.wasmBindings);
+  else addEventListener("TrunkApplicationStarted", () => connect(window.wasmBindings), { once: true });
+})();

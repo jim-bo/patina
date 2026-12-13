@@ -1,0 +1,209 @@
+//! Fetching one file of a lock whole, from its source, checked.
+//!
+//! The file lands as `<name>.part`, resumed with a range request if a
+//! partial download is there. Its size is checked first, so a truncated
+//! transfer is caught before hashing; then its checksum when the lock has an
+//! `md5:` or `sha256:` one. Only then is it renamed into place.
+
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use md5::Md5;
+use sha2::{Digest, Sha256};
+
+use crate::lock::LockRow;
+use crate::resolve::agent;
+
+/// What [`fetch`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchOutcome {
+    pub path: PathBuf,
+    /// False when the file was already there and checked.
+    pub downloaded: bool,
+    /// `size+md5`, `size+sha256`, or `size` when the lock has no checksum
+    /// that can be checked (multipart S3 ETags).
+    pub checked: String,
+}
+
+fn https(url: &str) -> Result<String, String> {
+    if let Some(rest) = url.strip_prefix("s3://") {
+        let (b, k) = rest.split_once('/').ok_or("bad s3 URL")?;
+        Ok(format!("https://{b}.s3.amazonaws.com/{}", encode(k)))
+    } else if let Some(rest) = url.strip_prefix("gs://") {
+        let (b, k) = rest.split_once('/').ok_or("bad gs URL")?;
+        Ok(format!("https://storage.googleapis.com/{b}/{}", encode(k)))
+    } else if url.starts_with("https://") || url.starts_with("http://") {
+        Ok(url.to_owned())
+    } else {
+        Err(format!("{url}: not a URL Patina can fetch"))
+    }
+}
+
+fn encode(k: &str) -> String {
+    let mut out = String::new();
+    for b in k.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~/".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// Check a local file against a lock row: size, then checksum.
+pub fn verify(path: &Path, row: &LockRow) -> Result<String, String> {
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .len();
+    if size != row.size {
+        return Err(format!(
+            "{}: {size} bytes, the lock says {} (truncated or changed)",
+            path.display(),
+            row.size
+        ));
+    }
+    let (kind, want) = row.checksum.split_once(':').unwrap_or(("", ""));
+    let got = match kind {
+        "md5" => hash::<Md5>(path)?,
+        "sha256" => hash::<Sha256>(path)?,
+        _ => return Ok("size".into()),
+    };
+    if !got.eq_ignore_ascii_case(want) {
+        return Err(format!(
+            "{}: {kind} {got}, the lock says {want}",
+            path.display()
+        ));
+    }
+    Ok(format!("size+{kind}"))
+}
+
+fn hash<D: Digest>(path: &Path) -> Result<String, String> {
+    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut d = D::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        d.update(&buf[..n]);
+    }
+    Ok(d.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Download `row` into `dir` (as its key's file name), resuming a partial
+/// download, and check it. A file already there that checks out is kept.
+pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
+    let name = row
+        .key
+        .rsplit('/')
+        .next()
+        .filter(|n| !n.is_empty() && *n != "." && *n != "..")
+        .ok_or_else(|| format!("bad key {:?}", row.key))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dest = dir.join(name);
+    if dest.exists()
+        && let Ok(checked) = verify(&dest, row)
+    {
+        return Ok(FetchOutcome {
+            path: dest,
+            downloaded: false,
+            checked,
+        });
+    }
+    let part = dir.join(format!("{name}.part"));
+    let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    let url = https(&row.url)?;
+    let agent = agent();
+    let mut req = agent.get(&url);
+    let resume = have > 0 && have < row.size;
+    if resume {
+        req = req.header("Range", &format!("bytes={have}-"));
+    }
+    let resp = req.call().map_err(|e| format!("{url}: {e}"))?;
+    let status = resp.status().as_u16();
+    let append = resume && status == 206;
+    let mut out = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .open(&part)
+        .map_err(|e| format!("{}: {e}", part.display()))?;
+    let mut body = resp
+        .into_body()
+        .into_with_config()
+        .limit(row.size.saturating_add(1))
+        .reader();
+    std::io::copy(&mut body, &mut out).map_err(|e| format!("{url}: {e}"))?;
+    out.flush().map_err(|e| e.to_string())?;
+    drop(out);
+    let checked = match verify(&part, row) {
+        Ok(c) => c,
+        Err(e) => {
+            // A wrong size may be a dropped connection: keep it to resume.
+            // A wrong checksum is bad data: remove it.
+            if !e.contains("bytes, the lock says") {
+                let _ = std::fs::remove_file(&part);
+            }
+            return Err(e);
+        }
+    };
+    std::fs::rename(&part, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    Ok(FetchOutcome {
+        path: dest,
+        downloaded: true,
+        checked,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(size: u64, checksum: &str) -> LockRow {
+        LockRow {
+            key: "images/a.tif".into(),
+            url: "s3://b/images/a.tif".into(),
+            size,
+            checksum: checksum.into(),
+            case: String::new(),
+            slide: String::new(),
+            role: "slide".into(),
+            dataset: String::new(),
+            stain: String::new(),
+            licence: String::new(),
+            action: "download".into(),
+        }
+    }
+
+    #[test]
+    fn size_is_checked_before_the_checksum() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.tif");
+        std::fs::write(&p, b"hello").unwrap();
+        // md5("hello")
+        let md5 = "md5:5d41402abc4b2a76b9719d911017c592";
+        assert_eq!(verify(&p, &row(5, md5)).unwrap(), "size+md5");
+        let e = verify(&p, &row(6, md5)).unwrap_err();
+        assert!(e.contains("truncated"), "{e}");
+        assert!(verify(&p, &row(5, "md5:00000000000000000000000000000000")).is_err());
+        assert_eq!(verify(&p, &row(5, "etag:abc-3")).unwrap(), "size");
+        let sha = "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        assert_eq!(verify(&p, &row(5, sha)).unwrap(), "size+sha256");
+        // Already there and good: kept, not downloaded.
+        let out = fetch(&row(5, md5), dir.path()).unwrap();
+        assert!(!out.downloaded);
+    }
+
+    #[test]
+    fn urls() {
+        assert_eq!(
+            https("s3://camelyon-dataset/CAMELYON16/a b.tif").unwrap(),
+            "https://camelyon-dataset.s3.amazonaws.com/CAMELYON16/a%20b.tif"
+        );
+        assert!(https("/tmp/x").is_err());
+    }
+}

@@ -14,7 +14,7 @@ use patina_core::{GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo}
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = r#"
 CREATE TABLE meta (
@@ -31,6 +31,9 @@ CREATE TABLE user (
     oidc_issuer TEXT,
     oidc_subject TEXT,
     is_admin INTEGER NOT NULL DEFAULT 0,
+    -- The single sign-on provider whose group mapping made this user an
+    -- administrator, so a later sign-in can take it back (schema 3).
+    admin_managed_by TEXT,
     disabled INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     UNIQUE (oidc_issuer, oidc_subject)
@@ -43,7 +46,9 @@ CREATE TABLE token (
     name TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     last_used_at TEXT,
-    expires_at TEXT
+    expires_at TEXT,
+    -- Browser sessions end after this many seconds unused (schema 2).
+    idle_secs INTEGER
 );
 CREATE TABLE grp (
     id INTEGER PRIMARY KEY,
@@ -56,6 +61,9 @@ CREATE TABLE member (
     group_id INTEGER NOT NULL REFERENCES grp(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     role TEXT NOT NULL,
+    -- The single sign-on provider whose group mapping granted this
+    -- membership; NULL for memberships made by hand (schema 3).
+    managed_by TEXT,
     PRIMARY KEY (group_id, user_id)
 );
 CREATE TABLE project (
@@ -105,6 +113,9 @@ CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit
 CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 "#;
+
+#[path = "study_db.rs"]
+mod study_db;
 
 fn db(e: rusqlite::Error) -> PatinaError {
     PatinaError::Backend(format!("server database: {e}"))
@@ -249,12 +260,33 @@ impl Db {
                     |r| r.get(0),
                 )
                 .map_err(db)?;
-            if v.parse::<i64>().unwrap_or(0) > SCHEMA_VERSION {
+            let v = v.parse::<i64>().unwrap_or(0);
+            if v > SCHEMA_VERSION {
                 return Err(PatinaError::Unsupported(format!(
                     "the server database was made by a newer Patina (schema {v})"
                 )));
             }
+            if v < 2 {
+                conn.execute_batch(
+                    "BEGIN;
+                     ALTER TABLE token ADD COLUMN idle_secs INTEGER;
+                     UPDATE meta SET value = '2' WHERE key = 'schema_version';
+                     COMMIT;",
+                )
+                .map_err(db)?;
+            }
+            if v < 3 {
+                conn.execute_batch(
+                    "BEGIN;
+                     ALTER TABLE member ADD COLUMN managed_by TEXT;
+                     ALTER TABLE user ADD COLUMN admin_managed_by TEXT;
+                     UPDATE meta SET value = '3' WHERE key = 'schema_version';
+                     COMMIT;",
+                )
+                .map_err(db)?;
+            }
         }
+        study_db::create(&conn).map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -371,13 +403,152 @@ impl Db {
         })
     }
 
+    // ---- single sign-on ----
+
+    /// The user signed in through `issuer` as `subject`, if any.
+    pub fn user_by_oidc(&self, issuer: &str, subject: &str) -> Result<Option<User>> {
+        self.with(|c| {
+            c.query_row(
+                &format!(
+                    "SELECT {USER_COLS} FROM user WHERE oidc_issuer = ?1 AND oidc_subject = ?2"
+                ),
+                params![issuer, subject],
+                user_row,
+            )
+            .optional()
+        })
+    }
+
+    /// Is this login taken?
+    pub fn login_exists(&self, login: &str) -> Result<bool> {
+        self.with(|c| {
+            c.query_row("SELECT count(*) FROM user WHERE login = ?1", [login], |r| {
+                r.get::<_, i64>(0)
+            })
+        })
+        .map(|n| n > 0)
+    }
+
+    /// Tie a user to a single sign-on identity. Refused if another user
+    /// already has it.
+    pub fn link_oidc(&self, user: i64, issuer: &str, subject: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET oidc_issuer = ?2, oidc_subject = ?3 WHERE id = ?1",
+                params![user, issuer, subject],
+            )
+        })
+        .map_err(|e| match e {
+            PatinaError::Backend(m) if m.contains("UNIQUE") => {
+                PatinaError::Backend("another user already has this sign-in".into())
+            }
+            e => e,
+        })?;
+        Ok(())
+    }
+
+    pub fn set_display_name(&self, user: i64, name: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET display_name = ?2 WHERE id = ?1",
+                params![user, name],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Who made the user an administrator: `None` by hand (or not an
+    /// administrator), `Some(provider)` through that provider's mapping.
+    pub fn admin_managed_by(&self, user: i64) -> Result<Option<String>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT admin_managed_by FROM user WHERE id = ?1",
+                [user],
+                |r| r.get(0),
+            )
+        })
+    }
+
+    /// Make the user an administrator or not, recording which provider's
+    /// mapping did it (`None`: by hand).
+    pub fn set_admin(&self, user: i64, admin: bool, managed_by: Option<&str>) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE user SET is_admin = ?2, admin_managed_by = ?3 WHERE id = ?1",
+                params![user, admin, managed_by],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The membership's role and whether a provider manages it.
+    pub fn membership(&self, group: i64, user: i64) -> Result<Option<(GroupRole, Option<String>)>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT role, managed_by FROM member WHERE group_id = ?1 AND user_id = ?2",
+                params![group, user],
+                |r| Ok((parse_role(&r.get::<_, String>(0)?), r.get(1)?)),
+            )
+            .optional()
+        })
+    }
+
+    /// Add or change a membership on behalf of a provider's mapping.
+    pub fn set_managed_member(
+        &self,
+        group: i64,
+        user: i64,
+        role: GroupRole,
+        provider: &str,
+    ) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO member (group_id, user_id, role, managed_by) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (group_id, user_id) DO UPDATE SET role = ?3, managed_by = ?4",
+                params![group, user, role_str(role), provider],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The groups whose membership `provider` manages for `user`.
+    pub fn managed_groups(&self, user: i64, provider: &str) -> Result<Vec<i64>> {
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT group_id FROM member WHERE user_id = ?1 AND managed_by = ?2 ORDER BY group_id",
+            )?;
+            s.query_map(params![user, provider], |r| r.get(0))?.collect()
+        })
+    }
+
     // ---- tokens ----
 
     pub fn add_token(&self, user: i64, hash: &str, name: &str) -> Result<()> {
+        self.add_session(user, hash, name, None, None)
+    }
+
+    /// A token that ends at `expires_at` (RFC 3339), or after `idle_secs`
+    /// unused, such as a browser session.
+    pub fn add_session(
+        &self,
+        user: i64,
+        hash: &str,
+        name: &str,
+        expires_at: Option<&str>,
+        idle_secs: Option<u64>,
+    ) -> Result<()> {
         self.with(|c| {
             c.execute(
-                "INSERT INTO token (user_id, hash, name, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![user, hash, name, now()],
+                "INSERT INTO token (user_id, hash, name, created_at, expires_at, idle_secs)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    user,
+                    hash,
+                    name,
+                    now(),
+                    expires_at,
+                    idle_secs.map(|s| s as i64)
+                ],
             )
         })?;
         Ok(())
@@ -392,7 +563,11 @@ impl Db {
                     "SELECT u.id, u.login, u.display_name, u.is_admin, u.disabled
                      FROM token t JOIN user u ON u.id = t.user_id
                      WHERE t.hash = ?1 AND u.disabled = 0
-                       AND (t.expires_at IS NULL OR t.expires_at > ?2)",
+                       AND (t.expires_at IS NULL OR t.expires_at > ?2)
+                       AND (t.idle_secs IS NULL
+                            OR strftime('%s', ?2)
+                               - strftime('%s', COALESCE(t.last_used_at, t.created_at))
+                               < t.idle_secs)",
                     params![hash, t],
                     user_row,
                 )
@@ -500,7 +675,7 @@ impl Db {
         self.with(|c| {
             c.execute(
                 "INSERT INTO member (group_id, user_id, role) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (group_id, user_id) DO UPDATE SET role = ?3",
+                 ON CONFLICT (group_id, user_id) DO UPDATE SET role = ?3, managed_by = NULL",
                 params![group, user, role_str(role)],
             )
         })?;

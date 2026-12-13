@@ -11,6 +11,7 @@
 //! UI thread through the same queue as `--automation-port`, so an agent's
 //! changes land in the undo history and the action log (as `agent`).
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};
@@ -18,12 +19,15 @@ use serde_json::{Value, json};
 use crate::automation::Cmd;
 
 /// Protocol versions this server speaks, newest first.
+#[cfg(not(target_arch = "wasm32"))]
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// Commands that only make sense for a person at the keyboard: they open
 /// dialogs or edit the clipboard.
-const UI_ONLY: [&str; 7] = [
+pub(crate) const UI_ONLY: [&str; 9] = [
     "file.open",
+    "catalog.browse",
+    "project.add-folder",
     "file.open-folder",
     "file.open-url",
     "objects.properties",
@@ -32,7 +36,7 @@ const UI_ONLY: [&str; 7] = [
     "file.demo-multiplex",
 ];
 
-const INSTRUCTIONS: &str = "Patina is a whole-slide image viewer for digital pathology. \
+pub const INSTRUCTIONS: &str = "Patina is a whole-slide image viewer for digital pathology. \
 Coordinates are level-0 slide pixels (x right, y down). Start with state_get to see the open slide, \
 its size, pixel size (microns_per_pixel) and the visible region; open one with file_open_path or file_demo. \
 Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view). \
@@ -98,8 +102,55 @@ pub fn tools(commands: &[Value]) -> Vec<Value> {
     out
 }
 
+/// Commands that need this computer's files or a desktop-only feature, so
+/// the browser build offers them to neither agents nor the DOM layer.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub const DESKTOP_ONLY: &[&str] = &[
+    "file.open-path",
+    "file.import-annotations",
+    "file.export-annotations",
+    "project.new",
+    "project.open",
+    "project.recent",
+    "project.import-csv",
+    "project.relink",
+    "analysis.download-models",
+    "analysis.download-status",
+    "analysis.list-models",
+    "settings.data-folder",
+    "detections.export-csv",
+    "detections.export-geojson",
+    "detections.import-geojson",
+    // The page signs in with its own form; agents use the session as is.
+    "server.sign-in",
+    "server.sign-in-sso",
+    "server.sign-in-device",
+];
+
+/// Commands as the MCP tool list, without the desktop-only ones.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn web_tools(commands: &[Value]) -> Vec<Value> {
+    let commands: Vec<Value> = commands
+        .iter()
+        .filter(|c| !DESKTOP_ONLY.contains(&c["id"].as_str().unwrap_or("")))
+        .cloned()
+        .collect();
+    let mut tools = tools(&commands);
+    // Keep the command's id and menu, for the DOM layer.
+    for t in &mut tools {
+        if let Some(c) = commands
+            .iter()
+            .find(|c| tool_name(c["id"].as_str().unwrap_or("")) == t["name"])
+        {
+            t["command"] = c["id"].clone();
+            t["menu"] = c["menu"].clone();
+        }
+    }
+    tools
+}
+
 /// How a tool call becomes an automation command.
-fn to_cmd(name: &str, args: &Value, commands: &[Value]) -> Result<Cmd, String> {
+pub fn to_cmd(name: &str, args: &Value, commands: &[Value]) -> Result<Cmd, String> {
     match name {
         "screenshot" => {
             let region = args["region"]
@@ -115,10 +166,18 @@ fn to_cmd(name: &str, args: &Value, commands: &[Value]) -> Result<Cmd, String> {
         }
         "wait" => Ok(Cmd::Wait),
         _ => {
-            let id = commands
-                .iter()
-                .filter_map(|c| c["id"].as_str())
-                .find(|id| tool_name(id) == name && !UI_ONLY.contains(id))
+            let ids = || commands.iter().filter_map(|c| c["id"].as_str());
+            // A tool named after a renamed command runs the new one, if
+            // this tool list offers it.
+            let id = ids()
+                .find(|id| tool_name(id) == name)
+                .or_else(|| {
+                    crate::extensions::RENAMED
+                        .iter()
+                        .find(|(old, _)| tool_name(old) == name)
+                        .and_then(|(_, new)| ids().find(|id| id == new))
+                })
+                .filter(|id| !UI_ONLY.contains(id))
                 .ok_or_else(|| format!("unknown tool {name}"))?;
             let args = if args.is_null() {
                 json!({})
@@ -131,7 +190,7 @@ fn to_cmd(name: &str, args: &Value, commands: &[Value]) -> Result<Cmd, String> {
 }
 
 /// The `result` of a `tools/call`, from the automation reply line.
-fn call_result(name: &str, reply: &str) -> Value {
+pub fn call_result(name: &str, reply: &str) -> Value {
     let r: Value = serde_json::from_str(reply).unwrap_or(json!({ "ok": false, "error": reply }));
     if r["ok"] != true {
         let msg = r["error"].as_str().unwrap_or("failed").to_owned();
@@ -161,6 +220,7 @@ fn call_result(name: &str, reply: &str) -> Value {
 
 /// Answer one JSON-RPC message. `call` runs an automation command on the
 /// UI thread and returns its reply line. Notifications get no answer.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn handle(
     msg: &Value,
     commands: &[Value],
@@ -211,6 +271,7 @@ pub fn handle(
 
 /// Serve MCP on stdin and stdout on a background thread. When stdin
 /// closes the client has gone, so the viewer quits.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn serve_stdio(
     commands: Vec<Value>,
     mut call: impl FnMut(Cmd) -> Result<String, String> + Send + 'static,
@@ -297,6 +358,39 @@ mod tests {
     }
 
     #[test]
+    fn the_browser_build_leaves_out_desktop_only_commands() {
+        let r = crate::extensions::registry();
+        let cmds: Vec<Value> = r
+            .commands()
+            .iter()
+            .map(patina_api::Command::describe_json)
+            .collect();
+        let tools = web_tools(&cmds);
+        let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+        for n in [
+            "view_set",
+            "state_get",
+            "server_open_project",
+            "objects_add",
+            "screenshot",
+        ] {
+            assert!(names.contains(&n), "{n} missing");
+        }
+        for n in [
+            "file_open_path",
+            "server_sign_in",
+            "server_sign_in_sso",
+            "server_sign_in_device",
+            "project_new",
+        ] {
+            assert!(!names.contains(&n), "{n} should be left out");
+        }
+        let t = tools.iter().find(|t| t["name"] == "view_set").unwrap();
+        assert_eq!(t["command"], "view.set");
+        assert_eq!(t["menu"], "View");
+    }
+
+    #[test]
     fn initialize_negotiates_and_notifications_are_silent() {
         let cmds = commands();
         let init = handle(
@@ -361,5 +455,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r["result"]["isError"], true);
+    }
+
+    #[test]
+    fn old_tool_names_run_renamed_commands() {
+        let cmds = commands();
+        let cmd = to_cmd("image_channels_show_all", &json!({}), &cmds).unwrap();
+        assert_eq!(cmd, Cmd::Run("image.show-all-channels".into(), json!({})));
+        let list = tools(&cmds);
+        assert!(!list.iter().any(|t| t["name"] == "image_channels_show_all"));
+        // Not offered when the new command is not in this tool list.
+        assert!(to_cmd("stats_view_open", &json!({}), &cmds).is_err());
     }
 }

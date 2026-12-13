@@ -1,0 +1,256 @@
+//! One HTTP call, on the desktop and in the browser.
+//!
+//! The desktop uses ureq (blocking, rustls, the system's trust store). The
+//! browser build uses the page's own `XMLHttpRequest`, so requests go to
+//! the server the page came from, with the browser's session cookie and
+//! never a token in Rust's hands. Store calls there are synchronous for
+//! now, as they are on the desktop's UI thread; tiles, the bulk of the
+//! traffic, are fetched asynchronously by the viewer (see
+//! [`crate::HttpSource::tile_url`]).
+
+use patina_core::{PatinaError, Result};
+use serde_json::Value;
+
+use crate::http_err;
+use crate::store::ConnectOptions;
+
+/// Biggest reply read (a slide's annotations can be large).
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_BODY: u64 = 1 << 30;
+
+/// The header browsers cannot send cross-site without the server's
+/// consent, which the server requires on cookie-authenticated writes.
+pub const CSRF_HEADER: &str = "x-patina-csrf";
+
+/// A reply: status, content type and body.
+pub struct Reply {
+    pub status: u16,
+    pub content_type: Option<String>,
+    pub body: Vec<u8>,
+}
+
+/// Turn a non-2xx reply into the error the server meant.
+pub fn status_error(status: u16, body: &str) -> PatinaError {
+    let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    let msg = v["message"]
+        .as_str()
+        .map_or_else(|| body.trim().to_owned(), str::to_owned);
+    match status {
+        401 => PatinaError::Unauthorized(msg),
+        403 => PatinaError::Forbidden(msg),
+        404 => PatinaError::NotFound(msg),
+        409 => PatinaError::Conflict {
+            expected: v["expected"].as_u64().unwrap_or(0),
+            actual: v["actual"].as_u64().unwrap_or(0),
+        },
+        501 => PatinaError::Unsupported(msg),
+        // Too many failed sign-ins: the message says how long to wait.
+        429 => PatinaError::Backend(msg),
+        _ => PatinaError::Backend(format!("server answered {status}: {msg}")),
+    }
+}
+
+/// Makes HTTP calls. Cheap to clone.
+#[derive(Clone)]
+pub struct Agent {
+    #[cfg(not(target_arch = "wasm32"))]
+    inner: ureq::Agent,
+}
+
+impl Agent {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new(opts: &ConnectOptions) -> Result<Self> {
+        use std::sync::Arc;
+        use ureq::tls::{Certificate, RootCerts, TlsConfig};
+        let roots =
+            match &opts.ca_pem {
+                Some(pem) => RootCerts::new_with_certs(&[Certificate::from_pem(pem)
+                    .map_err(|e| http_err(format!("CA certificate: {e}")))?]),
+                None => RootCerts::PlatformVerifier,
+            };
+        // ring rather than aws-lc-rs: it builds everywhere without cmake or NASM.
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let tls = TlsConfig::builder()
+            .root_certs(roots)
+            .unversioned_rustls_crypto_provider(provider)
+            .build();
+        Ok(Self {
+            inner: ureq::Agent::config_builder()
+                .timeout_global(Some(std::time::Duration::from_secs(60)))
+                .http_status_as_error(false)
+                .tls_config(tls)
+                .build()
+                .into(),
+        })
+    }
+
+    /// In the browser the page's origin and its certificate checks apply.
+    #[cfg(target_arch = "wasm32")]
+    pub fn new(_opts: &ConnectOptions) -> Result<Self> {
+        Ok(Self {})
+    }
+
+    /// One call. `token` is sent as a bearer token when non-empty; `body`
+    /// is sent with `content_type`. Non-2xx replies become errors.
+    pub fn call(
+        &self,
+        method: &str,
+        url: &str,
+        token: Option<&str>,
+        body: Option<&[u8]>,
+        content_type: &str,
+    ) -> Result<Reply> {
+        let token = token.filter(|t| !t.is_empty());
+        let r = self.send(method, url, token, body, content_type)?;
+        if !(200..300).contains(&r.status) {
+            return Err(status_error(r.status, &String::from_utf8_lossy(&r.body)));
+        }
+        Ok(r)
+    }
+
+    /// One call whose reply is returned whatever its status, for
+    /// protocols with their own error bodies (OAuth).
+    pub fn call_any(
+        &self,
+        method: &str,
+        url: &str,
+        body: Option<&[u8]>,
+        content_type: &str,
+    ) -> Result<Reply> {
+        self.send(method, url, None, body, content_type)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        token: Option<&str>,
+        body: Option<&[u8]>,
+        content_type: &str,
+    ) -> Result<Reply> {
+        let auth = token.map(|t| format!("Bearer {t}"));
+        let agent = &self.inner;
+        macro_rules! with_auth {
+            ($req:expr) => {{
+                let r = $req;
+                match &auth {
+                    Some(a) => r.header("Authorization", a),
+                    None => r,
+                }
+            }};
+        }
+        let body = body.unwrap_or_default();
+        let resp = match method {
+            "GET" => with_auth!(agent.get(url)).call(),
+            "DELETE" => with_auth!(agent.delete(url)).call(),
+            "POST" => with_auth!(agent.post(url))
+                .content_type(content_type)
+                .send(body),
+            "PUT" => with_auth!(agent.put(url))
+                .content_type(content_type)
+                .send(body),
+            "PATCH" => with_auth!(agent.patch(url))
+                .content_type(content_type)
+                .send(body),
+            m => return Err(http_err(format!("unknown method {m}"))),
+        };
+        let mut resp = resp.map_err(http_err)?;
+        let status = resp.status().as_u16();
+        let content_type = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let body = resp
+            .body_mut()
+            .with_config()
+            .limit(MAX_BODY)
+            .read_to_vec()
+            .map_err(http_err)?;
+        Ok(Reply {
+            status,
+            content_type,
+            body,
+        })
+    }
+
+    /// A synchronous `XMLHttpRequest`. Binary replies come through the
+    /// `x-user-defined` charset, the one way a synchronous request on a
+    /// page can read bytes.
+    #[cfg(target_arch = "wasm32")]
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        token: Option<&str>,
+        body: Option<&[u8]>,
+        content_type: &str,
+    ) -> Result<Reply> {
+        let js = |e: wasm_bindgen::JsValue| http_err(format!("{e:?}"));
+        let xhr = web_sys::XmlHttpRequest::new().map_err(js)?;
+        xhr.open_with_async(method, url, false).map_err(js)?;
+        xhr.override_mime_type("text/plain; charset=x-user-defined")
+            .map_err(js)?;
+        if let Some(t) = token {
+            xhr.set_request_header("Authorization", &format!("Bearer {t}"))
+                .map_err(js)?;
+        }
+        xhr.set_request_header(CSRF_HEADER, "1").map_err(js)?;
+        match body {
+            Some(b) => {
+                xhr.set_request_header("Content-Type", content_type)
+                    .map_err(js)?;
+                let arr = js_sys::Uint8Array::from(b);
+                xhr.send_with_opt_buffer_source(Some(&arr)).map_err(js)?;
+            }
+            None => xhr.send().map_err(js)?,
+        }
+        let status = xhr.status().map_err(js)?;
+        if status == 0 {
+            return Err(http_err(format!("could not reach {url}")));
+        }
+        let text = xhr.response_text().map_err(js)?.unwrap_or_default();
+        let body = text.encode_utf16().map(|u| (u & 0xff) as u8).collect();
+        Ok(Reply {
+            status,
+            content_type: xhr.get_response_header("content-type").ok().flatten(),
+            body,
+        })
+    }
+}
+
+/// The page's origin, such as `https://patina.example.org`: where the
+/// browser build's server is.
+#[cfg(target_arch = "wasm32")]
+pub fn page_origin() -> Option<String> {
+    web_sys::window()?.location().origin().ok()
+}
+
+/// Fetch `url` asynchronously with the page's cookies: content type and
+/// bytes.
+#[cfg(target_arch = "wasm32")]
+pub async fn fetch_bytes(url: &str) -> Result<(Option<String>, Vec<u8>)> {
+    use wasm_bindgen::JsCast;
+    let js = |e: wasm_bindgen::JsValue| http_err(format!("{e:?}"));
+    let window = web_sys::window().ok_or_else(|| http_err("no window"))?;
+    let init = web_sys::RequestInit::new();
+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+    let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str_and_init(url, &init))
+        .await
+        .map_err(js)?;
+    let resp: web_sys::Response = resp.dyn_into().map_err(js)?;
+    let ctype = resp.headers().get("content-type").ok().flatten();
+    let buf = wasm_bindgen_futures::JsFuture::from(resp.array_buffer().map_err(js)?)
+        .await
+        .map_err(js)?;
+    let bytes = js_sys::Uint8Array::new(&buf).to_vec();
+    if !resp.ok() {
+        return Err(status_error(
+            resp.status(),
+            &String::from_utf8_lossy(&bytes),
+        ));
+    }
+    Ok((ctype, bytes))
+}

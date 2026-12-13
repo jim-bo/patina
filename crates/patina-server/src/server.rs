@@ -34,6 +34,7 @@ use crate::auth;
 use crate::db::{self, AuditEntry, Db, Group, Member, Membership, ProjectRow, User};
 use crate::error::{ApiError, ApiResult};
 use crate::pixels;
+use crate::sso::Peer;
 
 /// Encoded tiles kept in memory, across all slides.
 pub const TILE_CACHE_BYTES: u64 = 512 << 20;
@@ -58,23 +59,89 @@ pub struct Config {
     pub single_user: Option<String>,
     /// Slide files served to anyone at `/slides/...` (the prototype routes).
     pub open_slides: pixels::Slides,
+    /// The browser build (a `trunk build` output folder), served at `/`.
+    pub web_dir: Option<PathBuf>,
+    /// How long browser sessions last, and whether their cookie is marked
+    /// `Secure` (HTTPS, or behind an HTTPS proxy).
+    pub sessions: SessionPolicy,
+    /// Where people reach the server, such as `https://patina.example.org`;
+    /// single sign-on redirects back here. `None`: the request's own host.
+    pub public_url: Option<String>,
+    /// Password and single sign-on settings (`[auth]` in the config file).
+    pub auth: crate::oidc::AuthConfig,
+    /// Where the server keeps detection models (downloaded from where
+    /// their authors publish them). `None` is `models` in `data_dir`.
+    /// `PATINA_MODELS` folders are searched too.
+    pub models_dir: Option<PathBuf>,
+    /// Analysis jobs run at once; more wait in a queue. 0 means 1. Each
+    /// job uses every core, so more than one rarely helps.
+    pub analysis_workers: usize,
 }
 
-struct Handle {
-    store: LocalStore,
+/// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
+/// page scripts never see a credential. Single sign-on (OIDC) will create
+/// the same kind of session after the identity provider's redirect.
+#[derive(Clone, Debug)]
+pub struct SessionPolicy {
+    /// A session ends after this long unused.
+    pub idle_secs: u64,
+    /// A session ends this long after sign-in, used or not.
+    pub max_secs: u64,
+    /// Mark the cookie `Secure` and use the `__Host-` name. Needed for
+    /// anything but plain HTTP on this computer.
+    pub secure: bool,
+}
+
+impl Default for SessionPolicy {
+    fn default() -> Self {
+        Self {
+            idle_secs: 12 * 3600,
+            max_secs: 7 * 24 * 3600,
+            secure: false,
+        }
+    }
+}
+
+/// The session cookie over HTTPS: `__Host-` means the browser only accepts
+/// it Secure, for this host alone, on path `/`.
+pub const SECURE_COOKIE: &str = "__Host-patina_session";
+/// The session cookie over plain HTTP (`patina serve` on this computer).
+pub const PLAIN_COOKIE: &str = "patina_session";
+/// Cookie-authenticated requests that change anything must carry this
+/// header. Browsers will not send a custom header to another site without
+/// that site's CORS consent, which this server never gives.
+pub const CSRF_HEADER: &str = "x-patina-csrf";
+
+pub(crate) struct Handle {
+    pub(crate) store: LocalStore,
     /// Writes take this, so the store's actor is the caller's for the
     /// whole call.
-    write: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) write: Arc<tokio::sync::Mutex<()>>,
 }
 
-type TileBytes = Arc<(&'static str, Vec<u8>)>;
+pub(crate) type TileBytes = Arc<(&'static str, Vec<u8>)>;
 
 pub struct Server {
     pub db: Db,
     cfg: Config,
     projects: Mutex<HashMap<String, Arc<Handle>>>,
-    sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
-    tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
+    pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
+    pub(crate) tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
+    /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
+    /// sign-in link. They last ten minutes.
+    codes: moka::sync::Cache<String, i64>,
+    /// Failed password sign-ins, per account and per address.
+    throttle: crate::throttle::Throttle,
+    /// Single sign-on: providers, and sign-ins in progress.
+    pub(crate) sso: crate::sso::Broker,
+    /// Background analysis: cell detection, measuring, model downloads.
+    pub jobs: Arc<crate::jobs::Jobs>,
+    /// Detectors the server can run: one per model in its model folders,
+    /// plus any added with [`Server::add_detector`].
+    pub(crate) detectors: std::sync::RwLock<Vec<Arc<dyn patina_core::Detector>>>,
+    /// Added by code rather than found in the model folders; kept across
+    /// rescans.
+    pub(crate) extra_detectors: Mutex<Vec<Arc<dyn patina_core::Detector>>>,
 }
 
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
@@ -94,16 +161,26 @@ pub fn slide_url(project: &str, slide: &str) -> String {
 
 impl Server {
     pub fn new(cfg: Config) -> patina_core::Result<Self> {
+        let sso = crate::sso::Broker::new(&cfg.auth).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
-        Ok(Self::with_db(cfg, db))
+        Ok(Self::with_db(cfg, db, sso))
     }
 
-    fn with_db(cfg: Config, db: Db) -> Self {
-        Self {
+    fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker) -> Self {
+        let workers = cfg.analysis_workers.max(1);
+        let s = Self {
+            jobs: Arc::new(crate::jobs::Jobs::new(workers)),
+            throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
+            detectors: std::sync::RwLock::new(Vec::new()),
+            extra_detectors: Mutex::new(Vec::new()),
             db,
             cfg,
+            sso,
             projects: Mutex::new(HashMap::new()),
+            codes: moka::sync::Cache::builder()
+                .time_to_live(std::time::Duration::from_secs(600))
+                .build(),
             sources: moka::sync::Cache::builder()
                 .max_capacity(OPEN_SLIDES)
                 .time_to_idle(std::time::Duration::from_secs(600))
@@ -112,7 +189,9 @@ impl Server {
                 .weigher(|_, v: &TileBytes| v.1.len().try_into().unwrap_or(u32::MAX))
                 .max_capacity(TILE_CACHE_BYTES)
                 .build(),
-        }
+        };
+        s.rescan_models();
+        s
     }
 
     pub fn config(&self) -> &Config {
@@ -142,11 +221,20 @@ impl Server {
         self.db
             .add_token(user.id, &auth::token_hash(&token), "local")?;
         let path = self.cfg.data_dir.join("local-token");
-        write_private(&path, &token)?;
+        patina_core::files::write_private(&path, &token)?;
         Ok(token)
     }
 
-    fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
+    /// A one-time code that signs a browser in as `login` within ten
+    /// minutes, for a sign-in link (`/#sign-in=CODE`).
+    pub fn sign_in_code(&self, login: &str) -> patina_core::Result<String> {
+        let user = self.db.user_by_login(login)?;
+        let code = auth::new_token()?;
+        self.codes.insert(auth::token_hash(&code), user.id);
+        Ok(code)
+    }
+
+    pub(crate) fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
         let mut map = self.projects.lock().expect("project map");
         if let Some(h) = map.get(&row.uuid) {
             return Ok(h.clone());
@@ -161,7 +249,7 @@ impl Server {
         Ok(h)
     }
 
-    fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
+    pub(crate) fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
         Ok(Access {
             user: user.login.clone(),
             owner: row.owner.clone(),
@@ -173,7 +261,11 @@ impl Server {
     }
 
     /// The project, if the caller may see it.
-    fn visible(&self, user: &User, project: &str) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
+    pub(crate) fn visible(
+        &self,
+        user: &User,
+        project: &str,
+    ) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
         let not_found = || ApiError::not_found(format!("project {project}"));
         let row = self.db.project(project)?.ok_or_else(not_found)?;
         let access = self.access(user, &row)?;
@@ -199,7 +291,42 @@ impl Server {
         Ok((h, guard, access))
     }
 
-    fn audit(
+    pub(crate) fn audit_as(&self, user: &User, action: &str, detail: Value) {
+        self.audit(user, action, None, None, detail);
+    }
+
+    /// May people sign in with a password? Administrators always may.
+    pub(crate) fn passwords_allowed(&self) -> bool {
+        !self.cfg.auth.disable_passwords
+    }
+
+    /// A new session token for `user`: it ends after the session policy's
+    /// idle time unused, and at its maximum age.
+    pub(crate) fn new_session(&self, user: &User, name: &str) -> ApiResult<String> {
+        let token = auth::new_token()?;
+        let p = &self.cfg.sessions;
+        let expires = patina_core::time::now_secs()
+            .map(|now| patina_core::time::rfc3339(now + p.max_secs as i64));
+        self.db.add_session(
+            user.id,
+            &auth::token_hash(&token),
+            name,
+            expires.as_deref(),
+            Some(p.idle_secs),
+        )?;
+        Ok(token)
+    }
+
+    pub(crate) async fn check_password(
+        &self,
+        login: &str,
+        password: String,
+        peer: Option<std::net::IpAddr>,
+    ) -> ApiResult<User> {
+        check_password(self, login, password, peer).await
+    }
+
+    pub(crate) fn audit(
         &self,
         user: &User,
         action: &str,
@@ -236,42 +363,24 @@ impl Server {
     }
 }
 
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        f.write_all(text.as_bytes())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, text)
-    }
-}
-
-type St = State<Arc<Server>>;
+pub(crate) type St = State<Arc<Server>>;
 
 // ---- the caller ----
 
 /// The signed-in user, from `Authorization: Bearer <token>` or the
-/// `patina_token` cookie (for the browser build).
+/// browser's session cookie.
 pub struct Caller {
     pub user: User,
     token_hash: String,
 }
 
-fn token_of(parts: &Parts) -> Option<&str> {
+/// The request's token, and whether it came from the session cookie.
+fn token_of(parts: &Parts) -> Option<(&str, bool)> {
     if let Some(v) = parts.headers.get(header::AUTHORIZATION)
         && let Ok(s) = v.to_str()
         && let Some(t) = s.strip_prefix("Bearer ")
     {
-        return Some(t.trim());
+        return Some((t.trim(), false));
     }
     parts
         .headers
@@ -279,14 +388,36 @@ fn token_of(parts: &Parts) -> Option<&str> {
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|s| s.split(';'))
-        .find_map(|c| c.trim().strip_prefix("patina_token="))
+        .find_map(|c| {
+            let (k, v) = c.trim().split_once('=')?;
+            (k == SECURE_COOKIE || k == PLAIN_COOKIE).then_some((v, true))
+        })
+}
+
+/// Refuse a cookie-authenticated change that lacks the CSRF header.
+fn check_csrf(parts: &Parts) -> ApiResult<()> {
+    let safe = matches!(
+        parts.method,
+        axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+    );
+    if safe || parts.headers.contains_key(CSRF_HEADER) {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(format!(
+            "browser requests that change data need the {CSRF_HEADER} header"
+        )))
+    }
 }
 
 impl FromRequestParts<Arc<Server>> for Caller {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, st: &Arc<Server>) -> ApiResult<Self> {
-        let token = token_of(parts).ok_or_else(|| ApiError::unauthorized("sign in first"))?;
+        let (token, cookie) =
+            token_of(parts).ok_or_else(|| ApiError::unauthorized("sign in first"))?;
+        if cookie {
+            check_csrf(parts)?;
+        }
         let hash = auth::token_hash(token);
         let user = st
             .db
@@ -305,18 +436,44 @@ impl FromRequestParts<Arc<Server>> for Caller {
 pub struct ServerInfo {
     pub name: String,
     pub version: String,
-    /// Sign-in methods: `password`, and later `oidc`.
+    /// Sign-in methods: `password` and `oidc`.
     pub sign_in: Vec<String>,
     pub single_user: bool,
+    /// Single sign-on providers, in the order to show them.
+    #[serde(default)]
+    pub providers: Vec<crate::oidc::ProviderInfo>,
 }
 
 async fn server_info(State(st): St) -> Json<ServerInfo> {
+    let providers = st.sso.providers();
+    let mut sign_in = Vec::new();
+    if st.passwords_allowed() {
+        sign_in.push("password".into());
+    }
+    if !providers.is_empty() {
+        sign_in.push("oidc".into());
+    }
     Json(ServerInfo {
         name: st.cfg.name.clone(),
         version: env!("CARGO_PKG_VERSION").into(),
-        sign_in: vec!["password".into()],
+        sign_in,
         single_user: st.cfg.single_user.is_some(),
+        providers,
     })
+}
+
+/// Browser sign-in: a login and password, or a one-time code from a
+/// sign-in link.
+#[derive(Deserialize)]
+struct SessionLogin {
+    #[serde(default)]
+    login: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    client: String,
 }
 
 #[derive(Deserialize)]
@@ -334,22 +491,52 @@ struct LoginReply {
     user: User,
 }
 
-async fn login(State(st): St, Json(b): Json<Login>) -> ApiResult<Json<LoginReply>> {
-    let found = st.db.password_hash(b.login.trim())?;
+/// Check a login and password; a wrong login takes as long as a wrong
+/// password, and failures are audited. After repeated failures for the
+/// login or from `peer`, attempts must wait ([`crate::throttle`]) and are
+/// refused with 429 without the password being checked.
+async fn check_password(
+    st: &Server,
+    login: &str,
+    password: String,
+    peer: Option<std::net::IpAddr>,
+) -> ApiResult<User> {
+    let attempt = st.throttle.begin(login, peer).map_err(|wait| {
+        log::warn!(
+            "password sign-in for {:?} slowed down: wait {wait:?}",
+            login.trim()
+        );
+        ApiError::rate_limited(wait)
+    })?;
+    let found = st.db.password_hash(login.trim())?;
     let (user, hash) = match found {
         Some((u, Some(h))) if !u.disabled => (Some(u), h),
         _ => (None, auth::dummy_hash().to_owned()),
     };
-    let password = b.password;
     let ok = tokio::task::spawn_blocking(move || auth::verify_password(&password, &hash))
         .await
         .map_err(ApiError::internal)?;
-    let Some(user) = user.filter(|_| ok) else {
+    let user = user.filter(|_| ok).ok_or_else(|| {
         let _ = st
             .db
-            .audit(b.login.trim(), "login_failed", None, None, json!({}));
-        return Err(ApiError::unauthorized("wrong login or password"));
-    };
+            .audit(login.trim(), "login_failed", None, None, json!({}));
+        ApiError::unauthorized("wrong login or password")
+    })?;
+    st.throttle.succeeded(attempt);
+    if !st.passwords_allowed() && !user.admin {
+        return Err(ApiError::unauthorized(
+            "this server signs in through single sign-on only",
+        ));
+    }
+    Ok(user)
+}
+
+async fn login(
+    State(st): St,
+    Peer(peer): Peer,
+    Json(b): Json<Login>,
+) -> ApiResult<Json<LoginReply>> {
+    let user = check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?;
     let token = auth::new_token()?;
     st.db
         .add_token(user.id, &auth::token_hash(&token), &b.client)?;
@@ -361,6 +548,100 @@ async fn logout(State(st): St, c: Caller) -> ApiResult<StatusCode> {
     st.db.revoke_token(&c.token_hash)?;
     st.audit(&c.user, "logout", None, None, json!({}));
     Ok(StatusCode::NO_CONTENT)
+}
+
+impl Server {
+    /// A `Set-Cookie` value for a browser session, or one that clears it
+    /// when `token` is `None`.
+    pub(crate) fn session_cookie(&self, token: Option<&str>) -> String {
+        let p = &self.cfg.sessions;
+        let (name, secure) = if p.secure {
+            (SECURE_COOKIE, "; Secure")
+        } else {
+            (PLAIN_COOKIE, "")
+        };
+        let (value, age) = match token {
+            Some(t) => (t, p.max_secs),
+            None => ("", 0),
+        };
+        format!("{name}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{secure}")
+    }
+}
+
+/// `POST /auth/session`: sign in from the browser. The token goes into an
+/// HttpOnly cookie and is never returned in the body, so page scripts (and
+/// anything injected into the page) cannot read it.
+async fn session_login(
+    State(st): St,
+    Peer(peer): Peer,
+    headers: axum::http::HeaderMap,
+    Json(b): Json<SessionLogin>,
+) -> ApiResult<Response> {
+    // Without this a hostile page could sign a visitor in as someone else.
+    if !headers.contains_key(CSRF_HEADER) {
+        return Err(ApiError::forbidden(format!(
+            "browser sign-in needs the {CSRF_HEADER} header"
+        )));
+    }
+    let user = match &b.code {
+        Some(code) => {
+            let id = st.codes.remove(&auth::token_hash(code)).ok_or_else(|| {
+                ApiError::unauthorized("this sign-in link has expired or was used")
+            })?;
+            let user = st.db.user_by_id(id)?;
+            if user.disabled {
+                return Err(ApiError::unauthorized("this account is disabled"));
+            }
+            user
+        }
+        None => check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?,
+    };
+    let token = st.new_session(&user, &format!("browser: {}", b.client))?;
+    st.audit(
+        &user,
+        "login",
+        None,
+        None,
+        json!({ "client": b.client, "session": "browser" }),
+    );
+    let cookie = st.session_cookie(Some(&token));
+    Ok((
+        [
+            (header::SET_COOKIE, cookie),
+            (header::CACHE_CONTROL, "no-store".to_owned()),
+        ],
+        Json(json!({ "user": user })),
+    )
+        .into_response())
+}
+
+/// `POST /auth/sign-in-link`: a new one-time sign-in code for the caller,
+/// which signs a browser in as them (`/#sign-in=CODE`). `patina serve` asks
+/// its running server for one when started again, since its account has no
+/// password to type.
+async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<serde_json::Value>> {
+    let code = st.sign_in_code(&c.user.login)?;
+    st.audit(&c.user, "sign-in-link", None, None, json!({}));
+    Ok(Json(
+        json!({ "code": code, "path": format!("/#sign-in={code}") }),
+    ))
+}
+
+/// `DELETE /auth/session`: sign out in the browser.
+async fn session_logout(State(st): St, c: Caller) -> ApiResult<Response> {
+    st.db.revoke_token(&c.token_hash)?;
+    st.audit(
+        &c.user,
+        "logout",
+        None,
+        None,
+        json!({ "session": "browser" }),
+    );
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, st.session_cookie(None))],
+    )
+        .into_response())
 }
 
 #[derive(Serialize)]
@@ -844,7 +1125,7 @@ async fn list_slides(
     Ok(Json(v))
 }
 
-fn p_id(h: &Handle) -> String {
+pub(crate) fn p_id(h: &Handle) -> String {
     h.store.id().to_owned()
 }
 
@@ -1311,7 +1592,9 @@ async fn get_detections(
         Some(data) => {
             Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
         }
-        None => Err(ApiError::not_found("no detections")),
+        // None yet is the usual case, not an error: browsers log every
+        // 404 as one.
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
     }
 }
 
@@ -1482,7 +1765,7 @@ async fn annotations_at(
 
 // ---- pixels ----
 
-async fn slide_source(
+pub(crate) async fn slide_source(
     st: &Server,
     c: &Caller,
     p: &str,
@@ -1518,25 +1801,60 @@ async fn slide_info(
     Ok(Json(source.info().clone()))
 }
 
+#[derive(Deserialize)]
+struct TileQuery {
+    /// Channels to send, as `0,3,5`, for multichannel slides; all when
+    /// left out. A viewer shows a few of many channels at a time.
+    #[serde(default)]
+    c: Option<String>,
+}
+
+/// The channel list of a tile request, checked and in a canonical form.
+pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, ApiError> {
+    let Some(q) = q.filter(|q| !q.is_empty()) else {
+        return Ok(None);
+    };
+    q.split(',')
+        .map(|c| {
+            c.trim()
+                .parse::<u32>()
+                .map_err(|_| ApiError::bad(format!("bad channel list {q:?}")))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
 async fn slide_tile(
     State(st): St,
     c: Caller,
     UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
+    Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
+    let channels = tile_channels_query(q.c.as_deref())?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
+    let uri = match &channels {
+        Some(cs) => format!(
+            "{uri}?c={}",
+            cs.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
+        ),
+        None => uri,
+    };
     let key = (uri, level, col, row);
     if let Some(t) = st.tiles.get(&key) {
-        return Ok(pixels::image_response(t.0, t.1.clone()));
+        return Ok(pixels::private_image_response(t.0, t.1.clone()));
     }
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
-        let t = pixels::pollster_block_on(source.tile(tk))?;
+        let t = match &channels {
+            Some(cs) => pixels::pollster_block_on(source.tile_channels(tk, cs))?,
+            None => pixels::pollster_block_on(source.tile(tk))?,
+        };
         pixels::encode(t, true)
     })
     .await
     .map_err(ApiError::internal)??;
     st.tiles.insert(key, Arc::new((mime, bytes.clone())));
-    Ok(pixels::image_response(mime, bytes))
+    Ok(pixels::private_image_response(mime, bytes))
 }
 
 async fn slide_associated(
@@ -1551,7 +1869,7 @@ async fn slide_associated(
     })
     .await
     .map_err(ApiError::internal)??;
-    Ok(pixels::image_response(mime, bytes))
+    Ok(pixels::private_image_response(mime, bytes))
 }
 
 // ---- server files ----
@@ -1665,12 +1983,29 @@ async fn audit_log(
 
 /// The `/api/v1` routes.
 pub fn api(server: Arc<Server>) -> Router {
+    server.audit_jobs();
     let project = "/api/v1/projects/{p}";
     let slide = "/api/v1/projects/{p}/slides/{s}";
     Router::new()
         .route("/api/v1/server", get(server_info))
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
+        .route(
+            "/api/v1/auth/session",
+            post(session_login).delete(session_logout),
+        )
+        .route("/api/v1/auth/sign-in-link", post(new_sign_in_link))
+        .route(
+            "/api/v1/auth/oidc/{provider}/authorize",
+            get(crate::sso::authorize),
+        )
+        .route("/api/v1/auth/oidc/callback", get(crate::sso::callback))
+        .route("/api/v1/auth/token", post(crate::sso::token))
+        .route("/api/v1/auth/device", post(crate::sso::device_start))
+        .route(
+            "/device",
+            get(crate::sso::device_page).post(crate::sso::device_post),
+        )
         .route("/api/v1/me", get(me))
         .route("/api/v1/users", get(list_users).post(create_user))
         .route("/api/v1/users/{login}", axum::routing::patch(update_user))
@@ -1758,14 +2093,41 @@ pub fn api(server: Arc<Server>) -> Router {
         .route(&format!("{project}/relink"), post(relink))
         .route("/api/v1/files", get(list_files))
         .route("/api/v1/audit", get(audit_log))
+        .merge(crate::analysis::routes())
         .with_state(server)
 }
 
-/// The whole server: the API plus the prototype `/slides` routes.
+/// The whole server: the API, remote MCP at `/mcp`, the prototype
+/// `/slides` routes, and the browser build at `/` when there is one.
 pub fn app(server: Arc<Server>) -> Router {
+    use axum::http::HeaderValue;
+    use tower_http::set_header::SetResponseHeaderLayer;
     let open = Arc::new(server.cfg.open_slides.clone());
-    api(server)
-        .merge(pixels::legacy_routes().with_state(open))
+    let web = server.cfg.web_dir.clone();
+    let mut router = api(server.clone())
+        .merge(crate::mcp::routes(server.clone()))
+        .merge(crate::studies::routes(server))
+        .merge(pixels::legacy_routes().with_state(open));
+    if let Some(dir) = web {
+        router = router.fallback_service(
+            tower_http::services::ServeDir::new(dir).append_index_html_on_directories(true),
+        );
+    }
+    let header = |name: &'static str, value: &'static str| {
+        SetResponseHeaderLayer::if_not_present(
+            axum::http::HeaderName::from_static(name),
+            HeaderValue::from_static(value),
+        )
+    };
+    router
         .layer(axum::extract::DefaultBodyLimit::max(256 << 20))
+        // The browser build must not be framed by another site, and
+        // nothing is sniffed into a different type.
+        .layer(header("x-frame-options", "DENY"))
+        .layer(header("x-content-type-options", "nosniff"))
+        .layer(header("referrer-policy", "same-origin"))
+        // The browser version's wasm (about 9 MB) and JSON shrink a lot;
+        // the default predicate leaves images (tiles) and small replies alone.
+        .layer(tower_http::compression::CompressionLayer::new())
         .layer(tower_http::trace::TraceLayer::new_for_http())
 }

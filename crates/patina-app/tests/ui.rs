@@ -185,6 +185,9 @@ fn multiplex_channels_toggle() {
     assert_eq!(st["channels"][0]["color"], "0000ff");
     assert_eq!(st["channels"][1]["color"], "00ff00");
     snapshot(&mut h, "multiplex");
+    let read = st["tiles_read"].as_u64().unwrap();
+    let blends = st["gpu_blends"].as_u64().unwrap();
+    assert!(read > 0 && blends >= read, "{read} read, {blends} blended");
 
     h.state_mut()
         .automate(Cmd::Channel(0, patina_app::Toggle::Off));
@@ -192,6 +195,9 @@ fn multiplex_channels_toggle() {
     let st = h.state().state_json();
     assert_eq!(st["channels"][0]["visible"], false);
     assert_eq!(st["channels"][1]["visible"], true);
+    // Hiding a channel re-blends the tiles on the GPU without reading any.
+    assert_eq!(st["tiles_read"].as_u64(), Some(read));
+    assert!(st["gpu_blends"].as_u64().unwrap() > blends);
     snapshot(&mut h, "multiplex_dapi_off");
 
     // Key 1 toggles channel 1 back on, as in QuPath; key 2 hides CD3.
@@ -201,6 +207,8 @@ fn multiplex_channels_toggle() {
     let st = h.state().state_json();
     assert_eq!(st["channels"][0]["visible"], true);
     assert_eq!(st["channels"][1]["visible"], false);
+    // Showing it again needs no reads either: the tiles kept its plane.
+    assert_eq!(st["tiles_read"].as_u64(), Some(read));
 
     // Clicking a channel's coloured button toggles it (OMERO.iviewer).
     h.get_by_role_and_label(egui::accesskit::Role::Button, "CD3")
@@ -235,6 +243,8 @@ fn channel_ranges_and_presets() {
     let st = h.state().state_json();
     assert_eq!(st["channels"][2]["max"], st["channel_stats"][2]["max"]);
 
+    let read = st["tiles_read"].as_u64().unwrap();
+
     // Ranges and colours through automation, one channel at a time.
     h.state_mut().automate(Cmd::ChannelRange(2, 500.0, 9000.0));
     h.state_mut()
@@ -248,6 +258,8 @@ fn channel_ranges_and_presets() {
     assert_eq!(st["channels"][2]["color"], "ffffff");
     assert_eq!(st["channels"][0]["max"], auto["channels"][0]["max"]);
     assert_eq!(st["selected_channel"], 0);
+    // Ranges and colours blend on the GPU: no tile was read again.
+    assert_eq!(st["tiles_read"].as_u64(), Some(read));
     snapshot(&mut h, "multiplex_ranges");
 }
 

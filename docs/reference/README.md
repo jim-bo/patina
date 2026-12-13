@@ -49,6 +49,8 @@ Every feature has three parts:
 | P6 Reader studies | Blinded multi-reader studies and AI-assisted reading. |
 | P7 Compare | Proposed: multi-pane layouts, linked navigation, registration, registered layers and the lens. |
 | P8 Explore | Proposed: linked statistics views, selections, populations, density maps. |
+| P9 Single sign-on | Proposed: server-brokered OIDC for desktop, browser and headless clients. |
+| P10 PHI checks | Proposed: fast local PHI check on import, optional agentic check, PHI states and gates, de-identified copies. |
 
 The plan itself lives in the project's plan doc; if this table and the plan
 disagree, the plan wins.
@@ -70,6 +72,46 @@ project models side by side and proposes the Phase 3 scope.
 [sign-in.md](sign-in.md) researches pluggable sign-in (OIDC providers such as
 Keycloak, Entra ID and Google) for the desktop app, the browser build and
 headless tools, and proposes a later phase.
+
+## PHI checks and de-identification
+
+[phi-checks.md](phi-checks.md) maps where PHI hides in each slide format,
+reviews DICOM PS3.15, wsi-anon, ImageDePHI and NCI practice, and proposes
+Phase 10: a fast local check on every import, an optional agentic check with
+the user's own model provider, five PHI states with one server-side
+enforcement point, and de-identified copies that never touch the original.
+
+## Built-in AI
+
+[built-in-ai.md](built-in-ai.md) designs an embedded AI layer: provider
+profiles (Claude, OpenAI, Gemini, local OpenAI-compatible servers), keys in
+the OS keychain or server secrets, an in-app agent that drives Patina through
+the command registry with the user's permissions, PHI gating by locality,
+audit and budgets, and how it relates to external MCP agents. Proposes
+Phase 11.
+
+## Bulk import
+
+[bulk-import.md](bulk-import.md) designs importing hundreds of slides across
+the desktop, server and browser: a reviewable import plan, grouping into
+slides and cases (filesets, folder templates, file-name patterns, sidecar
+CSV), truncation checks, content fingerprints for dedup, resumable jobs,
+in-place registration with storage locations, resumable uploads, OME-Zarr as
+an optional derivative, publishing a desktop project to a server, and agent
+control. Proposes Phase 12.
+
+## Public datasets
+
+[public-datasets.md](public-datasets.md) inventories public pathology and
+spatial imaging data (IDC, GDC, TCIA, HTAN, IDR and BioImage Archive, HuBMAP,
+CAMELYON, PANDA, TIGER, ACROBAT, ANHIR, Orion CRC, MCMICRO, HEST-1k and
+others) with access, licence, size, formats and range-read support, and
+proposes Phase 13: a versioned catalog of public datasets, lock files with
+checksums that feed the bulk import pipeline, and streaming in place with
+range reads instead of hosting any data. [catalog.md](catalog.md) documents
+what is built of it (13a and the first part of 13b): catalog schema 1, lock
+files, `patina catalog`, the `catalog.*` commands, the Public datasets window
+and slide streaming from S3 with a disk block cache.
 
 ## QuPath
 

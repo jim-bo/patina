@@ -2,24 +2,32 @@
 resolver = "3"
 members = [
     "crates/patina-core",
+    "crates/patina-stats",
     "crates/patina-api",
     "crates/patina-slide",
     "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-project",
     "crates/patina-analysis",
+    "crates/patina-register",
+    "crates/patina-catalog",
     "crates/patina-app",
+    "crates/patina-macos",
     "extensions/example",
 ]
 default-members = [
     "crates/patina-core",
+    "crates/patina-stats",
     "crates/patina-api",
     "crates/patina-slide",
     "crates/patina-remote",
     "crates/patina-server",
     "crates/patina-project",
     "crates/patina-analysis",
+    "crates/patina-register",
+    "crates/patina-catalog",
     "crates/patina-app",
+    "crates/patina-macos",
 ]
 
 [workspace.package]
@@ -33,12 +41,16 @@ publish = false
 
 [workspace.dependencies]
 patina-core = { path = "crates/patina-core" }
+patina-stats = { path = "crates/patina-stats" }
 patina-slide = { path = "crates/patina-slide" }
 patina-api = { path = "crates/patina-api" }
 patina-remote = { path = "crates/patina-remote" }
 patina-project = { path = "crates/patina-project" }
 patina-server = { path = "crates/patina-server" }
 patina-analysis = { path = "crates/patina-analysis" }
+patina-register = { path = "crates/patina-register" }
+patina-macos = { path = "crates/patina-macos" }
+patina-catalog = { path = "crates/patina-catalog" }
 
 async-trait = "0.1.89"
 thiserror = "2"
@@ -72,6 +84,24 @@ all = { level = "warn", priority = -1 }
 
 # Used only by the release workflow (.github/workflows/release.yml): a
 # smaller, stripped binary. Everyday builds keep the plain release profile.
+# Registration loops over every pixel many times; unoptimised it is too
+# slow even for tests.
+[profile.dev.package.patina-register]
+opt-level = 3
+
+# Used by CI's test job (`cargo test --profile ci`). Tests run unoptimised
+# by default, and most of their time went to running dependency code
+# (candle and tract inference, egui and wgpu, image codecs) in debug mode.
+# This keeps the workspace's own crates as in `dev` (debug assertions,
+# overflow checks) but optimises every dependency, and keeps only line
+# tables so the build cache stays small.
+[profile.ci]
+inherits = "dev"
+debug = "line-tables-only"
+
+[profile.ci.package."*"]
+opt-level = 2
+
 [profile.dist]
 inherits = "release"
 lto = "thin"

@@ -1,14 +1,26 @@
-//! Local Patina projects.
+//! Local Patina stores: the slide library and project files.
 //!
-//! A project is one SQLite file (`*.patina`) that the person owns, like a
-//! QuPath project folder, organised like OMERO: project > dataset > slide,
-//! with project-wide tags, key-value metadata with a source, display
-//! settings and annotations per slide. Slide files stay where they are and
-//! are never moved or deleted; paths inside the project's folder are stored
-//! relative to it, so the project and its slides can move together.
+//! One SQLite file holds one or more projects, organised like OMERO:
+//! project > dataset > slide, with tags, key-value metadata with a source,
+//! display settings and annotations per slide. Slide files stay where they
+//! are and are never moved, changed or deleted.
 //!
-//! [`LocalStore`] is the [`ProjectStore`] for one such file. A future server
-//! implements the same trait, so the app treats both alike.
+//! There are two kinds of file:
+//!
+//! - **The library** (`library.db` in Patina's settings folder): every slide
+//!   the person has opened or added, wherever it lives, and every project as
+//!   a collection of those slides. A slide is one record however many
+//!   projects hold it, so its tags, metadata, annotations and display
+//!   settings are the same in each. The pseudo-project [`LIBRARY_ID`] is
+//!   every slide; in it, the projects show where a project's datasets do.
+//! - **A project file** (`NAME.patina`): one project, standalone, to share
+//!   or back up. Paths inside the file's folder are stored relative to it,
+//!   so the project and its slides can move together. The library imports
+//!   and exports these ([`LocalStore::import_file`],
+//!   [`LocalStore::export_project`]); the server keeps one per project.
+//!
+//! [`LocalStore`] is the [`ProjectStore`] for either kind. The server
+//! implements the same trait, so the app treats them alike.
 //!
 //! [`qupath`] imports a QuPath `project.qpproj`.
 
@@ -19,31 +31,50 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide, ProjectId,
-    ProjectInfo, ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+    ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId, SlideQuery,
+    SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::{PatinaError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 pub mod qupath;
+mod transfer;
+
+pub use transfer::{ExportReport, ImportReport};
 
 /// The file extension of a Patina project.
 pub const EXTENSION: &str = "patina";
 
+/// The library's file name in Patina's settings folder.
+pub const LIBRARY_FILE: &str = "library.db";
+
+/// The id of the pseudo-project that is the whole library.
+pub const LIBRARY_ID: &str = "library";
+
 /// Bumped when the schema changes; [`LocalStore::open`] migrates older files.
-pub const SCHEMA_VERSION: i64 = 1;
+/// Version 1 held exactly one project; version 2 holds any number, with
+/// slides shared between them.
+pub const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = r#"
+CREATE TABLE store_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE project (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    uuid TEXT NOT NULL,
+    id INTEGER PRIMARY KEY,
+    uuid TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     schema_version INTEGER NOT NULL,
+    opened_at TEXT,
     created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE dataset (
     id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -69,6 +100,12 @@ CREATE TABLE slide_file (
     is_relative INTEGER NOT NULL DEFAULT 0,
     role TEXT NOT NULL DEFAULT 'main',
     created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE project_slide (
+    project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+    slide_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+    created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, slide_id)
 );
 CREATE TABLE dataset_slide (
     dataset_id INTEGER NOT NULL REFERENCES dataset(id) ON DELETE CASCADE,
@@ -127,11 +164,54 @@ CREATE TABLE trash (
     name TEXT NOT NULL,
     payload TEXT NOT NULL,
     deleted_by TEXT NOT NULL,
-    deleted_at TEXT NOT NULL
+    deleted_at TEXT NOT NULL,
+    project_id INTEGER
 );
 CREATE INDEX slide_kv_key ON slide_kv(key);
 CREATE INDEX dataset_slide_slide ON dataset_slide(slide_id);
 CREATE INDEX slide_tag_tag ON slide_tag(tag_id);
+CREATE INDEX project_slide_slide ON project_slide(slide_id);
+CREATE INDEX slide_file_path ON slide_file(path);
+CREATE INDEX dataset_project ON dataset(project_id);
+PRAGMA user_version = 2;
+"#;
+
+/// Version 1 (one project per file) to version 2. Run with foreign keys
+/// off, as SQLite needs for rebuilding a table.
+const MIGRATE_1_2: &str = r#"
+BEGIN;
+CREATE TABLE project_v2 (
+    id INTEGER PRIMARY KEY,
+    uuid TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    schema_version INTEGER NOT NULL,
+    opened_at TEXT,
+    created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+INSERT INTO project_v2 (id, uuid, name, description, schema_version, created_by, created_at, updated_at)
+    SELECT id, uuid, name, description, 2, created_by, created_at, updated_at FROM project;
+DROP TABLE project;
+ALTER TABLE project_v2 RENAME TO project;
+ALTER TABLE dataset ADD COLUMN project_id INTEGER NOT NULL DEFAULT 1
+    REFERENCES project(id) ON DELETE CASCADE;
+CREATE TABLE project_slide (
+    project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+    slide_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+    created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, slide_id)
+);
+INSERT INTO project_slide (project_id, slide_id, created_by, created_at, updated_at)
+    SELECT 1, id, created_by, created_at, updated_at FROM slide;
+ALTER TABLE trash ADD COLUMN project_id INTEGER;
+UPDATE trash SET project_id = 1;
+CREATE TABLE store_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO store_meta (key, value) VALUES ('kind', 'project');
+CREATE INDEX project_slide_slide ON project_slide(slide_id);
+CREATE INDEX slide_file_path ON slide_file(path);
+CREATE INDEX dataset_project ON dataset(project_id);
+PRAGMA user_version = 2;
+COMMIT;
 "#;
 
 fn db(e: rusqlite::Error) -> PatinaError {
@@ -147,20 +227,64 @@ fn now() -> String {
     patina_core::time::now_rfc3339().unwrap_or_default()
 }
 
-/// One project file.
+/// What a call reaches: the whole library, or one project (by row id).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Within {
+    Library,
+    Project(i64),
+}
+
+impl Within {
+    /// SQL that is true for the slides (column `col`) this reaches.
+    fn slides(self, col: &str) -> String {
+        match self {
+            Within::Library => "1".into(),
+            Within::Project(p) => {
+                format!("{col} IN (SELECT slide_id FROM project_slide WHERE project_id = {p})")
+            }
+        }
+    }
+
+    fn project(self) -> Option<i64> {
+        match self {
+            Within::Library => None,
+            Within::Project(p) => Some(p),
+        }
+    }
+}
+
+/// A project as the library lists it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProjectSummary {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub slides: usize,
+    pub datasets: usize,
+    /// When it was last opened in the app, if ever.
+    pub opened_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// A library or project file.
 pub struct LocalStore {
     conn: Mutex<Connection>,
-    /// The project file, or `None` for an in-memory project (tests).
+    /// The file, or `None` for a store in memory (tests).
     path: Option<PathBuf>,
-    /// The folder relative paths are resolved against.
+    /// The folder relative paths are resolved against: a project file's
+    /// folder. The library stores every path whole.
     base: Option<PathBuf>,
-    uuid: String,
+    /// True for the library.
+    library: bool,
+    /// The first project's id, or [`LIBRARY_ID`].
+    default_id: String,
     /// Who `created_by` names: the person's login, `agent` or `script`.
     actor: Mutex<String>,
 }
 
 impl LocalStore {
-    /// Create a new project file. Fails if `path` exists.
+    /// Create a new project file with one project. Fails if `path` exists.
     pub fn create(path: impl AsRef<Path>, name: &str, user: &str) -> Result<Self> {
         let path = path.as_ref();
         if path.exists() {
@@ -170,43 +294,121 @@ impl LocalStore {
             )));
         }
         let conn = Connection::open(path).map_err(db)?;
-        Self::init(conn, Some(path.to_path_buf()), name, user)
+        let mut s = Self::init(conn, Some(path.to_path_buf()), false, user)?;
+        let info = s.create_project(name, "")?;
+        s.default_id = info.id;
+        Ok(s)
     }
 
-    /// Open an existing project file.
+    /// Open an existing project file (or the library), migrating a file from
+    /// an older Patina.
     pub fn open(path: impl AsRef<Path>, user: &str) -> Result<Self> {
         let path = path.as_ref();
         if !path.is_file() {
             return Err(PatinaError::NotFound(path.display().to_string()));
         }
         let conn = Connection::open(path).map_err(db)?;
-        Self::setup(&conn)?;
-        let (uuid, version): (String, i64) = conn
-            .query_row("SELECT uuid, schema_version FROM project", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .map_err(|e| {
-                PatinaError::Backend(format!("{} is not a Patina project: {e}", path.display()))
-            })?;
-        if version > SCHEMA_VERSION {
-            return Err(PatinaError::Unsupported(format!(
-                "{} was made by a newer Patina (schema {version})",
-                path.display()
-            )));
-        }
-        Ok(Self {
-            conn: Mutex::new(conn),
-            base: path.parent().map(Path::to_path_buf),
-            path: Some(path.to_path_buf()),
-            uuid,
-            actor: Mutex::new(user.to_owned()),
+        Self::from_connection(conn, Some(path.to_path_buf()), user).map_err(|e| match e {
+            PatinaError::Backend(m) => PatinaError::Backend(format!("{}: {m}", path.display())),
+            e => e,
         })
+    }
+
+    /// Open the library at `path`, creating it if it is not there yet.
+    pub fn open_library(path: impl AsRef<Path>, user: &str) -> Result<Self> {
+        let path = path.as_ref();
+        if path.is_file() {
+            let s = Self::open(path, user)?;
+            if !s.library {
+                return Err(PatinaError::Backend(format!(
+                    "{} is a project file, not a library",
+                    path.display()
+                )));
+            }
+            return Ok(s);
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| PatinaError::Backend(format!("{}: {e}", dir.display())))?;
+        }
+        let conn = Connection::open(path).map_err(db)?;
+        Self::init(conn, Some(path.to_path_buf()), true, user)
     }
 
     /// A project that lives only in memory, for tests and scratch work.
     pub fn in_memory(name: &str, user: &str) -> Result<Self> {
         let conn = Connection::open_in_memory().map_err(db)?;
-        Self::init(conn, None, name, user)
+        let mut s = Self::init(conn, None, false, user)?;
+        let info = s.create_project(name, "")?;
+        s.default_id = info.id;
+        Ok(s)
+    }
+
+    /// A library that lives only in memory, for tests.
+    pub fn library_in_memory(user: &str) -> Result<Self> {
+        let conn = Connection::open_in_memory().map_err(db)?;
+        Self::init(conn, None, true, user)
+    }
+
+    /// A store over an open connection: check the schema and migrate it.
+    fn from_connection(conn: Connection, path: Option<PathBuf>, user: &str) -> Result<Self> {
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(db)?;
+        let version = if version > 0 {
+            version
+        } else {
+            conn.query_row("SELECT schema_version FROM project LIMIT 1", [], |r| {
+                r.get(0)
+            })
+            .map_err(|e| PatinaError::Backend(format!("not a Patina project: {e}")))?
+        };
+        if version > SCHEMA_VERSION {
+            return Err(PatinaError::Unsupported(format!(
+                "made by a newer Patina (schema {version})"
+            )));
+        }
+        if version < 2 {
+            conn.execute_batch("PRAGMA foreign_keys = OFF;")
+                .map_err(db)?;
+            conn.execute_batch(MIGRATE_1_2).map_err(|e| {
+                let _ = conn.execute_batch("ROLLBACK;");
+                db(e)
+            })?;
+        }
+        Self::setup(&conn)?;
+        let kind: String = conn
+            .query_row("SELECT value FROM store_meta WHERE key = 'kind'", [], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db)?
+            .unwrap_or_else(|| "project".into());
+        let library = kind == "library";
+        let default_id = if library {
+            LIBRARY_ID.to_owned()
+        } else {
+            conn.query_row("SELECT uuid FROM project ORDER BY id LIMIT 1", [], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db)?
+            .unwrap_or_default()
+        };
+        Ok(Self {
+            conn: Mutex::new(conn),
+            base: if library {
+                None
+            } else {
+                path.as_deref()
+                    .and_then(Path::parent)
+                    .map(Path::to_path_buf)
+            },
+            path,
+            library,
+            default_id,
+            actor: Mutex::new(user.to_owned()),
+        })
     }
 
     fn setup(conn: &Connection) -> Result<()> {
@@ -221,42 +423,63 @@ impl LocalStore {
                 slide_id INTEGER PRIMARY KEY REFERENCES slide(id) ON DELETE CASCADE,
                 data BLOB NOT NULL,
                 created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS registration (
+                id INTEGER PRIMARY KEY,
+                fixed_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+                moving_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+                method TEXT NOT NULL,
+                json TEXT NOT NULL,
+                revision INTEGER NOT NULL,
+                created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             );",
         )
         .map_err(db)
     }
 
-    fn init(conn: Connection, path: Option<PathBuf>, name: &str, user: &str) -> Result<Self> {
+    fn init(conn: Connection, path: Option<PathBuf>, library: bool, user: &str) -> Result<Self> {
         Self::setup(&conn)?;
         conn.execute_batch(SCHEMA).map_err(db)?;
-        let uuid = new_uuid();
         let t = now();
         conn.execute(
-            "INSERT INTO project (id, uuid, name, schema_version, created_by, created_at, updated_at)
-             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?5)",
-            params![uuid, name, SCHEMA_VERSION, user, t],
+            "INSERT INTO store_meta (key, value) VALUES ('kind', ?1), ('created_at', ?2), ('created_by', ?3)",
+            params![if library { "library" } else { "project" }, t, user],
         )
         .map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
-            base: path
-                .as_deref()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf),
+            base: if library {
+                None
+            } else {
+                path.as_deref()
+                    .and_then(Path::parent)
+                    .map(Path::to_path_buf)
+            },
             path,
-            uuid,
+            library,
+            default_id: if library {
+                LIBRARY_ID.to_owned()
+            } else {
+                String::new()
+            },
             actor: Mutex::new(user.to_owned()),
         })
     }
 
-    /// The project file.
+    /// The file.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
 
-    /// The project's id, a UUID stored in the file.
+    /// The id to open by default: a project file's (first) project, or
+    /// [`LIBRARY_ID`] for the library.
     pub fn id(&self) -> &str {
-        &self.uuid
+        &self.default_id
+    }
+
+    /// True for the library.
+    pub fn is_library(&self) -> bool {
+        self.library
     }
 
     /// Set who the next changes are recorded as made by.
@@ -268,12 +491,124 @@ impl LocalStore {
         self.actor.lock().expect("actor lock").clone()
     }
 
-    fn check(&self, project: &ProjectId) -> Result<()> {
-        if project == &self.uuid {
-            Ok(())
-        } else {
-            Err(PatinaError::NotFound(format!("project {project}")))
+    /// Add a project. In the library it starts empty; add slides to it.
+    pub fn create_project(&self, name: &str, description: &str) -> Result<ProjectInfo> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(PatinaError::Backend("a project needs a name".into()));
         }
+        let uuid = new_uuid();
+        self.insert_project(&uuid, name, description, None)?;
+        self.project_info(&uuid)
+    }
+
+    /// Insert a project row; `details` keeps those of a copied project.
+    fn insert_project(
+        &self,
+        uuid: &str,
+        name: &str,
+        description: &str,
+        details: Option<&Details>,
+    ) -> Result<i64> {
+        let (actor, t) = (self.actor(), now());
+        let (by, at, up) = match details {
+            Some(d) => (
+                d.created_by.clone(),
+                d.created_at.clone(),
+                d.updated_at.clone(),
+            ),
+            None => (actor, t.clone(), t),
+        };
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO project (uuid, name, description, schema_version, created_by, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![uuid, name, description, SCHEMA_VERSION, by, at, up],
+            )?;
+            Ok(c.last_insert_rowid())
+        })
+    }
+
+    /// Find a project by id or exact name (ignoring case).
+    pub fn find_project(&self, id_or_name: &str) -> Result<Option<String>> {
+        self.with(|c| {
+            if let Some(u) = c
+                .query_row(
+                    "SELECT uuid FROM project WHERE uuid = ?1",
+                    [id_or_name],
+                    |r| r.get(0),
+                )
+                .optional()?
+            {
+                return Ok(Some(u));
+            }
+            c.query_row(
+                "SELECT uuid FROM project WHERE name = ?1 COLLATE NOCASE ORDER BY id LIMIT 1",
+                [id_or_name.trim()],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+    }
+
+    /// Record that a project was opened now, for the start screen's order.
+    pub fn mark_opened(&self, project: &str) -> Result<()> {
+        let t = now();
+        self.with(|c| {
+            c.execute(
+                "UPDATE project SET opened_at = ?2 WHERE uuid = ?1",
+                params![project, t],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Every project with its counts, last opened first.
+    pub fn projects(&self) -> Result<Vec<ProjectSummary>> {
+        self.with(|c| {
+            let mut st = c.prepare(
+                "SELECT p.uuid, p.name, p.description,
+                        (SELECT COUNT(*) FROM project_slide WHERE project_id = p.id),
+                        (SELECT COUNT(*) FROM dataset WHERE project_id = p.id),
+                        p.opened_at, p.created_at, p.updated_at
+                 FROM project p
+                 ORDER BY p.opened_at IS NULL, p.opened_at DESC, p.name COLLATE NOCASE",
+            )?;
+            st.query_map([], |r| {
+                Ok(ProjectSummary {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    description: r.get(2)?,
+                    slides: r.get::<_, i64>(3)? as usize,
+                    datasets: r.get::<_, i64>(4)? as usize,
+                    opened_at: r.get(5)?,
+                    created_at: r.get(6)?,
+                    updated_at: r.get(7)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    /// How many slides the store holds in all.
+    pub fn slide_count(&self) -> Result<usize> {
+        self.with(|c| c.query_row("SELECT COUNT(*) FROM slide", [], |r| r.get::<_, i64>(0)))
+            .map(|n| n as usize)
+    }
+
+    /// What `project` reaches.
+    fn within(&self, project: &ProjectId) -> Result<Within> {
+        if self.library && project == LIBRARY_ID {
+            return Ok(Within::Library);
+        }
+        self.with(|c| {
+            c.query_row("SELECT id FROM project WHERE uuid = ?1", [project], |r| {
+                r.get(0)
+            })
+            .optional()
+        })?
+        .map(Within::Project)
+        .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T> {
@@ -298,39 +633,70 @@ impl LocalStore {
         }
     }
 
-    fn project_info(&self) -> Result<ProjectInfo> {
-        self.with(|c| {
-            c.query_row(
-                "SELECT name, description, created_by, created_at, updated_at FROM project",
-                [],
-                |r| {
-                    Ok(ProjectInfo {
-                        id: self.uuid.clone(),
-                        name: r.get(0)?,
-                        description: r.get(1)?,
-                        details: Details {
-                            created_by: r.get(2)?,
-                            created_at: r.get(3)?,
-                            updated_at: r.get(4)?,
-                        },
-                    })
-                },
-            )
+    fn library_info(&self) -> Result<ProjectInfo> {
+        let (by, at): (String, String) = self.with(|c| {
+            let get = |k: &str| {
+                c.query_row("SELECT value FROM store_meta WHERE key = ?1", [k], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()
+                .map(Option::unwrap_or_default)
+            };
+            Ok((get("created_by")?, get("created_at")?))
+        })?;
+        Ok(ProjectInfo {
+            id: LIBRARY_ID.into(),
+            name: "Library".into(),
+            description: String::new(),
+            details: Details {
+                created_by: by,
+                updated_at: at.clone(),
+                created_at: at,
+            },
         })
     }
 
-    fn dataset(&self, id: i64) -> Result<Dataset> {
+    fn project_info(&self, uuid: &str) -> Result<ProjectInfo> {
+        if self.library && uuid == LIBRARY_ID {
+            return self.library_info();
+        }
         self.with(|c| {
             c.query_row(
-                "SELECT d.id, d.name, d.description, d.created_by, d.created_at, d.updated_at,
-                        (SELECT COUNT(*) FROM dataset_slide WHERE dataset_id = d.id)
-                 FROM dataset d WHERE d.id = ?1",
-                [id],
-                dataset_row,
+                "SELECT uuid, name, description, created_by, created_at, updated_at FROM project WHERE uuid = ?1",
+                [uuid],
+                project_row,
             )
             .optional()
         })?
-        .ok_or_else(|| PatinaError::NotFound(format!("dataset {id}")))
+        .ok_or_else(|| PatinaError::NotFound(format!("project {uuid}")))
+    }
+
+    /// A dataset of project `p`; in the library, a project shown as one.
+    fn dataset(&self, w: Within, id: &str) -> Result<Dataset> {
+        let found = match w {
+            Within::Project(p) => {
+                let id = parse_id(id, "dataset")?;
+                self.with(|c| {
+                    c.query_row(
+                        "SELECT d.id, d.name, d.description, d.created_by, d.created_at, d.updated_at,
+                                (SELECT COUNT(*) FROM dataset_slide WHERE dataset_id = d.id)
+                         FROM dataset d WHERE d.id = ?1 AND d.project_id = ?2",
+                        [id, p],
+                        dataset_row,
+                    )
+                    .optional()
+                })?
+            }
+            Within::Library => self.with(|c| {
+                c.query_row(
+                    &format!("{PROJECT_AS_DATASET} WHERE p.uuid = ?1"),
+                    [id],
+                    dataset_row_text,
+                )
+                .optional()
+            })?,
+        };
+        found.ok_or_else(|| PatinaError::NotFound(format!("dataset {id}")))
     }
 
     fn tag_id(&self, c: &Connection, name: &str) -> rusqlite::Result<Option<i64>> {
@@ -350,11 +716,17 @@ impl LocalStore {
         self.tag_id(c, tag)
     }
 
-    /// Every slide with its files, links, tags, metadata and channel names.
-    fn all_slides(&self, only: Option<i64>) -> Result<Vec<Slide>> {
+    /// Every slide `w` reaches with its files, links, tags, metadata and
+    /// channel names. In a project, `datasets` are its dataset ids; in the
+    /// library, the ids of the projects that hold the slide.
+    fn all_slides(&self, w: Within, only: Option<i64>) -> Result<Vec<Slide>> {
         self.with(|c| {
             let mut slides: BTreeMap<i64, Slide> = BTreeMap::new();
-            let filter = only.map_or(String::new(), |id| format!(" WHERE id = {id}"));
+            let filter = format!(
+                " WHERE {}{}",
+                w.slides("id"),
+                only.map_or(String::new(), |id| format!(" AND id = {id}"))
+            );
             let mut st = c.prepare(&format!(
                 "SELECT id, name, description, reader, series, pixel_size_x, pixel_size_y,
                         pixel_size_overridden, thumbnail IS NOT NULL, annotation_counts,
@@ -389,6 +761,9 @@ impl LocalStore {
                 let (id, s) = row?;
                 slides.insert(id, s);
             }
+            if slides.is_empty() {
+                return Ok(Vec::new());
+            }
             let sid = |col: &str| {
                 only.map_or(String::new(), |id| format!(" WHERE {col} = {id}"))
             };
@@ -406,14 +781,25 @@ impl LocalStore {
                     s.uri = self.resolve(&p, rel);
                 }
             }
-            let mut st = c.prepare(&format!(
-                "SELECT slide_id, dataset_id FROM dataset_slide{} ORDER BY dataset_id",
-                sid("slide_id")
-            ))?;
-            for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
+            let links = match w {
+                Within::Project(p) => format!(
+                    "SELECT ds.slide_id, CAST(ds.dataset_id AS TEXT) FROM dataset_slide ds
+                     JOIN dataset d ON d.id = ds.dataset_id
+                     WHERE d.project_id = {p}{} ORDER BY ds.dataset_id",
+                    only.map_or(String::new(), |id| format!(" AND ds.slide_id = {id}"))
+                ),
+                Within::Library => format!(
+                    "SELECT ps.slide_id, p.uuid FROM project_slide ps
+                     JOIN project p ON p.id = ps.project_id{}
+                     ORDER BY p.name COLLATE NOCASE",
+                    only.map_or(String::new(), |id| format!(" WHERE ps.slide_id = {id}"))
+                ),
+            };
+            let mut st = c.prepare(&links)?;
+            for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
                 let (id, d) = row?;
                 if let Some(s) = slides.get_mut(&id) {
-                    s.datasets.push(d.to_string());
+                    s.datasets.push(d);
                 }
             }
             let mut st = c.prepare(&format!(
@@ -473,13 +859,17 @@ impl LocalStore {
         Ok(())
     }
 
-    fn slide_ids(&self, slides: &[SlideId]) -> Result<Vec<i64>> {
+    /// The row ids of `slides`, which must all be in `w`.
+    fn slide_ids(&self, w: Within, slides: &[SlideId]) -> Result<Vec<i64>> {
         let ids: Vec<i64> = slides
             .iter()
             .map(|s| parse_id(s, "slide"))
             .collect::<Result<_>>()?;
         let known: usize = self.with(|c| {
-            let mut st = c.prepare("SELECT 1 FROM slide WHERE id = ?1")?;
+            let mut st = c.prepare(&format!(
+                "SELECT 1 FROM slide WHERE id = ?1 AND {}",
+                w.slides("id")
+            ))?;
             let mut n = 0;
             for id in &ids {
                 if st.exists([id])? {
@@ -492,6 +882,75 @@ impl LocalStore {
             return Err(PatinaError::NotFound("one or more slides".into()));
         }
         Ok(ids)
+    }
+
+    /// The slide whose main file is `uri`, if the store has one.
+    fn slide_by_uri(&self, c: &Connection, uri: &str) -> rusqlite::Result<Option<i64>> {
+        let (path, rel) = self.store_path(uri);
+        c.query_row(
+            "SELECT slide_id FROM slide_file WHERE path = ?1 AND is_relative = ?2 AND role = 'main'
+             ORDER BY slide_id LIMIT 1",
+            params![path, rel],
+            |r| r.get(0),
+        )
+        .optional()
+    }
+
+    /// Put slides into project `p`.
+    fn add_members(
+        c: &Connection,
+        p: i64,
+        ids: &[i64],
+        actor: &str,
+        t: &str,
+    ) -> rusqlite::Result<usize> {
+        let mut st = c.prepare(
+            "INSERT OR IGNORE INTO project_slide (project_id, slide_id, created_by, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?4)",
+        )?;
+        let mut n = 0;
+        for id in ids {
+            n += st.execute(params![p, id, actor, t])?;
+        }
+        c.execute(
+            "UPDATE project SET updated_at = ?2 WHERE id = ?1",
+            params![p, t],
+        )?;
+        Ok(n)
+    }
+
+    /// Take slides out of project `p` and its datasets.
+    fn remove_members(c: &Connection, p: i64, ids: &[i64], t: &str) -> rusqlite::Result<usize> {
+        let mut n = 0;
+        for id in ids {
+            c.execute(
+                "DELETE FROM dataset_slide WHERE slide_id = ?1
+                 AND dataset_id IN (SELECT id FROM dataset WHERE project_id = ?2)",
+                params![id, p],
+            )?;
+            n += c.execute(
+                "DELETE FROM project_slide WHERE project_id = ?1 AND slide_id = ?2",
+                params![p, id],
+            )?;
+        }
+        c.execute(
+            "UPDATE project SET updated_at = ?2 WHERE id = ?1",
+            params![p, t],
+        )?;
+        Ok(n)
+    }
+
+    /// The tag query for `w`: counts are of the slides `w` reaches, and a
+    /// project lists the tags its slides use plus tags no slide uses yet.
+    fn tag_select(w: Within) -> String {
+        format!(
+            "SELECT * FROM (SELECT t.id, t.name, t.description, t.colour, t.created_by, t.created_at,
+                t.updated_at,
+                (SELECT COUNT(*) FROM slide_tag st WHERE st.tag_id = t.id AND {}) AS n,
+                (SELECT COUNT(*) FROM slide_tag st WHERE st.tag_id = t.id) AS total
+             FROM tag t) WHERE n > 0 OR total = 0",
+            w.slides("st.slide_id")
+        )
     }
 }
 
@@ -524,8 +983,36 @@ fn tag_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Tag> {
     })
 }
 
-const TAG_SELECT: &str = "SELECT t.id, t.name, t.description, t.colour, t.created_by, t.created_at,
-    t.updated_at, (SELECT COUNT(*) FROM slide_tag WHERE tag_id = t.id) FROM tag t";
+/// Projects shown as datasets in the library view.
+const PROJECT_AS_DATASET: &str = "SELECT p.uuid, p.name, p.description, p.created_by, p.created_at,
+    p.updated_at, (SELECT COUNT(*) FROM project_slide WHERE project_id = p.id) FROM project p";
+
+fn dataset_row_text(r: &rusqlite::Row<'_>) -> rusqlite::Result<Dataset> {
+    Ok(Dataset {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        description: r.get(2)?,
+        details: Details {
+            created_by: r.get(3)?,
+            created_at: r.get(4)?,
+            updated_at: r.get(5)?,
+        },
+        slide_count: r.get::<_, i64>(6)? as usize,
+    })
+}
+
+fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectInfo> {
+    Ok(ProjectInfo {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        description: r.get(2)?,
+        details: Details {
+            created_by: r.get(3)?,
+            created_at: r.get(4)?,
+            updated_at: r.get(5)?,
+        },
+    })
+}
 
 /// A random UUID v4 from the clock, the process id and a counter.
 fn new_uuid() -> String {
@@ -577,12 +1064,28 @@ impl ProjectStore for LocalStore {
     }
 
     async fn list_projects(&self) -> Result<Vec<ProjectInfo>> {
-        Ok(vec![self.project_info()?])
+        let mut out = Vec::new();
+        if self.library {
+            out.push(self.library_info()?);
+        }
+        out.extend(self.with(|c| {
+            let mut st = c.prepare(
+                "SELECT uuid, name, description, created_by, created_at, updated_at
+                 FROM project ORDER BY id",
+            )?;
+            st.query_map([], project_row)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })?);
+        Ok(out)
     }
 
     async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>> {
-        self.check(project)?;
-        Ok(self.all_slides(None)?.iter().map(Slide::as_ref).collect())
+        let w = self.within(project)?;
+        Ok(self
+            .all_slides(w, None)?
+            .iter()
+            .map(Slide::as_ref)
+            .collect())
     }
 
     async fn load_annotations(
@@ -590,8 +1093,8 @@ impl ProjectStore for LocalStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<AnnotationSet> {
-        self.check(project)?;
-        let id = parse_id(slide, "slide")?;
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         let row: Option<(i64, String)> = self.with(|c| {
             c.query_row(
                 "SELECT revision, geojson FROM annotation_set WHERE slide_id = ?1",
@@ -617,8 +1120,8 @@ impl ProjectStore for LocalStore {
         features: Value,
         base_revision: u64,
     ) -> Result<u64> {
-        self.check(project)?;
-        let id = self.slide_ids(std::slice::from_ref(slide))?[0];
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         let actor = self.actor();
         let t = now();
         let counts = serde_json::to_string(&count_classes(&features)).unwrap_or_default();
@@ -683,8 +1186,8 @@ impl ProjectStore for LocalStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<Option<Vec<u8>>> {
-        self.check(project)?;
-        let id = parse_id(slide, "slide")?;
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         self.with(|c| {
             c.query_row(
                 "SELECT data FROM detection_set WHERE slide_id = ?1",
@@ -701,8 +1204,8 @@ impl ProjectStore for LocalStore {
         slide: &SlideId,
         data: Option<Vec<u8>>,
     ) -> Result<()> {
-        self.check(project)?;
-        let id = self.slide_ids(std::slice::from_ref(slide))?[0];
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         let actor = self.actor();
         let t = now();
         self.with(|c| {
@@ -725,36 +1228,48 @@ impl ProjectStore for LocalStore {
         name: Option<String>,
         description: Option<String>,
     ) -> Result<ProjectInfo> {
-        self.check(project)?;
+        let Within::Project(p) = self.within(project)? else {
+            return Err(PatinaError::Unsupported(
+                "the library's name and description are fixed".into(),
+            ));
+        };
         let t = now();
         self.with(|c| {
-            if let Some(n) = &name {
+            if let Some(n) = name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                 c.execute(
-                    "UPDATE project SET name = ?1, updated_at = ?2",
-                    params![n, t],
+                    "UPDATE project SET name = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![p, n, t],
                 )?;
             }
             if let Some(d) = &description {
                 c.execute(
-                    "UPDATE project SET description = ?1, updated_at = ?2",
-                    params![d, t],
+                    "UPDATE project SET description = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![p, d, t],
                 )?;
             }
             Ok(())
         })?;
-        self.project_info()
+        self.project_info(project)
     }
 
     async fn list_datasets(&self, project: &ProjectId) -> Result<Vec<Dataset>> {
-        self.check(project)?;
-        self.with(|c| {
-            let mut st = c.prepare(
-                "SELECT d.id, d.name, d.description, d.created_by, d.created_at, d.updated_at,
-                        (SELECT COUNT(*) FROM dataset_slide WHERE dataset_id = d.id)
-                 FROM dataset d ORDER BY d.sort_order, d.name COLLATE NOCASE, d.id",
-            )?;
-            st.query_map([], dataset_row)?.collect()
-        })
+        match self.within(project)? {
+            Within::Project(p) => self.with(|c| {
+                let mut st = c.prepare(
+                    "SELECT d.id, d.name, d.description, d.created_by, d.created_at, d.updated_at,
+                            (SELECT COUNT(*) FROM dataset_slide WHERE dataset_id = d.id)
+                     FROM dataset d WHERE d.project_id = ?1
+                     ORDER BY d.sort_order, d.name COLLATE NOCASE, d.id",
+                )?;
+                st.query_map([p], dataset_row)?.collect()
+            }),
+            Within::Library => self.with(|c| {
+                let mut st = c.prepare(&format!(
+                    "{PROJECT_AS_DATASET} ORDER BY p.name COLLATE NOCASE, p.id"
+                ))?;
+                st.query_map([], dataset_row_text)?.collect()
+            }),
+        }
     }
 
     async fn create_dataset(
@@ -763,21 +1278,29 @@ impl ProjectStore for LocalStore {
         name: &str,
         description: &str,
     ) -> Result<Dataset> {
-        self.check(project)?;
+        let w = self.within(project)?;
         let name = name.trim();
         if name.is_empty() {
             return Err(PatinaError::Backend("a dataset needs a name".into()));
         }
-        let (actor, t) = (self.actor(), now());
-        let id = self.with(|c| {
-            c.execute(
-                "INSERT INTO dataset (name, description, created_by, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?4)",
-                params![name, description, actor, t],
-            )?;
-            Ok(c.last_insert_rowid())
-        })?;
-        self.dataset(id)
+        match w {
+            Within::Project(p) => {
+                let (actor, t) = (self.actor(), now());
+                let id = self.with(|c| {
+                    c.execute(
+                        "INSERT INTO dataset (project_id, name, description, created_by, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+                        params![p, name, description, actor, t],
+                    )?;
+                    Ok(c.last_insert_rowid())
+                })?;
+                self.dataset(w, &id.to_string())
+            }
+            Within::Library => {
+                let info = self.create_project(name, description)?;
+                self.dataset(w, &info.id)
+            }
+        }
     }
 
     async fn update_dataset(
@@ -787,9 +1310,13 @@ impl ProjectStore for LocalStore {
         name: Option<String>,
         description: Option<String>,
     ) -> Result<Dataset> {
-        self.check(project)?;
+        let w = self.within(project)?;
+        self.dataset(w, dataset)?;
+        if w == Within::Library {
+            self.update_project(dataset, name, description).await?;
+            return self.dataset(w, dataset);
+        }
         let id = parse_id(dataset, "dataset")?;
-        self.dataset(id)?;
         let t = now();
         self.with(|c| {
             if let Some(n) = name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
@@ -806,31 +1333,79 @@ impl ProjectStore for LocalStore {
             }
             Ok(())
         })?;
-        self.dataset(id)
+        self.dataset(w, dataset)
     }
 
     async fn delete_dataset(&self, project: &ProjectId, dataset: &DatasetId) -> Result<()> {
-        self.check(project)?;
-        let id = parse_id(dataset, "dataset")?;
-        let d = self.dataset(id)?;
+        let w = self.within(project)?;
+        let d = self.dataset(w, dataset)?;
         let (actor, t) = (self.actor(), now());
-        let members: Vec<String> = self.with(|c| {
-            let mut st = c.prepare("SELECT slide_id FROM dataset_slide WHERE dataset_id = ?1")?;
-            st.query_map([id], |r| Ok(r.get::<_, i64>(0)?.to_string()))?
-                .collect()
-        })?;
-        let payload = json!({ "dataset": d, "slides": members }).to_string();
-        self.with(|c| {
-            let tx = c.transaction()?;
-            tx.execute(
-                "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at)
-                 VALUES ('dataset', ?1, ?2, ?3, ?4)",
-                params![d.name, payload, actor, t],
-            )?;
-            // Links go with the dataset (ON DELETE CASCADE); slides stay.
-            tx.execute("DELETE FROM dataset WHERE id = ?1", [id])?;
-            tx.commit()
-        })
+        match w {
+            Within::Project(p) => {
+                let id = parse_id(dataset, "dataset")?;
+                let members: Vec<String> = self.with(|c| {
+                    let mut st =
+                        c.prepare("SELECT slide_id FROM dataset_slide WHERE dataset_id = ?1")?;
+                    st.query_map([id], |r| Ok(r.get::<_, i64>(0)?.to_string()))?
+                        .collect()
+                })?;
+                let payload = json!({ "dataset": d, "slides": members }).to_string();
+                self.with(|c| {
+                    let tx = c.transaction()?;
+                    tx.execute(
+                        "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
+                         VALUES ('dataset', ?1, ?2, ?3, ?4, ?5)",
+                        params![d.name, payload, actor, t, p],
+                    )?;
+                    // Links go with the dataset (ON DELETE CASCADE); slides stay.
+                    tx.execute("DELETE FROM dataset WHERE id = ?1", [id])?;
+                    tx.commit()
+                })
+            }
+            Within::Library => {
+                // Deleting a project keeps its slides in the library.
+                let Within::Project(p) = self.within(dataset)? else {
+                    return Err(PatinaError::NotFound(format!("project {dataset}")));
+                };
+                let info = self.project_info(dataset)?;
+                let datasets = self.list_datasets(dataset).await?;
+                let (slides, links): (Vec<String>, Vec<(String, String)>) = self.with(|c| {
+                    let mut st =
+                        c.prepare("SELECT slide_id FROM project_slide WHERE project_id = ?1")?;
+                    let slides = st
+                        .query_map([p], |r| Ok(r.get::<_, i64>(0)?.to_string()))?
+                        .collect::<rusqlite::Result<_>>()?;
+                    let mut st = c.prepare(
+                        "SELECT ds.dataset_id, ds.slide_id FROM dataset_slide ds
+                         JOIN dataset d ON d.id = ds.dataset_id WHERE d.project_id = ?1",
+                    )?;
+                    let links = st
+                        .query_map([p], |r| {
+                            Ok((
+                                r.get::<_, i64>(0)?.to_string(),
+                                r.get::<_, i64>(1)?.to_string(),
+                            ))
+                        })?
+                        .collect::<rusqlite::Result<_>>()?;
+                    Ok((slides, links))
+                })?;
+                let payload = json!({
+                    "project": info, "datasets": datasets, "slides": slides, "links": links,
+                })
+                .to_string();
+                self.with(|c| {
+                    let tx = c.transaction()?;
+                    tx.execute(
+                        "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
+                         VALUES ('project', ?1, ?2, ?3, ?4, NULL)",
+                        params![info.name, payload, actor, t],
+                    )?;
+                    tx.execute("DELETE FROM trash WHERE project_id = ?1", [p])?;
+                    tx.execute("DELETE FROM project WHERE id = ?1", [p])?;
+                    tx.commit()
+                })
+            }
+        }
     }
 
     async fn link_slides(
@@ -839,11 +1414,22 @@ impl ProjectStore for LocalStore {
         dataset: &DatasetId,
         slides: &[SlideId],
     ) -> Result<usize> {
-        self.check(project)?;
-        let d = parse_id(dataset, "dataset")?;
-        self.dataset(d)?;
-        let ids = self.slide_ids(slides)?;
+        let w = self.within(project)?;
+        self.dataset(w, dataset)?;
+        let ids = self.slide_ids(w, slides)?;
         let (actor, t) = (self.actor(), now());
+        if w == Within::Library {
+            let Within::Project(p) = self.within(dataset)? else {
+                return Err(PatinaError::NotFound(format!("project {dataset}")));
+            };
+            return self.with(|c| {
+                let tx = c.transaction()?;
+                let n = Self::add_members(&tx, p, &ids, &actor, &t)?;
+                tx.commit()?;
+                Ok(n)
+            });
+        }
+        let d = parse_id(dataset, "dataset")?;
         self.with(|c| {
             let tx = c.transaction()?;
             let mut n = 0;
@@ -871,11 +1457,22 @@ impl ProjectStore for LocalStore {
         dataset: &DatasetId,
         slides: &[SlideId],
     ) -> Result<usize> {
-        self.check(project)?;
-        let d = parse_id(dataset, "dataset")?;
-        self.dataset(d)?;
-        let ids = self.slide_ids(slides)?;
+        let w = self.within(project)?;
+        self.dataset(w, dataset)?;
+        let ids = self.slide_ids(w, slides)?;
         let t = now();
+        if w == Within::Library {
+            let Within::Project(p) = self.within(dataset)? else {
+                return Err(PatinaError::NotFound(format!("project {dataset}")));
+            };
+            return self.with(|c| {
+                let tx = c.transaction()?;
+                let n = Self::remove_members(&tx, p, &ids, &t)?;
+                tx.commit()?;
+                Ok(n)
+            });
+        }
+        let d = parse_id(dataset, "dataset")?;
         self.with(|c| {
             let tx = c.transaction()?;
             let mut n = 0;
@@ -896,7 +1493,7 @@ impl ProjectStore for LocalStore {
     }
 
     async fn add_slide(&self, project: &ProjectId, slide: NewSlide) -> Result<SlideId> {
-        self.check(project)?;
+        let w = self.within(project)?;
         if slide.uri.is_empty() {
             return Err(PatinaError::Backend("a slide needs a path or URL".into()));
         }
@@ -911,24 +1508,35 @@ impl ProjectStore for LocalStore {
         };
         let id = self.with(|c| {
             let tx = c.transaction()?;
-            let (x, y) = (slide.pixel_size.map(|p| p[0]), slide.pixel_size.map(|p| p[1]));
-            tx.execute(
-                "INSERT INTO slide (name, description, reader, series, pixel_size_x, pixel_size_y,
-                     file_pixel_size_x, file_pixel_size_y, created_by, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5, ?6, ?7, ?8, ?8)",
-                params![name, slide.description, slide.reader, slide.series, x, y, actor, t],
-            )?;
-            let id = tx.last_insert_rowid();
-            tx.execute(
-                "INSERT INTO slide_file (slide_id, path, is_relative, role, created_by, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, 'main', ?4, ?5, ?5)",
-                params![id, path, rel, actor, t],
-            )?;
-            for (i, n) in slide.channel_names.iter().enumerate() {
-                tx.execute(
-                    "INSERT INTO channel_name (slide_id, idx, name) VALUES (?1, ?2, ?3)",
-                    params![id, i as i64, n],
-                )?;
+            // A file the store already knows is the same slide: it joins
+            // the project with everything recorded about it.
+            let id = match self.slide_by_uri(&tx, &slide.uri)? {
+                Some(id) => id,
+                None => {
+                    let (x, y) = (slide.pixel_size.map(|p| p[0]), slide.pixel_size.map(|p| p[1]));
+                    tx.execute(
+                        "INSERT INTO slide (name, description, reader, series, pixel_size_x, pixel_size_y,
+                             file_pixel_size_x, file_pixel_size_y, created_by, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5, ?6, ?7, ?8, ?8)",
+                        params![name, slide.description, slide.reader, slide.series, x, y, actor, t],
+                    )?;
+                    let id = tx.last_insert_rowid();
+                    tx.execute(
+                        "INSERT INTO slide_file (slide_id, path, is_relative, role, created_by, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, 'main', ?4, ?5, ?5)",
+                        params![id, path, rel, actor, t],
+                    )?;
+                    for (i, n) in slide.channel_names.iter().enumerate() {
+                        tx.execute(
+                            "INSERT INTO channel_name (slide_id, idx, name) VALUES (?1, ?2, ?3)",
+                            params![id, i as i64, n],
+                        )?;
+                    }
+                    id
+                }
+            };
+            if let Within::Project(p) = w {
+                Self::add_members(&tx, p, &[id], &actor, &t)?;
             }
             tx.commit()?;
             Ok(id)
@@ -937,16 +1545,16 @@ impl ProjectStore for LocalStore {
     }
 
     async fn get_slide(&self, project: &ProjectId, slide: &SlideId) -> Result<Slide> {
-        self.check(project)?;
+        let w = self.within(project)?;
         let id = parse_id(slide, "slide")?;
-        self.all_slides(Some(id))?
+        self.all_slides(w, Some(id))?
             .pop()
             .ok_or_else(|| PatinaError::NotFound(format!("slide {slide}")))
     }
 
     async fn query_slides(&self, project: &ProjectId, query: &SlideQuery) -> Result<Vec<Slide>> {
-        self.check(project)?;
-        Ok(query.apply(self.all_slides(None)?))
+        let w = self.within(project)?;
+        Ok(query.apply(self.all_slides(w, None)?))
     }
 
     async fn update_slide(
@@ -955,8 +1563,8 @@ impl ProjectStore for LocalStore {
         slide: &SlideId,
         update: SlideUpdate,
     ) -> Result<Slide> {
-        self.check(project)?;
-        let id = self.slide_ids(std::slice::from_ref(slide))?[0];
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         let t = now();
         self.with(|c| {
             let tx = c.transaction()?;
@@ -1024,23 +1632,45 @@ impl ProjectStore for LocalStore {
     }
 
     async fn remove_slides(&self, project: &ProjectId, slides: &[SlideId]) -> Result<usize> {
-        self.check(project)?;
-        let ids = self.slide_ids(slides)?;
+        let w = self.within(project)?;
+        let ids = self.slide_ids(w, slides)?;
         let (actor, t) = (self.actor(), now());
         let mut n = 0;
         for (id, sid) in ids.iter().zip(slides) {
             let slide = self.get_slide(project, sid).await?;
-            let ann = self.load_annotations(project, sid).await?;
-            let display = self.load_display(project, sid).await?;
-            let payload = json!({ "slide": slide, "annotations": ann, "display": display });
+            // In a project, the slide leaves the project. In the library,
+            // or in a project file once no project holds it, the record
+            // goes, with its annotations and display settings, to the trash.
+            let others: i64 = match w {
+                Within::Library => 0,
+                Within::Project(p) => self.with(|c| {
+                    c.query_row(
+                        "SELECT COUNT(*) FROM project_slide WHERE slide_id = ?1 AND project_id != ?2",
+                        params![id, p],
+                        |r| r.get(0),
+                    )
+                })?,
+            };
+            let delete = w == Within::Library || (!self.library && others == 0);
+            let payload = if delete {
+                let ann = self.load_annotations(project, sid).await?;
+                let display = self.load_display(project, sid).await?;
+                json!({ "slide": slide, "annotations": ann, "display": display })
+            } else {
+                json!({ "slide": slide })
+            };
             self.with(|c| {
                 let tx = c.transaction()?;
                 tx.execute(
-                    "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at)
-                     VALUES ('slide', ?1, ?2, ?3, ?4)",
-                    params![slide.name, payload.to_string(), actor, t],
+                    "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
+                     VALUES ('slide', ?1, ?2, ?3, ?4, ?5)",
+                    params![slide.name, payload.to_string(), actor, t, w.project()],
                 )?;
-                n += tx.execute("DELETE FROM slide WHERE id = ?1", [id])?;
+                if delete {
+                    n += tx.execute("DELETE FROM slide WHERE id = ?1", [id])?;
+                } else if let Within::Project(p) = w {
+                    n += Self::remove_members(&tx, p, &[*id], &t)?;
+                }
                 tx.commit()
             })?;
         }
@@ -1048,9 +1678,12 @@ impl ProjectStore for LocalStore {
     }
 
     async fn list_tags(&self, project: &ProjectId) -> Result<Vec<Tag>> {
-        self.check(project)?;
+        let w = self.within(project)?;
         self.with(|c| {
-            let mut st = c.prepare(&format!("{TAG_SELECT} ORDER BY t.name COLLATE NOCASE"))?;
+            let mut st = c.prepare(&format!(
+                "{} ORDER BY name COLLATE NOCASE",
+                Self::tag_select(w)
+            ))?;
             st.query_map([], tag_row)?.collect()
         })
     }
@@ -1063,7 +1696,7 @@ impl ProjectStore for LocalStore {
         description: Option<String>,
         colour: Option<Option<String>>,
     ) -> Result<Tag> {
-        self.check(project)?;
+        let w = self.within(project)?;
         let t = now();
         let actor = self.actor();
         self.with(|c| {
@@ -1087,30 +1720,66 @@ impl ProjectStore for LocalStore {
                 c.execute("UPDATE tag SET colour = ?2 WHERE id = ?1", params![id, col])?;
             }
             c.execute("UPDATE tag SET updated_at = ?2 WHERE id = ?1", params![id, t])?;
-            c.query_row(&format!("{TAG_SELECT} WHERE t.id = ?1"), [id], tag_row)
+            // Read without the "used here" condition, so a tag used only
+            // in other projects still comes back.
+            c.query_row(
+                &format!(
+                    "SELECT t.id, t.name, t.description, t.colour, t.created_by, t.created_at,
+                        t.updated_at, (SELECT COUNT(*) FROM slide_tag st WHERE st.tag_id = t.id AND {})
+                     FROM tag t WHERE t.id = ?1",
+                    w.slides("st.slide_id")
+                ),
+                [id],
+                tag_row,
+            )
         })
     }
 
     async fn delete_tag(&self, project: &ProjectId, tag: &str) -> Result<()> {
-        self.check(project)?;
+        let w = self.within(project)?;
         let (actor, t) = (self.actor(), now());
         let found = self.with(|c| {
             let Some(id) = self.find_tag(c, tag)? else {
                 return Ok(false);
             };
-            let tg = c.query_row(&format!("{TAG_SELECT} WHERE t.id = ?1"), [id], tag_row)?;
-            let mut st = c.prepare("SELECT slide_id FROM slide_tag WHERE tag_id = ?1")?;
+            let tg = c.query_row(
+                &format!(
+                    "SELECT t.id, t.name, t.description, t.colour, t.created_by, t.created_at,
+                        t.updated_at, (SELECT COUNT(*) FROM slide_tag st WHERE st.tag_id = t.id AND {})
+                     FROM tag t WHERE t.id = ?1",
+                    w.slides("st.slide_id")
+                ),
+                [id],
+                tag_row,
+            )?;
+            let mut st = c.prepare(&format!(
+                "SELECT slide_id FROM slide_tag WHERE tag_id = ?1 AND {}",
+                w.slides("slide_id")
+            ))?;
             let slides: Vec<String> = st
                 .query_map([id], |r| Ok(r.get::<_, i64>(0)?.to_string()))?
                 .collect::<rusqlite::Result<_>>()?;
             let payload = json!({ "tag": tg, "slides": slides }).to_string();
             let tx = c.unchecked_transaction()?;
             tx.execute(
-                "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at)
-                 VALUES ('tag', ?1, ?2, ?3, ?4)",
-                params![tg.name, payload, actor, t],
+                "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
+                 VALUES ('tag', ?1, ?2, ?3, ?4, ?5)",
+                params![tg.name, payload, actor, t, w.project()],
             )?;
-            tx.execute("DELETE FROM tag WHERE id = ?1", [id])?;
+            // In a project, the tag comes off its slides; it is deleted
+            // once no slide anywhere has it.
+            tx.execute(
+                &format!(
+                    "DELETE FROM slide_tag WHERE tag_id = ?1 AND {}",
+                    w.slides("slide_id")
+                ),
+                [id],
+            )?;
+            tx.execute(
+                "DELETE FROM tag WHERE id = ?1
+                 AND NOT EXISTS (SELECT 1 FROM slide_tag WHERE tag_id = ?1)",
+                [id],
+            )?;
             tx.commit()?;
             Ok(true)
         })?;
@@ -1128,8 +1797,8 @@ impl ProjectStore for LocalStore {
         add: &[String],
         remove: &[String],
     ) -> Result<()> {
-        self.check(project)?;
-        let ids = self.slide_ids(slides)?;
+        let w = self.within(project)?;
+        let ids = self.slide_ids(w, slides)?;
         let (actor, t) = (self.actor(), now());
         self.with(|c| {
             let tx = c.transaction()?;
@@ -1173,8 +1842,8 @@ impl ProjectStore for LocalStore {
         source: &str,
         pairs: &[(String, String)],
     ) -> Result<()> {
-        self.check(project)?;
-        let ids = self.slide_ids(slides)?;
+        let w = self.within(project)?;
+        let ids = self.slide_ids(w, slides)?;
         let (actor, t) = (self.actor(), now());
         self.with(|c| {
             let tx = c.transaction()?;
@@ -1193,8 +1862,8 @@ impl ProjectStore for LocalStore {
         source: Option<&str>,
         keys: &[String],
     ) -> Result<usize> {
-        self.check(project)?;
-        let ids = self.slide_ids(slides)?;
+        let w = self.within(project)?;
+        let ids = self.slide_ids(w, slides)?;
         let t = now();
         self.with(|c| {
             let tx = c.transaction()?;
@@ -1225,12 +1894,20 @@ impl ProjectStore for LocalStore {
         source: &str,
         rows: &[(SlideId, Vec<(String, String)>)],
     ) -> Result<()> {
-        self.check(project)?;
-        let ids = self.slide_ids(&rows.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>())?;
+        let w = self.within(project)?;
+        let ids = self.slide_ids(w, &rows.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>())?;
         let (actor, t) = (self.actor(), now());
         self.with(|c| {
             let tx = c.transaction()?;
-            tx.execute("DELETE FROM slide_kv WHERE source = ?1", [source])?;
+            // Only this project's slides: the same CSV name imported into
+            // another project keeps what it wrote there.
+            tx.execute(
+                &format!(
+                    "DELETE FROM slide_kv WHERE source = ?1 AND {}",
+                    w.slides("slide_id")
+                ),
+                [source],
+            )?;
             for (id, (_, pairs)) in ids.iter().zip(rows) {
                 set_pairs(&tx, *id, source, pairs, &actor, &t)?;
             }
@@ -1244,8 +1921,8 @@ impl ProjectStore for LocalStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<Option<DisplaySettings>> {
-        self.check(project)?;
-        let id = parse_id(slide, "slide")?;
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         let json: Option<String> = self.with(|c| {
             c.query_row(
                 "SELECT json FROM display_settings WHERE slide_id = ?1",
@@ -1263,8 +1940,8 @@ impl ProjectStore for LocalStore {
         slides: &[SlideId],
         settings: Option<&DisplaySettings>,
     ) -> Result<()> {
-        self.check(project)?;
-        let ids = self.slide_ids(slides)?;
+        let w = self.within(project)?;
+        let ids = self.slide_ids(w, slides)?;
         let (actor, t) = (self.actor(), now());
         let json = settings.map(|s| serde_json::to_string(s).unwrap_or_default());
         self.with(|c| {
@@ -1285,21 +1962,26 @@ impl ProjectStore for LocalStore {
     }
 
     async fn thumbnail(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<Vec<u8>>> {
-        self.check(project)?;
+        let w = self.within(project)?;
         let id = parse_id(slide, "slide")?;
         Ok(self
             .with(|c| {
-                c.query_row("SELECT thumbnail FROM slide WHERE id = ?1", [id], |r| {
-                    r.get(0)
-                })
+                c.query_row(
+                    &format!(
+                        "SELECT thumbnail FROM slide WHERE id = ?1 AND {}",
+                        w.slides("id")
+                    ),
+                    [id],
+                    |r| r.get(0),
+                )
                 .optional()
             })?
             .flatten())
     }
 
     async fn set_thumbnail(&self, project: &ProjectId, slide: &SlideId, png: &[u8]) -> Result<()> {
-        self.check(project)?;
-        let id = parse_id(slide, "slide")?;
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         self.with(|c| {
             c.execute(
                 "UPDATE slide SET thumbnail = ?2 WHERE id = ?1",
@@ -1310,11 +1992,15 @@ impl ProjectStore for LocalStore {
     }
 
     async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {
-        self.check(project)?;
+        let w = self.within(project)?;
+        let filter = match w {
+            Within::Library => String::new(),
+            Within::Project(p) => format!(" WHERE project_id = {p}"),
+        };
         self.with(|c| {
-            let mut st = c.prepare(
-                "SELECT id, kind, name, payload, deleted_by, deleted_at FROM trash ORDER BY id",
-            )?;
+            let mut st = c.prepare(&format!(
+                "SELECT id, kind, name, payload, deleted_by, deleted_at FROM trash{filter} ORDER BY id"
+            ))?;
             st.query_map([], |r| {
                 let p: String = r.get(3)?;
                 Ok(TrashEntry {
@@ -1331,13 +2017,16 @@ impl ProjectStore for LocalStore {
     }
 
     async fn relink(&self, project: &ProjectId, from: &str, to: &str) -> Result<usize> {
-        self.check(project)?;
+        let w = self.within(project)?;
         if from.is_empty() {
             return Ok(0);
         }
         let t = now();
         let files: Vec<(i64, String, bool)> = self.with(|c| {
-            let mut st = c.prepare("SELECT id, path, is_relative FROM slide_file")?;
+            let mut st = c.prepare(&format!(
+                "SELECT id, path, is_relative FROM slide_file WHERE {}",
+                w.slides("slide_id")
+            ))?;
             st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect()
         })?;
@@ -1356,6 +2045,115 @@ impl ProjectStore for LocalStore {
             }
         }
         Ok(n)
+    }
+
+    async fn list_registrations(&self, project: &ProjectId) -> Result<Vec<RegistrationRecord>> {
+        // A project sees the registrations between its own slides.
+        let w = self.within(project)?;
+        let sql = format!(
+            "SELECT id, json, revision, created_by, created_at, updated_at
+             FROM registration WHERE {} AND {} ORDER BY id",
+            w.slides("fixed_id"),
+            w.slides("moving_id")
+        );
+        let rows: Vec<(i64, String, i64, String, String, String)> = self.with(|c| {
+            let mut st = c.prepare(&sql)?;
+            st.query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            })?
+            .collect()
+        })?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (id, json, rev, by, at, up) in rows {
+            let mut r: RegistrationRecord = serde_json::from_str(&json).map_err(|e| {
+                PatinaError::Backend(format!("registration {id} is unreadable: {e}"))
+            })?;
+            r.id = id.to_string();
+            r.revision = rev as u64;
+            r.created_by = by;
+            r.created_at = at;
+            r.updated_at = up;
+            out.push(r);
+        }
+        Ok(out)
+    }
+
+    async fn save_registration(
+        &self,
+        project: &ProjectId,
+        record: &RegistrationRecord,
+    ) -> Result<RegistrationRecord> {
+        let w = self.within(project)?;
+        let fixed = parse_id(&record.fixed, "slide")?;
+        let moving = parse_id(&record.moving, "slide")?;
+        for slide in [fixed, moving] {
+            let sql = format!(
+                "SELECT COUNT(*) FROM slide WHERE id = ?1 AND {}",
+                w.slides("id")
+            );
+            let n: i64 = self.with(|c| c.query_row(&sql, [slide], |r| r.get(0)))?;
+            if n == 0 {
+                return Err(PatinaError::NotFound(format!(
+                    "slide {slide} in this project"
+                )));
+            }
+        }
+        let (actor, t) = (self.actor(), now());
+        let mut stored = record.clone();
+        stored.id = String::new();
+        let json = serde_json::to_string(&stored)
+            .map_err(|e| PatinaError::Backend(format!("registration: {e}")))?;
+        let id = if record.id.is_empty() {
+            self.with(|c| {
+                c.execute(
+                    "INSERT INTO registration
+                     (fixed_id, moving_id, method, json, revision, created_by, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6, ?6)",
+                    params![fixed, moving, record.method, json, actor, t],
+                )?;
+                Ok(c.last_insert_rowid())
+            })?
+        } else {
+            let id = parse_id(&record.id, "registration")?;
+            let n = self.with(|c| {
+                c.execute(
+                    "UPDATE registration SET fixed_id = ?2, moving_id = ?3, method = ?4, json = ?5,
+                     revision = revision + 1, updated_at = ?6 WHERE id = ?1",
+                    params![id, fixed, moving, record.method, json, t],
+                )
+            })?;
+            if n == 0 {
+                return Err(PatinaError::NotFound(format!("registration {id}")));
+            }
+            id
+        };
+        self.list_registrations(project)
+            .await?
+            .into_iter()
+            .find(|r| r.id == id.to_string())
+            .ok_or_else(|| PatinaError::NotFound(format!("registration {id}")))
+    }
+
+    async fn delete_registration(&self, project: &ProjectId, id: &RegistrationId) -> Result<()> {
+        let w = self.within(project)?;
+        let key = parse_id(id, "registration")?;
+        let sql = format!(
+            "DELETE FROM registration WHERE id = ?1 AND {} AND {}",
+            w.slides("fixed_id"),
+            w.slides("moving_id")
+        );
+        let n = self.with(|c| c.execute(&sql, [key]))?;
+        if n == 0 {
+            return Err(PatinaError::NotFound(format!("registration {id}")));
+        }
+        Ok(())
     }
 }
 

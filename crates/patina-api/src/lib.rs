@@ -168,6 +168,15 @@ pub enum Layer {
     DetectionFill,
     /// The measurement table of the detections.
     MeasurementPanel,
+    /// The multiplex gating panel: marker thresholds and phenotypes.
+    GatingPanel,
+    /// The channel lens: a magnifier showing other channels of the image.
+    Lens,
+    /// The Explore panel: cell selection, populations, linked plots,
+    /// embeddings and density maps.
+    ExplorePanel,
+    /// Density maps drawn over the slide.
+    DensityMaps,
 }
 
 /// The viewer as commands see it.
@@ -325,19 +334,33 @@ pub trait Viewer {
         None
     }
 
-    /// Open a project file, or create one named `create` at `path`.
+    /// Open a project, or create one named `create`. With the slide
+    /// library, `path` is a project in it (id or name) or a project file to
+    /// import, and new projects are made in the library; without it,
+    /// `path` is a project file, created at `path` with `create`.
     /// Returns the project's details as JSON.
     fn open_project(&mut self, path: &str, create: Option<&str>) -> Result<Value, String> {
         let _ = (path, create);
         Err("projects are not available here".into())
     }
 
+    /// Open the whole slide library in the browser.
+    fn open_library(&mut self) -> Result<Value, String> {
+        Err("the slide library is not available here".into())
+    }
+
+    /// Write the open project to a standalone project file at `path`.
+    fn export_project(&mut self, path: &str) -> Result<Value, String> {
+        let _ = path;
+        Err("projects are not available here".into())
+    }
+
     /// Close the open project, saving first.
     fn close_project(&mut self) {}
 
-    /// Recently opened project files, newest first.
-    fn recent_projects(&self) -> Vec<String> {
-        Vec::new()
+    /// The library's projects, last opened first, as JSON.
+    fn recent_projects(&self) -> Value {
+        Value::Array(Vec::new())
     }
 
     /// Open one of the project's slides in the viewer, with its saved
@@ -402,7 +425,7 @@ pub trait Viewer {
     fn reload_display(&mut self) {}
 
     /// Ask the app to show a project dialog: `new`, `open`, `add-slides`,
-    /// `import-csv`, `import-qupath` or `relink`.
+    /// `add-folder`, `export`, `import-csv`, `import-qupath` or `relink`.
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
     }
@@ -434,6 +457,28 @@ pub trait Viewer {
     /// Sign in to a server and remember it. Returns the server as JSON.
     fn sign_in(&mut self, url: &str, login: &str, password: &str) -> Result<Value, String> {
         let _ = (url, login, password);
+        Err("servers are not available here".into())
+    }
+
+    /// What a server offers for signing in (methods and single sign-on
+    /// providers), without signing in.
+    fn sign_in_methods(&mut self, url: &str) -> Result<Value, String> {
+        let _ = url;
+        Err("servers are not available here".into())
+    }
+
+    /// Start single sign-on through the system browser with `provider` (or
+    /// the server's only one). Returns at once; the server connects when
+    /// the browser comes back.
+    fn sign_in_sso(&mut self, url: &str, provider: Option<&str>) -> Result<Value, String> {
+        let _ = (url, provider);
+        Err("servers are not available here".into())
+    }
+
+    /// Start single sign-on with a device code to type into any browser.
+    /// Returns the code and where to type it.
+    fn sign_in_device(&mut self, url: &str) -> Result<Value, String> {
+        let _ = url;
         Err("servers are not available here".into())
     }
 
@@ -472,14 +517,60 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
-    /// Ask the app to show its sign-in dialog.
-    fn request_sign_in(&mut self) {}
+    /// Ask the app to show its sign-in dialog, with `url` filled in.
+    fn request_sign_in(&mut self, url: Option<&str>) {
+        let _ = url;
+    }
+
+    // ---- Phase 6: reader studies ----
+
+    /// Run a reader-study operation (`open`, `start`, `answer`, `submit`,
+    /// ...; see the `study.*` commands) on the app's study session.
+    fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("reader studies are not available here".into())
+    }
+
+    // ---- Phase 13: public datasets ----
+
+    /// Run a public-dataset operation (`browse`, `list`, `show`,
+    /// `resolve`, `slides`, `open`; see the `catalog.*` commands).
+    fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("public datasets are not available here".into())
+    }
 
     // ---- Phase 4: analysis ----
 
     /// The open slide's detections; `None` with no slide open.
     fn detections(&self) -> Option<&Detections> {
         None
+    }
+
+    /// The Explore plots and density layers of the open slide.
+    fn explore(&self) -> Option<&patina_core::explore::ExploreState> {
+        None
+    }
+
+    fn explore_mut(&mut self) -> Option<&mut patina_core::explore::ExploreState> {
+        None
+    }
+
+    /// Both at once: the detections and the Explore state of the open
+    /// slide, for commands that read one and change the other.
+    fn detections_and_explore(
+        &mut self,
+    ) -> Option<(&mut Detections, &mut patina_core::explore::ExploreState)> {
+        None
+    }
+
+    /// Start an embedding on a worker thread. A viewer that cannot hands
+    /// the job back, and the command computes it at once.
+    fn spawn_embedding(
+        &mut self,
+        job: patina_core::explore::EmbeddingJob,
+    ) -> Result<Value, Box<patina_core::explore::EmbeddingJob>> {
+        Err(Box::new(job))
     }
 
     fn detections_mut(&mut self) -> Option<&mut Detections> {
@@ -502,6 +593,21 @@ pub trait Viewer {
     ) -> Result<Value, String> {
         let _ = (detector, region, params);
         Err("analysis is not available here".into())
+    }
+
+    /// The detectors of the server the open slide is on, when it is on
+    /// one (the server runs them); `None` for a slide on this computer.
+    fn server_detectors(&mut self) -> Option<Vec<Arc<dyn Detector>>> {
+        None
+    }
+
+    /// Start analysis of the open slide on its server: `body` is what the
+    /// server's `POST .../analysis` takes (`kind` detect or measure). The
+    /// server stores the results with the slide, and the viewer reloads
+    /// them when the job finishes. Progress shows in `analysis_status`.
+    fn start_server_analysis(&mut self, body: Value) -> Result<Value, String> {
+        let _ = body;
+        Err("the open slide is not on a server".into())
     }
 
     /// The running or last analysis: detector, progress, outcome.
@@ -549,6 +655,60 @@ pub trait Viewer {
     fn model_download_status(&self) -> Value {
         Value::Null
     }
+
+    // ---- multiplex ----
+
+    /// Rename the open slide's channels (saved with the project when one
+    /// is open). `names` has one name per channel.
+    fn set_channel_names(&mut self, names: Vec<String>) -> Result<(), String> {
+        let _ = names;
+        Err("channel names cannot be changed here".into())
+    }
+
+    /// Start measuring the detections' compartments in the background;
+    /// progress shows in `analysis_status`.
+    fn start_measure(&mut self, params: Value) -> Result<Value, String> {
+        let _ = params;
+        Err("measuring is not available here".into())
+    }
+
+    /// The channel lens's settings and the slide region under it.
+    fn lens(&self) -> Value {
+        Value::Null
+    }
+
+    /// Change the channel lens (see the `lens.set` command for the
+    /// arguments).
+    fn set_lens(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("the lens is not available here".into())
+    }
+
+    // ---- Phase 7: comparing slides ----
+
+    /// Panes, links, registrations, overlays and the lens, where the
+    /// viewer supports them.
+    fn compare(&mut self) -> Option<&mut dyn Compare> {
+        None
+    }
+
+    fn compare_ref(&self) -> Option<&dyn Compare> {
+        None
+    }
+}
+
+/// Comparing slides (Phase 7): several panes, links between them,
+/// registrations, registered overlays and the registered-image lens.
+///
+/// One entry point keeps this crate small: `op` names the operation (the
+/// part of the command id after its namespace, such as `layout`, `open`,
+/// `link`, `run`, `landmark-add`, `overlay`, `lens`) and `args` is the
+/// command's JSON arguments. See `patina-app`'s `compare_cmds` for the
+/// list and their schemas.
+pub trait Compare {
+    /// Layout, panes, link, overlays, lens and registrations as JSON.
+    fn compare_state(&self) -> Value;
+    fn compare_op(&mut self, op: &str, args: &Value) -> CommandResult;
 }
 
 /// Top-level menus a command can appear in.
@@ -778,6 +938,7 @@ impl fmt::Debug for Command {
 #[derive(Default)]
 pub struct Registry {
     commands: Vec<Command>,
+    aliases: Vec<(&'static str, &'static str)>,
     detectors: Vec<Arc<dyn Detector>>,
     extensions: Vec<&'static str>,
 }
@@ -786,6 +947,7 @@ impl fmt::Debug for Registry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Registry")
             .field("commands", &self.commands)
+            .field("aliases", &self.aliases)
             .field(
                 "detectors",
                 &self
@@ -840,8 +1002,40 @@ impl Registry {
         self.detectors.iter().find(|d| d.id() == id)
     }
 
+    /// The command with this id, or with the id an old id was renamed to
+    /// (see [`Registry::alias`]).
     pub fn get(&self, id: &str) -> Option<&Command> {
+        let id = self.resolve(id);
         self.commands.iter().find(|c| c.id == id)
+    }
+
+    /// Keep an old command id working after a rename: [`Registry::get`],
+    /// [`Registry::run`] and [`Registry::call`] with `old` reach the
+    /// command `new`. Command lists, menus and the MCP tool list show only
+    /// `new`. A command registered under `old` itself still wins.
+    pub fn alias(&mut self, old: &'static str, new: &'static str) {
+        if let Some(a) = self.aliases.iter_mut().find(|(o, _)| *o == old) {
+            a.1 = new;
+        } else {
+            self.aliases.push((old, new));
+        }
+    }
+
+    /// Old command ids and the ids they were renamed to.
+    pub fn aliases(&self) -> &[(&'static str, &'static str)] {
+        &self.aliases
+    }
+
+    /// The current id for `id`: itself, unless it is an old id that was
+    /// renamed and no command is registered under it.
+    pub fn resolve<'a>(&'a self, id: &'a str) -> &'a str {
+        if self.commands.iter().any(|c| c.id == id) {
+            return id;
+        }
+        self.aliases
+            .iter()
+            .find(|(old, _)| *old == id)
+            .map_or(id, |(_, new)| new)
     }
 
     pub fn commands(&self) -> &[Command] {
@@ -977,5 +1171,28 @@ mod tests {
         assert!(r.call("z.by", &mut m, &json!({})).is_err());
         assert!(r.call("nope", &mut m, &json!({})).is_err());
         assert!(r.get("z.by").unwrap().describe_json()["params"].is_object());
+    }
+
+    #[test]
+    fn old_ids_reach_renamed_commands() {
+        let mut r = Registry::default();
+        r.add(Command::new("v.zoom-in", "Zoom", Menu::View, |v| {
+            v.zoom_by(2.0)
+        }));
+        r.alias("v.in", "v.zoom-in");
+        let mut m = Mock::default();
+        assert!(r.run("v.in", &mut m));
+        assert_eq!(m.zoomed, 2.0);
+        assert_eq!(r.get("v.in").unwrap().id, "v.zoom-in");
+        assert_eq!(r.resolve("v.in"), "v.zoom-in");
+        assert_eq!(r.commands().len(), 1);
+
+        // A command registered under the old id itself wins.
+        r.add(Command::new("v.in", "Other", Menu::View, |v| {
+            v.zoom_by(5.0)
+        }));
+        assert_eq!(r.resolve("v.in"), "v.in");
+        r.run("v.in", &mut m);
+        assert_eq!(m.zoomed, 5.0);
     }
 }

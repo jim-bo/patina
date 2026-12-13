@@ -121,7 +121,8 @@ impl Extension for Builtins {
                 Menu::File,
                 |v| v.request_open_folder(),
             )
-            .shortcut(cmd | shift, Key::O)
+            // Shift+Cmd+O is Open project, as in QuPath.
+            .shortcut(cmd | Modifiers::ALT, Key::O)
             .describe("Show a folder dialog and open an OME-Zarr (.zarr) folder."),
         );
         r.add(
@@ -284,8 +285,26 @@ impl Extension for Builtins {
             ),
         );
         r.add(
+            Command::new("image.reset-channels", "Reset channels", Menu::Image, |v| {
+                let Some(info) = v.slide_info() else { return };
+                let fresh = patina_api::ChannelDisplay::defaults(&info.channels);
+                if fresh.is_empty() {
+                    v.notify("This slide has no separate channels".into());
+                    return;
+                }
+                if let Err(e) = v
+                    .set_channel_displays(fresh)
+                    .and_then(|()| v.apply_range_preset(RangePreset::Auto, None))
+                {
+                    v.notify(e);
+                }
+            })
+            .needs_slide()
+            .describe("Put every channel back to its default colour, visibility and Auto range."),
+        );
+        r.add(
             Command::new(
-                "image.channels-show-all",
+                "image.show-all-channels",
                 "Show all channels",
                 Menu::Image,
                 |v| edit_channels(v, |_, c| c.visible = true),
@@ -295,7 +314,7 @@ impl Extension for Builtins {
         );
         r.add(
             Command::new(
-                "image.channels-hide-all",
+                "image.hide-all-channels",
                 "Hide all channels",
                 Menu::Image,
                 |v| edit_channels(v, |_, c| c.visible = false),
@@ -342,5 +361,24 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.slide-panel" => Some(Layer::SlidePanel),
         "image.adjust-panel" => Some(Layer::AdjustPanel),
         other => crate::objects::toggled_layer(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    #[test]
+    fn no_two_commands_share_a_shortcut() {
+        let r = crate::extensions::registry();
+        let mut seen: HashMap<String, &str> = HashMap::new();
+        for c in r.commands() {
+            for sc in &c.shortcuts {
+                let key = format!("{:?}+{:?}", sc.modifiers, sc.logical_key);
+                if let Some(other) = seen.insert(key.clone(), c.id) {
+                    panic!("{key} is on both {other} and {}", c.id);
+                }
+            }
+        }
     }
 }

@@ -151,7 +151,7 @@ pane.
 | `link.set` | `panes`, `mode`, `zoom`, `rotation`, `cursor` | link group |
 | `link.nudge` | `pane`, `dx_um`, `dy_um`, `angle_deg` | |
 | `registration.run` | `fixed`, `moving`, `method` (`rigid`, `affine`) | registration id, residual error |
-| `registration.landmark-add` / `-remove` | `registration`, `fixed_px`, `moving_px` | residuals |
+| `registration.add-landmark` / `-remove` | `registration`, `fixed_px`, `moving_px` | residuals |
 | `registration.import` | `path`, `format` (`valis`, `qupath`, `csv`, `zarr-field`) | registration id |
 | `registration.export` | `registration`, `path` | |
 | `layer.add-registered` | `pane`, `slide`, `opacity` | layer id |
@@ -159,8 +159,8 @@ pane.
 | `lens.set` | `pane`, `shape`, `radius`, `magnification`, `source`, `mode`, `pinned_at` | lens state |
 | `lens.off` | `pane` | |
 | `stats.summary` | `scope`, `columns`, `group_by` (class) | JSON: counts, means, quantiles, histograms |
-| `stats.view-open` | `kind` (`histogram`, `scatter`, `heatmap`), `x`, `y`, `color` | view id |
-| `select.cells` | `ids` or `query` (`{"column": "CD8: Mean", "min": 0.3}`) or `polygon` or `population`; `op` (`set`, `add`, `remove`, `intersect`) | count |
+| `stats.open-plot` | `kind` (`histogram`, `scatter`, `heatmap`), `x`, `y`, `color` | view id |
+| `selection.set` | `ids` or `query` (`{"column": "CD8: Mean", "min": 0.3}`) or `polygon` or `population`; `op` (`set`, `add`, `remove`, `intersect`) | count |
 | `population.save` / `population.apply-class` | `name` / `name`, `class` | |
 | `embedding.compute` | `columns`, `method` (`umap`, `pca`), `params`, `seed` | column names |
 | `density.create` | `class` or `filter`, `radius_um`, `measure` (`count`, `percent_positive`) | layer id |

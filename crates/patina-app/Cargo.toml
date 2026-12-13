@@ -27,7 +27,8 @@ patina-core.workspace = true
 geo.workspace = true
 base64 = "0.22"
 patina-api.workspace = true
-eframe.workspace = true
+# persistence: the window comes back where and as big as it was left.
+eframe = { workspace = true, features = ["persistence"] }
 egui.workspace = true
 egui-wgpu = "0.37"
 bytemuck = { version = "1", features = ["derive"] }
@@ -36,6 +37,9 @@ serde_json.workspace = true
 serde.workspace = true
 # JPEG and PNG decoding for remote tiles, and the screenshot writer.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Patina servers: on the desktop over ureq, in the browser over the page's
+# own fetch with the session cookie.
+patina-remote.workspace = true
 
 # Native-only: local slide files, remote slides over HTTP, worker threads and
 # the file dialog. The library part of this crate also builds for wasm32 so
@@ -43,22 +47,56 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 # synthetic slides.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
-patina-remote.workspace = true
+# Phase 13: public datasets (catalog, lock files) and `patina catalog`.
+patina-catalog.workspace = true
 # `patina serve`: the optional server, run on this computer.
 patina-server.workspace = true
 patina-project.workspace = true
 patina-analysis.workspace = true
+# Phase 7: slide registration (landmarks, automatic, non-rigid).
+patina-register.workspace = true
 patina-ext-example = { path = "../../extensions/example", optional = true }
 pollster.workspace = true
 tempfile = "3"
 rfd.workspace = true
 env_logger.workspace = true
 egui_kittest = { version = "0.37", features = ["wgpu", "eframe"], optional = true }
+# Single sign-on: the system browser, and server tokens in the operating
+# system's credential store rather than in a settings file.
+webbrowser = "1.2"
+keyring-core = "1.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
+# The native Mac app: the menu bar (NSMenu), files opened from Finder and
+# the Dock, the system accent colour. See src/macos.rs.
+patina-macos.workspace = true
+muda = { version = "0.22", default-features = false }
+winit = { version = "0.30", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1.1"
+
+# Secret Service (GNOME Keyring, KWallet) over zbus: pure Rust, no libdbus.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { version = "1.0", features = ["rt-async-io-crypto-rust"] }
+
+# The browser build (`trunk build`, see web/index.html): the page's fetch,
+# the window.patina API, WebMCP and the accessible DOM layer.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Location", "History", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "Node", "NodeList", "Event", "EventTarget", "CssStyleDeclaration", "DomTokenList"] }
+console_error_panic_hook = "0.1"
+console_log = "1"
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+# Approving a device sign-in from the test, as a browser would.
+ureq = { version = "3", default-features = false }
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot", "eframe"] }
 pollster.workspace = true
 tempfile = "3"

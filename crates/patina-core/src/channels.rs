@@ -5,9 +5,9 @@
 //! Phase 1 makes the data model ready: [`SlideInfo`](crate::SlideInfo)
 //! describes channels and the pixel type, tiles can carry per-channel planes,
 //! and [`TileSource::tile_channels`](crate::TileSource::tile_channels) reads
-//! only the channels on screen. The viewer composites channels with
-//! [`composite`] for now; the multiplex phase moves that to the GPU with a
-//! channel panel for colours, ranges and toggles.
+//! only the channels on screen. The viewer blends channels on the GPU with
+//! the same formula as [`composite`], which stays as the CPU reference and
+//! is used for the overview and other one-off images.
 
 use serde::{Deserialize, Serialize};
 
@@ -142,6 +142,37 @@ pub fn palette_color(index: usize) -> [u8; 3] {
     hsv_to_rgb(hue, sv, sv)
 }
 
+/// Two colours that read as the same on screen.
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    let d: i32 = a
+        .iter()
+        .zip(b)
+        .map(|(&x, y)| (i32::from(x) - i32::from(y)).pow(2))
+        .sum();
+    d < 60 * 60
+}
+
+/// Channels that hold a mask, label or segmentation output rather than a
+/// stain: `TumorMask`, `CD8_Cells`, `Nucleus`, `ProcessedRegion` and the
+/// like, as inForm, HALO and MCMICRO write them. The channel panel lists
+/// them apart from the markers.
+pub fn is_mask_channel(name: &str) -> bool {
+    let n = name.trim().to_lowercase().replace(['-', ' '], "_");
+    const EXACT: [&str; 6] = [
+        "nucleus",
+        "membrane",
+        "cytoplasm",
+        "cell",
+        "cells",
+        "segmentation",
+    ];
+    const SUFFIX: [&str; 6] = ["mask", "_cells", "region", "margin", "_label", "_labels"];
+    EXACT.contains(&n.as_str())
+        || SUFFIX.iter().any(|s| n.ends_with(s))
+        || n.contains("mask")
+        || n.contains("segmentation")
+}
+
 fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [u8; 3] {
     let h6 = (h * 6.0).rem_euclid(6.0);
     let f = h6 - h6.floor();
@@ -264,18 +295,46 @@ impl ChannelDisplay {
     pub const DEFAULT_VISIBLE: usize = 6;
 
     /// Defaults for every channel of a layout. Empty for RGB.
+    ///
+    /// No two channels get the same colour unless the file stores it: a
+    /// colour taken from the name, the wavelength or the palette that an
+    /// earlier channel already has moves to the next palette colour that is
+    /// not near one in use (so Hoechst and a 450 nm marker are not both blue).
     pub fn defaults(channels: &Channels) -> Vec<Self> {
-        match channels {
-            Channels::Rgb => Vec::new(),
-            Channels::Multi {
-                pixel_type,
-                channels,
-            } => channels
-                .iter()
-                .enumerate()
-                .map(|(i, c)| Self::default_for(c, i, channels.len(), *pixel_type))
-                .collect(),
+        let Channels::Multi {
+            pixel_type,
+            channels,
+        } = channels
+        else {
+            return Vec::new();
+        };
+        let mut out: Vec<Self> = channels
+            .iter()
+            .enumerate()
+            .map(|(i, c)| Self::default_for(c, i, channels.len(), *pixel_type))
+            .collect();
+        // Stored colours are deliberate and keep their place.
+        let mut used: Vec<[u8; 3]> = channels
+            .iter()
+            .zip(&out)
+            .filter(|(c, _)| c.color.is_some())
+            .map(|(_, d)| d.color)
+            .collect();
+        let mut next = 0usize;
+        for (c, d) in channels.iter().zip(out.iter_mut()) {
+            if c.color.is_some() {
+                continue;
+            }
+            if used.iter().any(|u| near(*u, d.color)) {
+                // The palette never runs out: from index 6 every hue is new.
+                while used.iter().any(|u| near(*u, palette_color(next))) && next < 360 {
+                    next += 1;
+                }
+                d.color = palette_color(next);
+            }
+            used.push(d.color);
         }
+        out
     }
 
     /// 0..=1 brightness of a raw intensity.
@@ -289,8 +348,8 @@ impl ChannelDisplay {
 ///
 /// `planes[i]` holds channel `channels[i]`, `pixels` samples each, and
 /// `displays` is indexed by channel number. This is the CPU reference; the
-/// multiplex phase does the same per pixel on the GPU so channel changes do
-/// not re-read tiles.
+/// viewer does the same per pixel on the GPU (patina-app's `render.rs`) so
+/// channel changes do not re-read tiles.
 pub fn composite(
     pixel_type: PixelType,
     channels: &[u32],
@@ -396,6 +455,73 @@ mod tests {
         assert_eq!(palette_color(7), [0, 255, 238]);
         let many: std::collections::HashSet<_> = (0..12).map(palette_color).collect();
         assert_eq!(many.len(), 12);
+    }
+
+    #[test]
+    fn default_colours_do_not_repeat() {
+        let ch = |name: &str, nm: Option<f64>| ChannelInfo {
+            name: name.into(),
+            emission_nm: nm,
+            ..Default::default()
+        };
+        let layout = Channels::Multi {
+            pixel_type: PixelType::U16,
+            channels: vec![
+                ch("Hoechst", None),
+                ch("CD8a", Some(450.0)),
+                ch("CD8 (Opal 480)", None),
+                ch("PD-L1 (Opal 520)", None),
+                ch("Nucleus", None),
+                ch("Channel 6", None),
+            ],
+        };
+        let d = ChannelDisplay::defaults(&layout);
+        // The first channel to claim a colour keeps it.
+        assert_eq!(d[0].color, [0, 0, 255]);
+        for i in 0..d.len() {
+            for j in 0..i {
+                assert!(
+                    !near(d[i].color, d[j].color),
+                    "{i} and {j}: {:?}",
+                    d[i].color
+                );
+            }
+        }
+        // Stored colours are kept even when they repeat.
+        let mut a = ch("A", None);
+        a.color = Some([0, 255, 0]);
+        let layout = Channels::Multi {
+            pixel_type: PixelType::U8,
+            channels: vec![a.clone(), a],
+        };
+        let d = ChannelDisplay::defaults(&layout);
+        assert_eq!(d[0].color, d[1].color);
+    }
+
+    #[test]
+    fn mask_channels_are_recognised() {
+        for m in [
+            "TumorMask",
+            "CD8_Cells",
+            "NOT PHENOTYPED_Cells",
+            "Nucleus",
+            "Membrane",
+            "ProcessedRegion",
+            "InvasiveMargin",
+            "nuclei_segmentation",
+        ] {
+            assert!(is_mask_channel(m), "{m}");
+        }
+        for s in [
+            "DAPI",
+            "CD8 (Opal 480)",
+            "Nuclei",
+            "Hoechst",
+            "PanCK",
+            "Autofluorescence",
+        ] {
+            assert!(!is_mask_channel(s), "{s}");
+        }
     }
 
     #[test]

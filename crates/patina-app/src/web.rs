@@ -1,0 +1,215 @@
+//! The browser build's entry point, and how scripts and agents in the page
+//! reach the viewer.
+//!
+//! * [`start`] runs the viewer on the page's `<canvas id="patina">`. Every
+//!   slide comes from the server the page was loaded from, signed in with
+//!   its HttpOnly session cookie, so page code never holds a credential.
+//! * The functions exported here back `window.patina` (see
+//!   `web/patina.js`): the tool list and `call`, which runs a tool on the
+//!   UI thread exactly as `patina --mcp` does, so a call lands in the undo
+//!   history and the action log as an agent's.
+//! * `web/patina.js` registers each tool with WebMCP
+//!   (`document.modelContext.registerTool`) when the browser has it, and
+//!   keeps an accessible DOM layer (commands as real buttons, a live status
+//!   region) in step with the viewer, since the canvas itself is opaque to
+//!   screen readers.
+
+use std::cell::RefCell;
+use std::sync::mpsc::TryRecvError;
+
+use serde_json::{Value, json};
+use wasm_bindgen::prelude::*;
+
+use crate::{AgentSender, StartOptions, ViewerApp};
+
+/// Longest a call may take before the page gives up on it.
+const CALL_TIMEOUT_MS: f64 = 120_000.0;
+
+struct Bridge {
+    tx: AgentSender,
+    ctx: egui::Context,
+    tools: Vec<Value>,
+    page: crate::PageState,
+}
+
+thread_local! {
+    static BRIDGE: RefCell<Option<Bridge>> = const { RefCell::new(None) };
+}
+
+/// Start the viewer on `<canvas id="patina">`. Called by `main`.
+pub fn start() {
+    console_error_panic_hook::set_once();
+    let _ = console_log::init_with_level(log::Level::Info);
+    wasm_bindgen_futures::spawn_local(async {
+        let Some(canvas) = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.get_element_by_id("patina"))
+            .and_then(|e| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlCanvasElement>(e).ok())
+        else {
+            log::error!("no <canvas id=\"patina\"> on the page");
+            return;
+        };
+        let result = eframe::WebRunner::new()
+            .start(
+                canvas,
+                eframe::WebOptions::default(),
+                Box::new(|cc| {
+                    let mut app = ViewerApp::new(cc, StartOptions::default());
+                    let tx = app.agent_channel();
+                    let page = app.page_state();
+                    let tools = crate::mcp::web_tools(&app.registry_snapshot());
+                    BRIDGE.with(|b| {
+                        *b.borrow_mut() = Some(Bridge {
+                            tx,
+                            ctx: cc.egui_ctx.clone(),
+                            tools,
+                            page,
+                        });
+                    });
+                    Ok(Box::new(app))
+                }),
+            )
+            .await;
+        match result {
+            Ok(()) => announce_ready(),
+            Err(e) => {
+                log::error!("Patina could not start: {e:?}");
+                show_failure(&format!("{e:?}"));
+            }
+        }
+    });
+}
+
+/// Tell `patina.js` the viewer is running.
+fn announce_ready() {
+    if let Some(w) = web_sys::window()
+        && let Ok(ev) = web_sys::Event::new("patina-ready")
+    {
+        let _ = w.dispatch_event(&ev);
+    }
+}
+
+/// Replace the loading message with why it failed (no WebGL, say).
+fn show_failure(why: &str) {
+    if let Some(el) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id("patina-loading"))
+    {
+        el.set_text_content(Some(&format!(
+            "Patina could not start in this browser: {why}"
+        )));
+    }
+}
+
+/// Wait `ms` milliseconds without blocking the page.
+async fn sleep(ms: i32) {
+    let p = js_sys::Promise::new(&mut |resolve, _| {
+        if let Some(w) = web_sys::window() {
+            let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(p).await;
+}
+
+fn now_ms() -> f64 {
+    js_sys::Date::now()
+}
+
+/// True once the viewer is running and `patina_tools` and `patina_call`
+/// answer.
+#[wasm_bindgen]
+pub fn patina_is_ready() -> bool {
+    BRIDGE.with(|b| b.borrow().is_some())
+}
+
+/// How to use the tools, for an agent: the same instructions `patina
+/// --mcp` gives.
+#[wasm_bindgen]
+pub fn patina_instructions() -> String {
+    crate::mcp::INSTRUCTIONS.to_owned()
+}
+
+/// What is open and what each command can do now, as JSON text:
+/// `{"place": {server, project, slide, slide_name, view: [x, y, zoom]},
+/// "commands": [{id, reason, on}]}`. `reason` says why a command cannot
+/// run (null when it can); `on` is set for toggles. Cheap: the UI thread
+/// keeps it current, so the page may read it often.
+#[wasm_bindgen]
+pub fn patina_page_state() -> String {
+    BRIDGE.with(|b| {
+        b.borrow()
+            .as_ref()
+            .and_then(|b| b.page.lock().ok().map(|p| p.clone()))
+            .unwrap_or_default()
+    })
+}
+
+/// The tools, as an MCP `tools/list` array (JSON text). Each also carries
+/// `command` (the registry id) and `menu`.
+#[wasm_bindgen]
+pub fn patina_tools() -> String {
+    BRIDGE.with(|b| {
+        let tools = b
+            .borrow()
+            .as_ref()
+            .map(|b| b.tools.clone())
+            .unwrap_or_default();
+        Value::Array(tools).to_string()
+    })
+}
+
+/// Run a tool with JSON arguments; resolves to an MCP `tools/call` result
+/// (JSON text): `content`, `structuredContent` for objects, `isError` when
+/// the command failed.
+#[wasm_bindgen]
+pub async fn patina_call(name: String, args_json: String) -> Result<String, JsValue> {
+    let args: Value = if args_json.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(&args_json).map_err(|e| JsValue::from_str(&e.to_string()))?
+    };
+    let (tx, tools) = BRIDGE.with(|b| {
+        b.borrow()
+            .as_ref()
+            .map(|b| (b.tx.clone(), b.tools.clone()))
+            .ok_or_else(|| JsValue::from_str("Patina is still starting"))
+    })?;
+    if !tools.iter().any(|t| t["name"] == name.as_str()) {
+        let r = json!({ "content": [{ "type": "text", "text": format!("unknown tool {name}") }], "isError": true });
+        return Ok(r.to_string());
+    }
+    let commands: Vec<Value> = tools
+        .iter()
+        .filter_map(|t| t["command"].as_str())
+        .map(|id| json!({ "id": id }))
+        .collect();
+    let cmd = match crate::mcp::to_cmd(&name, &args, &commands) {
+        Ok(c) => c,
+        Err(e) => {
+            let r = json!({ "content": [{ "type": "text", "text": e }], "isError": true });
+            return Ok(r.to_string());
+        }
+    };
+    let (rtx, rrx) = std::sync::mpsc::channel();
+    tx.send((cmd, Some(rtx)))
+        .map_err(|_| JsValue::from_str("the viewer has closed"))?;
+    BRIDGE.with(|b| {
+        if let Some(b) = b.borrow().as_ref() {
+            b.ctx.request_repaint();
+        }
+    });
+    let started = now_ms();
+    loop {
+        match rrx.try_recv() {
+            Ok(reply) => return Ok(crate::mcp::call_result(&name, &reply).to_string()),
+            Err(TryRecvError::Disconnected) => {
+                return Err(JsValue::from_str("the viewer has closed"));
+            }
+            Err(TryRecvError::Empty) => {}
+        }
+        if now_ms() - started > CALL_TIMEOUT_MS {
+            return Err(JsValue::from_str(&format!("{name} took too long")));
+        }
+        sleep(16).await;
+    }
+}

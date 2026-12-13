@@ -14,9 +14,12 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR user add LOGIN [--admin] [--name NAME]
   patina-server --data DIR user password LOGIN
   patina-server --data DIR user list
+  patina-server --data DIR user link LOGIN ISSUER SUBJECT
   patina-server --data DIR group add NAME --level LEVEL
   patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
   patina-server --data DIR group list
+  patina-server --data DIR models list
+  patina-server --data DIR models download [NAME...]
   patina-server [--addr HOST:PORT] [--demo] SLIDE...  prototype: serve files, no accounts
 
 Options:
@@ -26,16 +29,33 @@ Options:
   --tls-cert FILE      PEM certificate chain: serve HTTPS
   --tls-key FILE       PEM private key
   --demo               also serve the generated demo slide at /slides/demo
+  --web DIR            serve the browser build from DIR at / (default: PATINA_WEB_DIR,
+                       or a web/ folder next to this program)
+  --no-web             do not serve the browser build
+  --https-proxy        the server sits behind an HTTPS proxy: mark the browser's
+                       session cookie Secure (automatic with --tls-cert)
+  --config FILE        settings file, such as single sign-on providers (default:
+                       server.toml in the data folder, if there is one; see
+                       docs/sign-in.md)
+  --models DIR         where detection models are kept (default: DIR/models)
+  --analysis-workers N analysis jobs run at once (default 1; each uses every core)
+
+Models are never bundled: `models download` fetches each model's weights from
+where its authors publish them (or the PATINA_MODELS_URL mirror) and checks
+their SHA-256. With no names it downloads every model (Cellpose-SAM is 1.2 GB).
 
 LEVEL is private, read-only, read-annotate or read-write. Passwords are read
 from PATINA_PASSWORD, or from the first line of standard input.";
 
-pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE]
+pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web] [--models DIR]
 
 Runs a Patina server on this computer with a single account that owns
 everything. It listens on 127.0.0.1:7272 unless --addr says otherwise, keeps
 its data in Patina's settings folder (or DIR), and writes a sign-in token to
-local-token there, which the desktop app on this computer uses.";
+local-token there, which the desktop app on this computer uses. When the
+browser build is present it prints a one-time link that signs a browser in.
+Cell detection uses the models the desktop app downloaded (its data folder's
+models folder) unless --models says otherwise.";
 
 struct Args {
     addr: Option<SocketAddr>,
@@ -45,6 +65,12 @@ struct Args {
     tls_cert: Option<PathBuf>,
     tls_key: Option<PathBuf>,
     demo: bool,
+    web: Option<PathBuf>,
+    no_web: bool,
+    https_proxy: bool,
+    config: Option<PathBuf>,
+    models: Option<PathBuf>,
+    workers: usize,
     rest: Vec<String>,
 }
 
@@ -57,6 +83,12 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         tls_cert: None,
         tls_key: None,
         demo: false,
+        web: None,
+        no_web: false,
+        https_proxy: false,
+        config: None,
+        models: None,
+        workers: 1,
         rest: Vec::new(),
     };
     let mut it = args.into_iter();
@@ -76,6 +108,19 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--tls-cert" => a.tls_cert = Some(value("--tls-cert")?.into()),
             "--tls-key" => a.tls_key = Some(value("--tls-key")?.into()),
             "--demo" => a.demo = true,
+            "--web" => a.web = Some(value("--web")?.into()),
+            "--no-web" => a.no_web = true,
+            "--https-proxy" => a.https_proxy = true,
+            "--config" => a.config = Some(value("--config")?.into()),
+            "--models" => a.models = Some(value("--models")?.into()),
+            "--analysis-workers" => {
+                let v = value("--analysis-workers")?;
+                a.workers = v
+                    .parse()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| format!("--analysis-workers needs a number, not {v}"))?;
+            }
             _ => a.rest.push(arg),
         }
     }
@@ -144,6 +189,21 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             )
             .map_err(e)?;
             println!("added {login}");
+        }
+        ["user", "link", login, issuer, subject, ..] => {
+            // Ties an existing account (say, one with a password) to a
+            // single sign-on identity; never done by matching e-mail.
+            let u = db.user_by_login(login).map_err(e)?;
+            db.link_oidc(u.id, issuer, subject).map_err(e)?;
+            db.audit(
+                "cli",
+                "user_link",
+                None,
+                Some(login),
+                serde_json::json!({ "issuer": issuer, "subject": subject }),
+            )
+            .map_err(e)?;
+            println!("{login} now signs in as {subject} at {issuer}");
         }
         ["user", "password", login, ..] => {
             let u = db.user_by_login(login).map_err(e)?;
@@ -233,6 +293,63 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `models list` and `models download [NAME...]`, into `dir`.
+fn models(dir: &std::path::Path, rest: &[String]) -> Result<(), String> {
+    use patina_analysis::fetch;
+    match rest.first().map(String::as_str) {
+        Some("list") => {
+            let installed: Vec<String> = patina_analysis::find_models(&[dir.to_path_buf()])
+                .into_iter()
+                .map(|m| m.name)
+                .collect();
+            for o in fetch::catalogue().models {
+                let mb = o.files.iter().map(|f| f.size).sum::<u64>() as f64 / 1e6;
+                println!(
+                    "{}\t{:.0} MB\t{}\t{}",
+                    o.name,
+                    mb,
+                    if installed.contains(&o.name) {
+                        "installed"
+                    } else {
+                        "-"
+                    },
+                    o.title
+                );
+            }
+            println!("Folder: {}", dir.display());
+            Ok(())
+        }
+        Some("download") => {
+            let names: Vec<String> = rest[1..].to_vec();
+            let source = fetch::default_source();
+            let progress = patina_core::Progress::new();
+            println!("Downloading into {} from {source}", dir.display());
+            let got = fetch::install(&source, dir, &names, &progress)?;
+            for o in got {
+                println!("installed {}", o.name);
+            }
+            Ok(())
+        }
+        _ => Err(SERVER_USAGE.into()),
+    }
+}
+
+fn log_models(server: &Server) {
+    let ids: Vec<String> = server
+        .detectors()
+        .iter()
+        .map(|d| d.id().to_owned())
+        .collect();
+    if ids.is_empty() {
+        log::info!(
+            "no detection models in {}; download them with `models download`",
+            server.models_dir().display()
+        );
+    } else {
+        log::info!("detection models: {}", ids.join(", "));
+    }
+}
+
 fn open_slides(a: &Args, files: &[String]) -> Result<Slides, String> {
     let mut slides = Slides::default();
     if a.demo {
@@ -255,6 +372,53 @@ fn runtime() -> tokio::runtime::Runtime {
         .enable_all()
         .build()
         .expect("tokio runtime")
+}
+
+/// Where the browser build is: `--web`, `PATINA_WEB_DIR`, or `web/` next
+/// to this program. `None` when there is none or `--no-web` was given.
+fn web_dir(a: &Args) -> Result<Option<PathBuf>, String> {
+    if a.no_web {
+        return Ok(None);
+    }
+    if let Some(d) = &a.web {
+        if !d.join("index.html").is_file() {
+            return Err(format!("--web {}: no index.html there", d.display()));
+        }
+        return Ok(Some(d.clone()));
+    }
+    let candidates = std::env::var_os("PATINA_WEB_DIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(
+            std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(|p| p.join("web"))),
+        );
+    Ok(candidates
+        .into_iter()
+        .find(|d| d.join("index.html").is_file()))
+}
+
+/// The settings file: `--config`, or `server.toml` in the data folder.
+fn settings(a: &Args, data: &std::path::Path) -> Result<crate::oidc::ServerFile, String> {
+    match &a.config {
+        Some(f) => crate::oidc::ServerFile::load(f),
+        None => {
+            let f = data.join("server.toml");
+            if f.is_file() {
+                crate::oidc::ServerFile::load(&f)
+            } else {
+                Ok(Default::default())
+            }
+        }
+    }
+}
+
+fn sessions(a: &Args) -> crate::server::SessionPolicy {
+    crate::server::SessionPolicy {
+        secure: a.https_proxy || a.tls_cert.is_some(),
+        ..Default::default()
+    }
 }
 
 fn start(server: Server, addr: SocketAddr, tls: Option<Tls>) -> Result<(), String> {
@@ -307,14 +471,31 @@ fn server(args: Vec<String>) -> Result<(), String> {
     if matches!(a.rest.first().map(String::as_str), Some("user" | "group")) {
         return admin(&data, &a.rest);
     }
+    if a.rest.first().map(String::as_str) == Some("models") {
+        return models(
+            &a.models.clone().unwrap_or_else(|| data.join("models")),
+            &a.rest[1..],
+        );
+    }
+    let file = settings(&a, &data)?;
     let cfg = Config {
         data_dir: data.clone(),
         name: a.name.clone().unwrap_or_else(|| "Patina server".into()),
         slide_roots: a.slides_roots.clone(),
         single_user: None,
         open_slides: open_slides(&a, &a.rest)?,
+        web_dir: web_dir(&a)?,
+        sessions: sessions(&a),
+        public_url: file.server.public_url,
+        auth: file.auth,
+        models_dir: a.models.clone(),
+        analysis_workers: a.workers,
     };
+    for p in &cfg.auth.oidc {
+        println!("Single sign-on: {} ({})", p.id, p.issuer);
+    }
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
+    log_models(&server);
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
         eprintln!(
             "No accounts yet. Add an administrator with:\n  patina-server --data {} user add LOGIN --admin",
@@ -356,6 +537,45 @@ pub fn serve_main(args: Vec<String>) -> i32 {
     }
 }
 
+/// A new sign-in link from a `patina serve` already running at `addr` with
+/// this data folder; `None` when nothing answers there.
+fn running_server_link(data: &std::path::Path, addr: SocketAddr) -> Result<Option<String>, String> {
+    let Ok(token) = std::fs::read_to_string(data.join("local-token")) else {
+        return Ok(None);
+    };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(5)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let base = format!("http://{addr}");
+    let reply = agent
+        .post(format!("{base}/api/v1/auth/sign-in-link"))
+        .header("authorization", format!("Bearer {}", token.trim()))
+        .send_empty();
+    let mut reply = match reply {
+        Ok(r) => r,
+        // Nothing listening: start a server.
+        Err(_) => return Ok(None),
+    };
+    if !reply.status().is_success() {
+        return Err(format!(
+            "{addr} is in use, and it did not give a sign-in link ({}). Is another server running with a different --data folder? Pass --addr to use another port.",
+            reply.status()
+        ));
+    }
+    let text = reply
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("{addr}: {e}"))?;
+    let body: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{addr}: {e}"))?;
+    let path = body["path"]
+        .as_str()
+        .ok_or("the running server sent no link")?;
+    Ok(Some(format!("{base}{path}")))
+}
+
 fn serve(args: Vec<String>) -> Result<(), String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{SERVE_USAGE}");
@@ -380,14 +600,32 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         })
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| "me".into());
+    let addr = a.addr.unwrap_or_else(|| LOCAL_ADDR.into());
+    // Already running? Then this is how to get a new sign-in link: the
+    // account has no password, and links work once for 10 minutes.
+    if a.tls_cert.is_none()
+        && let Some(link) = running_server_link(&data, addr)?
+    {
+        println!("Patina is already running on {addr}.");
+        println!("Open Patina in a browser: {link}");
+        return Ok(());
+    }
     let cfg = Config {
         data_dir: data.clone(),
         name: "This computer's server".into(),
         slide_roots: a.slides_roots.clone(),
         single_user: Some(login.clone()),
         open_slides: open_slides(&a, &[])?,
+        web_dir: web_dir(&a)?,
+        sessions: sessions(&a),
+        // The desktop app's models, so nothing is downloaded twice.
+        models_dir: a.models.clone().or_else(patina_analysis::user_model_dir),
+        analysis_workers: a.workers,
+        ..Default::default()
     };
+    let has_web = cfg.web_dir.is_some();
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
+    log_models(&server);
     server
         .setup_single_user(&login)
         .map_err(|e| e.to_string())?;
@@ -395,9 +633,18 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         "Signed in as {login}. Token in {}",
         data.join("local-token").display()
     );
-    start(
-        server,
-        a.addr.unwrap_or_else(|| LOCAL_ADDR.into()),
-        tls(&a)?,
-    )
+    if has_web {
+        // One-time, short-lived: the account has no password to type.
+        let code = server.sign_in_code(&login).map_err(|e| e.to_string())?;
+        let scheme = if a.tls_cert.is_some() {
+            "https"
+        } else {
+            "http"
+        };
+        println!("Open Patina in a browser: {scheme}://{addr}/#sign-in={code}");
+        println!(
+            "The link works once, for 10 minutes. For another, run `patina serve` again in a new terminal."
+        );
+    }
+    start(server, addr, tls(&a)?)
 }

@@ -175,6 +175,16 @@ pub struct Detections {
     /// How the detections were made (model, parameters, time), as recorded
     /// by the analysis that made them.
     pub runs: Vec<Value>,
+    /// Multiplex marker thresholds and phenotype rules last applied to
+    /// these detections, saved with them.
+    pub gating: Option<crate::multiplex::Gating>,
+    /// Saved populations and the record of embeddings (Explore).
+    pub explore: crate::explore::ExploreData,
+    /// The cell selection that the slide, the table and the plots share.
+    /// Not saved, so changing it does not change the generation.
+    cells: crate::explore::CellSet,
+    /// Bumped whenever the cell selection changes, so plots redraw.
+    cells_rev: u64,
 }
 
 impl Detections {
@@ -249,6 +259,23 @@ impl Detections {
         self.selected = i.filter(|&i| i < self.items.len());
     }
 
+    /// The cell selection shared by every view.
+    pub fn cell_selection(&self) -> &crate::explore::CellSet {
+        &self.cells
+    }
+
+    /// Changes whenever the cell selection does.
+    pub fn cell_selection_rev(&self) -> u64 {
+        self.cells_rev
+    }
+
+    /// Replace the cell selection.
+    pub fn set_cell_selection(&mut self, mut set: crate::explore::CellSet) {
+        set.resize(self.items.len());
+        self.cells = set;
+        self.cells_rev += 1;
+    }
+
     /// Add detections with their measurements. `columns` names the values
     /// in each row; unknown names become new columns, and existing columns
     /// a row does not have are NaN. Detections get fresh ids.
@@ -276,6 +303,53 @@ impl Detections {
             self.push_geometry(d);
         }
         self.generation += 1;
+    }
+
+    /// Set measurement values of existing detections: `rows` gives a
+    /// detection index and its values for `columns`. Unknown column names
+    /// become new columns; values not given are left as they were.
+    pub fn set_values(&mut self, columns: &[String], rows: &[(usize, Vec<f32>)]) {
+        let map: Vec<usize> = columns
+            .iter()
+            .map(|c| match self.column_index(c) {
+                Some(i) => i,
+                None => {
+                    self.add_column(c);
+                    self.columns.len() - 1
+                }
+            })
+            .collect();
+        let n = self.columns.len();
+        for (i, vals) in rows {
+            if *i >= self.items.len() {
+                continue;
+            }
+            for (v, &c) in vals.iter().zip(&map) {
+                self.values[i * n + c] = *v;
+            }
+        }
+        self.generation += 1;
+    }
+
+    /// Set the class of many detections at once: `classes[i]` for
+    /// detection `i`.
+    pub fn set_classes(&mut self, classes: Vec<Option<String>>) {
+        for (d, c) in self.items.iter_mut().zip(classes) {
+            d.class = c;
+        }
+        self.generation += 1;
+    }
+
+    /// Record that something about the detections changed, so views save
+    /// them.
+    pub fn touch(&mut self) {
+        self.generation += 1;
+    }
+
+    /// Make the generation greater than `other`, for detections that
+    /// replace others (loaded from a store), so views redraw.
+    pub fn bump_generation_past(&mut self, other: u64) {
+        self.generation = self.generation.max(other + 1);
     }
 
     fn add_column(&mut self, name: &str) {
@@ -334,6 +408,8 @@ impl Detections {
         self.items = keep_items;
         self.values = keep_values;
         self.selected = None;
+        self.cells = crate::explore::CellSet::new(self.items.len());
+        self.cells_rev += 1;
         self.rebuild_index();
         if removed > 0 {
             self.generation += 1;
@@ -345,9 +421,11 @@ impl Detections {
     pub fn clear(&mut self) {
         let next = self.next_id;
         let g = self.generation + 1;
+        let rev = self.cells_rev + 1;
         *self = Self::default();
         self.next_id = next;
         self.generation = g;
+        self.cells_rev = rev;
     }
 
     /// Indices of detections whose outline may touch the rectangle
@@ -664,7 +742,7 @@ impl Detections {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = Vec::with_capacity(16 + self.items.len() * 600);
         w.extend_from_slice(MAGIC);
-        put_u32(&mut w, 1);
+        put_u32(&mut w, 3);
         put_u32(&mut w, self.columns.len() as u32);
         for c in &self.columns {
             put_str(&mut w, Some(c));
@@ -682,6 +760,17 @@ impl Detections {
         }
         let runs = serde_json::to_string(&self.runs).unwrap_or_default();
         put_str(&mut w, Some(&runs));
+        // Version 2: the multiplex gating, as JSON.
+        let gating = self
+            .gating
+            .as_ref()
+            .and_then(|g| serde_json::to_string(g).ok());
+        put_str(&mut w, gating.as_deref());
+        // Version 3: populations and embeddings, as JSON.
+        let explore = (!self.explore.is_empty())
+            .then(|| serde_json::to_string(&self.explore).ok())
+            .flatten();
+        put_str(&mut w, explore.as_deref());
         w
     }
 
@@ -692,7 +781,7 @@ impl Detections {
             return Err("not a Patina detection set".into());
         }
         let version = r.u32()?;
-        if version != 1 {
+        if version == 0 || version > 3 {
             return Err(format!(
                 "detection set version {version} is newer than this app"
             ));
@@ -723,6 +812,16 @@ impl Detections {
         if let Some(runs) = r.string()? {
             out.runs = serde_json::from_str(&runs).unwrap_or_default();
         }
+        if version >= 2
+            && let Some(g) = r.string()?
+        {
+            out.gating = serde_json::from_str(&g).ok();
+        }
+        if version >= 3
+            && let Some(e) = r.string()?
+        {
+            out.explore = serde_json::from_str(&e).unwrap_or_default();
+        }
         out.generation = 1;
         Ok(out)
     }
@@ -749,7 +848,7 @@ fn round4(v: f64) -> f64 {
     }
 }
 
-fn fmt_num(v: f64) -> String {
+pub(crate) fn fmt_num(v: f64) -> String {
     if v.is_finite() {
         let r = round4(v);
         if r.fract() == 0.0 && r.abs() < 1e15 {
@@ -762,7 +861,7 @@ fn fmt_num(v: f64) -> String {
     }
 }
 
-fn csv_field(s: &str) -> String {
+pub(crate) fn csv_field(s: &str) -> String {
     if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {

@@ -242,8 +242,8 @@ fn tiny_zarr(dir: &std::path::Path) -> String {
 }
 
 #[test]
-fn lone_slides_use_the_scratch_project_and_projects_are_remembered() {
-    let dir = temp_dir("scratch");
+fn lone_slides_go_into_the_library_and_projects_live_there() {
+    let dir = temp_dir("library");
     let config = dir.join("config");
     let slide = tiny_zarr(&dir);
     let options = StartOptions {
@@ -255,58 +255,125 @@ fn lone_slides_use_the_scratch_project_and_projects_are_remembered() {
     let mut h = harness(options.clone());
     settle(&mut h);
     let st = h.state().state_json();
-    assert_eq!(st["project"]["scratch"], true, "{st}");
+    assert_eq!(st["project"]["library"], true, "{st}");
     assert_eq!(st["slide"], "lone.ome.zarr", "{st}");
-    // The scratch project is not a project to commands or agents.
-    assert!(
-        h.state_mut()
-            .invoke("project.info", &json!({}), Source::Agent)
-            .is_err()
-    );
+    assert!(config.join("library.db").exists());
+    let info = run(&mut h, "project.info", json!({}));
+    assert_eq!(info["name"], "Library", "{info}");
     run(
         &mut h,
         "objects.add",
         json!({ "rectangle": [4, 4, 20, 20], "class": "Tumor" }),
     );
 
-    // Opening a real project saves the scratch slide and remembers the project.
-    let project = dir.join("study.patina").to_string_lossy().into_owned();
-    run(
-        &mut h,
-        "project.new",
-        json!({ "path": project, "name": "Study" }),
-    );
-    settle(&mut h);
-    assert!(config.join("scratch.patina").exists());
-    let recent = run(&mut h, "project.recent", json!({}));
-    let canonical = std::fs::canonicalize(&project).unwrap();
+    // A new project lives in the library; adding the same file gives the
+    // same slide, with its annotation.
+    let created = run(&mut h, "project.new", json!({ "name": "Study" }));
+    assert_eq!(created["library"], true, "{created}");
+    let added = run(&mut h, "project.add-slides", json!({ "paths": [dir] }));
+    assert_eq!(added["added"], 1, "{added}");
+    let listed = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(listed["slides"][0]["id"], "1", "{listed}");
     assert_eq!(
-        recent.as_array().unwrap().first().and_then(Value::as_str),
-        Some(canonical.to_string_lossy().as_ref()),
-        "{recent}"
+        listed["slides"][0]["annotation_counts"]["Tumor"], 1,
+        "{listed}"
     );
 
+    // It can be written to a file to share, and is listed first.
+    let file = dir.join("study.patina");
+    let out = run(&mut h, "project.export", json!({ "path": file }));
+    assert_eq!(out["slides"], 1, "{out}");
+    assert!(file.exists());
+    let recent = run(&mut h, "project.recent", json!({}));
+    assert_eq!(recent[0]["name"], "Study", "{recent}");
+
+    // The library view lists the project where datasets go.
+    run(&mut h, "library.open", json!({}));
+    let info = run(&mut h, "project.info", json!({}));
+    assert_eq!(info["datasets"][0]["name"], "Study", "{info}");
+
     // A restart with the same slide finds its annotation again, and the
-    // recent list survives.
+    // project is still there, to open by name.
     let mut h = harness(options);
     settle(&mut h);
     let st = h.state().state_json();
     assert_eq!(st["annotations"], 1, "{st}");
-    let recent = run(&mut h, "project.recent", json!({}));
-    assert_eq!(recent.as_array().unwrap().len(), 1, "{recent}");
+    let opened = run(&mut h, "project.open", json!({ "path": "study" }));
+    assert_eq!(opened["slides"], 1, "{opened}");
     std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]
-fn start_screen_lists_recent_projects() {
-    let dir = temp_dir("start");
-    // Fixed paths keep the snapshot the same on every machine; they do not
-    // exist, so they show as unavailable.
+fn a_new_library_takes_in_older_projects() {
+    let dir = temp_dir("migrate");
+    let slide = tiny_zarr(&dir);
+    // What Patina kept before the library: a scratch project and a list of
+    // recent project files.
+    let scratch =
+        patina_project::LocalStore::create(dir.join("scratch.patina"), "Scratch", "me").unwrap();
+    let sp = scratch.id().to_owned();
+    pollster::block_on(patina_core::ProjectStore::add_slide(
+        &scratch,
+        &sp,
+        patina_core::NewSlide {
+            uri: slide.clone(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    drop(scratch);
+    let study = dir.join("study.patina");
+    let old = patina_project::LocalStore::create(&study, "Old study", "me").unwrap();
+    let op = old.id().to_owned();
+    pollster::block_on(patina_core::ProjectStore::add_slide(
+        &old,
+        &op,
+        patina_core::NewSlide {
+            uri: slide.clone(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    drop(old);
+    let before = std::fs::read(&study).unwrap();
     std::fs::write(
         dir.join("recent-projects.json"),
-        r#"["/data/studies/Lung study.patina", "/data/studies/Breast TMA.patina"]"#,
+        serde_json::to_string(&[study.to_string_lossy(), "/gone/missing.patina".into()]).unwrap(),
     )
     .unwrap();
+
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let recent = run(&mut h, "project.recent", json!({}));
+    assert_eq!(recent.as_array().unwrap().len(), 1, "{recent}");
+    assert_eq!(recent[0]["name"], "Old study", "{recent}");
+    assert_eq!(recent[0]["slides"], 1, "{recent}");
+    assert_eq!(
+        std::fs::read(&study).unwrap(),
+        before,
+        "the old file is not changed"
+    );
+    // One slide in all: the scratch slide and the project's are the same file.
+    run(&mut h, "library.open", json!({}));
+    let all = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(all["count"], 1, "{all}");
+    // Opening the old file again opens the imported project.
+    let opened = run(&mut h, "project.open", json!({ "path": study }));
+    assert_eq!(opened["id"], op, "{opened}");
+    assert_eq!(opened["imported"]["already"][0], op, "{opened}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn start_screen_lists_library_projects() {
+    let dir = temp_dir("start");
+    let lib = patina_project::LocalStore::open_library(dir.join("library.db"), "me").unwrap();
+    lib.create_project("Lung study", "").unwrap();
+    lib.create_project("Breast TMA", "").unwrap();
+    drop(lib);
     let mut h = harness(StartOptions {
         config_dir: Some(dir.clone()),
         ..Default::default()
@@ -314,9 +381,86 @@ fn start_screen_lists_recent_projects() {
     settle(&mut h);
     assert_eq!(h.state().state_json()["slide"], Value::Null);
     h.get_by_label("Try the demo slide");
+    h.get_by_label("Slide library");
     h.get_by_label("Lung study");
     snapshot(&mut h, "start_screen");
     let recent = run(&mut h, "project.recent", json!({}));
     assert_eq!(recent.as_array().unwrap().len(), 2);
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn library_browser_shows_every_slide_and_its_projects() {
+    let dir = temp_dir("library-browser");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Lung study" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo"], "tags": ["review"] }),
+    );
+    run(&mut h, "project.new", json!({ "name": "Multiplex panel" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    run(&mut h, "library.open", json!({}));
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["slides"], 2, "{st}");
+    assert_eq!(st["project"]["datasets"], 2, "{st}");
+    h.get_by_label("Not in a project (0)");
+    // The demo slide is one record in both projects.
+    let s = run(
+        &mut h,
+        "project.list-slides",
+        json!({ "filter": { "tags": ["review"] } }),
+    );
+    assert_eq!(
+        s["slides"][0]["datasets"].as_array().unwrap().len(),
+        2,
+        "{s}"
+    );
+    snapshot(&mut h, "library_browser");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn create_dataset_reports_the_slides_it_was_given() {
+    let dir = temp_dir("dataset-count");
+    let path = dir.join("count.patina").to_string_lossy().into_owned();
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path, "name": "Count" }),
+    );
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    let ids: Vec<String> = run(&mut h, "project.list-slides", json!({}))["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids.len(), 2);
+
+    let d = run(
+        &mut h,
+        "project.create-dataset",
+        json!({ "name": "Both", "slides": ids }),
+    );
+    assert_eq!(d["slide_count"], 2, "{d}");
+
+    let empty = run(&mut h, "project.create-dataset", json!({ "name": "Empty" }));
+    assert_eq!(empty["slide_count"], 0, "{empty}");
 }
