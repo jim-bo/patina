@@ -5442,7 +5442,6 @@ name = "patina-register"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "log",
  "patina-analysis",
  "patina-core",
  "patina-slide",
