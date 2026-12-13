@@ -77,7 +77,20 @@ pub struct StartOptions {
     /// More folders to look in for model cards (`--models`), before
     /// `PATINA_MODELS` and the per-user model folder.
     pub models: Vec<std::path::PathBuf>,
+    /// Lay the window out as a Mac app: content runs under a transparent
+    /// title bar, the traffic lights sit in Patina's own title bar, and
+    /// there is no menu bar in the window. Set by the Mac binary for its
+    /// window; tests set it to check the layout.
+    pub mac_chrome: bool,
+    /// Also hook into macOS itself: the system menu bar, the system font and
+    /// accent colour, files opened from Finder. Only the Mac binary sets it
+    /// (AppKit wants the main thread, which tests do not run on).
+    pub mac_native: bool,
 }
+
+/// Where Help > Patina Help goes.
+#[cfg(target_os = "macos")]
+const HELP_URL: &str = "https://github.com/jim-bo/patina/tree/main/docs";
 
 static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
 
@@ -2279,6 +2292,14 @@ pub struct ViewerApp {
     quit: bool,
     /// The About window is open.
     about: bool,
+    /// The Settings window is open.
+    settings: bool,
+    /// The menu bar in the macOS menu bar, when `mac_native`.
+    #[cfg(target_os = "macos")]
+    native_menu: Option<crate::macos::NativeMenu>,
+    /// Choices from the native menu bar, run after the frame's UI.
+    #[cfg(target_os = "macos")]
+    menu_actions: Vec<crate::macos::MenuAction>,
 }
 
 impl ViewerApp {
@@ -2400,7 +2421,23 @@ impl ViewerApp {
             headless: options.headless,
             quit: false,
             about: false,
+            settings: false,
+            #[cfg(target_os = "macos")]
+            native_menu: None,
+            #[cfg(target_os = "macos")]
+            menu_actions: Vec::new(),
         };
+        #[cfg(target_os = "macos")]
+        if options.mac_native && !options.headless {
+            crate::theme::use_system_look(&cc.egui_ctx);
+            app.native_menu = Some(crate::macos::NativeMenu::install(
+                &app.registry,
+                &cc.egui_ctx,
+                |id| toggled_layer(id).is_some() || crate::objects::tool_of(id).is_some(),
+                menu_group,
+            ));
+            crate::macos::watch_opened_files(&cc.egui_ctx);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         for d in patina_analysis::detectors_in(&options.models) {
             app.registry.add_detector(d);
@@ -2590,6 +2627,10 @@ impl ViewerApp {
                         }
                         if menu == Menu::File && !self.headless {
                             ui.separator();
+                            if ui.button("Settings…").clicked() {
+                                self.settings = true;
+                                ui.close();
+                            }
                             let quit =
                                 egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Q);
                             if ui
@@ -2637,6 +2678,178 @@ impl ViewerApp {
                 }
             });
         });
+    }
+
+    /// Run the choices made in the native menu bar, open files sent from
+    /// Finder, and bring the menu items' enabled and ticked states up to
+    /// date.
+    #[cfg(target_os = "macos")]
+    fn native_menu_frame(&mut self, ctx: &egui::Context) {
+        use crate::macos::MenuAction;
+        if self.native_menu.is_none() {
+            return;
+        }
+        let opened: Vec<String> = crate::macos::take_opened_files()
+            .into_iter()
+            .map(|p| enclosing_zarr(&p).to_string_lossy().into_owned())
+            .collect();
+        self.open_paths(opened);
+        for a in std::mem::take(&mut self.menu_actions) {
+            match a {
+                MenuAction::Command(id) => {
+                    if let Some(id) = self.registry.get(&id).map(|c| c.id) {
+                        self.invoke_ui(id, &Value::Object(Default::default()));
+                    }
+                }
+                MenuAction::About => self.about = true,
+                MenuAction::Settings => self.settings = true,
+                MenuAction::Help => {
+                    if let Err(e) = webbrowser::open(HELP_URL) {
+                        self.state.notice = Some(format!("Could not open the help pages: {e}"));
+                    }
+                }
+                MenuAction::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            }
+        }
+        let (registry, state) = (&self.registry, &self.state);
+        if let Some(m) = &mut self.native_menu {
+            m.sync(|id| {
+                let Some(c) = registry.get(id) else {
+                    return (false, false);
+                };
+                let on = toggled_layer(id)
+                    .map(|layer| state.layer_visible(layer))
+                    .or_else(|| crate::objects::tool_of(id).map(|t| state.tool == t))
+                    .unwrap_or(false);
+                (c.disabled_reason(state).is_none(), on)
+            });
+        }
+    }
+
+    /// The Mac layout's title bar, in place of the menu bar and toolbar:
+    /// one 52 pt band, as in Finder or Preview, under the window's
+    /// transparent native title bar. The traffic lights sit at its left,
+    /// then the drawing tools; the slide's name and the project browser
+    /// button are at the right. Dragging its background moves the window
+    /// and a double-click zooms it, as on a native title bar.
+    fn title_bar(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        /// Unified toolbar height (Finder, Mail, Preview).
+        const HEIGHT: f32 = 52.0;
+        /// The close button's distance from the window's left edge.
+        const LIGHTS_LEFT: f32 = 20.0;
+        /// Room kept for the three buttons.
+        const LIGHTS_ROOM: f32 = 78.0;
+        let ctx = ui.ctx().clone();
+        let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+        frame.set_traffic_lights_position(&ctx, egui::Rangef::new(0.0, HEIGHT), LIGHTS_LEFT);
+        let panel_frame = egui::Frame::new()
+            .fill(ui.visuals().panel_fill)
+            .inner_margin(egui::Margin::symmetric(10, 0));
+        let mut toggle_browser = false;
+        egui::Panel::top("titlebar")
+            .exact_size(HEIGHT)
+            .resizable(false)
+            .frame(panel_frame)
+            .show(ui, |ui| {
+                // The background first, so the controls on it win clicks.
+                let bg = ui.interact(
+                    ui.max_rect(),
+                    ui.scope_id().with("titlebar-background"),
+                    egui::Sense::click_and_drag(),
+                );
+                if bg.double_clicked() {
+                    let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+                } else if bg.drag_started_by(egui::PointerButton::Primary) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+                ui.horizontal_centered(|ui| {
+                    if !fullscreen {
+                        ui.add_space(LIGHTS_ROOM - 10.0);
+                    }
+                    let st = &mut self.state;
+                    if st.slide.is_some() && !st.project_browser_visible() {
+                        let layers = [
+                            !st.hidden.contains(&Layer::Annotations),
+                            !st.hidden.contains(&Layer::AnnotationFill),
+                            !st.hidden.contains(&Layer::AnnotationNames),
+                        ];
+                        let edits = annotate::toolbar(
+                            ui,
+                            st.tool,
+                            st.selection_mode,
+                            &mut st.draw,
+                            layers,
+                            true,
+                        );
+                        self.pending.extend(edits);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let st = &self.state;
+                        if let Some(p) = st.project.as_ref()
+                            && st.slide.is_some()
+                        {
+                            let label = if p.browser {
+                                "Back to slide"
+                            } else {
+                                "Project browser"
+                            };
+                            toggle_browser = ui.button(label).clicked();
+                        }
+                        // The document title, as a Mac window shows it:
+                        // the slide, then the project it belongs to.
+                        let title = match (&st.slide, &st.project) {
+                            (Some(s), _) if !st.project_browser_visible() => {
+                                Some(s.info().name.clone())
+                            }
+                            (_, Some(p)) => Some(p.info.name.clone()),
+                            _ => None,
+                        };
+                        if let Some(t) = title {
+                            ui.add(egui::Label::new(egui::RichText::new(t).strong()).truncate());
+                        }
+                    });
+                });
+            });
+        if toggle_browser {
+            self.invoke_ui("project.browser", &Value::Object(Default::default()));
+        }
+    }
+
+    /// Settings (⌘, on the Mac): the viewer preferences kept between
+    /// sessions.
+    fn settings_dialog(&mut self, ctx: &egui::Context) {
+        if !self.settings {
+            return;
+        }
+        let mut open = !crate::dialog::escape(ctx);
+        let prefs = &mut self.state.prefs;
+        let mut overview = prefs.overview_visible();
+        let mut corner = prefs.overview_corner();
+        crate::dialog::window("Settings", ctx)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.strong("Overview");
+                ui.checkbox(&mut overview, "Show the overview of the whole slide");
+                ui.add_enabled_ui(overview, |ui| {
+                    egui::ComboBox::from_label("Corner")
+                        .selected_text(corner.label())
+                        .show_ui(ui, |ui| {
+                            for c in crate::prefs::Corner::ALL {
+                                ui.selectable_value(&mut corner, c, c.label());
+                            }
+                        });
+                });
+            });
+        if overview != prefs.overview_visible() {
+            self.pending
+                .push(("view.overview", Value::Object(Default::default())));
+        }
+        if corner != prefs.overview_corner() {
+            prefs.set_overview_corner(corner);
+        }
+        self.settings = open;
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
@@ -3398,13 +3611,34 @@ impl ViewerApp {
             vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
         }
         if response.hovered() {
-            let (scroll, pinch, pointer) = ctx.input(|i| {
+            let (scroll, pinch, pointer, source) = ctx.input(|i| {
                 (
-                    i.smooth_scroll_delta().y,
+                    i.smooth_scroll_delta(),
                     i.zoom_delta(),
                     i.pointer.hover_pos(),
+                    last_wheel_source(&i.events),
                 )
             });
+            // A trackpad pans, as in Maps and Preview: two fingers move the
+            // slide and pinching zooms. A mouse wheel zooms. egui eases
+            // scrolling out over a few frames, so what drove it is kept
+            // until the next scroll event.
+            let source_id = egui::Id::unique("canvas-scroll-source");
+            if let Some(src) = source {
+                ctx.data_mut(|d| d.insert_temp(source_id, src));
+            }
+            let trackpad = matches!(
+                ctx.data(|d| d.get_temp::<egui::MouseWheelSource>(source_id)),
+                Some(egui::MouseWheelSource::Trackpad | egui::MouseWheelSource::Momentum)
+            );
+            let scroll = if trackpad {
+                if scroll != egui::Vec2::ZERO {
+                    vp.pan_by_screen(Vec2::new(f64::from(scroll.x), f64::from(scroll.y)));
+                }
+                0.0
+            } else {
+                scroll.y
+            };
             let factor = (f64::from(scroll) * 0.002).exp() * f64::from(pinch);
             if (factor - 1.0).abs() > 1e-6 {
                 let anchor = pointer.map_or(screen.center(), to_vec);
@@ -4415,6 +4649,14 @@ impl ViewerApp {
                 .map(|p| enclosing_zarr(&p).to_string_lossy().into_owned())
                 .collect()
         });
+        self.open_paths(dropped);
+    }
+
+    /// Open files dropped on the window or opened from Finder: a project
+    /// file opens the project, a QuPath project is imported into the open
+    /// one, slides go into the project browser when it shows and otherwise
+    /// the first one opens.
+    fn open_paths(&mut self, dropped: Vec<String>) {
         let Some(first) = dropped.first().cloned() else {
             return;
         };
@@ -4939,6 +5181,18 @@ fn menu_group(id: &str) -> &str {
     }
 }
 
+/// What drove the last scroll event this frame (a wheel, a trackpad, its
+/// momentum), if there was one. Scrolling with Command or Control held is
+/// zoom, which egui reports as such, so it is left out.
+fn last_wheel_source(events: &[egui::Event]) -> Option<egui::MouseWheelSource> {
+    events.iter().rev().find_map(|e| match e {
+        egui::Event::MouseWheel {
+            source, modifiers, ..
+        } if !modifiers.command && !modifiers.ctrl => Some(*source),
+        _ => None,
+    })
+}
+
 /// A magnification for the status bar: whole numbers from 10×, one
 /// decimal below.
 fn format_mag(m: f64) -> String {
@@ -5133,10 +5387,19 @@ impl eframe::App for ViewerApp {
     /// Feed injected automation input to egui, one batch per frame. The
     /// headless driver has no eframe loop to call this, so it takes the
     /// batches with [`ViewerApp::take_input_frame`] instead.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         if let Some(events) = self.take_input_frame() {
             raw_input.events.extend(events);
         }
+        // Choices in the native menu bar. Those for text editing go to the
+        // focused text field as egui events; the rest run after the UI.
+        #[cfg(target_os = "macos")]
+        if let Some(m) = &mut self.native_menu {
+            let text_focus = ctx.egui_wants_keyboard_input();
+            let actions = m.take(text_focus, &mut raw_input.events);
+            self.menu_actions.extend(actions);
+        }
+        let _ = ctx;
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -5167,7 +5430,11 @@ impl eframe::App for ViewerApp {
                 p.browser = true;
             }
         }
-        self.menu_bar(ui);
+        if self.options.mac_chrome {
+            self.title_bar(ui, frame);
+        } else {
+            self.menu_bar(ui);
+        }
         if self.state.project_browser_visible() {
             if let Some(p) = &mut self.state.project {
                 crate::project_ui::browser(ui, p, &mut self.pending);
@@ -5186,8 +5453,9 @@ impl eframe::App for ViewerApp {
                 ctx.request_repaint_after(std::time::Duration::from_millis(50));
             }
         } else {
-            // The drawing tools mean nothing on the start screen.
-            if self.state.slide.is_some() {
+            // The drawing tools mean nothing on the start screen. In the
+            // Mac layout they are in the title bar.
+            if self.state.slide.is_some() && !self.options.mac_chrome {
                 self.toolbar(ui);
             }
             self.status_bar(ui);
@@ -5210,6 +5478,7 @@ impl eframe::App for ViewerApp {
         }
         self.url_dialog(&ctx);
         self.about_dialog(&ctx);
+        self.settings_dialog(&ctx);
         self.sign_in_dialog(&ctx);
         self.new_project_dialog(&ctx);
         self.server_files_dialog(&ctx);
@@ -5241,6 +5510,8 @@ impl eframe::App for ViewerApp {
         // Keyboard shortcuts after the canvas and dialogs, so a polygon being
         // drawn takes Enter and an open dialog takes Escape first.
         self.shortcuts(&ctx);
+        #[cfg(target_os = "macos")]
+        self.native_menu_frame(&ctx);
         for (id, args) in std::mem::take(&mut self.pending) {
             self.invoke_ui(id, &args);
         }

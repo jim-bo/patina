@@ -28,5 +28,132 @@
   <true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key>
   <true/>
+  <!-- What Patina opens from Finder (double-click, Open With, dropping on
+       the Dock icon): its own project files, whole-slide images, OME-TIFF
+       and OME-Zarr folders. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Patina Project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.jim-bo.patina.project</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Whole-Slide Image</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Default</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.jim-bo.patina.slide</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>OME-Zarr Image</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Default</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.jim-bo.patina.ome-zarr</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>TIFF Image</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <!-- Preview stays the default for ordinary TIFFs. -->
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.tiff</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.jim-bo.patina.project</string>
+      <key>UTTypeDescription</key>
+      <string>Patina Project</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>patina</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.jim-bo.patina.slide</string>
+      <key>UTTypeDescription</key>
+      <string>Whole-Slide Image</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.image</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>svs</string>
+          <string>ndpi</string>
+          <string>mrxs</string>
+          <string>scn</string>
+          <string>bif</string>
+          <string>vms</string>
+          <string>vmu</string>
+          <string>czi</string>
+          <string>zvi</string>
+          <string>vsi</string>
+          <string>avs</string>
+          <string>svcache</string>
+          <string>dcm</string>
+          <string>j2k</string>
+          <string>j2c</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.jim-bo.patina.ome-zarr</string>
+      <key>UTTypeDescription</key>
+      <string>OME-Zarr Image</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.directory</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>zarr</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
 </dict>
 </plist>

@@ -533,7 +533,7 @@ fn hist_plot(
             painter.rect_filled(
                 Rect::from_min_max(Pos2::new(a, r.top()), Pos2::new(c, r.bottom())),
                 0.0,
-                tokens::ACCENT.gamma_multiply(0.25),
+                crate::theme::accent().gamma_multiply(0.25),
             );
         }
         if resp.drag_stopped() {
@@ -682,7 +682,10 @@ fn scatter_plot(
         if b.points.len() > 1 {
             let mut pts = b.points.clone();
             pts.push(b.points[0]);
-            painter.add(egui::Shape::line(pts, Stroke::new(1.5, tokens::ACCENT)));
+            painter.add(egui::Shape::line(
+                pts,
+                Stroke::new(1.5, crate::theme::accent()),
+            ));
         }
         if resp.drag_stopped() {
             if b.points.len() >= 3 {
