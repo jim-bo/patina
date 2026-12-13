@@ -28,11 +28,14 @@ pub mod metadata_csv;
 pub mod multiplex;
 pub mod project;
 pub mod source;
+pub mod study;
+pub mod study_results;
 pub mod synthetic;
 pub mod time;
 pub mod transform;
 pub mod viewport;
 pub mod wand;
+pub mod wire;
 
 pub use access::{Access, Action, GroupRole, PermissionLevel};
 pub use analysis::{Detector, DetectorOutput, Progress, Region};

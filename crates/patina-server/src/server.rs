@@ -99,21 +99,21 @@ pub const PLAIN_COOKIE: &str = "patina_session";
 /// that site's CORS consent, which this server never gives.
 pub const CSRF_HEADER: &str = "x-patina-csrf";
 
-struct Handle {
-    store: LocalStore,
+pub(crate) struct Handle {
+    pub(crate) store: LocalStore,
     /// Writes take this, so the store's actor is the caller's for the
     /// whole call.
     write: Arc<tokio::sync::Mutex<()>>,
 }
 
-type TileBytes = Arc<(&'static str, Vec<u8>)>;
+pub(crate) type TileBytes = Arc<(&'static str, Vec<u8>)>;
 
 pub struct Server {
     pub db: Db,
     cfg: Config,
     projects: Mutex<HashMap<String, Arc<Handle>>>,
-    sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
-    tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
+    pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
+    pub(crate) tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
     /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
     /// sign-in link. They last ten minutes.
     codes: moka::sync::Cache<String, i64>,
@@ -200,7 +200,7 @@ impl Server {
         Ok(code)
     }
 
-    fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
+    pub(crate) fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
         let mut map = self.projects.lock().expect("project map");
         if let Some(h) = map.get(&row.uuid) {
             return Ok(h.clone());
@@ -215,7 +215,7 @@ impl Server {
         Ok(h)
     }
 
-    fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
+    pub(crate) fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
         Ok(Access {
             user: user.login.clone(),
             owner: row.owner.clone(),
@@ -227,7 +227,11 @@ impl Server {
     }
 
     /// The project, if the caller may see it.
-    fn visible(&self, user: &User, project: &str) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
+    pub(crate) fn visible(
+        &self,
+        user: &User,
+        project: &str,
+    ) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
         let not_found = || ApiError::not_found(format!("project {project}"));
         let row = self.db.project(project)?.ok_or_else(not_found)?;
         let access = self.access(user, &row)?;
@@ -253,7 +257,7 @@ impl Server {
         Ok((h, guard, access))
     }
 
-    fn audit(
+    pub(crate) fn audit(
         &self,
         user: &User,
         action: &str,
@@ -1031,7 +1035,7 @@ async fn list_slides(
     Ok(Json(v))
 }
 
-fn p_id(h: &Handle) -> String {
+pub(crate) fn p_id(h: &Handle) -> String {
     h.store.id().to_owned()
 }
 
@@ -1960,7 +1964,8 @@ pub fn app(server: Arc<Server>) -> Router {
     let open = Arc::new(server.cfg.open_slides.clone());
     let web = server.cfg.web_dir.clone();
     let mut router = api(server.clone())
-        .merge(crate::mcp::routes(server))
+        .merge(crate::mcp::routes(server.clone()))
+        .merge(crate::studies::routes(server))
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {
         router = router.fallback_service(
