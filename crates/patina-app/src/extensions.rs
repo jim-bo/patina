@@ -10,6 +10,7 @@ use patina_api::{Extension, Registry};
 /// The registry with every built-in command, the compiled-in extensions
 /// and, on desktop, a detector for each installed model.
 pub fn registry() -> Registry {
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut list = builtin_extensions();
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&InstalledModels);
