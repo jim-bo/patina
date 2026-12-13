@@ -31,6 +31,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `catalog.resolve` | Resolve a public dataset | yes |  |  | List the dataset's source and save a lock file (URL, size, checksum, case, slide, role, licence and action per file). Read-only at the source; reports drift since the last lock. |
 | `catalog.slides` | Slides of a public dataset | yes | yes |  | The slides of a resolved dataset, from its lock file. |
 | `catalog.open` | Open a public slide | yes |  |  | Open a slide from a public dataset, streamed from its source with range requests and a local block cache (nothing is downloaded whole). Give id and slide, or url. |
+| `catalog.add-to-project` | Add public slides to project | yes |  |  | Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:<id>, and slides go into a dataset per label. Nothing is downloaded and the image files are not changed. |
 
 ## `compare`
 

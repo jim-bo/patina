@@ -8,8 +8,9 @@
 //! URLs), and land in the slide library like any opened slide. Nothing is
 //! copied or re-served.
 //!
-//! Importing a whole dataset as a project with cases waits for the bulk
-//! import pipeline (Phase 12a); this is the browse-and-open half.
+//! `catalog.add-to-project` puts a dataset's slides in a project with the
+//! catalog's per-slide info as key-values and a dataset per label. Cases as
+//! first-class project objects wait for the bulk import pipeline (Phase 12a).
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
@@ -37,6 +38,8 @@ pub struct CatalogPanel {
     status: String,
     /// A slide URL the window asked to open.
     pub want_open: Option<String>,
+    /// `catalog.add-to-project` arguments the window asked to run.
+    pub want_add: Option<Value>,
 }
 
 impl CatalogPanel {
@@ -247,6 +250,7 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
                 "slides": rows.iter().take(limit).map(|r| row_json(r)).collect::<Vec<_>>(),
             }))
         }
+        "add" => add_to_project(h, args, config.as_deref()),
         "open" => {
             let url = match args["url"].as_str() {
                 Some(u) => u.to_owned(),
@@ -277,6 +281,133 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
         }
         _ => Err(format!("unknown catalog operation {op}")),
     }
+}
+
+/// Metadata source for what a catalog says about its slides.
+fn metadata_source(id: &str) -> String {
+    format!("catalog:{id}")
+}
+
+/// A catalog dataset label as a project dataset name: `tumor` -> `Tumor`.
+fn dataset_name(label: &str) -> String {
+    let mut c = label.trim().chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// `catalog.add-to-project`: put a resolved dataset's streamable slides in
+/// the open project (or the library), record what the catalog says about
+/// each one as key-values on its project entry, and group them into
+/// datasets by the catalog's label. The image files are not touched.
+fn add_to_project<H: CatalogHost>(
+    h: &mut H,
+    args: &Value,
+    config: Option<&std::path::Path>,
+) -> Result<Value, String> {
+    use crate::loader::block_on;
+    use patina_core::project::NewSlide;
+
+    let id = need(args, "id")?;
+    let filter = args["filter"].as_str().unwrap_or("").to_lowercase();
+    let wanted: Vec<String> = args["slides"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let group = args["group"].as_bool().unwrap_or(true);
+    let lock = h
+        .catalog_panel()
+        .load_lock(&id, config)
+        .cloned()
+        .ok_or_else(|| format!("{id} is not resolved yet: run catalog.resolve first"))?;
+    let picked: Vec<&patina_catalog::LockRow> = lock
+        .rows
+        .iter()
+        .filter(|r| r.role == "slide")
+        .filter(|r| wanted.is_empty() || wanted.iter().any(|w| *w == r.slide || *w == r.key))
+        .filter(|r| {
+            filter.is_empty()
+                || r.slide.to_lowercase().contains(&filter)
+                || r.case.to_lowercase().contains(&filter)
+                || r.dataset.to_lowercase().contains(&filter)
+                || r.stain.to_lowercase().contains(&filter)
+        })
+        .collect();
+    if picked.is_empty() {
+        return Err(format!("{id} has no slides that match"));
+    }
+    let (rows, skipped): (Vec<_>, Vec<_>) = picked.into_iter().partition(|r| r.action == "stream");
+    if rows.is_empty() {
+        return Err(format!(
+            "those {id} slides are download-only; fetch them with `patina catalog fetch` and add the files"
+        ));
+    }
+    if h.project().is_none() {
+        h.open_library()?;
+    }
+    let (store, p) = h.project().ok_or("no project is open")?;
+    let e = |err: patina_core::PatinaError| err.to_string();
+    let source = metadata_source(&id);
+    let catalog = format!("{} {}", lock.catalog, lock.version);
+    let mut datasets: Vec<patina_core::project::Dataset> = if group {
+        block_on(store.list_datasets(&p)).map_err(e)?
+    } else {
+        Vec::new()
+    };
+    let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut ids = Vec::new();
+    for r in &rows {
+        let slide = block_on(store.add_slide(
+            &p,
+            NewSlide {
+                name: r.slide.clone(),
+                uri: r.url.clone(),
+                ..Default::default()
+            },
+        ))
+        .map_err(e)?;
+        let pairs: Vec<(String, String)> = [
+            ("Catalog", catalog.as_str()),
+            ("Case", r.case.as_str()),
+            ("Label", r.dataset.as_str()),
+            ("Stain", r.stain.as_str()),
+            ("Licence", r.licence.as_str()),
+            ("Source file", r.key.as_str()),
+        ]
+        .into_iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        block_on(store.set_metadata(&p, std::slice::from_ref(&slide), &source, &pairs))
+            .map_err(e)?;
+        let name = dataset_name(&r.dataset);
+        if group && !name.is_empty() {
+            let ds = match datasets.iter().find(|d| d.name.eq_ignore_ascii_case(&name)) {
+                Some(d) => d.id.clone(),
+                None => {
+                    let d = block_on(store.create_dataset(&p, &name, "")).map_err(e)?;
+                    let i = d.id.clone();
+                    datasets.push(d);
+                    i
+                }
+            };
+            block_on(store.link_slides(&p, &ds, std::slice::from_ref(&slide))).map_err(e)?;
+            *counts.entry(name).or_default() += 1;
+        }
+        ids.push(slide);
+    }
+    h.project_changed();
+    Ok(json!({
+        "added": ids.len(),
+        "ids": ids,
+        "datasets": counts,
+        "skipped": skipped.iter().map(|r| r.slide.as_str()).collect::<Vec<_>>(),
+        "metadata_source": source,
+    }))
 }
 
 pub struct CatalogCommands;
@@ -369,6 +500,22 @@ impl Extension for CatalogCommands {
             false,
             "Open a slide from a public dataset, streamed from its source with range requests and a local block cache (nothing is downloaded whole). Give id and slide, or url.",
         );
+        let mut to_project = json!({"id": {"type": "string", "description": "A dataset id from catalog.list, such as camelyon16"}});
+        to_project["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names or keys from catalog.slides; by default every slide that matches filter"});
+        to_project["filter"] = json!({"type": "string", "description": "Only slides whose name, case, label or stain contains this"});
+        to_project["group"] = json!({"type": "boolean", "description": "Put slides in a dataset per catalog label, such as Normal and Tumor (default true)"});
+        r.add(
+            Command::with_args(
+                "catalog.add-to-project",
+                "Add public slides to project",
+                Menu::File,
+                obj(to_project, &["id"]),
+                |v: &mut dyn Viewer, args: &Value| v.catalog("add", args),
+            )
+            .hidden()
+            .requires(patina_core::Action::Organise)
+            .describe("Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:<id>, and slides go into a dataset per label. Nothing is downloaded and the image files are not changed."),
+        );
     }
 }
 
@@ -447,6 +594,13 @@ pub fn window(ctx: &egui::Context, panel: &mut CatalogPanel, config: Option<&std
                 ui.text_edit_singleline(&mut panel.filter);
                 ui.label(egui::RichText::new(format!("resolved {}", lock.resolved)).weak());
             });
+            if ui
+                .button(if panel.filter.trim().is_empty() { "Add all to project" } else { "Add matching to project" })
+                .on_hover_text("Add these slides to the open project, streamed, with the catalog's case, label and licence as key-values and a dataset per label")
+                .clicked()
+            {
+                panel.want_add = Some(json!({"id": id, "filter": panel.filter.trim()}));
+            }
             let f = panel.filter.to_lowercase();
             let rows: Vec<&patina_catalog::LockRow> = lock
                 .rows
