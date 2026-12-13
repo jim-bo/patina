@@ -161,11 +161,27 @@ fn main() -> eframe::Result {
         }
     }
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Patina")
+        .with_inner_size([1280.0, 800.0])
+        .with_min_inner_size([720.0, 480.0])
+        .with_drag_and_drop(true);
+    // On the Mac: the content runs up under a transparent title bar, where
+    // Patina draws its own toolbar around the traffic lights, and the menus
+    // go to the system menu bar.
+    if cfg!(target_os = "macos") {
+        opts.mac_chrome = true;
+        opts.mac_native = true;
+        viewport = viewport
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_title_shown(false);
+    }
     let native = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Patina")
-            .with_inner_size([1280.0, 800.0])
-            .with_drag_and_drop(true),
+        viewport,
+        // Window size and position come back as they were left, except
+        // for runs that measure or capture the window.
+        persist_window: !opts.bench && opts.screenshot.is_none() && opts.script.is_empty(),
         // The tile renderer draws inside egui's render pass and assumes
         // these defaults: wgpu, no MSAA, no depth buffer.
         renderer: eframe::Renderer::Wgpu,
@@ -178,11 +194,25 @@ fn main() -> eframe::Result {
         // --bench measures how fast frames can be made, not the display rate.
         native.wgpu_options.surface.present_mode = egui_wgpu::wgpu::PresentMode::AutoNoVsync;
     }
-    eframe::run_native(
-        "Patina",
-        native,
-        Box::new(move |cc| Ok(Box::new(ViewerApp::new(cc, opts)))),
-    )?;
+    let app_creator: eframe::AppCreator<'_> =
+        Box::new(move |cc| Ok(Box::new(ViewerApp::new(cc, opts))));
+    #[cfg(target_os = "macos")]
+    {
+        // The event loop is built here rather than by eframe so that,
+        // before it runs, winit's stock menu is left out (Patina installs
+        // its own) and files opened from Finder are caught.
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        let event_loop = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event()
+            .with_default_menu(false)
+            .build()?;
+        if !patina_app::install_open_files_handler() {
+            log::warn!("files opened from Finder will not reach Patina");
+        }
+        let mut app = eframe::create_native("Patina", native, app_creator, &event_loop);
+        event_loop.run_app(&mut app)?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    eframe::run_native("Patina", native, app_creator)?;
     if patina_app::automation_failed() {
         std::process::exit(1);
     }

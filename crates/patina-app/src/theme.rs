@@ -9,6 +9,8 @@
 //! Fonts: Inter for text (SIL Open Font License) and Phosphor icons (MIT)
 //! in a family of their own; [`crate::icons`] builds text that mixes them. Both are in `assets/fonts` with their licences.
 
+use std::sync::OnceLock;
+
 use egui::epaint::Shadow;
 use egui::{
     Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke,
@@ -57,15 +59,59 @@ pub mod tokens {
 
 use tokens::*;
 
+/// The accent in use: [`tokens::ACCENT`] unless the Mac app took the one
+/// chosen in System Settings ([`use_system_look`]).
+static SYSTEM_ACCENT: OnceLock<Color32> = OnceLock::new();
+
+/// The accent colour: selection, the primary button, focus, links.
+pub fn accent() -> Color32 {
+    SYSTEM_ACCENT.get().copied().unwrap_or(ACCENT)
+}
+
+/// The accent behind selected rows: the accent a third of the way over the
+/// app background.
+fn accent_bg() -> Color32 {
+    match SYSTEM_ACCENT.get() {
+        Some(a) => BG_APP.lerp_to_gamma(*a, 0.35),
+        None => ACCENT_BG,
+    }
+}
+
 /// Install the fonts and the style. Call once, at start.
 pub fn install(ctx: &egui::Context) {
-    install_fonts(ctx);
+    ctx.set_fonts(fonts(None));
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_style_of(egui::Theme::Dark, style());
 }
 
-fn install_fonts(ctx: &egui::Context) {
+/// The Mac app's look: San Francisco, the system font, for text, and the
+/// accent colour chosen in System Settings. Only the windowed Mac app calls
+/// it; tests, headless runs and other systems keep Inter and the Patina blue,
+/// so their snapshots do not depend on the computer.
+#[cfg(target_os = "macos")]
+pub fn use_system_look(ctx: &egui::Context) {
+    patina_macos::use_dark_appearance();
+    if let Some([r, g, b]) = patina_macos::accent_color() {
+        let _ = SYSTEM_ACCENT.set(Color32::from_rgb(r, g, b));
+    }
+    // SF Pro ships with macOS for use by apps on it; it may not be bundled,
+    // so it is read from the system at run time.
+    let sf = std::fs::read("/System/Library/Fonts/SFNS.ttf")
+        .map_err(|e| log::info!("system font not available, keeping Inter: {e}"))
+        .ok();
+    ctx.set_fonts(fonts(sf));
+    ctx.set_style_of(egui::Theme::Dark, style());
+}
+
+/// The font set: `system` (the bytes of a system text font) first if given,
+/// then Inter.
+fn fonts(system: Option<Vec<u8>>) -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
+    if let Some(bytes) = system {
+        fonts
+            .font_data
+            .insert("System".into(), FontData::from_owned(bytes).into());
+    }
     fonts.font_data.insert(
         "Inter".into(),
         FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf")).into(),
@@ -79,16 +125,16 @@ fn install_fonts(ctx: &egui::Context) {
     // to icons for ligatures, and Inter has glyphs of its own in the
     // private-use area where Phosphor's icons are, so neither can simply
     // fall back to the other. See [`crate::icons`].
-    fonts
-        .families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .insert(0, "Inter".into());
+    let text = fonts.families.entry(FontFamily::Proportional).or_default();
+    text.insert(0, "Inter".into());
+    if fonts.font_data.contains_key("System") {
+        text.insert(0, "System".into());
+    }
     fonts.families.insert(
         FontFamily::Name(crate::icons::FAMILY.into()),
         vec!["Phosphor".into()],
     );
-    ctx.set_fonts(fonts);
+    fonts
 }
 
 /// The full egui style built from the tokens.
@@ -138,11 +184,12 @@ fn visuals() -> egui::Visuals {
         spread: 0,
         color: Color32::from_black_alpha(90),
     };
-    v.hyperlink_color = ACCENT;
+    let accent = accent();
+    v.hyperlink_color = accent;
     v.warn_fg_color = WARNING;
     v.error_fg_color = ERROR;
-    v.selection.bg_fill = ACCENT_BG;
-    v.selection.stroke = Stroke::new(1.0, ACCENT);
+    v.selection.bg_fill = accent_bg();
+    v.selection.stroke = Stroke::new(1.0, accent);
     v.weak_text_color = Some(TEXT_WEAK);
     v.striped = true;
     v.slider_trailing_fill = true;
@@ -170,7 +217,7 @@ fn visuals() -> egui::Visuals {
 
     w.active.bg_fill = CONTROL_ACTIVE;
     w.active.weak_bg_fill = CONTROL_ACTIVE;
-    w.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    w.active.bg_stroke = Stroke::new(1.0, accent);
     w.active.fg_stroke = Stroke::new(1.5, TEXT);
     w.active.corner_radius = r;
     w.active.expansion = 0.0;
@@ -187,7 +234,7 @@ fn visuals() -> egui::Visuals {
 /// Rerun, so it stands out from Cancel.
 pub fn primary_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
     let text: egui::WidgetText = text.into();
-    egui::Button::new(text.color(Color32::WHITE)).fill(ACCENT)
+    egui::Button::new(text.color(Color32::WHITE)).fill(accent())
 }
 
 #[cfg(test)]

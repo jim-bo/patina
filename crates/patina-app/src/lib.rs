@@ -20,6 +20,8 @@ mod icons;
 mod keychain;
 mod lens;
 mod loader;
+#[cfg(target_os = "macos")]
+mod macos;
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
@@ -48,6 +50,8 @@ mod wand;
 pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};
 pub use builtin::Builtins;
+#[cfg(target_os = "macos")]
+pub use macos::install_open_files_handler;
 pub use project::default_config_dir;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 mod headless;

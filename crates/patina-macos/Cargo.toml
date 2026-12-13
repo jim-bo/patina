@@ -1,0 +1,23 @@
+[package]
+name = "patina-macos"
+description = "The few AppKit calls the Patina desktop app needs that have no safe Rust wrapper: files opened from Finder and the Dock, the pasteboard, the system accent colour."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Everything is macOS-only; on other systems the crate is empty.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSEnumerator", "NSURL", "NSString", "NSObject"] }
+objc2-app-kit = { version = "0.3", features = ["NSAppearance", "NSApplication", "NSColor", "NSColorSpace", "NSPasteboard", "NSResponder"] }
+
+# The workspace forbids unsafe code; this crate is where the unavoidable
+# Objective-C runtime calls live, each with its SAFETY note.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

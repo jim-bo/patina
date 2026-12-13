@@ -12,6 +12,7 @@ members = [
     "crates/patina-register",
     "crates/patina-catalog",
     "crates/patina-app",
+    "crates/patina-macos",
     "extensions/example",
 ]
 default-members = [
@@ -26,6 +27,7 @@ default-members = [
     "crates/patina-register",
     "crates/patina-catalog",
     "crates/patina-app",
+    "crates/patina-macos",
 ]
 
 [workspace.package]
@@ -47,6 +49,7 @@ patina-project = { path = "crates/patina-project" }
 patina-server = { path = "crates/patina-server" }
 patina-analysis = { path = "crates/patina-analysis" }
 patina-register = { path = "crates/patina-register" }
+patina-macos = { path = "crates/patina-macos" }
 patina-catalog = { path = "crates/patina-catalog" }
 
 async-trait = "0.1.89"

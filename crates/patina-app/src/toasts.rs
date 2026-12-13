@@ -102,7 +102,7 @@ impl Toasts {
                 ui.set_max_width(380.0);
                 for t in self.items.iter().rev() {
                     let accent = match t.kind {
-                        Kind::Info => crate::theme::tokens::ACCENT,
+                        Kind::Info => crate::theme::accent(),
                         Kind::Error => crate::theme::tokens::ERROR,
                     };
                     let frame = egui::Frame::popup(ui.style())

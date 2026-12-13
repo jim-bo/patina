@@ -33,6 +33,9 @@ and PCA computed in Rust, and density maps; see [docs/explore.md](docs/explore.m
 On a server it runs blinded reader studies, with AI as a reader or an aid,
 agreement statistics and iMRMC export; see [docs/studies.md](docs/studies.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
+On the Mac it is a Mac app: the system menu bar, a unified title bar, the
+system font and accent colour, trackpad panning and files opened from
+Finder; see [docs/mac.md](docs/mac.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
 
