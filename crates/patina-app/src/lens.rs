@@ -5,9 +5,9 @@
 //! `docs/reference/viewer-research/lens.md`): a plain magnifier (no
 //! fisheye, which distorts cell shapes), with its own channel set, so a
 //! reader can keep DAPI and one marker on screen and check a second marker
-//! inside the lens. It has its own tile loader and GPU tiles, blended with
-//! the view's colours and ranges for the lens's channels, and clips them
-//! to a circle in the tile shader's vertex list.
+//! inside the lens. It has its own tile loader and GPU tiles, blended on
+//! the GPU with the view's colours and ranges for the lens's channels, and
+//! clips them to a circle in the tile shader's vertex list.
 
 use std::sync::Arc;
 
@@ -268,6 +268,7 @@ impl Lens {
             }
         }
         let (_, loader) = self.loader.as_ref().expect("loader made above");
+        renderer.set_displays(self.generation, &self.displays);
         for (k, generation, result) in loader.drain() {
             if let Ok(d) = result {
                 renderer.upload(k, &d, frame, generation);

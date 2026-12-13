@@ -3,7 +3,7 @@
 use patina_core::{ChannelDisplay, SlideInfo, TileKey, TileSource};
 
 use crate::decode::{Decoded, decode};
-use crate::loader::{block_on, load};
+use crate::loader::{block_on, load_rgba};
 
 /// Longest edge of the overview image, in pixels.
 pub const OVERVIEW_PX: u32 = 320;
@@ -55,7 +55,7 @@ pub fn build_overview(
     for row in 0..rows {
         for col in 0..cols {
             let key = TileKey::new(level, col, row);
-            let mut d = load(source, key, displays)?;
+            let mut d = load_rgba(source, key, displays)?;
             d.mips.truncate(1);
             let img = image::RgbaImage::from_raw(d.width, d.height, d.mips.swap_remove_first())
                 .ok_or("bad tile buffer")?;
