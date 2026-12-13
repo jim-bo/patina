@@ -34,7 +34,9 @@ Schema for its arguments. A command id becomes a tool name by replacing `.`
 and `-` with `_` (`objects.add` is `objects_add`). Commands that only make
 sense at the keyboard (file dialogs, the properties dialog, the clipboard)
 are left out. New registry commands, including those from extensions, show
-up as tools with no extra work.
+up as tools with no extra work. [commands.md](commands.md) lists every
+built-in command; a test regenerates it from the registry, so it stays
+current.
 
 | Tool | What it does |
 | --- | --- |
