@@ -358,6 +358,7 @@ fn passwords_can_be_turned_off_except_for_admins() {
         AuthConfig {
             disable_passwords: true,
             oidc: vec![provider("kc", "http://127.0.0.1:9/realms/x")],
+            ..Default::default()
         },
     ));
     add_user(&t.server, "erin");

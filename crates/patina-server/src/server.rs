@@ -34,6 +34,7 @@ use crate::auth;
 use crate::db::{self, AuditEntry, Db, Group, Member, Membership, ProjectRow, User};
 use crate::error::{ApiError, ApiResult};
 use crate::pixels;
+use crate::sso::Peer;
 
 /// Encoded tiles kept in memory, across all slides.
 pub const TILE_CACHE_BYTES: u64 = 512 << 20;
@@ -129,6 +130,8 @@ pub struct Server {
     /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
     /// sign-in link. They last ten minutes.
     codes: moka::sync::Cache<String, i64>,
+    /// Failed password sign-ins, per account and per address.
+    throttle: crate::throttle::Throttle,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
     /// Background analysis: cell detection, measuring, model downloads.
@@ -168,6 +171,7 @@ impl Server {
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),
+            throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
             db,
@@ -313,8 +317,13 @@ impl Server {
         Ok(token)
     }
 
-    pub(crate) async fn check_password(&self, login: &str, password: String) -> ApiResult<User> {
-        check_password(self, login, password).await
+    pub(crate) async fn check_password(
+        &self,
+        login: &str,
+        password: String,
+        peer: Option<std::net::IpAddr>,
+    ) -> ApiResult<User> {
+        check_password(self, login, password, peer).await
     }
 
     pub(crate) fn audit(
@@ -483,8 +492,22 @@ struct LoginReply {
 }
 
 /// Check a login and password; a wrong login takes as long as a wrong
-/// password, and failures are audited.
-async fn check_password(st: &Server, login: &str, password: String) -> ApiResult<User> {
+/// password, and failures are audited. After repeated failures for the
+/// login or from `peer`, attempts must wait ([`crate::throttle`]) and are
+/// refused with 429 without the password being checked.
+async fn check_password(
+    st: &Server,
+    login: &str,
+    password: String,
+    peer: Option<std::net::IpAddr>,
+) -> ApiResult<User> {
+    let attempt = st.throttle.begin(login, peer).map_err(|wait| {
+        log::warn!(
+            "password sign-in for {:?} slowed down: wait {wait:?}",
+            login.trim()
+        );
+        ApiError::rate_limited(wait)
+    })?;
     let found = st.db.password_hash(login.trim())?;
     let (user, hash) = match found {
         Some((u, Some(h))) if !u.disabled => (Some(u), h),
@@ -499,6 +522,7 @@ async fn check_password(st: &Server, login: &str, password: String) -> ApiResult
             .audit(login.trim(), "login_failed", None, None, json!({}));
         ApiError::unauthorized("wrong login or password")
     })?;
+    st.throttle.succeeded(attempt);
     if !st.passwords_allowed() && !user.admin {
         return Err(ApiError::unauthorized(
             "this server signs in through single sign-on only",
@@ -507,8 +531,12 @@ async fn check_password(st: &Server, login: &str, password: String) -> ApiResult
     Ok(user)
 }
 
-async fn login(State(st): St, Json(b): Json<Login>) -> ApiResult<Json<LoginReply>> {
-    let user = check_password(&st, &b.login, b.password).await?;
+async fn login(
+    State(st): St,
+    Peer(peer): Peer,
+    Json(b): Json<Login>,
+) -> ApiResult<Json<LoginReply>> {
+    let user = check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?;
     let token = auth::new_token()?;
     st.db
         .add_token(user.id, &auth::token_hash(&token), &b.client)?;
@@ -545,6 +573,7 @@ impl Server {
 /// anything injected into the page) cannot read it.
 async fn session_login(
     State(st): St,
+    Peer(peer): Peer,
     headers: axum::http::HeaderMap,
     Json(b): Json<SessionLogin>,
 ) -> ApiResult<Response> {
@@ -565,7 +594,7 @@ async fn session_login(
             }
             user
         }
-        None => check_password(&st, &b.login, b.password).await?,
+        None => check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?,
     };
     let token = st.new_session(&user, &format!("browser: {}", b.client))?;
     st.audit(

@@ -187,6 +187,32 @@ signing in), `server.sign-in-sso`, `server.sign-in-device`, and the
 existing `server.sign-in`, `server.list` (which shows a sign-in waiting for
 the person, with the device code) and `server.sign-out`.
 
+## Wrong passwords
+
+Password sign-in slows down after repeated failures; single sign-on is not
+affected. After 10 failed sign-ins to one account, each further attempt
+waits 1 second, then 2, 4, 8... up to 15 minutes, and is refused with
+`429 Too Many Requests` and a `Retry-After` header until then, without the
+password being checked. A correct password clears the account's count.
+There is no hard lockout, so nobody can lock another person out for good
+by guessing at their account. One address (an IPv6 /64) gets 100 failures
+across all accounts before the same delays apply, which slows down someone
+trying one password on many accounts. Loopback addresses are not counted,
+since behind a reverse proxy every caller looks like the proxy; the
+per-account limit still applies there. Counts are forgotten a day after
+the last attempt. Failed sign-ins are in the audit log as `login_failed`.
+
+All of it can be changed in `server.toml` (a limit of 0 turns it off):
+
+```toml
+[auth.rate_limit]
+after_failures = 10        # per account
+ip_after_failures = 100    # per address
+first_delay_secs = 1       # doubles with each further failure
+max_delay_secs = 900
+forget_after_secs = 86400
+```
+
 ## Routes
 
 | Route | What |
