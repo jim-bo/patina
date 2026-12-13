@@ -75,6 +75,36 @@ that reads as text is
 its box, in level-0 pixels for the overview, as `regions` in the report, so
 the review queue can show it as a Candidate.
 
+## In the app
+
+Every slide file added from this computer is checked in the background,
+as it is read for its thumbnail, with OCR when the models are installed and
+the overview pass on. The result stays with the slide:
+
+- key-value pairs under the source `phi`: `PHI check` (`flagged` or
+  `no_findings`), `PHI findings`, `PHI checked`, `PHI rules`, and the whole
+  masked report (`PHI report`, kept but not shown as a column);
+- a flagged slide gets the tag `needs-review`, so Tools > Start review
+  ([review.md](review.md)) takes it up; a clean check never removes the tag;
+- writing or ink on the slide becomes `Candidate` boxes; checking again
+  replaces the check's own boxes and keeps any a reviewer reclassified.
+
+Slide cards show a **PHI?** chip when the check found something and a quiet
+**checked** chip when it found nothing; the list view has a PHI check
+column. The review panel lists the open slide's findings.
+
+| Command | What it does |
+| --- | --- |
+| `phi.check` | Check the selected slides, the open one, `slides` or `all` again (`overview` defaults to true) |
+| `phi.report` | One slide's stored report |
+| `phi.install-models` | Download the OCR models, as `patina phi models` does |
+
+All three are MCP tools too. Slides in a server project are not checked by
+the desktop; the server, which holds the files, will check them (next).
+
+The recording step, `patina_phi::record::record`, works on any
+`ProjectStore`, so the server and bulk import (Phase 12) use the same one.
+
 ## Rules
 
 [`crates/patina-phi/rules/default.toml`](../crates/patina-phi/rules/default.toml)
@@ -174,6 +204,6 @@ file names 5/5, slide writing 5/5, no labelled slide missed.
 
 - Clean controls are still flagged, because OCR reads tissue in the macro
   as text. That costs a reviewer a look, not a leak.
-- Running on import, showing a badge, and filling the review queue.
+- Checking on the server when slides are added to a server project.
 - PHI states and certification (10b), de-identified copies (10c), and the
   optional agentic check (10d).

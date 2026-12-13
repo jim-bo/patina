@@ -29,6 +29,8 @@ mod multiplex;
 mod multiplex_ui;
 mod objects;
 mod overview;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod phi;
 mod prefs;
 mod project;
 mod project_cmds;

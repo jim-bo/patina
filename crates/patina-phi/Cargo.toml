@@ -35,6 +35,7 @@ pollster.workspace = true
 ab_glyph = "0.2"
 
 [dev-dependencies]
+patina-project.workspace = true
 tempfile = "3"
 
 [lints]

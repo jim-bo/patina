@@ -648,6 +648,20 @@ fn paint_card(
             colour,
         );
     }
+    // The PHI check's result in the other corner: a warning chip when it
+    // found something, a quiet one when it found nothing.
+    if let Some((text, fill, ink)) = phi_badge(slide) {
+        let font = egui::FontId::proportional(10.0);
+        let galley = ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, ink));
+        let chip = egui::Rect::from_min_size(
+            img_rect.left_top() + egui::vec2(5.0, 4.0),
+            galley.size() + egui::vec2(8.0, 2.0),
+        );
+        let painter = ui.painter();
+        painter.rect_filled(chip, 3.0, fill);
+        painter.galley(chip.min + egui::vec2(4.0, 1.0), galley, ink);
+    }
+    let painter = ui.painter();
     let text_rect =
         egui::Rect::from_min_max(egui::pos2(rect.min.x, img_rect.max.y + 3.0), rect.max);
     // One line, shortened in the middle so the extension and the end of
@@ -737,13 +751,36 @@ const READER_KEYS: [&str; 6] = [
 
 /// The metadata columns of the list view: the reader's keys first, in a
 /// sensible order, then the rest alphabetically, at most eight.
+/// The PHI check's badge for a slide: text, fill and text colour.
+fn phi_badge(slide: &Slide) -> Option<(&'static str, Color32, Color32)> {
+    match phi_status(slide)? {
+        "flagged" => Some(("PHI?", crate::theme::tokens::WARNING, Color32::BLACK)),
+        "no_findings" => Some((
+            "checked",
+            Color32::from_black_alpha(140),
+            crate::theme::tokens::TEXT_SECONDARY,
+        )),
+        _ => None,
+    }
+}
+
+/// The slide's PHI check result, if it was checked.
+fn phi_status(slide: &Slide) -> Option<&str> {
+    slide
+        .metadata
+        .iter()
+        .find(|kv| kv.source == patina_core::SOURCE_PHI && kv.key == patina_core::KEY_PHI_CHECK)
+        .map(|kv| kv.value.as_str())
+}
+
 fn list_keys(p: &Session) -> Vec<String> {
     let all = p.keys();
     let mut keys: Vec<String> = READER_KEYS
         .iter()
         .filter_map(|r| all.iter().find(|k| k.eq_ignore_ascii_case(r)).cloned())
         .collect();
-    for k in all {
+    // The PHI check has its own column.
+    for k in all.into_iter().filter(|k| !k.starts_with("PHI ")) {
         if !keys.iter().any(|x| x.eq_ignore_ascii_case(&k)) {
             keys.push(k);
         }
@@ -780,6 +817,7 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 ui.strong("Name");
                 ui.strong(p.words().groups);
                 ui.strong("Tags");
+                ui.strong("PHI check");
                 for k in &keys {
                     ui.strong(k);
                 }
@@ -804,6 +842,20 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                         .collect();
                     ui.label(ds.join(", "));
                     ui.label(slide.tags.join(", "));
+                    match phi_status(&slide) {
+                        Some("flagged") => {
+                            ui.colored_label(crate::theme::tokens::WARNING, "flagged");
+                        }
+                        Some("no_findings") => {
+                            ui.label("no findings");
+                        }
+                        Some(other) => {
+                            ui.label(other);
+                        }
+                        None => {
+                            ui.weak("not checked");
+                        }
+                    }
                     for k in &keys {
                         let v = slide.value(k).unwrap_or("");
                         // Numbers right-aligned so their digits line up.
@@ -1226,6 +1278,10 @@ fn kv_section(
             .striped(true)
             .show(ui, |ui| {
                 for kv in &s.metadata {
+                    // The whole PHI report is shown in the review panel.
+                    if kv.key == patina_core::KEY_PHI_REPORT {
+                        continue;
+                    }
                     ui.label(&kv.key);
                     ui.label(&kv.value);
                     ui.horizontal(|ui| {

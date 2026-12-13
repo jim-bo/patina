@@ -5631,6 +5631,7 @@ dependencies = [
  "image",
  "ocrs",
  "patina-core",
+ "patina-project",
  "patina-slide",
  "pollster",
  "regex",

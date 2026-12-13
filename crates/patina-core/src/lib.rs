@@ -48,10 +48,10 @@ pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};
 pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};
 pub use project::{
-    AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, KvCondition,
-    MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore, RegistrationId,
-    RegistrationRecord, RevisionInfo, SOURCE_READER, SOURCE_USER, Scope, Slide, SlideFilter,
-    SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId, TrashEntry,
+    AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KEY_PHI_CHECK, KEY_PHI_REPORT,
+    KeyValue, KvCondition, MemoryStore, NewSlide, Op, ProjectId, ProjectInfo, ProjectStore,
+    RegistrationId, RegistrationRecord, RevisionInfo, SOURCE_PHI, SOURCE_READER, SOURCE_USER,
+    Scope, Slide, SlideFilter, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TagId, TrashEntry,
 };
 pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource, WithInfo};
 pub use synthetic::SyntheticSource;

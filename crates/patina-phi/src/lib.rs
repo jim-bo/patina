@@ -21,6 +21,7 @@ pub mod detect;
 pub mod images;
 pub mod inventory;
 pub mod models;
+pub mod record;
 pub mod rules;
 pub mod synth;
 
@@ -111,7 +112,7 @@ fn group_key(location: &str) -> String {
 /// Enough about the file to notice that it changed since the check. The
 /// path is left out on purpose: a file name can itself be PHI, and whoever
 /// stores the report knows which slide it belongs to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fingerprint {
     pub size: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
