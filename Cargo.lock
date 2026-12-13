@@ -4870,6 +4870,7 @@ dependencies = [
  "image",
  "log",
  "moka",
+ "patina-analysis",
  "patina-core",
  "patina-project",
  "patina-remote",
