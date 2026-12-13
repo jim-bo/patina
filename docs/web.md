@@ -45,7 +45,11 @@ The browser never holds a credential that page scripts can read:
 - `patina serve` has one account with no password, so it prints a link with
   a one-time code in the `#` fragment (never sent to the server or written to
   its logs). The code works once, within ten minutes, and the page removes it
-  from the address bar.
+  from the address bar. **For another link, run `patina serve` again** (in a
+  second terminal): it finds the server already running, asks it for a new
+  code (`POST /api/v1/auth/sign-in-link` with the `local-token`), prints the
+  link and exits. A spent or expired link says so on the page, and a link
+  pasted into a tab that is already open works too.
 - Pages are sent with `X-Frame-Options: DENY`, `nosniff` and
   `Referrer-Policy: same-origin`. Tiles of project slides are
   `Cache-Control: private`.
@@ -118,8 +122,13 @@ keeps an accessible layer beside it (`#patina-a11y`):
 
 - every command without required arguments as a real `<button>`, grouped by
   menu in `<details>`, which runs it as the menu item would;
-- "What is open": project, slide, size, pixel size, the region on screen,
-  visible channels, tool, annotation count, refreshed every few seconds;
+- each button carries the state the desktop menus show: commands that
+  cannot run now (Zoom in with no slide, a write the group level forbids)
+  are `aria-disabled` with the reason as their title and announcement, and
+  toggles (layers, tools) have `aria-pressed`;
+- "What is open": project, slide, size, pixel size, how much of the slide is
+  on screen and where, zoom, visible channels, tool and annotation count, in
+  words, refreshed every few seconds;
 - a polite live region announcing what each button did.
 
 The layer is off screen until it has focus. **F6** moves between the viewer
@@ -139,19 +148,38 @@ comes first in the page.
   `patina_instructions` to `web/patina.js`.
 - The start screen shows the page's server only: its projects, Sign in and
   Sign out.
+- The address bar follows the viewer: `#project=ID&slide=ID&view=X,Y,ZOOM`.
+  Opening a project or slide adds a history entry (Back returns to it);
+  panning and zooming update the current one. Reloading, or opening a copied
+  link, comes back to the same place once signed in. `web.rs` exports
+  `patina_page_state`, a JSON snapshot the UI thread keeps current (the
+  place and every command's state), which `patina.js` reads four times a
+  second.
+- Multichannel tiles travel as `application/x-patina-channels`
+  (`patina_core::wire`) with only the visible channels: tile URLs carry
+  `?c=0,3,5`, which the server passes to `TileSource::tile_channels`.
+- Slides with no detections answer `204 No Content`, not 404, so the
+  browser console stays clean.
 
 ## Tests
 
 - `crates/patina-server/tests/web.rs`: cookie flags, CSRF refusals, sign-in
-  links working once, idle and absolute expiry, the schema upgrade, the web
-  bundle's headers, and remote MCP acting with the caller's permissions.
+  links working once, new links for signed-in callers, idle and absolute
+  expiry, the schema upgrade, the web bundle's headers, channel-subset
+  tiles, 204 for missing detections, and remote MCP acting with the
+  caller's permissions.
 - `e2e/web.mjs` (CI's end-to-end job): `patina serve` with the release
   bundle in headless Chromium (SwiftShader WebGL). It signs in with the link,
   checks the cookie is HttpOnly and unreadable from script, lists and calls
   tools through `window.patina` and a stand-in `document.modelContext`, opens
-  a project slide, takes screenshots, draws an annotation and finds it on the
-  server, checks a forged write is refused, uses the accessible layer from
-  the keyboard, and signs out. Screenshots land in `e2e-out/web-*.png`.
+  a project slide and a 16-bit multiplex slide (and fails if it stays dark or
+  any tile request fails), checks the address bar, reload and Back, takes
+  screenshots, draws an annotation and finds it on the server, checks a
+  forged write is refused, uses the accessible layer from the keyboard
+  (disabled and pressed states included), signs out, opens a spent link,
+  gets a new one from a second `patina serve` and pastes it into the open
+  tab. It fails on any page error or unexpected failed request.
+  Screenshots land in `e2e-out/web-*.png`.
 
 ```sh
 npm install --no-save playwright@1 && npx playwright install chromium
@@ -162,8 +190,9 @@ node e2e/web.mjs target/release/patina crates/patina-app/dist
 
 - Analysis runs on the server ([analysis.md](analysis.md#on-a-patina-server)),
   so a slide on this computer opened in the browser cannot be analysed.
-- Store calls off the UI thread (see above), and multichannel tiles over the
-  wire, which come with the multiplex phase.
+- Store calls off the UI thread (see above).
+- A real HTML sign-in form, so password managers can fill it on shared
+  servers; it will come with single sign-on's provider buttons.
 - A Content Security Policy: trunk's loader is an inline module script, so
   a strict policy needs its hash; worth adding with the release packaging.
 - Release archives that carry the `web/` folder next to `patina-server`.

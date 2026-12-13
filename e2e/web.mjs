@@ -24,6 +24,24 @@ const port = 7300 + Math.floor(Math.random() * 500);
 const origin = `http://127.0.0.1:${port}`;
 
 let step = "start";
+
+/// Poll `fn` in the page until it returns something truthy. Unlike
+/// page.waitForFunction, this awaits async functions, and it keeps going
+/// across a reload.
+async function waitFor(page, fn, arg, timeout = 30000) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await page.evaluate(fn, arg);
+      if (last) return last;
+    } catch (e) {
+      last = e;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`timed out waiting${last instanceof Error ? `: ${last.message}` : ""}`);
+}
 function check(cond, what) {
   if (!cond) throw new Error(`${step}: ${what}`);
 }
@@ -61,6 +79,7 @@ step = "set up a project";
 const project = await api("POST", "/projects", { name: "Web e2e" });
 const pid = project.id ?? project.info?.id;
 const slide = (await api("POST", `/projects/${pid}/slides`, { name: "demo", uri: "patina:demo" })).id;
+const multiplex = (await api("POST", `/projects/${pid}/slides`, { name: "multiplex", uri: "patina:demo-multiplex" })).id;
 
 // ---- the browser ----
 const browser = await chromium.launch({
@@ -74,6 +93,11 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
+  });
+  // Every failed API or tile request, by path.
+  const failedRequests = [];
+  page.on("response", (r) => {
+    if (r.status() >= 400 && r.url().includes("/api/")) failedRequests.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
   });
   // A stand-in for the browser's WebMCP, to see what the page registers.
   await page.addInitScript(() => {
@@ -95,6 +119,8 @@ try {
   await page.evaluate(() => window.patina.ready);
   await page.waitForEvent("console", { predicate: (m) => m.text().includes("WebMCP tools registered"), timeout: 30000 }).catch(() => {});
   check(!page.url().includes("sign-in="), "the code stays in the address bar");
+  // Signing in runs on the frame after the page first draws.
+  await waitFor(page, async () => (await window.patina.run("server.list"))[0]?.signed_in);
   const cookies = await context.cookies();
   const session = cookies.find((c) => c.name === "patina_session");
   check(session && session.httpOnly && session.sameSite === "Strict", "no HttpOnly SameSite=Strict session cookie");
@@ -122,18 +148,28 @@ try {
   check(await page.evaluate(() => document.getElementById("patina-a11y").contains(document.activeElement)), "F6 does not reach the controls");
   await nav.locator("summary", { hasText: "View" }).focus();
   await page.keyboard.press("Enter");
-  check(await nav.getByRole("button", { name: "Zoom in" }).isVisible(), "View menu shows no Zoom in button");
+  const zoomIn = nav.getByRole("button", { name: "Zoom in" });
+  check(await zoomIn.isVisible(), "View menu shows no Zoom in button");
+  // As in the desktop menus: greyed out with the reason while no slide is open.
+  await page.waitForFunction(() => document.querySelector('button[data-command="view.zoom-in"]')?.getAttribute("aria-disabled") === "true", null, { timeout: 5000 });
+  check(/slide/.test((await zoomIn.getAttribute("title")) || ""), "a disabled button gives no reason");
+  check((await nav.locator("button[aria-pressed]").count()) > 0, "no toggle button has aria-pressed");
   check((await page.getByRole("status").count()) >= 1, "no live status region");
   writeFileSync(join(out, "web-a11y.yml"), await page.locator("#patina-a11y").ariaSnapshot());
   await page.screenshot({ path: join(out, "web-a11y.png") });
-  await nav.getByRole("button", { name: "Zoom in" }).press("Enter");
-  await page.waitForFunction(() => document.getElementById("patina-status").textContent.includes("Zoom in"));
+  await zoomIn.press("Enter");
+  await page.waitForFunction(() => document.getElementById("patina-status").textContent.includes("Zoom in: not available"));
   await page.keyboard.press("F6");
 
   step = "open the project and slide";
   await page.screenshot({ path: join(out, "web-start.png") });
   await page.evaluate(([o, p]) => window.patina.run("server.open-project", { server: o, project: p }), [origin, pid]);
+  await page.evaluate(() => window.patina.call("wait"));
   await page.screenshot({ path: join(out, "web-project.png") });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.evaluate(() => window.patina.call("wait"));
+  await page.screenshot({ path: join(out, "web-project-1024.png") });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), slide);
   await page.evaluate(() => window.patina.call("wait"));
   const state = await page.evaluate(() => window.patina.state());
@@ -143,6 +179,60 @@ try {
   const shot = await page.evaluate(() => window.patina.call("screenshot", { max_size: 512 }));
   check(shot.content[0].type === "image", "screenshot tool returned no image");
   writeFileSync(join(out, "web-canvas.png"), Buffer.from(shot.content[0].data, "base64"));
+
+  step = "the address bar follows the viewer";
+  await page.waitForFunction((s) => location.hash.includes(`slide=${s}`), slide, { timeout: 5000 });
+  check(page.url().includes(`project=${pid}`), `no project in the address: ${page.url()}`);
+  await page.evaluate(() => window.patina.run("view.set", { center: [30000, 20000], zoom: 0.05 }));
+  await page.waitForFunction(() => /view=30000,20000,0\.05/.test(location.hash), null, { timeout: 5000 }).catch(async (e) => { throw new Error(`address is ${page.url()}; state ${JSON.stringify(await page.evaluate(() => window.patina.state().then((s) => [s.center, s.zoom])))}`); });
+  const linked = page.url();
+
+  step = "reload comes back to the same slide and view";
+  await page.reload();
+  await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
+  await page.evaluate(() => window.patina.ready);
+  await waitFor(page, async () => {
+    const s = await window.patina.state();
+    return s.slide && s.center && Math.abs(s.center[0] - 30000) < 2 && Math.abs(s.zoom - 0.05) < 1e-3;
+  }, undefined, 30000);
+  check(page.url() === linked, `the address changed on reload: ${page.url()}`);
+
+  step = "Back returns from the project browser to the slide";
+  await page.evaluate(() => window.patina.run("project.browser"));
+  await page.waitForFunction((s) => !location.hash.includes("slide="), slide, { timeout: 5000 });
+  await page.goBack();
+  await waitFor(page, async (s) => {
+    const st = await window.patina.state();
+    return st.slide && st.project && st.project.open_slide === s && !st.project.browser;
+  }, slide, 30000);
+
+  step = "a multiplex slide";
+  await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), multiplex);
+  await page.evaluate(() => window.patina.call("wait"));
+  const mstate = await page.evaluate(() => window.patina.state());
+  check(mstate.channels?.length === 6, `multiplex slide has ${mstate.channels?.length} channels`);
+  const mshot = await page.evaluate(() => window.patina.call("screenshot", { max_size: 512 }));
+  writeFileSync(join(out, "web-multiplex.png"), Buffer.from(mshot.content[0].data, "base64"));
+  await page.screenshot({ path: join(out, "web-multiplex-page.png") });
+  const lit = await page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + b64;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
+    return n / (d.length / 4);
+  }, mshot.content[0].data);
+  check(lit > 0.05, `the multiplex slide is dark (${(lit * 100).toFixed(1)}% of pixels lit)`);
+  const tileFailures = failedRequests.filter((r) => r.includes("/tiles/"));
+  check(!tileFailures.length, `tile requests failed: ${tileFailures.slice(0, 3).join(", ")}`);
+  await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), slide);
+  await page.evaluate(() => window.patina.call("wait"));
 
   step = "annotate, and it reaches the server";
   const added = await page.evaluate(() => window.patina.run("objects.add", { rectangle: [100, 100, 600, 400], class: "Tumor" }));
@@ -165,8 +255,49 @@ try {
   const after = await page.evaluate(async () => (await fetch("/api/v1/me")).status);
   check(after === 401, `still signed in after sign-out: ${after}`);
 
-  const real = errors.filter((e) => !/favicon|WebGPU|webgpu|GPU stall/i.test(e));
-  if (real.length) console.log("page errors:\n" + real.join("\n"));
+  step = "a spent link explains itself";
+  await page.goto(signInUrl);
+  await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
+  await page.evaluate(() => window.patina.ready);
+  await waitFor(page, async () => {
+    const s = await window.patina.run("server.list");
+    return s[0] && !s[0].connecting && /expired or was already used/.test(s[0].error || "");
+  }, undefined, 30000);
+
+  step = "patina serve again prints a new link";
+  const again = await new Promise((resolve, reject) => {
+    const p = spawn(bin, ["serve", "--data", data, "--web", dist, "--addr", `127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "inherit"] });
+    let buf = "";
+    p.stdout.on("data", (d) => (buf += d));
+    p.on("exit", (c) => {
+      const m = buf.match(/Open Patina in a browser: (\S+)/);
+      if (c === 0 && m && buf.includes("already running")) resolve(m[1]);
+      else reject(new Error(`second patina serve exited ${c}: ${buf}`));
+    });
+    setTimeout(() => reject(new Error("second patina serve did not finish")), 30000);
+  });
+
+  step = "a link pasted into the open tab signs in";
+  await page.evaluate((h) => (location.hash = h), new URL(again).hash);
+  await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
+  await waitFor(page, async () => {
+    try {
+      const s = await window.patina.run("server.list");
+      return s[0] && s[0].signed_in;
+    } catch {
+      return false;
+    }
+  }, undefined, 60000);
+  check(!page.url().includes("sign-in="), "the pasted code stays in the address bar");
+
+  step = "page errors";
+  // Only the two refusals this script asks for on purpose, and the spent link.
+  const expected = [/^403 POST \/api\/v1\/groups$/, /^401 GET \/api\/v1\/me$/, /^401 POST \/api\/v1\/auth\/session$/, /^401 GET \/api\/v1\/server\/me$/];
+  const unexpected = failedRequests.filter((r) => !expected.some((e) => e.test(r)));
+  check(!unexpected.length, `requests failed:\n${unexpected.join("\n")}`);
+
+  const real = errors.filter((e) => !/favicon|WebGPU|webgpu|GPU stall|Failed to load resource/i.test(e));
+  check(!real.length, `page errors:\n${real.join("\n")}`);
   console.log("web e2e: all steps passed");
 } catch (e) {
   failed = true;

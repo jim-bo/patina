@@ -891,6 +891,8 @@ impl ProjectStore for ServerStore {
             &format!("{}/detections", Self::s(project, slide)),
             None,
         ) {
+            // The server answers 204 when there are none (older ones 404).
+            Ok(data) if data.is_empty() => Ok(None),
             Ok(data) => Ok(Some(data)),
             Err(PatinaError::NotFound(_)) => Ok(None),
             Err(e) => Err(e),

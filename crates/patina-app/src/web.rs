@@ -29,6 +29,7 @@ struct Bridge {
     tx: AgentSender,
     ctx: egui::Context,
     tools: Vec<Value>,
+    page: crate::PageState,
 }
 
 thread_local! {
@@ -55,12 +56,14 @@ pub fn start() {
                 Box::new(|cc| {
                     let mut app = ViewerApp::new(cc, StartOptions::default());
                     let tx = app.agent_channel();
+                    let page = app.page_state();
                     let tools = crate::mcp::web_tools(&app.registry_snapshot());
                     BRIDGE.with(|b| {
                         *b.borrow_mut() = Some(Bridge {
                             tx,
                             ctx: cc.egui_ctx.clone(),
                             tools,
+                            page,
                         });
                     });
                     Ok(Box::new(app))
@@ -124,6 +127,21 @@ pub fn patina_is_ready() -> bool {
 #[wasm_bindgen]
 pub fn patina_instructions() -> String {
     crate::mcp::INSTRUCTIONS.to_owned()
+}
+
+/// What is open and what each command can do now, as JSON text:
+/// `{"place": {server, project, slide, slide_name, view: [x, y, zoom]},
+/// "commands": [{id, reason, on}]}`. `reason` says why a command cannot
+/// run (null when it can); `on` is set for toggles. Cheap: the UI thread
+/// keeps it current, so the page may read it often.
+#[wasm_bindgen]
+pub fn patina_page_state() -> String {
+    BRIDGE.with(|b| {
+        b.borrow()
+            .as_ref()
+            .and_then(|b| b.page.lock().ok().map(|p| p.clone()))
+            .unwrap_or_default()
+    })
 }
 
 /// The tools, as an MCP `tools/list` array (JSON text). Each also carries
