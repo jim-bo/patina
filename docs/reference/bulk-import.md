@@ -608,7 +608,7 @@ a hook that Phase 10 fills; the assistant (12f) needs Phase 11.
 
 ## Decisions
 
-Decided by the owner on 2026-12-12:
+Decided by the owner on 2026-12-12 (all of them):
 
 1. **Two paths.** Ad hoc adding stays; formal study import with study
    templates learned from public studies; an AI assistant that asks questions
@@ -638,8 +638,8 @@ Decided by the owner on 2026-12-12:
     the same location on the Mac, on Windows and on the server.
 12. **The submitter releases** an in-process study (all of it or chosen
     cases), and only after validation and PHI checks have passed.
+13. **Order: after Phase 10's local PHI check.** Phase 10's tier-1 check
+    (10a) is built first, so release can require it from the first study
+    import; Phase 12 starts after it.
 
-Still open:
-
-1. **Order:** where does Phase 12 sit relative to 9 (single sign-on) and 10
-   (PHI)? 12a needs neither.
+No decisions remain open for this phase.
