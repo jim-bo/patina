@@ -14,6 +14,7 @@ use patina_api::{
     PathClass, Progress, Region, Registry, Shape, Value, Viewer, json,
 };
 use patina_core::annotation::UNCLASSIFIED_COLOR;
+use patina_core::markers;
 use patina_core::{Rect, Vec2, Viewport};
 
 use crate::annotate::Edit;
@@ -1112,7 +1113,7 @@ impl DetectDraft {
         let d = pick_detector(detectors, multi).or_else(|| detectors.first().cloned());
         let mut draft = Self {
             detector: d.as_ref().map(|d| d.id().to_owned()).unwrap_or_default(),
-            channel: nuclear_channel(channels),
+            channel: markers::nuclear_channel(channels),
             pixel_size_um: 0.5,
             prob_threshold: 0.5,
             cell_expansion_um: 5.0,
@@ -1155,7 +1156,7 @@ impl DetectDraft {
                 }
             }
             // Cytoplasm: the first channel that is not nuclear.
-            let nuc = nuclear_channel(channels);
+            let nuc = markers::nuclear_channel(channels);
             let named = channels.get(nuc).is_some_and(|n| {
                 let n = n.to_ascii_lowercase();
                 n.contains("dapi") || n.contains("hoechst") || n.contains("nuclear")
@@ -1166,7 +1167,7 @@ impl DetectDraft {
                 .unwrap_or(0);
             return;
         }
-        self.channel = nuclear_channel(channels);
+        self.channel = markers::nuclear_channel(channels);
         if let Some(v) = num("pixel_size_um") {
             self.pixel_size_um = v;
         }
@@ -1174,10 +1175,6 @@ impl DetectDraft {
             self.prob_threshold = v;
         }
     }
-}
-
-fn nuclear_channel(names: &[String]) -> usize {
-    patina_core::markers::nuclear_channel(names)
 }
 
 /// The cell detection window. Returns the draft to keep (None when closed)

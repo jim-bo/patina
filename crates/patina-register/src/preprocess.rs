@@ -42,18 +42,15 @@ pub struct Prepared {
     pub modality: Modality,
 }
 
-/// The channel VALIS would pick: the first whose name looks nuclear
-/// (DAPI, Hoechst...), else channel 0.
+/// The channel VALIS would pick: the nuclear stain (DAPI, Hoechst...) by
+/// name, preferring the earliest cycle, else channel 0. The same rule as
+/// cell detection ([`patina_core::markers::nuclear_channel`]).
 pub fn nuclear_channel(channels: &Channels) -> u32 {
-    const NUCLEAR: [&str; 6] = ["dapi", "hoechst", "nucle", "dna", "draq", "sytox"];
     match channels {
-        Channels::Multi { channels, .. } => channels
-            .iter()
-            .position(|c| {
-                let n = c.name.to_lowercase();
-                NUCLEAR.iter().any(|k| n.contains(k))
-            })
-            .unwrap_or(0) as u32,
+        Channels::Multi { channels, .. } => {
+            let names: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
+            patina_core::markers::nuclear_channel(&names) as u32
+        }
         _ => 0,
     }
 }

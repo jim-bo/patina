@@ -528,7 +528,7 @@ impl Servers {
             .collect();
         let _ = std::fs::create_dir_all(dir);
         let text = serde_json::to_string_pretty(&saved).unwrap_or_default();
-        if let Err(e) = write_private(&dir.join("servers.json"), &text) {
+        if let Err(e) = patina_core::files::write_private(&dir.join("servers.json"), &text) {
             log::warn!("could not save servers: {e}");
         }
     }
@@ -564,25 +564,6 @@ pub fn normalise(url: &str) -> Result<String, String> {
     } else {
         format!("https://{url}")
     })
-}
-
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        f.write_all(text.as_bytes())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, text)
-    }
 }
 
 /// A project of a server as JSON for commands and agents.

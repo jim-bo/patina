@@ -33,7 +33,7 @@ pub struct ChannelLabel {
     pub background: bool,
 }
 
-const NUCLEAR: [&str; 7] = ["dapi", "hoechst", "dna", "nucle", "h3342", "draq5", "sytox"];
+const NUCLEAR: [&str; 7] = ["dapi", "hoechst", "dna", "nucle", "h3342", "draq", "sytox"];
 const BACKGROUND: [&str; 5] = ["background", "autofluor", "blank", "empty", "_bg"];
 
 /// Whether a marker name is a nuclear stain.
@@ -380,5 +380,8 @@ mod tests {
         let names: Vec<String> = ["CD3", "Hoechst"].iter().map(|s| s.to_string()).collect();
         assert_eq!(nuclear_channel(&names), 1);
         assert_eq!(nuclear_channel(&["x".to_string()]), 0);
+        // Registration used to keep its own list with DRAQ7 in it.
+        let names: Vec<String> = ["CD3", "DRAQ7"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(nuclear_channel(&names), 1);
     }
 }
