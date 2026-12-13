@@ -509,6 +509,15 @@ pub trait Viewer {
         Err("reader studies are not available here".into())
     }
 
+    // ---- Phase 13: public datasets ----
+
+    /// Run a public-dataset operation (`browse`, `list`, `show`,
+    /// `resolve`, `slides`, `open`; see the `catalog.*` commands).
+    fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("public datasets are not available here".into())
+    }
+
     // ---- Phase 4: analysis ----
 
     /// The open slide's detections; `None` with no slide open.

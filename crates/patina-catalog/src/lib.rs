@@ -1,0 +1,479 @@
+//! Public slide datasets, described once and loaded from where they are
+//! published.
+//!
+//! Patina never hosts or re-serves data. A **catalog entry** (TOML, one
+//! file per dataset, in the repository's `catalog/` folder or a group's own
+//! folder) says where a dataset lives, its licence and terms, and how its
+//! files map to cases, slides and roles. [`resolve`] asks the source for its
+//! current file list and returns a [`Lock`]: one row per file with its URL,
+//! size and checksum, written as a TSV lock file so a study can be
+//! reproduced and drift between two resolves is visible ([`Lock::diff`]).
+//! Slides in a lock are then streamed in place (`patina_slide::open_url`)
+//! or fetched whole with a size-then-checksum check ([`fetch`]).
+//!
+//! The format is described in `docs/reference/catalog.md`. Schema version
+//! [`SCHEMA`] is the one this crate reads.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+mod fetch;
+mod lock;
+mod resolve;
+
+pub mod cli;
+
+pub use fetch::{FetchOutcome, fetch};
+pub use lock::{Drift, Lock, LockRow};
+pub use resolve::{Listing, Object, list_s3, resolve, resolve_listing};
+
+/// The catalog format version this crate reads.
+pub const SCHEMA: u32 = 1;
+
+/// The entries in this repository's `catalog/` folder, compiled in.
+const BUILTIN: &[(&str, &str)] = &[
+    (
+        "camelyon16.toml",
+        include_str!("../../../catalog/camelyon16.toml"),
+    ),
+    (
+        "orion-crc.toml",
+        include_str!("../../../catalog/orion-crc.toml"),
+    ),
+];
+
+/// One dataset.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub schema: u32,
+    pub id: String,
+    /// The dataset's own release, or the date the entry was pinned.
+    pub version: String,
+    pub title: String,
+    #[serde(default)]
+    pub homepage: String,
+    #[serde(default)]
+    pub citation: String,
+    /// SPDX identifier, or `NOASSERTION` when the publisher states none.
+    pub licence: String,
+    /// What the licence field cannot say: attribution asked for, or why
+    /// there is no licence.
+    #[serde(default)]
+    pub licence_note: String,
+    /// `none`, `accept-on-source`, `login`, `request` or `controlled`.
+    pub terms: String,
+    #[serde(default)]
+    pub modalities: Vec<String>,
+    #[serde(default)]
+    pub stains: Vec<String>,
+    /// Slide count and total size from the last resolve, for the list.
+    #[serde(default)]
+    pub slides: u64,
+    #[serde(default)]
+    pub size_bytes: u64,
+    #[serde(default)]
+    pub description: String,
+    pub source: Source,
+    /// Rules mapping the source's files to rows; the first that matches a
+    /// file wins, and files no rule matches are left out.
+    #[serde(default)]
+    pub files: Vec<FileRule>,
+}
+
+/// Where the dataset lives.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    /// `s3` in schema 1. `gcs`, `https-list`, `zenodo`, `idc`, `gdc` and the
+    /// rest of the design are later steps.
+    pub adapter: String,
+    #[serde(default)]
+    pub bucket: String,
+    #[serde(default)]
+    pub region: String,
+    /// Key prefix of the dataset; rule patterns are relative to it.
+    #[serde(default)]
+    pub prefix: String,
+    #[serde(default = "yes")]
+    pub anonymous: bool,
+    /// A checksum list the publisher keeps beside the files.
+    #[serde(default)]
+    pub checksums: Option<Checksums>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A publisher's checksum list, in `md5sum` / `sha256sum` format.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Checksums {
+    /// Path relative to the prefix.
+    pub file: String,
+    /// `md5` or `sha256`.
+    pub kind: String,
+}
+
+/// How files whose path matches `match` become lock rows.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FileRule {
+    /// A path pattern relative to the prefix. `{name}` matches one path
+    /// part (no `/`); `{name:regex}` matches the regex. The names can be
+    /// used in the fields below.
+    #[serde(rename = "match")]
+    pub pattern: String,
+    /// `slide`, `annotation`, `mask`, `sidecar` or `other`.
+    pub role: String,
+    #[serde(default)]
+    pub case: String,
+    #[serde(default)]
+    pub slide: String,
+    #[serde(default)]
+    pub dataset: String,
+    #[serde(default)]
+    pub stain: String,
+    /// `stream` or `download`; the default streams slides in formats that
+    /// stream and downloads everything else.
+    #[serde(default)]
+    pub action: String,
+}
+
+impl Entry {
+    /// Parse and check an entry.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let e: Entry = toml::from_str(text).map_err(|e| e.to_string())?;
+        e.check()?;
+        Ok(e)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.schema != SCHEMA {
+            return Err(format!(
+                "{}: catalog schema {} (this Patina reads schema {SCHEMA})",
+                self.id, self.schema
+            ));
+        }
+        if self.id.is_empty()
+            || !self
+                .id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            return Err(format!(
+                "bad id {:?}: use lower case, digits and -",
+                self.id
+            ));
+        }
+        if !["none", "accept-on-source", "login", "request", "controlled"]
+            .contains(&self.terms.as_str())
+        {
+            return Err(format!("{}: unknown terms {:?}", self.id, self.terms));
+        }
+        for r in &self.files {
+            Pattern::compile(&r.pattern).map_err(|e| format!("{}: {e}", self.id))?;
+            if !["slide", "annotation", "mask", "sidecar", "other"].contains(&r.role.as_str()) {
+                return Err(format!("{}: unknown role {:?}", self.id, r.role));
+            }
+            if !["", "stream", "download"].contains(&r.action.as_str()) {
+                return Err(format!("{}: unknown action {:?}", self.id, r.action));
+            }
+        }
+        Ok(())
+    }
+
+    /// The source as a URL prefix, such as `s3://camelyon-dataset/CAMELYON16/`.
+    pub fn source_url(&self) -> String {
+        match self.source.adapter.as_str() {
+            "s3" => format!("s3://{}/{}", self.source.bucket, self.source.prefix),
+            "gcs" => format!("gs://{}/{}", self.source.bucket, self.source.prefix),
+            a => format!("{a}:{}", self.source.prefix),
+        }
+    }
+
+    /// The lock file name: `<id>@<version>.lock.tsv`.
+    pub fn lock_name(&self) -> String {
+        format!("{}@{}.lock.tsv", self.id, self.version)
+    }
+
+    /// Summary for lists and agents.
+    pub fn summary(&self) -> serde_json::Value {
+        serde_json::json!({
+            "id": self.id,
+            "version": self.version,
+            "title": self.title,
+            "licence": self.licence,
+            "terms": self.terms,
+            "modalities": self.modalities,
+            "stains": self.stains,
+            "slides": self.slides,
+            "size_bytes": self.size_bytes,
+            "source": self.source_url(),
+            "homepage": self.homepage,
+        })
+    }
+}
+
+/// The built-in catalog: this repository's `catalog/` folder.
+pub fn builtin() -> Vec<Entry> {
+    BUILTIN
+        .iter()
+        .map(|(name, text)| {
+            Entry::parse(text).unwrap_or_else(|e| panic!("catalog/{name} does not parse: {e}"))
+        })
+        .collect()
+}
+
+/// Entries in a folder of `*.toml` files (a group's own catalog). Files
+/// that do not parse are reported, not skipped silently.
+pub fn load_dir(dir: &Path) -> (Vec<Entry>, Vec<String>) {
+    let mut out = Vec::new();
+    let mut errors = Vec::new();
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return (out, errors);
+    };
+    let mut paths: Vec<_> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .collect();
+    paths.sort();
+    for p in paths {
+        match std::fs::read_to_string(&p)
+            .map_err(|e| e.to_string())
+            .and_then(|t| Entry::parse(&t))
+        {
+            Ok(e) => out.push(e),
+            Err(e) => errors.push(format!("{}: {e}", p.display())),
+        }
+    }
+    (out, errors)
+}
+
+/// The built-in entries plus those in `extra` folders; a later entry with
+/// the same id replaces an earlier one.
+pub fn all(extra: &[&Path]) -> (Vec<Entry>, Vec<String>) {
+    let mut by_id: BTreeMap<String, Entry> = BTreeMap::new();
+    for e in builtin() {
+        by_id.insert(e.id.clone(), e);
+    }
+    let mut errors = Vec::new();
+    for d in extra {
+        let (es, errs) = load_dir(d);
+        errors.extend(errs);
+        for e in es {
+            by_id.insert(e.id.clone(), e);
+        }
+    }
+    (by_id.into_values().collect(), errors)
+}
+
+/// Find an entry by id.
+pub fn find<'a>(entries: &'a [Entry], id: &str) -> Result<&'a Entry, String> {
+    entries.iter().find(|e| e.id == id).ok_or_else(|| {
+        let ids: Vec<&str> = entries.iter().map(|e| e.id.as_str()).collect();
+        format!("no catalog entry {id:?}; there are {}", ids.join(", "))
+    })
+}
+
+/// A compiled `match` pattern.
+pub(crate) struct Pattern {
+    re: regex::Regex,
+}
+
+impl Pattern {
+    pub(crate) fn compile(p: &str) -> Result<Self, String> {
+        let mut re = String::from("^");
+        let mut rest = p;
+        while let Some(open) = rest.find('{') {
+            re.push_str(&regex::escape(&rest[..open]));
+            let close = rest[open..]
+                .find('}')
+                .map(|c| open + c)
+                .ok_or_else(|| format!("pattern {p:?}: {{ without }}"))?;
+            // A `}` inside the regex part ends at the last `}` before the
+            // next literal; allow `{n:\d{3}}` by counting braces.
+            let mut depth = 0;
+            let mut end = None;
+            for (i, ch) in rest[open..].char_indices() {
+                match ch {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = Some(open + i);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let close = end.unwrap_or(close);
+            let inner = &rest[open + 1..close];
+            let (name, body) = inner.split_once(':').unwrap_or((inner, "[^/]+"));
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err(format!("pattern {p:?}: bad name {name:?}"));
+            }
+            re.push_str(&format!("(?P<{name}>{body})"));
+            rest = &rest[close + 1..];
+        }
+        re.push_str(&regex::escape(rest));
+        re.push('$');
+        let re = regex::Regex::new(&re).map_err(|e| format!("pattern {p:?}: {e}"))?;
+        Ok(Self { re })
+    }
+
+    /// The captures of a matching path, plus `path`, `file` and `stem`.
+    pub(crate) fn captures(&self, path: &str) -> Option<BTreeMap<String, String>> {
+        let caps = self.re.captures(path)?;
+        let mut vars = BTreeMap::new();
+        for name in self.re.capture_names().flatten() {
+            if let Some(m) = caps.name(name) {
+                vars.insert(name.to_owned(), m.as_str().to_owned());
+            }
+        }
+        let file = path.rsplit('/').next().unwrap_or(path);
+        vars.insert("path".into(), path.to_owned());
+        vars.insert("file".into(), file.to_owned());
+        vars.insert(
+            "stem".into(),
+            file.split('.').next().unwrap_or(file).to_owned(),
+        );
+        Some(vars)
+    }
+}
+
+/// Fill `{name}` placeholders from `vars`; unknown names stay as they are.
+pub(crate) fn fill(template: &str, vars: &BTreeMap<String, String>) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        match rest[open..].find('}') {
+            Some(c) => {
+                let name = &rest[open + 1..open + c];
+                match vars.get(name) {
+                    Some(v) => out.push_str(v),
+                    None => out.push_str(&rest[open..=open + c]),
+                }
+                rest = &rest[open + c + 1..];
+            }
+            None => {
+                out.push_str(&rest[open..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// File extensions `patina_slide` can stream (TIFF-based formats).
+pub fn streams(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    [".tif", ".tiff", ".svs", ".btf", ".tf8"]
+        .iter()
+        .any(|e| p.ends_with(e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_entries_parse() {
+        let es = builtin();
+        assert!(es.iter().any(|e| e.id == "camelyon16"));
+        assert!(es.iter().any(|e| e.id == "orion-crc"));
+        for e in &es {
+            assert_eq!(e.schema, SCHEMA);
+            assert!(!e.files.is_empty(), "{} has file rules", e.id);
+        }
+    }
+
+    #[test]
+    fn patterns() {
+        let p = Pattern::compile("images/{label:normal|tumor|test}_{n:\\d{3}}.tif").unwrap();
+        let v = p.captures("images/tumor_012.tif").unwrap();
+        assert_eq!(v["label"], "tumor");
+        assert_eq!(v["n"], "012");
+        assert_eq!(v["stem"], "tumor_012");
+        assert!(p.captures("images/tumor_12.tif").is_none());
+        assert!(p.captures("images/x/tumor_012.tif").is_none());
+        assert_eq!(fill("{label}_{n}/{nope}", &v), "tumor_012/{nope}");
+        let p = Pattern::compile("{case}/{scan}-registered.ome.tif").unwrap();
+        let v = p.captures("CRC01/18459_A-registered.ome.tif").unwrap();
+        assert_eq!(v["case"], "CRC01");
+        assert!(p.captures("CRC01/x/y-registered.ome.tif").is_none());
+        assert!(Pattern::compile("{bad name}").is_err());
+    }
+
+    #[test]
+    fn rejects_bad_entries() {
+        let ok = include_str!("../../../catalog/camelyon16.toml");
+        assert!(Entry::parse(&ok.replace("schema = 1", "schema = 2")).is_err());
+        assert!(Entry::parse(&ok.replace("terms = \"none\"", "terms = \"maybe\"")).is_err());
+        assert!(Entry::parse(&format!("{ok}\nsurprise = 1\n")).is_err());
+    }
+}
+
+#[cfg(test)]
+mod committed_locks {
+    use super::*;
+
+    /// The locks committed under `catalog/locks/` still parse and still
+    /// follow their entries' rules (offline: the rows are re-derived from
+    /// the lock's own keys, sizes and checksums).
+    #[test]
+    fn committed_locks_match_their_entries() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/locks");
+        let entries = builtin();
+        for (file, slides) in [
+            ("camelyon16@2016.1.lock.tsv", 399),
+            ("orion-crc@2023.1.lock.tsv", 82),
+        ] {
+            let text = std::fs::read_to_string(dir.join(file)).unwrap();
+            let lock = Lock::parse(&text).unwrap();
+            let entry = find(&entries, &lock.catalog).unwrap();
+            assert_eq!(file, entry.lock_name());
+            assert_eq!(lock.slide_totals().0, slides, "{file}");
+            // Rebuild the lock from its own listing: same rows.
+            let listing = Listing {
+                objects: lock
+                    .rows
+                    .iter()
+                    .map(|r| Object {
+                        key: format!("{}{}", entry.source.prefix, r.key),
+                        size: r.size,
+                        etag: r
+                            .checksum
+                            .trim_start_matches("etag:")
+                            .trim_start_matches("md5:")
+                            .to_owned(),
+                    })
+                    .collect(),
+                checksums: None,
+                listed_at: lock.resolved.clone(),
+            };
+            let again = resolve_listing(entry, &listing);
+            let strip = |l: &Lock| -> Vec<LockRow> {
+                l.rows
+                    .iter()
+                    .map(|r| LockRow {
+                        checksum: String::new(),
+                        ..r.clone()
+                    })
+                    .collect()
+            };
+            assert_eq!(
+                strip(&again),
+                strip(&lock),
+                "{file}: rules and lock disagree"
+            );
+        }
+    }
+}

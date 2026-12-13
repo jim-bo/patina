@@ -21,6 +21,17 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `analysis.status` | Analysis status | yes | yes |  | Progress of the running analysis, or the outcome of the last one. |
 | `analysis.cancel` | Cancel analysis |  |  |  | Stop the running analysis; detections stay as they were. |
 
+## `catalog`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `catalog.browse` | Public datasets… | yes |  | not an MCP tool | Show the public datasets window: datasets where their publishers keep them, to resolve and stream. |
+| `catalog.list` | List public datasets | yes | yes |  | The public datasets in the catalog: id, title, licence, terms, slide count, size and source. Patina never hosts these; it reads them from their publishers. |
+| `catalog.show` | Show a public dataset | yes | yes |  | One dataset: licence and note, citation, description, file rules, and the last resolve if any. |
+| `catalog.resolve` | Resolve a public dataset | yes |  |  | List the dataset's source and save a lock file (URL, size, checksum, case, slide, role, licence and action per file). Read-only at the source; reports drift since the last lock. |
+| `catalog.slides` | Slides of a public dataset | yes | yes |  | The slides of a resolved dataset, from its lock file. |
+| `catalog.open` | Open a public slide | yes |  |  | Open a slide from a public dataset, streamed from its source with range requests and a local block cache (nothing is downloaded whole). Give id and slide, or url. |
+
 ## `compare`
 
 | Command | Label | Args | Read | Notes | What it does |
