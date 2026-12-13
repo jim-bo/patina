@@ -168,6 +168,8 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
                 Some("measurements") => Layer::MeasurementPanel,
                 Some("gating") => Layer::GatingPanel,
                 Some("lens") => Layer::Lens,
+                Some("explore") => Layer::ExplorePanel,
+                Some("density") => Layer::DensityMaps,
                 o => return Err(format!("unknown layer {o:?}")),
             };
             let on = match w.next() {

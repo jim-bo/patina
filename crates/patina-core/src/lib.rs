@@ -20,6 +20,7 @@ pub mod channels;
 pub mod detection;
 pub mod display;
 pub mod error;
+pub mod explore;
 pub mod geojson;
 pub mod histogram;
 pub mod markers;

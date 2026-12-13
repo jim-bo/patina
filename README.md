@@ -27,6 +27,9 @@ Compare puts slides side by side in linked panes, registers them in pure Rust
 (landmarks, automatic similarity and non-rigid alignment after VALIS's
 method), and shows the registered slide as an overlay or a lens with its
 measured error; see [docs/compare.md](docs/compare.md).
+Explore links the cells to plots: one cell selection shared by the slide, the
+table, histograms, scatter plots and heatmaps, with saved populations, UMAP
+and PCA computed in Rust, and density maps; see [docs/explore.md](docs/explore.md).
 Extensions are compile-time crates; see [EXTENDING.md](EXTENDING.md).
 
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)

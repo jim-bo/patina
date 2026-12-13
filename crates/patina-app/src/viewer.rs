@@ -151,6 +151,15 @@ struct OpenSlide {
     annotations: Annotations,
     /// Detected nuclei and cells with their measurements.
     detections: Detections,
+    /// Explore plots and density layers (view state, not saved).
+    explore: patina_core::explore::ExploreState,
+}
+
+/// An embedding computing on a worker thread.
+struct EmbedRun {
+    job: Job<Result<(patina_core::explore::Matrix, Value), String>>,
+    spec: patina_core::explore::EmbeddingJob,
+    source: Arc<dyn TileSource>,
 }
 
 impl OpenSlide {
@@ -181,6 +190,7 @@ impl OpenSlide {
             displays,
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
+            explore: Default::default(),
             generation: 0,
             overview_dirty: false,
             stats: None,
@@ -464,10 +474,14 @@ struct State {
     compare: compare::CompareState,
     /// The compartment measurement running in the background.
     measure: Option<crate::multiplex_ui::MeasureRun>,
+    /// An embedding (UMAP) running in the background: the job, what it is
+    /// for (without its input matrix), and the slide it belongs to.
+    embed: Option<EmbedRun>,
     /// The measure dialog, when open.
     measure_dialog: Option<crate::multiplex_ui::MeasureDraft>,
     /// The gating panel's view state.
     gating_ui: crate::multiplex_ui::GatingUi,
+    explore_ui: crate::explore_ui::ExploreUi,
     /// The channel lens.
     lens: crate::lens::Lens,
     /// Viewer choices kept between sessions (the overview's corner).
@@ -834,6 +848,51 @@ impl State {
         };
     }
 
+    fn poll_embed(&mut self) {
+        let Some(run) = &mut self.embed else {
+            return;
+        };
+        let Some(result) = run.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let run = self.embed.take().expect("checked");
+        let now = self.now();
+        self.last_analysis = match result {
+            Ok((y, params)) => match self
+                .slide
+                .as_mut()
+                .filter(|s| Arc::ptr_eq(&s.source, &run.source))
+            {
+                Some(s) => {
+                    let out = crate::explore::finish_embedding(
+                        &mut s.detections,
+                        &mut s.explore,
+                        &run.spec,
+                        &y,
+                        params,
+                        now,
+                    );
+                    if run.spec.plot {
+                        self.hidden.remove(&Layer::ExplorePanel);
+                    }
+                    self.notice = Some(format!(
+                        "{} of {} cells done",
+                        run.spec.method.to_uppercase(),
+                        out["cells"]
+                    ));
+                    out
+                }
+                None => serde_json::json!({"state": "dropped", "task": "embedding"}),
+            },
+            Err(e) => {
+                self.notice = Some(format!("Embedding failed: {e}"));
+                serde_json::json!({"state": "failed", "task": "embedding", "error": e})
+            }
+        };
+    }
+
     fn poll_measure(&mut self) {
         let Some(run) = &mut self.measure else {
             return;
@@ -1006,6 +1065,10 @@ impl State {
             "tile_errors": s.failed.len(),
             "detections": s.detections.len(),
             "selected_detection": s.detections.selected(),
+            "selected_cells": s.detections.cell_selection().count(),
+            "populations": s.detections.explore.populations.len(),
+            "plots": s.explore.plots.len(),
+            "density_maps": s.explore.densities.len(),
             "analysis": self.analysis_status()["state"],
             "project": self.project_json(),
             "compare": if self.compare.active() || !self.compare.registrations.is_empty() {
@@ -1562,6 +1625,22 @@ impl Viewer for State {
         self.slide.as_mut().map(|s| &mut s.detections)
     }
 
+    fn explore(&self) -> Option<&patina_core::explore::ExploreState> {
+        self.slide.as_ref().map(|s| &s.explore)
+    }
+
+    fn explore_mut(&mut self) -> Option<&mut patina_core::explore::ExploreState> {
+        self.slide.as_mut().map(|s| &mut s.explore)
+    }
+
+    fn detections_and_explore(
+        &mut self,
+    ) -> Option<(&mut Detections, &mut patina_core::explore::ExploreState)> {
+        self.slide
+            .as_mut()
+            .map(|s| (&mut s.detections, &mut s.explore))
+    }
+
     fn detectors(&self) -> Vec<Arc<dyn Detector>> {
         self.detectors.clone()
     }
@@ -1599,6 +1678,14 @@ impl Viewer for State {
     fn analysis_status(&self) -> Value {
         if let Some(m) = &self.measure {
             return m.status();
+        }
+        if let Some(e) = &self.embed {
+            return serde_json::json!({
+                "state": "running",
+                "task": "embedding",
+                "method": e.spec.method,
+                "cells": e.spec.ids.len(),
+            });
         }
         match &self.analysis {
             Some(a) => a.status(),
@@ -1644,6 +1731,44 @@ impl Viewer for State {
             self.project_changed();
         }
         Ok(())
+    }
+
+    fn spawn_embedding(
+        &mut self,
+        job: patina_core::explore::EmbeddingJob,
+    ) -> Result<Value, Box<patina_core::explore::EmbeddingJob>> {
+        let Some(s) = self.slide.as_ref() else {
+            return Err(Box::new(job));
+        };
+        if self.embed.is_some() {
+            // One at a time: compute this one at once instead.
+            return Err(Box::new(job));
+        }
+        let spec = patina_core::explore::EmbeddingJob {
+            x: patina_core::explore::Matrix {
+                n: 0,
+                p: 0,
+                data: Vec::new(),
+            },
+            ..job.clone()
+        };
+        let status = serde_json::json!({
+            "state": "running",
+            "task": "embedding",
+            "method": job.method,
+            "cells": job.ids.len(),
+        });
+        self.notice = Some(format!(
+            "Computing {} of {} cells…",
+            job.method.to_uppercase(),
+            job.ids.len()
+        ));
+        self.embed = Some(EmbedRun {
+            job: Job::spawn(&self.ctx, move || job.run()),
+            spec,
+            source: s.source.clone(),
+        });
+        Ok(status)
     }
 
     fn start_measure(&mut self, params: Value) -> Result<Value, String> {
@@ -1874,6 +1999,7 @@ impl ViewerApp {
         hidden.insert(Layer::MeasurementPanel);
         hidden.insert(Layer::GatingPanel);
         hidden.insert(Layer::Lens);
+        hidden.insert(Layer::ExplorePanel);
         if options.headless {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
@@ -1948,8 +2074,10 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 models_dialog: None,
                 measure: None,
+                embed: None,
                 measure_dialog: None,
                 gating_ui: Default::default(),
+                explore_ui: Default::default(),
                 lens: crate::lens::Lens::new(cc.wgpu_render_state.as_ref().map(TileRenderer::new)),
                 prefs,
                 toasts: crate::toasts::Toasts::default(),
@@ -2764,7 +2892,15 @@ impl ViewerApp {
             let tol = 4.0 / vp.zoom;
             if s.annotations.hit_test([q.x, q.y], tol).is_none() {
                 let hit = s.detections.hit_test([q.x as f32, q.y as f32]);
-                if hit != s.detections.selected() {
+                let shift = ctx.input(|i| i.modifiers.shift);
+                if let Some(i) = hit {
+                    // The cell joins the shared selection, so the plots
+                    // and the table show it too; Shift adds to it.
+                    self.pending.push((
+                        "select.cells",
+                        serde_json::json!({"indices": [i], "op": if shift { "add" } else { "set" }}),
+                    ));
+                } else if hit != s.detections.selected() {
                     s.detections.select(hit);
                 }
             }
@@ -2899,6 +3035,17 @@ impl ViewerApp {
                 st.draw.opacity,
             );
         }
+        if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
+            crate::explore_ui::paint_densities(
+                &painter,
+                &ctx,
+                &s.explore,
+                &mut st.explore_ui,
+                &vp,
+                screen,
+                screen_e,
+            );
+        }
         let hover = ctx.input(|i| i.pointer.hover_pos());
         annotate::paint(
             &painter,
@@ -2952,6 +3099,7 @@ impl ViewerApp {
             || s.jobs_pending()
             || st.analysis.is_some()
             || st.measure.is_some()
+            || st.embed.is_some()
             || lens_busy;
         let panes = if st.compare.active() {
             self.compare_paint_panes(ui, &pane_rects, &response)
@@ -3172,6 +3320,37 @@ impl ViewerApp {
                         &names,
                         &mut st.gating_ui,
                         measuring,
+                    );
+                    self.pending.extend(edits);
+                });
+            });
+    }
+
+    /// The Explore panel, on the right.
+    fn explore_panel(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        if st.hidden.contains(&Layer::ExplorePanel) {
+            return;
+        }
+        let Some(s) = &st.slide else { return };
+        let view_rect = s.viewport.map(|vp| {
+            let r = vp.visible_slide_rect(st.screen);
+            [r.min.x, r.min.y, r.max.x, r.max.y]
+        });
+        egui::Panel::right("explore")
+            .resizable(true)
+            .default_size(380.0)
+            .min_size(280.0)
+            .show(ui, |ui| {
+                ui.heading("Explore");
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    let edits = crate::explore_ui::panel(
+                        ui,
+                        &s.detections,
+                        &s.explore,
+                        s.annotations.classes(),
+                        &mut st.explore_ui,
+                        view_rect,
                     );
                     self.pending.extend(edits);
                 });
@@ -4331,6 +4510,7 @@ impl eframe::App for ViewerApp {
             self.measurement_panel(ui);
             self.annotation_panel(ui);
             self.gating_panel(ui);
+            self.explore_panel(ui);
             self.side_panel(ui);
             self.annotation_dialogs(&ctx);
             if self.state.slide.is_none() {
@@ -4346,6 +4526,7 @@ impl eframe::App for ViewerApp {
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         self.state.poll_measure();
+        self.state.poll_embed();
         #[cfg(not(target_arch = "wasm32"))]
         self.state.poll_download();
         self.analysis_dialogs(&ctx);
