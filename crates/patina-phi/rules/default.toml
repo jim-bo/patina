@@ -21,7 +21,7 @@
 # Sources for the per-format fields: wsi-anon (EMPAIA, MIT) and Bauer et al.
 # 2023 (PMC10185865), ImageDePHI's rule sets, and DICOM PS3.15 Annex E.
 
-version = "2026-12-13.1"
+version = "2026-12-13.2"
 
 # ---------------------------------------------------------------- names
 
@@ -275,7 +275,7 @@ kind = "original-metadata"
 match = "**/OriginalMetadata[{*size*,*offset*,*Width*,*Height*,*Length*,*Spacing*,*Resolution*,*Bits*,*Samples*,*Photometric*,*SubSampling*,*Compression*,*Planar*,*Orientation*,*Predictor*,*SampleFormat*,*ResolutionUnit*}]"
 class = "safe"
 [[rule]]
-match = "**/OriginalMetadata[{*Exposure*,*Objective*,*Magnification*,*Pixel*,*Channel*,*Wavelength*,*Gain*,*Binning*,*Zoom*,*Numerical Aperture*,*Dimension*,*Version*,*Software*,*Model*,*Manufacturer*,*Filter*,*Dye*,*Fluor*,*Emission*,*Excitation*,*Physical*,*Plane*,*Tile*,*Focus*,*Stage*,*Position*}]"
+match = "**/OriginalMetadata[{*Exposure*,*Objective*,*Magnification*,*Pixel*,*Channel*,*Wavelength*,*Gain*,*Binning*,*Zoom*,*Numerical Aperture*,*numericalAperture*,*illumination*,*Dimension*,*Version*,*Software*,*Model*,*Manufacturer*,*Filter*,*Dye*,*Fluor*,*Emission*,*Excitation*,*Physical*,*Plane*,*Tile*,*Focus*,*Stage*,*Position*}]"
 class = "check"
 [[rule]]
 match = "**/OriginalMetadata[{*Date*,*Time*}]"

@@ -131,7 +131,7 @@ by a rule, not by narrowing a detector.
   "status": "flagged",
   "checked_at": "2026-12-13T18:33:23Z",
   "format": "tiff",
-  "rules_version": "2026-12-13.1",
+  "rules_version": "2026-12-13.2",
   "engines": { "patina-phi": "0.1.0" },
   "file": { "size": 177552579, "modified": "…", "head_sha256": "…" },
   "counts": { "items": 140, "safe": 120, "checked": 18, "unclassified": 0, "images": 2 },
@@ -154,8 +154,10 @@ by a rule, not by narrowing a detector.
 On the public sample slides (OpenSlide's CMU-1 SVS, OS-2 NDPI, a JPEG 2000
 DICOM WSI, CyCIF OME-TIFF, Leica OME-TIFF, CMU-1 VMS) a metadata check takes
 about 0.1 s and flags the scan dates, file names, user and scanner fields
-those files really carry. Reading CMU-1's label and macro adds under a
-second.
+those files really carry. With label and macro OCR, on an M-series Mac
+(Linux VM, models loaded per run) CMU-1 takes 0.69 s, OS-2 0.51 s, the
+Leica OME-TIFF 0.87 s and the rest under 0.4 s: a median of about 0.3 s per
+slide. `--overview` adds up to about 2 s (OS-2).
 
 ## Testing it
 
