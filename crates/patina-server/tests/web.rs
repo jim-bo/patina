@@ -11,6 +11,12 @@ use patina_server::server::SessionPolicy;
 use patina_server::{Config, Server, auth};
 use serde_json::{Value, json};
 
+macro_rules! b {
+    ($e:expr) => {
+        pollster::block_on($e)
+    };
+}
+
 const PASSWORD: &str = "a good password";
 
 struct T {
@@ -470,6 +476,219 @@ fn remote_mcp_acts_as_the_user_with_their_permissions() {
         Some(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})),
     );
     assert_eq!(r.status, 202);
+}
+
+/// A one-level, one-channel OME-Zarr slide at `dir/name`.
+fn tiny_zarr(dir: &std::path::Path, name: &str) -> String {
+    let root = dir.join(name);
+    let write = |rel: &str, bytes: &[u8]| {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, bytes).unwrap();
+    };
+    let attrs = json!({ "multiscales": [{
+        "version": "0.4",
+        "axes": [{"name": "c", "type": "channel"}, {"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+        "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1.0, 0.5, 0.5]}]}]
+    }]});
+    write(".zattrs", attrs.to_string().as_bytes());
+    let zarray = json!({
+        "zarr_format": 2, "shape": [1, 48, 64], "chunks": [1, 48, 64],
+        "dtype": "|u1", "compressor": null, "fill_value": 0,
+        "order": "C", "filters": null, "dimension_separator": "/"
+    });
+    write("0/.zarray", zarray.to_string().as_bytes());
+    let pixels: Vec<u8> = (0..48 * 64).map(|i| (i % 251) as u8).collect();
+    write("0/0/0/0", &pixels);
+    root.to_string_lossy().into_owned()
+}
+
+#[test]
+fn remote_mcp_sets_up_a_study() {
+    let slides = tempfile::tempdir().unwrap();
+    let root = slides.path().to_path_buf();
+    let a1 = tiny_zarr(&root, "C1-A1.ome.zarr");
+    let a2 = tiny_zarr(&root, "C1-A2.ome.zarr");
+    let b1 = tiny_zarr(&root, "C2-B1.ome.zarr");
+    let missing = root.join("nope.svs").to_string_lossy().into_owned();
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        slide_roots: roots,
+        ..plain(d)
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    for u in ["alice", "bob"] {
+        admin.create_user(u, PASSWORD, false).unwrap();
+    }
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    admin.set_member(g.id, "bob", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let bob = ServerStore::login(&t.url, "bob", PASSWORD, &opts).unwrap();
+    let (at, bt) = (alice.token(), bob.token());
+    let ok = |r: &Value| assert!(r["isError"].is_null(), "{r}");
+    let err = |r: &Value| {
+        assert_eq!(r["isError"], true, "{r}");
+        r["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+
+    // An agent makes the project and finds the files.
+    let r = call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "PHI review", "description": "cases for review", "group": "lab"}),
+    );
+    ok(&r);
+    let p = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    let r = call(&t, at, "list_server_files", json!({}));
+    ok(&r);
+    let r = call(
+        &t,
+        at,
+        "list_server_files",
+        json!({"dir": root.to_str().unwrap()}),
+    );
+    let listed = r["content"][0]["text"].as_str().unwrap();
+    assert!(listed.contains("C1-A2.ome.zarr"), "{listed}");
+
+    // Registers the cases into a dataset, queued for review.
+    let entries = json!([
+        {"path": a1, "case": "C1", "metadata": {"Stain": "H&E"}},
+        {"path": a2, "case": "C1", "name": "C1 second"},
+        {"path": b1, "case": "C2"},
+        {"path": missing, "case": "C3"},
+        {"path": "/etc/passwd"},
+    ]);
+    let args =
+        json!({"project": p, "slides": entries, "dataset": "Batch 1", "tags": ["needs-review"]});
+    let r = call(&t, at, "register_slides", args.clone());
+    ok(&r);
+    let out = &r["structuredContent"];
+    assert_eq!(out["added"], 3, "{out}");
+    assert_eq!(out["failed"], 2, "{out}");
+    assert_eq!(out["dataset"]["name"], "Batch 1");
+    assert_eq!(out["dataset"]["slide_count"], 3, "{out}");
+    assert_eq!(out["slides"][1]["name"], "C1 second");
+    assert!(
+        out["slides"][4]["error"]
+            .as_str()
+            .unwrap()
+            .contains("outside"),
+        "{out}"
+    );
+    let s1 = out["slides"][0]["id"].as_str().unwrap().to_owned();
+    let s3 = out["slides"][2]["id"].as_str().unwrap().to_owned();
+
+    // A retry reuses the slides rather than adding them twice.
+    let r = call(&t, at, "register_slides", args);
+    assert_eq!(r["structuredContent"]["added"], 0, "{r}");
+    assert_eq!(r["structuredContent"]["existing"], 3, "{r}");
+    assert_eq!(r["structuredContent"]["dataset"]["slide_count"], 3, "{r}");
+    let listed = alice.server_projects().unwrap();
+    let mine = listed.iter().find(|x| x.info.id == p).unwrap();
+    assert_eq!(mine.info.description, "cases for review");
+    assert_eq!(b!(alice.list_slides(&p)).unwrap().len(), 3);
+    let slide = b!(alice.get_slide(&p, &s1)).unwrap();
+    let kv = serde_json::to_string(&slide).unwrap();
+    assert!(kv.contains("\"Case\"") && kv.contains("C1"), "{kv}");
+    assert!(kv.contains("Stain") && kv.contains("needs-review"), "{kv}");
+    let tags = call(&t, at, "list_tags", json!({"project": p}));
+    assert!(
+        tags["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("needs-review")
+    );
+
+    // Too many in one call is refused outright.
+    let many: Vec<Value> = (0..201).map(|_| json!({"path": a1})).collect();
+    let e = err(&call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": many}),
+    ));
+    assert!(e.contains("smaller batches"), "{e}");
+
+    // bob may annotate but not organise: he cannot register slides...
+    let e = err(&call(
+        &t,
+        bt,
+        "register_slides",
+        json!({"project": p, "slides": [{"path": b1}]}),
+    ));
+    assert!(e.contains("cannot change"), "{e}");
+
+    // PHI status: every slide starts unknown; anyone who annotates can
+    // tighten it, nobody can clear it by hand.
+    let r = call(&t, at, "phi_status", json!({"project": p}));
+    let st: Value = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(st.as_array().unwrap().len(), 3);
+    assert!(st.as_array().unwrap().iter().all(|x| x["phi"] == "unknown"));
+    ok(&call(
+        &t,
+        bt,
+        "set_phi",
+        json!({"project": p, "slides": [s3], "state": "flagged", "reason": "name on the label"}),
+    ));
+    let e = err(&call(
+        &t,
+        at,
+        "set_phi",
+        json!({"project": p, "slides": [s1], "state": "no_findings"}),
+    ));
+    assert!(e.contains("PHI check"), "{e}");
+    let r = call(&t, at, "phi_status", json!({"project": p}));
+    let text = r["content"][0]["text"].as_str().unwrap();
+    let st: Value = serde_json::from_str(text).unwrap();
+    let flagged = st
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["slide"] == s3.as_str())
+        .unwrap();
+    assert_eq!(flagged["phi"], "flagged");
+    assert_eq!(flagged["set_by"], "bob");
+
+    // The API refuses clearing states too, and `unknown` needs organise.
+    let url = format!("{}/api/v1/projects/{p}/phi", t.url);
+    for (who, state, want) in [
+        (at, "deidentified", 403),
+        (bt, "unknown", 403),
+        (at, "unknown", 200),
+        (at, "bogus", 400),
+    ] {
+        let auth = format!("Bearer {who}");
+        let r = send(
+            "PUT",
+            &url,
+            &[("authorization", &auth), ("x-patina-csrf", "1")],
+            Some(json!({"slides": [s3], "state": state})),
+        );
+        assert_eq!(
+            r.status,
+            want,
+            "{state}: {}",
+            String::from_utf8_lossy(&r.body)
+        );
+    }
+
+    // Everything is in the project's audit log, under alice's and bob's names.
+    let r = call(&t, at, "audit_log", json!({"project": p}));
+    let log = r["content"][0]["text"].as_str().unwrap();
+    for a in [
+        "project_create",
+        "dataset_create",
+        "slides_register",
+        "phi_set",
+    ] {
+        assert!(log.contains(a), "{a} missing from {log}");
+    }
+    assert!(log.contains("name on the label"), "{log}");
 }
 
 #[test]

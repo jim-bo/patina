@@ -121,6 +121,9 @@ fn db(e: rusqlite::Error) -> PatinaError {
     PatinaError::Backend(format!("server database: {e}"))
 }
 
+/// A slide's PHI state, who set it and when.
+pub type PhiFlag = (String, Option<String>, Option<String>);
+
 pub fn now() -> String {
     patina_core::time::now_rfc3339().unwrap_or_default()
 }
@@ -872,6 +875,54 @@ impl Db {
                 .optional()
             })?
             .unwrap_or_else(|| "unknown".to_owned()))
+    }
+
+    /// Every PHI status recorded in a project, by slide id. Slides with no
+    /// row are `unknown`.
+    pub fn phi_states(&self, project: &str) -> Result<std::collections::HashMap<String, PhiFlag>> {
+        self.with(|c| {
+            let mut st = c.prepare(
+                "SELECT slide, phi, phi_set_by, phi_set_at FROM slide_flag WHERE project = ?1",
+            )?;
+            let rows = st.query_map(params![project], |r| {
+                Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
+            })?;
+            rows.collect()
+        })
+    }
+
+    /// Set slides' PHI status, returning each slide's previous state.
+    pub fn set_phi(
+        &self,
+        project: &str,
+        slides: &[String],
+        state: &str,
+        by: &str,
+    ) -> Result<Vec<String>> {
+        let at = now();
+        self.with(|c| {
+            let tx = c.transaction()?;
+            let mut old = Vec::with_capacity(slides.len());
+            for s in slides {
+                let prev: Option<String> = tx
+                    .query_row(
+                        "SELECT phi FROM slide_flag WHERE project = ?1 AND slide = ?2",
+                        params![project, s],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                old.push(prev.unwrap_or_else(|| "unknown".to_owned()));
+                tx.execute(
+                    "INSERT INTO slide_flag (project, slide, phi, phi_set_by, phi_set_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT (project, slide) DO UPDATE
+                     SET phi = ?3, phi_set_by = ?4, phi_set_at = ?5",
+                    params![project, s, state, by, at],
+                )?;
+            }
+            tx.commit()?;
+            Ok(old)
+        })
     }
 
     // ---- audit ----
