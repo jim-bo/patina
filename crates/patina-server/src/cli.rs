@@ -34,6 +34,10 @@ Options:
   --web DIR            serve the browser build from DIR at / (default: PATINA_WEB_DIR,
                        or a web/ folder next to this program)
   --no-web             do not serve the browser build
+  --docs DIR           serve the documentation site (`mdbook build` output) from DIR
+                       at /docs/ (default: PATINA_DOCS_DIR, or a docs/ folder next
+                       to this program)
+  --no-docs            do not serve the documentation
   --https-proxy        the server sits behind an HTTPS proxy: mark the browser's
                        session cookie Secure (automatic with --tls-cert)
   --config FILE        settings file, such as single sign-on providers (default:
@@ -51,7 +55,7 @@ their SHA-256. With no names it downloads every model (Cellpose-SAM is 1.2 GB).
 LEVEL is private, read-only, read-annotate or read-write. Passwords are read
 from PATINA_PASSWORD, or from the first line of standard input.";
 
-pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web] [--models DIR]
+pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web] [--docs DIR | --no-docs] [--models DIR]
 
 Runs a Patina server on this computer with a single account that owns
 everything. It listens on 127.0.0.1:7272 unless --addr says otherwise, keeps
@@ -71,6 +75,8 @@ struct Args {
     demo: bool,
     web: Option<PathBuf>,
     no_web: bool,
+    docs: Option<PathBuf>,
+    no_docs: bool,
     https_proxy: bool,
     config: Option<PathBuf>,
     models: Option<PathBuf>,
@@ -90,6 +96,8 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         demo: false,
         web: None,
         no_web: false,
+        docs: None,
+        no_docs: false,
         https_proxy: false,
         config: None,
         models: None,
@@ -116,6 +124,8 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--demo" => a.demo = true,
             "--web" => a.web = Some(value("--web")?.into()),
             "--no-web" => a.no_web = true,
+            "--docs" => a.docs = Some(value("--docs")?.into()),
+            "--no-docs" => a.no_docs = true,
             "--https-proxy" => a.https_proxy = true,
             "--theme-dev" => a.theme_dev = true,
             "--config" => a.config = Some(value("--config")?.into()),
@@ -431,6 +441,34 @@ fn web_dir(a: &Args) -> Result<Option<PathBuf>, String> {
         .find(|d| d.join("index.html").is_file()))
 }
 
+/// Where the documentation site is: `--docs`, `PATINA_DOCS_DIR`, or
+/// `docs/` next to this program. `None` when there is none or `--no-docs`.
+fn docs_dir(a: &Args) -> Result<Option<PathBuf>, String> {
+    if a.no_docs {
+        return Ok(None);
+    }
+    if let Some(d) = &a.docs {
+        if !d.join("index.html").is_file() {
+            return Err(format!(
+                "--docs {}: no index.html there (build it with `mdbook build`)",
+                d.display()
+            ));
+        }
+        return Ok(Some(d.clone()));
+    }
+    let candidates = std::env::var_os("PATINA_DOCS_DIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(
+            std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(|p| p.join("docs"))),
+        );
+    Ok(candidates
+        .into_iter()
+        .find(|d| d.join("index.html").is_file()))
+}
+
 /// The settings file: `--config`, or `server.toml` in the data folder.
 fn settings(a: &Args, data: &std::path::Path) -> Result<crate::oidc::ServerFile, String> {
     match &a.config {
@@ -642,6 +680,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         single_user: None,
         open_slides: open_slides(&a, &a.rest)?,
         web_dir: web_dir(&a)?,
+        docs_dir: docs_dir(&a)?,
         sessions: sessions(&a),
         public_url: file.server.public_url,
         auth: file.auth,
@@ -777,6 +816,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         single_user: Some(login.clone()),
         open_slides: open_slides(&a, &[])?,
         web_dir: web_dir(&a)?,
+        docs_dir: docs_dir(&a)?,
         sessions: sessions(&a),
         theme_dev: a.theme_dev,
         // The desktop app's models, so nothing is downloaded twice.

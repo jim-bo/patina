@@ -1,0 +1,76 @@
+# Summary
+
+[Patina](README.md)
+
+# Getting started
+
+- [Install](install.md)
+- [Patina on the Mac](mac.md)
+
+# The desktop app
+
+- [The slide library and projects](projects.md)
+- [Cell detection and measurements](analysis.md)
+- [Multiplex](multiplex.md)
+- [Comparing slides](compare.md)
+- [Explore](explore.md)
+- [Review queues](review.md)
+- [PHI check](phi.md)
+
+# Server and browser
+
+- [The Patina server](server.md)
+- [Single sign-on](sign-in.md)
+- [Front page, sign-in page and themes](site.md)
+- [Patina in the browser](web.md)
+- [Reader studies](studies.md)
+
+# AI and agents
+
+- [Driving Patina from an AI agent (MCP)](mcp.md)
+
+# Reference
+
+- [Commands](commands.md)
+- [Testing Patina](testing.md)
+
+# Background research
+
+- [QuPath and OMERO](reference/README.md)
+    - [QuPath](reference/qupath/README.md)
+        - [Viewer](reference/qupath/viewer.md)
+        - [Annotations](reference/qupath/annotations.md)
+        - [Objects and hierarchy](reference/qupath/object-hierarchy.md)
+        - [Classifiers](reference/qupath/classifiers.md)
+        - [Detection](reference/qupath/detection.md)
+        - [Measurements](reference/qupath/measurements.md)
+        - [Multiplex](reference/qupath/multiplex.md)
+        - [Projects](reference/qupath/projects.md)
+        - [Import and export](reference/qupath/import-export.md)
+        - [Scripting](reference/qupath/scripting.md)
+        - [Extensions](reference/qupath/extensions.md)
+        - [UX patterns](reference/qupath/ux-patterns.md)
+    - [OMERO](reference/omero/README.md)
+        - [Data model](reference/omero/data-model.md)
+        - [Organising data](reference/omero/organising-data.md)
+        - [Permissions](reference/omero/permissions.md)
+        - [Import](reference/omero/import.md)
+        - [ROIs](reference/omero/rois.md)
+        - [Web viewer](reference/omero/web-viewer.md)
+        - [Figure and apps](reference/omero/figure-and-apps.md)
+        - [APIs](reference/omero/apis.md)
+        - [UX patterns](reference/omero/ux-patterns.md)
+    - [Projects compared](reference/projects-compared.md)
+    - [Attribution for copied images](reference/ATTRIBUTION.md)
+- [Viewer research](reference/viewer-research/README.md)
+    - [Synced panes](reference/viewer-research/synced-panes.md)
+    - [Lens](reference/viewer-research/lens.md)
+    - [Linked statistics](reference/viewer-research/linked-stats.md)
+    - [Registration](reference/viewer-research/registration.md)
+    - [Data model](reference/viewer-research/data-model.md)
+- [Single sign-on](reference/sign-in.md)
+- [PHI checks](reference/phi-checks.md)
+- [Built-in AI](reference/built-in-ai.md)
+- [Bulk import](reference/bulk-import.md)
+- [Public datasets](reference/public-datasets.md)
+- [Public dataset catalog](reference/catalog.md)

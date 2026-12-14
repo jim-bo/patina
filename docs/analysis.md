@@ -201,7 +201,7 @@ returns when the run and every visible tile have finished) or polls
 
 A slide in a server project can be analysed by the server itself: the
 browser version has no detectors of its own and always does this, and the
-desktop app offers it as **Run on: This computer / <server>** in the cell
+desktop app offers it as a **Run on** choice (this computer, or the server by name) in the cell
 detection and measure dialogs. The server reads the slide file directly,
 runs the same Rust StarDist and Cellpose-SAM code as the desktop, and
 stores the result with the slide, merged as a local run merges it (objects

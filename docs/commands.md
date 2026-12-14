@@ -31,7 +31,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `catalog.resolve` | Resolve a public dataset | yes |  |  | List the dataset's source and save a lock file (URL, size, checksum, case, slide, role, licence and action per file). Read-only at the source; reports drift since the last lock. |
 | `catalog.slides` | Slides of a public dataset | yes | yes |  | The slides of a resolved dataset, from its lock file. |
 | `catalog.open` | Open a public slide | yes |  |  | Open a slide from a public dataset, streamed from its source with range requests and a local block cache (nothing is downloaded whole). Give id and slide, or url. |
-| `catalog.add-to-project` | Add public slides to project | yes |  |  | Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:<id>, and slides go into a dataset per label. Nothing is downloaded and the image files are not changed. |
+| `catalog.add-to-project` | Add public slides to project | yes |  |  | Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:&lt;id&gt;, and slides go into a dataset per label. Nothing is downloaded and the image files are not changed. |
 
 ## `compare`
 
@@ -243,7 +243,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.import-qupath` | Import QuPath project… | yes |  |  | Import a QuPath project's images, names, descriptions, metadata and tags (not its objects; export those as GeoJSON). |
 | `project.relink` | Relink moved slides… | yes |  | desktop only | Point slides whose path starts with one prefix at another, for slide files that moved. |
 | `project.info` | Project info | yes | yes |  | The open project: name, slide count, datasets and tags. |
-| `project.list-slides` | List slides | yes | yes |  | The project's slides that pass a filter (dataset, unsorted or tag node; name text; tags; key-value conditions such as age > 60), sorted by name, date added or a key. |
+| `project.list-slides` | List slides | yes | yes |  | The project's slides that pass a filter (dataset, unsorted or tag node; name text; tags; key-value conditions such as age &gt; 60), sorted by name, date added or a key. |
 | `project.slide` | Slide details | yes | yes |  | Everything the project records about one slide. |
 | `project.trash` | Project trash | yes | yes |  | What was removed from the project (slides with their annotations, datasets, tags), kept for recovery. |
 | `project.recent` | Recent projects | yes | yes | desktop only | The slide library's projects, last opened first: id, name, slide and dataset counts. |
@@ -308,10 +308,10 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `review.sign-off` | Sign off PHI review | yes |  |  | Sign off a slide's PHI review once every item is answered and none is unsure. Sets its PHI status to contains_phi (something must be removed; it needs a de-identified copy) or deidentified (certified as it stands). A person's to do. |
 | `review.second-look` | Send for a second look | yes |  |  | Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged. |
 | `review.second-check` | Second check | yes |  |  | Second-check a slide someone else signed off: confirm it, or send it back to its reviewer with a note (the sign-off is withdrawn and the PHI status returns to flagged). A person only, never the signer. |
-| `review.make-copy` | Make de-identified copy | yes |  |  | Make a de-identified copy of a signed-off slide (the open one by default) from its reviewer's answers: fields answered strip and anything outside the allowlist left out, label and macro left out unless kept, Redact regions blacked out. The copy is checked again, added to the project as a new slide named deid-<id> with PHI status deidentified, and the original is only read. |
+| `review.make-copy` | Make de-identified copy | yes |  |  | Make a de-identified copy of a signed-off slide (the open one by default) from its reviewer's answers: fields answered strip and anything outside the allowlist left out, label and macro left out unless kept, Redact regions blacked out. The copy is checked again, added to the project as a new slide named deid-&lt;id&gt; with PHI status deidentified, and the original is only read. |
 | `review.note` | Save review note | yes |  |  | Keep a note on the slide for whoever reviews it next (the pair review.note), without deciding anything. The panel saves the note when you leave the box. |
 | `review.show-item` | Show a PHI sheet mark | yes | yes |  | Zoom to a mark on the open slide's PHI decision sheet and select its box. |
-| `review.import-candidates` | Import candidate regions | yes |  |  | Add regions a detector flagged to each queue slide's saved annotations, from <slide name>.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay. |
+| `review.import-candidates` | Import candidate regions | yes |  |  | Add regions a detector flagged to each queue slide's saved annotations, from &lt;slide name&gt;.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay. |
 
 ## `selection`
 

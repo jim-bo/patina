@@ -94,8 +94,8 @@ The project store itself is tested without a window in
 call and filtered by tag plus a numeric key in under 200 ms.
 
 The full checks' `e2e` job starts `patina-server --demo`, runs
-[e2e/viewer.txt](../e2e/viewer.txt) and
-[e2e/project.txt](../e2e/project.txt) (create a project, add slides, import
+[e2e/viewer.txt](https://github.com/jim-bo/patina/blob/main/e2e/viewer.txt) and
+[e2e/project.txt](https://github.com/jim-bo/patina/blob/main/e2e/project.txt) (create a project, add slides, import
 CSV metadata, filter, annotate, close and reopen) under Xvfb with Mesa's software Vulkan,
 and uploads the screenshots as `e2e-screenshots`. The same job prints the
 `--bench` pan benchmark; on software rendering those numbers are only a smoke
@@ -105,7 +105,7 @@ with every channel shown; see the performance gate in
 
 ## 4. Pixel comparison with OpenSlide
 
-[scripts/compare-openslide.py](../scripts/compare-openslide.py) reads the
+[scripts/compare-openslide.py](https://github.com/jim-bo/patina/blob/main/scripts/compare-openslide.py) reads the
 same regions of every pyramid level through OpenSlide and through Patina (the
 `dump_region` example of patina-slide) and reports the mean and 99.9th
 percentile difference per level, so a decoder or pyramid bug shows up as a
@@ -123,7 +123,7 @@ OpenSlide reads them as RGB.
 ## CI: quick checks, full checks and auto-merge
 
 **Every pull request and every push to main** runs
-[ci.yml](../.github/workflows/ci.yml), Linux only, no GPU and no release
+[ci.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/ci.yml), Linux only, no GPU and no release
 build: fmt and clippy over the whole workspace, dependency licences, the
 wasm32 check, and `cargo test` for every crate except patina-app (its tests
 are mostly UI/GPU, and building it for tests is the slowest compile in the
@@ -132,12 +132,12 @@ workspace; clippy still compiles it on every PR). Its last job,
 auto-merge waits for. A docs-only PR skips the build and `checks passed`
 still reports success.
 
-**The full checks**, [full.yml](../.github/workflows/full.yml), add all of
+**The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), add all of
 patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
 single sign-on against Keycloak, the core corpus, real-window screenshots and
 the end-to-end run (release app under Xvfb, browser build in Chromium). The
 extended corpus, OpenSlide parity and the tile benchmarks are in
-[weekly.yml](../.github/workflows/weekly.yml), which also runs weekly.
+[weekly.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/weekly.yml), which also runs weekly.
 They run:
 
 - on a staging or release tag: `git tag staging-2026-12-14 && git push origin staging-2026-12-14`,
@@ -166,3 +166,12 @@ that requires the `checks passed` status check.
 ci.yml's three Rust jobs; full and weekly runs save none. The repository
 has 10 GB of Actions cache, and when every job saved one they evicted each
 other and PRs built from cold (about 14 min instead of 2).
+
+## 5. The documentation site
+
+`docs/` is also a book: `mdbook build` (mdBook 0.5) writes it to
+`target/book/`, and the Docs workflow fails on a build warning or a broken
+link between pages (`lychee --offline`). A page added to `docs/` must be
+listed in `docs/SUMMARY.md` to appear in the book. Link to
+files outside `docs/` with their GitHub address, since the book has only
+`docs/`.

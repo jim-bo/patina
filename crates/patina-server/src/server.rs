@@ -59,8 +59,10 @@ pub struct Config {
     pub single_user: Option<String>,
     /// Slide files served to anyone at `/slides/...` (the prototype routes).
     pub open_slides: pixels::Slides,
-    /// The browser build (a `trunk build` output folder), served at `/`.
+    /// The browser build (a `trunk build` output folder), served at `/app/`.
     pub web_dir: Option<PathBuf>,
+    /// The documentation site (`mdbook build` output), served at `/docs/`.
+    pub docs_dir: Option<PathBuf>,
     /// How long browser sessions last, and whether their cookie is marked
     /// `Secure` (HTTPS, or behind an HTTPS proxy).
     pub sessions: SessionPolicy,
@@ -184,7 +186,8 @@ impl Server {
     pub fn new(cfg: Config) -> patina_core::Result<Self> {
         let sso = crate::sso::Broker::new(&cfg.auth).map_err(PatinaError::Backend)?;
         let site = crate::site::Site::new(cfg.site.clone(), cfg.theme_dev)
-            .map_err(PatinaError::Backend)?;
+            .map_err(PatinaError::Backend)?
+            .with_local_docs(cfg.docs_dir.is_some());
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
@@ -2370,6 +2373,7 @@ pub fn app(server: Arc<Server>) -> Router {
     let open = Arc::new(server.cfg.open_slides.clone());
     let web = server.cfg.web_dir.clone();
     let site = server.clone();
+    let docs = server.cfg.docs_dir.clone();
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
         .merge(crate::site::routes(server.clone()))
@@ -2377,6 +2381,9 @@ pub fn app(server: Arc<Server>) -> Router {
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {
         router = router.merge(crate::site::app_routes(site, dir));
+    }
+    if let Some(dir) = docs {
+        router = router.merge(crate::site::docs_routes(dir));
     }
     let header = |name: &'static str, value: &'static str| {
         SetResponseHeaderLayer::if_not_present(

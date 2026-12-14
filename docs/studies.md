@@ -22,7 +22,7 @@ The rules (assignment, washout, AI visibility, answer checks) are in
 `patina-stats` crate, and the server applies them in
 `patina_server::studies`.
 
-![The study panel during a second read, before the AI is revealed](../crates/patina-app/tests/snapshots/study_panel.png)
+![The study panel during a second read, before the AI is revealed](https://raw.githubusercontent.com/jim-bo/patina/main/crates/patina-app/tests/snapshots/study_panel.png)
 
 ## Blinding is enforced by the server
 

@@ -1,0 +1,30 @@
+# The documentation site: `mdbook build` writes target/book/, which CI
+# publishes to GitHub Pages and release archives carry as docs/.
+[book]
+title = "Patina"
+description = "An open-source whole-slide image viewer and annotator for digital pathology, written in Rust."
+authors = ["Patina contributors"]
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/jim-bo/patina"
+edit-url-template = "https://github.com/jim-bo/patina/edit/main/{path}"
+site-url = "/patina/"
+no-section-label = true
+
+[output.html.search]
+limit-results = 20
+
+# GitHub shows a folder's README.md; the book makes it the folder's
+# index.html. Links written for GitHub still work through these.
+[output.html.redirect]
+"/README.html" = "index.html"
+"/reference/README.html" = "index.html"
+"/reference/qupath/README.html" = "index.html"
+"/reference/omero/README.html" = "index.html"
+"/reference/viewer-research/README.html" = "index.html"

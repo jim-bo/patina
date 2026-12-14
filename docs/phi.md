@@ -159,7 +159,7 @@ the default rules treat as possible identifiers.
 
 ## Rules
 
-[`crates/patina-phi/rules/default.toml`](../crates/patina-phi/rules/default.toml)
+[`crates/patina-phi/rules/default.toml`](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/rules/default.toml)
 sorts locations into three classes. The first rule that matches wins.
 
 | Class | Meaning |

@@ -114,7 +114,8 @@ pub struct SiteConfig {
     pub notice: Option<String>,
     /// A line in the footer, such as the department's name.
     pub footer: Option<String>,
-    /// Where the "Documentation" link goes; no link when unset.
+    /// Where the "Documentation" link goes. Unset: the server's own copy at
+    /// `/docs/` when it has one (`--docs`), else no link. `""`: no link.
     pub docs: Option<String>,
     /// File names in the theme folder (or built in).
     pub logo: String,
@@ -197,6 +198,8 @@ struct Loaded {
 pub struct Site {
     pub cfg: SiteConfig,
     dev: bool,
+    /// The server serves the documentation at `/docs/`.
+    local_docs: bool,
     loaded: RwLock<Arc<Loaded>>,
 }
 
@@ -209,8 +212,15 @@ impl Site {
         Ok(Self {
             cfg,
             dev,
+            local_docs: false,
             loaded: RwLock::new(Arc::new(loaded)),
         })
+    }
+
+    /// The server serves the documentation at `/docs/` (`--docs`).
+    pub fn with_local_docs(mut self, yes: bool) -> Self {
+        self.local_docs = yes;
+        self
     }
 
     /// Read the theme folder's templates and `landing.md` again (`SIGHUP`).
@@ -226,6 +236,16 @@ impl Site {
             return load(&self.cfg).map(Arc::new);
         }
         Ok(self.loaded.read().expect("site").clone())
+    }
+
+    /// Where the header's Documentation link goes: `[site] docs`, else the
+    /// server's own copy at `/docs/` when it has one. `docs = ""` hides it.
+    fn docs_link(&self) -> Option<String> {
+        match &self.cfg.docs {
+            Some(d) if d.is_empty() => None,
+            Some(d) => Some(d.clone()),
+            None => self.local_docs.then(|| "/docs/".to_owned()),
+        }
     }
 
     /// The name in the header and titles.
@@ -270,7 +290,7 @@ impl Site {
                 "tagline": c.tagline,
                 "notice": c.notice,
                 "footer": c.footer,
-                "docs": c.docs,
+                "docs": self.docs_link(),
                 "links": c.links,
                 "logo": c.logo,
                 "favicon": c.favicon,
@@ -943,30 +963,11 @@ pub fn routes(server: Arc<Server>) -> Router {
         .with_state(server)
 }
 
-/// The browser build at `/app/`: `/app/x` is the build folder's `x`.
+/// The browser build at `/app/`: `/app/x` is the build folder's `x`, and
+/// `/app/` itself is its `index.html` in the site's frame ([`app_index`]).
 pub fn app_routes(server: Arc<Server>, dir: PathBuf) -> Router {
-    use tower::ServiceBuilder;
     let index = dir.join("index.html");
-    let files = tower_http::services::ServeDir::new(dir).append_index_html_on_directories(true);
-    let svc = ServiceBuilder::new()
-        .map_request(|mut req: axum::extract::Request| {
-            let pq = req
-                .uri()
-                .path_and_query()
-                .map(|p| p.as_str())
-                .unwrap_or("/");
-            let rest = pq.strip_prefix("/app").unwrap_or(pq);
-            let rest = if rest.is_empty() || rest.starts_with('?') {
-                format!("/{rest}")
-            } else {
-                rest.to_owned()
-            };
-            if let Ok(u) = rest.parse() {
-                *req.uri_mut() = u;
-            }
-            req
-        })
-        .service(files);
+    let svc = folder_service("/app", dir);
     let frame = move |st: State<Arc<Server>>, headers: HeaderMap| {
         let index = index.clone();
         async move { app_index(st, headers, index) }
@@ -977,6 +978,51 @@ pub fn app_routes(server: Arc<Server>, dir: PathBuf) -> Router {
         .route("/app/index.html", get(frame))
         .with_state(server)
         .route_service("/app/{*rest}", svc)
+}
+
+/// The documentation site (`mdbook build` output) at `/docs/`.
+pub fn docs_routes(dir: PathBuf) -> Router {
+    let svc = folder_service("/docs", dir);
+    Router::new()
+        .route("/docs", get(|| async { redirect("/docs/", &[]) }))
+        .route_service("/docs/", svc.clone())
+        .route_service("/docs/{*rest}", svc)
+}
+
+/// The folder `dir` served under `prefix`: `prefix/x` is the folder's `x`.
+fn folder_service(
+    prefix: &'static str,
+    dir: PathBuf,
+) -> impl tower::Service<
+    axum::extract::Request,
+    Response = Response<tower_http::services::fs::ServeFileSystemResponseBody>,
+    Error = std::convert::Infallible,
+    Future = impl Send,
+> + Clone
+       + Send
+       + Sync
+       + 'static {
+    use tower::ServiceBuilder;
+    let files = tower_http::services::ServeDir::new(dir).append_index_html_on_directories(true);
+    ServiceBuilder::new()
+        .map_request(move |mut req: axum::extract::Request| {
+            let pq = req
+                .uri()
+                .path_and_query()
+                .map(|p| p.as_str())
+                .unwrap_or("/");
+            let rest = pq.strip_prefix(prefix).unwrap_or(pq);
+            let rest = if rest.is_empty() || rest.starts_with('?') {
+                format!("/{rest}")
+            } else {
+                rest.to_owned()
+            };
+            if let Ok(u) = rest.parse() {
+                *req.uri_mut() = u;
+            }
+            req
+        })
+        .service(files)
 }
 
 /// The viewer's page, `/app/`: the browser build's `index.html` with the

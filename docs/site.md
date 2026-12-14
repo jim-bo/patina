@@ -10,6 +10,7 @@ A Patina server has its own web pages around the browser viewer:
 | `/device` | Everyone | Approving a device code from a desktop app or tool ([sign-in.md](sign-in.md)). |
 | `/theme/...` | Everyone | The pages' stylesheet, script, logo and your theme's files. |
 | `/app/` | Everyone (it signs in through the API) | The browser viewer ([web.md](web.md)). |
+| `/docs/` | Everyone | This manual, for the server's own version, when the server has it (below). |
 
 ![A branded landing page: the deployer's text, a notice, and the sign-in box with a single sign-on button above the password form](screenshots/site-landing.png)
 
@@ -34,7 +35,7 @@ tagline = "Whole-slide images, annotations and reader studies"   # the landing p
 accent = "#8a4b2a"                     # buttons, links and focus rings
 notice = "Research use only. Not for clinical diagnosis."        # a line on every page
 footer = "Example Pathology, Department of Pathology"
-docs = "https://jim-bo.github.io/patina/"                        # a Documentation link
+docs = "https://jim-bo.github.io/patina/"                        # the Documentation link (default: /docs/ when served)
 landing = true                         # false: / goes straight to /sign-in
 theme_dir = "/etc/patina/theme"        # step 2
 
@@ -138,3 +139,20 @@ A template that fails to load stops the server at start; one that fails on
   password".
 - Sign-in and sign-out are in the audit log, as `login` and `logout` with
   `"client": "sign-in page"`.
+
+## The manual at `/docs/`
+
+The server serves this manual, built with [mdBook](https://rust-lang.github.io/mdBook/),
+at `/docs/`, so people on a network without internet access can read the
+version that matches their server. It looks for the built site in `--docs
+DIR`, then `PATINA_DOCS_DIR`, then a `docs/` folder next to its own binary
+(`--no-docs` turns it off). Build it from the repository with:
+
+```sh
+mdbook build          # writes target/book/
+patina-server --data /srv/patina --docs target/book ...
+```
+
+With the manual there, the pages' header links to it unless `[site] docs`
+says otherwise (`docs = ""` hides the link). The same site is published at
+[jim-bo.github.io/patina](https://jim-bo.github.io/patina/) from `main`.

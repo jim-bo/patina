@@ -192,7 +192,12 @@ mod tests {
                 .or_default()
                 .push(c);
         }
-        let cell = |s: &str| s.replace('|', "\\|").replace('\n', " ");
+        let cell = |s: &str| {
+            s.replace('|', "\\|")
+                .replace('\n', " ")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        };
         let mut out = String::from(
             "<!-- Generated from the command registry by a test in \
              crates/patina-app/src/extensions.rs. Do not edit by hand: run\n     \

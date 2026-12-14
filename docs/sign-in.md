@@ -131,7 +131,7 @@ claim name `groups`, *Full group path* off and *Add to ID token* on (or a
 issuer is `https://<host>/realms/<realm>`. Keycloak can itself broker SAML
 (ADFS, Shibboleth, eduGAIN) and LDAP or Active Directory, which is how a
 site with only those reaches Patina. A complete test realm is in
-[crates/patina-server/tests/keycloak/patina-realm.json](../crates/patina-server/tests/keycloak/patina-realm.json).
+[crates/patina-server/tests/keycloak/patina-realm.json](https://github.com/jim-bo/patina/blob/main/crates/patina-server/tests/keycloak/patina-realm.json).
 
 **Microsoft Entra ID.** Register a *Web* app with the redirect URI above
 and a client secret. Prefer app roles over groups (`groups_claim =
