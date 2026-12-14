@@ -24,7 +24,7 @@
 //!
 //! [`qupath`] imports a QuPath `project.qpproj`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -34,6 +34,7 @@ use patina_core::project::{
     ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId, SlideQuery,
     SlideRef, SlideUpdate, Tag, TrashEntry,
 };
+use patina_core::setup::{PhiStatus, phi_after_check, phi_by_hand};
 use patina_core::{PatinaError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -432,9 +433,45 @@ impl LocalStore {
                 json TEXT NOT NULL,
                 revision INTEGER NOT NULL,
                 created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS slide_phi (
+                slide_id INTEGER PRIMARY KEY REFERENCES slide(id) ON DELETE CASCADE,
+                state TEXT NOT NULL,
+                reason TEXT NOT NULL DEFAULT '',
+                set_by TEXT NOT NULL, set_at TEXT NOT NULL
             );",
         )
         .map_err(db)
+    }
+
+    /// Write slides' PHI status (the rules are the callers').
+    fn write_phi(&self, ids: &[i64], state: &str, reason: &str, by: &str) -> Result<()> {
+        let t = now();
+        self.with(|c| {
+            let mut st = c.prepare(
+                "INSERT INTO slide_phi (slide_id, state, reason, set_by, set_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (slide_id) DO UPDATE SET state = ?2, reason = ?3, set_by = ?4, set_at = ?5",
+            )?;
+            for id in ids {
+                st.execute(params![id, state, reason, by, t])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// A slide's PHI status, `unknown` when none was set.
+    fn phi_of(&self, id: i64) -> Result<String> {
+        Ok(self
+            .with(|c| {
+                c.query_row(
+                    "SELECT state FROM slide_phi WHERE slide_id = ?1",
+                    [id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+            })?
+            .unwrap_or_else(|| "unknown".into()))
     }
 
     fn init(conn: Connection, path: Option<PathBuf>, library: bool, user: &str) -> Result<Self> {
@@ -1220,6 +1257,70 @@ impl ProjectStore for LocalStore {
             };
             Ok(())
         })
+    }
+
+    async fn phi_states(&self, project: &ProjectId) -> Result<Vec<PhiStatus>> {
+        let w = self.within(project)?;
+        let slides = self.all_slides(w, None)?;
+        let mut flags: HashMap<i64, (String, String, String)> = self.with(|c| {
+            let mut st = c.prepare("SELECT slide_id, state, set_by, set_at FROM slide_phi")?;
+            let rows = st.query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
+            })?;
+            rows.collect()
+        })?;
+        Ok(slides
+            .into_iter()
+            .map(|s| {
+                let f = parse_id(&s.id, "slide")
+                    .ok()
+                    .and_then(|id| flags.remove(&id));
+                match f {
+                    Some((phi, by, at)) => PhiStatus {
+                        slide: s.id,
+                        name: s.name,
+                        phi,
+                        set_by: Some(by),
+                        set_at: Some(at),
+                    },
+                    None => PhiStatus {
+                        slide: s.id,
+                        name: s.name,
+                        phi: "unknown".into(),
+                        set_by: None,
+                        set_at: None,
+                    },
+                }
+            })
+            .collect())
+    }
+
+    async fn set_phi(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        state: &str,
+        reason: &str,
+    ) -> Result<usize> {
+        let state = state.trim();
+        phi_by_hand(state).map_err(PatinaError::Forbidden)?;
+        if slides.is_empty() {
+            return Err(PatinaError::Backend("no slides".into()));
+        }
+        let ids = self.slide_ids(self.within(project)?, slides)?;
+        self.write_phi(&ids, state, reason, &self.actor())?;
+        Ok(ids.len())
+    }
+
+    async fn record_phi_check(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        flagged: bool,
+    ) -> Result<()> {
+        let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let next = phi_after_check(&self.phi_of(id)?, flagged);
+        self.write_phi(&[id], next, "", "phi-check")
     }
 
     async fn update_project(

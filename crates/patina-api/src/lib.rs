@@ -303,6 +303,13 @@ pub trait Viewer {
         "user".into()
     }
 
+    /// True while a person is acting (menus, shortcuts, the canvas), false
+    /// for an agent or a script. Some changes, such as clearing a slide's
+    /// PHI status, are a person's to make.
+    fn by_person(&self) -> bool {
+        true
+    }
+
     /// The current time as RFC 3339, if the platform knows it.
     fn now(&self) -> Option<String> {
         None

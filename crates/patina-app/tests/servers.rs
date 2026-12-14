@@ -442,3 +442,28 @@ fn analysis_runs_on_the_server_and_results_come_back() {
     );
     assert!(why.contains("nope"), "{why}");
 }
+
+/// The study setup tools work on a server project too, through the
+/// server's own routes and permissions.
+#[test]
+fn phi_status_and_registering_go_through_the_server() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    let st = run(&mut h, "phi.status", json!({}));
+    assert_eq!(st["slides"][0]["phi"], "unknown", "{st}");
+    run(
+        &mut h,
+        "phi.set",
+        json!({ "slides": [lab.slide], "state": "flagged", "reason": "name on label" }),
+    );
+    let all = pollster::block_on(ProjectStore::phi_states(&lab.alice, &lab.project)).unwrap();
+    assert_eq!(all[0].phi, "flagged");
+    assert_eq!(all[0].set_by.as_deref(), Some("bob"));
+    // bob may annotate but not organise, so he cannot register slides.
+    let why = refused(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": [{ "path": "patina:demo", "case": "C1" }] }),
+    );
+    assert!(why.contains("read-annotate"), "{why}");
+}

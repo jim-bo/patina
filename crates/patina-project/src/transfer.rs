@@ -52,6 +52,8 @@ struct SlideData {
     display: Option<(String, Details)>,
     annotations: Option<(i64, String, Details)>,
     detections: Option<(Vec<u8>, Details)>,
+    /// PHI status: state, reason, set by, set at.
+    phi: Option<(String, String, String, String)>,
 }
 
 struct SlideRow {
@@ -383,6 +385,13 @@ fn read_slide(c: &Connection, sid: i64) -> rusqlite::Result<SlideData> {
             |r| Ok((r.get(0)?, details(r, 1)?)),
         )
         .optional()?;
+    let phi = c
+        .query_row(
+            "SELECT state, reason, set_by, set_at FROM slide_phi WHERE slide_id = ?1",
+            [sid],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?;
     Ok(SlideData {
         row,
         files,
@@ -392,6 +401,7 @@ fn read_slide(c: &Connection, sid: i64) -> rusqlite::Result<SlideData> {
         display,
         annotations,
         detections,
+        phi,
     })
 }
 
@@ -513,6 +523,13 @@ fn copy_slide(
                 "INSERT OR IGNORE INTO detection_set (slide_id, data, created_by, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![to, bytes, d.created_by, d.created_at, d.updated_at],
+            )?;
+        }
+        if let Some((state, reason, by, at)) = &data.phi {
+            tx.execute(
+                "INSERT OR IGNORE INTO slide_phi (slide_id, state, reason, set_by, set_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![to, state, reason, by, at],
             )?;
         }
         let mut conflict = false;

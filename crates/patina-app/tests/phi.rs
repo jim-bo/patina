@@ -134,3 +134,75 @@ fn new_slides_are_checked_tagged_and_boxed() {
         Some(before)
     );
 }
+
+/// An agent sets up a study on this computer alone, as it would on a
+/// server: register slides with their cases, see the PHI check's status,
+/// flag a slide, and fail to clear one.
+#[test]
+fn an_agent_registers_a_local_study_and_reads_its_phi_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let truth = patina_phi::corpus::make(&dir.path().join("slides"), 3, 11).expect("slides");
+    let mut h = harness();
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Local study" }));
+    let mut entries: Vec<Value> = truth
+        .iter()
+        .enumerate()
+        .map(|(i, t)| json!({ "path": t.file.to_string_lossy(), "case": format!("C{}", i / 2) }))
+        .collect();
+    entries.push(json!({ "path": dir.path().join("missing.svs").to_string_lossy(), "case": "C9" }));
+    let args = json!({ "slides": entries, "dataset": "Cohort", "tags": ["needs-review"] });
+    let r = run(&mut h, "project.register-slides", args.clone());
+    assert_eq!(r["added"], truth.len());
+    assert_eq!(r["failed"], 1);
+    assert_eq!(r["dataset"]["slide_count"], truth.len());
+    let again = run(&mut h, "project.register-slides", args);
+    assert_eq!(again["added"], 0);
+    assert_eq!(again["existing"], truth.len());
+
+    let slides = checked(&mut h, truth.len());
+    assert!(slides.iter().all(|s| {
+        s["metadata"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|kv| kv["key"] == "Case")
+    }));
+    // The made-up slides all carry PHI, so the check flagged each.
+    let st = run(&mut h, "phi.status", json!({}));
+    assert_eq!(st["counts"]["flagged"], truth.len(), "{st}");
+    let id = st["slides"][0]["slide"].as_str().unwrap().to_owned();
+    assert_eq!(st["slides"][0]["set_by"], "phi-check");
+
+    // An agent may tighten, never clear.
+    let r = run(
+        &mut h,
+        "phi.set",
+        json!({ "slides": [id], "state": "contains_phi", "reason": "identified cohort" }),
+    );
+    assert_eq!(r["set"], 1);
+    for state in ["unknown", "no_findings", "deidentified"] {
+        let err = h
+            .state_mut()
+            .invoke(
+                "phi.set",
+                &json!({ "slides": [id], "state": state }),
+                Source::Agent,
+            )
+            .unwrap_err();
+        assert!(
+            err.contains("agent") || err.contains("not by hand"),
+            "{state}: {err}"
+        );
+    }
+    // A person may send it back to be checked again.
+    h.state_mut()
+        .invoke(
+            "phi.set",
+            &json!({ "slides": [id], "state": "unknown" }),
+            Source::User,
+        )
+        .unwrap();
+    let st = run(&mut h, "phi.status", json!({ "state": "unknown" }));
+    assert_eq!(st["slides"].as_array().unwrap().len(), 1);
+}

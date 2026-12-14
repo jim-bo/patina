@@ -55,12 +55,25 @@ display, multiplex gating and phenotypes, Compare and registration, Explore
 local projects. It reaches a server project too, once it is open in the
 app (`server.open-project`), with the same permissions.
 
+Both can set up a study, on this computer alone or on a server, with the
+same rules (`patina_core::setup`): at most 200 slides per call, each with
+its case, into a dataset and under tags; the PHI check on new slides; and
+a PHI status per slide that an agent may tighten but never clear.
+
+| Setting up a study | `patina-desktop` (open project) | `patina-server` |
+|---|---|---|
+| New project | `project_new` | `create_project` |
+| Register slides with cases | `project_register_slides` | `register_slides` |
+| Datasets | `project_create_dataset`, `project_link`, `project_unlink` | `create_dataset`, `link_slides`, `unlink_slides` |
+| Check for PHI | `phi_check` (files on this computer) | `phi_check` (files on the server, as a job) |
+| PHI status | `phi_status`, `phi_set` | `phi_status`, `set_phi` |
+| Review queue | the `needs-review` tag and `review_*` | the `needs-review` tag |
+
 Only the server has: `audit_log` and `annotation_revisions` (history),
-`set_phi` (marking a slide flagged or containing PHI), `phi_check` on files
-on the server, `list_server_files` (browsing the server's slide folders),
-`list_jobs` and `cancel_job` across all the user's jobs, `download_models`
-into the server, and `get_tile`. It also works across
-projects in one session, where the desktop works on the one open project.
+`list_server_files` (browsing the server's slide folders), `list_jobs` and
+`cancel_job` across all the user's jobs, `download_models` into the server,
+and `get_tile`. It also works across projects in one session, where the
+desktop works on the one open project.
 
 ## Tools
 
