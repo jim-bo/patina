@@ -117,42 +117,98 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
 
     let store = connect(&url, config.as_deref())?;
     let name = project.unwrap_or_else(|| entry.title.clone());
-    let projects = store.server_projects().map_err(|e| e.to_string())?;
-    let pid = match projects.iter().find(|p| p.info.name == name) {
-        Some(p) => {
-            eprintln!("adding to project {name:?}");
-            p.info.id.clone()
-        }
-        None => {
-            let description = format!(
-                "{} ({} {}), streamed from {}. Licence: {}. {}",
-                entry.title,
-                entry.id,
-                entry.version,
-                entry.source_url(),
-                entry.licence,
-                entry.licence_note
-            );
-            let p = store
-                .create_project(&name, description.trim(), None)
-                .map_err(|e| e.to_string())?;
-            eprintln!("created project {name:?}");
-            p.info.id
-        }
-    };
+    let (pid, created) = server_project(&store, &name, entry)?;
+    eprintln!(
+        "{} project {name:?}",
+        if created { "created" } else { "adding to" }
+    );
+    let started = Instant::now();
+    let rows: Vec<LockRow> = rows.into_iter().cloned().collect();
+    let out = register_rows(&store, &pid, &lock, &rows, &mut |done, total, label| {
+        eprintln!("registered {done} of {total} ({label}) …");
+    })?;
+    for e in &out.errors {
+        eprintln!("  failed: {e}");
+    }
+    let (added, existing, failed) = (out.added, out.existing, out.failed);
+    println!(
+        "{name}: {added} added, {existing} already there, {failed} failed, in {:.0} s",
+        started.elapsed().as_secs_f64()
+    );
 
+    if wait {
+        wait_for_phi(&store, &pid)?;
+    } else if added > 0 {
+        println!(
+            "The server is checking the new slides for PHI; run again with --wait to see the results."
+        );
+    }
+    if failed > 0 {
+        return Err(format!("{failed} slides could not be added"));
+    }
+    Ok(())
+}
+
+/// The server project called `name`, created (with the dataset's title,
+/// source and licence as its description) when there is none. Returns its
+/// id and whether it was created.
+pub fn server_project(
+    store: &ServerStore,
+    name: &str,
+    entry: &patina_catalog::Entry,
+) -> Result<(String, bool), String> {
+    let projects = store.server_projects().map_err(|e| e.to_string())?;
+    if let Some(p) = projects.iter().find(|p| p.info.name == name) {
+        return Ok((p.info.id.clone(), false));
+    }
+    let description = format!(
+        "{} ({} {}), streamed from {}. Licence: {}. {}",
+        entry.title,
+        entry.id,
+        entry.version,
+        entry.source_url(),
+        entry.licence,
+        entry.licence_note
+    );
+    let p = store
+        .create_project(name, description.trim(), None)
+        .map_err(|e| e.to_string())?;
+    Ok((p.info.id, true))
+}
+
+/// What [`register_rows`] did.
+#[derive(Debug, Default, Clone)]
+pub struct Registered {
+    pub added: u64,
+    pub existing: u64,
+    pub failed: u64,
+    /// `path: error` for each slide that could not be added.
+    pub errors: Vec<String>,
+}
+
+/// Register `rows` (streamable slides of `lock`) in server project `pid`:
+/// a dataset per label, in batches of [`BATCH`], each slide with its case
+/// and the catalog's key-values under `catalog:<id>`. `progress` hears
+/// (slides done, total, label) after each batch.
+pub fn register_rows(
+    store: &ServerStore,
+    pid: &str,
+    lock: &Lock,
+    rows: &[LockRow],
+    progress: &mut dyn FnMut(usize, usize, &str),
+) -> Result<Registered, String> {
     let catalog = format!("{} {}", lock.catalog, lock.version);
     let mut by_label: BTreeMap<String, Vec<&LockRow>> = BTreeMap::new();
-    for r in &rows {
+    for r in rows {
         by_label
             .entry(dataset_name(&r.dataset))
             .or_default()
             .push(r);
     }
-    let (mut added, mut existing, mut failed) = (0u64, 0u64, 0u64);
-    let started = Instant::now();
-    for (label, rows) in &by_label {
-        for chunk in rows.chunks(BATCH) {
+    let mut out = Registered::default();
+    let (mut done, total) = (0, rows.len());
+    for (label, group) in &by_label {
+        for chunk in group.chunks(BATCH) {
             let slides: Vec<Value> = chunk
                 .iter()
                 .map(|r| {
@@ -176,44 +232,31 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
             if !label.is_empty() {
                 body["dataset"] = label.clone().into();
             }
-            eprintln!(
-                "registering {} {} slides …",
-                chunk.len(),
+            let res = store
+                .register_slides(pid, body)
+                .map_err(|e| e.to_string())?;
+            out.added += res["added"].as_u64().unwrap_or(0);
+            out.existing += res["existing"].as_u64().unwrap_or(0);
+            out.failed += res["failed"].as_u64().unwrap_or(0);
+            for s in res["slides"].as_array().into_iter().flatten() {
+                if let Some(e) = s["error"].as_str() {
+                    out.errors
+                        .push(format!("{}: {e}", s["path"].as_str().unwrap_or("")));
+                }
+            }
+            done += chunk.len();
+            progress(
+                done,
+                total,
                 if label.is_empty() {
                     "unlabelled"
                 } else {
                     label
-                }
+                },
             );
-            let out = store
-                .register_slides(&pid, body)
-                .map_err(|e| e.to_string())?;
-            added += out["added"].as_u64().unwrap_or(0);
-            existing += out["existing"].as_u64().unwrap_or(0);
-            failed += out["failed"].as_u64().unwrap_or(0);
-            for s in out["slides"].as_array().into_iter().flatten() {
-                if let Some(e) = s["error"].as_str() {
-                    eprintln!("  failed: {}: {e}", s["path"].as_str().unwrap_or(""));
-                }
-            }
         }
     }
-    println!(
-        "{name}: {added} added, {existing} already there, {failed} failed, in {:.0} s",
-        started.elapsed().as_secs_f64()
-    );
-
-    if wait {
-        wait_for_phi(&store, &pid)?;
-    } else if added > 0 {
-        println!(
-            "The server is checking the new slides for PHI; run again with --wait to see the results."
-        );
-    }
-    if failed > 0 {
-        return Err(format!("{failed} slides could not be added"));
-    }
-    Ok(())
+    Ok(out)
 }
 
 fn connect(url: &str, config: Option<&std::path::Path>) -> Result<ServerStore, String> {

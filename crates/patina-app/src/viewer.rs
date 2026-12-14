@@ -2763,6 +2763,60 @@ impl ViewerApp {
 
     /// Run a command for the person at the keyboard; errors go to the
     /// status line.
+    /// Add the slides the Public datasets window picked: to the open
+    /// project (in the background when it is on a server), or to a project
+    /// on a signed-in server. The outcome shows in the window.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn catalog_add(&mut self, req: crate::catalog::AddRequest) {
+        use crate::catalog::AddTarget;
+        let server = match &req.target {
+            AddTarget::Here => self
+                .state
+                .project
+                .as_ref()
+                .filter(|s| !s.library_view)
+                .and_then(|s| s.server.clone().map(|st| (st, s.info.name.clone()))),
+            AddTarget::Server(url) => match self.state.servers.store(url) {
+                Ok(st) => Some((st, req.project.clone())),
+                Err(e) => {
+                    self.state.catalog.browse.message = Some(Err(e));
+                    return;
+                }
+            },
+        };
+        if let Some((store, project)) = server {
+            if project.trim().is_empty() {
+                self.state.catalog.browse.message =
+                    Some(Err("type a project name first".to_owned()));
+                return;
+            }
+            let Some((entry, lock, rows)) = self.state.catalog.request_rows(&req) else {
+                self.state.catalog.browse.message =
+                    Some(Err(format!("{} is not listed yet", req.id)));
+                return;
+            };
+            self.state
+                .catalog
+                .start_server_add(store, entry, lock, rows, project);
+            return;
+        }
+        let args = serde_json::json!({"id": req.id, "slides": req.keys});
+        let n = req.keys.len();
+        let out = self.invoke("catalog.add-to-project", &args, Source::User);
+        let where_ = self
+            .state
+            .project
+            .as_ref()
+            .filter(|s| !s.library_view)
+            .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+        self.state.catalog.browse.message = Some(out.map(|v| {
+            let added = v["added"].as_u64().unwrap_or(n as u64);
+            format!(
+                "Added {added} slides to {where_}. They stream from the source; nothing was copied."
+            )
+        }));
+    }
+
     fn invoke_ui(&mut self, id: &str, args: &Value) {
         if let Err(e) = self.invoke(id, args, Source::User) {
             self.state.notice = Some(e);
@@ -4247,6 +4301,23 @@ impl ViewerApp {
     /// Queue an automation command, as a script line would.
     pub fn automate(&mut self, cmd: Cmd) {
         self.auto.queue.push_back((cmd, None));
+    }
+
+    /// True while the Public datasets window lists a dataset or runs a job.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn catalog_busy(&self) -> bool {
+        self.state.catalog.busy() || self.state.catalog.browse.job.is_some()
+    }
+
+    /// The outcome the Public datasets window shows in its action bar.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn catalog_message(&self) -> Option<String> {
+        self.state
+            .catalog
+            .browse
+            .message
+            .clone()
+            .map(|m| m.unwrap_or_else(|e| e))
     }
 
     /// True while automation commands are queued or running.
@@ -5914,12 +5985,45 @@ impl eframe::App for ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let config = self.state.config_dir.clone();
-            crate::catalog::window(&ctx, &mut self.state.catalog, config.as_deref());
+            let targets = crate::catalog::Targets {
+                project: self
+                    .state
+                    .project
+                    .as_ref()
+                    .filter(|s| !s.library_view)
+                    .map(|s| (s.info.name.clone(), s.source.clone())),
+                project_server: self
+                    .state
+                    .project
+                    .as_ref()
+                    .filter(|s| !s.library_view)
+                    .and_then(|s| s.server_url.clone()),
+                servers: self
+                    .state
+                    .servers
+                    .entries
+                    .iter()
+                    .filter(|e| e.store.is_some())
+                    .map(|e| crate::catalog::ServerChoice {
+                        url: e.url.clone(),
+                        name: e.label(),
+                    })
+                    .collect(),
+            };
+            crate::catalog::window(&ctx, &mut self.state.catalog, config.as_deref(), &targets);
             if let Some(url) = self.state.catalog.want_open.take() {
                 self.state.open_target(&url);
             }
             if let Some(args) = self.state.catalog.want_add.take() {
                 self.invoke_ui("catalog.add-to-project", &args);
+            }
+            if let Some(req) = self.state.catalog.browse.want_add_to.take() {
+                self.catalog_add(req);
+            }
+            if std::mem::take(&mut self.state.catalog.browse.want_reload)
+                && let Some(s) = self.state.project.as_mut()
+            {
+                s.dirty = true;
             }
         }
         self.about_dialog(&ctx);

@@ -293,3 +293,54 @@ fn catalog_slides_join_a_project_with_their_catalog_info() {
     );
     assert!(e.contains("download-only"), "{e}");
 }
+
+/// The Public datasets window on a TCGA study: choosing it lists its slides
+/// from the saved lock (no Resolve step), and the action bar's Add button
+/// puts every slide in the library with its case. With
+/// `PATINA_SCREENSHOT_DIR` it saves the window.
+#[test]
+fn public_datasets_window_adds_a_study() {
+    use egui_kittest::kittest::Queryable;
+    let config = temp_dir("window");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    let lock = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../catalog/locks/tcga-chol@2026-12-13.lock.tsv"
+    );
+    std::fs::copy(
+        lock,
+        config.join("catalog-locks/tcga-chol@2026-12-13.lock.tsv"),
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "catalog.browse", json!({"id": "tcga-chol"}));
+    h.run_steps(6);
+    assert!(!h.state().catalog_busy(), "a saved lock needs no listing");
+    let shots = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from);
+    if let Some(out) = &shots {
+        std::fs::create_dir_all(out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("public-datasets-tcga-chol.png"))
+            .unwrap();
+    }
+    h.get_by_label("Add 110 slides").click();
+    // The add itself is synchronous; no settling, which would wait for
+    // the library to stream 110 thumbnails.
+    h.run_steps(4);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["library"], true, "{st}");
+    assert_eq!(st["project"]["slides"], 110, "{st}");
+    let msg = h.state().catalog_message().expect("an outcome in the bar");
+    assert!(msg.contains("Added 110 slides"), "{msg}");
+    if let Some(out) = &shots {
+        h.render()
+            .unwrap()
+            .save(out.join("public-datasets-added.png"))
+            .unwrap();
+    }
+}
