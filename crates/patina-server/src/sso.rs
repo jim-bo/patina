@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use axum::extract::{ConnectInfo, FromRequestParts, Path as UrlPath, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
 use base64::Engine;
 use moka::sync::Cache;
@@ -180,34 +180,15 @@ fn esc(s: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-/// A plain page in the site's theme (`/theme/patina.css`, the `[site]`
-/// accent and `custom.css` when there is one), with the site's
-/// Content-Security-Policy.
-fn page(status: StatusCode, title: &str, body: &str) -> Response {
-    let html = format!(
-        r#"<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{t} · Patina</title>
-<link rel="icon" href="/theme/favicon.svg">
-<link rel="stylesheet" href="/theme/patina.css">
-<link rel="stylesheet" href="/theme/vars.css">
-</head><body class="narrow"><main id="main"><section class="card"><h2>{t}</h2>{body}</section></main></body></html>"#,
-        t = esc(title)
-    );
-    (
-        status,
-        [
-            (header::CACHE_CONTROL, "no-store"),
-            (header::CONTENT_SECURITY_POLICY, crate::site::CSP),
-        ],
-        Html(html),
-    )
-        .into_response()
+/// A short page in the site's frame (`message.html`): the deployer's
+/// header, notice, footer and stylesheet, with the site's CSP.
+fn page(st: &Server, status: StatusCode, title: &str, body: &str) -> Response {
+    crate::site::message(st, status, title, body)
 }
 
-fn failed(status: StatusCode, message: &str) -> Response {
+fn failed(st: &Server, status: StatusCode, message: &str) -> Response {
     page(
+        st,
         status,
         "Sign-in failed",
         &format!(
@@ -551,22 +532,28 @@ pub(crate) async fn authorize(
 ) -> Response {
     let Some(provider) = st.sso.provider(&id) else {
         return failed(
+            &st,
             StatusCode::NOT_FOUND,
             &format!("This server has no sign-in provider {id}."),
         );
     };
     let target = if let Some(r) = q.redirect_uri {
         if let Err(m) = check_loopback(&r) {
-            return failed(StatusCode::BAD_REQUEST, &m);
+            return failed(&st, StatusCode::BAD_REQUEST, &m);
         }
         let (Some(challenge), Some(state)) = (q.code_challenge, q.state) else {
             return failed(
+                &st,
                 StatusCode::BAD_REQUEST,
                 "The desktop app must send code_challenge and state.",
             );
         };
         if q.code_challenge_method.as_deref() != Some("S256") || challenge.len() != 43 {
-            return failed(StatusCode::BAD_REQUEST, "Only PKCE with S256 is accepted.");
+            return failed(
+                &st,
+                StatusCode::BAD_REQUEST,
+                "Only PKCE with S256 is accepted.",
+            );
         }
         Target::Desktop {
             redirect_uri: r,
@@ -584,6 +571,7 @@ pub(crate) async fn authorize(
             .is_some_and(|d| d.lock().expect("device").status == DeviceStatus::Waiting);
         if !waiting {
             return failed(
+                &st,
                 StatusCode::BAD_REQUEST,
                 "This code has expired or was already used. Ask the tool for a new one.",
             );
@@ -599,11 +587,11 @@ pub(crate) async fn authorize(
     let (p, cb) = (provider.clone(), callback.clone());
     let started = match blocking(move || p.start(&cb)).await {
         Ok(s) => s,
-        Err(m) => return failed(StatusCode::BAD_GATEWAY, &m),
+        Err(m) => return failed(&st, StatusCode::BAD_GATEWAY, &m),
     };
     let binding = match auth::new_token() {
         Ok(b) => b,
-        Err(e) => return failed(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        Err(e) => return failed(&st, StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
     let url = started.url.clone();
     st.sso.pending.insert(
@@ -635,6 +623,7 @@ pub(crate) async fn callback(
 ) -> Response {
     let Some(pending) = q.state.as_deref().and_then(|s| st.sso.pending.remove(s)) else {
         return failed(
+            &st,
             StatusCode::BAD_REQUEST,
             "This sign-in has expired or was already used.",
         );
@@ -642,6 +631,7 @@ pub(crate) async fn callback(
     let clear = bind_cookie(&st, None);
     if cookie(&headers, BIND_COOKIE) != Some(pending.binding.as_str()) {
         return failed(
+            &st,
             StatusCode::BAD_REQUEST,
             "This sign-in was started in another browser. Start it again here.",
         );
@@ -693,7 +683,7 @@ pub(crate) async fn callback(
                     ),
                     &[clear],
                 ),
-                _ => failed(StatusCode::FORBIDDEN, &m),
+                _ => failed(&st, StatusCode::FORBIDDEN, &m),
             };
         }
     };
@@ -706,7 +696,7 @@ pub(crate) async fn callback(
         } => {
             let code = match auth::new_token() {
                 Ok(c) => c,
-                Err(e) => return failed(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+                Err(e) => return failed(&st, StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
             };
             st.sso.codes.insert(
                 auth::token_hash(&code),
@@ -727,7 +717,7 @@ pub(crate) async fn callback(
             let name = format!("browser: {client}");
             let token = match st.new_session(&user, &name) {
                 Ok(t) => t,
-                Err(e) => return failed(StatusCode::INTERNAL_SERVER_ERROR, &e.message),
+                Err(e) => return failed(&st, StatusCode::INTERNAL_SERVER_ERROR, &e.message),
             };
             st.audit_as(
                 &user,
@@ -739,6 +729,7 @@ pub(crate) async fn callback(
         Target::Device { user_code } => match approve_device(&st, user_code, &user, &pid) {
             Ok(client) => {
                 let mut r = page(
+                    &st,
                     StatusCode::OK,
                     "Signed in",
                     &format!(
@@ -752,7 +743,7 @@ pub(crate) async fn callback(
                 }
                 r
             }
-            Err(m) => failed(StatusCode::BAD_REQUEST, &m),
+            Err(m) => failed(&st, StatusCode::BAD_REQUEST, &m),
         },
     }
 }
@@ -978,6 +969,7 @@ pub(crate) async fn device_page(State(st): St, Query(q): Query<DevicePageQuery>)
         .filter(|c| !c.is_empty())
     else {
         return page(
+            &st,
             StatusCode::OK,
             "Sign in a Patina tool",
             &code_form("<p>Type the code the tool showed you.</p>"),
@@ -990,6 +982,7 @@ pub(crate) async fn device_page(State(st): St, Query(q): Query<DevicePageQuery>)
         .and_then(|h| st.sso.devices.get(&h));
     let Some(dev) = dev else {
         return page(
+            &st,
             StatusCode::NOT_FOUND,
             "Sign in a Patina tool",
             &code_form(
@@ -1039,7 +1032,7 @@ pub(crate) async fn device_page(State(st): St, Query(q): Query<DevicePageQuery>)
 <button type="submit">This was not me</button></form>"#,
         esc(&code)
     ));
-    page(StatusCode::OK, "Sign in a Patina tool", &body)
+    page(&st, StatusCode::OK, "Sign in a Patina tool", &body)
 }
 
 #[derive(Deserialize)]
@@ -1079,6 +1072,7 @@ pub(crate) async fn device_post(
             }
         }
         return page(
+            &st,
             StatusCode::OK,
             "Refused",
             "<p>The tool will not be signed in. If you did not start this, tell your server administrator.</p>",
@@ -1091,6 +1085,7 @@ pub(crate) async fn device_post(
         Ok(u) => u,
         Err(e) => {
             return page(
+                &st,
                 e.status,
                 "Sign in a Patina tool",
                 &format!(
@@ -1103,6 +1098,7 @@ pub(crate) async fn device_post(
     };
     match approve_device(&st, &code, &user, "password") {
         Ok(client) => page(
+            &st,
             StatusCode::OK,
             "Signed in",
             &format!(
@@ -1111,7 +1107,7 @@ pub(crate) async fn device_post(
                 esc(&client)
             ),
         ),
-        Err(m) => failed(StatusCode::BAD_REQUEST, &m),
+        Err(m) => failed(&st, StatusCode::BAD_REQUEST, &m),
     }
 }
 

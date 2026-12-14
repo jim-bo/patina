@@ -26,7 +26,7 @@ pub const SERVER_USAGE: &str = "Usage:
 
 Options:
   --addr HOST:PORT     where to listen (default 127.0.0.1:7171)
-  --name NAME          the server's name in the desktop app (default: Patina server)
+  --name NAME          the server's name in the apps (default: [site] name, else Patina server)
   --slides DIR         a folder members may add slides from (repeatable)
   --tls-cert FILE      PEM certificate chain: serve HTTPS
   --tls-key FILE       PEM private key
@@ -599,10 +599,20 @@ fn server(args: Vec<String>) -> Result<(), String> {
             &a.rest[1..],
         );
     }
-    let file = settings(&a, &data)?;
+    let mut file = settings(&a, &data)?;
+    // One name for the server: `--name` and `[site] name` default to
+    // each other, so the pages and the apps agree unless both are set.
+    let name = a
+        .name
+        .clone()
+        .or_else(|| file.site.name.clone())
+        .unwrap_or_else(|| "Patina server".into());
+    if file.site.name.is_none() {
+        file.site.name = a.name.clone();
+    }
     let cfg = Config {
         data_dir: data.clone(),
-        name: a.name.clone().unwrap_or_else(|| "Patina server".into()),
+        name,
         slide_roots: a.slides_roots.clone(),
         single_user: None,
         open_slides: open_slides(&a, &a.rest)?,

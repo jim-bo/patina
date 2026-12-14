@@ -365,6 +365,11 @@ fn settings_and_a_theme_folder_brand_the_pages() {
         get(&format!("{}/theme/%2e%2e/secret.css", t.url), None).status,
         404
     );
+    // The device sign-in page is in the same frame.
+    let dev = get(&format!("{}/device", t.url), None);
+    assert!(dev.body.contains("Example Pathology"), "{}", dev.body);
+    assert!(dev.body.contains("Research use only."));
+    assert!(dev.body.contains("/theme/logo.png"));
     // A template in the theme folder replaces the built-in one.
     let s = get(&format!("{}/sign-in", t.url), None);
     assert!(

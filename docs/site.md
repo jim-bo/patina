@@ -29,7 +29,7 @@ its front page says to run `patina serve` again for a new sign-in link.
 
 ```toml
 [site]
-name = "Patina at Example Pathology"   # header and page titles (default "Patina")
+name = "Patina at Example Pathology"   # header and page titles (default: --name, else "Patina")
 tagline = "Whole-slide images, annotations and reader studies"   # the landing page's heading
 accent = "#8a4b2a"                     # buttons, links and focus rings
 notice = "Research use only. Not for clinical diagnosis."        # a line on every page
@@ -48,6 +48,11 @@ intro = "Use your hospital account."
 order = ["hospital", "password"]       # provider ids from [[auth.oidc]] and "password"
 auto_redirect = false                  # see below
 ```
+
+The server has one name. `[site] name` is what the pages show, and
+`patina-server --name` is what the desktop app and the browser viewer's
+start screen show. Each defaults to the other, so set either one. Set both
+only if you want the pages to say something longer than the apps do.
 
 Every key is optional. The sign-in box shows the methods in `order`; the
 first is the big button, and anything left out is not shown. Without
