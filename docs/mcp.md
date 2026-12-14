@@ -22,6 +22,49 @@ claude mcp add patina-desktop -- /path/to/patina --mcp
 Logs go to stderr; stdout carries only MCP messages. When the client closes
 stdin, Patina quits.
 
+## Over HTTP on this computer (`--mcp-http`)
+
+Where MCP servers on stdio are not allowed (some managed computers allow
+only servers on localhost), `patina --mcp-http [ADDR]` serves the same
+tools at `POST http://ADDR/mcp`, by default `127.0.0.1:7273`. It goes with
+everything `--mcp` goes with: a slide or project to open, `--headless`,
+`--size`, and `--mcp` itself (both feed the same window).
+
+```sh
+patina --mcp-http                    # a normal window, MCP on 127.0.0.1:7273
+patina --mcp-http 7300 slide.svs     # another port on 127.0.0.1
+patina --mcp-http 127.0.0.1:7300 --headless
+```
+
+Every request needs `Authorization: Bearer <token>`. The token is made on
+first use and kept in `mcp-token` in Patina's settings folder (on the Mac
+`~/Library/Application Support/Patina/mcp-token`, or `$PATINA_CONFIG_DIR`),
+readable only by you; delete the file for a new one. On start Patina prints
+the line that registers it:
+
+```sh
+claude mcp add --transport http patina-desktop http://127.0.0.1:7273/mcp \
+    --header "Authorization: Bearer $(cat "$HOME/Library/Application Support/Patina/mcp-token")"
+```
+
+The shell reads the file when you run `claude mcp add`, so the registration
+holds the token: it keeps working across restarts until the file is deleted.
+
+How it differs from stdio:
+
+- **Transport.** Stateless Streamable HTTP, the same as `patina-server`'s
+  `/mcp`: a POST carries one JSON-RPC message or a batch and gets a JSON
+  reply; notifications get `202 Accepted` with no body; `GET` is `405`
+  because there is no event stream. A missing or wrong token is `401`, and a
+  request with another site's `Origin` (a web page in a browser) is `403`.
+- **Clients come and go.** Patina does not quit when a client disconnects;
+  it runs until you close it, and several agents can attach one after
+  another or at once. Their tool calls run one at a time on the viewer.
+- **Address.** `ADDR` is `HOST:PORT` or a bare port on `127.0.0.1`. Any
+  address other than loopback gets a warning, as with `patina serve`: it is
+  plain HTTP, so keep it on this computer.
+- If the port is taken, Patina still opens and says so in the window.
+
 Two more ways in, described in [web.md](web.md): in the browser version the
 same tools are on `window.patina` and registered with WebMCP, and a Patina
 server answers MCP at `/mcp` for agents that work on its projects without a
@@ -34,7 +77,7 @@ connected can tell them apart:
 
 | | `patina-desktop` | `patina-server` |
 |---|---|---|
-| Started by | `patina --mcp` (stdio) | `patina serve` or `patina-server`, at `POST /mcp` (HTTP) |
+| Started by | `patina --mcp` (stdio) or `patina --mcp-http` (HTTP on localhost) | `patina serve` or `patina-server`, at `POST /mcp` (HTTP) |
 | Acts on | the app on this computer: its window, open slide and open project (local or on a server) | every project the signed-in user may see on that server, with no viewer |
 | Tools | every registry command ([commands.md](commands.md)), plus `screenshot` and `wait` | about 40 data tools ([web.md](web.md#remote-mcp-on-the-server)) |
 
@@ -42,6 +85,8 @@ Register both under these names:
 
 ```sh
 claude mcp add patina-desktop -- /path/to/patina --mcp
+# or, where only localhost HTTP servers are allowed, with `patina --mcp-http` running:
+#   claude mcp add --transport http patina-desktop http://127.0.0.1:7273/mcp --header "Authorization: Bearer $(cat <token file>)"
 claude mcp add --transport http patina-server http://127.0.0.1:7272/mcp \
     --header "Authorization: Bearer $(cat "$TOKEN_FILE")"
 ```

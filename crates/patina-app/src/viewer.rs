@@ -64,6 +64,10 @@ pub struct StartOptions {
     pub automation_port: Option<u16>,
     /// Serve MCP on stdin and stdout (`--mcp`).
     pub mcp: bool,
+    /// Serve MCP over HTTP at this address (`--mcp-http`), with a bearer
+    /// token written to `mcp-token` in the config folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub mcp_http: Option<std::net::SocketAddr>,
     /// No window: a driver steps and renders frames (`--headless`).
     pub headless: bool,
     /// A project file to open on start (`--project`, or a `.patina` file
@@ -97,6 +101,55 @@ static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
 /// True once a scripted automation command has failed; `main` exits non-zero.
 pub fn automation_failed() -> bool {
     AUTOMATION_FAILED.load(Ordering::Relaxed)
+}
+
+/// `--mcp-http`: the token in `<config dir>/mcp-token` (made on first use,
+/// readable only by this user), the server, and the line that adds it to Claude Code.
+#[cfg(not(target_arch = "wasm32"))]
+fn start_mcp_http(
+    addr: std::net::SocketAddr,
+    config_dir: Option<&std::path::Path>,
+    commands: Vec<serde_json::Value>,
+    call: impl FnMut(Cmd) -> Result<String, String> + Send + 'static,
+) -> Result<(), String> {
+    // The token is kept between runs, so `claude mcp add` (which copies it
+    // into Claude's settings) is needed once. Delete the file for a new one.
+    let mut token = crate::mcp::new_token()?;
+    let token_file = match config_dir {
+        Some(dir) => {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let f = dir.join("mcp-token");
+            if let Ok(t) = std::fs::read_to_string(&f)
+                && t.trim().len() >= 32
+            {
+                token = t.trim().to_owned();
+            }
+            // Written every time, so the file is this user's only.
+            patina_core::files::write_private(&f, &token)
+                .map_err(|e| format!("{}: {e}", f.display()))?;
+            Some(f)
+        }
+        None => None,
+    };
+    let bound =
+        crate::mcp::serve_http(addr, token.clone(), commands, call).map_err(|e| e.to_string())?;
+    println!("patina-desktop MCP on http://{bound}/mcp");
+    match token_file {
+        Some(f) => {
+            println!("Token in {}", f.display());
+            println!(
+                "For agents (Claude Code): claude mcp add --transport http patina-desktop http://{bound}/mcp \
+                 --header \"Authorization: Bearer $(cat '{}')\"",
+                f.display()
+            );
+        }
+        // No settings folder to keep it in: show it once.
+        None => println!(
+            "For agents (Claude Code): claude mcp add --transport http patina-desktop http://{bound}/mcp \
+             --header \"Authorization: Bearer {token}\""
+        ),
+    }
+    Ok(())
 }
 
 /// An automation command and where to send its reply (socket clients).
@@ -2627,16 +2680,37 @@ impl ViewerApp {
             app.auto.rx = Some(spawn_automation_server(port, cc.egui_ctx.clone()));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if options.mcp {
+        if options.mcp || options.mcp_http.is_some() {
+            // stdio and HTTP clients share one queue to the UI thread.
             let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
             let ctx = cc.egui_ctx.clone();
-            crate::mcp::serve_stdio(app.registry_snapshot(), move |cmd| {
-                let (rtx, rrx) = std::sync::mpsc::channel();
-                tx.send((cmd, Some(rtx)))
-                    .map_err(|_| "the viewer has closed".to_owned())?;
-                ctx.request_repaint();
-                rrx.recv().map_err(|_| "the viewer has closed".to_owned())
-            });
+            let caller = move || {
+                let (tx, ctx) = (tx.clone(), ctx.clone());
+                move |cmd| {
+                    let (rtx, rrx) = std::sync::mpsc::channel();
+                    tx.send((cmd, Some(rtx)))
+                        .map_err(|_| "the viewer has closed".to_owned())?;
+                    ctx.request_repaint();
+                    rrx.recv().map_err(|_| "the viewer has closed".to_owned())
+                }
+            };
+            if options.mcp {
+                crate::mcp::serve_stdio(app.registry_snapshot(), caller());
+            }
+            if let Some(addr) = options.mcp_http {
+                match start_mcp_http(
+                    addr,
+                    options.config_dir.as_deref(),
+                    app.registry_snapshot(),
+                    caller(),
+                ) {
+                    Ok(()) => {}
+                    Err(e) => {
+                        log::error!("--mcp-http {addr}: {e}");
+                        app.state.notice = Some(format!("MCP over HTTP on {addr}: {e}"));
+                    }
+                }
+            }
             app.auto.rx = Some(rx);
         }
         // --bench opens slides outside the library, so every run starts
