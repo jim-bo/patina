@@ -329,8 +329,9 @@ fn public_datasets_window_adds_a_study() {
             .unwrap();
     }
     h.get_by_label("Add 110 slides").click();
+    // The add itself is synchronous; no settling, which would wait for
+    // the library to stream 110 thumbnails.
     h.run_steps(4);
-    settle(&mut h);
     let st = h.state().state_json();
     assert_eq!(st["project"]["library"], true, "{st}");
     assert_eq!(st["project"]["slides"], 110, "{st}");
