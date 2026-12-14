@@ -25,7 +25,7 @@ mod resolve;
 
 pub mod cli;
 
-pub use fetch::{FetchOutcome, fetch};
+pub use fetch::{FetchOutcome, bytes_needed, check_space, destination, fetch, free_space};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
 

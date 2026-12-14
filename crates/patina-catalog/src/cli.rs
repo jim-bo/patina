@@ -13,7 +13,10 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              (default ./ID@VERSION.lock.tsv); with --against,
                              report files added, removed or changed since OLD
   fetch LOCK KEY... --to DIR download files of a lock (keys, or slide names)
-                             and check size, then checksum
+                             and check size, then checksum; first checks the
+                             disk has room (plus 1 GB spare)
+  fetch LOCK --all [--filter TEXT] --to DIR
+                             the same for every slide (or those matching)
   add ID [--project NAME]    add the dataset's slides to a project on a Patina
                              server, streamed, with cases and datasets
                              (`patina catalog add --help`)
@@ -37,6 +40,16 @@ pub fn extra_dirs(args: &mut Vec<String>) -> Vec<PathBuf> {
         }
     }
     dirs
+}
+
+fn take_flag(args: &mut Vec<String>, name: &str) -> bool {
+    match args.iter().position(|a| a == name) {
+        Some(i) => {
+            args.remove(i);
+            true
+        }
+        None => false,
+    }
 }
 
 fn take_opt(args: &mut Vec<String>, names: &[&str]) -> Option<String> {
@@ -142,19 +155,60 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         }
         "fetch" => {
             let to = take_opt(args, &["--to"]).ok_or("fetch needs --to DIR")?;
-            if args.len() < 2 {
-                return Err("fetch needs a lock file and at least one key".into());
+            let all = take_flag(args, "--all");
+            let filter = take_opt(args, &["--filter"])
+                .unwrap_or_default()
+                .to_lowercase();
+            if args.is_empty() || (args.len() < 2 && !all) {
+                return Err("fetch needs a lock file and keys, or --all".into());
             }
             let lock_path = args.remove(0);
             let text =
                 std::fs::read_to_string(&lock_path).map_err(|e| format!("{lock_path}: {e}"))?;
             let lock = Lock::parse(&text)?;
-            for key in args.iter() {
-                let row = lock
-                    .row(key)
-                    .ok_or_else(|| format!("{lock_path} has no file or slide {key:?}"))?;
+            let rows: Vec<&crate::LockRow> = if all {
+                lock.rows
+                    .iter()
+                    .filter(|r| r.role == "slide")
+                    .filter(|r| {
+                        filter.is_empty()
+                            || r.slide.to_lowercase().contains(&filter)
+                            || r.case.to_lowercase().contains(&filter)
+                            || r.dataset.to_lowercase().contains(&filter)
+                    })
+                    .collect()
+            } else {
+                args.iter()
+                    .map(|key| {
+                        lock.row(key)
+                            .ok_or_else(|| format!("{lock_path} has no file or slide {key:?}"))
+                    })
+                    .collect::<Result<_, _>>()?
+            };
+            // Check the disk first, so a study that cannot fit never starts.
+            let dir = Path::new(&to);
+            let need = crate::bytes_needed(&rows, dir);
+            let free = crate::check_space(need, dir)?;
+            eprintln!(
+                "{} files, {} to download{}",
+                rows.len(),
+                gb(need),
+                free.map_or_else(String::new, |f| format!(", {} free", gb(f)))
+            );
+            for row in rows {
                 eprintln!("{} ({}) …", row.key, gb(row.size));
-                let out = fetch(row, Path::new(&to))?;
+                // A dropped connection leaves a partial file to resume.
+                let mut tries = 0;
+                let out = loop {
+                    match fetch(row, dir) {
+                        Ok(o) => break o,
+                        Err(e) if tries < 2 && e.contains("bytes, the lock says") => {
+                            tries += 1;
+                            eprintln!("  {e}; resuming");
+                        }
+                        Err(e) => return Err(e),
+                    }
+                };
                 println!(
                     "{}\t{}\t{}",
                     out.path.display(),

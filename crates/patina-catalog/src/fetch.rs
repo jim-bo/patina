@@ -13,7 +13,6 @@ use md5::Md5;
 use sha2::{Digest, Sha256};
 
 use crate::lock::LockRow;
-use crate::resolve::agent;
 
 /// What [`fetch`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +49,90 @@ fn encode(k: &str) -> String {
         }
     }
     out
+}
+
+/// An HTTP client for whole-file downloads: no overall time limit (a slide
+/// can take many minutes), but a stalled connection or a server that does
+/// not answer still fails.
+fn download_agent() -> ureq::Agent {
+    use std::time::Duration;
+    let tls = ureq::tls::TlsConfig::builder()
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .user_agent(concat!("patina-catalog/", env!("CARGO_PKG_VERSION")))
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .build()
+        .new_agent()
+}
+
+/// Bytes free for this user on the disk that holds `dir` (or its nearest
+/// existing parent). `None` where it cannot be found out.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    let mut d = Some(dir);
+    while let Some(p) = d {
+        if p.exists() {
+            return free_at(p);
+        }
+        d = p.parent();
+    }
+    None
+}
+
+#[cfg(unix)]
+fn free_at(p: &Path) -> Option<u64> {
+    let s = rustix::fs::statvfs(p).ok()?;
+    Some(s.f_bavail.saturating_mul(s.f_frsize))
+}
+
+#[cfg(not(unix))]
+fn free_at(_p: &Path) -> Option<u64> {
+    None
+}
+
+/// Where [`fetch`] puts `row` in `dir`.
+pub fn destination(row: &LockRow, dir: &Path) -> Option<PathBuf> {
+    row.key
+        .rsplit('/')
+        .next()
+        .filter(|n| !n.is_empty() && *n != "." && *n != "..")
+        .map(|n| dir.join(n))
+}
+
+/// Bytes still to download to fetch `rows` into `dir`: files already there
+/// at the right size count nothing, partial downloads count what is left.
+pub fn bytes_needed(rows: &[&LockRow], dir: &Path) -> u64 {
+    rows.iter()
+        .map(|r| {
+            let Some(dest) = destination(r, dir) else {
+                return r.size;
+            };
+            if std::fs::metadata(&dest).is_ok_and(|m| m.len() == r.size) {
+                return 0;
+            }
+            let mut part = dest.into_os_string();
+            part.push(".part");
+            let have = std::fs::metadata(PathBuf::from(part)).map_or(0, |m| m.len());
+            r.size.saturating_sub(have.min(r.size))
+        })
+        .sum()
+}
+
+/// Whether `need` bytes fit in `dir`, keeping 1 GB spare. `Err` says how
+/// much is needed and free; unknown free space passes.
+pub fn check_space(need: u64, dir: &Path) -> Result<Option<u64>, String> {
+    const SPARE: u64 = 1 << 30;
+    match free_space(dir) {
+        Some(free) if need.saturating_add(SPARE) > free => Err(format!(
+            "not enough space: this needs {:.1} GB and {} has {:.1} GB free (1 GB is kept spare)",
+            need as f64 / 1e9,
+            dir.display(),
+            free as f64 / 1e9
+        )),
+        free => Ok(free),
+    }
 }
 
 /// Check a local file against a lock row: size, then checksum.
@@ -96,14 +179,12 @@ fn hash<D: Digest>(path: &Path) -> Result<String, String> {
 /// Download `row` into `dir` (as its key's file name), resuming a partial
 /// download, and check it. A file already there that checks out is kept.
 pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
-    let name = row
-        .key
-        .rsplit('/')
-        .next()
-        .filter(|n| !n.is_empty() && *n != "." && *n != "..")
-        .ok_or_else(|| format!("bad key {:?}", row.key))?;
+    let dest = destination(row, dir).ok_or_else(|| format!("bad key {:?}", row.key))?;
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let dest = dir.join(name);
     if dest.exists()
         && let Ok(checked) = verify(&dest, row)
     {
@@ -116,7 +197,7 @@ pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
     let part = dir.join(format!("{name}.part"));
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let url = https(&row.url)?;
-    let agent = agent();
+    let agent = download_agent();
     let mut req = agent.get(&url);
     let resume = have > 0 && have < row.size;
     if resume {
@@ -196,6 +277,23 @@ mod tests {
         // Already there and good: kept, not downloaded.
         let out = fetch(&row(5, md5), dir.path()).unwrap();
         assert!(!out.downloaded);
+    }
+
+    #[test]
+    fn space_needed_counts_what_is_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = row(10, "");
+        let mut b = row(20, "");
+        b.key = "images/b.tif".into();
+        let mut c = row(30, "");
+        c.key = "images/c.tif".into();
+        std::fs::write(dir.path().join("a.tif"), [0u8; 10]).unwrap(); // done
+        std::fs::write(dir.path().join("b.tif.part"), [0u8; 5]).unwrap(); // partial
+        assert_eq!(bytes_needed(&[&a, &b, &c], dir.path()), 15 + 30);
+        assert!(check_space(u64::MAX / 2, dir.path()).is_err());
+        assert!(check_space(1, dir.path()).is_ok());
+        #[cfg(unix)]
+        assert!(free_space(&dir.path().join("not/yet/made")).is_some());
     }
 
     #[test]

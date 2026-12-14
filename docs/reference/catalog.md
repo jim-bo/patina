@@ -10,11 +10,27 @@ computer.
 
 ## In the app
 
-**File > Public datasets…** lists the catalog. Choose a dataset, press
-**Resolve** to list its source (the lock file is saved in the config folder
-under `catalog-locks/`), filter the slides, and press **Open** on one. The
-slide streams from the source and joins the slide library like any slide
-opened from disk, so its annotations and display settings are kept.
+**File > Public datasets…** has the datasets on the left and the chosen one
+on the right. Choosing a dataset lists its slides straight away: from the
+last lock file saved in the config folder under `catalog-locks/`, else by
+listing the source (a second or so; **About this dataset > List the source
+again** refreshes it). The slide table sorts by case, slide, label or size,
+filters by text and by label, groups by case, and has a tick box per slide;
+with nothing ticked the actions apply to every slide shown. **Open** streams
+one slide into the slide library.
+
+The bar at the bottom stays in view:
+
+- **Add to** the open project or the slide library on this computer, the
+  open server project, or a project (found or created by name) on any server
+  you are signed in to. Slides stream from the source, so this copies
+  nothing. Server adds run in the background with a progress bar, in batches
+  through the same code as `patina catalog add`, and the outcome (added,
+  already there, failed) shows in the bar.
+- **Download** to a folder you choose. The bar shows the size against the
+  folder's free space (keeping 1 GB spare) and only enables the button when
+  it fits; files already there count as done and partial files resume. It
+  shows progress and can stop after the current file.
 
 The same works from the command line and for agents:
 
@@ -25,6 +41,7 @@ patina catalog show orion-crc
 patina catalog resolve camelyon16                     # writes camelyon16@2016.1.lock.tsv
 patina catalog resolve camelyon16 --against catalog/locks/camelyon16@2016.1.lock.tsv
 patina catalog fetch camelyon16@2016.1.lock.tsv annotations/tumor_001.xml --to data/
+patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/   # space checked first
 ```
 
 | Command | What it does |
@@ -39,7 +56,7 @@ patina catalog fetch camelyon16@2016.1.lock.tsv annotations/tumor_001.xml --to d
 
 Resolving only reads the source's listing, so it is safe for agents.
 
-`catalog.add-to-project` (the window's **Add all to project** button) records
+`catalog.add-to-project` (the window's **Add** button, for this computer) records
 what the lock says about each slide on its entry in the project, never in the
 image file: key-values `Catalog` (id and version), `Case`, `Label`, `Stain`,
 `Licence` and `Source file`, under the metadata source `catalog:<id>`. With
@@ -188,7 +205,11 @@ key  url  size  checksum  case  slide  role  dataset  stain  licence  action
 `patina catalog fetch` downloads a file of a lock into `<name>.part`,
 resuming a partial download with a range request, checks the size first (so
 a truncated transfer is caught before hashing), then the checksum, and only
-then renames it into place.
+then renames it into place. With `--all` (and optionally `--filter`) it
+fetches every slide of the lock. Before starting it adds up what is still to
+download and refuses when the folder lacks the space, keeping 1 GB spare:
+`not enough space: this needs 95.1 GB and data/ has 52.9 GB free`. A
+transfer that drops is resumed up to twice.
 
 ## Streaming
 
