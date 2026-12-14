@@ -137,15 +137,19 @@ patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, t
 single sign-on against Keycloak, the core corpus, real-window screenshots and
 the end-to-end run (release app under Xvfb, browser build in Chromium). The
 extended corpus, OpenSlide parity and the tile benchmarks are in
-[weekly.yml](../.github/workflows/weekly.yml). Both run:
+[weekly.yml](../.github/workflows/weekly.yml), which also runs weekly.
+They run:
 
 - on a staging or release tag: `git tag staging-2026-12-14 && git push origin staging-2026-12-14`,
   or a release candidate `v0.2.0-rc.1` (which release.yml also builds);
 - by hand: `gh workflow run full.yml --ref <branch>` (or Actions > Full
   checks > Run workflow), and the same for `weekly.yml`;
-- on a pull request with the **`full-ci`** label (full.yml only), for a PR
-  that changes the UI, rendering, the server's sign-in or the slide readers;
-- weekly on main.
+- on a pull request with the **`full-ci`** label (full.yml only), **only
+  when the owner asks for full checks on that PR**. Do not add the label on
+  your own judgement, even for UI or rendering changes.
+
+full.yml has no schedule. Which tags count as staging or release
+candidates is not settled yet; the triggers above are placeholders.
 
 Run the UI snapshot tests locally with `cargo test -p patina-app`.
 
