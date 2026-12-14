@@ -8,12 +8,13 @@
 //!
 //! Everything is kept in the project, so a review can stop and resume and
 //! scripts can read it: decisions are slide key-value pairs from the source
-//! `review`, and the queue order is a pair too. Each slide the queue opens
-//! gets the `Redact` and `Candidate` classes if it lacks them. Every action is a command,
-//! so the panel, shortcuts, `--automation` and MCP agents share one path.
-//! See `docs/review.md`.
+//! `review`, and the queue order is a pair too. The queue and its pairs are
+//! defined in [`patina_core::review`], which the server's review routes use
+//! as well. Each slide the queue opens gets the `Redact` and `Candidate`
+//! classes if it lacks them. Every action is a command, so the panel,
+//! shortcuts, `--automation` and MCP agents share one path. See
+//! `docs/review.md`.
 
-use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -22,63 +23,23 @@ use patina_api::{
 };
 use patina_core::Action as Permission;
 use patina_core::project::{ProjectId, ProjectStore, Slide, SlideFilter, SlideQuery};
+use patina_core::review::{self as core, candidate_features, plan_order, stems};
+pub use patina_core::review::{
+    CANDIDATE_CLASS, DEFAULT_TAG, Decision, KEY_NOTE, KEY_ORDER, REDACT_CLASS, REVIEW_CLASSES,
+    SOURCE, decision, decisions_csv, next_undecided, pair, queue,
+};
 
 use crate::loader::block_on;
 
-/// The metadata source review pairs are recorded under.
-pub const SOURCE: &str = "review";
-pub const KEY_DECISION: &str = "review.decision";
-pub const KEY_NOTE: &str = "review.note";
-pub const KEY_BY: &str = "review.by";
-pub const KEY_AT: &str = "review.at";
-pub const KEY_ORDER: &str = "review.order";
-/// The tag a queue uses when none is given.
-pub const DEFAULT_TAG: &str = "needs-review";
-/// Annotations of this class are exported as redaction regions.
-pub const REDACT_CLASS: &str = "Redact";
-/// The class given to imported candidate regions that have none.
-pub const CANDIDATE_CLASS: &str = "Candidate";
-
-/// The answers a reviewer can give, in panel and shortcut order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Decision {
-    /// Marker ink only (circling, dots, arrows): nothing to redact.
-    PenMark,
-    /// Writing that must be redacted; draw `Redact` regions over it.
-    Text,
-    /// Nothing written on the slide.
-    Clear,
-    /// Needs a second look.
-    Unsure,
+/// The viewer's command and shortcut for each decision.
+pub trait DecisionKeys {
+    fn command(self) -> &'static str;
+    /// The shortcut key, with [`SHORTCUT_MODIFIERS`].
+    fn key(self) -> Key;
 }
 
-impl Decision {
-    pub const ALL: [Decision; 4] = [
-        Decision::PenMark,
-        Decision::Text,
-        Decision::Clear,
-        Decision::Unsure,
-    ];
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Decision::PenMark => "pen-mark",
-            Decision::Text => "text",
-            Decision::Clear => "clear",
-            Decision::Unsure => "unsure",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Decision::PenMark => "Pen mark only",
-            Decision::Text => "Text: redact",
-            Decision::Clear => "Clear",
-            Decision::Unsure => "Unsure",
-        }
-    }
-
-    pub fn command(self) -> &'static str {
+impl DecisionKeys for Decision {
+    fn command(self) -> &'static str {
         match self {
             Decision::PenMark => "review.mark-pen",
             Decision::Text => "review.mark-text",
@@ -87,8 +48,7 @@ impl Decision {
         }
     }
 
-    /// The shortcut key, with [`SHORTCUT_MODIFIERS`].
-    pub fn key(self) -> Key {
+    fn key(self) -> Key {
         match self {
             Decision::PenMark => Key::Num1,
             Decision::Text => Key::Num2,
@@ -96,60 +56,16 @@ impl Decision {
             Decision::Unsure => Key::Num4,
         }
     }
-
-    pub fn parse(s: &str) -> Option<Decision> {
-        Decision::ALL.into_iter().find(|d| d.id() == s)
-    }
 }
 
 /// The modifier for every review shortcut: Alt (Option on a Mac), so the
 /// bare digits stay with channel toggles and the letters with tools.
 pub const SHORTCUT_MODIFIERS: Modifiers = Modifiers::ALT;
 
-/// A review pair (from the `review` source only, so a person's own
-/// `review.*` pairs never count as decisions).
-pub fn pair<'a>(slide: &'a Slide, key: &str) -> Option<&'a str> {
-    slide
-        .metadata
-        .iter()
-        .find(|kv| kv.source == SOURCE && kv.key == key)
-        .map(|kv| kv.value.as_str())
-}
-
-pub fn decision(slide: &Slide) -> Option<Decision> {
-    pair(slide, KEY_DECISION).and_then(Decision::parse)
-}
-
-fn order(slide: &Slide) -> Option<u64> {
-    pair(slide, KEY_ORDER).and_then(|v| v.parse().ok())
-}
-
-/// The queue: slides with `tag`, by their recorded order, then name.
-pub fn queue<'a>(slides: &'a [Slide], tag: &str) -> Vec<&'a Slide> {
-    let mut q: Vec<&Slide> = slides
-        .iter()
-        .filter(|s| s.tags.iter().any(|t| t == tag))
-        .collect();
-    q.sort_by(|a, b| {
-        (order(a).unwrap_or(u64::MAX), &a.name, &a.id).cmp(&(
-            order(b).unwrap_or(u64::MAX),
-            &b.name,
-            &b.id,
-        ))
-    });
-    q
-}
-
 /// Counts and position, as `review.status` returns them and the panel
 /// shows them.
 pub fn summary(queue: &[&Slide], open: Option<&str>, review: &ReviewSession) -> Value {
-    let mut counts: BTreeMap<&str, usize> = Decision::ALL.iter().map(|d| (d.id(), 0)).collect();
-    for s in queue {
-        if let Some(d) = decision(s) {
-            *counts.entry(d.id()).or_default() += 1;
-        }
-    }
-    let decided: usize = counts.values().sum();
+    let (counts, decided) = core::counts(queue);
     let position = open.and_then(|o| queue.iter().position(|s| s.id == o));
     let current = position.map(|i| {
         let s = queue[i];
@@ -173,15 +89,6 @@ pub fn summary(queue: &[&Slide], open: Option<&str>, review: &ReviewSession) -> 
         "position": position.map(|i| i + 1),
         "current": current,
     })
-}
-
-/// Index of the next slide after `from` (wrapping) with no decision.
-fn next_undecided(queue: &[&Slide], from: Option<usize>) -> Option<usize> {
-    let n = queue.len();
-    let start = from.map_or(0, |i| i + 1);
-    (0..n)
-        .map(|k| (start + k) % n)
-        .find(|&i| decision(queue[i]).is_none())
 }
 
 type Ctx = (Arc<dyn ProjectStore>, ProjectId);
@@ -223,12 +130,6 @@ fn status(v: &dyn Viewer) -> Result<Value, String> {
     let q = queue(&slides, &review.tag);
     Ok(summary(&q, v.open_project_slide_id().as_deref(), &review))
 }
-
-/// Colours of the classes a review slide is given, if it lacks them.
-const REVIEW_CLASSES: [(&str, [u8; 3]); 2] = [
-    (REDACT_CLASS, [230, 40, 40]),
-    (CANDIDATE_CLASS, [240, 180, 0]),
-];
 
 fn open_at(v: &mut dyn Viewer, id: &str) -> Result<Value, String> {
     v.open_project_slide(id)?;
@@ -302,37 +203,26 @@ fn start(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     }
     // Slides already ordered keep their place; new ones go after them, by
     // name or, for a blind review, shuffled.
-    let mut kept: Vec<&Slide> = Vec::new();
-    let mut new: Vec<&Slide> = Vec::new();
-    for s in &slides {
-        if order(s).is_some() && !reshuffle {
-            kept.push(s);
+    let plan = plan_order(&slides, reshuffle, |new| {
+        if blind {
+            let seed = args["seed"].as_u64().unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos() as u64)
+            });
+            new.sort_by_key(|s| shuffle_key(seed, &s.id));
         } else {
-            new.push(s);
+            new.sort_by(|a, b| a.name.cmp(&b.name));
         }
-    }
-    kept.sort_by_key(|s| (order(s), s.name.clone()));
-    if blind {
-        let seed = args["seed"].as_u64().unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos() as u64)
-        });
-        new.sort_by_key(|s| shuffle_key(seed, &s.id));
-    } else {
-        new.sort_by(|a, b| a.name.cmp(&b.name));
-    }
-    for (i, s) in kept.iter().chain(new.iter()).enumerate() {
-        let want = format!("{:06}", i + 1);
-        if pair(s, KEY_ORDER) != Some(want.as_str()) {
-            block_on(ctx.0.set_metadata(
-                &ctx.1,
-                std::slice::from_ref(&s.id),
-                SOURCE,
-                &[(KEY_ORDER.to_owned(), want)],
-            ))
-            .map_err(e)?;
-        }
+    });
+    for (id, want) in plan {
+        block_on(ctx.0.set_metadata(
+            &ctx.1,
+            std::slice::from_ref(&id),
+            SOURCE,
+            &[(KEY_ORDER.to_owned(), want)],
+        ))
+        .map_err(e)?;
     }
     v.set_review(Some(ReviewSession { tag, blind }));
     v.project_changed();
@@ -356,16 +246,7 @@ fn decide(
         .iter()
         .find(|s| s.id == id || s.name == id)
         .ok_or_else(|| format!("that slide is not tagged {}", review.tag))?;
-    let mut pairs = vec![
-        (KEY_DECISION.to_owned(), d.id().to_owned()),
-        (KEY_BY.to_owned(), v.actor()),
-    ];
-    if let Some(t) = v.now() {
-        pairs.push((KEY_AT.to_owned(), t));
-    }
-    if let Some(n) = note {
-        pairs.push((KEY_NOTE.to_owned(), n));
-    }
+    let pairs = core::decision_pairs(d, &v.actor(), v.now(), note);
     block_on(
         ctx.0
             .set_metadata(&ctx.1, std::slice::from_ref(&s.id), SOURCE, &pairs),
@@ -377,42 +258,6 @@ fn decide(
     } else {
         status(v)
     }
-}
-
-fn csv_field(s: &str) -> String {
-    if s.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_owned()
-    }
-}
-
-/// Every queue slide's decision as CSV, one row per slide in queue order.
-pub fn decisions_csv(queue: &[&Slide]) -> String {
-    let mut out = String::from("order,slide_id,slide,uri,decision,note,decided_by,decided_at\n");
-    for (i, s) in queue.iter().enumerate() {
-        let row = [
-            (i + 1).to_string(),
-            s.id.clone(),
-            s.name.clone(),
-            s.uri.clone(),
-            decision(s).map_or(String::new(), |d| d.id().to_owned()),
-            pair(s, KEY_NOTE).unwrap_or_default().to_owned(),
-            pair(s, KEY_BY).unwrap_or_default().to_owned(),
-            pair(s, KEY_AT).unwrap_or_default().to_owned(),
-        ];
-        out += &row
-            .iter()
-            .map(|f| csv_field(f))
-            .collect::<Vec<_>>()
-            .join(",");
-        out.push('\n');
-    }
-    out
-}
-
-fn class_of(f: &Value) -> Option<&str> {
-    f["properties"]["classification"]["name"].as_str()
 }
 
 /// The `Redact` regions of every queue slide as one FeatureCollection, each
@@ -430,14 +275,7 @@ fn redactions(v: &dyn Viewer, ctx: &Ctx, queue: &[&Slide]) -> Result<Value, Stri
                     .features
             }
         };
-        for mut f in fc["features"].as_array().cloned().unwrap_or_default() {
-            if !class_of(&f).is_some_and(|c| c.eq_ignore_ascii_case(REDACT_CLASS)) {
-                continue;
-            }
-            f["properties"]["slide"] = json!(s.name);
-            f["properties"]["slide_id"] = json!(s.id);
-            out.push(f);
-        }
+        out.extend(core::slide_redactions(s, &fc));
     }
     Ok(json!({"type": "FeatureCollection", "features": out}))
 }
@@ -461,20 +299,6 @@ fn export(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-/// File-name stems to look for a slide's candidates under: the whole name,
-/// then without its last extension, then without all of them.
-fn stems(name: &str) -> Vec<String> {
-    let mut out = vec![name.to_owned()];
-    if let Some((a, _)) = name.rsplit_once('.') {
-        out.push(a.to_owned());
-    }
-    if let Some((a, _)) = name.split_once('.') {
-        out.push(a.to_owned());
-    }
-    out.dedup();
-    out
-}
-
 fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let (ctx, review, slides) = current(v)?;
     let dir = std::path::PathBuf::from(args["dir"].as_str().ok_or("a folder is required")?);
@@ -493,28 +317,9 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
             std::fs::read_to_string(&file).map_err(|err| format!("{}: {err}", file.display()))?;
         let new: Value =
             serde_json::from_str(&text).map_err(|err| format!("{}: {err}", file.display()))?;
-        let list = match &new["type"] {
-            Value::String(t) if t == "FeatureCollection" => {
-                new["features"].as_array().cloned().unwrap_or_default()
-            }
-            Value::String(t) if t == "Feature" => vec![new.clone()],
-            _ => return Err(format!("{}: not GeoJSON features", file.display())),
-        };
+        let list = candidate_features(&new).map_err(|err| format!("{}: {err}", file.display()))?;
         let mut parsed = Vec::new();
-        for mut f in list {
-            if class_of(&f).is_none() {
-                f["properties"]["classification"] = json!({"name": CANDIDATE_CLASS});
-            }
-            // Review classes keep their own colours when the file gives none.
-            let class = f["properties"]["classification"].clone();
-            if class.get("color").is_none()
-                && class.get("colorRGB").is_none()
-                && let Some((_, rgb)) = REVIEW_CLASSES
-                    .iter()
-                    .find(|(n, _)| Some(*n) == class_of(&f))
-            {
-                f["properties"]["classification"]["color"] = json!(rgb);
-            }
+        for f in list {
             // Check each feature parses as a Patina annotation.
             let a = patina_core::geojson::from_feature(&f)
                 .map_err(|err| format!("{}: {err}", file.display()))?;
@@ -554,22 +359,12 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
             continue;
         }
         let saved = block_on(ctx.0.load_annotations(&ctx.1, &s.id)).map_err(e)?;
-        let mut all = saved.features["features"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        all.retain(|f| class_of(f) != Some(CANDIDATE_CLASS));
-        for (f, _) in parsed {
-            all.push(f);
-            features += 1;
-        }
-        block_on(ctx.0.save_annotations(
-            &ctx.1,
-            &s.id,
-            json!({"type": "FeatureCollection", "features": all}),
-            saved.revision,
-        ))
-        .map_err(e)?;
+        features += parsed.len();
+        let all = core::replace_candidates(
+            &saved.features,
+            parsed.into_iter().map(|(f, _)| f).collect(),
+        );
+        block_on(ctx.0.save_annotations(&ctx.1, &s.id, all, saved.revision)).map_err(e)?;
         slides_done += 1;
     }
     v.project_changed();
@@ -765,6 +560,7 @@ impl Extension for ReviewCommands {
 mod tests {
     use super::*;
     use patina_core::project::KeyValue;
+    use patina_core::review::KEY_DECISION;
 
     fn slide(id: &str, name: &str, tags: &[&str], pairs: &[(&str, &str)]) -> Slide {
         Slide {
@@ -782,61 +578,6 @@ mod tests {
                 .collect(),
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn queue_keeps_tagged_slides_in_recorded_order() {
-        let slides = vec![
-            slide("1", "b", &["needs-review"], &[(KEY_ORDER, "000002")]),
-            slide("2", "a", &["needs-review"], &[(KEY_ORDER, "000001")]),
-            slide("3", "c", &["other"], &[]),
-            slide("4", "0", &["needs-review"], &[]),
-        ];
-        let q: Vec<&str> = queue(&slides, "needs-review")
-            .iter()
-            .map(|s| s.id.as_str())
-            .collect();
-        assert_eq!(q, ["2", "1", "4"]);
-    }
-
-    #[test]
-    fn only_review_source_pairs_count() {
-        let mut s = slide("1", "a", &["needs-review"], &[]);
-        s.metadata.push(KeyValue {
-            key: KEY_DECISION.into(),
-            value: "clear".into(),
-            source: "user".into(),
-        });
-        assert_eq!(decision(&s), None);
-        s.metadata.push(KeyValue {
-            key: KEY_DECISION.into(),
-            value: "text".into(),
-            source: SOURCE.into(),
-        });
-        assert_eq!(decision(&s), Some(Decision::Text));
-    }
-
-    #[test]
-    fn next_undecided_wraps_and_skips_decided() {
-        let slides = vec![
-            slide(
-                "1",
-                "a",
-                &["q"],
-                &[(KEY_ORDER, "1"), (KEY_DECISION, "clear")],
-            ),
-            slide("2", "b", &["q"], &[(KEY_ORDER, "2")]),
-            slide(
-                "3",
-                "c",
-                &["q"],
-                &[(KEY_ORDER, "3"), (KEY_DECISION, "text")],
-            ),
-        ];
-        let q = queue(&slides, "q");
-        assert_eq!(next_undecided(&q, Some(2)), Some(1));
-        assert_eq!(next_undecided(&q, Some(1)), Some(1));
-        assert_eq!(next_undecided(&q, None), Some(1));
     }
 
     #[test]
@@ -862,29 +603,5 @@ mod tests {
         assert_eq!(s["position"], 1);
         assert!(s["current"].get("name").is_none(), "{s}");
         assert!(!s.to_string().contains("secret-name"));
-    }
-
-    #[test]
-    fn csv_quotes_fields() {
-        let slides = vec![slide(
-            "1",
-            "a,b",
-            &["q"],
-            &[(KEY_DECISION, "text"), (KEY_NOTE, "says \"OK\"")],
-        )];
-        let q = queue(&slides, "q");
-        let csv = decisions_csv(&q);
-        assert!(csv.contains("\"a,b\""), "{csv}");
-        assert!(csv.contains("\"says \"\"OK\"\"\""), "{csv}");
-        assert!(csv.lines().nth(1).unwrap().contains(",text,"));
-    }
-
-    #[test]
-    fn stems_try_names_without_extensions() {
-        assert_eq!(
-            stems("CASE_1_hne.ome.tiff"),
-            ["CASE_1_hne.ome.tiff", "CASE_1_hne.ome", "CASE_1_hne"]
-        );
-        assert_eq!(stems("plain"), ["plain"]);
     }
 }

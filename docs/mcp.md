@@ -25,7 +25,7 @@ stdin, Patina quits.
 Two more ways in, described in [web.md](web.md): in the browser version the
 same tools are on `window.patina` and registered with WebMCP, and a Patina
 server answers MCP at `/mcp` for agents that work on its projects without a
-viewer, with the signed-in user's permissions.
+viewer, with the signed-in user's permissions (compared below).
 
 ## patina-desktop and patina-server
 
@@ -36,7 +36,7 @@ connected can tell them apart:
 |---|---|---|
 | Started by | `patina --mcp` (stdio) | `patina serve` or `patina-server`, at `POST /mcp` (HTTP) |
 | Acts on | the app on this computer: its window, open slide and open project (local or on a server) | every project the signed-in user may see on that server, with no viewer |
-| Tools | every registry command ([commands.md](commands.md)), plus `screenshot` and `wait` | about 35 data tools ([web.md](web.md#remote-mcp-on-the-server)) |
+| Tools | every registry command ([commands.md](commands.md)), plus `screenshot` and `wait` | about 40 data tools ([web.md](web.md#remote-mcp-on-the-server)) |
 
 Register both under these names:
 
@@ -67,7 +67,7 @@ a PHI status per slide that an agent may tighten but never clear.
 | Datasets | `project_create_dataset`, `project_link`, `project_unlink` | `create_dataset`, `link_slides`, `unlink_slides` |
 | Check for PHI | `phi_check` (files on this computer) | `phi_check` (files on the server, as a job) |
 | PHI status | `phi_status`, `phi_set` | `phi_status`, `set_phi` |
-| Review queue | the `needs-review` tag and `review_*` | the `needs-review` tag |
+| Review queue | the `needs-review` tag and `review_*` | the `needs-review` tag and `review_*` ([review.md](review.md#on-a-patina-server)) |
 
 Only the server has: `audit_log` and `annotation_revisions` (history),
 `list_server_files` (browsing the server's slide folders), `list_jobs` and

@@ -3274,7 +3274,7 @@ impl ViewerApp {
     /// Every button runs a `review.*` command.
     #[cfg(not(target_arch = "wasm32"))]
     fn review_section(&mut self, ui: &mut egui::Ui) {
-        use crate::review::{self, Decision};
+        use crate::review::{self, Decision, DecisionKeys};
         let Some(r) = self.state.review.clone() else {
             return;
         };

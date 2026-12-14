@@ -120,3 +120,32 @@ run a review or read one:
 | `review.next`, `review.previous`, `review.next-undecided` | Move through the queue |
 | `review.export` | `path` for the CSV, optional `redactions` for the GeoJSON |
 | `review.import-candidates` | `dir` of `<slide name>.geojson` files |
+
+## On a Patina server
+
+A project on a Patina server ([server.md](server.md)) has the same queue,
+with no viewer needed: an agent or a script can start it, put a detector's
+boxes on the slides, record decisions and export them over HTTP. Decisions
+and order are the same `review.*` pairs, so a review started on the server
+can be finished in the desktop viewer and the other way round.
+`review.by` is the signed-in user's login.
+
+| Route | MCP tool | What it does |
+| --- | --- | --- |
+| `GET /api/v1/projects/{p}/review?tag=` | `review_status` | Every queue slide in order with its decision, note, who and when; counts per decision; the next undecided slide |
+| `POST .../review/start` | `review_start` | `tag`, `reshuffle`: fix the queue order (slides with a place keep it, new ones follow by name) |
+| `POST .../review/decide` | `review_decide` | `slide` (id, or a name unique in the queue), `decision`, optional `note` and `tag`; returns the queue with the next undecided slide |
+| `GET .../review/export?tag=` | `review_export` | `csv`: the decisions as above; `redactions`: the `Redact` regions as one FeatureCollection |
+| `POST .../review/candidates` | `review_import_candidates` | `slides`: slide id or name to GeoJSON (a FeatureCollection, a Feature or a list); replaces each slide's earlier `Candidate` boxes |
+
+Starting a review and recording decisions need the right to annotate.
+Candidate boxes are saved like any annotations: each import is a new
+revision in the slide's history, the boxes belong to whoever imported them,
+and replacing someone else's boxes needs the right to edit others'
+annotations. One slide that fails does not stop the others; the reply says
+which and why. The CSV's `uri` is the slide's address on the server, since
+the server keeps file paths private. Every start, decision and import is in
+the audit log.
+
+There is no blind review on the server: an agent sees slide names anyway,
+and the people reviewing use the desktop viewer, which blinds its panel.

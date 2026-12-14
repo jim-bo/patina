@@ -24,6 +24,8 @@ use base64::Engine;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+use patina_core::review::Decision;
+
 use crate::server::{CSRF_HEADER, Caller, Server, api};
 
 /// Protocol versions spoken, newest first.
@@ -38,9 +40,14 @@ only annotations your access allows. Every change is kept in the annotation hist
 Cell detection and measuring run on the server as background jobs (detect_cells, measure_cells): \
 poll job_status, then read detections_summary. To set up a study: create_project, find the files \
 with list_server_files, then register_slides with each slide's case, a dataset and tags (the tag \
-needs-review queues slides for people to review). Registered slides are checked for PHI in a \
+needs-review queues slides for review). Registered slides are checked for PHI in a \
 background job (phi_check runs it again); phi_status shows each slide's PHI status and set_phi can \
-flag slides but never clear them.";
+flag slides but never clear them. To work through a review queue: review_start, then for each slide \
+in review_status look at it with get_tile (and its Candidate boxes with get_annotations), record \
+review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
+review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
+and the Redact regions as GeoJSON. This is patina-server (data, no viewer); patina-desktop \
+(`patina --mcp`) drives a viewer window instead and has different tools.";
 
 struct McpState {
     server: Arc<Server>,
@@ -172,6 +179,23 @@ fn ps_schema() -> Value {
         }),
         &["project", "slide"],
     )
+}
+
+fn review_tag_schema() -> Value {
+    props(
+        json!({
+            "project": { "type": "string", "description": "Project id, from list_projects." },
+            "tag": { "type": "string", "description": "The queue's tag (default needs-review)." }
+        }),
+        &["project"],
+    )
+}
+
+fn tag_query(args: &Value) -> String {
+    match args["tag"].as_str() {
+        Some(t) if !t.is_empty() => format!("?tag={}", seg(t)),
+        _ => String::new(),
+    }
 }
 
 fn empty_schema() -> Value {
@@ -569,6 +593,130 @@ const TOOLS: &[Tool] = &[
                 Method::POST,
                 format!("{}/phi/check", project(a)?),
                 json!({ "slides": strings(a, "slides") }),
+            ))
+        },
+    },
+    Tool {
+        name: "review_status",
+        title: "Review queue",
+        description: "A project's review queue: the slides with one tag (default needs-review) in queue order, each with its decision (pen-mark, text, clear or unsure), note, who decided and when; counts per decision; and the next undecided slide. The same queue the desktop viewer's review panel works through.",
+        schema: review_tag_schema,
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "{}/review{}",
+                project(a)?,
+                tag_query(a)
+            )))
+        },
+    },
+    Tool {
+        name: "review_start",
+        title: "Start a review",
+        description: "Start or resume a review queue of the project's slides with one tag (default needs-review): fixes the queue order (slides already in the queue keep their place, new ones follow by name; reshuffle orders all afresh). Returns the queue, as review_status does. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "tag": { "type": "string", "description": "Slides with this tag form the queue (default needs-review)." },
+                    "reshuffle": { "type": "boolean", "description": "Order every slide afresh, not only ones without a place." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({ "reshuffle": a["reshuffle"].as_bool().unwrap_or(false) });
+            if let Some(t) = a["tag"].as_str() {
+                body["tag"] = json!(t);
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/review/start", project(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "review_decide",
+        title: "Record a review decision",
+        description: "Record a decision on one queue slide: pen-mark (marker ink only, nothing to redact), text (writing that must be redacted; add Redact annotations over it with save_annotations), clear (nothing written) or unsure (needs a second look), with an optional note. Kept as the slide's review.* key-values with who and when; deciding again replaces it. Returns the queue with the next undecided slide. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slide": { "type": "string", "description": "Slide id (or a name unique in the queue)." },
+                    "decision": { "type": "string", "enum": Decision::ALL.map(Decision::id) },
+                    "note": { "type": "string" },
+                    "tag": { "type": "string", "description": "The queue's tag (default needs-review)." }
+                }),
+                &["project", "slide", "decision"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({
+                "slide": text(a, "slide")?,
+                "decision": text(a, "decision")?,
+            });
+            for k in ["note", "tag"] {
+                if let Some(v) = a[k].as_str() {
+                    body[k] = json!(v);
+                }
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/review/decide", project(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "review_export",
+        title: "Export review decisions",
+        description: "The queue's decisions as CSV text (order, slide id, name, uri, decision, note, decided_by, decided_at) and every annotation of class Redact on queue slides as one GeoJSON FeatureCollection, each feature naming its slide in properties.slide and properties.slide_id.",
+        schema: review_tag_schema,
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "{}/review/export{}",
+                project(a)?,
+                tag_query(a)
+            )))
+        },
+    },
+    Tool {
+        name: "review_import_candidates",
+        title: "Import candidate regions",
+        description: "Put regions a detector flagged on queue slides for the reviewer to look at. slides maps a slide id (or a name unique in the queue) to GeoJSON: a FeatureCollection, a Feature or a list of Features. Features without a class become Candidate. Each slide's earlier Candidate boxes are replaced; boxes a reviewer reclassified (to Redact, say) stay. Each slide is saved as a new annotation revision; one bad slide does not stop the rest. At most 200 slides per call. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slides": {
+                        "type": "object",
+                        "description": "Slide id or name to its GeoJSON regions.",
+                        "additionalProperties": { "type": ["object", "array"] }
+                    },
+                    "tag": { "type": "string", "description": "The queue's tag (default needs-review)." }
+                }),
+                &["project", "slides"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let slides = a["slides"]
+                .as_object()
+                .filter(|o| !o.is_empty())
+                .ok_or("slides must map slide ids to GeoJSON")?;
+            let mut body = json!({ "slides": slides });
+            if let Some(t) = a["tag"].as_str() {
+                body["tag"] = json!(t);
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/review/candidates", project(a)?),
+                body,
             ))
         },
     },

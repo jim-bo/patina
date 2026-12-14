@@ -1,0 +1,390 @@
+//! Review queues on the server: the same queue the desktop viewer's review
+//! panel works through ([`patina_core::review`]), as routes an agent or a
+//! script can drive without a viewer, and so over remote MCP.
+//!
+//! - `GET  /api/v1/projects/{p}/review?tag=` the queue: counts, every slide
+//!   in order with its decision, and the next undecided slide;
+//! - `POST .../review/start` fix the queue order (resuming keeps it);
+//! - `POST .../review/decide` record a decision on a queue slide;
+//! - `GET  .../review/export?tag=` the decisions as CSV and the `Redact`
+//!   regions as one GeoJSON FeatureCollection;
+//! - `POST .../review/candidates` replace queue slides' `Candidate` boxes
+//!   with regions a detector flagged.
+//!
+//! Decisions and order are slide key-value pairs from the source `review`,
+//! so a review started here can be finished in the desktop viewer, and the
+//! other way round. Every change goes through the server's permission
+//! checks (deciding and importing need the right to annotate; replacing
+//! someone else's candidate boxes needs the right to edit others'
+//! annotations), the annotation history and the audit log.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use axum::extract::{Path as UrlPath, Query, State};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use patina_core::Action;
+use patina_core::project::{ProjectStore, Slide, SlideFilter, SlideQuery};
+use patina_core::review::{
+    self as rv, DEFAULT_TAG, Decision, KEY_AT, KEY_BY, KEY_NOTE, KEY_ORDER, SOURCE,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::annotations;
+use crate::db;
+use crate::error::{ApiError, ApiResult};
+use crate::server::{Caller, Handle, Server, St, p_id, slide_url};
+
+/// Most slides one `review/candidates` call may change.
+pub const CANDIDATES_MAX: usize = 200;
+
+#[derive(Deserialize, Default)]
+struct TagQuery {
+    tag: Option<String>,
+}
+
+fn tag_or_default(tag: Option<String>) -> String {
+    tag.filter(|t| !t.is_empty())
+        .unwrap_or_else(|| DEFAULT_TAG.to_owned())
+}
+
+/// The project's slides with `tag`, with their URIs pointing at this server
+/// (file paths stay private).
+async fn tagged(h: &Handle, project: &str, tag: &str) -> ApiResult<Vec<Slide>> {
+    let q = SlideQuery {
+        filter: SlideFilter {
+            tags: vec![tag.to_owned()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut v = h.store.query_slides(&p_id(h), &q).await?;
+    for s in &mut v {
+        s.uri = slide_url(project, &s.id);
+    }
+    Ok(v)
+}
+
+/// The queue as the status route returns it.
+fn status(tag: &str, slides: &[Slide]) -> Value {
+    let q = rv::queue(slides, tag);
+    let (counts, decided) = rv::counts(&q);
+    let next = rv::next_undecided(&q, None)
+        .map(|i| json!({ "position": i + 1, "id": q[i].id, "name": q[i].name }));
+    let list: Vec<Value> = q
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            json!({
+                "position": i + 1,
+                "id": s.id,
+                "name": s.name,
+                "ordered": rv::order(s).is_some(),
+                "decision": rv::decision(s).map(Decision::id),
+                "note": rv::pair(s, KEY_NOTE),
+                "decided_by": rv::pair(s, KEY_BY),
+                "decided_at": rv::pair(s, KEY_AT),
+            })
+        })
+        .collect();
+    json!({
+        "tag": tag,
+        "total": q.len(),
+        "decided": decided,
+        "remaining": q.len() - decided,
+        "counts": counts,
+        "next": next,
+        "slides": list,
+    })
+}
+
+/// A queue slide by id or name.
+fn find<'a>(slides: &'a [Slide], tag: &str, slide: &str) -> ApiResult<&'a Slide> {
+    let mut hits = slides.iter().filter(|s| s.id == slide || s.name == slide);
+    let s = hits
+        .next()
+        .ok_or_else(|| ApiError::not_found(format!("no slide {slide} is tagged {tag}")))?;
+    if s.id != slide && hits.next().is_some() {
+        return Err(ApiError::bad(format!(
+            "several slides tagged {tag} are named {slide}; use the slide id"
+        )));
+    }
+    Ok(s)
+}
+
+async fn get_status(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Query(q): Query<TagQuery>,
+) -> ApiResult<Json<Value>> {
+    let tag = tag_or_default(q.tag);
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(status(&tag, &tagged(&h, &p, &tag).await?)))
+}
+
+#[derive(Deserialize, Default)]
+struct StartBody {
+    tag: Option<String>,
+    #[serde(default)]
+    reshuffle: bool,
+}
+
+/// Fix the queue order: slides with a place keep it, new ones follow by
+/// name. Starting again resumes; `reshuffle` orders every slide afresh.
+async fn start(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    body: Option<Json<StartBody>>,
+) -> ApiResult<Json<Value>> {
+    let b = body.map(|b| b.0).unwrap_or_default();
+    let tag = tag_or_default(b.tag);
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let slides = tagged(&h, &p, &tag).await?;
+    if slides.is_empty() {
+        return Err(ApiError::bad(format!(
+            "no slides in the project are tagged {tag}"
+        )));
+    }
+    let plan = rv::plan_order(&slides, b.reshuffle, |new| {
+        new.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    });
+    for (id, want) in &plan {
+        h.store
+            .set_metadata(
+                &p_id(&h),
+                std::slice::from_ref(id),
+                SOURCE,
+                &[(KEY_ORDER.to_owned(), want.clone())],
+            )
+            .await?;
+    }
+    if !plan.is_empty() {
+        st.audit(
+            &c.user,
+            "review_start",
+            Some(&p),
+            None,
+            json!({ "tag": tag, "ordered": plan.len(), "reshuffle": b.reshuffle }),
+        );
+    }
+    Ok(Json(status(&tag, &tagged(&h, &p, &tag).await?)))
+}
+
+#[derive(Deserialize)]
+struct DecideBody {
+    slide: String,
+    decision: String,
+    note: Option<String>,
+    tag: Option<String>,
+}
+
+/// Record a decision (with who and when) on one queue slide. Deciding again
+/// replaces the earlier decision; the audit log keeps both.
+async fn decide(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<DecideBody>,
+) -> ApiResult<Json<Value>> {
+    let tag = tag_or_default(b.tag);
+    let d = Decision::parse(&b.decision).ok_or_else(|| {
+        ApiError::bad(format!(
+            "decision is one of {}",
+            Decision::ALL.map(Decision::id).join(", ")
+        ))
+    })?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let slides = tagged(&h, &p, &tag).await?;
+    let s = find(&slides, &tag, &b.slide)?.clone();
+    let pairs = rv::decision_pairs(d, &c.user.login, Some(db::now()), b.note.clone());
+    h.store
+        .set_metadata(&p_id(&h), std::slice::from_ref(&s.id), SOURCE, &pairs)
+        .await?;
+    // A note from an earlier decision must not outlive a new one without.
+    if b.note.is_none() && rv::pair(&s, KEY_NOTE).is_some() {
+        h.store
+            .remove_metadata(
+                &p_id(&h),
+                std::slice::from_ref(&s.id),
+                Some(SOURCE),
+                &[KEY_NOTE.to_owned()],
+            )
+            .await?;
+    }
+    st.audit(
+        &c.user,
+        "review_decide",
+        Some(&p),
+        Some(&s.id),
+        json!({ "tag": tag, "decision": d.id(), "note": b.note }),
+    );
+    let mut out = status(&tag, &tagged(&h, &p, &tag).await?);
+    out["decided_slide"] = json!({ "id": s.id, "name": s.name, "decision": d.id() });
+    Ok(Json(out))
+}
+
+/// The decisions as CSV and every `Redact` region on queue slides.
+async fn export(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Query(q): Query<TagQuery>,
+) -> ApiResult<Json<Value>> {
+    let tag = tag_or_default(q.tag);
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let slides = tagged(&h, &p, &tag).await?;
+    let queue = rv::queue(&slides, &tag);
+    let mut features = Vec::new();
+    for s in &queue {
+        let saved = h.store.load_annotations(&p_id(&h), &s.id).await?;
+        features.extend(rv::slide_redactions(s, &saved.features));
+    }
+    Ok(Json(json!({
+        "tag": tag,
+        "slides": queue.len(),
+        "csv": rv::decisions_csv(&queue),
+        "redactions": { "type": "FeatureCollection", "features": features },
+    })))
+}
+
+#[derive(Deserialize)]
+struct CandidatesBody {
+    /// Slide id or name to GeoJSON (a FeatureCollection, a Feature or a list
+    /// of Features).
+    slides: BTreeMap<String, Value>,
+    tag: Option<String>,
+}
+
+/// Give each new candidate an id unique to this import, so a box a
+/// reviewer kept from an earlier import never clashes with it.
+fn with_ids(mut features: Vec<Value>, stamp: &str) -> Vec<Value> {
+    for (i, f) in features.iter_mut().enumerate() {
+        let has = f["id"].as_str().is_some_and(|s| !s.is_empty())
+            || f["properties"]["id"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty());
+        if !has {
+            f["id"] = json!(format!("candidate-{stamp}-{}", i + 1));
+        }
+    }
+    features
+}
+
+/// Replace queue slides' `Candidate` boxes with new ones. Boxes a reviewer
+/// reclassified are no longer candidates and stay. Each slide is saved as
+/// a new annotation revision, as `save_annotations` would.
+async fn candidates(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<CandidatesBody>,
+) -> ApiResult<Json<Value>> {
+    let tag = tag_or_default(b.tag);
+    if b.slides.is_empty() {
+        return Err(ApiError::bad("slides must name at least one slide"));
+    }
+    if b.slides.len() > CANDIDATES_MAX {
+        return Err(ApiError::bad(format!(
+            "at most {CANDIDATES_MAX} slides per call"
+        )));
+    }
+    let (h, _g, access) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let slides = tagged(&h, &p, &tag).await?;
+    let pid = p_id(&h);
+    let now = db::now();
+    // Random, so two imports in the same second never share ids.
+    let stamp: String = crate::auth::new_token()?
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(10)
+        .collect();
+    let mut results = Vec::new();
+    let (mut done, mut added) = (0, 0);
+    for (key, geojson) in &b.slides {
+        let one = async {
+            let s = find(&slides, &tag, key)?;
+            let new = rv::candidate_features(geojson).map_err(ApiError::bad)?;
+            for f in &new {
+                patina_core::geojson::from_feature(f).map_err(ApiError::bad)?;
+            }
+            let n = new.len();
+            let saved = h.store.load_annotations(&pid, &s.id).await?;
+            let all = rv::replace_candidates(&saved.features, with_ids(new, &stamp));
+            let (features, changes) = annotations::check_save(&access, &saved.features, all, &now)
+                .map_err(ApiError::forbidden)?;
+            let json_text = features.to_string();
+            let count = features["features"].as_array().map_or(0, Vec::len);
+            let revision = h
+                .store
+                .save_annotations(&pid, &s.id, features, saved.revision)
+                .await?;
+            st.db
+                .add_revision(&p, &s.id, revision, &c.user.login, count, &json_text)?;
+            st.audit(
+                &c.user,
+                "review_candidates",
+                Some(&p),
+                Some(&s.id),
+                json!({
+                    "revision": revision,
+                    "added": changes.added,
+                    "changed": changes.changed,
+                    "deleted": changes.deleted,
+                }),
+            );
+            Ok::<_, ApiError>(json!({
+                "slide": key,
+                "id": s.id,
+                "candidates": n,
+                "revision": revision,
+            }))
+        };
+        // One bad slide does not stop the rest.
+        match one.await {
+            Ok(v) => {
+                done += 1;
+                added += v["candidates"].as_u64().unwrap_or(0);
+                results.push(v);
+            }
+            Err(e) => results.push(json!({ "slide": key, "error": e.message })),
+        }
+    }
+    Ok(Json(json!({
+        "tag": tag,
+        "slides": done,
+        "candidates": added,
+        "results": results,
+    })))
+}
+
+pub(crate) fn routes() -> Router<Arc<Server>> {
+    let base = "/api/v1/projects/{p}/review";
+    Router::new()
+        .route(base, get(get_status))
+        .route(&format!("{base}/start"), post(start))
+        .route(&format!("{base}/decide"), post(decide))
+        .route(&format!("{base}/export"), get(export))
+        .route(&format!("{base}/candidates"), post(candidates))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_candidates_get_ids_and_keep_their_own() {
+        let out = with_ids(
+            vec![
+                json!({"type": "Feature", "properties": {}}),
+                json!({"type": "Feature", "id": "mine", "properties": {}}),
+            ],
+            "x7Kq2",
+        );
+        assert_eq!(out[0]["id"], "candidate-x7Kq2-1");
+        assert_eq!(out[1]["id"], "mine");
+    }
+}

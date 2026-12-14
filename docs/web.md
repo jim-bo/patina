@@ -109,7 +109,10 @@ Tools: `whoami`, `list_projects`, `project_access`, `list_slides`,
 `save_annotations`, `annotation_revisions`, `list_datasets`, `list_tags`,
 `tag_slides`, `set_metadata`, `audit_log`; for setting up a study
 `create_project`, `list_server_files`, `register_slides`, `create_dataset`,
-`link_slides`, `unlink_slides`, `phi_check`, `phi_status` and `set_phi`; and for analysis
+`link_slides`, `unlink_slides`, `phi_check`, `phi_status` and `set_phi`; for
+working through a review queue `review_status`, `review_start`,
+`review_decide`, `review_export` and `review_import_candidates`
+([review.md](review.md#on-a-patina-server)); and for analysis
 on the server `list_detectors`, `list_models`, `download_models`
 (administrators), `detect_cells`, `measure_cells`, `job_status`, `list_jobs`,
 `cancel_job` and `detections_summary`. Each call is replayed as a
@@ -149,6 +152,11 @@ people to review:
    ([reference/phi-checks.md](reference/phi-checks.md)). Over the API,
    `PUT /projects/{p}/phi` also lets someone who may organise the project put
    a slide back to `unknown`.
+5. `review_start` fixes the review queue's order, `review_import_candidates`
+   adds a detector's boxes, and `review_decide` records a decision on each
+   slide; `review_export` returns the decisions as CSV and the `Redact`
+   regions as GeoJSON. People can finish the same queue in the desktop
+   viewer ([review.md](review.md#on-a-patina-server)).
 
 Registering needs the rights to organise and annotate in the project; every
 step is in the audit log (`project_create`, `dataset_create`,
