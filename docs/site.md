@@ -11,6 +11,8 @@ A Patina server has its own web pages around the browser viewer:
 | `/theme/...` | Everyone | The pages' stylesheet, script, logo and your theme's files. |
 | `/app/` | Everyone (it signs in through the API) | The browser viewer ([web.md](web.md)). |
 
+![A branded landing page: the deployer's text, a notice, and the sign-in box with a single sign-on button above the password form](screenshots/site-landing.png)
+
 These pages are plain HTML rendered by the server from templates, so they
 load at once, password managers fill the sign-in form, and they work with a
 screen reader and on a phone. You can change how they look and what they say
