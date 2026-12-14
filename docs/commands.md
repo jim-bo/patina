@@ -303,6 +303,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `review.previous` | Previous slide in review | yes |  |  | Open the previous slide in the review queue (wrapping). |
 | `review.next-undecided` | Next undecided slide | yes |  |  | Open the next slide in the review queue that has no decision. |
 | `review.export` | Export review decisions | yes | yes |  | Write the queue's decisions as CSV (order, slide id, name, path, decision, note, who, when) and, optionally, every annotation of class Redact on queue slides as one GeoJSON FeatureCollection with the slide named in each feature. |
+| `review.sheet` | PHI decision sheet | yes | yes |  | A slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide) with a plain reason, the masked value, the answers it takes and the answer given; the outcome so far; and any sign-off. Agents may read it; a person answers and signs off in the review panel. |
+| `review.answer` | Answer a PHI sheet item | yes |  |  | Answer one item on a slide's PHI decision sheet (null clears it). A person's to do. |
+| `review.sign-off` | Sign off PHI review | yes |  |  | Sign off a slide's PHI review once every item is answered and none is unsure. Sets its PHI status to contains_phi (something must be removed; it needs a de-identified copy) or deidentified (certified as it stands). A person's to do. |
+| `review.second-look` | Send for a second look | yes |  |  | Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged. |
+| `review.show-item` | Show a PHI sheet mark | yes | yes |  | Zoom to a mark on the open slide's PHI decision sheet and select its box. |
 | `review.import-candidates` | Import candidate regions | yes |  |  | Add regions a detector flagged to each queue slide's saved annotations, from <slide name>.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay. |
 
 ## `selection`

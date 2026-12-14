@@ -717,6 +717,20 @@ impl ProjectStore for ServerStore {
         Ok(c.count)
     }
 
+    async fn sign_off_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        note: Option<String>,
+    ) -> Result<String> {
+        let v: serde_json::Value = self.req(
+            "POST",
+            &format!("{}/review/sign-off", Self::p(project)),
+            Some(json!({ "slide": slide, "note": note })),
+        )?;
+        Ok(v["phi"].as_str().unwrap_or_default().to_owned())
+    }
+
     async fn link_slides(
         &self,
         project: &ProjectId,

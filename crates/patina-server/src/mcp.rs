@@ -46,7 +46,8 @@ flag slides but never clear them. To work through a review queue: review_start, 
 in review_status look at it with get_tile (and its Candidate boxes with get_annotations), record \
 review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
 review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
-and the Redact regions as GeoJSON. This is patina-server (data, no viewer); patina-desktop \
+and the Redact regions as GeoJSON. review_sheet shows what a person must answer on a slide before \
+signing it off; only a person signs off. This is patina-server (data, no viewer); patina-desktop \
 (`patina --mcp`) drives a viewer window instead and has different tools.";
 
 struct McpState {
@@ -682,6 +683,28 @@ const TOOLS: &[Tool] = &[
                 "{}/review/export{}",
                 project(a)?,
                 tag_query(a)
+            )))
+        },
+    },
+    Tool {
+        name: "review_sheet",
+        title: "PHI decision sheet",
+        description: "One slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide), each with a plain-language reason, the masked value, the answers it takes and the answer a reviewer gave; plus the outcome so far (answered, unsure, whether the slide contains PHI and what a de-identified copy would remove) and any sign-off. Read only: answering and signing off are for a person in the viewer.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slide": { "type": "string", "description": "Slide id (or a name unique in the project)." }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "{}/review/sheet?slide={}",
+                project(a)?,
+                seg(&text(a, "slide")?)
             )))
         },
     },
