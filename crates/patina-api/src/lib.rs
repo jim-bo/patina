@@ -386,6 +386,10 @@ pub trait Viewer {
     /// thumbnails and file details read in the background.
     fn project_changed(&mut self) {}
 
+    /// Save the open project slide's annotation edits now, if any wait for
+    /// the next autosave.
+    fn save_open_annotations(&mut self) {}
+
     /// Something other than the viewer (the PHI check) changed the stored
     /// annotations of `slide`. If it is open, its candidate boxes are taken
     /// from the store, keeping the viewer's own unsaved edits.

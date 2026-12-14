@@ -747,6 +747,9 @@ pub fn answer(
     Ok(out)
 }
 
+/// Key-value pairs to write under the `review` source.
+pub type Pairs = Vec<(String, String)>;
+
 /// Check that `sheet` can be signed off and return the PHI status it sets
 /// and the review pairs to write. Refused while any item is unanswered or
 /// unsure, and for a slide the PHI check has not seen.
@@ -755,7 +758,7 @@ pub fn sign_off(
     by: &str,
     at: Option<String>,
     note: Option<String>,
-) -> Result<(&'static str, Vec<(String, String)>), String> {
+) -> Result<(&'static str, Pairs), String> {
     if !sheet.checked {
         return Err("this slide has not been checked for PHI; check it first".into());
     }

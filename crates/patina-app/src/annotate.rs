@@ -572,6 +572,9 @@ pub struct PaintOptions {
     pub show: bool,
     pub fill: bool,
     pub names: bool,
+    /// Labels drawn in place of names, by annotation id, shown even when
+    /// names are hidden: the PHI decision sheet's numbers for its marks.
+    pub labels: std::collections::HashMap<String, String>,
 }
 
 fn with_alpha(c: [u8; 3], a: f32) -> Color32 {
@@ -773,9 +776,11 @@ fn draw_annotation(
             );
         }
     }
-    if opts.names
-        && let Some(n) = &a.name
-    {
+    let label = opts
+        .labels
+        .get(&a.id)
+        .or(if opts.names { a.name.as_ref() } else { None });
+    if let Some(n) = label {
         // On a dark label, kept inside the canvas so names of shapes at
         // the edge stay readable; long names are cut short.
         let b = a.shape.bounds();

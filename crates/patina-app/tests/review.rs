@@ -291,3 +291,189 @@ fn review_commands_are_listed_for_agents() {
         assert!(ids.iter().any(|x| x == id), "{id} missing");
     }
 }
+
+/// A stored PHI report, as the check leaves it: two metadata fields, a
+/// label with text on it and one ink box on the slide.
+fn phi_report() -> Value {
+    json!({
+        "schema": 1, "status": "flagged", "checked_at": "2026-12-14T10:00:00Z",
+        "findings": [
+            {"location": "tiff/ifd[0]/tag 270/aperio/Date", "kind": "date", "severity": "high", "excerpt": "12/0*/2*"},
+            {"location": "tiff/ifd[0]/tag 270/aperio/Rack", "kind": "unclassified", "severity": "low", "excerpt": "1*"},
+            {"location": "image/label/text[0]", "kind": "label-text", "severity": "medium", "excerpt": "J. S****"},
+            {"location": "image/overview/ink[0]", "kind": "pen-mark", "severity": "medium"}
+        ],
+        "regions": [{"image": "slide", "kind": "ink", "bbox": [2000.0, 2000.0, 2600.0, 2500.0], "excerpt": ""}]
+    })
+}
+
+#[test]
+fn decision_sheet_asks_per_finding_and_sign_off_sets_phi_status() {
+    let dir = temp_dir("sheet");
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 820.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, StartOptions::default()));
+    settle(&mut h);
+    project(&mut h, &dir);
+    // The PHI check's pairs and its box on the slide, as patina_phi::record
+    // leaves them.
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({
+            "slides": ["Demo slide"],
+            "source": "phi",
+            "pairs": {"PHI check": "flagged", "PHI report": phi_report().to_string()},
+        }),
+    );
+    run(&mut h, "project.open-slide", json!({"slide": "Demo slide"}));
+    settle(&mut h);
+    run(
+        &mut h,
+        "objects.import",
+        json!({ "geojson": {"type": "Feature", "id": "phi-0",
+            "geometry": {"type": "Polygon", "coordinates": [[[2000, 2000], [2600, 2000], [2600, 2500], [2000, 2500], [2000, 2000]]]},
+            "properties": {"objectType": "annotation", "name": "Pen mark",
+                "classification": {"name": "Candidate", "color": [240, 180, 0]},
+                "phi": {"kind": "ink", "excerpt": ""}}} }),
+    );
+    settle(&mut h);
+
+    // An agent can read the sheet: one item per finding, numbered.
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    let keys: Vec<&str> = sheet["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "field:tiff/ifd[0]/tag 270/aperio/Date",
+            "field:tiff/ifd[0]/tag 270/aperio/Rack",
+            "image:label",
+            "mark:phi-0",
+        ],
+        "{sheet}"
+    );
+    assert_eq!(sheet["items"][3]["number"], "4.1");
+    assert_eq!(sheet["outcome"]["answered"], 0);
+    // ...but answering and signing off are a person's.
+    let e = h
+        .state_mut()
+        .invoke(
+            "review.answer",
+            &json!({"key": "image:label", "answer": "drop"}),
+            Source::Agent,
+        )
+        .unwrap_err();
+    assert!(e.contains("person"), "{e}");
+
+    // The panel shows without starting a review: the slide is flagged.
+    assert!(h.query_by_label("PHI review").is_some(), "the sheet shows");
+    assert!(
+        h.query_by_label(
+            "Is each mark writing that could identify someone, or a pathologist's pen mark?"
+        )
+        .is_some()
+    );
+
+    let person = |h: &mut Harness<'_, ViewerApp>, id: &str, args: Value| {
+        let out = h.state_mut().invoke(id, &args, Source::User);
+        settle(h);
+        out
+    };
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": "field:tiff/ifd[0]/tag 270/aperio/Date", "answer": "strip"}),
+    )
+    .unwrap();
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": "field:tiff/ifd[0]/tag 270/aperio/Rack", "answer": "keep"}),
+    )
+    .unwrap();
+    // The label takes drop or keep, not crop.
+    assert!(
+        person(
+            &mut h,
+            "review.answer",
+            json!({"key": "image:label", "answer": "crop"})
+        )
+        .is_err()
+    );
+    // A click in the panel answers too.
+    h.get_by_label("Has PHI: drop").click();
+    settle(&mut h);
+    let e = person(&mut h, "review.sign-off", json!({})).unwrap_err();
+    assert!(e.contains("1 item still needs an answer"), "{e}");
+    let shown = person(&mut h, "review.show-item", json!({"key": "mark:phi-0"})).unwrap();
+    assert_eq!(shown["annotation"], "phi-0");
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("phi-decision-sheet.png"))
+            .unwrap();
+    }
+
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": "mark:phi-0", "answer": "pen_mark"}),
+    )
+    .unwrap();
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(sheet["outcome"]["answered"], 4, "{sheet}");
+    assert_eq!(
+        sheet["outcome"]["summary"],
+        "Contains PHI. A de-identified copy will strip 1 metadata field and drop the label."
+    );
+
+    // Sign off: the PHI status follows the answers.
+    let done = person(&mut h, "review.sign-off", json!({"note": "name on label"})).unwrap();
+    assert_eq!(done["phi"], "contains_phi", "{done}");
+    let st = run(&mut h, "phi.status", json!({}));
+    let row = st["slides"]
+        .as_array()
+        .or_else(|| st.as_array())
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Demo slide")
+        .unwrap()
+        .clone();
+    assert_eq!(row["phi"], "contains_phi", "{st}");
+    let s = run(&mut h, "project.slide", json!({ "slide": "Demo slide" }));
+    let md = s["metadata"].as_array().unwrap();
+    let get = |k: &str| {
+        md.iter()
+            .find(|kv| kv["key"] == k && kv["source"] == "review")
+            .map(|kv| kv["value"].clone())
+    };
+    assert_eq!(get("review.outcome"), Some(json!("contains_phi")));
+    assert_eq!(get("review.decision"), Some(json!("pen-mark")));
+    assert_eq!(get("review.copy"), Some(json!("needed")));
+
+    // Keeping the label instead certifies the slide as it stands.
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": "field:tiff/ifd[0]/tag 270/aperio/Date", "answer": "keep"}),
+    )
+    .unwrap();
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": "image:label", "answer": "keep"}),
+    )
+    .unwrap();
+    let done = person(&mut h, "review.sign-off", json!({})).unwrap();
+    assert_eq!(done["phi"], "deidentified", "{done}");
+    std::fs::remove_dir_all(dir).ok();
+}

@@ -7,8 +7,11 @@ Phase 10a of the plan; the research behind it is
 [reference/phi-checks.md](reference/phi-checks.md).
 
 A clean result means the check found nothing, not that the slide is
-de-identified. Only a person can certify that (Phase 10b), and the review
-queue ([review.md](review.md)) is where a person looks.
+de-identified. Only a person can certify that, by signing off the slide's
+decision sheet in the review panel
+([review.md](review.md#the-phi-decision-sheet)): every finding becomes a
+question, and the answers set the status to `contains_phi` or
+`deidentified`.
 
 ## Running it
 
@@ -108,8 +111,9 @@ server's status.
 
 Each check also sets the slide's PHI status in the project, as a server
 does: `flagged` or `no_findings`, recorded as set by `phi-check`, keeping a
-person's `contains_phi` or `deidentified`. Nobody sets `no_findings` or
-`deidentified` by hand, and an agent or script may only tighten a status
+person's `contains_phi` or `deidentified`. Nobody sets `no_findings` by
+hand, `deidentified` comes only from a person's sign-off of the decision
+sheet, and an agent or script may only tighten a status
 (`flagged`, `contains_phi`); these rules are in `patina_core::setup` and
 are the same on a server. The status goes with the slide when a project is
 saved as a file.

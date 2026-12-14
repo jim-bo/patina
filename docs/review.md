@@ -10,6 +10,63 @@ use; the queue is a tag and the answers are four fixed choices plus a note.
 Everything is kept in the project file, so a review can stop and resume, be
 shared by copying the `.patina` file, and be read by scripts.
 
+## The PHI decision sheet
+
+On a slide the PHI check ([phi.md](phi.md)) has flagged, the review panel
+opens by itself, whether or not a review is running, and shows the
+**decision sheet**: every finding of the check as a numbered question, so
+the reviewer knows exactly what to decide and what to record. The answers
+add up to the slide's PHI status when the reviewer signs off.
+
+![The decision sheet beside a slide](screenshots/phi-decision-sheet.png)
+
+The sheet has four sections, in the order a reviewer works. A section with
+nothing in it says so ("No macro image"), so the reviewer sees it was
+looked at; a finished section folds away and lists its answers.
+
+| Section | Question | Answers |
+| --- | --- | --- |
+| 1. Metadata | Should each flagged field be removed from a shared copy? | PHI: strip · Not PHI: keep |
+| 2. Label image | Does the label identify anyone? | Has PHI: drop · No PHI: keep |
+| 3. Macro and other images | Does the image show the label, writing or anything identifying? | Has PHI: drop · Crop to tissue (macro) · No PHI: keep |
+| 4. Marks on the slide | Is each mark writing that could identify someone, or a pathologist's pen mark? | Writing: redact · Pen mark: keep · Not ink: dismiss |
+
+Every item can also be answered **Unsure**. Each item shows a plain reason
+("Looks like a surgical pathology accession number"), the masked value or
+text read, and, on hover, where the check found it and which rule raised
+it. Each section carries a line of guidance. Marks are numbered the same way
+on the slide ("4.2 Ink mark") and in the sheet, with the answer beside the
+number once given; **Show** zooms to the box and selects it. `Candidate`
+boxes imported from another detector (below) are marks too.
+
+Under the sections, **Outcome so far** says what the answers mean, for
+example "Contains PHI. A de-identified copy will strip 3 metadata fields,
+drop the label and redact 1 region."
+
+- **Sign off** is enabled once every item has an answer and none is unsure.
+  It records the slide-level decision (writing redacted is `text`, a pen
+  mark kept is `pen-mark`, otherwise `clear`), the note, who and when, and
+  sets the slide's PHI status:
+  - any answer that removes something (strip, drop, crop, redact):
+    **`contains_phi`**, and `review.copy` is `needed` (de-identified copies
+    are Phase 10c);
+  - otherwise **`deidentified`**: the signer certifies the slide as it
+    stands. A slide the check found nothing on is signed off the same way.
+- **Send for a second look** records the decision `unsure` with the note
+  and leaves the PHI status as it is.
+
+While a review runs, signing off or sending for a second look opens the next
+undecided slide. A slide that was never checked has no sheet; the panel shows
+the four decisions below instead, so queues for other purposes work as before.
+
+Sign-off is the only way a person sets `deidentified`, and only a person
+signs off: agents and scripts can read the sheet (`review.sheet`, and
+`review_sheet` on a server) but `review.answer`, `review.sign-off` and
+`review.second-look` refuse them. Answers are kept as the slide pair
+`review.items` (a JSON object from item key to answer), the outcome as
+`review.outcome`. An export counts marks answered *redact* as redaction
+regions, alongside `Redact` annotations.
+
 ## Working through a queue
 
 1. Put the slides in a project and tag the ones to check `needs-review`
@@ -120,6 +177,11 @@ run a review or read one:
 | `review.next`, `review.previous`, `review.next-undecided` | Move through the queue |
 | `review.export` | `path` for the CSV, optional `redactions` for the GeoJSON |
 | `review.import-candidates` | `dir` of `<slide name>.geojson` files |
+| `review.sheet` | A slide's decision sheet (the open one by default): items, answers, outcome, sign-off |
+| `review.answer` | `key`, `answer` (null clears it), optional `slide`; a person only |
+| `review.sign-off` | Optional `note`, `slide`, `advance`; a person only |
+| `review.second-look` | Decision `unsure` with an optional `note`; a person only |
+| `review.show-item` | `key`: zoom to a mark and select its box |
 
 ## On a Patina server
 
@@ -137,6 +199,15 @@ can be finished in the desktop viewer and the other way round.
 | `POST .../review/decide` | `review_decide` | `slide` (id, or a name unique in the queue), `decision`, optional `note` and `tag`; returns the queue with the next undecided slide |
 | `GET .../review/export?tag=` | `review_export` | `csv`: the decisions as above; `redactions`: the `Redact` regions as one FeatureCollection |
 | `POST .../review/candidates` | `review_import_candidates` | `slides`: slide id or name to GeoJSON (a FeatureCollection, a Feature or a list); replaces each slide's earlier `Candidate` boxes |
+| `GET .../review/sheet?slide=` | `review_sheet` | One slide's decision sheet, as `review.sheet` returns it |
+| `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
+| `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
+
+Answering and signing off have no MCP tools: a person does them, in the
+desktop viewer (which calls these routes for a server project) or a script
+acting for them. Signing off needs the right to annotate and is in the audit
+log as `review_sign_off`, with the status before and after, the answers and
+the outcome; each answer is `review_answer`.
 
 Starting a review and recording decisions need the right to annotate.
 Candidate boxes are saved like any annotations: each import is a new

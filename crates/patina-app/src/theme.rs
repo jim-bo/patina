@@ -46,6 +46,9 @@ pub mod tokens {
     pub const ACCENT_BG: Color32 = Color32::from_rgb(0x1f, 0x3b, 0x66);
     pub const WARNING: Color32 = Color32::from_rgb(0xe3, 0xa0, 0x08);
     pub const ERROR: Color32 = Color32::from_rgb(0xf8, 0x51, 0x49);
+    /// Done: an answered item, a signed-off slide.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub const SUCCESS: Color32 = Color32::from_rgb(0x3f, 0xb9, 0x50);
 
     /// Corner radii: controls, then windows and popups.
     pub const RADIUS: u8 = 5;
