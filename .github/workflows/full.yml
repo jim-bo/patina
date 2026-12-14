@@ -9,9 +9,10 @@ name: Full checks
 #     (release.yml builds the release from the same v* tags);
 #   - by hand: Actions > Full checks > Run workflow, or
 #     `gh workflow run full.yml --ref <branch>`;
-#   - on a pull request labelled `full-ci` (add the label to run them; each
-#     new push re-runs them while the label is on);
-#   - weekly on main.
+#   - on a pull request labelled `full-ci`, only when the owner asks for
+#     it (each new push re-runs them while the label is on).
+# No schedule: the owner runs them on request or by tag. Which tags count
+# as staging or release candidates is not settled yet.
 # See docs/testing.md.
 on:
   push:
@@ -22,8 +23,6 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+-*"
   pull_request:
     types: [labeled, synchronize, reopened]
-  schedule:
-    - cron: "29 5 * * 1" # Mondays 05:29 UTC
   workflow_dispatch:
 
 concurrency:
