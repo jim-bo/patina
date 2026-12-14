@@ -1312,6 +1312,21 @@ impl ProjectStore for LocalStore {
         Ok(ids.len())
     }
 
+    async fn sign_off_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        note: Option<String>,
+    ) -> Result<String> {
+        let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let by = self.actor();
+        let reason = note.clone().unwrap_or_default();
+        let state =
+            patina_core::review_sheet::write_sign_off(self, project, slide, &by, note).await?;
+        self.write_phi(&[id], state, &reason, &by)?;
+        Ok(state.to_owned())
+    }
+
     async fn record_phi_check(
         &self,
         project: &ProjectId,

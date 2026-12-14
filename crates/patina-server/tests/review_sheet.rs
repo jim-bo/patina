@@ -1,0 +1,289 @@
+//! The PHI decision sheet on a server: an agent reads it over MCP, a
+//! person answers and signs off over HTTP (as the desktop viewer does for a
+//! server project), and sign-off sets the slide's PHI status.
+
+use std::sync::Arc;
+
+use patina_core::{GroupRole, PermissionLevel};
+use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::{Config, Server, auth};
+use serde_json::{Value, json};
+
+const PASSWORD: &str = "a good password";
+
+struct T {
+    url: String,
+    _server: Arc<Server>,
+    _dir: tempfile::TempDir,
+    _rt: tokio::runtime::Runtime,
+}
+
+fn start(cfg: impl FnOnce(&std::path::Path) -> Config) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    server
+        .db
+        .create_user("admin", "Admin", Some(&hash), true)
+        .unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = patina_server::app(server.clone());
+    rt.spawn(async move { axum::serve(listener, app).await.unwrap() });
+    T {
+        url: format!("http://{addr}"),
+        _server: server,
+        _dir: dir,
+        _rt: rt,
+    }
+}
+
+fn mcp(t: &T, token: &str, body: Value) -> Value {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let req = ureq::http::Request::builder()
+        .method("POST")
+        .uri(format!("{}/mcp", t.url))
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .unwrap();
+    let mut resp = agent.run(req).unwrap();
+    let bytes = resp.body_mut().read_to_vec().unwrap();
+    assert_eq!(
+        resp.status().as_u16(),
+        200,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+fn call(t: &T, token: &str, name: &str, args: Value) -> Value {
+    mcp(
+        t,
+        token,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}),
+    )["result"]
+        .clone()
+}
+
+fn ok(r: &Value) -> &Value {
+    assert!(r["isError"].is_null(), "{r}");
+    &r["structuredContent"]
+}
+
+/// A one-level, one-channel OME-Zarr slide at `dir/name`.
+fn tiny_zarr(dir: &std::path::Path, name: &str) -> String {
+    let root = dir.join(name);
+    let write = |rel: &str, bytes: &[u8]| {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, bytes).unwrap();
+    };
+    let attrs = json!({ "multiscales": [{
+        "version": "0.4",
+        "axes": [{"name": "c", "type": "channel"}, {"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+        "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1.0, 0.5, 0.5]}]}]
+    }]});
+    write(".zattrs", attrs.to_string().as_bytes());
+    let zarray = json!({
+        "zarr_format": 2, "shape": [1, 48, 64], "chunks": [1, 48, 64],
+        "dtype": "|u1", "compressor": null, "fill_value": 0,
+        "order": "C", "filters": null, "dimension_separator": "/"
+    });
+    write("0/.zarray", zarray.to_string().as_bytes());
+    let pixels: Vec<u8> = (0..48 * 64).map(|i| (i % 251) as u8).collect();
+    write("0/0/0/0", &pixels);
+    root.to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_person_answers_the_sheet_and_signs_off() {
+    use patina_core::project::ProjectStore;
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let path = tiny_zarr(&root, "S1.ome.zarr");
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "PHI", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": [{"path": path}], "tags": ["needs-review"]}),
+    );
+    let id = ok(&r)["slides"][0]["id"].as_str().unwrap().to_owned();
+
+    // Not checked yet: nothing to answer, and no sign-off.
+    let sheet = ok(&call(
+        &t,
+        at,
+        "review_sheet",
+        json!({"project": p, "slide": id}),
+    ))
+    .clone();
+    assert_eq!(sheet["checked"], false, "{sheet}");
+    let e = pollster::block_on(ProjectStore::sign_off_phi(&alice, &p, &id, None)).unwrap_err();
+    assert!(e.to_string().contains("not been checked"), "{e}");
+
+    // A stored report, as the PHI check leaves it.
+    let report = json!({
+        "checked_at": "2026-12-14T10:00:00Z",
+        "findings": [
+            {"location": "zarr/.zattrs/omero/name", "kind": "unclassified", "severity": "low", "excerpt": "S1"},
+            {"location": "image/label/text[0]", "kind": "label-text", "severity": "medium", "excerpt": "J. S****"}
+        ],
+        "regions": []
+    });
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&id),
+        "phi",
+        &[("PHI report".to_owned(), report.to_string())],
+    ))
+    .unwrap();
+    let sheet = ok(&call(
+        &t,
+        at,
+        "review_sheet",
+        json!({"project": p, "slide": "S1.ome.zarr"}),
+    ))
+    .clone();
+    let keys: Vec<&str> = sheet["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        ["field:zarr/.zattrs/omero/name", "image:label"],
+        "{sheet}"
+    );
+    assert_eq!(sheet["items"][1]["number"], "2.1");
+    assert_eq!(sheet["outcome"]["answered"], 0);
+
+    // Over HTTP (as the viewer would): answers are checked against the sheet.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let post = |path: &str, body: Value| -> (u16, Value) {
+        let req = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!("{}/api/v1/projects/{p}/review/{path}", t.url))
+            .header("authorization", format!("Bearer {at}"))
+            .header("content-type", "application/json")
+            .body(body.to_string())
+            .unwrap();
+        let mut resp = agent.run(req).unwrap();
+        let bytes = resp.body_mut().read_to_vec().unwrap();
+        (
+            resp.status().as_u16(),
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    };
+    let (code, _) = post(
+        "answer",
+        json!({"slide": id, "key": "image:label", "answer": "crop"}),
+    );
+    assert_eq!(code, 400);
+    let (code, v) = post(
+        "answer",
+        json!({"slide": id, "key": "image:label", "answer": "drop"}),
+    );
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(v["outcome"]["answered"], 1);
+    // One item left: sign-off is refused, and the status is unchanged.
+    let (code, v) = post("sign-off", json!({"slide": id}));
+    assert_eq!(code, 400, "{v}");
+    assert!(
+        v.to_string().contains("1 item still needs an answer"),
+        "{v}"
+    );
+    let (code, _) = post(
+        "answer",
+        json!({"slide": id, "key": "field:zarr/.zattrs/omero/name", "answer": "keep"}),
+    );
+    assert_eq!(code, 200);
+    // Through the remote store, as the desktop viewer signs off.
+    let state = pollster::block_on(ProjectStore::sign_off_phi(
+        &alice,
+        &p,
+        &id,
+        Some("label has a name".into()),
+    ))
+    .unwrap();
+    assert_eq!(state, "contains_phi");
+    let st = pollster::block_on(ProjectStore::phi_states(&alice, &p)).unwrap();
+    let row = st.iter().find(|s| s.slide == id).unwrap();
+    assert_eq!(row.phi, "contains_phi", "{st:?}");
+    assert_eq!(row.set_by.as_deref(), Some("alice"));
+    let sheet = ok(&call(
+        &t,
+        at,
+        "review_sheet",
+        json!({"project": p, "slide": id}),
+    ))
+    .clone();
+    assert_eq!(sheet["signed_off"]["outcome"], "contains_phi", "{sheet}");
+    assert_eq!(sheet["signed_off"]["by"], "alice");
+
+    // Keeping the label instead certifies the slide.
+    post(
+        "answer",
+        json!({"slide": id, "key": "image:label", "answer": "keep"}),
+    );
+    let (code, v) = post("sign-off", json!({"slide": id}));
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(v["phi"], "deidentified");
+
+    // The sign-offs are in the audit log; there is no sign-off tool for agents.
+    let r = call(&t, at, "audit_log", json!({"project": p}));
+    let log = r["content"][0]["text"].as_str().unwrap();
+    assert!(
+        log.contains("review_sign_off") && log.contains("review_answer"),
+        "{log}"
+    );
+    let tools = mcp(
+        &t,
+        at,
+        json!({"jsonrpc": "2.0", "id": 0, "method": "tools/list"}),
+    );
+    let names = tools["result"]["tools"].to_string();
+    assert!(
+        names.contains("review_sheet") && !names.contains("sign_off"),
+        "{names}"
+    );
+}

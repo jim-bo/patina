@@ -898,6 +898,20 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("PHI status")
     }
 
+    /// Record a person's sign-off of a slide's PHI review: check the
+    /// decision sheet ([`crate::review_sheet`]) is complete, write the
+    /// sign-off pairs and set the slide's PHI status to what the answers
+    /// imply (`contains_phi` or `deidentified`). Returns that status. Only
+    /// a person may sign off; callers refuse agents and scripts.
+    async fn sign_off_phi(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _note: Option<String>,
+    ) -> Result<String> {
+        unsupported("signing off a PHI review")
+    }
+
     /// Keep the automated PHI check's verdict as the slide's status
     /// ([`crate::setup::phi_after_check`]). Stores without PHI status
     /// ignore it; a server keeps its own.

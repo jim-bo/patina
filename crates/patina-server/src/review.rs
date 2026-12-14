@@ -9,7 +9,11 @@
 //! - `GET  .../review/export?tag=` the decisions as CSV and the `Redact`
 //!   regions as one GeoJSON FeatureCollection;
 //! - `POST .../review/candidates` replace queue slides' `Candidate` boxes
-//!   with regions a detector flagged.
+//!   with regions a detector flagged;
+//! - `GET  .../review/sheet?slide=` one slide's PHI decision sheet
+//!   ([`patina_core::review_sheet`]);
+//! - `POST .../review/answer` answer one item on it;
+//! - `POST .../review/sign-off` sign the slide off, setting its PHI status.
 //!
 //! Decisions and order are slide key-value pairs from the source `review`,
 //! so a review started here can be finished in the desktop viewer, and the
@@ -29,6 +33,7 @@ use patina_core::project::{ProjectStore, Slide, SlideFilter, SlideQuery};
 use patina_core::review::{
     self as rv, DEFAULT_TAG, Decision, KEY_AT, KEY_BY, KEY_NOTE, KEY_ORDER, SOURCE,
 };
+use patina_core::review_sheet as sheet;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -361,6 +366,141 @@ async fn candidates(
     })))
 }
 
+#[derive(Deserialize)]
+struct SlideQueryArg {
+    slide: String,
+}
+
+/// A project slide by id or name (unique in the project).
+async fn any_slide(h: &Handle, slide: &str) -> ApiResult<Slide> {
+    let all = h.store.list_slides(&p_id(h)).await?;
+    let mut hits = all.iter().filter(|s| s.id == slide || s.name == slide);
+    let s = hits
+        .next()
+        .ok_or_else(|| ApiError::not_found(format!("slide {slide}")))?;
+    if s.id != slide && hits.next().is_some() {
+        return Err(ApiError::bad(format!(
+            "several slides are named {slide}; use the slide id"
+        )));
+    }
+    Ok(h.store.get_slide(&p_id(h), &s.id).await?)
+}
+
+async fn sheet_json(h: &Handle, slide: &String) -> ApiResult<Value> {
+    let (s, sheet) = sheet::load(&h.store, &p_id(h), slide).await?;
+    let mut v = sheet.to_json();
+    v["slide"] = json!({ "id": s.id, "name": s.name });
+    Ok(v)
+}
+
+/// One slide's PHI decision sheet: every finding as a question, the
+/// answers so far and what they add up to.
+async fn get_sheet(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Query(q): Query<SlideQueryArg>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let s = any_slide(&h, &q.slide).await?;
+    Ok(Json(sheet_json(&h, &s.id).await?))
+}
+
+#[derive(Deserialize)]
+struct AnswerBody {
+    slide: String,
+    /// The item's key, as the sheet lists it.
+    key: String,
+    /// An answer id, or null to clear the answer.
+    answer: Option<String>,
+}
+
+/// Answer one item on a slide's decision sheet (or clear its answer).
+async fn answer(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<AnswerBody>,
+) -> ApiResult<Json<Value>> {
+    let a = match b.answer.as_deref() {
+        None => None,
+        Some(id) => Some(sheet::Answer::parse(id).ok_or_else(|| {
+            ApiError::bad(format!(
+                "answer is one of {}",
+                sheet::Answer::ALL.map(sheet::Answer::id).join(", ")
+            ))
+        })?),
+    };
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let s = any_slide(&h, &b.slide).await?;
+    let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+    let new = sheet::answer(&built, &sheet::answers(&s), &b.key, a).map_err(ApiError::bad)?;
+    h.store
+        .set_metadata(
+            &p_id(&h),
+            std::slice::from_ref(&s.id),
+            SOURCE,
+            &[sheet::answers_pair(&new)],
+        )
+        .await?;
+    st.audit(
+        &c.user,
+        "review_answer",
+        Some(&p),
+        Some(&s.id),
+        json!({ "key": b.key, "answer": b.answer }),
+    );
+    Ok(Json(sheet_json(&h, &s.id).await?))
+}
+
+#[derive(Deserialize)]
+struct SignOffBody {
+    slide: String,
+    note: Option<String>,
+}
+
+/// Sign off a slide's PHI review: refused until every item is answered and
+/// none is unsure. Sets the slide's PHI status to `contains_phi` (something
+/// must be removed; the slide needs a de-identified copy) or
+/// `deidentified` (the signer certifies it as it stands). This is the only
+/// way a person sets `deidentified`; it is not an MCP tool, since agents
+/// never certify.
+async fn sign_off(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<SignOffBody>,
+) -> ApiResult<Json<Value>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let s = any_slide(&h, &b.slide).await?;
+    let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+    let (state, pairs) = sheet::sign_off(&built, &c.user.login, Some(db::now()), b.note.clone())
+        .map_err(ApiError::bad)?;
+    h.store
+        .set_metadata(&p_id(&h), std::slice::from_ref(&s.id), SOURCE, &pairs)
+        .await?;
+    let old = st
+        .db
+        .set_phi(&p, std::slice::from_ref(&s.id), state, &c.user.login)?;
+    let outcome = built.outcome();
+    st.audit(
+        &c.user,
+        "review_sign_off",
+        Some(&p),
+        Some(&s.id),
+        json!({
+            "from": old.first(),
+            "to": state,
+            "summary": outcome.summary,
+            "answers": sheet::answers(&s).into_iter().map(|(k, a)| (k, a.id())).collect::<BTreeMap<_, _>>(),
+            "note": b.note,
+        }),
+    );
+    let mut v = sheet_json(&h, &s.id).await?;
+    v["phi"] = json!(state);
+    Ok(Json(v))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     let base = "/api/v1/projects/{p}/review";
     Router::new()
@@ -369,6 +509,9 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/decide"), post(decide))
         .route(&format!("{base}/export"), get(export))
         .route(&format!("{base}/candidates"), post(candidates))
+        .route(&format!("{base}/sheet"), get(get_sheet))
+        .route(&format!("{base}/answer"), post(answer))
+        .route(&format!("{base}/sign-off"), post(sign_off))
 }
 
 #[cfg(test)]

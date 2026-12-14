@@ -222,14 +222,19 @@ pub fn is_redaction(f: &Value) -> bool {
     class_of(f).is_some_and(|c| c.eq_ignore_ascii_case(REDACT_CLASS))
 }
 
-/// A slide's `Redact` features, each naming its slide in
+/// A slide's `Redact` features, and the marks its decision sheet answered
+/// `redact` ([`crate::review_sheet`]), each naming its slide in
 /// `properties.slide` and `properties.slide_id`.
 pub fn slide_redactions(slide: &Slide, features: &Value) -> Vec<Value> {
+    let marks = crate::review_sheet::redacted_marks(slide);
     features["features"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|f| is_redaction(f))
+        .filter(|f| {
+            is_redaction(f)
+                || crate::review_sheet::feature_id(f).is_some_and(|id| marks.contains(&id))
+        })
         .map(|f| {
             let mut f = f.clone();
             f["properties"]["slide"] = json!(slide.name);
