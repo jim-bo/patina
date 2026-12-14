@@ -1,38 +1,69 @@
 name: CI
 
+# The quick checks every pull request gets, and the check that auto-merge
+# waits for. Linux only, no GPU, no release build:
+#   - fmt and clippy over the whole workspace (catches compile errors in
+#     every crate, the app included, in under a minute on a warm cache);
+#   - dependency licences;
+#   - the wasm32 browser build compiles;
+#   - `cargo test` for every crate except patina-app. The app's tests are
+#     mostly kittest/GPU, and compiling it for tests (egui, wgpu) took
+#     14 min cold for 42 unit tests that run in 0.3 s; clippy above already
+#     compiles it. Its tests all run in full.yml.
+#
+# Everything slower (UI snapshots, macOS, Keycloak, corpus, screenshots,
+# end to end) is in full.yml, which runs on staging and release tags, by
+# hand, weekly, and on a PR labelled `full-ci`. See docs/testing.md.
 on:
   push:
     branches: [main]
   pull_request:
-    # A PR that only changes documentation does not build or test anything.
-    # (No status check is required on main, so a skipped run does not
-    # block merging.)
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - LICENSE
   workflow_dispatch:
 
 # A new push to a PR cancels that PR's older runs, and a new commit on main
-# cancels main's older run (private repo: minutes count). The newest commit
-# always runs to the end, so main's build cache is still saved.
+# cancels main's older run. The newest commit always runs to the end, so
+# main's build cache is still saved.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Build caches (Swatinem/rust-cache) are saved only by runs on main; PRs
-# restore main's. Saving from every PR filled the repository's cache quota,
-# so GitHub evicted caches within minutes and PR runs often built cold.
+# restore main's. The repository has 10 GB of Actions cache: when main ran
+# every job, its caches pushed each other out and PR builds ran cold
+# (14 min to build instead of 2). Main now saves only these three jobs'
+# caches; full.yml saves none.
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # OpenSlide's public Aperio sample (about 2 MB). The real-slide test and
-  # the screenshot job read it.
+  # OpenSlide's public Aperio sample (about 2 MB), for the real-slide test.
   TEST_SLIDE_URL: https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs
 
 jobs:
+  # A PR that only changes documentation skips the jobs below, and the
+  # `checks passed` job still reports success, so auto-merge is not stuck
+  # waiting for a check that never runs.
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - "**"
+              - "!**/*.md"
+              - "!docs/**"
+              - "!LICENSE"
+
   lint:
     name: fmt and clippy
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +78,8 @@ jobs:
 
   licences:
     name: dependency licences
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,279 +88,13 @@ jobs:
         with:
           command: check licenses
 
-  test:
-    name: test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows is off for now: it was the slowest job (~28 min vs ~16 for
-        # macOS). To turn it back on, set the repository variable CI_OS to
-        # ["ubuntu-latest","macos-latest","windows-latest"] (Settings >
-        # Secrets and variables > Actions > Variables).
-        os: ${{ fromJSON(vars.CI_OS || '["ubuntu-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      # Own cache key: the ci profile's artifacts differ from dev's, and
-      # rust-cache does not save over an exact key hit.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ci-profile
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The UI tests (crates/patina-app/tests/ui.rs) render with wgpu. On
-      # Linux that is Mesa's software Vulkan, which is also what the
-      # committed snapshots were made with.
-      - name: Install Mesa
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
-      - name: Cache test slide
-        uses: actions/cache@v4
-        with:
-          path: test-data
-          key: test-slide-cmu-1-small-region
-      - name: Download test slide
-        shell: bash
-        run: |
-          mkdir -p test-data
-          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
-          # github.workspace is a native path; $PWD in Git Bash on Windows is /d/... and Rust cannot open it.
-          echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
-      # OME-TIFF and OME-Zarr layouts written by tifffile and zarr-python,
-      # with checksums of what those libraries read, for
-      # crates/patina-slide/tests/ome_fixtures.rs. A few MB; made in seconds.
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Make OME fixtures
-        shell: bash
-        run: |
-          python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
-          python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
-          echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
-      # The ci profile (Cargo.toml) optimises dependencies; see there.
-      - run: cargo build --profile ci --workspace --all-targets
-      - run: cargo test --profile ci --workspace
-      # The example extension compiled into the app, as EXTENDING.md describes.
-      - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
-      - name: Upload snapshot diffs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapshot-diffs-${{ matrix.os }}
-          path: crates/patina-app/tests/snapshots/
-          if-no-files-found: ignore
-
-  # Single sign-on against a real Keycloak: the desktop loopback flow, the
-  # browser's cookie session and device codes, group mapping and the
-  # refusals (crates/patina-server/tests/sso.rs). The realm, its client and
-  # test users are in crates/patina-server/tests/keycloak/. Linux only:
-  # macOS runners have no Docker. Elsewhere those tests skip themselves.
-  keycloak:
-    name: single sign-on (Keycloak)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Start Keycloak
-        run: |
-          docker run -d --name keycloak -p 8180:8080 \
-            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
-            -v "$PWD/crates/patina-server/tests/keycloak:/opt/keycloak/data/import:ro" \
-            quay.io/keycloak/keycloak:26.4 start-dev --import-realm
-      - run: cargo build -p patina-server --tests
-      - name: Wait for Keycloak
-        run: |
-          for i in $(seq 1 90); do
-            curl -fsS http://127.0.0.1:8180/realms/patina/.well-known/openid-configuration > /dev/null && exit 0
-            sleep 2
-          done
-          docker logs keycloak
-          exit 1
-      - name: Single sign-on tests
-        env:
-          PATINA_TEST_KEYCLOAK: http://127.0.0.1:8180
-        run: cargo test -p patina-server --test sso -- --nocapture
-      - name: Keycloak log
-        if: failure()
-        run: docker logs keycloak 2>&1 | tail -200
-
-  # Format-support matrix: every core-tier slide in test-corpus/corpus.toml
-  # opened through wsi-rs. Linux only, to keep macOS and Windows minutes for
-  # the small cross-platform test above. The slides (several hundred MB) are
-  # cached, never committed; restore-keys means a manifest change downloads
-  # only the new slides.
-  corpus:
-    name: test corpus (core)
-    runs-on: ubuntu-latest
-    env:
-      PATINA_CORPUS_DIR: ${{ github.workspace }}/test-data/corpus
-      PATINA_CORPUS_REPORT: ${{ github.workspace }}/corpus-report.md
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Cache corpus
-        uses: actions/cache@v4
-        with:
-          path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml', 'scripts/*.py') }}
-          restore-keys: corpus-core-
-      - name: Download corpus
-        run: python3 scripts/fetch-corpus.py --tier core
-      - name: Generate OME-TIFF and OME-Zarr samples
-        run: |
-          pip install --quiet numpy tifffile imagecodecs
-          python3 scripts/make-generated-samples.py
-          python3 scripts/fetch-corpus.py --tier core --index-only
-          du -sh test-data/corpus/*
-      - name: Format matrix
-        run: cargo test -p patina-slide --test corpus -- --nocapture
-      - name: Publish matrix
-        if: always()
-        run: cat corpus-report.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: corpus-report-core
-          path: corpus-report.md
-          if-no-files-found: warn
-
-  # The Phase 0 gate: open the public SVS sample in a real eframe window and
-  # save what it draws. Linux renders with Mesa's software Vulkan under Xvfb.
-  # macOS and Windows runners have no reliable GPU, so their screenshots are
-  # best effort and do not fail the build.
-  screenshot:
-    name: screenshot (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows is off for now: it was the slowest job (~28 min vs ~16 for
-        # macOS). To turn it back on, set the repository variable CI_OS to
-        # ["ubuntu-latest","macos-latest","windows-latest"] (Settings >
-        # Secrets and variables > Actions > Variables).
-        os: ${{ fromJSON(vars.CI_OS || '["ubuntu-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install Xvfb and Mesa
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
-      - name: Cache test slide
-        uses: actions/cache@v4
-        with:
-          path: test-data
-          key: test-slide-cmu-1-small-region
-      - name: Download test slide
-        shell: bash
-        run: |
-          mkdir -p test-data
-          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
-      - run: cargo build --release -p patina-app
-      - name: Capture screenshots
-        shell: bash
-        run: |
-          mkdir -p screenshots
-          run() {
-            if [ "$RUNNER_OS" = "Linux" ]; then
-              timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina "$@"
-            elif command -v timeout >/dev/null; then
-              timeout 120 target/release/patina "$@"
-            else
-              target/release/patina "$@"
-            fi
-          }
-          run test-data/CMU-1-Small-Region.svs --screenshot screenshots/svs-fit.png
-          run test-data/CMU-1-Small-Region.svs --zoom 4 --screenshot screenshots/svs-zoomed.png
-          run --demo --screenshot screenshots/demo-fit.png
-          ls -la screenshots
-          test -s screenshots/svs-fit.png
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots-${{ matrix.os }}
-          path: screenshots/
-          if-no-files-found: warn
-
-  # End to end: the real release app under Xvfb, driven by a script that
-  # opens local, multiplex and server-hosted slides, clicks, drags, scrolls,
-  # presses keys and saves screenshots. Fails if any step fails. Also prints
-  # the pan benchmark (software rendering, so the numbers are only a smoke
-  # test; run `patina --bench` on real hardware for the 60 fps gate).
-  e2e:
-    name: end to end (ubuntu-latest)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install Xvfb and Mesa
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
-      - run: cargo build --release -p patina-app -p patina-server
-      # The browser build, served by `patina serve` and driven in headless
-      # Chromium (e2e/web.mjs): sign-in link, cookie session, window.patina,
-      # WebMCP, the accessible layer, viewing and saving to the server.
-      - name: Add the wasm32 target
-        run: rustup target add wasm32-unknown-unknown
-      - name: Install trunk
-        run: |
-          curl -fsSL --retry 3 https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz | tar xz -C /usr/local/bin
-          trunk --version
-        env:
-          TRUNK_VERSION: "0.22.2"
-      - name: Build the browser version
-        working-directory: crates/patina-app
-        run: trunk build --release
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Install Playwright's Chromium
-        run: |
-          npm install --no-save --no-package-lock playwright@1
-          npx playwright install --with-deps chromium
-      - name: Browser end to end
-        run: timeout 600 node e2e/web.mjs target/release/patina crates/patina-app/dist
-      - name: Run the automation script
-        run: |
-          target/release/patina-server --demo &
-          for i in $(seq 1 50); do curl -fs http://127.0.0.1:7171/slides >/dev/null && break; sleep 0.2; done
-          timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --automation e2e/viewer.txt
-          PATINA_CONFIG_DIR=e2e-out/config timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --automation e2e/project.txt
-          timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --models crates/patina-analysis/tests/fixtures --automation e2e/analysis.txt
-          ls -la e2e-out
-      - name: Pan benchmark
-        run: timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --demo --bench
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-screenshots
-          path: e2e-out/
-          if-no-files-found: warn
-
   # The browser build compiles for wasm32 without warnings. Slide files
   # (wsi-rs) are native only; the browser reads slides from its server.
-  # The bundle itself is built and tested in the end-to-end job.
+  # The bundle itself is built and tested in full.yml's end-to-end job.
   wasm:
     name: wasm32 check
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -340,3 +107,60 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo check -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown
       - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
+
+  test:
+    name: test (all crates but the app)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Own cache key: the ci profile's artifacts differ from dev's, and
+      # rust-cache does not save over an exact key hit.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-profile-core
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Cache test slide
+        uses: actions/cache@v4
+        with:
+          path: test-data
+          key: test-slide-cmu-1-small-region
+      - name: Download test slide
+        shell: bash
+        run: |
+          mkdir -p test-data
+          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
+          echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
+      # OME-TIFF and OME-Zarr layouts written by tifffile and zarr-python,
+      # for crates/patina-slide/tests/ome_fixtures.rs. A few MB; seconds.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make OME fixtures
+        shell: bash
+        run: |
+          python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
+          python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
+          echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
+      # The ci profile (Cargo.toml) optimises dependencies; see there.
+      - name: Test every crate but the app
+        run: cargo test --profile ci --workspace --exclude patina-app
+
+  # The one check to require on main and for auto-merge: passes when every
+  # job above passed or was skipped for a docs-only change.
+  ok:
+    name: checks passed
+    needs: [changes, lint, licences, wasm, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All quick checks passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done

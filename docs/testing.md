@@ -1,6 +1,7 @@
 # Testing Patina
 
-Three layers, from fastest to most realistic. All run in CI.
+Three layers, from fastest to most realistic. All run in CI, but not all on
+every pull request: see [CI](#ci-quick-checks-full-checks-and-auto-merge).
 
 ## 1. Unit tests
 
@@ -92,7 +93,7 @@ The project store itself is tested without a window in
 100-slide project with a 100-row CSV is imported, 20 slides are tagged in one
 call and filtered by tag plus a numeric key in under 200 ms.
 
-CI's `e2e` job starts `patina-server --demo`, runs
+The full checks' `e2e` job starts `patina-server --demo`, runs
 [e2e/viewer.txt](../e2e/viewer.txt) and
 [e2e/project.txt](../e2e/project.txt) (create a project, add slides, import
 CSV metadata, filter, annotate, close and reopen) under Xvfb with Mesa's software Vulkan,
@@ -118,3 +119,46 @@ number rather than a squint at two screenshots:
 The weekly workflow's `openslide-parity` job runs it on the extended corpus
 and puts the table in the job summary. Multichannel slides are skipped:
 OpenSlide reads them as RGB.
+
+## CI: quick checks, full checks and auto-merge
+
+**Every pull request and every push to main** runs
+[ci.yml](../.github/workflows/ci.yml), Linux only, no GPU and no release
+build: fmt and clippy over the whole workspace, dependency licences, the
+wasm32 check, and `cargo test` for every crate except patina-app (its tests
+are mostly UI/GPU, and building it for tests is the slowest compile in the
+workspace; clippy still compiles it on every PR). Its last job,
+**`checks passed`**, is the one check required on main and the one
+auto-merge waits for. A docs-only PR skips the build and `checks passed`
+still reports success.
+
+**The full checks**, [full.yml](../.github/workflows/full.yml), add all of
+patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
+single sign-on against Keycloak, the core corpus, real-window screenshots and
+the end-to-end run (release app under Xvfb, browser build in Chromium). The
+extended corpus, OpenSlide parity and the tile benchmarks are in
+[weekly.yml](../.github/workflows/weekly.yml). Both run:
+
+- on a staging or release tag: `git tag staging-2026-12-14 && git push origin staging-2026-12-14`,
+  or a release candidate `v0.2.0-rc.1` (which release.yml also builds);
+- by hand: `gh workflow run full.yml --ref <branch>` (or Actions > Full
+  checks > Run workflow), and the same for `weekly.yml`;
+- on a pull request with the **`full-ci`** label (full.yml only), for a PR
+  that changes the UI, rendering, the server's sign-in or the slide readers;
+- weekly on main.
+
+Run the UI snapshot tests locally with `cargo test -p patina-app`.
+
+**Auto-merge.** Once the owner has said a PR may merge, turn on auto-merge
+and GitHub merges it when `checks passed` succeeds:
+
+    gh pr merge <number> --auto --squash
+
+(Over the REST API only: `gh api -X PUT repos/jim-bo/patina/pulls/<number>/ccr/auto_merge -f merge_method=squash`.)
+It needs the repository setting "Allow auto-merge" and a branch rule on main
+that requires the `checks passed` status check.
+
+**Build cache.** Only runs on main save rust-cache caches, and only for
+ci.yml's three Rust jobs; full and weekly runs save none. The repository
+has 10 GB of Actions cache, and when every job saved one they evicted each
+other and PRs built from cold (about 14 min instead of 2).

@@ -1,24 +1,24 @@
 name: Corpus and benchmarks
 
-# The extended slide corpus and the tile benchmarks are slower and download
-# more, so they run weekly, on demand, and on PRs that change them. Linux only.
+# The extended slide corpus, the OpenSlide pixel comparison and the tile
+# benchmarks are slower and download more, so they run weekly, by hand
+# (`gh workflow run weekly.yml --ref <branch>`), and on staging and release
+# tags, never on pull requests. Linux only. See docs/testing.md.
 on:
   schedule:
     - cron: "17 6 * * 1" # Mondays 06:17 UTC
   workflow_dispatch:
-  pull_request:
-    paths:
-      - test-corpus/**
-      - scripts/fetch-corpus.py
-      - scripts/make-generated-samples.py
-      - scripts/compare-openslide.py
-      - crates/patina-slide/**
-      - .github/workflows/weekly.yml
+  push:
+    tags:
+      - "staging"
+      - "staging-*"
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
 
-# A new push to a PR cancels that PR's older runs (private repo: minutes count).
+# A newer run on the same ref cancels an older one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,7 +35,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -80,7 +80,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -120,7 +120,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
