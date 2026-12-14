@@ -2710,9 +2710,10 @@ impl ViewerApp {
         self.pick_file();
     }
 
-    /// Run commands whose shortcut was pressed, unless a text field has focus.
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() {
+    /// Run commands whose shortcut was pressed, unless a text field has focus
+    /// now or had it when the frame began (`typing`).
+    fn shortcuts(&mut self, ctx: &egui::Context, typing: bool) {
+        if typing || ctx.egui_wants_keyboard_input() {
             return;
         }
         // egui matches a shortcut without Shift or Alt even when they are
@@ -5903,6 +5904,10 @@ impl eframe::App for ViewerApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // A text field that had focus as the frame began may give it up while
+        // the UI is built (Enter submits and leaves a single-line field); the
+        // key it took must not also run a shortcut.
+        let typing = ctx.egui_wants_keyboard_input();
         // Time spent building and drawing the last frame, without the idle
         // wait between frames.
         if let Some(cpu) = frame.info().cpu_usage {
@@ -6058,7 +6063,7 @@ impl eframe::App for ViewerApp {
         }
         // Keyboard shortcuts after the canvas and dialogs, so a polygon being
         // drawn takes Enter and an open dialog takes Escape first.
-        self.shortcuts(&ctx);
+        self.shortcuts(&ctx, typing);
         #[cfg(target_os = "macos")]
         self.native_menu_frame(&ctx);
         for (id, args) in std::mem::take(&mut self.pending) {

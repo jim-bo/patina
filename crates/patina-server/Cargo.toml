@@ -41,6 +41,10 @@ openidconnect = { version = "4.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 toml = "1"
 
+# Reading a password at the terminal without echoing it, with no `unsafe`.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "termios"] }
+
 [dev-dependencies]
 patina-stats.workspace = true
 patina-remote.workspace = true
