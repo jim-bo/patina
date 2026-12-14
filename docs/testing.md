@@ -125,14 +125,15 @@ OpenSlide reads them as RGB.
 **Every pull request and every push to main** runs
 [ci.yml](../.github/workflows/ci.yml), Linux only, no GPU and no release
 build: fmt and clippy over the whole workspace, dependency licences, the
-wasm32 check, and `cargo test` for every crate except patina-app's GPU/UI
-tests (the app's unit tests run with `--skip gpu_tests`). Its last job,
+wasm32 check, and `cargo test` for every crate except patina-app (its tests
+are mostly UI/GPU, and building it for tests is the slowest compile in the
+workspace; clippy still compiles it on every PR). Its last job,
 **`checks passed`**, is the one check required on main and the one
 auto-merge waits for. A docs-only PR skips the build and `checks passed`
 still reports success.
 
-**The full checks**, [full.yml](../.github/workflows/full.yml), add the
-kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
+**The full checks**, [full.yml](../.github/workflows/full.yml), add all of
+patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
 single sign-on against Keycloak, the core corpus, real-window screenshots and
 the end-to-end run (release app under Xvfb, browser build in Chromium). The
 extended corpus, OpenSlide parity and the tile benchmarks are in

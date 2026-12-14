@@ -6,9 +6,10 @@ name: CI
 #     every crate, the app included, in under a minute on a warm cache);
 #   - dependency licences;
 #   - the wasm32 browser build compiles;
-#   - `cargo test` for every crate except the GPU/UI ones: the whole
-#     workspace minus patina-app's kittest snapshot tests and its GPU blend
-#     tests (which need Mesa's software Vulkan and are the slowest part).
+#   - `cargo test` for every crate except patina-app. The app's tests are
+#     mostly kittest/GPU, and compiling it for tests (egui, wgpu) took
+#     14 min cold for 42 unit tests that run in 0.3 s; clippy above already
+#     compiles it. Its tests all run in full.yml.
 #
 # Everything slower (UI snapshots, macOS, Keycloak, corpus, screenshots,
 # end to end) is in full.yml, which runs on staging and release tags, by
@@ -108,7 +109,7 @@ jobs:
       - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
 
   test:
-    name: test (core, no GPU)
+    name: test (all crates but the app)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -146,10 +147,6 @@ jobs:
       # The ci profile (Cargo.toml) optimises dependencies; see there.
       - name: Test every crate but the app
         run: cargo test --profile ci --workspace --exclude patina-app
-      # The app's own unit tests, without the GPU blend tests
-      # (render::gpu_tests); its kittest UI tests are in full.yml.
-      - name: Test the app's logic (no GPU)
-        run: cargo test --profile ci -p patina-app --lib --bins -- --skip gpu_tests
 
   # The one check to require on main and for auto-merge: passes when every
   # job above passed or was skipped for a docs-only change.
