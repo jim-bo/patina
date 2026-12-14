@@ -20,6 +20,8 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR group list
   patina-server --data DIR models list
   patina-server --data DIR models download [NAME...]
+  patina-server theme init DIR                     write the built-in theme out to edit
+  patina-server [--data DIR | --config FILE] theme check
   patina-server [--addr HOST:PORT] [--demo] SLIDE...  prototype: serve files, no accounts
 
 Options:
@@ -39,6 +41,8 @@ Options:
                        docs/sign-in.md)
   --models DIR         where detection models are kept (default: DIR/models)
   --analysis-workers N analysis jobs run at once (default 1; each uses every core)
+  --theme-dev          read the theme's templates on every request (while editing
+                       them); otherwise they are read at start and on SIGHUP
 
 Models are never bundled: `models download` fetches each model's weights from
 where its authors publish them (or the PATINA_MODELS_URL mirror) and checks
@@ -71,6 +75,7 @@ struct Args {
     config: Option<PathBuf>,
     models: Option<PathBuf>,
     workers: usize,
+    theme_dev: bool,
     rest: Vec<String>,
 }
 
@@ -89,6 +94,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         config: None,
         models: None,
         workers: 1,
+        theme_dev: false,
         rest: Vec::new(),
     };
     let mut it = args.into_iter();
@@ -111,6 +117,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--web" => a.web = Some(value("--web")?.into()),
             "--no-web" => a.no_web = true,
             "--https-proxy" => a.https_proxy = true,
+            "--theme-dev" => a.theme_dev = true,
             "--config" => a.config = Some(value("--config")?.into()),
             "--models" => a.models = Some(value("--models")?.into()),
             "--analysis-workers" => {
@@ -429,13 +436,125 @@ fn start(server: Server, addr: SocketAddr, tls: Option<Tls>) -> Result<(), Strin
              Use --tls-cert and --tls-key, or put the server behind an HTTPS proxy."
         );
     }
-    let router = crate::app(Arc::new(server));
+    let server = Arc::new(server);
+    let router = crate::app(server.clone());
     runtime()
-        .block_on(crate::run(router, addr, tls, |a| {
-            println!("Patina server on {scheme}://{a}");
-        }))
+        .block_on(async move {
+            reload_on_hangup(server);
+            crate::run(router, addr, tls, |a| {
+                println!("Patina server on {scheme}://{a}");
+            })
+            .await
+        })
         .map_err(|e| format!("server error: {e}"))
 }
+
+/// `kill -HUP`: read the theme's templates and `landing.md` again.
+fn reload_on_hangup(server: Arc<Server>) {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let Ok(mut hup) = signal(SignalKind::hangup()) else {
+            return;
+        };
+        tokio::spawn(async move {
+            while hup.recv().await.is_some() {
+                match server.site.reload() {
+                    Ok(()) => log::info!("theme reloaded"),
+                    Err(e) => log::error!("theme not reloaded, the old one stays: {e}"),
+                }
+            }
+        });
+    }
+    #[cfg(not(unix))]
+    let _ = server;
+}
+
+/// `patina-server theme init DIR` and `theme check`.
+fn theme(a: &Args, rest: &[String]) -> Result<(), String> {
+    match rest.first().map(String::as_str) {
+        Some("init") => {
+            let dir = PathBuf::from(rest.get(1).ok_or("theme init needs a folder")?);
+            theme_init(&dir)?;
+            println!(
+                "Wrote a theme to {d}. Point [site] theme_dir at it in server.toml, then edit \
+                 landing.md, custom.css, the images and templates/ (delete any template you \
+                 do not change, so it keeps up with Patina's).",
+                d = dir.display()
+            );
+            Ok(())
+        }
+        Some("check") => {
+            let file = match (&a.config, &a.data) {
+                (Some(f), _) => crate::oidc::ServerFile::load(f)?,
+                (None, Some(d)) => settings(a, d)?,
+                (None, None) => return Err("theme check needs --config FILE or --data DIR".into()),
+            };
+            let cfg = Config {
+                site: file.site,
+                auth: file.auth,
+                ..Default::default()
+            };
+            for m in &cfg.site.sign_in.order {
+                if m != "password" && !cfg.auth.oidc.iter().any(|p| &p.id == m) {
+                    return Err(format!(
+                        "[site.sign_in] order: {m:?} is not \"password\" or an [[auth.oidc]] id"
+                    ));
+                }
+            }
+            let site = crate::site::Site::new(cfg.site, false)?;
+            let problems = site.check();
+            if problems.is_empty() {
+                println!("The theme is fine: every page renders.");
+                Ok(())
+            } else {
+                Err(problems.join("\n"))
+            }
+        }
+        _ => Err(SERVER_USAGE.into()),
+    }
+}
+
+/// Write the built-in templates, images and landing text to `dir`, and a
+/// `custom.css` that shows the colours to change. Never overwrites.
+fn theme_init(dir: &std::path::Path) -> Result<(), String> {
+    let mut files: Vec<(PathBuf, Vec<u8>)> = crate::site::TEMPLATES
+        .iter()
+        .map(|(n, t)| (dir.join("templates").join(n), t.as_bytes().to_vec()))
+        .collect();
+    for (n, b) in crate::site::FILES {
+        if matches!(*n, "logo.svg" | "favicon.svg") {
+            files.push((dir.join(n), b.to_vec()));
+        }
+    }
+    files.push((
+        dir.join("landing.md"),
+        crate::site::LANDING.as_bytes().to_vec(),
+    ));
+    files.push((dir.join("custom.css"), CUSTOM_CSS.as_bytes().to_vec()));
+    if let Some((p, _)) = files.iter().find(|(p, _)| p.exists()) {
+        return Err(format!(
+            "{} already exists; choose an empty folder",
+            p.display()
+        ));
+    }
+    for (p, b) in files {
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(&p, b).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    Ok(())
+}
+
+const CUSTOM_CSS: &str = "/* Loaded after Patina's own stylesheet (served at /theme/patina.css).
+   Change any of these, or add your own rules. [site] accent sets --accent too. */
+:root {
+  /* --accent: #2f7d6d; */
+  /* --radius: 10px; */
+  /* --font: system-ui, sans-serif; */
+}
+";
 
 /// `patina-server ...`. Returns the process exit code.
 pub fn server_main(args: Vec<String>) -> i32 {
@@ -454,6 +573,9 @@ fn server(args: Vec<String>) -> Result<(), String> {
         return Ok(());
     }
     let a = parse(args)?;
+    if a.rest.first().map(String::as_str) == Some("theme") {
+        return theme(&a, &a.rest[1..]);
+    }
     let addr = a.addr.unwrap_or_else(|| ([127, 0, 0, 1], 7171).into());
     let Some(data) = a.data.clone() else {
         // The Phase 1 prototype: slide files, open to anyone.
@@ -491,6 +613,8 @@ fn server(args: Vec<String>) -> Result<(), String> {
         models_dir: a.models.clone(),
         analysis_workers: a.workers,
         phi: file.phi,
+        site: file.site,
+        theme_dev: a.theme_dev,
     };
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);
@@ -619,6 +743,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         open_slides: open_slides(&a, &[])?,
         web_dir: web_dir(&a)?,
         sessions: sessions(&a),
+        theme_dev: a.theme_dev,
         // The desktop app's models, so nothing is downloaded twice.
         models_dir: a.models.clone().or_else(patina_analysis::user_model_dir),
         analysis_workers: a.workers,
@@ -645,7 +770,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
     if has_web {
         // One-time, short-lived: the account has no password to type.
         let code = server.sign_in_code(&login).map_err(|e| e.to_string())?;
-        println!("Open Patina in a browser: {scheme}://{addr}/#sign-in={code}");
+        println!("Open Patina in a browser: {scheme}://{addr}/app/#sign-in={code}");
         println!(
             "The link works once, for 10 minutes. For another, run `patina serve` again in a new terminal."
         );

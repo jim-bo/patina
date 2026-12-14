@@ -14,11 +14,16 @@ cd crates/patina-app && trunk build --release && cd ../..
 
 # Serve it. patina serve prints a one-time link that signs the browser in.
 patina serve --web crates/patina-app/dist
-#   Open Patina in a browser: http://127.0.0.1:7272/#sign-in=...
+#   Open Patina in a browser: http://127.0.0.1:7272/app/#sign-in=...
 
-# A shared server serves it the same way; people sign in with their password.
+# A shared server serves it the same way; people sign in on its sign-in page.
 patina-server --data /srv/patina --web /opt/patina/web --tls-cert cert.pem --tls-key key.pem ...
 ```
+
+The viewer is at `/app/`. The server's own pages are around it: a landing
+page at `/` and a sign-in page at `/sign-in`, which a deployer brands from
+`server.toml` and a theme folder ([site.md](site.md)). A link from before
+the viewer moved (`/#sign-in=...`) is forwarded to `/app/`.
 
 Without `--web`, the server looks for `PATINA_WEB_DIR`, then a `web/` folder
 next to its own binary; `--no-web` turns the browser version off. During
@@ -29,7 +34,13 @@ reload.
 
 The browser never holds a credential that page scripts can read:
 
-- Signing in (`POST /api/v1/auth/session`, password or a one-time code from
+- Opening the viewer without a session sends the page to the server's
+  sign-in page (`/sign-in?next=...`), a plain HTML form that password
+  managers fill, with the single sign-on buttons beside it
+  ([site.md](site.md)). Once signed in it comes back to the same address,
+  slide and view included. Signing out goes to the front page.
+- Signing in (the sign-in page's form, or `POST /api/v1/auth/session` with a
+  password or a one-time code from
   a sign-in link) answers with an **HttpOnly, SameSite=Strict** session
   cookie. The token is not in the reply body. Over HTTPS (`--tls-cert`, or
   `--https-proxy` behind a proxy) the cookie is `__Host-patina_session` and
@@ -55,9 +66,10 @@ The browser never holds a credential that page scripts can read:
   `Cache-Control: private`.
 
 Single sign-on ([sign-in.md](sign-in.md)) ends in exactly this kind of
-cookie session: the sign-in dialog lists the server's providers, a button
+cookie session: the sign-in page lists the server's providers, a button
 sends the page to the provider, and the server sets the cookie when the
-provider sends the browser back. The page never holds a token.
+provider sends the browser back to where it started (`next`). The page never
+holds a token.
 
 ## Agents in the page
 

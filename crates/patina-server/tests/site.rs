@@ -1,0 +1,432 @@
+//! The server's own pages: the landing page, the HTML sign-in form and
+//! sign-out, the theme folder, and the browser build at `/app/`.
+
+use std::sync::Arc;
+
+use patina_server::site::{SignInSite, SiteConfig, SiteLink};
+use patina_server::{Config, Server, auth};
+
+const PASSWORD: &str = "a good password";
+
+struct T {
+    url: String,
+    server: Arc<Server>,
+    _dir: tempfile::TempDir,
+    _rt: tokio::runtime::Runtime,
+}
+
+fn start(cfg: impl FnOnce(&std::path::Path) -> Config) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    server
+        .db
+        .create_user("alice", "Alice Example", Some(&hash), false)
+        .unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = patina_server::app(server.clone());
+    rt.spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
+    T {
+        url: format!("http://{addr}"),
+        server,
+        _dir: dir,
+        _rt: rt,
+    }
+}
+
+fn plain(d: &std::path::Path) -> Config {
+    Config {
+        data_dir: d.join("data"),
+        name: "Test".into(),
+        ..Config::default()
+    }
+}
+
+/// A browser build with an index page, next to the data folder.
+fn with_web(d: &std::path::Path) -> Config {
+    let web = d.join("web");
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::write(
+        web.join("index.html"),
+        "<!doctype html><title>Viewer</title>",
+    )
+    .unwrap();
+    std::fs::write(web.join("app.wasm"), b"\0asm").unwrap();
+    Config {
+        web_dir: Some(web),
+        ..plain(d)
+    }
+}
+
+struct Reply {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn cookies(&self) -> Vec<&str> {
+        self.headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
+            .map(|(_, v)| v.as_str())
+            .collect()
+    }
+
+    /// The `name=value` of the Set-Cookie for `name`.
+    fn cookie(&self, name: &str) -> Option<String> {
+        self.cookies()
+            .into_iter()
+            .find(|c| c.starts_with(&format!("{name}=")))
+            .map(|c| c.split(';').next().unwrap().to_owned())
+    }
+
+    /// The hidden form token in the page.
+    fn csrf(&self) -> String {
+        let at = self
+            .body
+            .find("name=\"csrf\" value=\"")
+            .expect("a form token")
+            + 19;
+        self.body[at..].split('"').next().unwrap().to_owned()
+    }
+}
+
+fn send(method: &str, url: &str, headers: &[(&str, &str)], form: Option<&str>) -> Reply {
+    let a: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .into();
+    let mut req = ureq::http::Request::builder().method(method).uri(url);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let resp = match form {
+        Some(f) => a.run(
+            req.header("content-type", "application/x-www-form-urlencoded")
+                .body(f.to_owned())
+                .unwrap(),
+        ),
+        None => a.run(req.body(()).unwrap()),
+    };
+    let mut resp = resp.unwrap();
+    let headers = resp
+        .headers()
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_owned()))
+        .collect();
+    Reply {
+        status: resp.status().as_u16(),
+        headers,
+        body: resp.body_mut().read_to_string().unwrap_or_default(),
+    }
+}
+
+fn get(url: &str, cookie: Option<&str>) -> Reply {
+    match cookie {
+        Some(c) => send("GET", url, &[("cookie", c)], None),
+        None => send("GET", url, &[], None),
+    }
+}
+
+fn enc(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+#[test]
+fn landing_page_signs_in_with_a_password_form() {
+    let t = start(with_web);
+    let home = get(&format!("{}/", t.url), None);
+    assert_eq!(home.status, 200);
+    assert!(home.body.contains("autocomplete=\"current-password\""));
+    assert!(
+        home.body
+            .contains("<form method=\"post\" action=\"/sign-in\">")
+    );
+    let csp = home.header("content-security-policy").unwrap();
+    assert!(csp.contains("script-src 'self'") && csp.contains("frame-ancestors 'none'"));
+    assert_eq!(home.header("x-frame-options"), Some("DENY"));
+    let form = home.cookie("patina_form").expect("a form cookie");
+    assert!(
+        home.cookies()
+            .iter()
+            .any(|c| c.contains("HttpOnly") && c.contains("SameSite=Strict"))
+    );
+    let csrf = home.csrf();
+    let url = format!("{}/sign-in", t.url);
+
+    // Without the cookie's token (another site's form), nothing happens.
+    let forged = send(
+        "POST",
+        &url,
+        &[],
+        Some(&format!(
+            "login=alice&password={}&csrf={csrf}",
+            enc(PASSWORD)
+        )),
+    );
+    assert_eq!(forged.status, 403);
+    assert!(forged.cookie("patina_session").is_none());
+    // The right token from another origin is refused too.
+    let other = send(
+        "POST",
+        &url,
+        &[("cookie", &form), ("origin", "https://evil.example")],
+        Some(&format!(
+            "login=alice&password={}&csrf={csrf}",
+            enc(PASSWORD)
+        )),
+    );
+    assert_eq!(other.status, 403);
+
+    // A wrong password shows the form again, with the login kept.
+    let wrong = send(
+        "POST",
+        &url,
+        &[("cookie", &form)],
+        Some(&format!("login=alice&password=nope&csrf={csrf}")),
+    );
+    assert_eq!(wrong.status, 401);
+    assert!(wrong.body.contains("Wrong login or password."));
+    assert!(wrong.body.contains("value=\"alice\""));
+
+    // The right one sets the session cookie and goes where it was asked,
+    // but only on this server.
+    let next = "/app/#project=p1&slide=s1";
+    let ok = send(
+        "POST",
+        &url,
+        &[("cookie", &form)],
+        Some(&format!(
+            "login=alice&password={}&csrf={csrf}&next={}",
+            enc(PASSWORD),
+            enc(next)
+        )),
+    );
+    assert_eq!(ok.status, 303, "{}", ok.body);
+    assert_eq!(ok.header("location"), Some(next));
+    let session = ok.cookie("patina_session").expect("a session cookie");
+    let api = get(&format!("{}/api/v1/me", t.url), Some(&session));
+    assert_eq!(api.status, 200);
+    assert!(api.body.contains("\"alice\""));
+    let away = send(
+        "POST",
+        &url,
+        &[("cookie", &form)],
+        Some(&format!(
+            "login=alice&password={}&csrf={csrf}&next={}",
+            enc(PASSWORD),
+            enc("//evil.example/")
+        )),
+    );
+    assert_eq!(away.header("location"), Some("/"));
+
+    // Signed in, the front page and the sign-in page go straight on.
+    let both = format!("{form}; {session}");
+    let r = get(&format!("{}/", t.url), Some(&both));
+    assert_eq!((r.status, r.header("location")), (303, Some("/app/")));
+    let r = get(&format!("{}/sign-in?next=%2Fapp%2F", t.url), Some(&both));
+    assert_eq!(r.header("location"), Some("/app/"));
+
+    // Signing out ends the session.
+    let out = send(
+        "POST",
+        &format!("{}/sign-out", t.url),
+        &[("cookie", &both)],
+        Some(&format!("csrf={csrf}")),
+    );
+    assert_eq!((out.status, out.header("location")), (303, Some("/")));
+    assert!(
+        out.cookies()
+            .iter()
+            .any(|c| c.starts_with("patina_session=;"))
+    );
+    assert_eq!(
+        get(&format!("{}/api/v1/me", t.url), Some(&session)).status,
+        401
+    );
+    let audit = t.server.db.audit_log(None, None, 50).unwrap();
+    let actions: Vec<&str> = audit.iter().map(|e| e.action.as_str()).collect();
+    assert!(actions.contains(&"login") && actions.contains(&"logout"));
+}
+
+#[test]
+fn the_browser_build_is_at_app() {
+    let t = start(with_web);
+    let r = get(&format!("{}/app", t.url), None);
+    assert_eq!((r.status, r.header("location")), (303, Some("/app/")));
+    let r = get(&format!("{}/app/", t.url), None);
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("<title>Viewer</title>"));
+    let r = get(&format!("{}/app/app.wasm", t.url), None);
+    assert_eq!(r.header("content-type"), Some("application/wasm"));
+    // The build is no longer at the root.
+    assert_eq!(get(&format!("{}/app.wasm", t.url), None).status, 404);
+}
+
+#[test]
+fn settings_and_a_theme_folder_brand_the_pages() {
+    let theme = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(theme.path().join("templates")).unwrap();
+    std::fs::write(
+        theme.path().join("landing.md"),
+        "Welcome to **the lab**.\n\n<b>raw</b>",
+    )
+    .unwrap();
+    std::fs::write(theme.path().join("custom.css"), "body { color: red; }").unwrap();
+    std::fs::write(theme.path().join("logo.png"), b"\x89PNG").unwrap();
+    std::fs::write(
+        theme.path().join("templates/sign-in.html"),
+        "{% extends \"base.html\" %}{% block main %}<p id=custom>Custom sign-in for {{ site.name }}</p>{% endblock %}",
+    )
+    .unwrap();
+    let dir = theme.path().to_path_buf();
+    let t = start(move |d| Config {
+        site: SiteConfig {
+            name: Some("Example Pathology".into()),
+            tagline: Some("Slides for the lab".into()),
+            theme_dir: Some(dir),
+            accent: Some("#8a4b2a".into()),
+            notice: Some("Research use only.".into()),
+            logo: "logo.png".into(),
+            links: vec![SiteLink {
+                label: "Help desk".into(),
+                url: "https://help.example.org".into(),
+            }],
+            sign_in: SignInSite {
+                title: "Welcome back".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..plain(d)
+    });
+    let home = get(&format!("{}/", t.url), None);
+    let b = &home.body;
+    assert!(b.contains("<title>Example Pathology</title>"));
+    assert!(b.contains("<h1>Slides for the lab</h1>"));
+    assert!(b.contains("<strong>the lab</strong>"));
+    assert!(
+        b.contains("&lt;b&gt;raw&lt;/b&gt;"),
+        "HTML in landing.md is shown as text"
+    );
+    assert!(b.contains("Research use only."));
+    // (MiniJinja escapes `/` in attributes as `&#x2f;`, which browsers read back.)
+    assert!(b.contains("help.example.org") && b.contains(">Help desk</a>"));
+    assert!(b.contains("/theme/custom.css"));
+    assert!(b.contains("/theme/logo.png"));
+    assert!(b.contains("Welcome back"));
+    let css = get(&format!("{}/theme/vars.css", t.url), None);
+    assert!(css.body.contains("--accent: #8a4b2a"));
+    assert_eq!(
+        get(&format!("{}/theme/custom.css", t.url), None).body,
+        "body { color: red; }"
+    );
+    assert_eq!(
+        get(&format!("{}/theme/logo.png", t.url), None).header("content-type"),
+        Some("image/png")
+    );
+    // Built-in files still come through, and nothing outside the folder.
+    assert_eq!(
+        get(&format!("{}/theme/patina.css", t.url), None).status,
+        200
+    );
+    assert_eq!(
+        get(&format!("{}/theme/templates/sign-in.html", t.url), None).status,
+        404
+    );
+    assert_eq!(
+        get(&format!("{}/theme/%2e%2e/secret.css", t.url), None).status,
+        404
+    );
+    // A template in the theme folder replaces the built-in one.
+    let s = get(&format!("{}/sign-in", t.url), None);
+    assert!(
+        s.body
+            .contains("<p id=custom>Custom sign-in for Example Pathology</p>")
+    );
+}
+
+#[test]
+fn sign_in_methods_follow_the_settings() {
+    // Passwords off and no providers: nothing to sign in with, but admins
+    // can still ask for the password form.
+    let t = start(|d| Config {
+        auth: patina_server::oidc::AuthConfig {
+            disable_passwords: true,
+            ..Default::default()
+        },
+        site: SiteConfig {
+            landing: false,
+            ..Default::default()
+        },
+        ..plain(d)
+    });
+    let r = get(&format!("{}/", t.url), None);
+    assert_eq!((r.status, r.header("location")), (303, Some("/sign-in")));
+    let r = get(&format!("{}/sign-in", t.url), None);
+    assert!(!r.body.contains("type=\"password\""));
+    assert!(r.body.contains("no way to sign in from a browser"));
+    let r = get(&format!("{}/sign-in?password", t.url), None);
+    assert!(r.body.contains("type=\"password\""));
+}
+
+#[test]
+fn an_unknown_method_in_the_order_is_refused_at_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = Server::new(Config {
+        site: SiteConfig {
+            sign_in: SignInSite {
+                order: vec!["hospital".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..plain(dir.path())
+    });
+    assert!(r.is_err());
+}
+
+#[test]
+fn patina_serve_signs_in_with_a_link() {
+    let t = start(|d| Config {
+        single_user: Some("me".into()),
+        ..with_web(d)
+    });
+    let r = get(&format!("{}/", t.url), None);
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("Run <code>patina serve</code> again"));
+    assert!(!r.body.contains("type=\"password\""));
+    // The page script forwards an old `/#sign-in=` link to the viewer.
+    let js = get(&format!("{}/theme/site.js", t.url), None);
+    assert!(
+        js.body
+            .contains("location.replace(\"/app/\" + location.hash)")
+    );
+}

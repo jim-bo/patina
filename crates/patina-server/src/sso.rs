@@ -68,6 +68,8 @@ enum Target {
     },
     Browser {
         client: String,
+        /// Where to go once signed in: a path on this server.
+        next: String,
     },
     Device {
         user_code: String,
@@ -178,39 +180,30 @@ fn esc(s: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-/// A plain page in the app's colours (the theme tokens in
-/// `patina-app/src/theme.rs`).
+/// A plain page in the site's theme (`/theme/patina.css`, the `[site]`
+/// accent and `custom.css` when there is one), with the site's
+/// Content-Security-Policy.
 fn page(status: StatusCode, title: &str, body: &str) -> Response {
     let html = format!(
         r#"<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{t} · Patina</title>
-<style>
-:root {{ color-scheme: dark; }}
-body {{ margin: 0; background: #16191d; color: #e8eaed; font: 15px/1.5 system-ui, sans-serif; }}
-main {{ max-width: 440px; margin: 12vh auto; padding: 24px 28px; background: #1e2228;
-  border: 1px solid #2b3038; border-radius: 9px; }}
-h1 {{ font-size: 19px; margin: 0 0 12px; }}
-p, li {{ color: #aeb4bc; }}
-.who {{ background: #0f1114; border: 1px solid #2b3038; border-radius: 5px; padding: 8px 12px; color: #e8eaed; }}
-.error {{ color: #f85149; }}
-.warn {{ color: #e3a008; }}
-a.button, button {{ display: block; box-sizing: border-box; width: 100%; margin: 8px 0; padding: 9px 12px;
-  border-radius: 5px; border: 1px solid #2b3038; background: #262b32; color: #e8eaed; font: inherit;
-  text-align: center; text-decoration: none; cursor: pointer; }}
-a.button.primary, button.primary {{ background: #4c8dff; border-color: #4c8dff; color: #0b0c0e; font-weight: 600; }}
-a.button:hover, button:hover {{ background: #30363f; }}
-a.button.primary:hover, button.primary:hover {{ background: #6aa1ff; }}
-input {{ display: block; box-sizing: border-box; width: 100%; margin: 4px 0 10px; padding: 8px 10px;
-  background: #0f1114; color: #e8eaed; border: 1px solid #2b3038; border-radius: 5px; font: inherit; }}
-input:focus, a:focus, button:focus {{ outline: 2px solid #4c8dff; outline-offset: 1px; }}
-.or {{ text-align: center; color: #808791; margin: 14px 0 6px; font-size: 13px; }}
-code {{ font-size: 18px; letter-spacing: 2px; }}
-</style></head><body><main><h1>{t}</h1>{body}</main></body></html>"#,
+<link rel="icon" href="/theme/favicon.svg">
+<link rel="stylesheet" href="/theme/patina.css">
+<link rel="stylesheet" href="/theme/vars.css">
+</head><body class="narrow"><main id="main"><section class="card"><h2>{t}</h2>{body}</section></main></body></html>"#,
         t = esc(title)
     );
-    (status, [(header::CACHE_CONTROL, "no-store")], Html(html)).into_response()
+    (
+        status,
+        [
+            (header::CACHE_CONTROL, "no-store"),
+            (header::CONTENT_SECURITY_POLICY, crate::site::CSP),
+        ],
+        Html(html),
+    )
+        .into_response()
 }
 
 fn failed(status: StatusCode, message: &str) -> Response {
@@ -538,6 +531,8 @@ impl Server {
 #[derive(Deserialize)]
 pub(crate) struct AuthorizeQuery {
     redirect_uri: Option<String>,
+    /// The browser: where to go once signed in (a path on this server).
+    next: Option<String>,
     code_challenge: Option<String>,
     code_challenge_method: Option<String>,
     state: Option<String>,
@@ -595,7 +590,10 @@ pub(crate) async fn authorize(
         }
         Target::Device { user_code: code }
     } else {
-        Target::Browser { client: q.client }
+        Target::Browser {
+            client: q.client,
+            next: crate::site::safe_next(q.next.as_deref()),
+        }
     };
     let callback = format!("{}/api/v1/auth/oidc/callback", public_base(&st, &headers));
     let (p, cb) = (provider.clone(), callback.clone());
@@ -725,7 +723,7 @@ pub(crate) async fn callback(
                 &[clear],
             )
         }
-        Target::Browser { client } => {
+        Target::Browser { client, next } => {
             let name = format!("browser: {client}");
             let token = match st.new_session(&user, &name) {
                 Ok(t) => t,
@@ -736,7 +734,7 @@ pub(crate) async fn callback(
                 "login",
                 json!({ "client": client, "session": "browser", "provider": pid }),
             );
-            redirect("/", &[clear, st.session_cookie(Some(&token))])
+            redirect(next, &[clear, st.session_cookie(Some(&token))])
         }
         Target::Device { user_code } => match approve_device(&st, user_code, &user, &pid) {
             Ok(client) => {

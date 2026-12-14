@@ -148,6 +148,10 @@ cd crates/patina-app && trunk build --release && cd ../..
 patina serve --web crates/patina-app/dist    # prints a one-time sign-in link
 ```
 
+A shared server's front page and sign-in page can carry your own name,
+logo, colours and text, set in `server.toml` and a theme folder, with no
+Rust: see [docs/site.md](docs/site.md).
+
 [docs/web.md](docs/web.md) covers building, sign-in, WebMCP, the server's
 remote MCP endpoint (`/mcp`, scoped by the user's permissions) and the
 accessible controls beside the canvas.
@@ -187,7 +191,7 @@ with no blank tiles after the first frame.
 | `extensions/example` | An example extension (a threshold detector and a command), built into the app with `--features ext-example`. |
 | `crates/patina-project` | The slide library and project files: a `ProjectStore` backed by SQLite (bundled), one library per computer holding every slide with projects as collections, standalone `.patina` project files to import and export, and the QuPath `project.qpproj` reader. |
 | `crates/patina-app` | The eframe/egui viewer (`patina` binary). Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. `trunk build` here makes the browser version (`index.html`, `web/`, `src/web.rs`). |
-| `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log, browser sessions, the browser version at `/` and remote MCP at `/mcp`; `patina-server` and `patina serve`. The desktop app never needs it. |
+| `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log, browser sessions, the landing and sign-in pages (themeable, `site.rs`), the browser version at `/app/` and remote MCP at `/mcp`; `patina-server` and `patina serve`. The desktop app never needs it. |
 
 Two design rules from the plan are already in place:
 

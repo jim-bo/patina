@@ -697,6 +697,16 @@ fn keycloak_browser_and_device_sign_in() {
         .unwrap();
     assert_eq!(me["user"]["login"], "alice");
 
+    // From the sign-in page: back to where it started (`next`), here an
+    // API path so the answer shows who is signed in. Keycloak remembers
+    // alice, so there is no form this time.
+    let p = b.get(&format!(
+        "{}/api/v1/auth/oidc/kc/authorize?client=web&next=%2Fapi%2Fv1%2Fme",
+        t.url
+    ));
+    assert_eq!(p.url, format!("{}/api/v1/me", t.url));
+    assert!(p.body.contains("\"alice\""), "{}", p.body);
+
     // A headless tool: a device code, approved through Keycloak in a
     // browser (the same one, already signed in to Keycloak).
     let opts = ConnectOptions::default();

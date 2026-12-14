@@ -1,0 +1,10 @@
+{#- A short page with a title and a few lines: signed out, not found, errors. -#}
+{%- extends "base.html" %}
+{%- block title %}{{ title }} · {{ site.name }}{% endblock %}
+{%- block body_class %}narrow{% endblock %}
+{%- block main %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  {{ body }}
+</section>
+{%- endblock %}

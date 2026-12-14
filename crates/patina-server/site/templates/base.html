@@ -1,0 +1,45 @@
+{#- The frame of every page: header, notice, main, footer. Override it in
+    THEME_DIR/templates/base.html; the other pages fill its blocks. -#}
+<!DOCTYPE html>
+<html lang="{{ site.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ site.name }}{% endblock %}</title>
+<link rel="icon" href="/theme/{{ site.favicon }}">
+<link rel="stylesheet" href="/theme/patina.css">
+<link rel="stylesheet" href="/theme/vars.css">
+{%- if site.custom_css %}
+<link rel="stylesheet" href="/theme/custom.css">
+{%- endif %}
+<script src="/theme/site.js" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <a class="brand" href="/"><img class="logo" src="/theme/{{ site.logo }}" alt=""><span>{{ site.name }}</span></a>
+  <nav aria-label="Site">
+    {%- if site.docs %}<a href="{{ site.docs }}">Documentation</a>{% endif %}
+    {%- for link in site.links %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}
+    {%- if user %}
+    <form class="inline" method="post" action="/sign-out">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span class="who">{{ user.name or user.login }}</span>
+      <button type="submit" class="link">Sign out</button>
+    </form>
+    {%- endif %}
+  </nav>
+</header>
+{%- if site.notice %}
+<div class="notice" role="note">{{ site.notice }}</div>
+{%- endif %}
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+<footer class="bottom">
+  {%- if site.footer %}<span>{{ site.footer }}</span>{% endif %}
+  <span class="spacer"></span>
+  <span>Patina {{ site.version }}</span>
+</footer>
+</body>
+</html>

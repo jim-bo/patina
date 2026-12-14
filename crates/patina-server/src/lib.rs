@@ -23,6 +23,8 @@
 //! * [`analysis`] and [`jobs`]: cell detection and measuring as background
 //!   jobs, with models downloaded from upstream.
 //! * [`studies`]: reader studies, with blinding enforced here.
+//! * [`site`]: the landing and sign-in pages, themeable from `[site]` and
+//!   a theme folder, and the browser build at `/app/`.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
 pub mod analysis;
@@ -38,6 +40,7 @@ pub mod phi;
 pub mod pixels;
 pub mod review;
 pub mod server;
+pub mod site;
 pub mod sso;
 pub mod studies;
 pub mod throttle;

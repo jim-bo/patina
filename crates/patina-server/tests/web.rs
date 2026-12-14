@@ -1,5 +1,5 @@
 //! The browser side of the server: cookie sessions with CSRF protection,
-//! one-time sign-in links, the web bundle at `/`, and remote MCP scoped by
+//! one-time sign-in links, the web bundle at `/app/`, and remote MCP scoped by
 //! the caller's group permissions.
 
 use std::collections::HashMap;
@@ -291,17 +291,17 @@ fn serves_the_web_bundle_with_safe_headers() {
         web_dir: Some(root),
         ..plain(d)
     });
-    let r = send("GET", &format!("{}/", t.url), &[], None);
+    let r = send("GET", &format!("{}/app/", t.url), &[], None);
     assert_eq!(r.status, 200);
     assert!(String::from_utf8_lossy(&r.body).contains("Patina"));
     assert_eq!(r.header("x-frame-options"), Some("DENY"));
     assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
-    let r = send("GET", &format!("{}/app.wasm", t.url), &[], None);
+    let r = send("GET", &format!("{}/app/app.wasm", t.url), &[], None);
     assert_eq!(r.header("content-type"), Some("application/wasm"));
     // Big files are compressed for clients that ask (ureq here does not
     // decode gzip, so only the negotiation is checked).
     std::fs::write(web.path().join("big.js"), "x".repeat(4096)).unwrap();
-    let r = send("GET", &format!("{}/big.js", t.url), &[], None);
+    let r = send("GET", &format!("{}/app/big.js", t.url), &[], None);
     assert_eq!(r.header("vary"), Some("accept-encoding"));
     // The API still answers, and unknown API paths are not the web page.
     let r = send("GET", &format!("{}/api/v1/server", t.url), &[], None);
@@ -904,7 +904,7 @@ fn signed_in_callers_can_make_a_sign_in_link() {
     let r = send("POST", &url, &[("authorization", auth.as_str())], None);
     assert_eq!(r.status, 200);
     let code = r.json()["code"].as_str().unwrap().to_owned();
-    assert_eq!(r.json()["path"], format!("/#sign-in={code}"));
+    assert_eq!(r.json()["path"], format!("/app/#sign-in={code}"));
     let session = format!("{}/api/v1/auth/session", t.url);
     let body = json!({"code": code});
     let ok = send(
