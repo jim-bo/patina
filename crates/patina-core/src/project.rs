@@ -866,6 +866,49 @@ pub trait ProjectStore: MaybeSendSync {
     async fn delete_registration(&self, _project: &ProjectId, _id: &RegistrationId) -> Result<()> {
         unsupported("registrations")
     }
+
+    // ---- study setup (crate::setup) ----
+
+    /// Register a set of slide files with their cases, dataset and tags.
+    /// A store that can open slide files itself (a server) does it here;
+    /// for a local store the caller opens files and runs
+    /// [`crate::setup::register`].
+    async fn register_slides(
+        &self,
+        _project: &ProjectId,
+        _req: &crate::setup::RegisterRequest,
+    ) -> Result<crate::setup::RegisterResult> {
+        unsupported("registering slides")
+    }
+
+    /// Every slide in the project with its PHI status.
+    async fn phi_states(&self, _project: &ProjectId) -> Result<Vec<crate::setup::PhiStatus>> {
+        unsupported("PHI status")
+    }
+
+    /// Set slides' PHI status by hand ([`crate::setup::phi_by_hand`] says
+    /// which states may be). Returns how many slides were set.
+    async fn set_phi(
+        &self,
+        _project: &ProjectId,
+        _slides: &[SlideId],
+        _state: &str,
+        _reason: &str,
+    ) -> Result<usize> {
+        unsupported("PHI status")
+    }
+
+    /// Keep the automated PHI check's verdict as the slide's status
+    /// ([`crate::setup::phi_after_check`]). Stores without PHI status
+    /// ignore it; a server keeps its own.
+    async fn record_phi_check(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _flagged: bool,
+    ) -> Result<()> {
+        Ok(())
+    }
 }
 
 #[derive(Default)]

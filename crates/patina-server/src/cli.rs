@@ -630,18 +630,21 @@ fn serve(args: Vec<String>) -> Result<(), String> {
     server
         .setup_single_user(&login)
         .map_err(|e| e.to_string())?;
+    let token_file = data.join("local-token");
+    println!("Signed in as {login}. Token in {}", token_file.display());
+    let scheme = if a.tls_cert.is_some() {
+        "https"
+    } else {
+        "http"
+    };
     println!(
-        "Signed in as {login}. Token in {}",
-        data.join("local-token").display()
+        "For agents (Claude Code): claude mcp add --transport http patina-server {scheme}://{addr}/mcp \
+         --header \"Authorization: Bearer $(cat '{}')\"",
+        token_file.display()
     );
     if has_web {
         // One-time, short-lived: the account has no password to type.
         let code = server.sign_in_code(&login).map_err(|e| e.to_string())?;
-        let scheme = if a.tls_cert.is_some() {
-            "https"
-        } else {
-            "http"
-        };
         println!("Open Patina in a browser: {scheme}://{addr}/#sign-in={code}");
         println!(
             "The link works once, for 10 minutes. For another, run `patina serve` again in a new terminal."

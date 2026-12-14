@@ -516,3 +516,83 @@ fn registrations_round_trip_revise_and_follow_slide_deletion() {
     block_on(store.remove_slides(&p, std::slice::from_ref(&cd8))).unwrap();
     assert!(block_on(store.list_registrations(&p)).unwrap().is_empty());
 }
+
+#[test]
+fn phi_status_follows_the_rules_and_the_check() {
+    let store = LocalStore::in_memory("PHI", "tester").unwrap();
+    let p = store.id().to_owned();
+    let a = add(&store, &p, "a");
+    let b = add(&store, &p, "b");
+    let state = |id: &str| {
+        block_on(store.phi_states(&p))
+            .unwrap()
+            .into_iter()
+            .find(|s| s.slide == id)
+            .unwrap()
+    };
+    assert_eq!(state(&a).phi, "unknown");
+    // A person (or agent) may tighten; nobody may clear by hand.
+    assert_eq!(
+        block_on(store.set_phi(&p, std::slice::from_ref(&a), "flagged", "name on label")).unwrap(),
+        1
+    );
+    assert_eq!(state(&a).phi, "flagged");
+    assert_eq!(state(&a).set_by.as_deref(), Some("tester"));
+    assert!(matches!(
+        block_on(store.set_phi(&p, std::slice::from_ref(&a), "deidentified", "")),
+        Err(PatinaError::Forbidden(_))
+    ));
+    assert!(block_on(store.set_phi(&p, std::slice::from_ref(&a), "no_findings", "")).is_err());
+    // The check sets flagged or no_findings, keeping a person's contains_phi.
+    block_on(store.record_phi_check(&p, &b, false)).unwrap();
+    assert_eq!(state(&b).phi, "no_findings");
+    assert_eq!(state(&b).set_by.as_deref(), Some("phi-check"));
+    block_on(store.set_phi(&p, std::slice::from_ref(&b), "contains_phi", "")).unwrap();
+    block_on(store.record_phi_check(&p, &b, false)).unwrap();
+    assert_eq!(state(&b).phi, "contains_phi");
+}
+
+#[test]
+fn register_adds_cases_datasets_and_tags_and_is_safe_to_retry() {
+    use patina_core::setup::{CASE_KEY, RegisterEntry, RegisterRequest, register};
+    let store = LocalStore::in_memory("Study", "tester").unwrap();
+    let p = store.id().to_owned();
+    let entry = |path: &str, case: &str| RegisterEntry {
+        path: path.into(),
+        case: Some(case.into()),
+        ..Default::default()
+    };
+    let req = RegisterRequest {
+        slides: vec![
+            entry("/data/c1-a.svs", "C1"),
+            entry("/data/c1-b.svs", "C1"),
+            entry("/data/broken.svs", "C2"),
+        ],
+        dataset: Some("Cohort".into()),
+        tags: vec!["needs-review".into()],
+        source: None,
+    };
+    let open = |e: RegisterEntry| async move {
+        if e.path.contains("broken") {
+            Err("cannot open".to_owned())
+        } else {
+            Ok(NewSlide::default())
+        }
+    };
+    let r = block_on(register(&store, &p, &req, open)).unwrap();
+    assert_eq!((r.added, r.existing, r.failed), (2, 0, 1));
+    assert!(r.dataset_created);
+    assert_eq!(r.dataset.as_ref().unwrap().slide_count, 2);
+    let slides = block_on(store.query_slides(&p, &SlideQuery::default())).unwrap();
+    let one = slides.iter().find(|s| s.name == "c1-a.svs").unwrap();
+    assert!(
+        one.metadata
+            .iter()
+            .any(|kv| kv.key == CASE_KEY && kv.value == "C1")
+    );
+    assert!(one.tags.iter().any(|t| t == "needs-review"));
+    // Again: nothing added twice, the dataset is found by name.
+    let r = block_on(register(&store, &p, &req, open)).unwrap();
+    assert_eq!((r.added, r.existing, r.failed), (0, 2, 1));
+    assert!(!r.dataset_created);
+}

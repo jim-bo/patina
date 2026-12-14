@@ -178,10 +178,7 @@ fn empty_schema() -> Value {
     json!({ "type": "object", "properties": {} })
 }
 
-/// PHI states an agent may set over MCP: it may tighten, never clear.
-/// (`unknown` is left out too: from `contains_phi` it would open the
-/// slide to an agentic check.)
-const PHI_BY_AGENT: [&str; 2] = ["flagged", "contains_phi"];
+use patina_core::setup::{PHI_STATUS_HELP, SET_PHI_HELP, phi_by_agent};
 
 fn ds_schema() -> Value {
     props(
@@ -465,31 +462,7 @@ const TOOLS: &[Tool] = &[
         name: "register_slides",
         title: "Register slides",
         description: "Add server files to a project as slides, each with its case (kept as the 'Case' key-value) and optional key-values, and put them all in a dataset (by id or name; created if missing) and under tags. Each file is opened first; a file already in the project is reused, not added twice, so a retry is safe. One bad file does not stop the rest: the reply lists each file's slide id or error. At most 200 files per call. Tag slides 'needs-review' to queue them for people to review. Needs the rights to organise and annotate.",
-        schema: || {
-            props(
-                json!({
-                    "project": { "type": "string", "description": "Project id, from list_projects or create_project." },
-                    "slides": {
-                        "type": "array",
-                        "maxItems": crate::server::REGISTER_MAX,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "path": { "type": "string", "description": "File path from list_server_files." },
-                                "name": { "type": "string", "description": "Default: the file name." },
-                                "description": { "type": "string" },
-                                "case": { "type": "string", "description": "Case id the slide belongs to." },
-                                "metadata": { "type": "object", "additionalProperties": { "type": "string" }, "description": "More key-value pairs, such as stain or block." }
-                            },
-                            "required": ["path"]
-                        }
-                    },
-                    "dataset": { "type": "string", "description": "Dataset id or name for every slide; created if no dataset has it." },
-                    "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags for every slide, such as needs-review." }
-                }),
-                &["project", "slides"],
-            )
-        },
+        schema: || patina_core::setup::register_schema(true, "File path from list_server_files."),
         read_only: false,
         to_request: |a| {
             let slides = a["slides"]
@@ -552,7 +525,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "phi_status",
         title: "PHI status",
-        description: "Every slide in a project with its PHI status (unknown, flagged, no_findings, contains_phi or deidentified), who set it and when. Slides start unknown.",
+        description: PHI_STATUS_HELP,
         schema: p_schema,
         read_only: true,
         to_request: |a| Ok(ApiCall::get(format!("{}/phi", project(a)?))),
@@ -560,27 +533,12 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "set_phi",
         title: "Set PHI status",
-        description: "Mark slides 'flagged' (likely PHI; say why in reason) or 'contains_phi' (a person confirmed PHI is present and the data is meant to be identified). Agents can tighten a status but never clear one: 'no_findings' comes only from the PHI check and 'deidentified' only from a person who certifies it. Every change is in the audit log.",
-        schema: || {
-            props(
-                json!({
-                    "project": { "type": "string" },
-                    "slides": { "type": "array", "items": { "type": "string" } },
-                    "state": { "type": "string", "enum": PHI_BY_AGENT },
-                    "reason": { "type": "string", "description": "Why, for the audit log; for flagged, what was seen and where." }
-                }),
-                &["project", "slides", "state"],
-            )
-        },
+        description: SET_PHI_HELP,
+        schema: || patina_core::setup::set_phi_schema(true, "Slide ids, from list_slides."),
         read_only: false,
         to_request: |a| {
             let state = text(a, "state")?;
-            if !PHI_BY_AGENT.contains(&state.as_str()) {
-                return Err(format!(
-                    "an agent may set {}; {state} is set by the PHI check or a person",
-                    PHI_BY_AGENT.join(", ")
-                ));
-            }
+            phi_by_agent(&state)?;
             Ok(ApiCall::with(
                 Method::PUT,
                 format!("{}/phi", project(a)?),

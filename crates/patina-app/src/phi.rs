@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use patina_api::{Command, Extension, Menu, Registry, Viewer};
 use patina_core::Action as Permission;
 use patina_core::project::{ProjectId, ProjectStore, SlideId};
+use patina_core::setup;
 use patina_phi::images::Ocrs;
 use patina_phi::record::{self, Recorded};
 use patina_phi::{Options, Report, Rules};
@@ -73,6 +74,7 @@ pub fn check_and_record(
     );
     let done =
         block_on(record::record(store, project, slide, &report)).map_err(|e| e.to_string())?;
+    block_on(store.record_phi_check(project, slide, done.flagged)).map_err(|e| e.to_string())?;
     Ok((report, done))
 }
 
@@ -176,6 +178,46 @@ fn report(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     }
 }
 
+/// Every slide's PHI status, or only those in `state`.
+fn status(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let (store, p) = project(v)?;
+    let mut all = block_on(store.phi_states(&p)).map_err(|e| e.to_string())?;
+    if let Some(want) = args["state"].as_str().filter(|s| !s.is_empty()) {
+        all.retain(|s| s.phi == want);
+    }
+    let mut counts = serde_json::Map::new();
+    for s in &all {
+        let n = counts.entry(s.phi.clone()).or_insert(json!(0));
+        *n = json!(n.as_u64().unwrap_or(0) + 1);
+    }
+    Ok(json!({ "counts": counts, "slides": all }))
+}
+
+/// Set slides' PHI status. An agent or script may only tighten it
+/// (patina_core::setup::PHI_BY_AGENT); a person may also send a slide
+/// back to unknown, to be checked again.
+fn set(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let state = args["state"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or("state is required")?
+        .to_owned();
+    if !v.by_person() {
+        setup::phi_by_agent(&state)?;
+    }
+    let need = setup::phi_by_hand(&state)?;
+    if let Some(a) = v.project_access() {
+        a.check(need)?;
+    }
+    let ctx = project(v)?;
+    let ids: Vec<String> = targets(v, &ctx, args)?.into_iter().map(|s| s.id).collect();
+    let reason = args["reason"].as_str().unwrap_or("");
+    let n = block_on(ctx.0.set_phi(&ctx.1, &ids, &state, reason)).map_err(|e| e.to_string())?;
+    v.project_changed();
+    Ok(json!({ "set": n, "state": state }))
+}
+
 fn install_models(_v: &mut dyn Viewer, _args: &Value) -> Result<Value, String> {
     let dir = ocr_dir().ok_or("no data folder (set one in Settings or PATINA_DATA_DIR)")?;
     patina_phi::models::install_ocrs(&dir)?;
@@ -220,6 +262,40 @@ impl Extension for PhiCommands {
             .hidden()
             .needs_project()
             .describe("One slide's last PHI check report: status, findings with masked excerpts, and regions on its images. {status: unchecked} when it has not been checked."),
+        );
+        r.add(
+            Command::with_args(
+                "phi.status",
+                "PHI status",
+                Menu::Tools,
+                json!({"type": "object", "properties": {
+                    "state": {"type": "string", "enum": setup::PHI_STATES, "description": "Only slides in this state"}
+                }}),
+                status,
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe(setup::PHI_STATUS_HELP),
+        );
+        r.add(
+            Command::with_args(
+                "phi.set",
+                "Set PHI status",
+                Menu::Tools,
+                {
+                    let mut s = setup::set_phi_schema(false, "Slide ids or names; defaults to the selected slides, else the open slide");
+                    // A person may also send slides back to be checked again.
+                    s["properties"]["state"]["enum"] = json!(["flagged", "contains_phi", "unknown"]);
+                    s["required"] = json!(["state"]);
+                    s
+                },
+                set,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Mark slides 'flagged' (likely PHI; say why in reason) or 'contains_phi' (a person confirmed PHI is present and the data is meant to be identified). Agents and scripts can tighten a status but never clear one: 'unknown' (check again) is a person's, 'no_findings' comes only from the PHI check and 'deidentified' only from a person who certifies it."),
         );
         r.add(
             Command::with_args(

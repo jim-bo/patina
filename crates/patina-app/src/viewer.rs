@@ -1558,6 +1558,10 @@ impl Viewer for State {
         )))
     }
 
+    fn by_person(&self) -> bool {
+        self.actor == Source::User
+    }
+
     fn actor(&self) -> String {
         // On a server everything is recorded as the signed-in user.
         if let Some(a) = self.project_access() {

@@ -86,6 +86,37 @@ fn dataset(ctx: &Ctx, key: &Value) -> Result<String, String> {
         .ok_or_else(|| format!("no dataset {k}"))
 }
 
+/// `project.register-slides`: the same registering as the server's
+/// `register_slides` (patina_core::setup). A server project registers on
+/// its server, which opens the files; a local one opens them here.
+fn register_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let req: patina_core::setup::RegisterRequest =
+        serde_json::from_value(args.clone()).map_err(|err| format!("bad arguments: {err}"))?;
+    let (store, p) = project(v)?;
+    let result = if v.project_access().is_some() {
+        block_on(store.register_slides(&p, &req)).map_err(e)?
+    } else {
+        block_on(patina_core::setup::register(
+            store.as_ref(),
+            &p,
+            &req,
+            |entry| async move {
+                let path = entry.path.trim().to_owned();
+                let src = crate::project::open_uri(&path)
+                    .map_err(|err| format!("cannot open {path}: {err}"))?;
+                let info = src.info();
+                Ok(NewSlide {
+                    uri: path,
+                    pixel_size: info.microns_per_pixel.map(|m| [m, m]),
+                    ..Default::default()
+                })
+            },
+        ))
+        .map_err(e)?
+    };
+    changed(v, serde_json::to_value(&result).unwrap_or(Value::Null))
+}
+
 fn opt_str(args: &Value, key: &str) -> Option<String> {
     args[key].as_str().map(str::to_owned)
 }
@@ -346,6 +377,22 @@ impl Extension for ProjectCommands {
             )
             .requires(Permission::Organise)
             .describe("Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide."),
+        );
+        r.add(
+            Command::with_args(
+                "project.register-slides",
+                "Register slides",
+                Menu::File,
+                patina_core::setup::register_schema(
+                    false,
+                    "A slide file or OME-Zarr folder: on this computer for a local project, a path under the server's slide folders for a server project.",
+                ),
+                register_slides,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Add slide files to the open project as a study's slides, each with its case (kept as the 'Case' key-value) and optional key-values, and put them all in a dataset (by id or name; created if missing) and under tags. Each file is opened first; a file already in the project is reused, not added twice, so a retry is safe. One bad file does not stop the rest: the reply lists each file's slide id or error. At most 200 files per call; a larger study is imported by a person. Tag slides 'needs-review' to queue them for review. New local slides are checked for PHI in the background (phi.status shows the result)."),
         );
         r.add(
             Command::new("project.add-folder", "Add folder of slides…", Menu::File, |v| {

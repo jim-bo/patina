@@ -98,9 +98,21 @@ column. The review panel lists the open slide's findings.
 | `phi.check` | Check the selected slides, the open one, `slides` or `all` again (`overview` defaults to true) |
 | `phi.report` | One slide's stored report |
 | `phi.install-models` | Download the OCR models, as `patina phi models` does |
+| `phi.status` | Every slide's PHI status (`unknown`, `flagged`, `no_findings`, `contains_phi`, `deidentified`), who set it and when; `state` filters |
+| `phi.set` | Set slides' status by hand: `flagged` or `contains_phi`, or (a person only) `unknown` to check again |
 
-All three are MCP tools too. Slides in a server project are not checked by
-the desktop; the server, which holds the files, checks them.
+All of them are MCP tools too (`phi_check`, `phi_status`, `phi_set`). Slides
+in a server project are not checked by the desktop; the server, which holds
+the files, checks them, and `phi.status` and `phi.set` read and write the
+server's status.
+
+Each check also sets the slide's PHI status in the project, as a server
+does: `flagged` or `no_findings`, recorded as set by `phi-check`, keeping a
+person's `contains_phi` or `deidentified`. Nobody sets `no_findings` or
+`deidentified` by hand, and an agent or script may only tighten a status
+(`flagged`, `contains_phi`); these rules are in `patina_core::setup` and
+are the same on a server. The status goes with the slide when a project is
+saved as a file.
 
 The recording step, `patina_phi::record::record`, works on any
 `ProjectStore`, so the server and bulk import (Phase 12) use the same one.

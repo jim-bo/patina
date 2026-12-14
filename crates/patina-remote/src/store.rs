@@ -685,6 +685,38 @@ impl ProjectStore for ServerStore {
         )
     }
 
+    async fn register_slides(
+        &self,
+        project: &ProjectId,
+        req: &patina_core::setup::RegisterRequest,
+    ) -> Result<patina_core::setup::RegisterResult> {
+        patina_core::setup::check_request(req)?;
+        self.req(
+            "POST",
+            &format!("{}/slides/register", Self::p(project)),
+            Some(serde_json::to_value(req).map_err(|e| PatinaError::Backend(e.to_string()))?),
+        )
+    }
+
+    async fn phi_states(&self, project: &ProjectId) -> Result<Vec<patina_core::setup::PhiStatus>> {
+        self.req("GET", &format!("{}/phi", Self::p(project)), None)
+    }
+
+    async fn set_phi(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        state: &str,
+        reason: &str,
+    ) -> Result<usize> {
+        let c: Count = self.req(
+            "PUT",
+            &format!("{}/phi", Self::p(project)),
+            Some(json!({ "slides": slides, "state": state, "reason": reason })),
+        )?;
+        Ok(c.count)
+    }
+
     async fn link_slides(
         &self,
         project: &ProjectId,
