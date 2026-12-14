@@ -239,8 +239,11 @@ pub fn handle(
             Ok(json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "patina", "title": "Patina", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
+                "serverInfo": { "name": "patina-desktop", "title": "Patina desktop", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": format!(
+                    "{INSTRUCTIONS} This is patina-desktop: it drives the Patina app on this computer. \
+            For a Patina server's projects without a viewer, use the server's own MCP (patina-server)."
+                ),
             }))
         }
         "ping" => Ok(json!({})),
@@ -400,7 +403,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-        assert_eq!(init["result"]["serverInfo"]["name"], "patina");
+        assert_eq!(init["result"]["serverInfo"]["name"], "patina-desktop");
         assert!(
             handle(
                 &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),

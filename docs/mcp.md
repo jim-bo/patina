@@ -16,7 +16,7 @@ patina --mcp --headless --size 1600x1000
 Claude Code, for example:
 
 ```sh
-claude mcp add patina -- /path/to/patina --mcp
+claude mcp add patina-desktop -- /path/to/patina --mcp
 ```
 
 Logs go to stderr; stdout carries only MCP messages. When the client closes
@@ -26,6 +26,41 @@ Two more ways in, described in [web.md](web.md): in the browser version the
 same tools are on `window.patina` and registered with WebMCP, and a Patina
 server answers MCP at `/mcp` for agents that work on its projects without a
 viewer, with the signed-in user's permissions.
+
+## patina-desktop and patina-server
+
+Patina has two MCP servers, and they name themselves so an agent with both
+connected can tell them apart:
+
+| | `patina-desktop` | `patina-server` |
+|---|---|---|
+| Started by | `patina --mcp` (stdio) | `patina serve` or `patina-server`, at `POST /mcp` (HTTP) |
+| Acts on | the app on this computer: its window, open slide and open project (local or on a server) | every project the signed-in user may see on that server, with no viewer |
+| Tools | every registry command ([commands.md](commands.md)), plus `screenshot` and `wait` | about 35 data tools ([web.md](web.md#remote-mcp-on-the-server)) |
+
+Register both under these names:
+
+```sh
+claude mcp add patina-desktop -- /path/to/patina --mcp
+claude mcp add --transport http patina-server http://127.0.0.1:7272/mcp \
+    --header "Authorization: Bearer $(cat "$TOKEN_FILE")"
+```
+
+`patina serve` prints the second line with its own address and token file.
+
+Only the desktop has the viewer and the analysis that works on what you
+see: navigation and screenshots, drawing and editing annotations, channel
+display, multiplex gating and phenotypes, Compare and registration, Explore
+(plots, populations, UMAP), density maps, reader studies, public datasets and
+local projects. It reaches a server project too, once it is open in the
+app (`server.open-project`), with the same permissions.
+
+Only the server has: `audit_log` and `annotation_revisions` (history),
+`set_phi` (marking a slide flagged or containing PHI), `phi_check` on files
+on the server, `list_server_files` (browsing the server's slide folders),
+`list_jobs` and `cancel_job` across all the user's jobs, `download_models`
+into the server, and `get_tile`. It also works across
+projects in one session, where the desktop works on the one open project.
 
 ## Tools
 

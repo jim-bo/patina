@@ -157,7 +157,7 @@ accessible controls beside the canvas.
 ```sh
 patina --mcp                  # MCP on stdio, with the window
 patina --mcp --headless       # no window, offscreen rendering
-claude mcp add patina -- /path/to/patina --mcp
+claude mcp add patina-desktop -- /path/to/patina --mcp
 ```
 
 Every registry command is an MCP tool, plus `screenshot` (the canvas or a
