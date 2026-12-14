@@ -1349,86 +1349,22 @@ async fn unlink_slides(
 
 // ---- registering a set of slides (a study's cases) ----
 
-/// The most slides one register call takes, so a mistaken folder cannot
-/// pull thousands of files into a project in one go. Large imports are
-/// the import plan's job, started by a person.
-pub const REGISTER_MAX: usize = 200;
+pub use patina_core::setup::{
+    CASE_KEY, PHI_STATES, PhiStatus, REGISTER_MAX, RegisterRequest, RegisterResult, Registered,
+};
 
-/// The key-value key that names a slide's case, until cases are records
-/// (bulk import decided project > case > slides). The catalog writes the
-/// same key.
-pub const CASE_KEY: &str = "Case";
-
-#[derive(Deserialize)]
-struct RegisterSlides {
-    slides: Vec<RegisterEntry>,
-    /// Link every slide to this dataset: an id, or a name (created when no
-    /// dataset has it).
-    #[serde(default)]
-    dataset: Option<String>,
-    /// Tags for every slide, such as `needs-review`.
-    #[serde(default)]
-    tags: Vec<String>,
-    /// Where the key-values come from: `user` (the default), or
-    /// `catalog:<id>` for what a public dataset's catalog says about each
-    /// slide (`patina catalog add`).
-    #[serde(default)]
-    source: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct RegisterEntry {
-    /// A file (or OME-Zarr folder) under the server's slide folders.
-    path: String,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    description: String,
-    /// The case the slide belongs to, kept as the `Case` key-value.
-    #[serde(default)]
-    case: Option<String>,
-    /// More key-value pairs for this slide (source `user`).
-    #[serde(default)]
-    metadata: std::collections::BTreeMap<String, String>,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Registered {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub case: Option<String>,
-    /// The project already had this file; its record was reused.
-    #[serde(default)]
-    pub existing: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct RegisterResult {
-    pub slides: Vec<Registered>,
-    pub added: usize,
-    pub existing: usize,
-    pub failed: usize,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dataset: Option<Dataset>,
-    pub tags: Vec<String>,
-}
-
-/// Add a set of server files to a project in one call: each is opened
-/// first (as `POST .../slides` does), files already in the project are
-/// reused rather than added twice, and every slide gets its case, its
-/// key-values, the tags and the dataset. One file that cannot be opened
-/// does not stop the others; it is reported with its error.
+/// Add a set of server files to a project in one call
+/// ([`patina_core::setup::register`], which the desktop app runs for local
+/// projects too): each is opened first (as `POST .../slides` does), files
+/// already in the project are reused rather than added twice, and every
+/// slide gets its case, its key-values, the tags and the dataset. One file
+/// that cannot be opened does not stop the others; it is reported with its
+/// error.
 async fn register_slides(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
-    Json(b): Json<RegisterSlides>,
+    Json(b): Json<RegisterRequest>,
 ) -> ApiResult<Json<RegisterResult>> {
     // Run to the end even if the client stops waiting: opening streamed
     // slides takes a while, and a registration cut off halfway would leave
@@ -1443,251 +1379,79 @@ async fn register_slides_all(
     st: Arc<Server>,
     user: User,
     p: String,
-    b: RegisterSlides,
+    b: RegisterRequest,
 ) -> ApiResult<Json<RegisterResult>> {
-    let c = RegisterCaller { user };
-    if b.slides.is_empty() {
-        return Err(ApiError::bad("no slides to register"));
-    }
-    if b.slides.len() > REGISTER_MAX {
-        return Err(ApiError::bad(format!(
-            "{} slides is more than {REGISTER_MAX} in one call: register them in smaller batches, \
-             or use an import plan for a large study",
-            b.slides.len()
-        )));
-    }
-    let source = match b.source.as_deref().map(str::trim) {
-        None | Some("") | Some("user") => patina_core::project::SOURCE_USER.to_owned(),
-        Some(s)
-            if s.strip_prefix("catalog:").is_some_and(|id| {
-                !id.is_empty()
-                    && id
-                        .chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-            }) =>
-        {
-            s.to_owned()
-        }
-        Some(s) => {
-            return Err(ApiError::bad(format!(
-                "metadata source {s:?}: use user or catalog:<id>"
-            )));
-        }
-    };
-    let (h, _g, access) = st.writable(&c.user, &p, Action::Organise).await?;
+    patina_core::setup::check_request(&b).map_err(|e| ApiError::bad(e.to_string()))?;
+    let (h, _g, access) = st.writable(&user, &p, Action::Organise).await?;
     access
         .check(Action::Annotate)
         .map_err(ApiError::forbidden)?;
     let pid = p_id(&h);
-    let mut known: HashMap<String, SlideRef> = h
-        .store
-        .list_slides(&pid)
-        .await?
-        .into_iter()
-        .map(|s| (s.uri.clone(), s))
-        .collect();
-
-    let mut out = Vec::with_capacity(b.slides.len());
-    let mut pairs: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    for e in &b.slides {
-        let mut r = Registered {
-            path: e.path.clone(),
-            id: None,
-            name: None,
-            case: e.case.clone().filter(|c| !c.trim().is_empty()),
-            existing: false,
-            error: None,
-        };
-        match register_one(&st, &c.user, &h, &pid, e, &known).await {
-            Ok((slide, existing)) => {
-                r.id = Some(slide.id.clone());
-                r.name = Some(slide.name.clone());
-                r.existing = existing;
-                let mut kv: Vec<(String, String)> = e
-                    .metadata
-                    .iter()
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                if let Some(case) = &r.case {
-                    kv.retain(|(k, _)| k != CASE_KEY);
-                    kv.push((CASE_KEY.to_owned(), case.trim().to_owned()));
-                }
-                if !kv.is_empty() {
-                    pairs.push((slide.id.clone(), kv));
-                }
-                known.insert(slide.uri.clone(), slide);
-            }
-            Err(err) => r.error = Some(err.message),
+    let r = patina_core::setup::register(&h.store, &pid, &b, |e| {
+        let (st, user) = (st.clone(), user.clone());
+        async move {
+            let path = e.path.trim().to_owned();
+            st.check_slide_path(&user, &path).map_err(|e| e.message)?;
+            let uri = path.clone();
+            let info =
+                tokio::task::spawn_blocking(move || open_uri(&uri).map(|s| s.info().clone()))
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .map_err(|err| format!("cannot open {path}: {err}"))?;
+            Ok(NewSlide {
+                uri: path,
+                pixel_size: info.microns_per_pixel.map(|m| [m, m]),
+                ..Default::default()
+            })
         }
-        out.push(r);
-    }
-
-    let ids: Vec<String> = out.iter().filter_map(|r| r.id.clone()).collect();
-    for (id, kv) in &pairs {
-        h.store
-            .set_metadata(&pid, std::slice::from_ref(id), &source, kv)
-            .await?;
-    }
-    let tags: Vec<String> = b
-        .tags
-        .iter()
-        .map(|t| t.trim().to_owned())
-        .filter(|t| !t.is_empty())
-        .collect();
-    if !tags.is_empty() && !ids.is_empty() {
-        h.store.tag_slides(&pid, &ids, &tags, &[]).await?;
-    }
-    let mut dataset = None;
-    if let Some(want) = b
-        .dataset
-        .as_deref()
-        .map(str::trim)
-        .filter(|d| !d.is_empty())
+    })
+    .await?;
+    if r.dataset_created
+        && let Some(d) = &r.dataset
     {
-        let all = h.store.list_datasets(&pid).await?;
-        let d = match all.into_iter().find(|d| d.id == want || d.name == want) {
-            Some(d) => d,
-            None => {
-                let d = h.store.create_dataset(&pid, want, "").await?;
-                st.audit(
-                    &c.user,
-                    "dataset_create",
-                    Some(&p),
-                    Some(&d.id),
-                    json!({ "name": want }),
-                );
-                d
-            }
-        };
-        if !ids.is_empty() {
-            h.store.link_slides(&pid, &d.id, &ids).await?;
-        }
-        dataset = h
-            .store
-            .list_datasets(&pid)
-            .await?
-            .into_iter()
-            .find(|x| x.id == d.id);
+        st.audit(
+            &user,
+            "dataset_create",
+            Some(&p),
+            Some(&d.id),
+            json!({ "name": d.name }),
+        );
     }
 
     // New slides are checked for PHI in one background job (docs/phi.md),
     // and so are slides already in the project that were never checked.
-    let new: Vec<(String, String)> = out
+    let new: Vec<(String, String)> = r
+        .slides
         .iter()
-        .filter(|r| {
-            !r.existing
-                || r.id
+        .filter(|s| {
+            !s.existing
+                || s.id
                     .as_deref()
                     .is_some_and(|id| st.db.phi(&p, id).is_ok_and(|s| s == "unknown"))
         })
-        .filter_map(|r| Some((r.id.clone()?, r.path.trim().to_owned())))
+        .filter_map(|s| Some((s.id.clone()?, s.path.trim().to_owned())))
         .collect();
     if !new.is_empty() && st.check_phi_on_add() {
-        st.start_phi_check(&c.user, &p, new);
+        st.start_phi_check(&user, &p, new);
     }
-    let added = out.iter().filter(|r| r.id.is_some() && !r.existing).count();
-    let existing = out.iter().filter(|r| r.existing).count();
-    let failed = out.iter().filter(|r| r.error.is_some()).count();
     st.audit(
-        &c.user,
+        &user,
         "slides_register",
         Some(&p),
         None,
         json!({
-            "added": out.iter().filter(|r| r.id.is_some() && !r.existing)
-                .map(|r| json!({ "id": r.id, "path": r.path, "case": r.case })).collect::<Vec<_>>(),
-            "existing": existing,
-            "failed": failed,
-            "dataset": dataset.as_ref().map(|d| &d.id),
-            "tags": tags,
+            "added": r.slides.iter().filter(|s| s.id.is_some() && !s.existing)
+                .map(|s| json!({ "id": s.id, "path": s.path, "case": s.case })).collect::<Vec<_>>(),
+            "existing": r.existing,
+            "failed": r.failed,
+            "dataset": r.dataset.as_ref().map(|d| &d.id),
+            "tags": r.tags,
         }),
     );
-    Ok(Json(RegisterResult {
-        slides: out,
-        added,
-        existing,
-        failed,
-        dataset,
-        tags,
-    }))
-}
-
-/// The caller of [`register_slides_all`], which runs in its own task.
-struct RegisterCaller {
-    user: User,
-}
-
-/// Add one file, or find it already in the project.
-async fn register_one(
-    st: &Server,
-    user: &User,
-    h: &Handle,
-    pid: &String,
-    e: &RegisterEntry,
-    known: &HashMap<String, SlideRef>,
-) -> ApiResult<(SlideRef, bool)> {
-    let path = e.path.trim();
-    if path.is_empty() {
-        return Err(ApiError::bad("a slide needs a path"));
-    }
-    st.check_slide_path(user, path)?;
-    if let Some(s) = known.get(path) {
-        return Ok((s.clone(), true));
-    }
-    let uri = path.to_owned();
-    let info = tokio::task::spawn_blocking(move || open_uri(&uri).map(|s| s.info().clone()))
-        .await
-        .map_err(ApiError::internal)?
-        .map_err(|err| ApiError::bad(format!("cannot open {path}: {err}")))?;
-    let name = e
-        .name
-        .clone()
-        .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| {
-            Path::new(path)
-                .file_name()
-                .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
-        });
-    let new = NewSlide {
-        name: name.clone(),
-        uri: path.to_owned(),
-        description: e.description.clone(),
-        pixel_size: info.microns_per_pixel.map(|m| [m, m]),
-        ..Default::default()
-    };
-    let id = h.store.add_slide(pid, new).await?;
-    Ok((
-        SlideRef {
-            id,
-            name,
-            uri: path.to_owned(),
-        },
-        false,
-    ))
+    Ok(Json(r))
 }
 
 // ---- PHI status ----
-
-/// PHI states, as proposed in docs/reference/phi-checks.md. The policy
-/// (what each state gates, who certifies) is not enforced yet.
-pub const PHI_STATES: [&str; 5] = [
-    "unknown",
-    "flagged",
-    "no_findings",
-    "contains_phi",
-    "deidentified",
-];
-
-#[derive(Serialize, Deserialize)]
-pub struct PhiStatus {
-    pub slide: String,
-    pub name: String,
-    pub phi: String,
-    #[serde(default)]
-    pub set_by: Option<String>,
-    #[serde(default)]
-    pub set_at: Option<String>,
-}
 
 /// Every slide in the project with its PHI status.
 async fn list_phi(
@@ -1739,21 +1503,13 @@ async fn set_phi(
     Json(b): Json<SetPhi>,
 ) -> ApiResult<Json<Count>> {
     let state = b.state.trim();
-    if !PHI_STATES.contains(&state) {
-        return Err(ApiError::bad(format!(
-            "unknown PHI state {state:?}: one of {}",
-            PHI_STATES.join(", ")
-        )));
-    }
-    let need = match state {
-        "flagged" | "contains_phi" => Action::Annotate,
-        "unknown" => Action::Organise,
-        _ => {
-            return Err(ApiError::forbidden(format!(
-                "{state} is set by the PHI check or a certifier, not by hand"
-            )));
+    let need = patina_core::setup::phi_by_hand(state).map_err(|m| {
+        if PHI_STATES.contains(&state) {
+            ApiError::forbidden(m)
+        } else {
+            ApiError::bad(m)
         }
-    };
+    })?;
     if b.slides.is_empty() {
         return Err(ApiError::bad("no slides"));
     }

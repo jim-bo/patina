@@ -42,9 +42,7 @@ its size, pixel size (microns_per_pixel) and the visible region; open one with f
 Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view). \
 Annotations are QuPath-compatible GeoJSON: objects_get reads them with measurements, objects_add / objects_update / \
 edit_delete change them, objects_classes lists classes. Every change can be undone with edit_undo and is recorded \
-in state_action_log with source 'agent'. The person may be watching and editing too. \
-This is the desktop viewer's MCP (patina --mcp); a Patina server's MCP at /mcp works on its projects \
-without a viewer and has different tools (list_projects, get_tile, review_decide, ...).";
+in state_action_log with source 'agent'. The person may be watching and editing too.";
 
 /// The MCP tool name for a command id.
 pub fn tool_name(id: &str) -> String {
@@ -241,8 +239,11 @@ pub fn handle(
             Ok(json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "patina", "title": "Patina", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
+                "serverInfo": { "name": "patina-desktop", "title": "Patina desktop", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": format!(
+                    "{INSTRUCTIONS} This is patina-desktop: it drives the Patina app on this computer. \
+            For a Patina server's projects without a viewer, use the server's own MCP (patina-server)."
+                ),
             }))
         }
         "ping" => Ok(json!({})),
@@ -402,7 +403,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-        assert_eq!(init["result"]["serverInfo"]["name"], "patina");
+        assert_eq!(init["result"]["serverInfo"]["name"], "patina-desktop");
         assert!(
             handle(
                 &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),

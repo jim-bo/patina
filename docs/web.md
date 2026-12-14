@@ -95,9 +95,14 @@ is registered and `window.patina` still works.
 on the server's data without a viewer:
 
 ```sh
-claude mcp add --transport http patina https://patina.example.org/mcp \
+claude mcp add --transport http patina-server https://patina.example.org/mcp \
     --header "Authorization: Bearer $TOKEN"
 ```
+
+It names itself `patina-server`, and the desktop app's `patina --mcp` names
+itself `patina-desktop` ([mcp.md](mcp.md#patina-desktop-and-patina-server)
+compares them). `patina serve` prints this command for its own address and
+token file.
 
 Tools: `whoami`, `list_projects`, `project_access`, `list_slides`,
 `get_slide`, `slide_info`, `get_tile` (an image), `get_annotations`,

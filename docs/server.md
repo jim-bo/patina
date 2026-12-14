@@ -162,7 +162,8 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /jobs?project=&slide=&active=`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | the caller's jobs (administrators: all), one job's progress, cancel |
 | `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
 
-Outside `/api/v1`: `POST /mcp` is remote MCP for agents, acting as the
+Outside `/api/v1`: `POST /mcp` is remote MCP for agents (it names itself
+`patina-server`; the desktop app's own MCP is `patina-desktop`), acting as the
 signed-in user through these same routes, and `/` serves the browser
 version when the server has one ([web.md](web.md)).
 
