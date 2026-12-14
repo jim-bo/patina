@@ -143,7 +143,8 @@ fn run_check(
 ) -> i32 {
     let mut code = 0;
     for s in slides {
-        if !s.exists() {
+        let streamed = s.to_str().is_some_and(patina_slide::is_stream_url);
+        if !streamed && !s.exists() {
             eprintln!("{}: not found", s.display());
             code = 2;
             continue;

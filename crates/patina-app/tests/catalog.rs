@@ -82,7 +82,18 @@ fn catalog_commands_offline() {
         .iter()
         .map(|d| d["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["camelyon16", "orion-crc", "our-bucket"], "{list}");
+    assert_eq!(
+        ids,
+        [
+            "camelyon16",
+            "orion-crc",
+            "our-bucket",
+            "tcga-chol",
+            "tcga-dlbc",
+            "tcga-uvm"
+        ],
+        "{list}"
+    );
     assert_eq!(
         list["errors"].as_array().unwrap().len(),
         1,

@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use patina_slide::{RawValue, Tiff};
+use patina_slide::{ByteSource, RawValue, Tiff};
 
 /// One value found in a slide.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,6 +66,9 @@ pub enum Format {
 /// Errors reading the metadata come back as items under `error/` so that a
 /// file the scanner cannot read is never passed as clean.
 pub fn scan(path: &Path) -> (Format, Vec<Item>) {
+    if let Some(url) = path.to_str().filter(|s| patina_slide::is_stream_url(s)) {
+        return scan_url(url);
+    }
     let mut items = name_items(path);
     let ext = path
         .extension()
@@ -103,6 +106,58 @@ pub fn scan(path: &Path) -> (Format, Vec<Item>) {
         Err(err) => items.push(text("error/scan", err)),
     }
     (format, items)
+}
+
+/// Scan a slide streamed from a URL (`s3://`, `gs://`, `https://`): the
+/// object's name and the folders above it, then the TIFF's own metadata
+/// read with range requests. Only TIFF-based slides stream, so anything
+/// else is an `error/` item and is never passed as clean.
+fn scan_url(url: &str) -> (Format, Vec<Item>) {
+    let mut items = url_name_items(url);
+    let found = patina_slide::HttpSource::open(url)
+        .map_err(|e| e.to_string())
+        .and_then(|src| {
+            let head = src
+                .read_at(0, src.len().min(4) as usize)
+                .map_err(|e| e.to_string())?;
+            if head == *b"II*\0" || head == *b"MM\0*" || head == *b"II+\0" || head == *b"MM\0+" {
+                Ok(src)
+            } else {
+                Err(format!(
+                    "{url}: only TIFF-based slides can be checked when streamed"
+                ))
+            }
+        })
+        .and_then(|src| {
+            let t = Tiff::from_source(std::sync::Arc::new(src)).map_err(|e| e.to_string())?;
+            tiff_items(&t, Path::new(url))
+        });
+    let format = if found.is_ok() {
+        Format::Tiff
+    } else {
+        Format::Other
+    };
+    match found {
+        Ok(v) => items.extend(v),
+        Err(err) => items.push(text("error/scan", err)),
+    }
+    (format, items)
+}
+
+/// A URL's object name and the path parts above it (nearest first, up to
+/// five), as `name` and `path/<n>` like a file's.
+fn url_name_items(url: &str) -> Vec<Item> {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    let mut parts: Vec<&str> = rest.split('/').filter(|p| !p.is_empty()).collect();
+    let mut out = Vec::new();
+    if let Some(name) = parts.pop() {
+        out.push(text("name", name));
+    }
+    for (i, d) in parts.iter().rev().take(5).enumerate() {
+        out.push(text(format!("path/{i}"), *d));
+    }
+    out
 }
 
 /// The file name (without extensions, and with them) and every folder above
@@ -154,6 +209,12 @@ const NDPI_PROPERTIES: u16 = 65449;
 /// is split into its keys.
 fn tiff(path: &Path) -> Result<Vec<Item>, String> {
     let t = Tiff::open(path).map_err(|e| e.to_string())?;
+    tiff_items(&t, path)
+}
+
+/// The items of an open TIFF; `path` (a file or a URL) is opened again with
+/// the slide reader to list the label and macro images.
+fn tiff_items(t: &Tiff, path: &Path) -> Result<Vec<Item>, String> {
     let tags = t.dump().map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for tag in tags {
@@ -637,6 +698,24 @@ fn json_items(loc: &str, v: &serde_json::Value, out: &mut Vec<Item>) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn url_names_like_paths() {
+        let v = url_name_items("s3://tcga-2-open/0609ae18/TCGA-FF-8047-01Z-00-DX1.75aa.svs");
+        let t: Vec<(&str, &str)> = v
+            .iter()
+            .map(|i| (i.location.as_str(), i.value.text().unwrap_or("")))
+            .collect();
+        assert_eq!(
+            t,
+            vec![
+                ("name", "TCGA-FF-8047-01Z-00-DX1.75aa.svs"),
+                ("path/0", "0609ae18"),
+                ("path/1", "tcga-2-open"),
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]

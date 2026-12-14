@@ -128,7 +128,8 @@ impl Server {
         slide: &str,
         uri: &str,
     ) -> Result<Value, String> {
-        if !Path::new(uri).exists() {
+        // A file on this server, or a slide it streams from a public bucket.
+        if !patina_slide::is_stream_url(uri) && !Path::new(uri).exists() {
             return Err("not a file on this server".into());
         }
         let rules = Rules::default_rules();

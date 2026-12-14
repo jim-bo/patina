@@ -27,7 +27,7 @@ pub mod cli;
 
 pub use fetch::{FetchOutcome, fetch};
 pub use lock::{Drift, Lock, LockRow};
-pub use resolve::{Listing, Object, list_s3, resolve, resolve_listing};
+pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
 
 /// The catalog format version this crate reads.
 pub const SCHEMA: u32 = 1;
@@ -41,6 +41,18 @@ const BUILTIN: &[(&str, &str)] = &[
     (
         "orion-crc.toml",
         include_str!("../../../catalog/orion-crc.toml"),
+    ),
+    (
+        "tcga-chol.toml",
+        include_str!("../../../catalog/tcga-chol.toml"),
+    ),
+    (
+        "tcga-dlbc.toml",
+        include_str!("../../../catalog/tcga-dlbc.toml"),
+    ),
+    (
+        "tcga-uvm.toml",
+        include_str!("../../../catalog/tcga-uvm.toml"),
     ),
 ];
 
@@ -102,6 +114,12 @@ pub struct Source {
     /// A checksum list the publisher keeps beside the files.
     #[serde(default)]
     pub checksums: Option<Checksums>,
+    /// The dataset's files, relative to the prefix, when the bucket is too
+    /// big to list (GDC's `tcga-2-open` holds every open TCGA file). Each
+    /// key is looked up on its own instead of listing the prefix; a key the
+    /// source no longer has is an error, not a silent drop.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -435,6 +453,9 @@ mod committed_locks {
         for (file, slides) in [
             ("camelyon16@2016.1.lock.tsv", 399),
             ("orion-crc@2023.1.lock.tsv", 82),
+            ("tcga-chol@2026-12-13.lock.tsv", 110),
+            ("tcga-dlbc@2026-12-13.lock.tsv", 103),
+            ("tcga-uvm@2026-12-13.lock.tsv", 150),
         ] {
             let text = std::fs::read_to_string(dir.join(file)).unwrap();
             let lock = Lock::parse(&text).unwrap();
@@ -474,6 +495,56 @@ mod committed_locks {
                 strip(&lock),
                 "{file}: rules and lock disagree"
             );
+            // An entry that names its keys names exactly the lock's files,
+            // and every one of them is a slide with a case.
+            if !entry.source.keys.is_empty() {
+                let mut keys = entry.source.keys.clone();
+                keys.sort();
+                let got: Vec<String> = lock.rows.iter().map(|r| r.key.clone()).collect();
+                assert_eq!(keys, got, "{file}: keys and lock disagree");
+                assert!(
+                    lock.rows
+                        .iter()
+                        .all(|r| r.role == "slide" && !r.case.is_empty() && !r.dataset.is_empty()),
+                    "{file}: every listed key is a slide with a case and a dataset"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn tcga_names_cases_and_datasets() {
+        let entries = builtin();
+        let e = find(&entries, "tcga-chol").unwrap();
+        let listing = Listing {
+            objects: vec![
+                Object {
+                    key: "016a6839-f18f-4dac-8943-78d5e04c24ae/TCGA-ZH-A8Y3-01Z-00-DX1.D4110867-EC54-4455-A335-3CB51AF67908.svs".into(),
+                    size: 10,
+                    etag: String::new(),
+                },
+                Object {
+                    key: "092acc0c-c901-47b6-81a4-fc733fa63aa9/TCGA-4G-AAZT-11A-01-TS1.D2B6EE2B-B0BF-4262-9E08-62B67ABD9C42.svs".into(),
+                    size: 10,
+                    etag: String::new(),
+                },
+            ],
+            checksums: None,
+            listed_at: String::new(),
+        };
+        let lock = resolve_listing(e, &listing);
+        let r: Vec<(&str, &str, &str)> = lock
+            .rows
+            .iter()
+            .map(|r| (r.case.as_str(), r.slide.as_str(), r.dataset.as_str()))
+            .collect();
+        assert_eq!(
+            r,
+            vec![
+                ("TCGA-ZH-A8Y3", "TCGA-ZH-A8Y3-01Z-00-DX1", "Diagnostic"),
+                ("TCGA-4G-AAZT", "TCGA-4G-AAZT-11A-01-TS1", "Frozen"),
+            ]
+        );
+        assert!(lock.rows.iter().all(|r| r.action == "stream"));
     }
 }

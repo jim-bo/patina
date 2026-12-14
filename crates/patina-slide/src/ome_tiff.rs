@@ -799,6 +799,19 @@ fn is_associated_name(name: &str) -> Option<&'static str> {
 
 /// Pick the image to show and map its channels to IFD indices. Also returns
 /// associated images as (name, IFD index of their first plane).
+/// The pixel size in an Aperio ImageDescription (`|MPP = 0.2520|`), which
+/// SVS files carry instead of the TIFF resolution tags.
+fn aperio_mpp(desc: &str) -> Option<f64> {
+    if !desc.starts_with("Aperio") {
+        return None;
+    }
+    desc.split('|')
+        .filter_map(|f| f.split_once('='))
+        .find(|(k, _)| k.trim() == "MPP")
+        .and_then(|(_, v)| v.trim().parse::<f64>().ok())
+        .filter(|m| (0.01..=100.0).contains(m))
+}
+
 /// A plain pyramidal TIFF as an [`OmeImage`], with the main-chain IFDs of
 /// its levels (offset, downsample) and its associated images.
 #[allow(clippy::type_complexity)]
@@ -844,13 +857,18 @@ fn plain_pyramid(
         }
         let ratio = base.width as f64 / img.width as f64;
         let ds = 2f64.powi(ratio.log2().round() as i32);
-        // Padded to whole tiles at most; the height must agree too.
+        // Rounded down (Aperio writes 34018 / 4 as 8504) or up, and padded
+        // to whole tiles at most; the height must agree too.
         let (w, h) = (
             (base.width as f64 / ds).ceil() as u64,
             (base.height as f64 / ds).ceil() as u64,
         );
-        let fits = img.width >= w
-            && img.height >= h
+        let (w_min, h_min) = (
+            (base.width as f64 / ds).floor() as u64,
+            (base.height as f64 / ds).floor() as u64,
+        );
+        let fits = img.width >= w_min
+            && img.height >= h_min
             && img.width < w + img.chunk_width
             && img.height < h + img.chunk_height;
         if ds <= prev_ds || !fits {
@@ -874,7 +892,12 @@ fn plain_pyramid(
         channels,
         samples_per_channel: spp,
         ifd_index: vec![0],
-        mpp: tiff.mpp(ifds[0]).ok().flatten(),
+        mpp: tiff.mpp(ifds[0]).ok().flatten().or_else(|| {
+            tiff.description(ifds[0])
+                .ok()
+                .flatten()
+                .and_then(|d| aperio_mpp(&d))
+        }),
     };
     Ok((ome, associated, Some(chain)))
 }
@@ -1073,6 +1096,13 @@ mod tests {
         assert_eq!(img.channels[1].color, None);
         assert_eq!(img.channels[2].name, "Channel 3");
         assert!((img.mpp.unwrap() - 0.65).abs() < 1e-9);
+        assert_eq!(
+            aperio_mpp(
+                "Aperio Image Library v11.0.37\r\n31568x24512 (256x256) J2K/KDU Q=70|AppMag = 20|MPP = 0.4990|Left = 25.1"
+            ),
+            Some(0.499)
+        );
+        assert_eq!(aperio_mpp("ImageJ=1.5|MPP = 0.5"), None);
     }
 
     #[test]

@@ -494,6 +494,24 @@ fn blank(v: &str) -> bool {
 pub fn fingerprint(path: &Path) -> Fingerprint {
     use sha2::{Digest, Sha256};
     use std::io::Read;
+    if let Some(url) = path.to_str().filter(|s| patina_slide::is_stream_url(s)) {
+        // A streamed slide: its size and the start of the object, read with
+        // a range request. The source keeps no modification time we trust.
+        use patina_slide::ByteSource;
+        let mut h = Sha256::new();
+        let mut size = 0;
+        if let Ok(src) = patina_slide::HttpSource::open(url) {
+            size = src.len();
+            if let Ok(head) = src.read_at(0, size.min(1 << 20) as usize) {
+                h.update(&head);
+            }
+        }
+        return Fingerprint {
+            size,
+            modified: None,
+            head_sha256: format!("{:x}", h.finalize()),
+        };
+    }
     let meta = std::fs::metadata(path).ok();
     let modified = meta
         .as_ref()

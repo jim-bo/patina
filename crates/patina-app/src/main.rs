@@ -47,6 +47,15 @@ fn main() -> eframe::Result {
         ));
     }
 
+    // `patina catalog add`: a public dataset into a server project.
+    if std::env::args().nth(1).as_deref() == Some("catalog")
+        && std::env::args().nth(2).as_deref() == Some("add")
+    {
+        std::process::exit(patina_app::catalog_add::main(
+            std::env::args().skip(3).collect(),
+        ));
+    }
+
     // `patina catalog`: public datasets (list, show, resolve, fetch).
     if std::env::args().nth(1).as_deref() == Some("catalog") {
         std::process::exit(patina_catalog::cli::main(

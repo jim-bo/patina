@@ -48,8 +48,36 @@ label (`normal` becomes **Normal**), reusing a dataset of that name if the
 project has one. Download-only slides are skipped and listed. Adding again is
 safe: the same URL is the same slide.
 
-Importing a whole dataset as a project with cases (patients) still waits for
-the bulk import pipeline (Phase 12a).
+Importing a whole dataset as a project with cases (patients) on your own
+computer still waits for the bulk import pipeline (Phase 12a). On a Patina
+server it is one command, below.
+
+## Onto a server: `patina catalog add`
+
+```sh
+patina serve &                                  # or any server, with --server URL
+patina catalog add tcga-chol --wait             # project "TCGA-CHOL: Cholangiocarcinoma"
+patina catalog add tcga-uvm --project "TCGA-UVM" --filter Diagnostic
+```
+
+It resolves the dataset (or reads `--lock FILE`), creates the project when
+none has that name, and registers the slides in batches of 25 through
+`POST /projects/{p}/slides/register`: each slide is the lock's `s3://` URL,
+named by its slide name, with its case (the `Case` key-value) and the
+`Catalog`, `Label`, `Stain`, `Licence` and `Source file` key-values under the
+metadata source `catalog:<id>`, linked to a dataset per label. Nothing is
+downloaded: the server streams each slide from the publisher's bucket
+through its own block cache. Adding again reuses the slides already there.
+
+It signs in with `PATINA_TOKEN`, else the token `patina serve` keeps in the
+settings folder. Registering a URL rather than a file under `--slides` needs
+an administrator (the one account of `patina serve` is one), since the
+server fetches it.
+
+The server checks every new slide for PHI as it is added (`docs/phi.md`),
+streaming the header and the label, macro and overview images; `--wait`
+waits for those checks and prints the states. Slides that were registered
+before but never checked are checked when they are registered again.
 
 ## Catalog entries (schema 1)
 
@@ -82,6 +110,7 @@ region = "us-east-1"
 prefix = "CAMELYON16/"
 anonymous = true                # sources that need sign-in are refused for now
 checksums = { file = "checksums.md5", kind = "md5" }   # md5sum/sha256sum list, relative to prefix
+keys = []                       # the files, when the bucket is too big to list (see TCGA)
 
 [[files]]                       # first matching rule wins; unmatched files are left out
 match = "images/{label:normal|tumor|test}_{n:\\d+}.tif"
@@ -103,6 +132,35 @@ This is a narrower, checked version of the entry sketched in the design
 become rules with a role. Sidecar joins, annotation class maps, `same_as`
 links and query adapters (IDC, GDC, Zenodo, Hugging Face) arrive with 13c
 and 13d and will bump the schema when they do.
+
+### TCGA
+
+`tcga-dlbc`, `tcga-chol` and `tcga-uvm` are the three smallest TCGA slide
+studies, chosen by size and slide count (checked 2026-12-13):
+
+| Entry | Slides | Patients | Diagnostic (FFPE) | Frozen | Size | JPEG 2000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tcga-dlbc` | 103 | 48 | 44 | 59 | 53.9 GB | 36 |
+| `tcga-chol` | 110 | 51 | 39 | 71 | 95.1 GB | 1 |
+| `tcga-uvm` | 150 | 80 | 80 | 70 | 97.3 GB | 7 |
+
+The slides are GDC's open-access SVS files as NCI keeps them in the AWS Open
+Data bucket `tcga-2-open`, one folder per GDC file id. The cloud container
+that wrote the entries cannot reach the GDC API, and the bucket holds about
+1.5 million files, so the entries name their files in `[source] keys`: the
+bucket was listed once (30,742 SVS files) and slides were matched to their
+study by patient barcode through the IDC index (`idc-index-data` 25.1.1).
+Resolving looks each key up on its own (one request each, eight at a time,
+about a second for a study) and fails if any has gone. The case is the
+patient barcode (`TCGA-ZH-A8Y3`), the slide is the slide barcode
+(`TCGA-ZH-A8Y3-01Z-00-DX1`), and the label is `Diagnostic` (`DX` slides) or
+`Frozen` (`TS`, `BS`, `MS`). TCGA has no SPDX licence: GDC open-access data is
+available without restriction under the NIH Genomic Data Sharing policy, IDC
+distributes the same slides as DICOM under CC BY 3.0, and the entries say so
+in `licence_note`. ACC, often called small, is not: 295 slides and 415 GB.
+
+IDC's DICOM copies of the same slides are not used yet because DICOM does not
+stream (below); a `gdc` or `idc` adapter (13c) would replace the key lists.
 
 ## Lock files
 
@@ -155,8 +213,14 @@ Streamed slides are read with Patina's own TIFF reader (wsi-rs opens by
 path only): OME-TIFF as before, and now plain pyramidal TIFF too (main-chain
 levels, padded to whole tiles as ASAP writes them; untiled IFDs become
 thumbnail, label and macro images). That covers CAMELYON, Orion and other
-OME-TIFF, and JPEG SVS. JPEG 2000 SVS, NDPI, MRXS, DICOM and OME-Zarr do not
-stream yet: download them.
+OME-TIFF, and SVS. SVS tiles in JPEG 2000 (Aperio compression 33003 and
+33005) are decoded with the `j2k` crate wsi-rs already uses, as YCbCr unless
+the codestream applied its own colour transform; JPEG tiles of an image whose
+Photometric is RGB (Aperio "JPEG/RGB") are decoded without a colour
+transform, as libtiff does; levels Aperio rounded down (34018 / 4 = 8504) are
+found; and the pixel size comes from the Aperio description's `MPP` when the
+TIFF resolution tags have none. NDPI, MRXS, DICOM and OME-Zarr do not stream
+yet: download them.
 
 ### Measured (2026-12-13, from the cloud container)
 
@@ -168,6 +232,14 @@ cold cache:
 | CAMELYON16 `normal_001.tif` (1.26 GB, 97,792 × 221,184) | 2.7 s | 1.0 s, 22 requests | 7.0 MB (0.56%) |
 | Orion CRC01 H&E (1.03 GB) | 1.8 s | 0.8 s, 16 requests | 4.8 MB (0.47%) |
 | Orion CRC01 19-channel IF (112.8 GB) | 4.5 s | 21 s, every channel, 220 requests | 220 MB (0.20%) |
+
+| TCGA-GR-7353 DX1, JPEG 2000 SVS (158 MB) | 1.4 s | 1.6 s, 26 requests | 6.6 MB (4.2%) |
+| TCGA-W5-AA34 TSA, JPEG/RGB SVS (30 MB) | 1.2 s | 0.3 s, 10 requests | 2.6 MB (8.7%) |
+
+The two TCGA slides match a downloaded copy read by wsi-rs (largest
+difference 0 and 1 of 255) on every level both readers store. Adding all 103
+`tcga-dlbc` slides to a `patina serve` project took about 2 minutes, and the
+server's PHI check about 4.7 s a diagnostic slide with OCR.
 
 A warm cache opens the same slide in 0.2 s with no requests. In the app,
 `catalog.open` on CAMELYON16 `normal_108` showed its first screen of tiles
@@ -198,8 +270,12 @@ overview levels differ because wsi-rs builds them another way.
   `patina catalog fetch` already.
 - **Other adapters**: GCS listing, plain HTTPS lists, Zenodo, IDC, GDC,
   Hugging Face (13c). `gs://` slides already stream; only listing is missing.
-- **Streaming other formats**: DICOM WSI (IDC), OME-Zarr over HTTP, NDPI and
-  JPEG 2000 SVS.
+- **Streaming other formats**: DICOM WSI (IDC), OME-Zarr over HTTP, NDPI.
+- **TCGA clinical data**: cases carry only the patient barcode; diagnosis,
+  stage and the rest are in GDC's clinical files, which need the GDC adapter.
+- **Streamed slides for non-administrators**: a server accepts URLs only
+  from administrators; letting group members add catalog URLs needs a list
+  of allowed buckets in `server.toml`.
 - **Quick fingerprint and pin**: the bulk import fingerprint by two range
   reads and "keep this slide offline" both come with Phase 12a.
 - **Pixel size from the catalog**: CAMELYON16 TIFFs carry none, so measured
