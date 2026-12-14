@@ -53,6 +53,10 @@ patina-catalog.workspace = true
 patina-phi.workspace = true
 # `patina serve`: the optional server, run on this computer.
 patina-server.workspace = true
+# `patina --mcp-http`: the desktop MCP over localhost HTTP, on the same
+# axum/tokio stack as the server's /mcp (already built for patina-server).
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+tokio = { version = "1", features = ["rt", "net"] }
 patina-project.workspace = true
 patina-analysis.workspace = true
 # Phase 7: slide registration (landmarks, automatic, non-rigid).

@@ -5533,6 +5533,7 @@ name = "patina-app"
 version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
+ "axum",
  "base64 0.22.1",
  "bytemuck",
  "console_error_panic_hook",
@@ -5565,6 +5566,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
  "ureq",
  "wasm-bindgen",
  "wasm-bindgen-futures",

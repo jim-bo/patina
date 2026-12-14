@@ -24,7 +24,7 @@ mod lens;
 mod loader;
 #[cfg(target_os = "macos")]
 mod macos;
-mod mcp;
+pub mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
 mod multiplex;

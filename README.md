@@ -157,6 +157,7 @@ accessible controls beside the canvas.
 ```sh
 patina --mcp                  # MCP on stdio, with the window
 patina --mcp --headless       # no window, offscreen rendering
+patina --mcp-http             # the same tools at http://127.0.0.1:7273/mcp, with a token
 claude mcp add patina-desktop -- /path/to/patina --mcp
 ```
 
