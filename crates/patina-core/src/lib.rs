@@ -28,6 +28,7 @@ pub mod markers;
 pub mod metadata_csv;
 pub mod multiplex;
 pub mod project;
+pub mod review;
 pub mod source;
 pub mod study;
 pub mod study_results;

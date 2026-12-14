@@ -2539,6 +2539,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
         .merge(crate::phi::routes())
+        .merge(crate::review::routes())
         .with_state(server)
 }
 

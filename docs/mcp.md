@@ -25,7 +25,9 @@ stdin, Patina quits.
 Two more ways in, described in [web.md](web.md): in the browser version the
 same tools are on `window.patina` and registered with WebMCP, and a Patina
 server answers MCP at `/mcp` for agents that work on its projects without a
-viewer, with the signed-in user's permissions.
+viewer, with the signed-in user's permissions. The server's tools are a
+different set (`list_projects`, `get_tile`, `review_decide`, ...), and its
+instructions say which of the two an agent is talking to.
 
 ## Tools
 

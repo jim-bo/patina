@@ -152,6 +152,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |
 | `GET /projects/{p}/tags`, `POST .../tags/apply`, `PATCH, DELETE .../tags/{tag}` | tags |
 | `POST /projects/{p}/metadata/set`, `.../remove`, `PUT .../metadata/sources/{source}` | key-value pairs |
+| `GET /projects/{p}/review?tag=`, `POST .../review/start`, `.../review/decide`, `GET .../review/export`, `POST .../review/candidates` | review queues: status, order, decisions, CSV and Redact export, candidate boxes ([review.md](review.md#on-a-patina-server)) |
 | `GET /projects/{p}/trash`, `POST /projects/{p}/relink` | trash; relink moved files (administrators) |
 | `GET /files?dir=...` | browse the slide folders to pick files to add |
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |

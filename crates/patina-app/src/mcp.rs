@@ -42,7 +42,9 @@ its size, pixel size (microns_per_pixel) and the visible region; open one with f
 Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view). \
 Annotations are QuPath-compatible GeoJSON: objects_get reads them with measurements, objects_add / objects_update / \
 edit_delete change them, objects_classes lists classes. Every change can be undone with edit_undo and is recorded \
-in state_action_log with source 'agent'. The person may be watching and editing too.";
+in state_action_log with source 'agent'. The person may be watching and editing too. \
+This is the desktop viewer's MCP (patina --mcp); a Patina server's MCP at /mcp works on its projects \
+without a viewer and has different tools (list_projects, get_tile, review_decide, ...).";
 
 /// The MCP tool name for a command id.
 pub fn tool_name(id: &str) -> String {

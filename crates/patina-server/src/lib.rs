@@ -36,6 +36,7 @@ pub mod mcp;
 pub mod oidc;
 pub mod phi;
 pub mod pixels;
+pub mod review;
 pub mod server;
 pub mod sso;
 pub mod studies;
