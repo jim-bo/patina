@@ -365,9 +365,16 @@ fn is_ink(p: &[u8]) -> bool {
     (85.0..=255.0).contains(&h)
 }
 
-/// Boxes around marker ink on an overview, in its pixels: the ink mask on a
-/// grid of 4-pixel cells, closed by one cell, split into connected parts.
-/// Specks, and parts covering most of the slide, are left out.
+/// Boxes around marker ink on an overview, in its pixels: the solid ink
+/// mask on a grid of 4-pixel cells, closed by one cell, split into connected
+/// parts. Specks (parts with few ink cells of their own), and parts
+/// covering most of the slide, are left out.
+///
+/// Only solid ink counts: a pixel whose eight neighbours are ink too. A
+/// marker lays down strokes many pixels wide even on an overview, while
+/// stained tissue that happens to be blue or green (hematoxylin-rich edges,
+/// green margin dye, a light-green counterstain) comes out as a speckle of
+/// single ink-coloured pixels with tissue between them.
 pub fn ink_regions(img: &Rgb) -> Vec<[f32; 4]> {
     const CELL: usize = 4;
     let (w, h) = (img.width as usize, img.height as usize);
@@ -375,7 +382,21 @@ pub fn ink_regions(img: &Rgb) -> Vec<[f32; 4]> {
     if gw == 0 || gh == 0 {
         return Vec::new();
     }
-    // A cell is ink when a quarter of its pixels are.
+    let ink: Vec<bool> = img
+        .pixels
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| is_ink(p))
+        .collect();
+    let solid = |x: usize, y: usize| {
+        x > 0
+            && y > 0
+            && x + 1 < w
+            && y + 1 < h
+            && (y - 1..=y + 1).all(|yy| (x - 1..=x + 1).all(|xx| ink[yy * w + xx]))
+    };
+    // A cell is ink when a quarter of its pixels are solid ink.
     let mut grid = vec![false; gw * gh];
     for gy in 0..gh {
         for gx in 0..gw {
@@ -384,8 +405,7 @@ pub fn ink_regions(img: &Rgb) -> Vec<[f32; 4]> {
             for y in gy * CELL..((gy + 1) * CELL).min(h) {
                 for x in gx * CELL..((gx + 1) * CELL).min(w) {
                     total += 1;
-                    let i = (y * w + x) * 3;
-                    if is_ink(&img.pixels[i..i + 3]) {
+                    if solid(x, y) {
                         n += 1;
                     }
                 }
@@ -425,10 +445,12 @@ pub fn ink_regions(img: &Rgb) -> Vec<[f32; 4]> {
         }
         let mut stack = vec![start];
         seen[start] = true;
+        // `n` counts the part's ink cells before closing: a scatter of
+        // specks that closing joined up is still specks.
         let (mut x0, mut y0, mut x1, mut y1, mut n) = (usize::MAX, usize::MAX, 0, 0, 0usize);
         while let Some(i) = stack.pop() {
             let (x, y) = (i % gw, i / gw);
-            n += 1;
+            n += usize::from(grid[i]);
             x0 = x0.min(x);
             y0 = y0.min(y);
             x1 = x1.max(x);
@@ -477,5 +499,231 @@ pub fn crop(img: &Rgb, bbox: [f32; 4], pad: f32) -> Rgb {
         width: w,
         height: h,
         pixels,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tiny deterministic random number generator for the test images.
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> u32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) as u32
+        }
+        /// A number in `0..n`.
+        fn below(&mut self, n: u32) -> u32 {
+            self.next() % n
+        }
+    }
+
+    /// Bare glass with a little scanner noise.
+    fn glass(w: u32, h: u32, rng: &mut Lcg) -> Rgb {
+        let mut pixels = Vec::with_capacity((w * h * 3) as usize);
+        for _ in 0..w * h {
+            let n = rng.below(9) as u8;
+            pixels.extend_from_slice(&[232 + n, 230 + n, 238 + n]);
+        }
+        Rgb {
+            width: w,
+            height: h,
+            pixels,
+        }
+    }
+
+    fn set(img: &mut Rgb, x: i64, y: i64, c: [u8; 3]) {
+        if x < 0 || y < 0 || x >= i64::from(img.width) || y >= i64::from(img.height) {
+            return;
+        }
+        let i = ((y as u32 * img.width + x as u32) * 3) as usize;
+        img.pixels[i..i + 3].copy_from_slice(&c);
+    }
+
+    /// Half way between a pixel and `c`: a stroke's soft edge.
+    fn blend(img: &mut Rgb, x: i64, y: i64, c: [u8; 3]) {
+        if x < 0 || y < 0 || x >= i64::from(img.width) || y >= i64::from(img.height) {
+            return;
+        }
+        let i = ((y as u32 * img.width + x as u32) * 3) as usize;
+        for k in 0..3 {
+            img.pixels[i + k] = ((u16::from(img.pixels[i + k]) + u16::from(c[k])) / 2) as u8;
+        }
+    }
+
+    /// A marker stroke through `points`, `width` pixels wide, with a soft
+    /// one-pixel edge and some noise in the ink.
+    fn stroke(img: &mut Rgb, points: &[(f32, f32)], width: f32, c: [u8; 3], rng: &mut Lcg) {
+        let r = width / 2.0;
+        for seg in points.windows(2) {
+            let ((x0, y0), (x1, y1)) = (seg[0], seg[1]);
+            let steps = ((x1 - x0).hypot(y1 - y0) * 2.0).ceil().max(1.0) as usize;
+            for s in 0..=steps {
+                let t = s as f32 / steps as f32;
+                let (cx, cy) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                let reach = (r + 1.0).ceil() as i64;
+                for dy in -reach..=reach {
+                    for dx in -reach..=reach {
+                        let (x, y) = (cx.round() as i64 + dx, cy.round() as i64 + dy);
+                        let d = (x as f32 - cx).hypot(y as f32 - cy);
+                        if d <= r {
+                            let n = rng.below(21) as i16 - 10;
+                            let px = c.map(|v| (i16::from(v) + n).clamp(0, 255) as u8);
+                            set(img, x, y, px);
+                        } else if d <= r + 1.0 {
+                            blend(img, x, y, c);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A ring of points: a pen circle around something.
+    fn ring(cx: f32, cy: f32, radius: f32) -> Vec<(f32, f32)> {
+        (0..=64)
+            .map(|i| {
+                let a = i as f32 / 64.0 * std::f32::consts::TAU;
+                (cx + radius * a.cos(), cy + radius * a.sin())
+            })
+            .collect()
+    }
+
+    /// Lightly stained tissue over a box: pale blue with blue-ish texture,
+    /// and `speckle` of its pixels (per thousand) in a stronger colour
+    /// `strong`, in clumps of up to two by two pixels.
+    fn tissue(img: &mut Rgb, bbox: [i64; 4], speckle: u32, strong: [u8; 3], rng: &mut Lcg) {
+        for y in bbox[1]..bbox[3] {
+            for x in bbox[0]..bbox[2] {
+                let n = rng.below(30) as u8;
+                set(img, x, y, [190 + n / 2, 200 + n / 2, 222 + n / 3]);
+            }
+        }
+        for y in bbox[1]..bbox[3] {
+            for x in bbox[0]..bbox[2] {
+                if rng.below(1000) < speckle {
+                    let (cw, ch) = (1 + rng.below(2) as i64, 1 + rng.below(2) as i64);
+                    for yy in y..y + ch {
+                        for xx in x..x + cw {
+                            set(img, xx, yy, strong);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether `inner` lies inside `outer`, give or take `slack` pixels.
+    fn covers(outer: [f32; 4], inner: [f32; 4], slack: f32) -> bool {
+        outer[0] <= inner[0] + slack
+            && outer[1] <= inner[1] + slack
+            && outer[2] >= inner[2] - slack
+            && outer[3] >= inner[3] - slack
+    }
+
+    #[test]
+    fn marker_strokes_on_glass_are_ink() {
+        let mut rng = Lcg(1);
+        let mut img = glass(640, 400, &mut rng);
+        // A blue circle, a green tick and black writing-like zigzag.
+        stroke(
+            &mut img,
+            &ring(120.0, 120.0, 70.0),
+            7.0,
+            [40, 70, 170],
+            &mut rng,
+        );
+        stroke(
+            &mut img,
+            &[(330.0, 80.0), (370.0, 160.0), (460.0, 40.0)],
+            6.0,
+            [30, 130, 70],
+            &mut rng,
+        );
+        stroke(
+            &mut img,
+            &[
+                (80.0, 320.0),
+                (110.0, 270.0),
+                (140.0, 330.0),
+                (170.0, 270.0),
+                (200.0, 330.0),
+            ],
+            5.0,
+            [25, 25, 30],
+            &mut rng,
+        );
+        let boxes = ink_regions(&img);
+        assert_eq!(boxes.len(), 3, "{boxes:?}");
+        for want in [
+            [50.0, 50.0, 190.0, 190.0],
+            [330.0, 40.0, 460.0, 160.0],
+            [80.0, 270.0, 200.0, 330.0],
+        ] {
+            assert!(
+                boxes.iter().any(|b| covers(*b, want, 8.0)),
+                "nothing covers {want:?}: {boxes:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn thin_marker_line_is_ink() {
+        let mut rng = Lcg(2);
+        let mut img = glass(300, 200, &mut rng);
+        stroke(
+            &mut img,
+            &[(30.0, 100.0), (270.0, 110.0)],
+            4.0,
+            [20, 60, 190],
+            &mut rng,
+        );
+        let boxes = ink_regions(&img);
+        assert_eq!(boxes.len(), 1, "{boxes:?}");
+        assert!(covers(boxes[0], [30.0, 100.0, 270.0, 110.0], 8.0));
+    }
+
+    #[test]
+    fn green_margin_dye_on_tissue_is_not_ink() {
+        // Tissue with green marking dye speckled along its edge (OS-2.ndpi
+        // had 12 of these flagged): close together, but never solid.
+        let mut rng = Lcg(3);
+        let mut img = glass(640, 400, &mut rng);
+        tissue(&mut img, [60, 60, 580, 340], 0, [0, 0, 0], &mut rng);
+        for band in [[60, 50, 580, 72], [50, 60, 72, 340], [560, 60, 590, 340]] {
+            tissue(&mut img, band, 40, [40, 140, 80], &mut rng);
+        }
+        assert_eq!(ink_regions(&img), Vec::<[f32; 4]>::new());
+    }
+
+    #[test]
+    fn dark_blue_stained_tissue_is_not_ink() {
+        // Hematoxylin-rich tissue at a section's edge: blue nuclei close
+        // together in a pale blue background.
+        let mut rng = Lcg(4);
+        let mut img = glass(400, 300, &mut rng);
+        tissue(&mut img, [40, 40, 360, 260], 40, [70, 95, 160], &mut rng);
+        assert_eq!(ink_regions(&img), Vec::<[f32; 4]>::new());
+    }
+
+    #[test]
+    fn marker_circle_over_stained_tissue_is_ink() {
+        let mut rng = Lcg(5);
+        let mut img = glass(500, 400, &mut rng);
+        tissue(&mut img, [40, 40, 460, 360], 40, [40, 140, 80], &mut rng);
+        stroke(
+            &mut img,
+            &ring(250.0, 200.0, 110.0),
+            8.0,
+            [30, 50, 160],
+            &mut rng,
+        );
+        let boxes = ink_regions(&img);
+        assert_eq!(boxes.len(), 1, "{boxes:?}");
+        assert!(covers(boxes[0], [140.0, 90.0, 360.0, 310.0], 8.0));
     }
 }

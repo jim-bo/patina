@@ -71,7 +71,9 @@ of its own, and says that text was not read.
 
 `--overview` also looks for writing on the slide itself. It builds an
 overview of at most 2048 pixels, finds marker ink by colour (blue, green and
-black pens; red is too close to eosin), and reads each inked region: ink
+black pens; red is too close to eosin) and by shape (solid strokes several
+pixels wide, so blue or green stained tissue and margin dye, which come out
+as a speckle, are not taken for ink), and reads each inked region: ink
 that reads as text is
 `image/overview/text[n]` (slide writing, high), other ink is
 `image/overview/ink[n]` (a pen mark, medium). Every image finding carries
