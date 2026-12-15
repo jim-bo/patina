@@ -119,6 +119,22 @@ mod study_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
 
+/// The slides each person opened lately, for the home page. Added
+/// without a schema bump: older servers simply have no history yet.
+const RECENT_OPENS: &str = "
+CREATE TABLE IF NOT EXISTS recent_open (
+    user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    project TEXT NOT NULL,
+    slide TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (user_id, project, slide)
+);
+CREATE INDEX IF NOT EXISTS recent_open_at ON recent_open (user_id, at);
+";
+
+/// How many slides [`Db::recent_opens`] remembers per person.
+pub const RECENT_KEPT: usize = 50;
+
 fn db(e: rusqlite::Error) -> PatinaError {
     PatinaError::Backend(format!("server database: {e}"))
 }
@@ -293,6 +309,7 @@ impl Db {
         }
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
+        conn.execute_batch(RECENT_OPENS).map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -758,8 +775,43 @@ impl Db {
         Ok(())
     }
 
+    /// `user` opened `slide` of `project` now. Keeps the newest
+    /// [`RECENT_KEPT`] per person.
+    pub fn record_open(&self, user: i64, project: &str, slide: &str) -> Result<()> {
+        let at = now();
+        self.with(|c| {
+            let tx = c.transaction()?;
+            tx.execute(
+                "INSERT INTO recent_open (user_id, project, slide, at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (user_id, project, slide) DO UPDATE SET at = ?4",
+                params![user, project, slide, at],
+            )?;
+            tx.execute(
+                "DELETE FROM recent_open WHERE user_id = ?1 AND rowid NOT IN
+                 (SELECT rowid FROM recent_open WHERE user_id = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2)",
+                params![user, RECENT_KEPT as i64],
+            )?;
+            tx.commit()
+        })
+    }
+
+    /// `(project, slide, at)` that `user` opened, newest first.
+    pub fn recent_opens(&self, user: i64) -> Result<Vec<(String, String, String)>> {
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT project, slide, at FROM recent_open WHERE user_id = ?1
+                 ORDER BY at DESC, rowid DESC",
+            )?;
+            s.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })
+    }
+
     pub fn remove_project(&self, uuid: &str) -> Result<()> {
-        self.with(|c| c.execute("DELETE FROM project WHERE uuid = ?1", [uuid]))?;
+        self.with(|c| {
+            c.execute("DELETE FROM recent_open WHERE project = ?1", [uuid])?;
+            c.execute("DELETE FROM project WHERE uuid = ?1", [uuid])
+        })?;
         Ok(())
     }
 

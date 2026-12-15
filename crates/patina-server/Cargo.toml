@@ -41,7 +41,7 @@ openidconnect = { version = "4.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 toml = "1"
 # The server's own pages (landing, sign-in), themeable without Rust.
-minijinja = { version = "3", features = ["serde"] }
+minijinja = { version = "3", features = ["serde", "urlencode"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 
 # Reading a password at the terminal without echoing it, with no `unsafe`.

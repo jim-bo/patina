@@ -1,0 +1,117 @@
+{#- /home: what to do next, for the person signed in. `home` is the same
+    data as GET /api/v1/home; `sections` is [site.home] sections (plus
+    `admin` for administrators), in order. -#}
+{%- extends "base.html" %}
+{%- block title %}Home · {{ site.name }}{% endblock %}
+{%- block body_class %}home{% endblock %}
+{%- macro slide_link(project, slide) -%}
+{{ app or "/app/" }}#project={{ project|urlencode }}&slide={{ slide|urlencode }}
+{%- endmacro %}
+{%- block main %}
+<div class="home-grid">
+<h1 class="home-title">Welcome back, {{ user.name or user.login }}</h1>
+{%- for section in sections %}
+
+{%- if section == "continue" and home["continue"] %}
+{%- set c = home["continue"] %}
+<section class="card continue" aria-labelledby="h-continue">
+  <h2 id="h-continue">Continue</h2>
+  <a class="continue-link" href="{{ slide_link(c.project, c.slide) }}">
+    <img class="thumb" src="/home/thumbnails/{{ c.project|urlencode }}/{{ c.slide|urlencode }}" alt="">
+    <span><b>{{ c.slide_name }}</b><br><span class="muted">{{ c.project_name }} · opened {{ c.at[:10] }}</span></span>
+  </a>
+</section>
+{%- endif %}
+
+{%- if section == "work" and (home.work["items"] or home.studies or home.jobs) %}
+<section class="card work" aria-labelledby="h-work">
+  <h2 id="h-work">Your work</h2>
+  {%- if home.work["items"] %}
+  <p class="muted">{{ home.work.counts.open_cases }} open case{{ "" if home.work.counts.open_cases == 1 else "s" }}
+    {%- if home.work.counts.to_review %} · {{ home.work.counts.to_review }} to review{% endif %}
+    {%- if home.work.counts.to_check %} · {{ home.work.counts.to_check }} to check{% endif %}
+    {%- if home.work.counts.second_look %} · {{ home.work.counts.second_look }} second look{{ "" if home.work.counts.second_look == 1 else "s" }}{% endif %}</p>
+  <ul class="rows">
+    {%- for it in home.work["items"][:8] %}
+    <li>
+      {%- if it.next %}<a href="{{ slide_link(it.project, it.next.id) }}">{{ it.case }}</a>{% else %}<a href="{{ app or "/app/" }}#project={{ it.project|urlencode }}">{{ it.case }}</a>{% endif %}
+      <span class="muted">{{ it.workflow_name }} · {{ it.project_name }} · {{ it.done }}/{{ it.total }} done{% if it.due %} · due {{ it.due }}{% endif %}</span>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- if home.studies %}
+  <h3>Reader studies</h3>
+  <ul class="rows">
+    {%- for s in home.studies %}
+    <li><a href="{{ app or "/app/" }}">{{ s.title }}</a> <span class="muted">{{ s.role }} · {{ s.status }} · {{ s.cases }} case{{ "" if s.cases == 1 else "s" }}</span></li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- if home.jobs %}
+  <h3>Analysis</h3>
+  <ul class="rows">
+    {%- for j in home.jobs %}
+    <li>{{ j.label }} <span class="muted">{{ j.state }}{% if j.total %} · {{ j.done }}/{{ j.total }}{% endif %}</span></li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</section>
+{%- endif %}
+
+{%- if section == "projects" %}
+<section class="card projects" aria-labelledby="h-projects">
+  <h2 id="h-projects">Projects</h2>
+  {%- if home.projects %}
+  <ul class="project-cards">
+    {%- for p in home.projects %}
+    <li><a href="{{ app or "/app/" }}#project={{ p.id|urlencode }}">
+      <b>{{ p.name }}</b>
+      <span class="muted">{{ p.slides }} slide{{ "" if p.slides == 1 else "s" }} · {{ p.group }} ({{ p.level }}) · {{ p.owner }}</span>
+      {%- if p.description %}<span class="desc">{{ p.description }}</span>{% endif %}
+    </a></li>
+    {%- endfor %}
+  </ul>
+  {%- else %}
+  <p class="muted">No projects you can see yet. {% if app %}<a href="{{ app }}">Open Patina</a> to make one.{% endif %}</p>
+  {%- endif %}
+</section>
+{%- endif %}
+
+{%- if section == "recent" and home.recent %}
+<section class="card recent" aria-labelledby="h-recent">
+  <h2 id="h-recent">Recent slides</h2>
+  <ul class="thumbs">
+    {%- for r in home.recent %}
+    <li><a href="{{ slide_link(r.project, r.slide) }}">
+      <img class="thumb" src="/home/thumbnails/{{ r.project|urlencode }}/{{ r.slide|urlencode }}" alt="" loading="lazy">
+      <span>{{ r.slide_name }}</span><span class="muted">{{ r.project_name }}</span>
+    </a></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
+{%- if section == "help" %}
+<section class="card help" aria-labelledby="h-help">
+  <h2 id="h-help">Help</h2>
+  <ul class="rows">
+    {%- if app %}<li><a href="{{ app }}">Open the viewer</a></li>{% endif %}
+    {%- if home.help.docs %}<li><a href="{{ home.help.docs }}">Documentation</a></li>{% endif %}
+    <li>Connect Claude or another agent over MCP: <code class="copy">{{ home.help.mcp }}</code></li>
+  </ul>
+</section>
+{%- endif %}
+
+{%- if section == "admin" and home.admin %}
+<section class="card admin" aria-labelledby="h-admin">
+  <h2 id="h-admin">Administration</h2>
+  <p class="muted">{{ home.admin.users }} user{{ "" if home.admin.users == 1 else "s" }} · {{ home.admin.groups }} group{{ "" if home.admin.groups == 1 else "s" }}
+    {%- if home.admin.providers %} · single sign-on: {{ home.admin.providers|join(", ") }}{% endif %}</p>
+  <p class="muted">Manage them with <code>patina-server user</code> and <code>group</code>, or from the desktop app.</p>
+</section>
+{%- endif %}
+
+{%- endfor %}
+</div>
+{%- endblock %}

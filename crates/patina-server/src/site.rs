@@ -60,6 +60,7 @@ const PLAIN_FORM_COOKIE: &str = "patina_form";
 /// `templates/` replaces one.
 pub const TEMPLATES: &[(&str, &str)] = &[
     ("base.html", include_str!("../site/templates/base.html")),
+    ("home.html", include_str!("../site/templates/home.html")),
     (
         "app-frame.html",
         include_str!("../site/templates/app-frame.html"),
@@ -129,6 +130,27 @@ pub struct SiteConfig {
     /// Links in the header (`[[site.links]]`).
     pub links: Vec<SiteLink>,
     pub sign_in: SignInSite,
+    pub home: HomeSite,
+}
+
+/// `[site.home]`: the page people land on once signed in.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct HomeSite {
+    /// Which sections to show, in order: `continue`, `work`, `projects`,
+    /// `recent`, `help`. An administrator also gets `admin` at the end.
+    pub sections: Vec<String>,
+}
+
+/// Every section `[site.home] sections` may name.
+pub const HOME_SECTIONS: [&str; 5] = ["continue", "work", "projects", "recent", "help"];
+
+impl Default for HomeSite {
+    fn default() -> Self {
+        Self {
+            sections: HOME_SECTIONS.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
 }
 
 impl Default for SiteConfig {
@@ -149,6 +171,7 @@ impl Default for SiteConfig {
             allow_html: false,
             links: Vec::new(),
             sign_in: SignInSite::default(),
+            home: HomeSite::default(),
         }
     }
 }
@@ -240,7 +263,7 @@ impl Site {
 
     /// Where the header's Documentation link goes: `[site] docs`, else the
     /// server's own copy at `/docs/` when it has one. `docs = ""` hides it.
-    fn docs_link(&self) -> Option<String> {
+    pub(crate) fn docs_link(&self) -> Option<String> {
         match &self.cfg.docs {
             Some(d) if d.is_empty() => None,
             Some(d) => Some(d.clone()),
@@ -370,6 +393,12 @@ impl Site {
             ),
             ("app-frame.html", json!({ "user": user, "csrf": "x" })),
             (
+                "home.html",
+                json!({ "user": user, "csrf": "x", "app": "/app/",
+                    "sections": ["continue", "work", "projects", "recent", "help", "admin"],
+                    "home": sample_home() }),
+            ),
+            (
                 "message.html",
                 json!({ "user": user, "title": "Signed in", "body": "<p>Hi.</p>" }),
             ),
@@ -395,6 +424,14 @@ impl Site {
 }
 
 fn check_config(c: &SiteConfig) -> Result<(), String> {
+    for s in &c.home.sections {
+        if !HOME_SECTIONS.contains(&s.as_str()) {
+            return Err(format!(
+                "[site.home] sections: {s:?} is not one of {}",
+                HOME_SECTIONS.join(", ")
+            ));
+        }
+    }
     if let Some(a) = &c.accent {
         let hex = a.strip_prefix('#').unwrap_or("");
         if !matches!(hex.len(), 3 | 4 | 6 | 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -762,8 +799,8 @@ fn link_only(st: &Server) -> Response {
 /// `GET /`: the landing page, or straight on for someone signed in.
 async fn landing(State(st): St, headers: HeaderMap) -> Response {
     let user = session_user(&st, &headers);
-    if let (Some(_), Some(app)) = (&user, app_path(&st)) {
-        return redirect(app, &[]);
+    if user.is_some() {
+        return redirect("/home", &[]);
     }
     if user.is_none() && st.config().single_user.is_some() {
         return link_only(&st);
@@ -938,6 +975,123 @@ async fn sign_out(State(st): St, headers: HeaderMap, Form(f): Form<SignOutForm>)
     redirect("/", &[st.session_cookie(None)])
 }
 
+/// A home page's data with something in every section, for `theme check`.
+fn sample_home() -> Value {
+    use patina_core::home::*;
+    let slide = RecentSlide {
+        project: "p1".into(),
+        project_name: "Biopsies".into(),
+        slide: "s1".into(),
+        slide_name: "Case 12 H&E".into(),
+        at: "2026-12-15T09:00:00Z".into(),
+    };
+    let h = HomeSummary {
+        server: "Patina".into(),
+        user: HomeUser {
+            login: "alice".into(),
+            name: "Alice Example".into(),
+            admin: true,
+        },
+        continue_with: Some(slide.clone()),
+        studies: vec![
+            json!({ "id": "st-1", "title": "Ki-67 reads", "status": "open",
+            "role": "reader", "cases": 20 }),
+        ],
+        projects: vec![HomeProject {
+            id: "p1".into(),
+            name: "Biopsies".into(),
+            group: "lab".into(),
+            level: "read-annotate".into(),
+            owner: "alice".into(),
+            slides: 3,
+            ..Default::default()
+        }],
+        recent: vec![slide],
+        help: HomeHelp {
+            docs: Some("/docs/".into()),
+            mcp: "https://patina.example.org/mcp".into(),
+        },
+        admin: Some(HomeAdmin {
+            users: 3,
+            groups: 1,
+            providers: vec!["hospital".into()],
+        }),
+        ..Default::default()
+    };
+    serde_json::to_value(h).unwrap_or_default()
+}
+
+/// `GET /home`: what to do next, for the person signed in.
+async fn home_page(State(st): St, headers: HeaderMap) -> Response {
+    let Some(user) = session_user(&st, &headers) else {
+        return redirect("/sign-in?next=%2Fhome", &[]);
+    };
+    let origin = crate::home::origin(&st, &headers);
+    let home = match crate::home::summary(&st, &user, &origin).await {
+        Ok(h) => h,
+        Err(e) => {
+            return message(
+                &st,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Home is not available",
+                &format!("<p>{}</p>", esc(&e.message)),
+            );
+        }
+    };
+    let (csrf, set) = match form_token(&st, &headers) {
+        Ok(t) => t,
+        Err(e) => return message(&st, StatusCode::INTERNAL_SERVER_ERROR, "Error", &esc(&e)),
+    };
+    let mut sections = st.site.cfg.home.sections.clone();
+    if user.admin {
+        sections.push("admin".into());
+    }
+    let ctx = json!({
+        "user": user_json(&user),
+        "csrf": csrf,
+        "home": home,
+        "app": app_path(&st),
+        "sections": sections,
+    });
+    page(&st, StatusCode::OK, "home.html", ctx, set.as_slice())
+}
+
+/// A slide drawn small for the home page: its thumbnail, or a plain
+/// placeholder when it has none yet (an `<img>` can't fall back under the
+/// pages' CSP).
+async fn home_thumbnail(
+    State(st): St,
+    headers: HeaderMap,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> Response {
+    const PLACEHOLDER: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#8884"/></svg>"##;
+    let Some(user) = session_user(&st, &headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok((_, _, h)) = st.visible(&user, &p) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let id = h.store.id().to_owned();
+    match patina_core::project::ProjectStore::thumbnail(&h.store, &id, &s).await {
+        Ok(Some(png)) => (
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "private, max-age=300"),
+            ],
+            png,
+        )
+            .into_response(),
+        _ => (
+            [
+                (header::CONTENT_TYPE, "image/svg+xml"),
+                (header::CACHE_CONTROL, "private, max-age=60"),
+            ],
+            PLACEHOLDER,
+        )
+            .into_response(),
+    }
+}
+
 /// `GET /theme/{path}`.
 async fn theme_file(State(st): St, UrlPath(path): UrlPath<String>) -> Response {
     match st.site.file(&path) {
@@ -959,6 +1113,8 @@ pub fn routes(server: Arc<Server>) -> Router {
         .route("/", get(landing))
         .route("/sign-in", get(sign_in_page).post(sign_in_post))
         .route("/sign-out", post(sign_out))
+        .route("/home", get(home_page))
+        .route("/home/thumbnails/{p}/{s}", get(home_thumbnail))
         .route("/theme/{*path}", get(theme_file))
         .with_state(server)
 }

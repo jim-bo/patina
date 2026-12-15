@@ -2377,6 +2377,7 @@ pub fn app(server: Arc<Server>) -> Router {
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
         .merge(crate::site::routes(server.clone()))
+        .merge(crate::home::routes(server.clone()))
         .merge(crate::studies::routes(server))
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {

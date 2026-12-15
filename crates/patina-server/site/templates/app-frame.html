@@ -5,6 +5,7 @@
 <header class="top app">
   <a class="brand" href="/"><img class="logo" src="/theme/{{ site.logo }}" alt=""><span>{{ site.name }}</span></a>
   <nav aria-label="Site">
+    {%- if user %}<a href="/home">Home</a>{% endif %}
     {%- if site.docs %}<a href="{{ site.docs }}">Documentation</a>{% endif %}
     {%- for link in site.links %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}
     {%- if user %}

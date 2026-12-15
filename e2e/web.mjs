@@ -396,6 +396,33 @@ try {
       await p2.evaluate(() => window.patina.call("wait"));
       await p2.screenshot({ path: join(out, "web-app-frame.png") });
 
+      step = "home: continue where you left off";
+      const listed = await (await p2.request.get(sharedOrigin + "/api/v1/projects")).json();
+      const first = listed.find((p) => p.name === "First project");
+      const added = await p2.request.post(`${sharedOrigin}/api/v1/projects/${first.id}/slides`, {
+        headers: { "x-patina-csrf": "1" },
+        data: { name: "E2E slide", uri: "patina:demo" },
+      });
+      check(added.ok(), `add slide: ${added.status()} ${await added.text()}`);
+      const slideId = (await added.json()).id;
+      await p2.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), slideId);
+      await p2.evaluate(() => window.patina.call("wait"));
+      // Home from the viewer's strip, then back into the slide from "Continue".
+      await Promise.all([p2.waitForURL((u) => u.pathname === "/home", { timeout: 30000 }), p2.click('header.top.app a[href="/home"]')]);
+      const home = await p2.textContent("main");
+      check(home.includes("Continue") && home.includes("E2E slide") && home.includes("First project"), `home page: ${home}`);
+      await p2.screenshot({ path: join(out, "web-home.png"), fullPage: true });
+      await Promise.all([p2.waitForURL((u) => u.pathname === "/app/", { timeout: 30000 }), p2.click("a.continue-link")]);
+      await p2.waitForFunction(() => window.patina, null, { timeout: 120000 });
+      await waitFor(p2, async () => {
+        try {
+          const s = await window.patina.state();
+          return !!s.slide && location.hash.includes("slide=");
+        } catch {
+          return false;
+        }
+      }, undefined, 120000);
+
       step = "File > Sign out";
       // Through the accessible mirror of the menus, by keyboard: open
       // File, then press its Sign out.
@@ -411,7 +438,10 @@ try {
       await p2.goto(sharedOrigin + "/sign-in");
       await p2.fill('input[autocomplete="username"]', "eve");
       await p2.fill('input[autocomplete="current-password"]', "eve-password");
-      await Promise.all([p2.waitForURL((u) => u.pathname === "/app/", { timeout: 30000 }), p2.click('form[action="/sign-in"] button[type="submit"]')]);
+      // Signing in from the front lands on the home page.
+      await Promise.all([p2.waitForURL((u) => u.pathname === "/home", { timeout: 30000 }), p2.click('form[action="/sign-in"] button[type="submit"]')]);
+      await p2.goto(sharedOrigin + "/app/");
+      await p2.waitForSelector("header.top.app button");
       await Promise.all([p2.waitForURL((u) => u.pathname === "/", { timeout: 30000 }), p2.click("header.top.app button")]);
       check((await p2.request.get(sharedOrigin + "/api/v1/me")).status() === 401, "still signed in after the header's Sign out");
       await ctx2.close();

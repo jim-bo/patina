@@ -33,6 +33,7 @@ pub mod auth;
 pub mod cli;
 pub mod db;
 pub mod error;
+pub mod home;
 pub mod jobs;
 pub mod mcp;
 pub mod oidc;

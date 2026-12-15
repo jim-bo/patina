@@ -104,17 +104,23 @@ async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
 /// The caller's My work: every case assigned to them in a project they can
 /// still see.
 async fn my_work(State(st): St, c: Caller) -> ApiResult<Json<work::MyWork>> {
-    let me = &c.user.login;
+    Ok(Json(my_work_for(&st, &c.user).await?))
+}
+
+/// `user`'s cases across the workflows they are in (`/api/v1/my-work`,
+/// and the home page's "Your work").
+pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResult<work::MyWork> {
+    let me = &user.login;
     let mut items = Vec::new();
     for w in st.db.workflows_for(me)? {
-        let Ok((_, _, h)) = st.visible(&c.user, &w.project) else {
+        let Ok((_, _, h)) = st.visible(user, &w.project) else {
             continue;
         };
         let name = project_name(&h).await;
-        let r = rows(&st, &h, &w).await?;
+        let r = rows(st, &h, &w).await?;
         items.extend(work::my_items(me, &w, &name, r));
     }
-    Ok(Json(work::my_work(me, items)))
+    Ok(work::my_work(me, items))
 }
 
 async fn list(

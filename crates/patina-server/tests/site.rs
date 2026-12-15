@@ -250,7 +250,7 @@ fn landing_page_signs_in_with_a_password_form() {
     // Signed in, the front page and the sign-in page go straight on.
     let both = format!("{form}; {session}");
     let r = get(&format!("{}/", t.url), Some(&both));
-    assert_eq!((r.status, r.header("location")), (303, Some("/app/")));
+    assert_eq!((r.status, r.header("location")), (303, Some("/home")));
     let r = get(&format!("{}/sign-in?next=%2Fapp%2F", t.url), Some(&both));
     assert_eq!(r.header("location"), Some("/app/"));
 
@@ -489,4 +489,161 @@ fn the_documentation_is_at_docs() {
     let home = get(&format!("{}/", t.url), None);
     assert!(home.body.contains(">Documentation</a>"));
     assert!(home.body.contains("&#x2f;docs&#x2f;") || home.body.contains("/docs/"));
+}
+
+/// Sign `login` in with the HTML form; returns the cookies to send.
+fn sign_in(t: &T, login: &str) -> String {
+    let page = get(&format!("{}/sign-in", t.url), None);
+    let form = page.cookie("patina_form").unwrap();
+    let ok = send(
+        "POST",
+        &format!("{}/sign-in", t.url),
+        &[("cookie", &form)],
+        Some(&format!(
+            "login={login}&password={}&csrf={}",
+            enc(PASSWORD),
+            page.csrf()
+        )),
+    );
+    assert_eq!(ok.status, 303, "{}", ok.body);
+    format!("{form}; {}", ok.cookie("patina_session").unwrap())
+}
+
+#[test]
+fn home_shows_what_to_do_next() {
+    use patina_core::project::{NewSlide, ProjectStore};
+    use patina_core::{GroupRole, PermissionLevel};
+    use patina_remote::{ConnectOptions, ServerStore};
+    let t = start(with_web);
+    let db = &t.server.db;
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    let bob = db.create_user("bob", "Bob", Some(&hash), false).unwrap();
+    let g = db
+        .create_group("lab", "", PermissionLevel::ReadOnly)
+        .unwrap();
+    let alice = db.user_by_login("alice").unwrap();
+    db.set_member(g.id, alice.id, GroupRole::Member).unwrap();
+    let a = ServerStore::login(&t.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
+    let p = a.create_project("Biopsies", "Liver", Some("lab")).unwrap();
+    let mut slides = Vec::new();
+    for (name, uri) in [
+        ("Case 1 H&E", "patina:demo"),
+        ("Case 2 H&E", "patina:demo-multiplex"),
+    ] {
+        slides.push(
+            pollster::block_on(a.add_slide(
+                &p.info.id,
+                NewSlide {
+                    name: name.into(),
+                    uri: uri.into(),
+                    ..Default::default()
+                },
+            ))
+            .unwrap(),
+        );
+    }
+
+    // Nothing opened yet: projects and help, no "Continue".
+    let h = a.home().unwrap();
+    assert!(h.continue_with.is_none());
+    assert_eq!(h.projects.len(), 1);
+    assert_eq!(
+        (h.projects[0].slides, h.projects[0].group.as_str()),
+        (2, "lab")
+    );
+    assert!(h.help.mcp.ends_with("/mcp") && h.help.mcp.starts_with("http://"));
+    assert!(h.admin.is_none());
+
+    // The viewer reports opens; the newest is "Continue", the rest recent.
+    pollster::block_on(a.slide_opened(&p.info.id, &slides[0])).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    pollster::block_on(a.slide_opened(&p.info.id, &slides[1])).unwrap();
+    let h = a.home().unwrap();
+    let c = h.continue_with.as_ref().expect("continue");
+    assert_eq!(
+        (c.slide.as_str(), c.slide_name.as_str()),
+        (slides[1].as_str(), "Case 2 H&E")
+    );
+    assert_eq!(h.recent.len(), 1);
+    assert_eq!(h.recent[0].slide_name, "Case 1 H&E");
+    assert!(h.projects[0].last_opened.is_some());
+    // A slide that is not there, or a project bob can't see, is refused.
+    assert!(pollster::block_on(a.slide_opened(&p.info.id, &"nope".to_owned())).is_err());
+    let b = ServerStore::login(&t.url, "bob", PASSWORD, &ConnectOptions::default()).unwrap();
+    assert!(pollster::block_on(b.slide_opened(&p.info.id, &slides[0])).is_err());
+    let hb = b.home().unwrap();
+    assert!(hb.projects.is_empty() && hb.continue_with.is_none());
+    assert_eq!(db.recent_opens(bob.id).unwrap().len(), 0);
+
+    // The page: signed in, / goes to /home, which links back into the viewer.
+    let cookies = sign_in(&t, "alice");
+    let r = get(&format!("{}/", t.url), Some(&cookies));
+    assert_eq!((r.status, r.header("location")), (303, Some("/home")));
+    let page = get(&format!("{}/home", t.url), Some(&cookies));
+    assert_eq!(page.status, 200, "{}", page.body);
+    let b = &page.body;
+    assert!(b.contains("Welcome back, Alice Example"), "{b}");
+    assert!(b.contains(">Continue</h2>") && b.contains("Case 2 H&amp;E"));
+    assert!(
+        b.contains(&format!("#project={}&slide={}", p.info.id, slides[1])),
+        "{b}"
+    );
+    assert!(b.contains("Biopsies") && b.contains("Recent slides"));
+    assert!(b.contains(&format!("/home/thumbnails/{}/{}", p.info.id, slides[1])));
+    assert!(page.header("content-security-policy").is_some());
+    // A slide with no thumbnail yet gets a placeholder; strangers get nothing.
+    let th = get(
+        &format!("{}/home/thumbnails/{}/{}", t.url, p.info.id, slides[1]),
+        Some(&cookies),
+    );
+    assert_eq!(th.header("content-type"), Some("image/svg+xml"));
+    let bobs = sign_in(&t, "bob");
+    let th = get(
+        &format!("{}/home/thumbnails/{}/{}", t.url, p.info.id, slides[1]),
+        Some(&bobs),
+    );
+    assert_eq!(th.status, 404);
+    // Signed out, /home asks to sign in and comes back.
+    let r = get(&format!("{}/home", t.url), None);
+    assert_eq!(r.header("location"), Some("/sign-in?next=%2Fhome"));
+    // The viewer's strip links home.
+    assert!(
+        get(&format!("{}/app/", t.url), Some(&cookies))
+            .body
+            .contains("href=\"/home\"")
+    );
+}
+
+#[test]
+fn home_sections_follow_the_settings() {
+    use patina_server::site::HomeSite;
+    let t = start(|d| Config {
+        site: SiteConfig {
+            home: HomeSite {
+                sections: vec!["help".into()],
+            },
+            ..Default::default()
+        },
+        ..with_web(d)
+    });
+    let cookies = sign_in(&t, "alice");
+    let b = get(&format!("{}/home", t.url), Some(&cookies)).body;
+    assert!(
+        b.contains(">Help</h2>") && !b.contains(">Projects</h2>"),
+        "{b}"
+    );
+    // A section that does not exist stops the server at start.
+    let dir = tempfile::tempdir().unwrap();
+    let e = Server::new(Config {
+        site: SiteConfig {
+            home: HomeSite {
+                sections: vec!["news".into()],
+            },
+            ..Default::default()
+        },
+        ..plain(dir.path())
+    })
+    .err()
+    .expect("refused");
+    assert!(e.to_string().contains("news"), "{e}");
 }

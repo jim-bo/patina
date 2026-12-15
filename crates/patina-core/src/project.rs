@@ -795,6 +795,12 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("display settings")
     }
 
+    /// The viewer opened this slide: a server keeps it for the person's
+    /// home page ("Continue", "Recent slides"). Local stores ignore it.
+    async fn slide_opened(&self, _project: &ProjectId, _slide: &SlideId) -> Result<()> {
+        Ok(())
+    }
+
     /// A slide's thumbnail as PNG bytes.
     async fn thumbnail(&self, _project: &ProjectId, _slide: &SlideId) -> Result<Option<Vec<u8>>> {
         Ok(None)

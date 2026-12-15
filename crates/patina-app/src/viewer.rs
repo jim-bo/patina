@@ -1964,6 +1964,14 @@ impl Viewer for State {
             p.browser = false;
             p.selection = vec![slide];
         }
+        // For the server's home page ("Continue", "Recent slides"); a
+        // failure here is not the person's problem.
+        if let Some(p) = &self.project
+            && let Some(o) = &p.open
+            && let Err(e) = crate::loader::block_on(p.store.slide_opened(&p.id, &o.slide))
+        {
+            log::debug!("could not record the open: {e}");
+        }
         self.ann_baseline = None;
         self.guard_annotations();
         Ok(())
