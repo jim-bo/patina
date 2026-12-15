@@ -262,7 +262,20 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
                 .iter()
                 .map(|r| json!({"match": r.pattern, "role": r.role}))
                 .collect();
-            if let Some(l) = p.load_lock(&id, config.as_deref()) {
+            let lock = p.load_lock(&id, config.as_deref()).cloned();
+            j["layers"] = e
+                .layers
+                .iter()
+                .map(|l| {
+                    json!({
+                        "id": l.id, "title": l.title, "maker": l.maker,
+                        "format": l.format, "becomes": l.becomes,
+                        "description": l.description,
+                        "slides": lock.as_ref().map(|k| l.coverage(k)),
+                    })
+                })
+                .collect();
+            if let Some(l) = &lock {
                 let (n, bytes) = l.slide_totals();
                 j["lock"] = json!({"resolved": l.resolved, "slides": n, "slide_bytes": bytes, "files": l.rows.len()});
             }
@@ -315,6 +328,7 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
             }))
         }
         "add" => add_to_project(h, args, config.as_deref()),
+        "add-layer" => add_layer(h, args, config.as_deref()),
         "open" => {
             let url = match args["url"].as_str() {
                 Some(u) => u.to_owned(),
@@ -464,14 +478,277 @@ fn add_to_project<H: CatalogHost>(
         }
         ids.push(slide);
     }
+    let entry = h
+        .catalog_panel()
+        .entries(config)
+        .iter()
+        .find(|e| e.id == id)
+        .cloned();
+    let layers = match &entry {
+        Some(entry) => {
+            let chosen = pick_layers(entry, args)?;
+            let on: Vec<(String, String)> = ids
+                .iter()
+                .cloned()
+                .zip(rows.iter().map(|r| r.slide.clone()))
+                .collect();
+            apply_layers(h, entry, &lock, &chosen, &on, config)?
+        }
+        None => Vec::new(),
+    };
     h.project_changed();
     Ok(json!({
         "added": ids.len(),
         "ids": ids,
+        "layers": layers,
         "datasets": counts,
         "skipped": skipped.iter().map(|r| r.slide.as_str()).collect::<Vec<_>>(),
         "metadata_source": source,
     }))
+}
+
+/// The layers `args["layers"]` names (ids), or all the entry's layers when
+/// it names none. An empty list means none.
+fn pick_layers(entry: &Entry, args: &Value) -> Result<Vec<patina_catalog::Layer>, String> {
+    let Some(asked) = args["layers"].as_array() else {
+        return Ok(entry.layers.clone());
+    };
+    asked
+        .iter()
+        .map(|v| {
+            let want = v.as_str().unwrap_or_default();
+            entry
+                .layers
+                .iter()
+                .find(|l| l.id == want)
+                .cloned()
+                .ok_or_else(|| {
+                    let have: Vec<&str> = entry.layers.iter().map(|l| l.id.as_str()).collect();
+                    format!(
+                        "{} has no layer {want:?} (it has: {})",
+                        entry.id,
+                        if have.is_empty() {
+                            "none".to_owned()
+                        } else {
+                            have.join(", ")
+                        }
+                    )
+                })
+        })
+        .collect()
+}
+
+/// Where layer files are kept once fetched: `<config>/catalog-files/<id>`.
+pub(crate) fn files_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
+    config
+        .map(|c| c.join("catalog-files"))
+        .unwrap_or_else(|| std::env::temp_dir().join("patina-catalog-files"))
+        .join(id)
+}
+
+/// Fetch small files (layer files), eight at a time, checked against the
+/// lock; files already there and intact are read, not fetched again.
+fn fetch_texts(
+    rows: &[&patina_catalog::LockRow],
+    dir: &std::path::Path,
+) -> Vec<Result<String, String>> {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let out: Mutex<Vec<Option<Result<String, String>>>> = Mutex::new(vec![None; rows.len()]);
+    std::thread::scope(|s| {
+        for _ in 0..rows.len().min(8) {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(row) = rows.get(i) else { break };
+                    let r = patina_catalog::fetch(row, dir).and_then(|o| {
+                        std::fs::read_to_string(&o.path)
+                            .map_err(|e| format!("{}: {e}", o.path.display()))
+                    });
+                    if let Ok(mut v) = out.lock() {
+                        v[i] = Some(r);
+                    }
+                }
+            });
+        }
+    });
+    out.into_inner()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| r.unwrap_or_else(|| Err("not fetched".into())))
+        .collect()
+}
+
+/// Put `layers` on the viewer's project slides; see [`layers_onto`]. The
+/// viewer's unsaved edits are saved first and the open slide refreshed.
+fn apply_layers<H: CatalogHost>(
+    h: &mut H,
+    entry: &Entry,
+    lock: &Lock,
+    layers: &[patina_catalog::Layer],
+    slides: &[(String, String)],
+    config: Option<&std::path::Path>,
+) -> Result<Vec<Value>, String> {
+    if layers.is_empty() || slides.is_empty() {
+        return Ok(Vec::new());
+    }
+    h.save_open_annotations();
+    let (store, p) = h.project().ok_or("no project is open")?;
+    let dir = files_dir(config, &entry.id);
+    let (out, touched) = layers_onto(store.as_ref(), &p, entry, lock, layers, slides, &dir);
+    if let Some(open) = h.open_project_slide_id()
+        && touched.contains(&open)
+    {
+        h.sync_open_annotations(&open);
+    }
+    Ok(out)
+}
+
+/// Put `layers` on project slides, given as (project slide id, slide name
+/// in the lock). Each layer's file for a slide is fetched into `dir`
+/// (checked against the lock), read, and merged into the slide's stored
+/// annotations, replacing that layer's earlier shapes and keeping
+/// everything else. One summary per layer, and the slides changed.
+pub(crate) fn layers_onto(
+    store: &dyn patina_core::project::ProjectStore,
+    p: &patina_core::project::ProjectId,
+    entry: &Entry,
+    lock: &Lock,
+    layers: &[patina_catalog::Layer],
+    slides: &[(String, String)],
+    dir: &std::path::Path,
+) -> (Vec<Value>, std::collections::BTreeSet<String>) {
+    use crate::loader::block_on;
+    let mut out = Vec::new();
+    let mut touched = std::collections::BTreeSet::new();
+    for layer in layers {
+        let todo: Vec<(&String, &patina_catalog::LockRow)> = slides
+            .iter()
+            .filter_map(|(sid, name)| layer.row_for(lock, name).map(|r| (sid, r)))
+            .collect();
+        let rows: Vec<&patina_catalog::LockRow> = todo.iter().map(|(_, r)| *r).collect();
+        let texts = fetch_texts(&rows, dir);
+        let tag = layer.tag(&entry.id);
+        let (mut done, mut shapes) = (0usize, 0usize);
+        let mut failed = Vec::new();
+        for ((sid, row), text) in todo.iter().zip(texts) {
+            let saved = text
+                .and_then(|t| layer.features(entry, &row.slide, &t))
+                .and_then(|fc| {
+                    let n = fc["features"].as_array().map_or(0, Vec::len);
+                    let stored =
+                        block_on(store.load_annotations(p, sid)).map_err(|e| e.to_string())?;
+                    let merged = patina_catalog::merge_layer(&stored.features, &tag, &fc);
+                    block_on(store.save_annotations(p, sid, merged, stored.revision))
+                        .map_err(|e| e.to_string())?;
+                    Ok(n)
+                });
+            match saved {
+                Ok(n) => {
+                    done += 1;
+                    shapes += n;
+                    touched.insert((*sid).clone());
+                }
+                Err(e) => failed.push(json!({"slide": row.slide, "error": e})),
+            }
+        }
+        out.push(json!({
+            "layer": layer.id,
+            "title": layer.title,
+            "maker": layer.maker,
+            "slides": done,
+            "shapes": shapes,
+            "without": slides.len() - todo.len(),
+            "failed": failed,
+        }));
+    }
+    (out, touched)
+}
+
+/// `catalog.add-layer`: put a dataset's annotation layers on the slides of
+/// the open project that came from it (matched by URL).
+fn add_layer<H: CatalogHost>(
+    h: &mut H,
+    args: &Value,
+    config: Option<&std::path::Path>,
+) -> Result<Value, String> {
+    use crate::loader::block_on;
+    let id = need(args, "id")?;
+    let entry = h
+        .catalog_panel()
+        .entries(config)
+        .iter()
+        .find(|e| e.id == id)
+        .cloned()
+        .ok_or_else(|| format!("no dataset {id} in the catalog"))?;
+    if entry.layers.is_empty() {
+        return Err(format!("{id} has no annotation layers"));
+    }
+    let layers = pick_layers(&entry, args)?;
+    let lock = h
+        .catalog_panel()
+        .load_lock(&id, config)
+        .cloned()
+        .ok_or_else(|| format!("{id} is not resolved yet: run catalog.resolve first"))?;
+    let wanted: Vec<String> = args["slides"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let (store, p) = h.project().ok_or("no project is open")?;
+    let listed = block_on(store.list_slides(&p)).map_err(|e| e.to_string())?;
+    let by_url: std::collections::HashMap<&str, &patina_catalog::LockRow> = lock
+        .rows
+        .iter()
+        .filter(|r| r.role == "slide")
+        .map(|r| (r.url.as_str(), r))
+        .collect();
+    let on: Vec<(String, String)> = listed
+        .iter()
+        .filter_map(|s| by_url.get(s.uri.as_str()).map(|r| (s, *r)))
+        .filter(|(s, r)| {
+            wanted.is_empty()
+                || wanted
+                    .iter()
+                    .any(|w| *w == r.slide || *w == r.key || *w == s.id || *w == s.name)
+        })
+        .map(|(s, r)| (s.id.clone(), r.slide.clone()))
+        .collect();
+    if on.is_empty() {
+        return Err(format!(
+            "the open project has no {id} slides{}: add them with catalog.add-to-project",
+            if wanted.is_empty() { "" } else { " of those" }
+        ));
+    }
+    let out = apply_layers(h, &entry, &lock, &layers, &on, config)?;
+    h.project_changed();
+    Ok(json!({"slides": on.len(), "layers": out}))
+}
+
+/// ", with Tumour contours on 111 slides (2,021 shapes)" for each layer
+/// added, for the window's message.
+pub(crate) fn layer_message(out: &[Value]) -> String {
+    let mut m = String::new();
+    for l in out {
+        let n = l["slides"].as_u64().unwrap_or(0);
+        let failed = l["failed"].as_array().map_or(0, Vec::len);
+        if n == 0 && failed == 0 {
+            continue;
+        }
+        m.push_str(&format!(
+            ", with {} on {n} slides ({} shapes)",
+            l["title"].as_str().unwrap_or_default(),
+            l["shapes"].as_u64().unwrap_or(0)
+        ));
+        if failed > 0 {
+            m.push_str(&format!(", {failed} layer files failed"));
+        }
+    }
+    m
 }
 
 pub struct CatalogCommands;
@@ -582,6 +859,7 @@ impl Extension for CatalogCommands {
         to_project["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names or keys from catalog.slides; by default every slide that matches filter"});
         to_project["filter"] = json!({"type": "string", "description": "Only slides whose name, case, label or stain contains this"});
         to_project["group"] = json!({"type": "boolean", "description": "Put slides in a dataset per catalog label, such as Normal and Tumor (default true)"});
+        to_project["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers to add with the slides, by id from catalog.show (default: all the dataset has; [] for none)"});
         r.add(
             Command::with_args(
                 "catalog.add-to-project",
@@ -592,7 +870,23 @@ impl Extension for CatalogCommands {
             )
             .hidden()
             .requires(patina_core::Action::Organise)
-            .describe("Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:<id>, and slides go into a dataset per label. Nothing is downloaded and the image files are not changed."),
+            .describe("Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:<id>, and slides go into a dataset per label. The dataset's annotation layers (such as CAMELYON16's tumour contours) come too, as locked annotations credited to their maker, unless layers says otherwise. Slide images are not downloaded or changed."),
+        );
+        let mut layer =
+            json!({"id": {"type": "string", "description": "A dataset id, such as camelyon16"}});
+        layer["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Layer ids from catalog.show (default: all)"});
+        layer["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names, keys or project slide ids (default: every slide of the dataset in the project)"});
+        r.add(
+            Command::with_args(
+                "catalog.add-layer",
+                "Add annotation layers",
+                Menu::Data,
+                obj(layer, &["id"]),
+                |v: &mut dyn Viewer, args: &Value| v.catalog("add-layer", args),
+            )
+            .hidden()
+            .requires(patina_core::Action::Annotate)
+            .describe("Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-<dataset>-<layer>-<n>. Adding a layer again replaces its shapes; other annotations stay."),
         );
     }
 }
@@ -633,6 +927,8 @@ pub struct AddRequest {
     pub target: AddTarget,
     /// For a server target: the project's name.
     pub project: String,
+    /// Annotation layers to add with the slides, by id.
+    pub layers: Vec<String>,
 }
 
 /// A background job the window shows: an add to a server, or a download.
@@ -707,6 +1003,9 @@ pub struct Browse {
     pub want_reload: bool,
     /// An add the window asked for.
     pub want_add_to: Option<AddRequest>,
+    /// Annotation layers unticked (`<dataset>/<layer>`); the rest come
+    /// with Add.
+    layers_off: std::collections::BTreeSet<String>,
 }
 
 fn gb(b: u64) -> String {
@@ -726,6 +1025,9 @@ impl CatalogPanel {
         lock: Lock,
         rows: Vec<patina_catalog::LockRow>,
         project: String,
+        // The annotation layers to put on the slides, and the folder their
+        // files are fetched into.
+        (layers, files): (Vec<patina_catalog::Layer>, PathBuf),
     ) {
         let job = CatalogJob::new(
             format!("Adding {} slides to {project}", rows.len()),
@@ -760,6 +1062,23 @@ impl CatalogPanel {
                         out.failed,
                         out.errors.join("; ")
                     ));
+                }
+                if !layers.is_empty() {
+                    let listed = crate::loader::block_on(
+                        patina_core::project::ProjectStore::list_slides(store.as_ref(), &pid),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    let on: Vec<(String, String)> = listed
+                        .iter()
+                        .filter_map(|s| {
+                            rows.iter()
+                                .find(|r| r.url == s.uri)
+                                .map(|r| (s.id.clone(), r.slide.clone()))
+                        })
+                        .collect();
+                    let (out, _) =
+                        layers_onto(store.as_ref(), &pid, &entry, &lock, &layers, &on, &files);
+                    msg.push_str(&layer_message(&out));
                 }
                 msg.push_str(". The server is checking the new slides for PHI.");
                 Ok(msg)
@@ -1466,8 +1785,48 @@ fn dataset_page(
                 .weak(),
             );
         });
+        layer_ticks(ui, panel, &e, lock);
         ui.add_space(2.0);
         slide_table(ui, panel, &rows);
+    });
+}
+
+/// The dataset's annotation layers, ticked to come with Add: title, who
+/// made them and how many of the slides they cover.
+fn layer_ticks(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry, lock: &Lock) {
+    if e.layers.is_empty() {
+        return;
+    }
+    let slides = lock.rows.iter().filter(|r| r.role == "slide").count();
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new("Annotation layers").strong());
+        for l in &e.layers {
+            let tag = l.tag(&e.id);
+            let mut on = !panel.browse.layers_off.contains(&tag);
+            let r = ui
+                .checkbox(&mut on, &l.title)
+                .on_hover_text(format!(
+                    "{}{}Added with the slides as locked annotations, credited to their maker. Untick to leave them out.",
+                    l.description,
+                    if l.description.is_empty() { "" } else { "\n\n" }
+                ));
+            if r.changed() {
+                if on {
+                    panel.browse.layers_off.remove(&tag);
+                } else {
+                    panel.browse.layers_off.insert(tag);
+                }
+            }
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} · {} of {slides} slides",
+                    l.maker,
+                    l.coverage(lock)
+                ))
+                .small()
+                .weak(),
+            );
+        }
     });
 }
 
@@ -1659,6 +2018,12 @@ fn action_bar(
                 keys: streams.iter().map(|r| r.key.clone()).collect(),
                 target: target.clone(),
                 project: panel.browse.project_name.trim().to_owned(),
+                layers: e
+                    .layers
+                    .iter()
+                    .filter(|l| !panel.browse.layers_off.contains(&l.tag(&e.id)))
+                    .map(|l| l.id.clone())
+                    .collect(),
             });
         }
     });

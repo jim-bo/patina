@@ -20,6 +20,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 mod fetch;
+pub mod layers;
 mod lock;
 mod resolve;
 pub mod search;
@@ -27,6 +28,7 @@ pub mod search;
 pub mod cli;
 
 pub use fetch::{FetchOutcome, bytes_needed, check_space, destination, fetch, free_space};
+pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
 pub use search::{Facet, FacetCount, Query, facet_counts, search};
@@ -114,6 +116,9 @@ pub struct Entry {
     /// file wins, and files no rule matches are left out.
     #[serde(default)]
     pub files: Vec<FileRule>,
+    /// Annotation layers made for the slides (see [`layers`]).
+    #[serde(default)]
+    pub layers: Vec<Layer>,
 }
 
 /// Where the dataset lives.
@@ -260,6 +265,13 @@ impl Entry {
             }
             if !["", "stream", "download"].contains(&r.action.as_str()) {
                 return Err(format!("{}: unknown action {:?}", self.id, r.action));
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for l in &self.layers {
+            l.check(&self.id)?;
+            if !seen.insert(&l.id) {
+                return Err(format!("{}: layer {:?} listed twice", self.id, l.id));
             }
         }
         Ok(())
