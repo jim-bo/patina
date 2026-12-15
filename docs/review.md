@@ -116,6 +116,9 @@ SVS and pyramidal TIFF (classic or BigTIFF) are supported, and OME-TIFF
 without label or macro images; NDPI, MRXS, DICOM and the rest are refused
 with the reason. The copy is always a little-endian BigTIFF.
 
+Redacted JPEG tiles are encoded with the `jpeg-encoder` crate; this
+software is based in part on the work of the Independent JPEG Group.
+
 ## Working through a queue
 
 1. Put the slides in a project and tag the ones to check `needs-review`
