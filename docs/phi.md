@@ -120,8 +120,8 @@ patina-phi --example ink_eval -- fetch MANIFEST CACHE` saves their
 overviews; `... -- run MANIFEST CACHE [OUT]` prints a table per slide and
 draws the boxes. The pass before this change met the target on 35 of 51
 slides with 11 questions on clean slides
-([before](../crates/patina-phi/eval/ink-tcga-before.md)); now 48 of 51 with
-none on clean slides ([after](../crates/patina-phi/eval/ink-tcga-after.md)).
+([before](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-before.md)); now 48 of 51 with
+none on clean slides ([after](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-after.md)).
 Known misses: a pale teal ring and a ring of sub-millimetre dots are found
 only in part (the slide still gets a pen-mark question), a single 0.8 mm
 dot is a speck, and dark or red marker drawn over tissue is not ink.
