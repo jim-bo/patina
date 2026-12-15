@@ -63,7 +63,8 @@ pub mod tokens {
 use tokens::*;
 
 /// The accent in use: [`tokens::ACCENT`] unless the Mac app took the one
-/// chosen in System Settings ([`use_system_look`]).
+/// chosen in System Settings ([`use_system_look`]), or the browser build
+/// took the server's `[site] accent` from its page.
 static SYSTEM_ACCENT: OnceLock<Color32> = OnceLock::new();
 
 /// The accent colour: selection, the primary button, focus, links.
@@ -82,9 +83,61 @@ fn accent_bg() -> Color32 {
 
 /// Install the fonts and the style. Call once, at start.
 pub fn install(ctx: &egui::Context) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(a) = page_accent() {
+        let _ = SYSTEM_ACCENT.set(readable_on_dark(a));
+    }
     ctx.set_fonts(fonts(None));
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_style_of(egui::Theme::Dark, style());
+}
+
+/// The page's `--accent` (the server's `[site] accent`), in the browser.
+#[cfg(target_arch = "wasm32")]
+fn page_accent() -> Option<Color32> {
+    let w = web_sys::window()?;
+    let root = w.document()?.document_element()?;
+    let style = w.get_computed_style(&root).ok()??;
+    parse_hex(&style.get_property_value("--accent").ok()?)
+}
+
+/// `#rrggbb` or `#rgb` as a colour.
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+pub fn parse_hex(s: &str) -> Option<Color32> {
+    let h = s.trim().strip_prefix('#')?;
+    let byte = |i: usize, n: usize| u8::from_str_radix(h.get(i..i + n)?, 16).ok();
+    match h.len() {
+        6 => Some(Color32::from_rgb(byte(0, 2)?, byte(2, 2)?, byte(4, 2)?)),
+        3 => {
+            let d = |i| byte(i, 1).map(|v| v * 17);
+            Some(Color32::from_rgb(d(0)?, d(1)?, d(2)?))
+        }
+        _ => None,
+    }
+}
+
+/// A site accent picked for light pages can be too dark to see on the
+/// viewer's dark panels: lighten it until it reads.
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+pub fn readable_on_dark(c: Color32) -> Color32 {
+    let lum = |c: Color32| {
+        let f = |v: u8| {
+            let v = v as f32 / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    };
+    let mut out = c;
+    let mut t = 0.0;
+    while lum(out) < 0.14 && t < 1.0 {
+        t += 0.05;
+        out = c.lerp_to_gamma(Color32::WHITE, t);
+    }
+    out
 }
 
 /// The Mac app's look: San Francisco, the system font, for text, and the
@@ -268,5 +321,24 @@ mod tests {
             assert!(contrast(TEXT_SECONDARY, bg) >= 4.5);
             assert!(contrast(TEXT_WEAK, bg) >= 3.0);
         }
+    }
+
+    #[test]
+    fn a_site_accent_is_read_and_kept_visible() {
+        use super::{parse_hex, readable_on_dark};
+        use egui::Color32;
+        assert_eq!(
+            parse_hex(" #8a4b2a"),
+            Some(Color32::from_rgb(0x8a, 0x4b, 0x2a))
+        );
+        assert_eq!(parse_hex("#fff"), Some(Color32::WHITE));
+        assert_eq!(parse_hex("red"), None);
+        // A dark navy, fine on a light page, is lightened for the panels,
+        // and white text on the primary button still reads.
+        let a = readable_on_dark(Color32::from_rgb(0x10, 0x20, 0x40));
+        assert!(contrast(a, BG_APP) >= 3.0);
+        assert!(contrast(Color32::WHITE, a) >= 4.5);
+        // The default accent is left alone.
+        assert_eq!(readable_on_dark(ACCENT), ACCENT);
     }
 }

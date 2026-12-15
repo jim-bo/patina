@@ -106,7 +106,12 @@ to a server…** asks for the address, then offers the server's single
 sign-on providers and a login and password ([sign-in.md](sign-in.md)); the
 server is remembered in `servers.json` in the settings folder and its
 sign-in token in the system's credential store, the password is not. Choosing a server lists the projects you may see, with
-their group, level and owner, and lets you create one.
+their group, level and owner, and lets you create one. A new project goes
+in your group if you are in one. An administrator in no group gets the
+server's only group, or on a fresh server with no groups, a private group
+of their own (named after their login) that they own; with several groups
+they are asked to name one. Anyone else in no group is told to ask an
+administrator.
 
 A server project opens in the same browser and viewer as a local one. What
 your level does not allow is greyed out, and hovering shows why ("You cannot

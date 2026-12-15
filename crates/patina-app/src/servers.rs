@@ -183,7 +183,13 @@ impl Servers {
         let connecting = Job::spawn(ctx, move || {
             let Some(c) = code else {
                 return ServerStore::browser_session(&u).map_err(|e| match e {
-                    patina_core::PatinaError::Unauthorized(_) => "Sign in to continue.".to_owned(),
+                    patina_core::PatinaError::Unauthorized(_) => {
+                        // The server's own sign-in page (password managers
+                        // fill it, and it lists the providers); it comes
+                        // back here afterwards.
+                        go_to_sign_in();
+                        "Sign in to continue.".to_owned()
+                    }
                     e => e.to_string(),
                 });
             };
@@ -496,6 +502,8 @@ impl Servers {
             self.entries.retain(|e| e.url != url);
         }
         self.save();
+        #[cfg(target_arch = "wasm32")]
+        go_to_front();
         Ok(())
     }
 
@@ -556,10 +564,35 @@ fn take_sign_in_code() -> Option<String> {
     let w = web_sys::window()?;
     let hash = w.location().hash().ok()?;
     let code = hash.strip_prefix("#sign-in=")?.to_owned();
+    let path = w.location().pathname().unwrap_or_else(|_| "/app/".into());
     if let Ok(h) = w.history() {
-        let _ = h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some("/"));
+        let _ = h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path));
     }
     (!code.is_empty()).then_some(code)
+}
+
+/// Send the page to the server's sign-in page (`/sign-in`), which returns
+/// to this address, slide and view included, once signed in.
+#[cfg(target_arch = "wasm32")]
+fn go_to_sign_in() {
+    let Some(w) = web_sys::window() else { return };
+    let l = w.location();
+    let here = format!(
+        "{}{}{}",
+        l.pathname().unwrap_or_default(),
+        l.search().unwrap_or_default(),
+        l.hash().unwrap_or_default()
+    );
+    let next: String = js_sys::encode_uri_component(&here).into();
+    let _ = l.assign(&format!("/sign-in?next={next}"));
+}
+
+/// After signing out in the browser, go to the server's front page.
+#[cfg(target_arch = "wasm32")]
+fn go_to_front() {
+    if let Some(w) = web_sys::window() {
+        let _ = w.location().assign("/");
+    }
 }
 
 /// `host:port` becomes `https://host:port`, or `http://` for this computer

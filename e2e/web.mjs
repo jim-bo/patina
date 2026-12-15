@@ -7,9 +7,9 @@
 //
 // Screenshots go to e2e-out/web-*.png. Exits non-zero on the first failure.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -251,8 +251,17 @@ try {
   check(forged === 403, `a write without the CSRF header got ${forged}`);
 
   step = "sign out";
-  await page.evaluate(() => window.patina.run("server.sign-out", { server: location.origin }));
-  const after = await page.evaluate(async () => (await fetch("/api/v1/me")).status);
+  // Signing out in the browser goes to the server's front page, which for
+  // `patina serve` says how to get a new link.
+  await Promise.all([
+    page.waitForURL(origin + "/", { timeout: 30000 }),
+    page.evaluate(() => window.patina.run("server.sign-out", { server: location.origin })).catch(() => {}),
+  ]);
+  await page.waitForLoadState();
+  check((await page.textContent("main")).includes("patina serve"), "the front page does not explain sign-in links");
+  // (The front page's Content-Security-Policy lets no script fetch, so ask
+  // with the browser's cookies from outside the page.)
+  const after = (await page.request.get(origin + "/api/v1/me")).status();
   check(after === 401, `still signed in after sign-out: ${after}`);
 
   step = "a spent link explains itself";
@@ -289,6 +298,129 @@ try {
     }
   }, undefined, 60000);
   check(!page.url().includes("sign-in="), "the pasted code stays in the address bar");
+
+  step = "an old /#sign-in= link still works";
+  const old = await api("POST", "/auth/sign-in-link");
+  check(old.path.startsWith("/app/#sign-in="), `sign-in links point at ${old.path}`);
+  await page.evaluate(() => window.patina.run("server.sign-out", { server: location.origin })).catch(() => {});
+  await page.waitForURL(origin + "/", { timeout: 30000 });
+  await page.goto("about:blank");
+  await page.goto(origin + "/#sign-in=" + old.code);
+  await page.waitForURL((u) => u.pathname === "/app/", { timeout: 30000 });
+  await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
+  await waitFor(page, async () => {
+    try {
+      return (await window.patina.run("server.list"))[0]?.signed_in;
+    } catch {
+      return false;
+    }
+  }, undefined, 60000);
+
+  // ---- a shared server: the HTML sign-in form ----
+  const serverBin = join(dirname(bin), process.platform === "win32" ? "patina-server.exe" : "patina-server");
+  if (existsSync(serverBin)) {
+    step = "sign in with the HTML form";
+    const shared = mkdtempSync(join(tmpdir(), "patina-web-shared-"));
+    await new Promise((resolve, reject) => {
+      const p = spawn(serverBin, ["--data", shared, "user", "add", "eve", "--name", "Eve", "--admin"], {
+        env: { ...process.env, PATINA_PASSWORD: "eve-password" },
+        stdio: "inherit",
+      });
+      p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error(`user add exited ${c}`))));
+    });
+    const sharedPort = port + 1;
+    const sharedOrigin = `http://127.0.0.1:${sharedPort}`;
+    // A deployer's settings: the pages and the viewer should both show them.
+    writeFileSync(join(shared, "server.toml"), '[site]\naccent = "#8a4b2a"\nnotice = "Research use only."\n');
+    const sharedServer = spawn(serverBin, ["--data", shared, "--web", dist, "--addr", `127.0.0.1:${sharedPort}`, "--name", "E2E Lab"], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        let buf = "";
+        sharedServer.stdout.on("data", (d) => {
+          buf += d;
+          if (buf.includes("Patina server on")) resolve();
+        });
+        sharedServer.on("exit", (c) => reject(new Error(`patina-server exited with ${c}`)));
+        setTimeout(() => reject(new Error("patina-server did not start")), 30000);
+      });
+      const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const p2 = await ctx2.newPage();
+      // The viewer, signed out, sends the page to the sign-in form and
+      // comes back to the same address afterwards.
+      await p2.goto(sharedOrigin + "/app/#project=nope");
+      await p2.waitForURL((u) => u.pathname === "/sign-in", { timeout: 120000 });
+      check(new URL(p2.url()).searchParams.get("next") === "/app/#project=nope", `sign-in page lost the address: ${p2.url()}`);
+      await p2.screenshot({ path: join(out, "web-sign-in.png") });
+      // Filled the way a password manager does: by the autocomplete fields.
+      await p2.fill('input[autocomplete="username"]', "eve");
+      await p2.fill('input[autocomplete="current-password"]', "eve-password");
+      await Promise.all([p2.waitForURL((u) => u.pathname === "/app/", { timeout: 30000 }), p2.click('form[action="/sign-in"] button[type="submit"]')]);
+      check(new URL(p2.url()).hash.startsWith("#project=nope"), `not back where it was: ${p2.url()}`);
+      await p2.waitForFunction(() => window.patina, null, { timeout: 120000 });
+      await waitFor(p2, async () => {
+        try {
+          const s = await window.patina.run("server.list");
+          return s[0]?.signed_in;
+        } catch {
+          return false;
+        }
+      }, undefined, 60000);
+      const me = await p2.evaluate(async () => (await (await fetch("/api/v1/me")).json()).user.login);
+      check(me === "eve", `signed in as ${me}`);
+
+      step = "the viewer keeps the site's look";
+      const frame = await p2.evaluate(() => {
+        const h = document.querySelector("header.top.app");
+        const c = document.getElementById("patina");
+        return {
+          title: document.title,
+          text: h?.textContent || "",
+          notice: document.querySelector(".notice.app")?.textContent || "",
+          accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
+          headerBottom: h?.getBoundingClientRect().bottom ?? -1,
+          canvasTop: c.getBoundingClientRect().top,
+          canvasHeight: c.getBoundingClientRect().height,
+        };
+      });
+      check(frame.title === "E2E Lab", `page title ${frame.title}`);
+      check(frame.text.includes("E2E Lab") && frame.text.includes("Eve") && frame.text.includes("Sign out"), `header strip: ${frame.text}`);
+      check(frame.notice.includes("Research use only."), `notice: ${frame.notice}`);
+      check(frame.accent === "#8a4b2a", `accent ${frame.accent}`);
+      check(frame.headerBottom > 0 && frame.canvasTop >= frame.headerBottom - 1 && frame.canvasHeight > 500, `layout ${JSON.stringify(frame)}`);
+
+      step = "an administrator in no group makes a project";
+      const made = await p2.evaluate((o) => window.patina.run("server.new-project", { server: o, name: "First project" }), sharedOrigin);
+      check(JSON.stringify(made).includes("First project"), `new project: ${JSON.stringify(made)}`);
+      await p2.evaluate(() => window.patina.call("wait"));
+      await p2.screenshot({ path: join(out, "web-app-frame.png") });
+
+      step = "File > Sign out";
+      // Through the accessible mirror of the menus, by keyboard: open
+      // File, then press its Sign out.
+      const file = p2.locator("#patina-commands summary", { hasText: /^File$/ });
+      await file.focus();
+      await file.press("Enter");
+      const signOut = p2.locator('#patina-commands button[data-command="server.sign-out-here"]');
+      await signOut.focus();
+      await Promise.all([p2.waitForURL((u) => u.pathname === "/", { timeout: 30000 }), signOut.press("Enter")]);
+      check((await p2.request.get(sharedOrigin + "/api/v1/me")).status() === 401, "still signed in after File > Sign out");
+
+      step = "Sign out in the header strip";
+      await p2.goto(sharedOrigin + "/sign-in");
+      await p2.fill('input[autocomplete="username"]', "eve");
+      await p2.fill('input[autocomplete="current-password"]', "eve-password");
+      await Promise.all([p2.waitForURL((u) => u.pathname === "/app/", { timeout: 30000 }), p2.click('form[action="/sign-in"] button[type="submit"]')]);
+      await Promise.all([p2.waitForURL((u) => u.pathname === "/", { timeout: 30000 }), p2.click("header.top.app button")]);
+      check((await p2.request.get(sharedOrigin + "/api/v1/me")).status() === 401, "still signed in after the header's Sign out");
+      await ctx2.close();
+    } finally {
+      sharedServer.kill();
+    }
+  } else {
+    console.log(`skipping the HTML sign-in form: no ${serverBin}`);
+  }
 
   step = "page errors";
   // Only the two refusals this script asks for on purpose, and the spent link.

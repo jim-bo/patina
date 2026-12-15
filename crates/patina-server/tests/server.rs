@@ -317,6 +317,33 @@ fn signing_in_and_out() {
 }
 
 #[test]
+fn an_administrator_in_no_group_can_start_a_project() {
+    let t = start();
+    let admin = login(&t, "admin");
+    // A fresh server: the first project gets a private group of the
+    // administrator's own.
+    let p = admin.create_project("First", "", None).unwrap();
+    assert_eq!(p.group.name, "admin");
+    // The only group is used from then on, even by an administrator who
+    // is not in it.
+    let t = start();
+    let admin = login(&t, "admin");
+    admin
+        .create_group("lab", PermissionLevel::ReadOnly)
+        .unwrap();
+    assert_eq!(
+        admin.create_project("P", "", None).unwrap().group.name,
+        "lab"
+    );
+    // With several, the refusal names them.
+    admin
+        .create_group("pathology", PermissionLevel::ReadOnly)
+        .unwrap();
+    let e = admin.create_project("Q", "", None).unwrap_err().to_string();
+    assert!(e.contains("lab, pathology"), "{e}");
+}
+
+#[test]
 fn repeated_wrong_passwords_slow_down_sign_in() {
     let t = start_with(|d| Config {
         data_dir: d.to_path_buf(),

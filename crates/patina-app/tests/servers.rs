@@ -512,3 +512,70 @@ fn phi_status_and_registering_go_through_the_server() {
     );
     assert!(why.contains("read-annotate"), "{why}");
 }
+
+/// Typing a project name on the start screen and pressing Create, as a
+/// person would: a refusal keeps the name, and an administrator who is in
+/// no group still gets a project (in the server's only group).
+#[test]
+fn new_project_from_the_start_screen() {
+    use egui::accesskit::Role;
+    let lab = lab(PermissionLevel::ReadOnly);
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    let db = &lab.server.server.db;
+    db.create_user("carol", "carol", Some(&hash), false)
+        .unwrap();
+    db.create_user("root", "root", Some(&hash), true).unwrap();
+
+    let create = |h: &mut Harness<'_, ViewerApp>, name: &str| {
+        h.get_by_role_and_label(Role::TextInput, "New project")
+            .focus();
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::TextInput, "New project")
+            .type_text(name);
+        h.run_steps(2);
+        h.get_by_label("Create").click();
+        settle(h);
+    };
+
+    // carol is in no group and not an administrator: refused, and the
+    // name she typed is still there to try again.
+    let config = tempfile::tempdir().unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": lab.server.url, "login": "carol", "password": PASSWORD }),
+    );
+    settle(&mut h);
+    create(&mut h, "Carol's slides");
+    let notice = h.state().notice().unwrap_or_default().to_owned();
+    assert!(notice.contains("not in any group"), "{notice}");
+    let kept = h
+        .get_by_role_and_label(Role::TextInput, "New project")
+        .value();
+    assert_eq!(kept.as_deref(), Some("Carol's slides"));
+    drop(h);
+
+    // root, an administrator in no group, makes one and it opens.
+    let config = tempfile::tempdir().unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": lab.server.url, "login": "root", "password": PASSWORD }),
+    );
+    settle(&mut h);
+    create(&mut h, "Admin's slides");
+    let state = h.state().state_json();
+    assert_eq!(state["project"]["name"], "Admin's slides", "{state}");
+    let row = db.list_groups().unwrap();
+    assert_eq!(row.len(), 1, "no new group when the server has one");
+}

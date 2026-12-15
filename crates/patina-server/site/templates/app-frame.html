@@ -1,0 +1,21 @@
+{#- The strip above the viewer at /app/: the site's header and notice, so
+    the viewer keeps the deployer's name, logo and links after sign-in.
+    Override it in THEME_DIR/templates/app-frame.html; style it with
+    header.top.app in custom.css (display: none hides it). -#}
+<header class="top app">
+  <a class="brand" href="/"><img class="logo" src="/theme/{{ site.logo }}" alt=""><span>{{ site.name }}</span></a>
+  <nav aria-label="Site">
+    {%- if site.docs %}<a href="{{ site.docs }}">Documentation</a>{% endif %}
+    {%- for link in site.links %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}
+    {%- if user %}
+    <form class="inline" method="post" action="/sign-out">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span class="who">{{ user.name or user.login }}</span>
+      <button type="submit" class="link">Sign out</button>
+    </form>
+    {%- endif %}
+  </nav>
+</header>
+{%- if site.notice %}
+<div class="notice app" role="note">{{ site.notice }}</div>
+{%- endif %}

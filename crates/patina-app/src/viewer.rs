@@ -2202,6 +2202,8 @@ impl Viewer for State {
             .create_project(name, "", group)
             .map_err(|e| e.to_string())?;
         let e = self.servers.refresh(server)?;
+        let id = crate::project_ui::new_project_name_id(&e.url);
+        self.ctx.data_mut(|d| d.remove::<String>(id));
         Ok(crate::servers::project_json(e, &p))
     }
 

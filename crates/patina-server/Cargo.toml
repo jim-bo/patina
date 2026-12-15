@@ -40,6 +40,9 @@ env_logger.workspace = true
 openidconnect = { version = "4.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 toml = "1"
+# The server's own pages (landing, sign-in), themeable without Rust.
+minijinja = { version = "3", features = ["serde"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 
 # Reading a password at the terminal without echoing it, with no `unsafe`.
 [target.'cfg(unix)'.dependencies]

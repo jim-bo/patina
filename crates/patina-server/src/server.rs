@@ -78,6 +78,11 @@ pub struct Config {
     pub analysis_workers: usize,
     /// The PHI check (`[phi]` in the config file).
     pub phi: crate::phi::PhiConfig,
+    /// The landing and sign-in pages (`[site]` in the config file).
+    pub site: crate::site::SiteConfig,
+    /// Read the theme's templates on every request (`--theme-dev`), so
+    /// edits show on reload.
+    pub theme_dev: bool,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -136,6 +141,8 @@ pub struct Server {
     throttle: crate::throttle::Throttle,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
+    /// The landing and sign-in pages.
+    pub site: crate::site::Site,
     /// Background analysis: cell detection, measuring, model downloads.
     pub jobs: Arc<crate::jobs::Jobs>,
     /// Detectors the server can run: one per model in its model folders,
@@ -157,6 +164,18 @@ pub fn open_uri(uri: &str) -> patina_core::Result<Arc<dyn TileSource>> {
 
 /// The URL path a client opens a project slide at; `patina-remote`'s
 /// `HttpSource` appends `/info`, `/tiles/...` and `/associated/...`.
+/// `[site.sign_in] order` names only `password` and configured providers.
+fn check_sign_in_order(cfg: &Config) -> Result<(), String> {
+    for m in &cfg.site.sign_in.order {
+        if m != "password" && !cfg.auth.oidc.iter().any(|p| &p.id == m) {
+            return Err(format!(
+                "[site.sign_in] order: {m:?} is not \"password\" or the id of an [[auth.oidc]] provider"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn slide_url(project: &str, slide: &str) -> String {
     format!("/api/v1/projects/{project}/slides/{slide}")
 }
@@ -164,12 +183,15 @@ pub fn slide_url(project: &str, slide: &str) -> String {
 impl Server {
     pub fn new(cfg: Config) -> patina_core::Result<Self> {
         let sso = crate::sso::Broker::new(&cfg.auth).map_err(PatinaError::Backend)?;
+        let site = crate::site::Site::new(cfg.site.clone(), cfg.theme_dev)
+            .map_err(PatinaError::Backend)?;
+        check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
-        Ok(Self::with_db(cfg, db, sso))
+        Ok(Self::with_db(cfg, db, sso, site))
     }
 
-    fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker) -> Self {
+    fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker, site: crate::site::Site) -> Self {
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),
@@ -179,6 +201,7 @@ impl Server {
             db,
             cfg,
             sso,
+            site,
             projects: Mutex::new(HashMap::new()),
             codes: moka::sync::Cache::builder()
                 .time_to_live(std::time::Duration::from_secs(600))
@@ -228,7 +251,7 @@ impl Server {
     }
 
     /// A one-time code that signs a browser in as `login` within ten
-    /// minutes, for a sign-in link (`/#sign-in=CODE`).
+    /// minutes, for a sign-in link (`/app/#sign-in=CODE`).
     pub fn sign_in_code(&self, login: &str) -> patina_core::Result<String> {
         let user = self.db.user_by_login(login)?;
         let code = auth::new_token()?;
@@ -618,14 +641,14 @@ async fn session_login(
 }
 
 /// `POST /auth/sign-in-link`: a new one-time sign-in code for the caller,
-/// which signs a browser in as them (`/#sign-in=CODE`). `patina serve` asks
+/// which signs a browser in as them (`/app/#sign-in=CODE`). `patina serve` asks
 /// its running server for one when started again, since its account has no
 /// password to type.
 async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<serde_json::Value>> {
     let code = st.sign_in_code(&c.user.login)?;
     st.audit(&c.user, "sign-in-link", None, None, json!({}));
     Ok(Json(
-        json!({ "code": code, "path": format!("/#sign-in={code}") }),
+        json!({ "code": code, "path": format!("/app/#sign-in={code}") }),
     ))
 }
 
@@ -965,6 +988,7 @@ async fn create_project(
         }
         None => match memberships.as_slice() {
             [m] => m.group.clone(),
+            [] if c.user.admin => admins_group(&st, &c.user)?,
             [] => {
                 return Err(ApiError::forbidden(
                     "you are not in any group yet; ask an administrator",
@@ -1001,6 +1025,42 @@ async fn create_project(
     let p = server_project(&st, &c.user, &row)?
         .ok_or_else(|| ApiError::internal("cannot see own project"))?;
     Ok(Json(p))
+}
+
+/// Where an administrator in no group puts a new project: the server's
+/// only group, or, on a server with none yet (a fresh one), a private
+/// group of their own named after their login, which they own.
+fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
+    let groups = st.db.list_groups()?;
+    match groups.as_slice() {
+        [g] => Ok(g.clone()),
+        [] => {
+            let g = st
+                .db
+                .create_group(
+                    &admin.login,
+                    "Made for the first project",
+                    PermissionLevel::Private,
+                )
+                .map_err(ApiError::bad)?;
+            st.db.set_member(g.id, admin.id, GroupRole::Owner)?;
+            st.audit(
+                admin,
+                "group_create",
+                None,
+                Some(&g.name),
+                json!({ "level": g.level, "for": "first project" }),
+            );
+            Ok(g)
+        }
+        gs => Err(ApiError::bad(format!(
+            "say which group: {}",
+            gs.iter()
+                .map(|g| g.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
+    }
 }
 
 async fn get_project(
@@ -2302,20 +2362,21 @@ pub fn api(server: Arc<Server>) -> Router {
 }
 
 /// The whole server: the API, remote MCP at `/mcp`, the prototype
-/// `/slides` routes, and the browser build at `/` when there is one.
+/// `/slides` routes, the landing and sign-in pages, and the browser build
+/// at `/app/` when there is one.
 pub fn app(server: Arc<Server>) -> Router {
     use axum::http::HeaderValue;
     use tower_http::set_header::SetResponseHeaderLayer;
     let open = Arc::new(server.cfg.open_slides.clone());
     let web = server.cfg.web_dir.clone();
+    let site = server.clone();
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
+        .merge(crate::site::routes(server.clone()))
         .merge(crate::studies::routes(server))
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {
-        router = router.fallback_service(
-            tower_http::services::ServeDir::new(dir).append_index_html_on_directories(true),
-        );
+        router = router.merge(crate::site::app_routes(site, dir));
     }
     let header = |name: &'static str, value: &'static str| {
         SetResponseHeaderLayer::if_not_present(

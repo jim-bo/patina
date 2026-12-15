@@ -1,0 +1,25 @@
+{#- The sign-in box, shared by the landing page and /sign-in. -#}
+<section class="card sign-in" aria-labelledby="sign-in-title">
+  <h2 id="sign-in-title">{{ sign_in.title }}</h2>
+  {%- if sign_in.intro %}<p class="muted">{{ sign_in.intro }}</p>{% endif %}
+  {%- if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {%- for m in sign_in.methods %}
+    {%- if m.kind == "provider" %}
+  <a class="button{% if loop.first %} primary{% endif %}" href="{{ m.url }}">{{ m.label }}</a>
+    {%- elif m.kind == "password" %}
+      {%- if not loop.first %}<p class="or"><span>or with a password</span></p>{% endif %}
+  <form method="post" action="/sign-in">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="login">User name</label>
+    <input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ login }}" required{% if loop.first and not login %} autofocus{% endif %}>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required{% if loop.first and login %} autofocus{% endif %}>
+    <button type="submit" class="{% if loop.first %}primary{% else %}dark{% endif %}">Sign in</button>
+  </form>
+    {%- endif %}
+  {%- else %}
+  <p>{{ sign_in.none }}</p>
+  {%- endfor %}
+  <p class="small"><a href="/device">Have a code from a Patina tool?</a></p>
+</section>

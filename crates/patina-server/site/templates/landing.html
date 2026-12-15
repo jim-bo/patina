@@ -1,0 +1,20 @@
+{%- extends "base.html" %}
+{%- block body_class %}landing{% endblock %}
+{%- block main %}
+<div class="landing-grid">
+  <section class="intro">
+    <h1>{{ site.tagline or site.name }}</h1>
+    <div class="prose">{{ landing }}</div>
+    {%- if site.hero %}<img class="hero" src="/theme/{{ site.hero }}" alt="">{% endif %}
+  </section>
+  {%- if user %}
+  <section class="card">
+    <h2>Signed in</h2>
+    <p>You are signed in as <b>{{ user.name or user.login }}</b>.</p>
+    {%- if app %}<a class="button primary" href="{{ app }}">Open Patina</a>{% endif %}
+  </section>
+  {%- else %}
+  {%- include "sign-in-card.html" %}
+  {%- endif %}
+</div>
+{%- endblock %}

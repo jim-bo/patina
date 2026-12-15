@@ -163,9 +163,12 @@ Windows Credential Manager or the Secret Service (GNOME Keyring, KWallet);
 `servers.json` keeps only the address and login. Where there is no
 credential store, the token stays in `servers.json`, readable only by you.
 
-**Browser version.** The sign-in dialog shows the same buttons; the page
-goes to the provider and comes back signed in with the HttpOnly session
-cookie ([web.md](web.md)). The page never holds a token.
+**Browser version.** The server's sign-in page (`/sign-in`, and the box on
+the landing page at `/`) shows a button per provider next to the password
+form; the page goes to the provider and comes back signed in with the
+HttpOnly session cookie, to the address it started from ([web.md](web.md)).
+The page never holds a token. The buttons' order, the page's text and its
+look are set in `[site]` ([site.md](site.md)).
 
 **Without a browser** (`--headless`, an SSH session, an agent): *No browser
 here? Sign in with a code instead*, or the `server.sign-in-device` command,
@@ -218,11 +221,12 @@ forget_after_secs = 86400
 | Route | What |
 | --- | --- |
 | `GET /api/v1/server` | `sign_in` (`password`, `oidc`) and `providers` (`id`, `label`) |
-| `GET /api/v1/auth/oidc/{provider}/authorize` | Start a sign-in. Desktop: `redirect_uri` (a `http://127.0.0.1:PORT/` or `[::1]` loopback), `code_challenge` (S256), `state`, `client`. Browser: no parameters. Device approval: `device=USER-CODE` |
+| `GET /api/v1/auth/oidc/{provider}/authorize` | Start a sign-in. Desktop: `redirect_uri` (a `http://127.0.0.1:PORT/` or `[::1]` loopback), `code_challenge` (S256), `state`, `client`. Browser: optional `next`, a path on this server to return to (default `/`). Device approval: `device=USER-CODE` |
 | `GET /api/v1/auth/oidc/callback` | The provider's redirect back |
 | `POST /api/v1/auth/token` | Form-encoded. `grant_type=authorization_code` with `code`, `code_verifier`, `redirect_uri`; or `grant_type=urn:ietf:params:oauth:grant-type:device_code` with `device_code`. Answers `access_token`, `token_type`, `expires_in`, `user`, or an OAuth error (`invalid_grant`, `authorization_pending`, `slow_down`, `access_denied`, `expired_token`) |
 | `POST /api/v1/auth/device` | Form-encoded `client`: a device code, user code and `verification_uri` (RFC 8628) |
 | `GET, POST /device` | The page where a person types a code and approves or refuses it |
+| `GET, POST /sign-in`, `POST /sign-out` | The server's sign-in page and form ([site.md](site.md)) |
 
 The provider's answer must come back to the browser that started the
 sign-in (a short-lived cookie checks this), so a sign-in link someone else

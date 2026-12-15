@@ -46,6 +46,9 @@ pub struct ServerFile {
     pub auth: AuthConfig,
     #[serde(default)]
     pub phi: crate::phi::PhiConfig,
+    /// The landing and sign-in pages (`[site]`, see [`crate::site`]).
+    #[serde(default)]
+    pub site: crate::site::SiteConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
