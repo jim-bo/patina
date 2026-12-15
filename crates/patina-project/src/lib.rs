@@ -1327,6 +1327,25 @@ impl ProjectStore for LocalStore {
         Ok(state.to_owned())
     }
 
+    async fn second_check_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        verdict: patina_core::review_sheet::Verdict,
+        note: Option<String>,
+    ) -> Result<Option<String>> {
+        let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let by = self.actor();
+        let reason = note.clone().unwrap_or_default();
+        let status =
+            patina_core::review_sheet::write_second_check(self, project, slide, &by, verdict, note)
+                .await?;
+        if let Some(s) = status {
+            self.write_phi(&[id], s, &reason, &by)?;
+        }
+        Ok(status.map(str::to_owned))
+    }
+
     async fn record_phi_check(
         &self,
         project: &ProjectId,

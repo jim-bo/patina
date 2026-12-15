@@ -196,6 +196,7 @@ run a review or read one:
 | `review.sign-off` | Optional `note`, `slide`, `advance`; a person only |
 | `review.second-look` | Decision `unsure` with an optional `note`; a person only |
 | `review.note` | Keep the reviewer's `note` on the slide without deciding anything |
+| `review.second-check` | `verdict` `confirm` or `send_back` (with a `note`), optional `slide`: a second reviewer's check of a sign-off ([workflows.md](workflows.md)); a person only |
 | `review.show-item` | `key`: zoom to a mark and select its box |
 
 ## On a Patina server
@@ -218,6 +219,7 @@ can be finished in the desktop viewer and the other way round.
 | `GET .../review/values?slide=` | | The real values of its metadata fields, for the person reviewing in the viewer (needs the right to annotate; audited as `review_values`) |
 | `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
+| `POST .../review/second-check` | (none) | `slide`, `verdict`, `note`: someone other than the signer confirms the sign-off or sends it back (status back to `flagged`); audited as `review_second_check` |
 
 Answering and signing off have no MCP tools: a person does them, in the
 desktop viewer (which calls these routes for a server project) or a script

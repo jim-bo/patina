@@ -1937,6 +1937,19 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
                         {
                             setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
                         }
+                        if p.access.allows(Action::Organise)
+                            && ui
+                                .button("Progress…")
+                                .on_hover_text(
+                                    "How far this project's review has got, case by case",
+                                )
+                                .clicked()
+                        {
+                            pending.push((
+                                "workflow.progress",
+                                json!({ "server": server.url, "project": p.info.id }),
+                            ));
+                        }
                     });
                     ui.end_row();
                 }
@@ -1946,6 +1959,9 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         ui.data_mut(|d| d.insert_temp(setup_id, setup.clone()));
     }
     crate::work_ui::setup_dialog(ui.ctx(), setup_id, &server.url, pending);
+    if let Some(p) = &server.progress {
+        crate::work_ui::progress_window(ui.ctx(), &server.url, p, pending);
+    }
 }
 
 #[cfg(test)]

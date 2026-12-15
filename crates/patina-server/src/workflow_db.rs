@@ -81,18 +81,35 @@ impl Db {
         })
     }
 
-    /// Workflows with a case assigned to `login`, oldest first.
+    /// Workflows with a case assigned to `login`, or whose second checks
+    /// may fall to them, oldest first.
     pub fn workflows_for(&self, login: &str) -> Result<Vec<Workflow>> {
-        self.with(|c| {
+        let all: Vec<(Workflow, bool)> = self.with(|c| {
             let mut s = c.prepare(
-                "SELECT definition FROM workflow WHERE id IN
+                "SELECT definition, id IN
                    (SELECT workflow FROM workflow_case WHERE assignee = ?1)
-                 ORDER BY created_at, id",
+                 FROM workflow ORDER BY created_at, id",
             )?;
-            s.query_map([login], |r| r.get::<_, String>(0))?
-                .map(|t| parse(&t?))
-                .collect()
-        })
+            s.query_map([login], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))
+            })?
+            .map(|t| {
+                let (d, mine) = t?;
+                Ok((parse(&d)?, mine))
+            })
+            .collect()
+        })?;
+        Ok(all
+            .into_iter()
+            .filter(|(w, mine)| {
+                *mine
+                    || (w.second_check > 0
+                        && (w.second_checkers.iter().any(|l| l == login)
+                            || (w.second_checkers.is_empty()
+                                && w.reviewers.iter().any(|l| l == login))))
+            })
+            .map(|(w, _)| w)
+            .collect())
     }
 
     pub fn delete_workflow(&self, id: &str) -> Result<()> {

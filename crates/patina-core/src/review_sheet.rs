@@ -46,6 +46,14 @@ pub const KEY_ITEMS: &str = "review.items";
 pub const KEY_OUTCOME: &str = "review.outcome";
 /// `needed` when the signed-off slide needs a de-identified copy.
 pub const KEY_COPY: &str = "review.copy";
+/// A second check of a signed-off slide: `confirmed` or `sent_back` (empty
+/// once the slide is signed off again).
+pub const KEY_SECOND: &str = "review.second_check";
+pub const KEY_SECOND_BY: &str = "review.second_by";
+pub const KEY_SECOND_AT: &str = "review.second_at";
+pub const KEY_SECOND_NOTE: &str = "review.second_note";
+/// The status a sent-back slide goes back to.
+pub const SENT_BACK_STATUS: &str = "flagged";
 
 /// The sheet's sections, in working order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -866,7 +874,126 @@ pub fn sign_off(
         KEY_COPY.to_owned(),
         if o.contains_phi { "needed" } else { "" }.to_owned(),
     ));
+    // A new sign-off starts any second check afresh.
+    pairs.push((KEY_SECOND.to_owned(), String::new()));
     Ok((o.status, pairs))
+}
+
+/// A second checker's verdict on a signed-off slide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// The answers and the sign-off stand.
+    Confirm,
+    /// Back to the reviewer: the sign-off is withdrawn, the slide's PHI
+    /// status goes back to `flagged`, and the note says why.
+    SendBack,
+}
+
+impl Verdict {
+    pub fn parse(s: &str) -> Option<Verdict> {
+        match s {
+            "confirm" | "confirmed" => Some(Verdict::Confirm),
+            "send_back" | "send-back" | "sent_back" => Some(Verdict::SendBack),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Verdict::Confirm => "confirmed",
+            Verdict::SendBack => "sent_back",
+        }
+    }
+}
+
+/// A second check: verdict, by whom, when and the note.
+pub type SecondCheck<'a> = (Verdict, Option<&'a str>, Option<&'a str>, Option<&'a str>);
+
+/// The slide's second check so far.
+pub fn second_check_of(slide: &Slide) -> Option<SecondCheck<'_>> {
+    let v = review::pair(slide, KEY_SECOND).and_then(Verdict::parse)?;
+    Some((
+        v,
+        review::pair(slide, KEY_SECOND_BY),
+        review::pair(slide, KEY_SECOND_AT),
+        review::pair(slide, KEY_SECOND_NOTE),
+    ))
+}
+
+/// What a second check writes: pairs to set, keys to remove and, when it
+/// sends the slide back, the PHI status it returns to. Refused unless the
+/// slide is signed off, by the person who signed it, or with no reason for
+/// a send-back.
+#[allow(clippy::type_complexity)]
+pub fn second_check(
+    slide: &Slide,
+    by: &str,
+    at: Option<String>,
+    verdict: Verdict,
+    note: Option<String>,
+) -> Result<(Pairs, Vec<String>, Option<&'static str>), String> {
+    if review::pair(slide, KEY_OUTCOME).is_none() {
+        return Err("only a signed-off slide can have a second check".into());
+    }
+    if review::pair(slide, review::KEY_BY) == Some(by) {
+        return Err("a second check is by someone other than the person who signed it off".into());
+    }
+    if review::pair(slide, KEY_SECOND) == Some(Verdict::Confirm.id()) {
+        return Err("this slide's second check is done already".into());
+    }
+    let note = note.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+    if verdict == Verdict::SendBack && note.is_none() {
+        return Err(
+            "say in the note why the slide goes back, so the reviewer knows what to change".into(),
+        );
+    }
+    let mut pairs = vec![
+        (KEY_SECOND.to_owned(), verdict.id().to_owned()),
+        (KEY_SECOND_BY.to_owned(), by.to_owned()),
+        (KEY_SECOND_NOTE.to_owned(), note.unwrap_or_default()),
+    ];
+    if let Some(at) = at {
+        pairs.push((KEY_SECOND_AT.to_owned(), at));
+    }
+    Ok(match verdict {
+        Verdict::Confirm => (pairs, Vec::new(), None),
+        Verdict::SendBack => (
+            pairs,
+            vec![KEY_OUTCOME.to_owned(), KEY_COPY.to_owned()],
+            Some(SENT_BACK_STATUS),
+        ),
+    })
+}
+
+/// Record a second check on `store`: the pairs, and the removal of the
+/// sign-off when it sends the slide back. Returns the PHI status to set,
+/// if any (the caller sets it, as each store keeps status its own way).
+pub async fn write_second_check(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    slide: &SlideId,
+    by: &str,
+    verdict: Verdict,
+    note: Option<String>,
+) -> crate::Result<Option<&'static str>> {
+    let s = store.get_slide(project, slide).await?;
+    let (pairs, remove, status) = second_check(&s, by, crate::time::now_rfc3339(), verdict, note)
+        .map_err(crate::PatinaError::Forbidden)?;
+    store
+        .set_metadata(project, std::slice::from_ref(slide), review::SOURCE, &pairs)
+        .await?;
+    if !remove.is_empty() {
+        store
+            .remove_metadata(
+                project,
+                std::slice::from_ref(slide),
+                Some(review::SOURCE),
+                &remove,
+            )
+            .await?;
+    }
+    Ok(status)
 }
 
 /// The sheet for one slide of a project, read from `store`.

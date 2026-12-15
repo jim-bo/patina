@@ -68,6 +68,11 @@ A project owner (anyone who may organise the project) clicks
 - **Hand the cases out evenly now**: each unassigned case goes to the
   reviewer with the fewest slides so far, biggest cases first, as CVAT's
   "distribute among users" does.
+- **Second check** (`second_check` on `workflow.create`): 0 for none, 1 for
+  every signed-off slide, or `n` for about one slide in `n` (always the same
+  slides, picked by a hash of the workflow and slide). Second checks go to
+  the logins in `second_checkers`, or, when that is empty, to another of the
+  reviewers; never to the person who signed the slide off.
 
 A workflow covers every case in the project, new ones included, unless it
 lists its cases. Cases can be moved between reviewers or taken back at any
@@ -87,7 +92,43 @@ slide off.
 | `check` | Waiting for Patina's PHI check |
 | `review` | Checked; a person has to answer its decision sheet |
 | `second_look` | Someone was unsure and sent it for a second look |
+| `sent_back` | A second checker sent the sign-off back with a note; the reviewer changes the answers and signs off again |
+| `second_check` | Signed off, and picked for a second check that has not happened yet |
 | `signed_off` | A person signed it off; its PHI status is `contains_phi` or `deidentified` |
+
+## Second check and send-back
+
+When a workflow has second checks, a slide that is signed off and picked for
+one shows on the second checker's My work as **Second check for alice**,
+with a **Check** button that opens the slide and its decision sheet. The
+sheet shows the answers and a **Second check** box with a note:
+
+- **Confirm sign-off** keeps the outcome and records who confirmed it.
+- **Send back** needs a note saying what to change. The sign-off is undone
+  (the outcome and copy plan are removed, the answers stay), the PHI status
+  goes back to `flagged`, and the case comes first on the reviewer's My work
+  as **Sent back**, with the note on the sheet and on hover. Once they sign
+  off again it goes back to the second checker.
+
+The verdict is kept on the slide as `review.second_check` (`confirmed` or
+`sent_back`), `review.second_by`, `review.second_at` and
+`review.second_note`, and is in the audit log as `review_second_check`. The
+person who signed a slide off cannot second-check it, and only a person can
+(there is no MCP tool).
+
+## Progress (server projects)
+
+**Progress…** beside a project you may organise opens a window with each of
+its workflows: totals (cases, slides, signed off, to review, to
+second-check, waiting for the PHI check, unassigned) over a bar coloured by
+stage, then one row per case with its reviewer (a menu to move it to
+someone else), its second checker, a dot per slide (hover for names,
+stages, outcomes and notes), slides done, and the case's stage; then each
+reviewer's share. **Hand out unassigned cases** runs `workflow.distribute`.
+The window reloads after each change, or with **Reload**
+(`workflow.progress` opens it; `close: true` closes it).
+
+![Review progress window](screenshots/review-progress.png)
 
 ## Commands
 
@@ -99,6 +140,8 @@ slide off.
 | `workflow.create` | Set up a workflow: `name`, `reviewers`, `cases`, `protocol`, `due`, `distribute` |
 | `workflow.assign` | Give `cases` to `assignee`, or take them back with `assignee: null` |
 | `workflow.distribute` | Hand the unassigned cases to the workflow's reviewers |
+| `workflow.progress` | Open the progress window for a server project (returns its workflows in full); `close: true` closes it |
+| `review.second-check` | `verdict` (`confirm` or `send_back`), `note` (needed to send back), optional `slide`; a person only |
 
 ## Server routes
 
@@ -106,12 +149,13 @@ slide off.
 | --- | --- | --- |
 | `GET /api/v1/my-work` | `my_work` | The caller's cases in every workflow, open ones first, with counts |
 | `GET /api/v1/projects/{p}/workflows` | `workflow_status` | The project's workflows with their totals (`summary`) |
-| `POST .../workflows` | `create_workflow` | Create one; needs the right to organise |
+| `POST .../workflows` | `create_workflow` | Create one (`second_check`, `second_checkers` optional); needs the right to organise |
 | `GET .../workflows/{w}` | `workflow_status` | One workflow: `case_rows` (each case with its slides' stages and assignee) and `reviewer_rows` |
 | `PATCH .../workflows/{w}` | | Change the name, reviewers, protocol, due date or cases (`all_cases: true` covers every case again) |
 | `DELETE .../workflows/{w}` | | Remove it; the slides' answers and sign-offs stay |
 | `POST .../workflows/{w}/assign` | `assign_cases` | `{cases, assignee}`; at most 1000 cases per call |
 | `POST .../workflows/{w}/distribute` | `distribute_cases` | Hand out the unassigned cases, optionally among other `reviewers` |
+| `POST .../review/second-check` | (none) | `{slide, verdict, note}`: confirm a sign-off or send it back; needs the right to annotate |
 
 Workflows are kept in the server database (`workflow` and `workflow_case`
 tables, added when the server starts); the rules live in
@@ -119,6 +163,5 @@ tables, added when the server starts); the rules live in
 
 ## Not yet
 
-The owner's **Workflows** page with progress across cases and reviewers, a
-second check on a sample of slides with send-back, and de-identified copies
-from signed-off answers are the next steps; see the plan.
+De-identified copies made from the signed-off answers are the next step;
+see the plan.

@@ -782,6 +782,21 @@ impl ProjectStore for ServerStore {
         Ok(serde_json::from_value(v["values"].clone()).unwrap_or_default())
     }
 
+    async fn second_check_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        verdict: patina_core::review_sheet::Verdict,
+        note: Option<String>,
+    ) -> Result<Option<String>> {
+        let v: serde_json::Value = self.req(
+            "POST",
+            &format!("{}/review/second-check", Self::p(project)),
+            Some(json!({ "slide": slide, "verdict": verdict, "note": note })),
+        )?;
+        Ok(v["phi"].as_str().map(str::to_owned))
+    }
+
     async fn sign_off_phi(
         &self,
         project: &ProjectId,

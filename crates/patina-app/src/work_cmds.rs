@@ -105,6 +105,14 @@ impl Extension for WorkCommands {
             "A server project's review workflows with their totals; with workflow, that one in full: each case with its assignee and its slides' stages, and each reviewer's share.",
         ).read_only());
         r.add(workflow_cmd(
+            "workflow.progress",
+            "Review progress",
+            "progress",
+            json!({"close": {"type": "boolean", "description": "Close the window instead"}}),
+            &[],
+            "Open the progress window for a server project's review workflows: stage totals, each case with its reviewer, second checker and slides, and each reviewer's share. Returns the workflows in full.",
+        ));
+        r.add(workflow_cmd(
             "workflow.create",
             "Set up a review workflow",
             "create",

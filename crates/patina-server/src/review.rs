@@ -15,7 +15,9 @@
 //! - `GET  .../review/values?slide=` the real values of its metadata
 //!   fields, for the person reviewing (audited; not an MCP tool);
 //! - `POST .../review/answer` answer one item on it;
-//! - `POST .../review/sign-off` sign the slide off, setting its PHI status.
+//! - `POST .../review/sign-off` sign the slide off, setting its PHI status;
+//! - `POST .../review/second-check` confirm someone else's sign-off, or send
+//!   the slide back to them with a note.
 //!
 //! Decisions and order are slide key-value pairs from the source `review`,
 //! so a review started here can be finished in the desktop viewer, and the
@@ -536,6 +538,55 @@ async fn sign_off(
     Ok(Json(v))
 }
 
+#[derive(Deserialize)]
+struct SecondCheckBody {
+    slide: String,
+    /// `confirm` or `send_back`.
+    verdict: String,
+    note: Option<String>,
+}
+
+/// A second check of a signed-off slide, by someone other than its signer:
+/// confirm it, or send it back to the reviewer with a note (which
+/// withdraws the sign-off and returns the PHI status to `flagged`). Like
+/// sign-off, a person's step: not an MCP tool.
+async fn second_check(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<SecondCheckBody>,
+) -> ApiResult<Json<Value>> {
+    let verdict = sheet::Verdict::parse(&b.verdict)
+        .ok_or_else(|| ApiError::bad("verdict is confirm or send_back"))?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let s = any_slide(&h, &b.slide).await?;
+    let (pairs, remove, status) =
+        sheet::second_check(&s, &c.user.login, Some(db::now()), verdict, b.note.clone())
+            .map_err(ApiError::bad)?;
+    let ids = std::slice::from_ref(&s.id);
+    h.store.set_metadata(&p_id(&h), ids, SOURCE, &pairs).await?;
+    if !remove.is_empty() {
+        h.store
+            .remove_metadata(&p_id(&h), ids, Some(SOURCE), &remove)
+            .await?;
+    }
+    let mut old = Vec::new();
+    if let Some(state) = status {
+        old = st.db.set_phi(&p, ids, state, &c.user.login)?;
+    }
+    st.audit(
+        &c.user,
+        "review_second_check",
+        Some(&p),
+        Some(&s.id),
+        json!({ "verdict": verdict.id(), "note": b.note, "from": old.first(), "to": status }),
+    );
+    let mut v = sheet_json(&h, &s.id).await?;
+    v["phi"] = json!(status);
+    v["second_check"] = json!(verdict.id());
+    Ok(Json(v))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     let base = "/api/v1/projects/{p}/review";
     Router::new()
@@ -548,6 +599,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/values"), get(get_values))
         .route(&format!("{base}/answer"), post(answer))
         .route(&format!("{base}/sign-off"), post(sign_off))
+        .route(&format!("{base}/second-check"), post(second_check))
 }
 
 #[cfg(test)]

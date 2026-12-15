@@ -723,6 +723,8 @@ const TOOLS: &[Tool] = &[
                     "cases": { "type": "array", "items": { "type": "string" }, "description": "Case names to cover; leave out for every case." },
                     "protocol": { "type": "string", "description": "Guidance shown to reviewers above the decision sheet." },
                     "due": { "type": "string", "description": "Due date, YYYY-MM-DD." },
+                    "second_check": { "type": "integer", "minimum": 0, "description": "Second check of signed-off slides by someone else: 0 off (default), 1 every slide, n about one slide in n." },
+                    "second_checkers": { "type": "array", "items": { "type": "string" }, "description": "Who does second checks; default the other reviewers." },
                     "distribute": { "type": "boolean", "description": "Hand the cases out among the reviewers now." }
                 }),
                 &["project", "name"],
@@ -731,7 +733,15 @@ const TOOLS: &[Tool] = &[
         read_only: false,
         to_request: |a| {
             let mut body = json!({ "name": text(a, "name")? });
-            for k in ["reviewers", "cases", "protocol", "due", "distribute"] {
+            for k in [
+                "reviewers",
+                "cases",
+                "protocol",
+                "due",
+                "distribute",
+                "second_check",
+                "second_checkers",
+            ] {
                 if !a[k].is_null() {
                     body[k] = a[k].clone();
                 }

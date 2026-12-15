@@ -67,6 +67,8 @@ pub struct ServerEntry {
     /// The signed-in user's My work on this server (none from a server
     /// without workflows).
     pub work: Option<patina_core::work::MyWork>,
+    /// The owner's progress window for one project, while open.
+    pub progress: Option<crate::work_ui::Progress>,
     /// A single sign-on in progress.
     pub waiting: Option<Waiting>,
     connecting: Option<Job<Result<ServerStore, String>>>,
@@ -83,6 +85,7 @@ impl ServerEntry {
             error: None,
             projects: Vec::new(),
             work: None,
+            progress: None,
             waiting: None,
             connecting: None,
         }
@@ -296,7 +299,7 @@ impl Servers {
             .find(|e| e.url == key || e.label().eq_ignore_ascii_case(key))
     }
 
-    fn find_mut(&mut self, key: &str) -> Option<&mut ServerEntry> {
+    pub(crate) fn find_mut(&mut self, key: &str) -> Option<&mut ServerEntry> {
         let key = key.trim_end_matches('/');
         self.entries
             .iter_mut()
