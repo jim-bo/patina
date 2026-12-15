@@ -628,6 +628,10 @@ struct State {
     /// The review queue being worked through, with the panel's note draft.
     review: Option<patina_api::ReviewSession>,
     review_note: ReviewNote,
+    /// The real metadata values of the open slide's PHI findings, for the
+    /// person reviewing: (slide id, location -> value). Read once per slide.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    sheet_values: std::cell::RefCell<Option<(String, std::collections::BTreeMap<String, String>)>>,
 }
 
 /// The PHI check's findings for a slide in the review panel: what it
@@ -785,6 +789,39 @@ impl State {
             slide,
             &serde_json::json!({ "features": features }),
         ))
+    }
+
+    /// The real values of the slide's flagged metadata fields, by location,
+    /// for the person at the desk: read from the slide's file on this
+    /// computer, or asked of the server (which audits it). Agents never get
+    /// these: `review.sheet` builds its sheet without them.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sheet_values(
+        &self,
+        slide: &patina_core::Slide,
+    ) -> std::collections::BTreeMap<String, String> {
+        if let Some((id, v)) = &*self.sheet_values.borrow()
+            && id == &slide.id
+        {
+            return v.clone();
+        }
+        let mut values = std::collections::BTreeMap::new();
+        let path = std::path::Path::new(&slide.uri);
+        if path.exists() {
+            let (_, items) = patina_phi::inventory::scan(path);
+            for i in items {
+                if let Some(t) = i.value.text() {
+                    values.insert(i.location.clone(), t.to_owned());
+                }
+            }
+        } else if let Some(p) = self.project.as_ref() {
+            match crate::loader::block_on(p.store.phi_values(&p.id, &slide.id)) {
+                Ok(v) => values = v,
+                Err(e) => log::info!("PHI values for {}: {e}", slide.name),
+            }
+        }
+        *self.sheet_values.borrow_mut() = Some((slide.id.clone(), values.clone()));
+        values
     }
 
     /// Does the open slide show the review panel without a running review?
@@ -2194,6 +2231,104 @@ impl Viewer for State {
         Ok(info)
     }
 
+    fn my_work(&mut self, refresh: bool) -> Result<Value, String> {
+        if refresh {
+            self.refresh_library();
+            let urls: Vec<String> = self
+                .servers
+                .entries
+                .iter()
+                .filter(|e| e.store.is_some())
+                .map(|e| e.url.clone())
+                .collect();
+            for u in urls {
+                let _ = self.servers.refresh(&u);
+            }
+        }
+        let local = self.library.as_ref().map(|l| serde_json::json!(l.work));
+        let servers: Vec<Value> = self
+            .servers
+            .entries
+            .iter()
+            .filter(|e| e.store.is_some())
+            .map(|e| serde_json::json!({ "server": e.url, "name": e.label(), "work": e.work }))
+            .collect();
+        Ok(serde_json::json!({ "local": local, "servers": servers }))
+    }
+
+    fn open_work(
+        &mut self,
+        server: Option<&str>,
+        project: &str,
+        slide: Option<&str>,
+    ) -> Result<Value, String> {
+        let mut info = match server {
+            Some(s) => self.open_server_project(s, project)?,
+            None => self.open_project(project, None)?,
+        };
+        if let Some(sl) = slide {
+            self.open_project_slide(sl)?;
+            info["slide"] = Value::String(sl.to_owned());
+        }
+        Ok(info)
+    }
+
+    fn workflow(
+        &mut self,
+        server: &str,
+        project: &str,
+        op: &str,
+        args: &Value,
+    ) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let project = self
+            .servers
+            .find(server)
+            .and_then(|e| {
+                e.projects
+                    .iter()
+                    .find(|p| p.info.id == project || p.info.name == project)
+            })
+            .map_or_else(|| project.to_owned(), |p| p.info.id.clone());
+        let wf = || {
+            args["workflow"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "workflow is required".to_owned())
+        };
+        let r = match op {
+            "list" => store.workflows(&project, None),
+            "status" => store.workflows(
+                &project,
+                args["workflow"].as_str().filter(|s| !s.is_empty()),
+            ),
+            "create" => {
+                let mut body = args.clone();
+                if let Some(o) = body.as_object_mut() {
+                    o.remove("server");
+                    o.remove("project");
+                }
+                store.create_workflow(&project, body)
+            }
+            "assign" => {
+                let cases: Vec<String> = args["cases"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|c| c.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                store.assign_cases(&project, wf()?, &cases, args["assignee"].as_str())
+            }
+            "distribute" => store.distribute_cases(&project, wf()?),
+            _ => return Err(format!("unknown workflow request {op}")),
+        }
+        .map_err(|e| e.to_string())?;
+        let _ = self.servers.refresh(server);
+        Ok(r)
+    }
+
     fn detections(&self) -> Option<&Detections> {
         self.slide.as_ref().map(|s| &s.detections)
     }
@@ -2727,6 +2862,7 @@ impl ViewerApp {
                 ann_baseline: None,
                 review: None,
                 review_note: ReviewNote::default(),
+                sheet_values: Default::default(),
                 compare: compare::CompareState::default(),
                 detectors: Vec::new(),
                 analysis: None,
@@ -3739,6 +3875,29 @@ impl ViewerApp {
                 }
             });
         }
+        let second_look = sheet.signed_off.is_none()
+            && patina_core::review::decision(slide) == Some(patina_core::review::Decision::Unsure);
+        if second_look {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                ui.colored_label(WARNING, "Sent for a second look");
+                if let Some(by) = patina_core::review::pair(slide, patina_core::review::KEY_BY) {
+                    ui.weak(format!("by {by}"));
+                }
+                if let Some(at) = patina_core::review::pair(slide, patina_core::review::KEY_AT) {
+                    ui.weak(short_time(at));
+                }
+            });
+            if let Some(n) = patina_core::review::pair(slide, patina_core::review::KEY_NOTE)
+                .filter(|n| !n.trim().is_empty())
+            {
+                ui.weak(format!("Note: {n}"));
+            }
+        }
+        if sheet.signed_off.is_none() {
+            ui.weak("Each answer is saved as you click it; come back any time to finish.");
+        }
+        let values = self.state.sheet_values(slide);
         let open_key = sheet.next_open().map(|i| i.key.clone());
         let textures: Vec<(String, egui::TextureHandle)> = self
             .state
@@ -3813,8 +3972,27 @@ impl ViewerApp {
                             ui.horizontal_wrapped(|ui| {
                                 ui.strong(item.number(sheet));
                                 ui.label(&item.title).on_hover_text(&item.details);
-                                if let Some(x) = &item.excerpt {
-                                    ui.monospace(x);
+                                let real = item
+                                    .key
+                                    .strip_prefix("field:")
+                                    .and_then(|l| values.get(l));
+                                match (real, &item.excerpt) {
+                                    (Some(v), _) => {
+                                        let short: String = v.chars().take(160).collect();
+                                        let r = ui.add(
+                                            egui::Label::new(egui::RichText::new(&short).monospace())
+                                                .selectable(true),
+                                        );
+                                        if short.len() < v.len() {
+                                            r.on_hover_text(v.as_str());
+                                        }
+                                    }
+                                    (None, Some(x)) => {
+                                        ui.monospace(x).on_hover_text(
+                                            "Masked: the slide's file could not be read here to show the real value",
+                                        );
+                                    }
+                                    (None, None) => {}
                                 }
                             });
                             ui.weak(&item.reason);
@@ -3855,13 +4033,18 @@ impl ViewerApp {
             ui.label(&o.summary);
         });
         let l = ui.label("Note");
-        ui.add(
-            egui::TextEdit::multiline(&mut self.state.review_note.text)
-                .desired_rows(2)
-                .desired_width(f32::INFINITY),
-        )
-        .labelled_by(l.id);
+        let edit = ui
+            .add(
+                egui::TextEdit::multiline(&mut self.state.review_note.text)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(l.id);
         let note = self.state.review_note.text.clone();
+        let saved = patina_core::review::pair(slide, patina_core::review::KEY_NOTE).unwrap_or("");
+        if edit.lost_focus() && note.trim() != saved.trim() {
+            run = Some(("review.note", serde_json::json!({ "note": note })));
+        }
         let ready = o.answered == o.total && o.unsure == 0;
         ui.horizontal_wrapped(|ui| {
             let b = ui
@@ -3875,23 +4058,58 @@ impl ViewerApp {
                 run = Some(("review.sign-off", serde_json::json!({ "note": note })));
             }
             if ui
-                .button("Send for a second look")
+                .add_enabled(
+                    !second_look || note.trim() != saved.trim(),
+                    egui::Button::new(if second_look {
+                        "Update second-look note"
+                    } else {
+                        "Send for a second look"
+                    }),
+                )
                 .on_hover_text("Mark the slide unsure, with your note; its PHI status stays")
+                .on_disabled_hover_text("Already sent for a second look")
                 .clicked()
             {
                 run = Some(("review.second-look", serde_json::json!({ "note": note })));
             }
         });
-        if !ready {
-            ui.weak(if o.unsure > 0 {
-                format!("{} unsure: send it for a second look.", o.unsure)
-            } else {
-                format!(
-                    "{} item{} left to answer before you can sign off.",
-                    o.total - o.answered,
-                    if o.total - o.answered == 1 { "" } else { "s" }
-                )
-            });
+        if !ready && sheet.signed_off.is_none() {
+            // Say exactly what stands in the way, by item number.
+            let list = |unsure: bool| {
+                sheet
+                    .items
+                    .iter()
+                    .filter(|i| {
+                        if unsure {
+                            i.answer == Some(Answer::Unsure)
+                        } else {
+                            i.answer.is_none()
+                        }
+                    })
+                    .map(|i| i.number(sheet))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let open = o.total - o.answered;
+            if open > 0 {
+                ui.colored_label(
+                    WARNING,
+                    format!(
+                        "Sign off needs every item answered: {} left ({}).",
+                        open,
+                        list(false)
+                    ),
+                );
+            }
+            if o.unsure > 0 {
+                ui.colored_label(
+                    WARNING,
+                    format!(
+                        "Unsure: {}. Change those answers to sign off, or send the slide for a second look.",
+                        list(true)
+                    ),
+                );
+            }
         }
         run
     }

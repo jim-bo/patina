@@ -269,11 +269,38 @@ fn a_person_answers_the_sheet_and_signs_off() {
     assert_eq!(code, 200, "{v}");
     assert_eq!(v["phi"], "deidentified");
 
-    // The sign-offs are in the audit log; there is no sign-off tool for agents.
+    // The person reviewing sees the real values (the viewer asks for them);
+    // agents' sheets never carry them.
+    let values = pollster::block_on(ProjectStore::phi_values(&alice, &p, &id)).unwrap();
+    assert_eq!(
+        values.get("name").map(String::as_str),
+        Some("S1.ome.zarr"),
+        "{values:?}"
+    );
+    let agent_sheet = ok(&call(
+        &t,
+        at,
+        "review_sheet",
+        json!({"project": p, "slide": id}),
+    ))
+    .clone();
+    assert!(
+        agent_sheet["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i.get("value").is_none()),
+        "{agent_sheet}"
+    );
+
+    // The sign-offs and the look at the values are in the audit log; there
+    // is no sign-off tool for agents.
     let r = call(&t, at, "audit_log", json!({"project": p}));
     let log = r["content"][0]["text"].as_str().unwrap();
     assert!(
-        log.contains("review_sign_off") && log.contains("review_answer"),
+        log.contains("review_sign_off")
+            && log.contains("review_answer")
+            && log.contains("review_values"),
         "{log}"
     );
     let tools = mcp(
@@ -283,7 +310,9 @@ fn a_person_answers_the_sheet_and_signs_off() {
     );
     let names = tools["result"]["tools"].to_string();
     assert!(
-        names.contains("review_sheet") && !names.contains("sign_off"),
+        names.contains("review_sheet")
+            && !names.contains("sign_off")
+            && !names.contains("\"review_values\""),
         "{names}"
     );
 }

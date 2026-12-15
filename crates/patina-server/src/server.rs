@@ -1090,6 +1090,7 @@ async fn delete_project(
     access.check(Action::Manage).map_err(ApiError::forbidden)?;
     st.projects.lock().expect("project map").remove(&p);
     st.db.remove_project(&p)?;
+    st.db.delete_project_workflows(&p)?;
     let trash = st.cfg.data_dir.join("trash");
     std::fs::create_dir_all(&trash)?;
     let from = st.cfg.data_dir.join(&row.file);
@@ -2296,6 +2297,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::analysis::routes())
         .merge(crate::phi::routes())
         .merge(crate::review::routes())
+        .merge(crate::workflows::routes())
         .with_state(server)
 }
 

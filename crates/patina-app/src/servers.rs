@@ -64,6 +64,9 @@ pub struct ServerEntry {
     pub store: Option<Arc<ServerStore>>,
     pub error: Option<String>,
     pub projects: Vec<ServerProject>,
+    /// The signed-in user's My work on this server (none from a server
+    /// without workflows).
+    pub work: Option<patina_core::work::MyWork>,
     /// A single sign-on in progress.
     pub waiting: Option<Waiting>,
     connecting: Option<Job<Result<ServerStore, String>>>,
@@ -79,6 +82,7 @@ impl ServerEntry {
             store: None,
             error: None,
             projects: Vec::new(),
+            work: None,
             waiting: None,
             connecting: None,
         }
@@ -127,6 +131,7 @@ impl ServerEntry {
                 }
                 Err(e) => self.error = Some(e.to_string()),
             }
+            self.work = s.my_work().ok();
         }
     }
 
@@ -475,6 +480,7 @@ impl Servers {
             let _ = s.logout();
         }
         e.projects.clear();
+        e.work = None;
         e.waiting = None;
         e.connecting = None;
         let url = e.url.clone();

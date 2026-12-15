@@ -307,6 +307,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `review.answer` | Answer a PHI sheet item | yes |  |  | Answer one item on a slide's PHI decision sheet (null clears it). A person's to do. |
 | `review.sign-off` | Sign off PHI review | yes |  |  | Sign off a slide's PHI review once every item is answered and none is unsure. Sets its PHI status to contains_phi (something must be removed; it needs a de-identified copy) or deidentified (certified as it stands). A person's to do. |
 | `review.second-look` | Send for a second look | yes |  |  | Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged. |
+| `review.note` | Save review note | yes |  |  | Keep a note on the slide for whoever reviews it next (the pair review.note), without deciding anything. The panel saves the note when you leave the box. |
 | `review.show-item` | Show a PHI sheet mark | yes | yes |  | Zoom to a mark on the open slide's PHI decision sheet and select its box. |
 | `review.import-candidates` | Import candidate regions | yes |  |  | Add regions a detector flagged to each queue slide's saved annotations, from <slide name>.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay. |
 
@@ -422,6 +423,22 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.measurements` | Measurement table |  |  |  | Show or hide the measurement table of the detections. |
 | `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
 | `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
+
+## `work`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `work.list` | My work | yes | yes |  | My work, as the start screen shows it: the cases to review on this computer (library projects with a PHI check, with you as their reviewer) and on each signed-in server (cases assigned to you in a review workflow). Each case lists its slides' stages (check, review, second_look, signed_off), the next slide to review and the PHI findings; counts sum them up. |
+| `work.open` | Open from My work | yes |  |  | Open a case's slide from My work: its project, then the slide, with the PHI decision sheet beside it. |
+
+## `workflow`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `workflow.status` | Workflow progress | yes | yes |  | A server project's review workflows with their totals; with workflow, that one in full: each case with its assignee and its slides' stages, and each reviewer's share. |
+| `workflow.create` | Set up a review workflow | yes |  |  | Set up a PHI review workflow on a server project: its reviewers, the cases it covers (a case is the slides sharing a Case pair), guidance and a due date; distribute hands the cases out evenly by slide count. Needs the right to organise the project. |
+| `workflow.assign` | Assign cases | yes |  |  | Give cases of a workflow to one reviewer, or take them back. Needs the right to organise the project. |
+| `workflow.distribute` | Hand out cases | yes |  |  | Hand every unassigned case of a workflow to its reviewers, evenly by slide count. Needs the right to organise the project. |
 
 ## Renamed commands
 

@@ -226,6 +226,11 @@ pub struct Item {
     /// The masked value or text read, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
+    /// The field's real value, for the person reviewing only: filled in
+    /// by [`Sheet::reveal`], never by [`build`], so agents, logs and the
+    /// stored report only ever see the masked excerpt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
     /// Where the check found it, and with which rule: shown on request.
     pub details: String,
     /// The box on the slide, for marks: the annotation's id.
@@ -385,6 +390,17 @@ impl Sheet {
         }
     }
 
+    /// Put the real values of metadata fields on their items, for the
+    /// person reviewing: `values` maps a field's location (as the report
+    /// names it) to its text. Agents never get a revealed sheet.
+    pub fn reveal(&mut self, values: &BTreeMap<String, String>) {
+        for i in &mut self.items {
+            if let Some(loc) = i.key.strip_prefix("field:") {
+                i.value = values.get(loc).cloned();
+            }
+        }
+    }
+
     /// JSON for agents and the server's routes: the sheet, each item's
     /// number, and the outcome.
     pub fn to_json(&self) -> Value {
@@ -529,6 +545,7 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
         choices.push(Answer::Unsure);
         let key = format!("image:{name}");
         items.push(Item {
+            value: None,
             answer: given.get(&key).copied(),
             key,
             section,
@@ -563,11 +580,15 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
             details += &format!(" · in {n} places");
         }
         items.push(Item {
+            value: None,
             answer: given.get(&key).copied(),
             key,
             section: Section::Metadata,
             title: field_title(&f.location),
-            reason: reason(&f.kind).to_owned(),
+            reason: match field_note(&f.location) {
+                Some(n) => format!("{} {n}", reason(&f.kind)),
+                None => reason(&f.kind).to_owned(),
+            },
             excerpt: f.excerpt.clone(),
             details,
             annotation: None,
@@ -595,6 +616,7 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
             ("Possible writing", "Text was read in marker ink here.")
         };
         items.push(Item {
+            value: None,
             answer: given.get(&key).copied(),
             key,
             section: Section::Marks,
@@ -617,6 +639,7 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
         }
         let name = f["properties"]["name"].as_str().unwrap_or_default();
         items.push(Item {
+            value: None,
             answer: given.get(&key).copied(),
             key,
             section: Section::Marks,
@@ -678,13 +701,73 @@ fn field_title(location: &str) -> String {
         l if l.starts_with("path/") => return "Folder name".to_owned(),
         _ => {}
     }
-    let last = location.rsplit('/').next().unwrap_or(location);
-    // `tag 270` alone says little: keep the part before it.
-    if last.starts_with("tag ") {
-        location.to_owned()
-    } else {
-        last.to_owned()
+    // A field split out of a description or property list keeps its whole
+    // key ("S/N" is one key, not a path).
+    if let Some((_, key)) = location.split_once("/aperio/") {
+        return key.to_owned();
     }
+    if let Some((head, key)) = location.split_once("/kv/") {
+        return match tiff_tag(head).map(tag_title) {
+            Some((Some(n), _)) => format!("{key} ({n})"),
+            Some((None, at)) => format!("{key} ({at})"),
+            None => key.to_owned(),
+        };
+    }
+    if let Some(t) = tiff_tag(location) {
+        let (name, at) = tag_title(t);
+        return match name {
+            Some(n) => format!("{n} ({at})"),
+            None => at,
+        };
+    }
+    location.rsplit('/').next().unwrap_or(location).to_owned()
+}
+
+/// The tag number of a location that is exactly `tiff/ifd[n]/tag T`.
+fn tiff_tag(location: &str) -> Option<u32> {
+    let rest = location.strip_prefix("tiff/")?;
+    let (_, tag) = rest.split_once("/tag ")?;
+    tag.parse().ok()
+}
+
+/// A TIFF tag's plain name, if known, and where it comes from.
+fn tag_title(tag: u32) -> (Option<&'static str>, String) {
+    let name = match tag {
+        269 => Some("Document name"),
+        270 => Some("Image description"),
+        271 => Some("Scanner make"),
+        272 => Some("Scanner model"),
+        285 => Some("Page name"),
+        305 => Some("Software"),
+        306 => Some("Scan date and time"),
+        315 => Some("Operator"),
+        316 => Some("Host computer"),
+        33432 => Some("Copyright"),
+        // Hamamatsu NDPI.
+        65420 => Some("NDPI file format"),
+        65421 => Some("Magnification"),
+        65427 => Some("Slide label text"),
+        65428 => Some("Authentication code"),
+        65442 => Some("Scanner serial number"),
+        65448 => Some("Firmware version"),
+        65449 => Some("Scanner properties"),
+        _ => None,
+    };
+    let at = if (65420..=65500).contains(&tag) {
+        format!("Hamamatsu tag {tag}")
+    } else if tag >= 32768 {
+        format!("Vendor private tag {tag}")
+    } else {
+        format!("TIFF tag {tag}")
+    };
+    (name, at)
+}
+
+/// A note for fields whose meaning Patina does not know.
+fn field_note(location: &str) -> Option<&'static str> {
+    let t = tiff_tag(location)?;
+    (tag_title(t).0.is_none() && t >= 32768)
+        .then_some("A scanner maker's private field; Patina does not know what it holds, so look at the value.")
 }
 
 /// Why a finding of this kind was raised, in plain words.
@@ -984,6 +1067,30 @@ mod tests {
         let unchecked = build(&Slide::default(), &json!({}));
         assert!(!unchecked.checked);
         assert!(sign_off(&unchecked, "alex", None, None).is_err());
+    }
+
+    #[test]
+    fn field_titles_are_readable() {
+        assert_eq!(
+            field_title("tiff/ifd[0]/tag 306"),
+            "Scan date and time (TIFF tag 306)"
+        );
+        assert_eq!(
+            field_title("tiff/ifd[0]/tag 65427"),
+            "Slide label text (Hamamatsu tag 65427)"
+        );
+        assert_eq!(
+            field_title("tiff/ifd[1]/tag 40001"),
+            "Vendor private tag 40001"
+        );
+        assert_eq!(
+            field_title("tiff/ifd[0]/tag 65449/kv/S/N"),
+            "S/N (Scanner properties)"
+        );
+        assert_eq!(field_title("tiff/ifd[0]/tag 270/aperio/S/N"), "S/N");
+        assert_eq!(field_title("dicom/(0010,0010)"), "(0010,0010)");
+        assert!(field_note("tiff/ifd[1]/tag 40001").is_some());
+        assert!(field_note("tiff/ifd[0]/tag 306").is_none());
     }
 
     #[test]

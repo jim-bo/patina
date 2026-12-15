@@ -12,6 +12,8 @@ shared by copying the `.patina` file, and be read by scripts.
 
 ## The PHI decision sheet
 
+Cases to review are listed on My work, at the top of the start screen, and
+**Continue** opens the next slide with its sheet ([workflows.md](workflows.md)).
 On a slide the PHI check ([phi.md](phi.md)) has flagged, the review panel
 opens by itself, whether or not a review is running, and shows the
 **decision sheet**: every finding of the check as a numbered question, so
@@ -31,10 +33,17 @@ looked at; a finished section folds away and lists its answers.
 | 3. Macro and other images | Does the image show the label, writing or anything identifying? | Has PHI: drop · Crop to tissue (macro) · No PHI: keep |
 | 4. Marks on the slide | Is each mark writing that could identify someone, or a pathologist's pen mark? | Writing: redact · Pen mark: keep · Not ink: dismiss |
 
-Every item can also be answered **Unsure**. Each item shows a plain reason
-("Looks like a surgical pathology accession number"), the masked value or
-text read, and, on hover, where the check found it and which rule raised
-it. Each section carries a line of guidance. Marks are numbered the same way
+Every item can also be answered **Unsure**. Each item shows a readable
+name for the field ("Scan date and time (TIFF tag 306)", "Slide label text
+(Hamamatsu tag 65427)", or "Vendor private tag 40001" with a note when
+Patina does not know the field), a plain reason ("Looks like a surgical
+pathology accession number") and, on hover, where the check found it and
+which rule raised it. The person reviewing sees the field's **real value**,
+read from the slide's file (on a server, through the audited
+`review/values` route, which needs the right to annotate); the stored
+report, logs, agents and `review.sheet` only ever see the masked excerpt.
+Text read on the label and macro stays masked, since the images themselves
+are shown. Each section carries a line of guidance. Marks are numbered the same way
 on the slide ("4.2 Ink mark") and in the sheet, with the answer beside the
 number once given; **Show** zooms to the box and selects it. `Candidate`
 boxes imported from another detector (below) are marks too.
@@ -53,7 +62,12 @@ drop the label and redact 1 region."
   - otherwise **`deidentified`**: the signer certifies the slide as it
     stands. A slide the check found nothing on is signed off the same way.
 - **Send for a second look** records the decision `unsure` with the note
-  and leaves the PHI status as it is.
+  and leaves the PHI status as it is. The sheet then says "Sent for a
+  second look", by whom and when, with the note, and the case shows as a
+  second look on My work ([workflows.md](workflows.md)).
+
+Each answer is saved the moment it is clicked, so a reviewer can stop and
+come back; the note is saved when its box loses focus (`review.note`).
 
 While a review runs, signing off or sending for a second look opens the next
 undecided slide. A slide that was never checked has no sheet; the panel shows
@@ -181,6 +195,7 @@ run a review or read one:
 | `review.answer` | `key`, `answer` (null clears it), optional `slide`; a person only |
 | `review.sign-off` | Optional `note`, `slide`, `advance`; a person only |
 | `review.second-look` | Decision `unsure` with an optional `note`; a person only |
+| `review.note` | Keep the reviewer's `note` on the slide without deciding anything |
 | `review.show-item` | `key`: zoom to a mark and select its box |
 
 ## On a Patina server
@@ -200,6 +215,7 @@ can be finished in the desktop viewer and the other way round.
 | `GET .../review/export?tag=` | `review_export` | `csv`: the decisions as above; `redactions`: the `Redact` regions as one FeatureCollection |
 | `POST .../review/candidates` | `review_import_candidates` | `slides`: slide id or name to GeoJSON (a FeatureCollection, a Feature or a list); replaces each slide's earlier `Candidate` boxes |
 | `GET .../review/sheet?slide=` | `review_sheet` | One slide's decision sheet, as `review.sheet` returns it |
+| `GET .../review/values?slide=` | | The real values of its metadata fields, for the person reviewing in the viewer (needs the right to annotate; audited as `review_values`) |
 | `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
 
