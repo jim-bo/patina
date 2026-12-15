@@ -4,7 +4,8 @@ A Patina server has its own web pages around the browser viewer:
 
 | Address | Who sees it | What it is |
 | --- | --- | --- |
-| `/` | Everyone | The landing page: your text on the left, the sign-in box on the right. Someone already signed in goes straight on to the viewer. |
+| `/` | Everyone | The landing page: your text on the left, the sign-in box on the right. Someone already signed in goes straight on to their home page. |
+| `/home` | Signed in | What to do next: the slide to continue with, your review work, reader studies and analysis jobs, your projects, recent slides, help, and for administrators a summary (below). |
 | `/sign-in` | Everyone | The sign-in box alone. The viewer sends people here when they are not signed in, with `?next=` holding where they were, and they come back there afterwards. |
 | `/sign-out` | Signed in (a form post) | Ends the browser's session. |
 | `/device` | Everyone | Approving a device code from a desktop app or tool ([sign-in.md](sign-in.md)). |
@@ -90,6 +91,36 @@ notice, `custom.css`, and the accent, which the viewer also uses for its
 buttons and selections (lightened if it is too dark to see on the viewer's
 dark panels). Sign out is in that strip and in the viewer's File menu.
 
+## The home page
+
+`/home` is where people land once signed in, and the viewer's strip links
+back to it. In order, it shows:
+
+- **Continue**: the slide you opened last, with its thumbnail; one click
+  opens it again in the viewer.
+- **Your work**: cases assigned to you in review workflows
+  ([workflows.md](workflows.md)), reader studies you read or coordinate, and
+  your analysis jobs.
+- **Projects** you can see, the ones you opened lately first.
+- **Recent slides**: the others you opened lately, across projects.
+- **Help**: the viewer, the documentation, and the address to connect Claude
+  or another agent over MCP.
+- **Administration**, for administrators: users, groups and single sign-on
+  providers.
+
+The viewer tells the server which slides you open
+(`POST /api/v1/projects/{p}/slides/{s}/opened`); the server keeps the last
+50 per person. `GET /api/v1/home` returns the whole page as JSON, already
+filtered by what the caller may see, so the desktop app and agents can show
+the same thing.
+
+Choose and order the sections in `server.toml`:
+
+```toml
+[site.home]
+sections = ["work", "continue", "projects", "help"]   # any of continue, work, projects, recent, help
+```
+
 ## 3. Templates
 
 A file in the theme folder's `templates/` replaces the built-in template of
@@ -103,6 +134,7 @@ syntax (rendered by [MiniJinja](https://github.com/mitsuhiko/minijinja)):
 | `sign-in.html` | `/sign-in` |
 | `sign-in-card.html` | The sign-in box, included by both |
 | `message.html` | Short pages: errors, "sign in with a link", device sign-in |
+| `home.html` | `/home`; it also gets `home` (the same data as `GET /api/v1/home`), `sections` and `app` |
 | `app-frame.html` | The strip above the viewer at `/app/`: logo, name, links, notice, who is signed in and Sign out. It is styled by the built-in `app-frame.css` (dark, like the viewer) and then `custom.css`; `header.top.app { display: none }` hides it. |
 
 They get `site` (the settings above, plus `version`), `user` (who is signed

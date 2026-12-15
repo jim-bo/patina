@@ -397,6 +397,11 @@ impl ServerStore {
     }
 
     /// `GET /my-work`: the signed-in user's review cases across projects.
+    /// The caller's home page data (`GET /api/v1/home`).
+    pub fn home(&self) -> Result<patina_core::home::HomeSummary> {
+        self.req("GET", "/home", None)
+    }
+
     pub fn my_work(&self) -> Result<patina_core::work::MyWork> {
         self.req("GET", "/my-work", None)
     }
@@ -1008,6 +1013,10 @@ impl ProjectStore for ServerStore {
             &format!("{}/display", Self::p(project)),
             Some(json!({ "slides": slides, "settings": settings })),
         )
+    }
+
+    async fn slide_opened(&self, project: &ProjectId, slide: &SlideId) -> Result<()> {
+        self.unit("POST", &format!("{}/opened", Self::s(project, slide)), None)
     }
 
     async fn thumbnail(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<Vec<u8>>> {

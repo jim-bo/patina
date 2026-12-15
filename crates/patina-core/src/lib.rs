@@ -24,6 +24,7 @@ pub mod explore;
 pub mod files;
 pub mod geojson;
 pub mod histogram;
+pub mod home;
 pub mod markers;
 pub mod metadata_csv;
 pub mod multiplex;

@@ -79,6 +79,33 @@ button.dark { background: #3a3f45; border-color: #3a3f45; color: #fff; margin-to
 button.link { display: inline; width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--muted);
   font: inherit; font-size: 14px; }
 form button[type=submit] { margin-top: 16px; }
+form.inline button.link { margin: 0; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 18px 0 4px; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 code { font-size: 0.95em; }
+
+/* /home */
+.home-grid { max-width: 1100px; margin: 0 auto; padding: 32px 24px 48px; display: grid; gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+.home-title { grid-column: 1 / -1; font-size: 26px; margin: 0; }
+.home .card h2 { font-size: 17px; margin: 0 0 10px; }
+.home .card h3 { font-size: 14px; margin: 14px 0 6px; color: var(--muted); }
+.home .projects, .home .recent { grid-column: 1 / -1; }
+.muted { color: var(--muted); }
+ul.rows { list-style: none; margin: 0; padding: 0; }
+ul.rows li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+ul.rows li:first-child { border-top: none; }
+.continue-link { display: flex; gap: 14px; align-items: center; text-decoration: none; color: var(--ink); }
+.thumb { width: 120px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: var(--line); }
+.project-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.project-cards a { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line);
+  border-radius: var(--radius); text-decoration: none; color: var(--ink); background: var(--bg); }
+.project-cards a:hover, ul.thumbs a:hover { border-color: var(--accent); }
+.project-cards .desc { font-size: 13px; color: var(--muted); }
+ul.thumbs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+ul.thumbs a { display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink);
+  border: 1px solid transparent; border-radius: 8px; padding: 6px; font-size: 13px; }
+ul.thumbs .thumb { width: 100%; }
+code.copy { user-select: all; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }

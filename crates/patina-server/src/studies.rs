@@ -111,13 +111,19 @@ fn summary(s: &Study, role: &Role) -> Value {
 }
 
 async fn list(State(st): St, c: Caller) -> ApiResult<Json<Vec<Value>>> {
+    Ok(Json(studies_for(&st, &c.user)?))
+}
+
+/// The studies `user` reads or coordinates, as `GET /api/v1/studies`
+/// lists them.
+pub(crate) fn studies_for(st: &Server, user: &crate::db::User) -> ApiResult<Vec<Value>> {
     let mut out = Vec::new();
     for s in st.db.studies()? {
-        if let Ok((s, role)) = load(&st, &c.user, &s.id) {
+        if let Ok((s, role)) = load(st, user, &s.id) {
             out.push(summary(&s, &role));
         }
     }
-    Ok(Json(out))
+    Ok(out)
 }
 
 async fn create(
