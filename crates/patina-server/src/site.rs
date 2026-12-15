@@ -61,6 +61,10 @@ const PLAIN_FORM_COOKIE: &str = "patina_form";
 pub const TEMPLATES: &[(&str, &str)] = &[
     ("base.html", include_str!("../site/templates/base.html")),
     (
+        "app-frame.html",
+        include_str!("../site/templates/app-frame.html"),
+    ),
+    (
         "landing.html",
         include_str!("../site/templates/landing.html"),
     ),
@@ -82,6 +86,7 @@ pub const TEMPLATES: &[(&str, &str)] = &[
 /// name in the theme folder replaces one.
 pub const FILES: &[(&str, &[u8])] = &[
     ("patina.css", include_bytes!("../site/patina.css")),
+    ("app-frame.css", include_bytes!("../site/app-frame.css")),
     ("site.js", include_bytes!("../site/site.js")),
     ("logo.svg", include_bytes!("../site/logo.svg")),
     ("favicon.svg", include_bytes!("../site/favicon.svg")),
@@ -258,11 +263,7 @@ impl Site {
     /// The values every page gets under `site`.
     fn base_context(&self) -> Value {
         let c = &self.cfg;
-        let custom_css = self
-            .cfg
-            .theme_dir
-            .as_ref()
-            .is_some_and(|d| d.join("custom.css").is_file());
+        let custom_css = self.has_custom_css();
         json!({
             "site": {
                 "name": self.name(),
@@ -281,6 +282,14 @@ impl Site {
             "user": null,
             "csrf": "",
         })
+    }
+
+    /// Does the theme folder have a `custom.css`?
+    pub fn has_custom_css(&self) -> bool {
+        self.cfg
+            .theme_dir
+            .as_ref()
+            .is_some_and(|d| d.join("custom.css").is_file())
     }
 
     /// A theme file: the theme folder's, else a built-in one. `vars.css`
@@ -339,6 +348,7 @@ impl Site {
                 "message.html",
                 json!({ "title": "Signed out", "body": "<p>Bye.</p>" }),
             ),
+            ("app-frame.html", json!({ "user": user, "csrf": "x" })),
             (
                 "message.html",
                 json!({ "user": user, "title": "Signed in", "body": "<p>Hi.</p>" }),
@@ -934,8 +944,9 @@ pub fn routes(server: Arc<Server>) -> Router {
 }
 
 /// The browser build at `/app/`: `/app/x` is the build folder's `x`.
-pub fn app_routes(dir: PathBuf) -> Router {
+pub fn app_routes(server: Arc<Server>, dir: PathBuf) -> Router {
     use tower::ServiceBuilder;
+    let index = dir.join("index.html");
     let files = tower_http::services::ServeDir::new(dir).append_index_html_on_directories(true);
     let svc = ServiceBuilder::new()
         .map_request(|mut req: axum::extract::Request| {
@@ -956,10 +967,81 @@ pub fn app_routes(dir: PathBuf) -> Router {
             req
         })
         .service(files);
+    let frame = move |st: State<Arc<Server>>, headers: HeaderMap| {
+        let index = index.clone();
+        async move { app_index(st, headers, index) }
+    };
     Router::new()
         .route("/app", get(|| async { redirect("/app/", &[]) }))
-        .route_service("/app/", svc.clone())
+        .route("/app/", get(frame.clone()))
+        .route("/app/index.html", get(frame))
+        .with_state(server)
         .route_service("/app/{*rest}", svc)
+}
+
+/// The viewer's page, `/app/`: the browser build's `index.html` with the
+/// site's name, stylesheets and header strip (`app-frame.html`) put in,
+/// so signing in does not leave the deployer's look behind.
+fn app_index(State(st): State<Arc<Server>>, headers: HeaderMap, index: PathBuf) -> Response {
+    let Ok(page) = std::fs::read_to_string(&index) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let user = session_user(&st, &headers);
+    let (csrf, set) = match user.as_ref().map(|_| form_token(&st, &headers)) {
+        Some(Ok(t)) => t,
+        Some(Err(e)) => return message(&st, StatusCode::INTERNAL_SERVER_ERROR, "Error", &esc(&e)),
+        None => (String::new(), None),
+    };
+    let mut ctx = st.site.base_context();
+    ctx["user"] = user.as_ref().map(user_json).unwrap_or(Value::Null);
+    ctx["csrf"] = json!(csrf);
+    let frame = match st.site.render("app-frame.html", ctx) {
+        Ok(f) => f,
+        Err(e) => {
+            log::error!("{e}");
+            String::new()
+        }
+    };
+    let mut head = String::from(
+        "<link rel=\"stylesheet\" href=\"/theme/app-frame.css\">\n\
+         <link rel=\"stylesheet\" href=\"/theme/vars.css\">\n",
+    );
+    if st.site.has_custom_css() {
+        head += "<link rel=\"stylesheet\" href=\"/theme/custom.css\">\n";
+    }
+    let page = page
+        .replacen(
+            "<title>Patina</title>",
+            &format!("<title>{}</title>", esc(st.site.name())),
+            1,
+        )
+        .replacen(
+            "href=\"/theme/favicon.svg\"",
+            &format!("href=\"/theme/{}\"", esc(&st.site.cfg.favicon)),
+            1,
+        )
+        .replacen("</head>", &format!("{head}</head>"), 1);
+    let page = match page
+        .find("<body")
+        .and_then(|b| page[b..].find('>').map(|e| b + e + 1))
+    {
+        Some(at) => format!("{}\n{frame}{}", &page[..at], &page[at..]),
+        None => page,
+    };
+    let mut r = (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        page,
+    )
+        .into_response();
+    if let Some(c) = set
+        && let Ok(v) = header::HeaderValue::from_str(&c)
+    {
+        r.headers_mut().append(header::SET_COOKIE, v);
+    }
+    r
 }
 
 pub(crate) fn esc(s: &str) -> String {

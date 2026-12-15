@@ -150,6 +150,23 @@ impl Extension for ServerCommands {
             .hidden()
             .describe("Sign out of a server and forget its sign-in."),
         );
+        // The browser build talks to one server, the page's own: File >
+        // Sign out leaves it from anywhere, not only the start screen.
+        #[cfg(target_arch = "wasm32")]
+        r.add(
+            Command::with_args(
+                "server.sign-out-here",
+                "Sign out",
+                Menu::File,
+                obj(json!({}), &[]),
+                |v, _| {
+                    let here = patina_remote::http::page_origin().unwrap_or_default();
+                    v.sign_out(&here)?;
+                    Ok(Value::Null)
+                },
+            )
+            .describe("Sign out of this server in the browser and go to its front page."),
+        );
         r.add(
             Command::with_args(
                 "server.list",

@@ -1,6 +1,9 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1b1b; color: #ddd;
   font-family: system-ui, sans-serif; }
-main { position: fixed; inset: 0; }
+/* A column: the server's header strip (when it puts one in), then the
+   viewer filling the rest. */
+body { display: flex; flex-direction: column; }
+main { position: relative; flex: 1; min-height: 0; }
 #patina { width: 100%; height: 100%; display: block; outline: none; }
 #patina-loading { position: absolute; top: 45%; width: 100%; text-align: center; margin: 0; }
 #patina-loading[hidden] { display: none; }

@@ -1879,19 +1879,23 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
     }
 
     // New project: name kept in egui's memory between frames.
-    let id = ui.scope_id().with(("new-server-project", &server.url));
+    let id = new_project_name_id(&server.url);
     let mut name: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
     ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("New project name"));
+        let label = ui.label("New project");
+        let r = ui
+            .add(egui::TextEdit::singleline(&mut name).hint_text("Name"))
+            .labelled_by(label.id);
         let go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
             | ui.add_enabled(!name.trim().is_empty(), egui::Button::new("Create"))
                 .clicked();
         if go && !name.trim().is_empty() {
+            // The name stays until the project is made (the viewer clears
+            // it then), so a refusal does not lose what was typed.
             pending.push((
                 "server.new-project",
                 json!({ "server": server.url, "name": name.trim() }),
             ));
-            name.clear();
         }
     });
     ui.data_mut(|d| d.insert_temp(id, name));
@@ -2020,4 +2024,10 @@ mod path_tests {
         assert_eq!(super::short_number(1250.0), "1250");
         assert_eq!(super::short_number(0.000123456789), "0.000123457");
     }
+}
+
+/// Where the start screen keeps a server's "New project name" between
+/// frames; cleared once the project is made.
+pub fn new_project_name_id(server: &str) -> egui::Id {
+    egui::Id::unique(("new-server-project", server))
 }

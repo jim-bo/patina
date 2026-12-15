@@ -988,6 +988,7 @@ async fn create_project(
         }
         None => match memberships.as_slice() {
             [m] => m.group.clone(),
+            [] if c.user.admin => admins_group(&st, &c.user)?,
             [] => {
                 return Err(ApiError::forbidden(
                     "you are not in any group yet; ask an administrator",
@@ -1024,6 +1025,42 @@ async fn create_project(
     let p = server_project(&st, &c.user, &row)?
         .ok_or_else(|| ApiError::internal("cannot see own project"))?;
     Ok(Json(p))
+}
+
+/// Where an administrator in no group puts a new project: the server's
+/// only group, or, on a server with none yet (a fresh one), a private
+/// group of their own named after their login, which they own.
+fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
+    let groups = st.db.list_groups()?;
+    match groups.as_slice() {
+        [g] => Ok(g.clone()),
+        [] => {
+            let g = st
+                .db
+                .create_group(
+                    &admin.login,
+                    "Made for the first project",
+                    PermissionLevel::Private,
+                )
+                .map_err(ApiError::bad)?;
+            st.db.set_member(g.id, admin.id, GroupRole::Owner)?;
+            st.audit(
+                admin,
+                "group_create",
+                None,
+                Some(&g.name),
+                json!({ "level": g.level, "for": "first project" }),
+            );
+            Ok(g)
+        }
+        gs => Err(ApiError::bad(format!(
+            "say which group: {}",
+            gs.iter()
+                .map(|g| g.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
+    }
 }
 
 async fn get_project(
@@ -2332,13 +2369,14 @@ pub fn app(server: Arc<Server>) -> Router {
     use tower_http::set_header::SetResponseHeaderLayer;
     let open = Arc::new(server.cfg.open_slides.clone());
     let web = server.cfg.web_dir.clone();
+    let site = server.clone();
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
         .merge(crate::site::routes(server.clone()))
         .merge(crate::studies::routes(server))
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {
-        router = router.merge(crate::site::app_routes(dir));
+        router = router.merge(crate::site::app_routes(site, dir));
     }
     let header = |name: &'static str, value: &'static str| {
         SetResponseHeaderLayer::if_not_present(

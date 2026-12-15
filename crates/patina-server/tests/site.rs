@@ -59,7 +59,7 @@ fn with_web(d: &std::path::Path) -> Config {
     std::fs::create_dir_all(&web).unwrap();
     std::fs::write(
         web.join("index.html"),
-        "<!doctype html><title>Viewer</title>",
+        "<!doctype html><html><head><title>Patina</title><link rel=\"icon\" href=\"/theme/favicon.svg\"></head><body><main>viewer</main></body></html>",
     )
     .unwrap();
     std::fs::write(web.join("app.wasm"), b"\0asm").unwrap();
@@ -254,6 +254,20 @@ fn landing_page_signs_in_with_a_password_form() {
     let r = get(&format!("{}/sign-in?next=%2Fapp%2F", t.url), Some(&both));
     assert_eq!(r.header("location"), Some("/app/"));
 
+    // The viewer's page keeps the site's header, with who is signed in
+    // and a sign-out form that works.
+    let app = get(&format!("{}/app/", t.url), Some(&both));
+    assert!(
+        app.body.contains("<header class=\"top app\">"),
+        "{}",
+        app.body
+    );
+    assert!(app.body.contains("/theme/app-frame.css"));
+    assert!(app.body.contains("action=\"/sign-out\""));
+    assert!(app.body.contains(&format!("value=\"{csrf}\"")));
+    assert!(app.body.find("<header").unwrap() < app.body.find("<main>viewer").unwrap());
+    assert_eq!(app.header("cache-control"), Some("no-store"));
+
     // Signing out ends the session.
     let out = send(
         "POST",
@@ -283,7 +297,7 @@ fn the_browser_build_is_at_app() {
     assert_eq!((r.status, r.header("location")), (303, Some("/app/")));
     let r = get(&format!("{}/app/", t.url), None);
     assert_eq!(r.status, 200);
-    assert!(r.body.contains("<title>Viewer</title>"));
+    assert!(r.body.contains("<main>viewer</main>"));
     let r = get(&format!("{}/app/app.wasm", t.url), None);
     assert_eq!(r.header("content-type"), Some("application/wasm"));
     // The build is no longer at the root.
@@ -325,7 +339,7 @@ fn settings_and_a_theme_folder_brand_the_pages() {
             },
             ..Default::default()
         },
-        ..plain(d)
+        ..with_web(d)
     });
     let home = get(&format!("{}/", t.url), None);
     let b = &home.body;
@@ -365,6 +379,13 @@ fn settings_and_a_theme_folder_brand_the_pages() {
         get(&format!("{}/theme/%2e%2e/secret.css", t.url), None).status,
         404
     );
+    // So is the viewer: its title, the logo, the notice, the accent.
+    let app = get(&format!("{}/app/", t.url), None);
+    let b = &app.body;
+    assert!(b.contains("<title>Example Pathology</title>"), "{b}");
+    assert!(b.contains("/theme/logo.png") && b.contains("Research use only."));
+    assert!(b.contains("/theme/vars.css") && b.contains("/theme/custom.css"));
+    assert!(!b.contains("/sign-out"), "nobody to sign out");
     // The device sign-in page is in the same frame.
     let dev = get(&format!("{}/device", t.url), None);
     assert!(dev.body.contains("Example Pathology"), "{}", dev.body);

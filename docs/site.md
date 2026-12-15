@@ -83,6 +83,12 @@ Point `theme_dir` at a folder. Every file in it is served at
 templates, the logo, the landing text and a `custom.css` with the colours to
 change. It never overwrites a file.
 
+The viewer at `/app/` keeps the same look after sign-in: its page gets the
+site's name as its title, the header strip (`app-frame.html` below), the
+notice, `custom.css`, and the accent, which the viewer also uses for its
+buttons and selections (lightened if it is too dark to see on the viewer's
+dark panels). Sign out is in that strip and in the viewer's File menu.
+
 ## 3. Templates
 
 A file in the theme folder's `templates/` replaces the built-in template of
@@ -95,7 +101,8 @@ syntax (rendered by [MiniJinja](https://github.com/mitsuhiko/minijinja)):
 | `landing.html` | `/` |
 | `sign-in.html` | `/sign-in` |
 | `sign-in-card.html` | The sign-in box, included by both |
-| `message.html` | Short pages: errors, "sign in with a link" |
+| `message.html` | Short pages: errors, "sign in with a link", device sign-in |
+| `app-frame.html` | The strip above the viewer at `/app/`: logo, name, links, notice, who is signed in and Sign out. It is styled by the built-in `app-frame.css` (dark, like the viewer) and then `custom.css`; `header.top.app { display: none }` hides it. |
 
 They get `site` (the settings above, plus `version`), `user` (who is signed
 in, or nothing), `sign_in.methods` (each a `provider` with `label` and
