@@ -1,0 +1,209 @@
+//! The PHI decision sheet clicked through as a person would, on a small
+//! synthetic slide with made-up PHI: the real values show to the reviewer,
+//! field names are readable, answers are saved as they are clicked and
+//! survive a restart, Send for a second look shows that it happened, and
+//! Sign off sets the PHI status. See `docs/review.md`.
+
+mod common;
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use patina_app::{Source, StartOptions, ViewerApp};
+use patina_phi::synth::{Page, Tag, aperio_description, write_tiff};
+use serde_json::{Value, json};
+
+fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
+    Harness::builder()
+        .with_size(egui::vec2(1280.0, 900.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, options.clone()))
+}
+
+fn settle(h: &mut Harness<'_, ViewerApp>) {
+    for _ in 0..4000 {
+        h.step();
+        if h.state().is_settled() && !h.state().automation_busy() {
+            h.run_steps(4);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("viewer did not settle: {}", h.state().state_json());
+}
+
+fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
+    h.state_mut()
+        .invoke(id, &args, Source::Agent)
+        .unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+fn person(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
+    h.state_mut()
+        .invoke(id, &args, Source::User)
+        .unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+fn review_pair(h: &mut Harness<'_, ViewerApp>, key: &str) -> Option<String> {
+    let s = run(h, "project.slide", json!({ "slide": "fake-phi.tif" }));
+    s["metadata"]
+        .as_array()?
+        .iter()
+        .find(|kv| kv["source"] == "review" && kv["key"] == key)
+        .and_then(|kv| kv["value"].as_str().map(str::to_owned))
+}
+
+/// A 512 x 512 tiled TIFF with made-up PHI in its metadata: an Aperio-style
+/// description (date, a scanner S/N, a user), the scan date tag and a
+/// vendor private tag.
+fn fake_slide(dir: &std::path::Path) -> String {
+    let path = dir.join("fake-phi.tif");
+    let desc = aperio_description(&[
+        ("AppMag", "20"),
+        ("MPP", "0.4990"),
+        ("Date", "12/01/26"),
+        ("S/N", "SS7788"),
+        ("User", "Jane Testperson"),
+    ]);
+    let mut rgb = vec![0u8; 512 * 512 * 3];
+    for (i, p) in rgb.chunks_mut(3).enumerate() {
+        let (x, y) = (i % 512, i / 512);
+        p.copy_from_slice(&[200 - (x / 8) as u8, 150, 180 - (y / 8) as u8]);
+    }
+    let page = Page {
+        width: 512,
+        height: 512,
+        rgb,
+        tags: vec![
+            Tag::Ascii(270, desc),
+            Tag::Ascii(306, "2026:12:01 10:30:00".into()),
+            Tag::Ascii(40001, "MRN 4455667".into()),
+        ],
+        tile: Some(256),
+    };
+    write_tiff(&path, &[page]).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// Open the project and the slide, and wait for the PHI check.
+fn open(h: &mut Harness<'_, ViewerApp>) {
+    run(h, "project.open", json!({ "path": "Fake PHI" }));
+    run(h, "project.open-slide", json!({ "slide": "fake-phi.tif" }));
+    settle(h);
+}
+
+#[test]
+fn a_person_clicks_through_the_decision_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = fake_slide(dir.path());
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = harness(options.clone());
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Fake PHI" }));
+    run(&mut h, "project.add-slides", json!({ "paths": [file] }));
+    // The PHI check runs on new slides in the background.
+    for _ in 0..600 {
+        settle(&mut h);
+        let s = run(&mut h, "project.slide", json!({ "slide": "fake-phi.tif" }));
+        if s.to_string().contains("PHI report") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    open(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    let total = sheet["outcome"]["total"].as_u64().unwrap();
+    assert!(total >= 3, "{sheet}");
+
+    // Readable names, the S/N key whole, and the real values for the
+    // person (the agent's sheet keeps them masked).
+    for title in [
+        "Scan date and time (TIFF tag 306)",
+        "S/N",
+        "Vendor private tag 40001",
+    ] {
+        assert!(
+            h.query_by_label_contains(title).is_some(),
+            "{title}: {sheet}"
+        );
+    }
+    for real in ["2026:12:01 10:30:00", "SS7788", "MRN 4455667"] {
+        assert!(h.query_by_label(real).is_some(), "{real} not shown");
+        assert!(!sheet.to_string().contains(real), "agent sees {real}");
+    }
+    assert!(h.query_by_label_contains("saved as you click").is_some());
+
+    // Answer the first item by clicking.
+    h.get_all_by_label("PHI: strip").next().unwrap().click();
+    settle(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(sheet["outcome"]["answered"], 1, "{sheet}");
+
+    // Answers are saved: a restart finds them.
+    drop(h);
+    let mut h = harness(options.clone());
+    settle(&mut h);
+    open(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(sheet["outcome"]["answered"], 1, "after a restart: {sheet}");
+
+    // Answer the rest, one of them Unsure (clicked).
+    let items = sheet["items"].as_array().unwrap().clone();
+    for i in items.iter().skip(1).take(items.len() - 2) {
+        let a = i["choices"][1].as_str().unwrap();
+        person(
+            &mut h,
+            "review.answer",
+            json!({"key": i["key"], "answer": a}),
+        );
+    }
+    settle(&mut h);
+    h.get_all_by_label("Unsure").last().unwrap().click();
+    settle(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(sheet["outcome"]["unsure"], 1, "{sheet}");
+
+    // The note is kept when the box loses focus.
+    h.get_by_label("Note").click();
+    h.run_steps(2);
+    h.get_by_label("Note").type_text("Label looks hand-written");
+    h.run_steps(2);
+    h.get_by_label("PHI review").click();
+    settle(&mut h);
+    assert_eq!(
+        review_pair(&mut h, "review.note").as_deref(),
+        Some("Label looks hand-written")
+    );
+
+    // Send for a second look: it says so, and the status stays flagged.
+    h.get_by_label("Send for a second look").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Sent for a second look").is_some());
+    assert_eq!(
+        review_pair(&mut h, "review.decision").as_deref(),
+        Some("unsure")
+    );
+    let st = run(&mut h, "phi.status", json!({}));
+    assert_eq!(st["slides"][0]["phi"], "flagged", "{st}");
+    let w = run(&mut h, "work.list", json!({ "refresh": true }));
+    assert_eq!(w["local"]["items"][0]["stage"], "second_look", "{w}");
+
+    // Settle the unsure item, then Sign off.
+    let last = items.last().unwrap();
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": last["key"], "answer": last["choices"][1]}),
+    );
+    settle(&mut h);
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Signed off:").is_some());
+    // The first field was stripped, so the slide contains PHI and needs a
+    // de-identified copy.
+    let st = run(&mut h, "phi.status", json!({}));
+    assert_eq!(st["slides"][0]["phi"], "contains_phi", "{st}");
+}

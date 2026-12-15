@@ -769,6 +769,19 @@ impl ProjectStore for ServerStore {
         Ok(c.count)
     }
 
+    async fn phi_values(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
+        let v: serde_json::Value = self.req(
+            "GET",
+            &format!("{}/review/values?slide={}", Self::p(project), seg(slide)),
+            None,
+        )?;
+        Ok(serde_json::from_value(v["values"].clone()).unwrap_or_default())
+    }
+
     async fn sign_off_phi(
         &self,
         project: &ProjectId,

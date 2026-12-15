@@ -12,6 +12,8 @@
 //!   with regions a detector flagged;
 //! - `GET  .../review/sheet?slide=` one slide's PHI decision sheet
 //!   ([`patina_core::review_sheet`]);
+//! - `GET  .../review/values?slide=` the real values of its metadata
+//!   fields, for the person reviewing (audited; not an MCP tool);
 //! - `POST .../review/answer` answer one item on it;
 //! - `POST .../review/sign-off` sign the slide off, setting its PHI status.
 //!
@@ -406,6 +408,39 @@ async fn get_sheet(
     Ok(Json(sheet_json(&h, &s.id).await?))
 }
 
+/// The real values of a slide's metadata fields, for a person reviewing
+/// its decision sheet in the viewer. Needs the right to annotate (to
+/// review), is audited, and is not an MCP tool: agents only ever see the
+/// masked excerpts.
+async fn get_values(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Query(q): Query<SlideQueryArg>,
+) -> ApiResult<Json<Value>> {
+    let (_, access, h) = st.visible(&c.user, &p)?;
+    access
+        .check(Action::Annotate)
+        .map_err(ApiError::forbidden)?;
+    let s = any_slide(&h, &q.slide).await?;
+    let path = std::path::PathBuf::from(&s.uri);
+    let values: BTreeMap<String, String> =
+        tokio::task::spawn_blocking(move || patina_phi::inventory::scan(&path).1)
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))?
+            .into_iter()
+            .filter_map(|i| i.value.text().map(|t| (i.location.clone(), t.to_owned())))
+            .collect();
+    st.audit(
+        &c.user,
+        "review_values",
+        Some(&p),
+        Some(&s.id),
+        json!({ "fields": values.len() }),
+    );
+    Ok(Json(json!({ "slide": s.id, "values": values })))
+}
+
 #[derive(Deserialize)]
 struct AnswerBody {
     slide: String,
@@ -510,6 +545,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/export"), get(export))
         .route(&format!("{base}/candidates"), post(candidates))
         .route(&format!("{base}/sheet"), get(get_sheet))
+        .route(&format!("{base}/values"), get(get_values))
         .route(&format!("{base}/answer"), post(answer))
         .route(&format!("{base}/sign-off"), post(sign_off))
 }

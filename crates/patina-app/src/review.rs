@@ -514,7 +514,27 @@ fn second_look(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     )
     .map_err(e)?;
     v.project_changed();
+    v.notify(format!(
+        "Sent {} for a second look; its answers so far are kept",
+        s.name
+    ));
     after_slide_done(v, &s.id, args["advance"].as_bool().unwrap_or(true))
+}
+
+/// Keep the reviewer's note on the slide without deciding anything.
+fn save_note(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    let note = args["note"].as_str().unwrap_or("").trim().to_owned();
+    block_on(ctx.0.set_metadata(
+        &ctx.1,
+        std::slice::from_ref(&s.id),
+        SOURCE,
+        &[(KEY_NOTE.to_owned(), note.clone())],
+    ))
+    .map_err(e)?;
+    v.project_changed();
+    Ok(json!({ "slide": s.id, "note": note }))
 }
 
 /// Zoom to a mark's box and select it.
@@ -775,6 +795,19 @@ impl Extension for ReviewCommands {
             .needs_project()
             .requires(Permission::Annotate)
             .describe("Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged."),
+        );
+        r.add(
+            Command::with_args(
+                "review.note",
+                "Save review note",
+                Menu::Tools,
+                obj(json!({"note": {"type": "string"}, "slide": slide_prop}), &["note"]),
+                save_note,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Keep a note on the slide for whoever reviews it next (the pair review.note), without deciding anything. The panel saves the note when you leave the box."),
         );
         r.add(
             Command::with_args(

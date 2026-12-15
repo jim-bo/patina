@@ -912,6 +912,17 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("signing off a PHI review")
     }
 
+    /// The real values of a slide's metadata fields by location (as the
+    /// PHI check names them), for a person reviewing its decision sheet.
+    /// Stores that cannot read the slide's file say so.
+    async fn phi_values(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
+        unsupported("reading a slide's metadata values")
+    }
+
     /// Keep the automated PHI check's verdict as the slide's status
     /// ([`crate::setup::phi_after_check`]). Stores without PHI status
     /// ignore it; a server keeps its own.
