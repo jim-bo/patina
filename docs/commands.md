@@ -423,6 +423,22 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
 | `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
 
+## `work`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `work.list` | My work | yes | yes |  | My work, as the start screen shows it: the cases to review on this computer (library projects with a PHI check, with you as their reviewer) and on each signed-in server (cases assigned to you in a review workflow). Each case lists its slides' stages (check, review, second_look, signed_off), the next slide to review and the PHI findings; counts sum them up. |
+| `work.open` | Open from My work | yes |  |  | Open a case's slide from My work: its project, then the slide, with the PHI decision sheet beside it. |
+
+## `workflow`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `workflow.status` | Workflow progress | yes | yes |  | A server project's review workflows with their totals; with workflow, that one in full: each case with its assignee and its slides' stages, and each reviewer's share. |
+| `workflow.create` | Set up a review workflow | yes |  |  | Set up a PHI review workflow on a server project: its reviewers, the cases it covers (a case is the slides sharing a Case pair), guidance and a due date; distribute hands the cases out evenly by slide count. Needs the right to organise the project. |
+| `workflow.assign` | Assign cases | yes |  |  | Give cases of a workflow to one reviewer, or take them back. Needs the right to organise the project. |
+| `workflow.distribute` | Hand out cases | yes |  |  | Hand every unassigned case of a workflow to its reviewers, evenly by slide count. Needs the right to organise the project. |
+
 ## Renamed commands
 
 These ids were renamed so every id reads `namespace.verb-object`. The old ids, and their MCP tool names, still run the new command; new scripts should use the new ids.

@@ -40,6 +40,7 @@ pub mod transform;
 pub mod viewport;
 pub mod wand;
 pub mod wire;
+pub mod work;
 
 pub use access::{Access, Action, GroupRole, PermissionLevel};
 pub use analysis::{Detector, DetectorOutput, JobStatus, Progress, Region};

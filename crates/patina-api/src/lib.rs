@@ -533,6 +533,40 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
+    /// My work: this computer's review cases and each signed-in server's,
+    /// as `{local, servers: [{server, name, work}]}`. `refresh` reloads
+    /// them first.
+    fn my_work(&mut self, refresh: bool) -> Result<Value, String> {
+        let _ = refresh;
+        Err("My work is not available here".into())
+    }
+
+    /// Open a case's slide from My work: the project (on `server`, or in
+    /// the library) and then the slide, whose decision sheet opens with it.
+    fn open_work(
+        &mut self,
+        server: Option<&str>,
+        project: &str,
+        slide: Option<&str>,
+    ) -> Result<Value, String> {
+        let _ = (server, project, slide);
+        Err("My work is not available here".into())
+    }
+
+    /// A review-workflow request to a server project: `op` is `list`,
+    /// `status`, `create`, `assign` or `distribute`, with `args` as the
+    /// `workflow.*` commands take them.
+    fn workflow(
+        &mut self,
+        server: &str,
+        project: &str,
+        op: &str,
+        args: &Value,
+    ) -> Result<Value, String> {
+        let _ = (server, project, op, args);
+        Err("servers are not available here".into())
+    }
+
     /// Ask the app to show its sign-in dialog, with `url` filled in.
     fn request_sign_in(&mut self, url: Option<&str>) {
         let _ = url;

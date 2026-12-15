@@ -2194,6 +2194,104 @@ impl Viewer for State {
         Ok(info)
     }
 
+    fn my_work(&mut self, refresh: bool) -> Result<Value, String> {
+        if refresh {
+            self.refresh_library();
+            let urls: Vec<String> = self
+                .servers
+                .entries
+                .iter()
+                .filter(|e| e.store.is_some())
+                .map(|e| e.url.clone())
+                .collect();
+            for u in urls {
+                let _ = self.servers.refresh(&u);
+            }
+        }
+        let local = self.library.as_ref().map(|l| serde_json::json!(l.work));
+        let servers: Vec<Value> = self
+            .servers
+            .entries
+            .iter()
+            .filter(|e| e.store.is_some())
+            .map(|e| serde_json::json!({ "server": e.url, "name": e.label(), "work": e.work }))
+            .collect();
+        Ok(serde_json::json!({ "local": local, "servers": servers }))
+    }
+
+    fn open_work(
+        &mut self,
+        server: Option<&str>,
+        project: &str,
+        slide: Option<&str>,
+    ) -> Result<Value, String> {
+        let mut info = match server {
+            Some(s) => self.open_server_project(s, project)?,
+            None => self.open_project(project, None)?,
+        };
+        if let Some(sl) = slide {
+            self.open_project_slide(sl)?;
+            info["slide"] = Value::String(sl.to_owned());
+        }
+        Ok(info)
+    }
+
+    fn workflow(
+        &mut self,
+        server: &str,
+        project: &str,
+        op: &str,
+        args: &Value,
+    ) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let project = self
+            .servers
+            .find(server)
+            .and_then(|e| {
+                e.projects
+                    .iter()
+                    .find(|p| p.info.id == project || p.info.name == project)
+            })
+            .map_or_else(|| project.to_owned(), |p| p.info.id.clone());
+        let wf = || {
+            args["workflow"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "workflow is required".to_owned())
+        };
+        let r = match op {
+            "list" => store.workflows(&project, None),
+            "status" => store.workflows(
+                &project,
+                args["workflow"].as_str().filter(|s| !s.is_empty()),
+            ),
+            "create" => {
+                let mut body = args.clone();
+                if let Some(o) = body.as_object_mut() {
+                    o.remove("server");
+                    o.remove("project");
+                }
+                store.create_workflow(&project, body)
+            }
+            "assign" => {
+                let cases: Vec<String> = args["cases"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|c| c.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                store.assign_cases(&project, wf()?, &cases, args["assignee"].as_str())
+            }
+            "distribute" => store.distribute_cases(&project, wf()?),
+            _ => return Err(format!("unknown workflow request {op}")),
+        }
+        .map_err(|e| e.to_string())?;
+        let _ = self.servers.refresh(server);
+        Ok(r)
+    }
+
     fn detections(&self) -> Option<&Detections> {
         self.slide.as_ref().map(|s| &s.detections)
     }

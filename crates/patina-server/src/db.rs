@@ -116,6 +116,8 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
 
 #[path = "study_db.rs"]
 mod study_db;
+#[path = "workflow_db.rs"]
+mod workflow_db;
 
 fn db(e: rusqlite::Error) -> PatinaError {
     PatinaError::Backend(format!("server database: {e}"))
@@ -290,6 +292,7 @@ impl Db {
             }
         }
         study_db::create(&conn).map_err(db)?;
+        workflow_db::create(&conn).map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })

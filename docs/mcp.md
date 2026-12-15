@@ -113,6 +113,7 @@ a PHI status per slide that an agent may tighten but never clear.
 | Check for PHI | `phi_check` (files on this computer) | `phi_check` (files on the server, as a job) |
 | PHI status | `phi_status`, `phi_set` | `phi_status`, `set_phi` |
 | Review queue | the `needs-review` tag and `review_*` | the `needs-review` tag and `review_*` ([review.md](review.md#on-a-patina-server)) |
+| Hand review out to people | `workflow_*` on a server project, `work_list` | `create_workflow`, `assign_cases`, `distribute_cases`, `workflow_status`, `my_work` ([workflows.md](workflows.md)) |
 
 Only the server has: `audit_log` and `annotation_revisions` (history),
 `list_server_files` (browsing the server's slide folders), `list_jobs` and
@@ -150,6 +151,7 @@ current.
 | `edit_undo`, `edit_redo` | Undo and redo, for the agent's and the person's changes alike |
 | `project_new`, `project_open`, `project_add_slides`, `project_list_slides`, `project_open_slide`, `project_tag`, `project_set_metadata`, `project_import_csv`, `project_import_qupath`, `project_link`, `project_move`, `project_paste_display`, ... | Projects: create and open them, add slides, filter, organise into datasets, tag, set and import metadata, copy display settings. See [projects.md](projects.md) |
 | `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, `review_sheet`, ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions; read a slide's PHI decision sheet (a person answers and signs off). See [review.md](review.md) |
+| `work_list`, `work_open`, `workflow_create`, `workflow_assign`, `workflow_distribute`, `workflow_status` | My work and review workflows: the cases to review on this computer and each server, opening one, and handing a server project's cases out to reviewers. See [workflows.md](workflows.md) |
 | `analysis_detectors`, `analysis_detect`, `analysis_status`, `analysis_cancel` | Cell detection (StarDist and any detector an extension adds) on an annotation, a rectangle or the whole slide, in the background. `wait` returns when it has finished. See [analysis.md](analysis.md) |
 | `analysis_list_models`, `analysis_download_models`, `analysis_download_status`, `settings_data_folder` | Download models into the data folder, and get or set that folder |
 | `multiplex_measure`, `multiplex_set_gate`, `multiplex_set_phenotype`, `multiplex_override`, `multiplex_counts`, `multiplex_export_positivity`, `multiplex_compare`, `multiplex_set_channel_names`, ... | Multiplex: compartment measurements, marker gates, phenotypes, counts, positivity export and reader agreement. See [multiplex.md](multiplex.md) |

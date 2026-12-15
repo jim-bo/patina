@@ -396,6 +396,58 @@ impl ServerStore {
         self.req("GET", &format!("{}/phi", Self::p(project)), None)
     }
 
+    /// `GET /my-work`: the signed-in user's review cases across projects.
+    pub fn my_work(&self) -> Result<patina_core::work::MyWork> {
+        self.req("GET", "/my-work", None)
+    }
+
+    /// `GET /projects/{p}/workflows`, or one workflow in full.
+    pub fn workflows(&self, project: &str, workflow: Option<&str>) -> Result<Value> {
+        let base = format!("{}/workflows", Self::p(project));
+        match workflow {
+            Some(w) => self.req("GET", &format!("{base}/{}", seg(w)), None),
+            None => self.req("GET", &base, None),
+        }
+    }
+
+    /// `POST /projects/{p}/workflows`: set up a review workflow. `body` is
+    /// the request as `docs/workflows.md` describes it.
+    pub fn create_workflow(&self, project: &str, body: Value) -> Result<Value> {
+        self.req(
+            "POST",
+            &format!("{}/workflows", Self::p(project)),
+            Some(body),
+        )
+    }
+
+    /// Give `cases` to `assignee`, or take them back with `None`.
+    pub fn assign_cases(
+        &self,
+        project: &str,
+        workflow: &str,
+        cases: &[String],
+        assignee: Option<&str>,
+    ) -> Result<Value> {
+        self.req(
+            "POST",
+            &format!("{}/workflows/{}/assign", Self::p(project), seg(workflow)),
+            Some(json!({ "cases": cases, "assignee": assignee })),
+        )
+    }
+
+    /// Hand the workflow's unassigned cases to its reviewers.
+    pub fn distribute_cases(&self, project: &str, workflow: &str) -> Result<Value> {
+        self.req(
+            "POST",
+            &format!(
+                "{}/workflows/{}/distribute",
+                Self::p(project),
+                seg(workflow)
+            ),
+            Some(json!({})),
+        )
+    }
+
     /// Create a project in `group`, or the user's only group.
     pub fn create_project(
         &self,
