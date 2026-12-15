@@ -28,6 +28,8 @@
 //! * `GET  /api/v1/jobs`, `GET /api/v1/jobs/{id}`,
 //!   `POST /api/v1/jobs/{id}/cancel`.
 
+#[allow(unused_imports)]
+use crate::error::ErrorBody;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -478,7 +480,7 @@ fn may_see(c: &Caller, j: &Job) -> bool {
 }
 
 #[derive(Deserialize)]
-struct JobQuery {
+pub(crate) struct JobQuery {
     project: Option<String>,
     slide: Option<String>,
     /// Only queued and running jobs.
@@ -488,7 +490,19 @@ struct JobQuery {
 }
 
 /// The caller's jobs (administrators: everyone's), newest first.
-async fn list_jobs(State(st): St, c: Caller, Query(q): Query<JobQuery>) -> Json<Vec<JobStatus>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/jobs",
+    tag = "jobs",
+    summary = "Your analysis jobs (administrators: everyone's), newest first",
+    params(("project" = Option<String>, Query, description = "Only this project"), ("slide" = Option<String>, Query, description = "Only this slide"), ("active" = Option<bool>, Query, description = "Only queued and running jobs"), ("limit" = Option<usize>, Query, description = "At most this many (default 100, at most 500)")),
+    responses((status = 200, body = Vec<JobStatus>), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn list_jobs(
+    State(st): St,
+    c: Caller,
+    Query(q): Query<JobQuery>,
+) -> Json<Vec<JobStatus>> {
     let list = st
         .jobs
         .list()
@@ -510,7 +524,19 @@ fn job_of(st: &Server, c: &Caller, id: &str) -> ApiResult<Arc<Job>> {
         .ok_or_else(|| ApiError::not_found(format!("job {id}")))
 }
 
-async fn get_job(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<Json<Value>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/jobs/{id}",
+    tag = "jobs",
+    summary = "One job, with its place in the queue",
+    params(("id" = String, Path, description = "Job id")),
+    responses((status = 200, body = JobStatus), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_job(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
     let j = job_of(&st, &c, &id)?;
     let mut v = serde_json::to_value(j.status()).map_err(ApiError::internal)?;
     if let Some(n) = st.jobs.position(&id) {
@@ -519,7 +545,15 @@ async fn get_job(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiR
     Ok(Json(v))
 }
 
-async fn cancel_job(
+#[utoipa::path(
+    post,
+    path = "/api/v1/jobs/{id}/cancel",
+    tag = "jobs",
+    summary = "Cancel a queued or running job",
+    params(("id" = String, Path, description = "Job id")),
+    responses((status = 200, body = JobStatus), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn cancel_job(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,

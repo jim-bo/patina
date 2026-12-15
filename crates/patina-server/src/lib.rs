@@ -37,6 +37,7 @@ pub mod home;
 pub mod jobs;
 pub mod mcp;
 pub mod oidc;
+pub mod openapi;
 pub mod phi;
 pub mod pixels;
 pub mod review;

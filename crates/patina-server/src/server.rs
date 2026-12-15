@@ -7,6 +7,8 @@
 //! out what is forbidden. A project the caller may not see answers 404, as
 //! if it did not exist.
 
+#[allow(unused_imports)]
+use crate::error::ErrorBody;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -460,7 +462,7 @@ impl FromRequestParts<Arc<Server>> for Caller {
 
 // ---- server and sign-in ----
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ServerInfo {
     pub name: String,
     pub version: String,
@@ -472,7 +474,15 @@ pub struct ServerInfo {
     pub providers: Vec<crate::oidc::ProviderInfo>,
 }
 
-async fn server_info(State(st): St) -> Json<ServerInfo> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/server",
+    tag = "server",
+    summary = "The server: name, version and how to sign in",
+    responses((status = 200, body = ServerInfo)),
+    security(())
+)]
+pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
     let providers = st.sso.providers();
     let mut sign_in = Vec::new();
     if st.passwords_allowed() {
@@ -492,8 +502,8 @@ async fn server_info(State(st): St) -> Json<ServerInfo> {
 
 /// Browser sign-in: a login and password, or a one-time code from a
 /// sign-in link.
-#[derive(Deserialize)]
-struct SessionLogin {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SessionLogin {
     #[serde(default)]
     login: String,
     #[serde(default)]
@@ -504,8 +514,8 @@ struct SessionLogin {
     client: String,
 }
 
-#[derive(Deserialize)]
-struct Login {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct Login {
     login: String,
     password: String,
     /// What the token is for, such as "Patina on laptop".
@@ -513,8 +523,8 @@ struct Login {
     client: String,
 }
 
-#[derive(Serialize)]
-struct LoginReply {
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct LoginReply {
     token: String,
     user: User,
 }
@@ -559,7 +569,16 @@ async fn check_password(
     Ok(user)
 }
 
-async fn login(
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/login",
+    tag = "auth",
+    summary = "Sign in with a password and get a token (desktop app, scripts)",
+    request_body = Login,
+    responses((status = 200, body = LoginReply), (status = 401, description = "Not signed in", body = ErrorBody), (status = 429, description = "Too many attempts", body = ErrorBody)),
+    security(())
+)]
+pub(crate) async fn login(
     State(st): St,
     Peer(peer): Peer,
     Json(b): Json<Login>,
@@ -572,7 +591,14 @@ async fn login(
     Ok(Json(LoginReply { token, user }))
 }
 
-async fn logout(State(st): St, c: Caller) -> ApiResult<StatusCode> {
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/logout",
+    tag = "auth",
+    summary = "Revoke the token used for this request",
+    responses((status = 204, description = "Signed out"), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn logout(State(st): St, c: Caller) -> ApiResult<StatusCode> {
     st.db.revoke_token(&c.token_hash)?;
     st.audit(&c.user, "logout", None, None, json!({}));
     Ok(StatusCode::NO_CONTENT)
@@ -599,7 +625,16 @@ impl Server {
 /// `POST /auth/session`: sign in from the browser. The token goes into an
 /// HttpOnly cookie and is never returned in the body, so page scripts (and
 /// anything injected into the page) cannot read it.
-async fn session_login(
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/session",
+    tag = "auth",
+    summary = "Browser sign-in: sets the HttpOnly session cookie",
+    request_body = SessionLogin,
+    responses((status = 200, description = "Signed in; the cookie is set", body = LoginReply), (status = 401, description = "Not signed in", body = ErrorBody), (status = 429, description = "Too many attempts", body = ErrorBody)),
+    security(())
+)]
+pub(crate) async fn session_login(
     State(st): St,
     Peer(peer): Peer,
     headers: axum::http::HeaderMap,
@@ -647,16 +682,40 @@ async fn session_login(
 /// which signs a browser in as them (`/app/#sign-in=CODE`). `patina serve` asks
 /// its running server for one when started again, since its account has no
 /// password to type.
-async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<serde_json::Value>> {
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/sign-in-link",
+    tag = "auth",
+    summary = "A one-time sign-in link for the browser (10 minutes, single use)",
+    responses((status = 200, body = SignInLink), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<SignInLink>> {
     let code = st.sign_in_code(&c.user.login)?;
     st.audit(&c.user, "sign-in-link", None, None, json!({}));
-    Ok(Json(
-        json!({ "code": code, "path": format!("/app/#sign-in={code}") }),
-    ))
+    Ok(Json(SignInLink {
+        path: format!("/app/#sign-in={code}"),
+        code,
+    }))
+}
+
+/// A one-time browser sign-in link.
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct SignInLink {
+    /// The one-time code (10 minutes, single use).
+    code: String,
+    /// The path to open, relative to the server.
+    path: String,
 }
 
 /// `DELETE /auth/session`: sign out in the browser.
-async fn session_logout(State(st): St, c: Caller) -> ApiResult<Response> {
+#[utoipa::path(
+    delete,
+    path = "/api/v1/auth/session",
+    tag = "auth",
+    summary = "Browser sign-out: ends the session and clears the cookie",
+    responses((status = 204, description = "Signed out"), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn session_logout(State(st): St, c: Caller) -> ApiResult<Response> {
     st.db.revoke_token(&c.token_hash)?;
     st.audit(
         &c.user,
@@ -672,13 +731,20 @@ async fn session_logout(State(st): St, c: Caller) -> ApiResult<Response> {
         .into_response())
 }
 
-#[derive(Serialize)]
-struct Me {
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct Me {
     user: User,
     groups: Vec<Membership>,
 }
 
-async fn me(State(st): St, c: Caller) -> ApiResult<Json<Me>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/me",
+    tag = "users",
+    summary = "Who is signed in, and their groups",
+    responses((status = 200, body = Me), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn me(State(st): St, c: Caller) -> ApiResult<Json<Me>> {
     let groups = st.db.memberships(c.user.id)?;
     Ok(Json(Me {
         user: c.user,
@@ -698,13 +764,20 @@ fn require_admin(u: &User) -> ApiResult<()> {
     }
 }
 
-async fn list_users(State(st): St, c: Caller) -> ApiResult<Json<Vec<User>>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/users",
+    tag = "users",
+    summary = "All users (administrators)",
+    responses((status = 200, body = Vec<User>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+)]
+pub(crate) async fn list_users(State(st): St, c: Caller) -> ApiResult<Json<Vec<User>>> {
     require_admin(&c.user)?;
     Ok(Json(st.db.list_users()?))
 }
 
-#[derive(Deserialize)]
-struct NewUser {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct NewUser {
     login: String,
     #[serde(default)]
     display_name: String,
@@ -713,7 +786,19 @@ struct NewUser {
     admin: bool,
 }
 
-async fn create_user(State(st): St, c: Caller, Json(b): Json<NewUser>) -> ApiResult<Json<User>> {
+#[utoipa::path(
+    post,
+    path = "/api/v1/users",
+    tag = "users",
+    summary = "Add a user (administrators)",
+    request_body = NewUser,
+    responses((status = 200, body = User), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+)]
+pub(crate) async fn create_user(
+    State(st): St,
+    c: Caller,
+    Json(b): Json<NewUser>,
+) -> ApiResult<Json<User>> {
     require_admin(&c.user)?;
     let hash = auth::hash_password(&b.password).map_err(ApiError::bad)?;
     let u = st
@@ -730,15 +815,24 @@ async fn create_user(State(st): St, c: Caller, Json(b): Json<NewUser>) -> ApiRes
     Ok(Json(u))
 }
 
-#[derive(Deserialize)]
-struct UserPatch {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct UserPatch {
     #[serde(default)]
     password: Option<String>,
     #[serde(default)]
     disabled: Option<bool>,
 }
 
-async fn update_user(
+#[utoipa::path(
+    patch,
+    path = "/api/v1/users/{login}",
+    tag = "users",
+    summary = "Change a password or disable a user (administrators)",
+    params(("login" = String, Path, description = "The user's login")),
+    request_body = UserPatch,
+    responses((status = 200, body = User), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn update_user(
     State(st): St,
     c: Caller,
     UrlPath(login): UrlPath<String>,
@@ -773,7 +867,14 @@ async fn update_user(
 }
 
 /// Admins see every group; others see their own.
-async fn list_groups(State(st): St, c: Caller) -> ApiResult<Json<Vec<Group>>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/groups",
+    tag = "groups",
+    summary = "Groups: all for administrators, otherwise your own",
+    responses((status = 200, body = Vec<Group>), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn list_groups(State(st): St, c: Caller) -> ApiResult<Json<Vec<Group>>> {
     if c.user.admin {
         Ok(Json(st.db.list_groups()?))
     } else {
@@ -787,15 +888,27 @@ async fn list_groups(State(st): St, c: Caller) -> ApiResult<Json<Vec<Group>>> {
     }
 }
 
-#[derive(Deserialize)]
-struct NewGroup {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct NewGroup {
     name: String,
     #[serde(default)]
     description: String,
     level: PermissionLevel,
 }
 
-async fn create_group(State(st): St, c: Caller, Json(b): Json<NewGroup>) -> ApiResult<Json<Group>> {
+#[utoipa::path(
+    post,
+    path = "/api/v1/groups",
+    tag = "groups",
+    summary = "Add a group (administrators)",
+    request_body = NewGroup,
+    responses((status = 200, body = Group), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+)]
+pub(crate) async fn create_group(
+    State(st): St,
+    c: Caller,
+    Json(b): Json<NewGroup>,
+) -> ApiResult<Json<Group>> {
     require_admin(&c.user)?;
     let g = st
         .db
@@ -822,8 +935,8 @@ fn require_group_owner(st: &Server, u: &User, group: i64) -> ApiResult<()> {
     }
 }
 
-#[derive(Deserialize)]
-struct GroupPatch {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct GroupPatch {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -832,7 +945,16 @@ struct GroupPatch {
     level: Option<PermissionLevel>,
 }
 
-async fn update_group(
+#[utoipa::path(
+    patch,
+    path = "/api/v1/groups/{id}",
+    tag = "groups",
+    summary = "Rename a group or change its permission level",
+    params(("id" = i64, Path, description = "Group id")),
+    request_body = GroupPatch,
+    responses((status = 200, body = Group), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn update_group(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<i64>,
@@ -856,7 +978,15 @@ async fn update_group(
     Ok(Json(g))
 }
 
-async fn group_members(
+#[utoipa::path(
+    get,
+    path = "/api/v1/groups/{id}/members",
+    tag = "groups",
+    summary = "A group's members and their roles",
+    params(("id" = i64, Path, description = "Group id")),
+    responses((status = 200, body = Vec<Member>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+)]
+pub(crate) async fn group_members(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<i64>,
@@ -867,12 +997,21 @@ async fn group_members(
     Ok(Json(st.db.members(id)?))
 }
 
-#[derive(Deserialize)]
-struct SetRole {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SetRole {
     role: GroupRole,
 }
 
-async fn set_member(
+#[utoipa::path(
+    put,
+    path = "/api/v1/groups/{id}/members/{login}",
+    tag = "groups",
+    summary = "Add someone to a group or change their role (group owners)",
+    params(("id" = i64, Path, description = "Group id"), ("login" = String, Path, description = "The user's login")),
+    request_body = SetRole,
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn set_member(
     State(st): St,
     c: Caller,
     UrlPath((id, login)): UrlPath<(i64, String)>,
@@ -892,7 +1031,15 @@ async fn set_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn remove_member(
+#[utoipa::path(
+    delete,
+    path = "/api/v1/groups/{id}/members/{login}",
+    tag = "groups",
+    summary = "Remove someone from a group (group owners)",
+    params(("id" = i64, Path, description = "Group id"), ("login" = String, Path, description = "The user's login")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn remove_member(
     State(st): St,
     c: Caller,
     UrlPath((id, login)): UrlPath<(i64, String)>,
@@ -915,7 +1062,7 @@ async fn remove_member(
 
 /// A project as the server lists it: the project, where it sits, and what
 /// the caller may do in it.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ServerProject {
     #[serde(flatten)]
     pub info: ProjectInfo,
@@ -950,7 +1097,14 @@ fn futures_now<T>(f: impl Future<Output = patina_core::Result<T>>) -> patina_cor
     pixels::pollster_block_on(f)
 }
 
-async fn list_projects(State(st): St, c: Caller) -> ApiResult<Json<Vec<ServerProject>>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects",
+    tag = "projects",
+    summary = "Projects you may see, with your access to each",
+    responses((status = 200, body = Vec<ServerProject>), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn list_projects(State(st): St, c: Caller) -> ApiResult<Json<Vec<ServerProject>>> {
     let mut out = Vec::new();
     for row in st.db.projects()? {
         if let Some(p) = server_project(&st, &c.user, &row)? {
@@ -960,8 +1114,8 @@ async fn list_projects(State(st): St, c: Caller) -> ApiResult<Json<Vec<ServerPro
     Ok(Json(out))
 }
 
-#[derive(Deserialize)]
-struct NewProject {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct NewProject {
     name: String,
     #[serde(default)]
     description: String,
@@ -970,7 +1124,15 @@ struct NewProject {
     group: Option<String>,
 }
 
-async fn create_project(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects",
+    tag = "projects",
+    summary = "Make a project in one of your groups",
+    request_body = NewProject,
+    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+)]
+pub(crate) async fn create_project(
     State(st): St,
     c: Caller,
     Json(b): Json<NewProject>,
@@ -1066,7 +1228,15 @@ fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
     }
 }
 
-async fn get_project(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}",
+    tag = "projects",
+    summary = "One project",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = ServerProject), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_project(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1076,7 +1246,15 @@ async fn get_project(
     Ok(Json(sp))
 }
 
-async fn get_access(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/access",
+    tag = "projects",
+    summary = "What you may do in a project, and why",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Access), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_access(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1085,8 +1263,8 @@ async fn get_access(
     Ok(Json(access))
 }
 
-#[derive(Deserialize)]
-struct ProjectPatch {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct ProjectPatch {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -1097,7 +1275,16 @@ struct ProjectPatch {
     group: Option<String>,
 }
 
-async fn update_project(
+#[utoipa::path(
+    patch,
+    path = "/api/v1/projects/{p}",
+    tag = "projects",
+    summary = "Rename a project, change its description or move it to another group",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = ProjectPatch,
+    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn update_project(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1144,7 +1331,15 @@ async fn update_project(
 }
 
 /// Deleting moves the project file to `trash/` in the data folder.
-async fn delete_project(
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{p}",
+    tag = "projects",
+    summary = "Delete a project (it moves to the server's trash)",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 204, description = "Deleted"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete_project(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1178,7 +1373,15 @@ fn public_slide(project: &str, mut s: Slide) -> Slide {
     s
 }
 
-async fn list_slides(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides",
+    tag = "slides",
+    summary = "A project's slides",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<SlideRef>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_slides(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1206,7 +1409,15 @@ async fn query_slides(
     Ok(Json(v.into_iter().map(|s| public_slide(&p, s)).collect()))
 }
 
-async fn get_slide(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}",
+    tag = "slides",
+    summary = "One slide with its details, tags and metadata",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = Slide), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_slide(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -1218,12 +1429,21 @@ async fn get_slide(
     )))
 }
 
-#[derive(Serialize, Deserialize)]
-struct Created {
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub(crate) struct Created {
     id: String,
 }
 
-async fn add_slide(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides",
+    tag = "slides",
+    summary = "Add a slide from the server's slide folders",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = NewSlide,
+    responses((status = 200, body = Created), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn add_slide(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -2212,7 +2432,7 @@ fn name_is_zarr(p: &Path) -> bool {
 // ---- audit ----
 
 #[derive(Deserialize)]
-struct AuditQuery {
+pub(crate) struct AuditQuery {
     #[serde(default)]
     project: Option<String>,
     #[serde(default)]
@@ -2223,7 +2443,15 @@ struct AuditQuery {
 
 /// Admins read the whole log; a project's owner (or a group owner) reads
 /// that project's entries.
-async fn audit_log(
+#[utoipa::path(
+    get,
+    path = "/api/v1/audit",
+    tag = "audit",
+    summary = "The audit log: all of it for administrators, a project's for its owners",
+    params(("project" = Option<String>, Query, description = "Only this project"), ("before" = Option<i64>, Query, description = "Entries before this id, for paging"), ("limit" = Option<usize>, Query, description = "At most this many (default 100)")),
+    responses((status = 200, body = Vec<AuditEntry>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+)]
+pub(crate) async fn audit_log(
     State(st): St,
     c: Caller,
     Query(q): Query<AuditQuery>,
@@ -2378,6 +2606,7 @@ pub fn app(server: Arc<Server>) -> Router {
         .merge(crate::mcp::routes(server.clone()))
         .merge(crate::site::routes(server.clone()))
         .merge(crate::home::routes(server.clone()))
+        .merge(crate::openapi::routes(server.clone()))
         .merge(crate::studies::routes(server))
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {

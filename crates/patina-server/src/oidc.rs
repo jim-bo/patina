@@ -184,7 +184,7 @@ pub struct MapRule {
 }
 
 /// What `GET /server` says about a provider.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ProviderInfo {
     pub id: String,
     pub label: String,

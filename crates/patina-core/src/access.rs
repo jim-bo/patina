@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 /// A group's permission level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum PermissionLevel {
     Private,
     ReadOnly,
@@ -58,6 +59,7 @@ impl PermissionLevel {
 /// A member's role in a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum GroupRole {
     Member,
     /// Manages the group's members and may change every project in it.
@@ -96,6 +98,7 @@ impl Action {
 
 /// What the signed-in user may do in one project, and why not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Access {
     /// The signed-in user's login.
     pub user: String,

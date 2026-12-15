@@ -12,6 +12,7 @@ use crate::work::MyWork;
 /// Everything on the home page, already filtered by what the caller may
 /// see, in one reply.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HomeSummary {
     /// The server's name.
     pub server: String,
@@ -42,6 +43,7 @@ pub struct HomeSummary {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HomeUser {
     pub login: String,
     pub name: String,
@@ -50,6 +52,7 @@ pub struct HomeUser {
 
 /// A slide someone opened, with where to open it again.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RecentSlide {
     pub project: String,
     pub project_name: String,
@@ -60,6 +63,7 @@ pub struct RecentSlide {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HomeProject {
     pub id: String,
     pub name: String,
@@ -76,6 +80,7 @@ pub struct HomeProject {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HomeHelp {
     /// The documentation, when the server has some or links to some.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,6 +90,7 @@ pub struct HomeHelp {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HomeAdmin {
     pub users: usize,
     pub groups: usize,

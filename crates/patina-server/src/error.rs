@@ -138,3 +138,21 @@ impl From<axum::extract::rejection::JsonRejection> for ApiError {
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
+
+/// The JSON body of every error reply, as documented in the API reference.
+#[allow(dead_code)]
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct ErrorBody {
+    /// What went wrong, as a stable code: `bad_request`, `unauthorized`,
+    /// `forbidden`, `not_found`, `conflict`, `unsupported`, `rate_limited`
+    /// or `internal`.
+    pub error: String,
+    /// A sentence for people.
+    pub message: String,
+    /// On a `conflict`: the revision the client expected.
+    pub expected: Option<u64>,
+    /// On a `conflict`: the revision the server has.
+    pub actual: Option<u64>,
+    /// On `rate_limited`: seconds to wait (also sent as `Retry-After`).
+    pub retry_after: Option<u64>,
+}

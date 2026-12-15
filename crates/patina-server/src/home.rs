@@ -3,6 +3,8 @@
 //! `POST /api/v1/projects/{p}/slides/{s}/opened` so the page can offer
 //! them again.
 
+#[allow(unused_imports)]
+use crate::error::ErrorBody;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -142,7 +144,14 @@ pub(crate) fn origin(st: &Server, headers: &axum::http::HeaderMap) -> String {
 }
 
 /// `GET /api/v1/home`.
-async fn home(
+#[utoipa::path(
+    get,
+    path = "/api/v1/home",
+    tag = "home",
+    summary = "Everything on your home page: continue, work, projects, recent slides, help",
+    responses((status = 200, body = HomeSummary), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn home(
     State(st): St,
     c: Caller,
     headers: axum::http::HeaderMap,
@@ -153,7 +162,15 @@ async fn home(
 
 /// `POST /api/v1/projects/{p}/slides/{s}/opened`: the viewer opened the
 /// slide. Anyone who may see the project may say so.
-async fn opened(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/{s}/opened",
+    tag = "home",
+    summary = "The viewer opened this slide (for Continue and Recent slides)",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 204, description = "Recorded"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn opened(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,

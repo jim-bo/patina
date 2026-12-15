@@ -9,7 +9,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-patina-core.workspace = true
+patina-core = { workspace = true, features = ["openapi"] }
 patina-slide.workspace = true
 patina-project.workspace = true
 patina-analysis.workspace = true
@@ -21,6 +21,7 @@ axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
 tower = { version = "0.5", features = ["util"] }
+flate2 = "1"
 tower-http = { version = "0.6", features = ["trace", "fs", "set-header", "compression-gzip"] }
 moka = { version = "0.12", features = ["sync"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
@@ -41,6 +42,7 @@ openidconnect = { version = "4.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 toml = "1"
 # The server's own pages (landing, sign-in), themeable without Rust.
+utoipa = { version = "6", features = ["preserve_order", "preserve_path_order", "non_strict_integers"] }
 minijinja = { version = "3", features = ["serde", "urlencode"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 

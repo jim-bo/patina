@@ -22,12 +22,14 @@ use crate::source::TileSource;
 /// outline of the annotation it came from. Objects whose centroid falls
 /// outside the outline are dropped.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Region {
     /// `[x0, y0, x1, y1]` in level-0 pixels.
     pub bounds: [f64; 4],
     /// Outer rings and holes of the annotation, in level-0 pixels; empty
     /// for the whole box. Even-odd rule, so holes need no marking.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<Vec<Vec<f32>>>))]
     pub rings: Vec<Ring>,
     /// Id of the annotation, recorded as each detection's parent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -238,6 +240,7 @@ pub fn merge_measurements(
 /// A background analysis job on a Patina server, as its API reports it.
 /// The desktop app, the browser build and agents read the same shape.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct JobStatus {
     pub id: String,
     /// `detect`, `measure` or `models` (a model download).

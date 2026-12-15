@@ -131,6 +131,9 @@ Agent commands: `server.sign-in`, `server.sign-in-methods`,
 
 ## The HTTP API
 
+The [API reference](api.md) describes the main endpoints in OpenAPI form;
+each server also shows it at `/api/docs`.
+
 Everything is JSON under `/api/v1`, with `Authorization: Bearer <token>`.
 The browser version signs in with an HttpOnly session cookie instead, and
 must send an `x-patina-csrf` header on anything that changes data (see
