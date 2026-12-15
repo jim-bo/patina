@@ -999,9 +999,9 @@ fn folder_service(
     Error = std::convert::Infallible,
     Future = impl Send,
 > + Clone
-       + Send
-       + Sync
-       + 'static {
++ Send
++ Sync
++ 'static {
     use tower::ServiceBuilder;
     let files = tower_http::services::ServeDir::new(dir).append_index_html_on_directories(true);
     ServiceBuilder::new()

@@ -16,6 +16,7 @@
 - [Explore](explore.md)
 - [Review queues](review.md)
 - [PHI check](phi.md)
+- [My work and review workflows](workflows.md)
 
 # Server and browser
 
