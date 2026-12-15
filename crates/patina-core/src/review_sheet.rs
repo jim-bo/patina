@@ -1037,6 +1037,86 @@ pub fn redacted_marks(slide: &Slide) -> Vec<String> {
         .collect()
 }
 
+/// What a de-identified copy of a signed-off slide leaves out, from the
+/// reviewer's answers: the plan [`patina_phi::deid`] carries out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CopyPlan {
+    /// Inventory locations answered `strip`.
+    pub strip: Vec<String>,
+    /// Inventory locations answered `keep` (a claim they identify no one).
+    pub keep: Vec<String>,
+    /// Associated images answered `keep`; every other one is left out
+    /// (`crop` too, until cropping is built).
+    pub keep_images: Vec<String>,
+    /// Associated images answered `crop`.
+    pub crop_images: Vec<String>,
+    /// Regions to black out, `[left, top, right, bottom]` in level-0
+    /// pixels: `Redact` annotations and marks answered `redact`.
+    pub redact: Vec<[f64; 4]>,
+}
+
+/// The pair on the original naming its de-identified copy's slide id.
+pub const KEY_COPY_SLIDE: &str = "review.copy_slide";
+
+/// The copy plan for a signed-off slide. Refuses a slide that is not
+/// signed off, or that a second checker sent back.
+pub fn copy_plan(slide: &Slide, features: &Value) -> Result<CopyPlan, String> {
+    if review::pair(slide, KEY_OUTCOME).is_none_or(str::is_empty) {
+        return Err(format!(
+            "{} is not signed off; answer its decision sheet and sign it off first",
+            slide.name
+        ));
+    }
+    if review::pair(slide, KEY_SECOND) == Some(Verdict::SendBack.id()) {
+        return Err(format!(
+            "{} was sent back by its second checker",
+            slide.name
+        ));
+    }
+    let mut plan = CopyPlan::default();
+    for (k, a) in answers(slide) {
+        if let Some(loc) = k.strip_prefix("field:") {
+            match a {
+                Answer::Keep => plan.keep.push(loc.to_owned()),
+                Answer::Strip => plan.strip.push(loc.to_owned()),
+                _ => {}
+            }
+        } else if let Some(name) = k.strip_prefix("image:") {
+            match a {
+                Answer::Keep => plan.keep_images.push(name.to_owned()),
+                Answer::Crop => plan.crop_images.push(name.to_owned()),
+                _ => {}
+            }
+        }
+    }
+    for f in review::slide_redactions(slide, features) {
+        let mut b = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        fn walk(v: &Value, b: &mut [f64; 4]) {
+            match v.as_array() {
+                Some(a) if a.len() >= 2 && a[0].is_number() && a[1].is_number() => {
+                    let (x, y) = (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0));
+                    b[0] = b[0].min(x);
+                    b[1] = b[1].min(y);
+                    b[2] = b[2].max(x);
+                    b[3] = b[3].max(y);
+                }
+                Some(a) => a.iter().for_each(|c| walk(c, b)),
+                None => {}
+            }
+        }
+        walk(&f["geometry"]["coordinates"], &mut b);
+        if b[0] < b[2] && b[1] < b[3] {
+            plan.redact.push(b);
+        }
+    }
+    Ok(plan)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

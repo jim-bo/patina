@@ -161,7 +161,7 @@ Workflows are kept in the server database (`workflow` and `workflow_case`
 tables, added when the server starts); the rules live in
 `patina_core::work`, so the desktop start screen and the server agree.
 
-## Not yet
+## Shared copies
 
-De-identified copies made from the signed-off answers are the next step;
-see the plan.
+A slide signed off with PHI to remove gets a de-identified copy from its
+answers: see [review.md](review.md#de-identified-copies).

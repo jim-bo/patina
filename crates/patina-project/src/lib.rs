@@ -445,6 +445,15 @@ impl LocalStore {
     }
 
     /// Write slides' PHI status (the rules are the callers').
+    /// Where de-identified copies go: a `deidentified` folder beside the
+    /// library or project file (the temp folder for a store in memory).
+    fn copies_dir(&self) -> PathBuf {
+        self.path.as_deref().and_then(Path::parent).map_or_else(
+            || std::env::temp_dir().join("patina-deidentified"),
+            |d| d.join("deidentified"),
+        )
+    }
+
     fn write_phi(&self, ids: &[i64], state: &str, reason: &str, by: &str) -> Result<()> {
         let t = now();
         self.with(|c| {
@@ -1325,6 +1334,25 @@ impl ProjectStore for LocalStore {
             patina_core::review_sheet::write_sign_off(self, project, slide, &by, note).await?;
         self.write_phi(&[id], state, &reason, &by)?;
         Ok(state.to_owned())
+    }
+
+    async fn make_deid_copy(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<serde_json::Value> {
+        self.within(project)?;
+        let by = self.actor();
+        let dir = self.copies_dir();
+        let made = patina_phi::deid::make_copy(self, project, slide, &dir, &by).await?;
+        let id = self.slide_ids(self.within(project)?, std::slice::from_ref(&made.slide))?[0];
+        self.write_phi(
+            &[id],
+            "deidentified",
+            "de-identified copy of a signed-off slide",
+            &by,
+        )?;
+        Ok(serde_json::to_value(&made).unwrap_or_default())
     }
 
     async fn second_check_phi(

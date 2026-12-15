@@ -797,6 +797,18 @@ impl ProjectStore for ServerStore {
         Ok(v["phi"].as_str().map(str::to_owned))
     }
 
+    async fn make_deid_copy(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<serde_json::Value> {
+        self.req(
+            "POST",
+            &format!("{}/review/copy", Self::p(project)),
+            Some(json!({ "slide": slide })),
+        )
+    }
+
     async fn sign_off_phi(
         &self,
         project: &ProjectId,

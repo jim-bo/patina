@@ -16,6 +16,10 @@ serde_json.workspace = true
 regex = "1"
 roxmltree = "0.21"
 sha2 = "0.10"
+# De-identified copies: re-encoding the few tiles a redaction touches.
+flate2 = "1"
+weezl = "0.1"
+jpeg-encoder = "0.6"
 toml = "1"
 # DICOM attributes. Already built for wsi-rs's DICOM WSI reader.
 dicom-object = "0.9"

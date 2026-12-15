@@ -587,6 +587,51 @@ async fn second_check(
     Ok(Json(v))
 }
 
+#[derive(Deserialize)]
+struct CopyBody {
+    slide: String,
+}
+
+/// Make a de-identified copy of a signed-off slide from its answers
+/// (`patina_phi::deid`), in `deidentified/<project>` under the server's
+/// data folder, and add it to the project with PHI status `deidentified`.
+/// Needs the right to organise (it adds a slide); audited as `review_copy`.
+async fn make_copy(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<CopyBody>,
+) -> ApiResult<Json<Value>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let s = any_slide(&h, &b.slide).await?;
+    let dir = st.config().data_dir.join("deidentified").join(&p);
+    let made = patina_phi::deid::make_copy(&h.store, &p_id(&h), &s.id, &dir, &c.user.login)
+        .await
+        .map_err(|e| ApiError::bad(e.to_string()))?;
+    st.db.set_phi(
+        &p,
+        std::slice::from_ref(&made.slide),
+        "deidentified",
+        &c.user.login,
+    )?;
+    st.audit(
+        &c.user,
+        "review_copy",
+        Some(&p),
+        Some(&s.id),
+        json!({
+            "copy": made.slide,
+            "profile": made.report.profile,
+            "images_dropped": made.report.images_dropped,
+            "fields_dropped": made.report.fields_dropped.len(),
+            "tiles_redacted": made.report.tiles_redacted,
+        }),
+    );
+    let mut v = json!(made);
+    v["report"]["path"] = json!(made.name);
+    Ok(Json(v))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     let base = "/api/v1/projects/{p}/review";
     Router::new()
@@ -600,6 +645,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/answer"), post(answer))
         .route(&format!("{base}/sign-off"), post(sign_off))
         .route(&format!("{base}/second-check"), post(second_check))
+        .route(&format!("{base}/copy"), post(make_copy))
 }
 
 #[cfg(test)]

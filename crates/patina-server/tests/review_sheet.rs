@@ -316,3 +316,146 @@ fn a_person_answers_the_sheet_and_signs_off() {
         "{names}"
     );
 }
+
+/// A de-identified copy made on the server from a signed-off slide's
+/// answers, on a small synthetic SVS with a made-up date and user.
+#[test]
+fn the_server_makes_a_deidentified_copy() {
+    use patina_core::project::ProjectStore;
+    use patina_phi::synth::{Page, Tag, aperio_description, write_tiff};
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let path = root.join("CASE-77.svs");
+    let desc = aperio_description(&[
+        ("MPP", "0.5"),
+        ("Date", "12/01/26"),
+        ("User", "Jane Testperson"),
+    ]);
+    let page = |w: u32, tile| Page {
+        width: w,
+        height: w,
+        rgb: vec![150; (w * w * 3) as usize],
+        tags: vec![Tag::Ascii(270, desc.clone())],
+        tile,
+    };
+    write_tiff(&path, &[page(512, Some(256)), page(64, None)]).unwrap();
+    let roots = vec![root.clone()];
+    let data = tempfile::tempdir().unwrap();
+    let data_dir = data.path().to_path_buf();
+    let t = start(move |_| Config {
+        data_dir,
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "PHI", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": [{"path": path.to_string_lossy()}]}),
+    );
+    let id = ok(&r)["slides"][0]["id"].as_str().unwrap().to_owned();
+    let report = json!({
+        "checked_at": "2026-12-14T10:00:00Z",
+        "findings": [
+            {"location": "tiff/ifd[0]/tag 270/aperio/Date", "kind": "date", "severity": "high", "excerpt": "12/0*/2*"}
+        ],
+        "regions": []
+    });
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&id),
+        "phi",
+        &[("PHI report".to_owned(), report.to_string())],
+    ))
+    .unwrap();
+
+    // Not signed off yet: refused, and nothing is written.
+    let e = pollster::block_on(ProjectStore::make_deid_copy(&alice, &p, &id)).unwrap_err();
+    assert!(e.to_string().contains("not signed off"), "{e}");
+
+    let answers = std::collections::BTreeMap::from([(
+        "field:tiff/ifd[0]/tag 270/aperio/Date".to_owned(),
+        patina_core::review_sheet::Answer::Strip,
+    )]);
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&id),
+        "review",
+        &[patina_core::review_sheet::answers_pair(&answers)],
+    ))
+    .unwrap();
+    pollster::block_on(ProjectStore::sign_off_phi(&alice, &p, &id, None)).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let made = pollster::block_on(ProjectStore::make_deid_copy(&alice, &p, &id)).unwrap();
+    let copy = made["slide"].as_str().unwrap().to_owned();
+    let name = made["name"].as_str().unwrap();
+    assert!(
+        name.starts_with("deid-") && name.ends_with(".svs"),
+        "{made}"
+    );
+    // The reply names the file, never the server's folders.
+    assert_eq!(made["report"]["path"], name, "{made}");
+    assert_eq!(
+        made["report"]["images_dropped"].as_array().unwrap().len(),
+        1,
+        "{made}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before, "original changed");
+
+    let file = data.path().join("deidentified").join(&p).join(name);
+    let bytes = std::fs::read(&file).unwrap();
+    for phi in ["12/01/26", "Jane Testperson", "CASE-77"] {
+        assert!(
+            !bytes.windows(phi.len()).any(|w| w == phi.as_bytes()),
+            "{phi} in the copy"
+        );
+    }
+    let st = pollster::block_on(ProjectStore::phi_states(&alice, &p)).unwrap();
+    assert_eq!(
+        st.iter().find(|s| s.slide == copy).unwrap().phi,
+        "deidentified",
+        "{st:?}"
+    );
+    assert_eq!(
+        st.iter().find(|s| s.slide == id).unwrap().phi,
+        "contains_phi",
+        "{st:?}"
+    );
+    let orig = pollster::block_on(alice.get_slide(&p, &id)).unwrap();
+    assert!(
+        orig.metadata
+            .iter()
+            .any(|kv| kv.key == "review.copy_slide" && kv.value == copy),
+        "{orig:?}"
+    );
+    let r = call(&t, at, "audit_log", json!({"project": p}));
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("review_copy"),
+        "{r}"
+    );
+}
