@@ -1,0 +1,43 @@
+# Install
+
+## Download
+
+Each [release](https://github.com/jim-bo/patina/releases) has:
+
+| System | File |
+| --- | --- |
+| macOS (Apple silicon and Intel) | `patina-<version>-macos-universal.dmg`, or the `.app.zip` |
+| Linux (x86-64) | `patina-<version>-linux-x86_64.AppImage`, or the `.tar.gz` |
+| Windows (x86-64) | `patina-<version>-windows-x86_64.zip` |
+
+`SHA256SUMS.txt` lists each file's checksum. On macOS, open the disk image
+and drag Patina to Applications ([Patina on the Mac](mac.md)).
+
+The download holds the desktop app (`patina`), which also runs a server on
+this computer (`patina serve`), and the shared server (`patina-server`).
+
+## Build from source
+
+Rust 1.99 or newer is needed; there is no C library to install, since slides
+are read by the pure-Rust [wsi-rs](https://github.com/frames-sg/wsi-rs).
+
+```sh
+git clone https://github.com/jim-bo/patina
+cd patina
+cargo run --release -p patina-app                       # empty window: File menu to open a slide
+cargo run --release -p patina-app -- slide.svs          # open a slide file
+cargo run --release -p patina-app -- --demo             # a generated H&E-like slide, no file needed
+cargo run --release -p patina-app -- --demo-multiplex   # a generated 6-channel, 16-bit slide
+```
+
+The browser version is built separately with
+[trunk](https://trunkrs.dev); see [Patina in the browser](web.md).
+
+## First steps
+
+Drag to pan, scroll or pinch to zoom, double-click to zoom in. Every action
+is a command in the menus with a shortcut; the [command
+reference](commands.md) lists them all. `+` and `-` zoom, `0` fits the
+slide, `1` to `9` show or hide channels, and `M` `R` `O` `L` `P` `V` `B` `.`
+pick QuPath's drawing tools (move, rectangle, ellipse, line, polygon,
+polyline, brush, points).

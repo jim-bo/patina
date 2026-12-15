@@ -98,7 +98,7 @@ before but never checked are checked when they are registered again.
 
 ## Catalog entries (schema 1)
 
-One TOML file per dataset in [`catalog/`](../../catalog), compiled into the
+One TOML file per dataset in [`catalog/`](https://github.com/jim-bo/patina/tree/main/catalog), compiled into the
 app. A group can keep its own entries (for example its hospital bucket) in
 `<config>/catalog/` or a folder named by `PATINA_CATALOG` or
 `patina catalog --catalog DIR`; an entry with the same id replaces the
@@ -199,7 +199,7 @@ key  url  size  checksum  case  slide  role  dataset  stain  licence  action
 - `--against OLD` reports files added, removed and changed (size or
   checksum) and exits non-zero when there are any.
 - Locks for small datasets are committed under
-  [`catalog/locks/`](../../catalog/locks) (decision 6), and a unit test checks
+  [`catalog/locks/`](https://github.com/jim-bo/patina/tree/main/catalog/locks) (decision 6), and a unit test checks
   they still follow their entry's rules.
 
 `patina catalog fetch` downloads a file of a lock into `<name>.part`,

@@ -106,7 +106,7 @@ streaming).
 
 | Source | What | Size | Access | Licence | Range | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/) | One or more slides per vendor format (Aperio, Hamamatsu, MIRAX, Philips, Leica, Ventana, DICOM, Olympus, Zeiss) | About 10 GB | HTTPS; `index.json` with SHA-256 | CC0 or freely redistributable, per file | Yes (static files) | Already in [test-corpus/corpus.toml](../../test-corpus/corpus.toml); refused from the cloud container, fetched by CI |
+| [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/) | One or more slides per vendor format (Aperio, Hamamatsu, MIRAX, Philips, Leica, Ventana, DICOM, Olympus, Zeiss) | About 10 GB | HTTPS; `index.json` with SHA-256 | CC0 or freely redistributable, per file | Yes (static files) | Already in [test-corpus/corpus.toml](https://github.com/jim-bo/patina/blob/main/test-corpus/corpus.toml); refused from the cloud container, fetched by CI |
 | [OME sample images](https://ome-model.readthedocs.io/en/stable/ome-tiff/data.html) | OME-TIFF reference files (brightfield and fluorescence) | A few GB | HTTPS at downloads.openmicroscopy.org | Per image | Yes | In the corpus; refused here |
 | Orion registration pairs | H&E and IF crops of Orion CRC01 made locally by `scripts/make-registration-pairs.py` | Derived | Built from the Orion bucket | As Orion | — | Already in the project |
 

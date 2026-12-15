@@ -456,3 +456,37 @@ fn patina_serve_signs_in_with_a_link() {
             .contains("location.replace(\"/app/\" + location.hash)")
     );
 }
+
+#[test]
+fn the_documentation_is_at_docs() {
+    let t = start(|d| {
+        let docs = d.join("book");
+        std::fs::create_dir_all(docs.join("reference")).unwrap();
+        std::fs::write(docs.join("index.html"), "<title>Patina docs</title>").unwrap();
+        std::fs::write(
+            docs.join("reference/index.html"),
+            "<title>Reference</title>",
+        )
+        .unwrap();
+        Config {
+            docs_dir: Some(docs),
+            ..plain(d)
+        }
+    });
+    let r = get(&format!("{}/docs", t.url), None);
+    assert_eq!((r.status, r.header("location")), (303, Some("/docs/")));
+    assert!(
+        get(&format!("{}/docs/", t.url), None)
+            .body
+            .contains("Patina docs")
+    );
+    assert!(
+        get(&format!("{}/docs/reference/", t.url), None)
+            .body
+            .contains("Reference")
+    );
+    // The pages link to it when [site] docs is not set.
+    let home = get(&format!("{}/", t.url), None);
+    assert!(home.body.contains(">Documentation</a>"));
+    assert!(home.body.contains("&#x2f;docs&#x2f;") || home.body.contains("/docs/"));
+}

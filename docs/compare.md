@@ -99,7 +99,7 @@ only" beyond. A cell is about 10 µm across.
 [VALIS](https://github.com/MathOnco/valis) (Gatenbee et al., *Nature
 Communications* 2023) in pure Rust, with no Python, OpenCV or PyTorch.
 VALIS is MIT licensed; its copyright notice and credit are kept in
-[crates/patina-register/NOTICE-VALIS.md](../crates/patina-register/NOTICE-VALIS.md).
+[crates/patina-register/NOTICE-VALIS.md](https://github.com/jim-bo/patina/blob/main/crates/patina-register/NOTICE-VALIS.md).
 
 1. **Processing** (VALIS defaults): brightfield slides become mean optical
    density clipped at the 95th percentile; fluorescence slides become their

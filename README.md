@@ -46,6 +46,9 @@ On the Mac it is a Mac app: the system menu bar, a unified title bar, the
 system font and accent colour, trackpad panning and files opened from
 Finder; see [docs/mac.md](docs/mac.md).
 
+The manual is at [jim-bo.github.io/patina](https://jim-bo.github.io/patina/)
+(built from [docs/](docs/README.md) with mdBook).
+
 ![The demo slide, zoomed in](docs/screenshots/demo-zoomed.png)
 
 ## Try it
