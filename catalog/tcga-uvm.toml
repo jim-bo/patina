@@ -21,6 +21,11 @@ slides = 150
 size_bytes = 97_253_239_514
 description = "150 H&E slides from 80 patients: 80 diagnostic (FFPE) and 70 frozen (tissue and bottom sections). Case is the patient barcode; slide is the full slide barcode."
 
+organs = ["eye"]
+contents = ["slides"]
+kb = "tcga"
+state = "verified"
+
 [source]
 adapter = "s3"
 bucket = "tcga-2-open"

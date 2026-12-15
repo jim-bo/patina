@@ -7,6 +7,12 @@ use crate::{Entry, Lock, all, fetch, find, resolve};
 pub const USAGE: &str = "Usage: patina catalog <command> [options]
 
   list                       the datasets in the catalog
+  search [WORDS] [FACET:VALUE…] [--facets]
+                             datasets matching every word and facet, such as
+                             `search breast has:region-annotations licence:open`;
+                             facets: loads, has, organ, stain, modality,
+                             licence, source, state; --facets also prints the
+                             values with counts
   show ID                    one dataset: source, licence, terms, file rules
   resolve ID [-o FILE] [--against OLD]
                              list the source and write a lock file
@@ -102,6 +108,37 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
                     e.licence,
                     e.title
                 );
+            }
+            Ok(())
+        }
+        "search" => {
+            let facets = take_flag(args, "--facets");
+            let q = crate::Query::parse(&args.join(" "));
+            let hits = crate::search(&entries, &q);
+            for e in &hits {
+                println!(
+                    "{:<14} {:>5} slides {:>10}  {:<9} {:<14} {}",
+                    e.id,
+                    e.slides,
+                    gb(e.size_bytes),
+                    crate::search::loads(e),
+                    crate::search::licence_class(&e.licence),
+                    e.title
+                );
+            }
+            if hits.is_empty() {
+                println!("no datasets match {:?}", q.text());
+            }
+            if facets {
+                for (f, values) in crate::facet_counts(&entries, &q) {
+                    let list: Vec<String> = values
+                        .iter()
+                        .map(|c| {
+                            format!("{}{} {}", if c.picked { "*" } else { "" }, c.value, c.count)
+                        })
+                        .collect();
+                    println!("{:<9} {}", f.key(), list.join(" · "));
+                }
             }
             Ok(())
         }
@@ -237,6 +274,21 @@ fn show(e: &Entry) {
     println!("homepage   {}", e.homepage);
     println!("citation   {}", e.citation);
     println!("slides     {} ({})", e.slides, gb(e.size_bytes));
+    println!("organs     {}", e.organs.join(", "));
+    println!("contains   {}", e.contents.join(", "));
+    println!("loads      {}", crate::search::loads(e));
+    println!(
+        "state      {}{}",
+        e.state,
+        if e.retired.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", e.retired)
+        }
+    );
+    if !e.kb.is_empty() {
+        println!("knowledge  {}", crate::kb_url(&e.kb));
+    }
     if !e.description.is_empty() {
         println!("\n{}", e.description);
     }

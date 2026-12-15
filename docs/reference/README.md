@@ -110,8 +110,8 @@ proposes Phase 13: a versioned catalog of public datasets, lock files with
 checksums that feed the bulk import pipeline, and streaming in place with
 range reads instead of hosting any data. [catalog.md](catalog.md) documents
 what is built of it (13a and the first part of 13b): catalog schema 1, lock
-files, `patina catalog`, the `catalog.*` commands, the Public datasets window
-and slide streaming from S3 with a disk block cache.
+files, `patina catalog`, the `catalog.*` commands, the Data catalog screen
+(search with facets) and slide streaming from S3 with a disk block cache.
 
 ## QuPath
 

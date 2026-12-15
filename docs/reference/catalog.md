@@ -10,14 +10,36 @@ computer.
 
 ## In the app
 
-**File > Public datasets…** has the datasets on the left and the chosen one
-on the right. Choosing a dataset lists its slides straight away: from the
-last lock file saved in the config folder under `catalog-locks/`, else by
-listing the source (a second or so; **About this dataset > List the source
-again** refreshes it). The slide table sorts by case, slide, label or size,
-filters by text and by label, groups by case, and has a tick box per slide;
-with nothing ticked the actions apply to every slide shown. **Open** streams
-one slide into the slide library.
+![The Data catalog searching by organ: facets on the left, the match in the middle, its summary on the right](../screenshots/data-catalog.png)
+
+**Data > Data catalog…** fills the window with the catalog until you close it
+(**Close**, or Escape). The search box takes words and `facet:value` terms;
+every word must appear somewhere in an entry (title, description, organs,
+stains, contents, citation, source). The column on the left lists each
+facet's values with how many datasets each would match; clicking one adds it
+to the search, and the picks show as chips above the results that remove
+themselves when clicked. Values of one facet are alternatives (`organ:eye
+organ:breast` is either); different facets must all hold. The highlighted
+dataset's summary is on the right: slides, size, licence, organ, stain, how it
+loads, state, licence note, citation, its homepage and its page in the
+knowledge base. Only datasets Patina can load are in the catalog.
+
+| Facet | Values |
+| --- | --- |
+| `loads` | `streams` (a slide rule streams), `download` |
+| `has` | the entry's `contents`: `slides`, `region-annotations`, `cell-labels`, `slide-labels`, `masks`, `cell-tables`, `clinical`, `embeddings` |
+| `organ`, `stain`, `modality` | the entry's own lists, in lower case |
+| `licence` | `open` (CC0, CC BY, public domain), `non-commercial` (any NC), `not-stated` (`NOASSERTION`), `other` |
+| `source` | `aws` (S3), `google` (GCS) |
+| `state` | `loadable`, `verified`; `retired` entries only show when asked for |
+
+**Open dataset** (or a double click) shows its slides, listed straight away
+from the last lock file saved in the config folder under `catalog-locks/`,
+else by listing the source (a second or so; **About this dataset > List the
+source again** refreshes it). **‹ Data catalog** goes back to the search. The
+slide table sorts by case, slide, label or size, filters by text and by label,
+groups by case, and has a tick box per slide; with nothing ticked the actions
+apply to every slide shown. **Open** streams one slide into the viewer.
 
 The bar at the bottom stays in view:
 
@@ -37,6 +59,7 @@ The same works from the command line and for agents:
 ```sh
 patina s3://camelyon-dataset/CAMELYON16/images/normal_001.tif   # stream one slide
 patina catalog list
+patina catalog search breast has:region-annotations --facets   # facet values with counts too
 patina catalog show orion-crc
 patina catalog resolve camelyon16                     # writes camelyon16@2016.1.lock.tsv
 patina catalog resolve camelyon16 --against catalog/locks/camelyon16@2016.1.lock.tsv
@@ -46,8 +69,9 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 
 | Command | What it does |
 | --- | --- |
-| `catalog.browse` | Show the window (optionally on one dataset) |
-| `catalog.list` | Datasets: id, title, licence, terms, slides, size, source |
+| `catalog.browse` | Show the Data catalog (on one dataset with `id`, or with a search `query`) |
+| `catalog.search` | Datasets matching a query, best first, and every facet's values with counts |
+| `catalog.list` | Datasets: id, title, licence, terms, slides, size, source, organs, contents, state |
 | `catalog.show` | One dataset, with its file rules and last resolve |
 | `catalog.resolve` | List the source, save the lock file, report drift since the last one |
 | `catalog.slides` | Slides of a resolved dataset, with a filter |
@@ -56,7 +80,7 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 
 Resolving only reads the source's listing, so it is safe for agents.
 
-`catalog.add-to-project` (the window's **Add** button, for this computer) records
+`catalog.add-to-project` (the dataset page's **Add** button, for this computer) records
 what the lock says about each slide on its entry in the project, never in the
 image file: key-values `Catalog` (id and version), `Case`, `Label`, `Stain`,
 `Licence` and `Source file`, under the metadata source `catalog:<id>`. With
@@ -119,6 +143,11 @@ stains = ["H&E"]
 slides = 399                    # from the last resolve, for the list
 size_bytes = 762_000_000_000
 description = "…"
+organs = ["lymph node", "breast"]   # lower case; a search facet
+contents = ["slides", "region-annotations", "slide-labels", "masks"]   # from the list above
+kb = "camelyon16"               # its page in the knowledge base (core/wiki/datasets/<kb>.md)
+state = "verified"              # loadable (default) | verified | retired
+retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
 adapter = "s3"                  # schema 1 resolves s3; the rest are later steps
@@ -142,7 +171,13 @@ action = ""                     # stream | download; default streams TIFF-based 
 In `match`, `{name}` matches one path part and `{name:regex}` matches the
 regex; the names fill `case`, `slide`, `dataset` and `stain`, along with
 `{path}`, `{file}` and `{stem}`. Unknown fields are errors, so a typo is
-caught when the entry is read.
+caught when the entry is read, and so are `contents` words outside the list,
+organs not in lower case, and a retired entry with no `retired` note.
+
+**States.** `loadable` resolves; `verified` means sample slides were opened
+and the lock is committed under `catalog/locks/`; `retired` keeps an entry
+whose source went away, so projects that used it still say where their
+slides came from. Retired entries are never deleted.
 
 This is a narrower, checked version of the entry sketched in the design
 (which had `[layout]`, `[[sidecar]]` and `[[annotations]]` tables): those

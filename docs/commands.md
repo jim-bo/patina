@@ -25,7 +25,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `catalog.browse` | Public datasets… | yes |  | not an MCP tool | Show the public datasets window: datasets where their publishers keep them, to resolve and stream. |
+| `catalog.browse` | Data catalog… | yes |  | not an MCP tool | Show the Data catalog: search public datasets where their publishers keep them, see a dataset's slides, and add them to a project (streamed) or download them. |
+| `catalog.search` | Search public datasets | yes | yes |  | Search the public dataset catalog. Returns the matching datasets (best first) with their licence, size, contents and how they load, and every facet's values with how many datasets each would match. |
 | `catalog.list` | List public datasets | yes | yes |  | The public datasets in the catalog: id, title, licence, terms, slide count, size and source. Patina never hosts these; it reads them from their publishers. |
 | `catalog.show` | Show a public dataset | yes | yes |  | One dataset: licence and note, citation, description, file rules, and the last resolve if any. |
 | `catalog.resolve` | Resolve a public dataset | yes |  |  | List the dataset's source and save a lock file (URL, size, checksum, case, slide, role, licence and action per file). Read-only at the source; reports drift since the last lock. |

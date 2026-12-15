@@ -22,12 +22,14 @@ use serde::{Deserialize, Serialize};
 mod fetch;
 mod lock;
 mod resolve;
+pub mod search;
 
 pub mod cli;
 
 pub use fetch::{FetchOutcome, bytes_needed, check_space, destination, fetch, free_space};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
+pub use search::{Facet, FacetCount, Query, facet_counts, search};
 
 /// The catalog format version this crate reads.
 pub const SCHEMA: u32 = 1;
@@ -88,6 +90,25 @@ pub struct Entry {
     pub size_bytes: u64,
     #[serde(default)]
     pub description: String,
+    /// Organs or body sites the slides come from, in lower case, such as
+    /// `breast` or `lymph node`. A search facet.
+    #[serde(default)]
+    pub organs: Vec<String>,
+    /// What the dataset holds, from [`CONTENTS`]. A search facet.
+    #[serde(default)]
+    pub contents: Vec<String>,
+    /// The dataset's id in the knowledge base (`core/wiki/datasets/<kb>.md`
+    /// in jim-bo/knowledge-claude), for "what the literature says".
+    #[serde(default)]
+    pub kb: String,
+    /// `loadable` (the default), `verified` (slides opened and the lock
+    /// committed) or `retired`.
+    #[serde(default = "loadable")]
+    pub state: String,
+    /// For a retired entry: when and why. Retired entries stay in the
+    /// catalog so projects that used them still say where slides came from.
+    #[serde(default)]
+    pub retired: String,
     pub source: Source,
     /// Rules mapping the source's files to rows; the first that matches a
     /// file wins, and files no rule matches are left out.
@@ -125,6 +146,25 @@ pub struct Source {
 fn yes() -> bool {
     true
 }
+
+fn loadable() -> String {
+    "loadable".into()
+}
+
+/// The words an entry's `contents` may use.
+pub const CONTENTS: &[&str] = &[
+    "slides",
+    "region-annotations",
+    "cell-labels",
+    "slide-labels",
+    "masks",
+    "cell-tables",
+    "clinical",
+    "embeddings",
+];
+
+/// The words an entry's `state` may use.
+pub const STATES: &[&str] = &["loadable", "verified", "retired"];
 
 /// A publisher's checksum list, in `md5sum` / `sha256sum` format.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -192,6 +232,27 @@ impl Entry {
         {
             return Err(format!("{}: unknown terms {:?}", self.id, self.terms));
         }
+        if !STATES.contains(&self.state.as_str()) {
+            return Err(format!("{}: unknown state {:?}", self.id, self.state));
+        }
+        if self.state == "retired" && self.retired.is_empty() {
+            return Err(format!(
+                "{}: a retired entry says when and why in `retired`",
+                self.id
+            ));
+        }
+        for c in &self.contents {
+            if !CONTENTS.contains(&c.as_str()) {
+                return Err(format!(
+                    "{}: unknown contents {c:?} (use {})",
+                    self.id,
+                    CONTENTS.join(", ")
+                ));
+            }
+        }
+        if self.organs.iter().any(|o| o.to_lowercase() != *o) {
+            return Err(format!("{}: organs are lower case", self.id));
+        }
         for r in &self.files {
             Pattern::compile(&r.pattern).map_err(|e| format!("{}: {e}", self.id))?;
             if !["slide", "annotation", "mask", "sidecar", "other"].contains(&r.role.as_str()) {
@@ -232,8 +293,19 @@ impl Entry {
             "size_bytes": self.size_bytes,
             "source": self.source_url(),
             "homepage": self.homepage,
+            "organs": self.organs,
+            "contents": self.contents,
+            "state": self.state,
+            "loads": search::loads(self),
+            "licence_class": search::licence_class(&self.licence),
+            "kb": self.kb,
         })
     }
+}
+
+/// The knowledge base page for a dataset id (`Entry::kb`).
+pub fn kb_url(kb: &str) -> String {
+    format!("https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/datasets/{kb}.md")
 }
 
 /// The built-in catalog: this repository's `catalog/` folder.
