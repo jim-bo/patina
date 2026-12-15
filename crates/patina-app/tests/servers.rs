@@ -252,6 +252,51 @@ fn signed_in_servers_are_remembered() {
     assert_eq!(servers.as_array().map_or(0, Vec::len), 0, "{servers}");
 }
 
+/// Typing into the sign-in dialog and pressing Enter in the password field
+/// signs in, and that Enter runs no shortcut too (bare Enter is "Set
+/// properties…", which used to fail with "needs an open slide").
+#[test]
+fn enter_in_the_password_field_signs_in_and_nothing_else() {
+    use egui::accesskit::Role;
+    let lab = lab(PermissionLevel::ReadOnly);
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "server.sign-in", json!({ "url": lab.server.url }));
+    h.run_steps(4);
+    // The fields in order: server, login, password.
+    let fields: Vec<_> = h
+        .get_all_by(|n| matches!(n.role(), Role::TextInput | Role::PasswordInput))
+        .collect();
+    assert_eq!(fields.len(), 3, "server, login and password fields");
+    fields[1].focus();
+    h.run_steps(2);
+    let fields: Vec<_> = h
+        .get_all_by(|n| matches!(n.role(), Role::TextInput | Role::PasswordInput))
+        .collect();
+    fields[1].type_text("bob");
+    h.run_steps(2);
+    let fields: Vec<_> = h
+        .get_all_by(|n| matches!(n.role(), Role::TextInput | Role::PasswordInput))
+        .collect();
+    fields[2].focus();
+    h.run_steps(2);
+    let fields: Vec<_> = h
+        .get_all_by(|n| matches!(n.role(), Role::TextInput | Role::PasswordInput))
+        .collect();
+    fields[2].type_text(PASSWORD);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    let servers = run(&mut h, "server.list", json!({}));
+    assert_eq!(servers[0]["signed_in"], true, "{servers}");
+    assert_eq!(servers[0]["login"], "bob", "{servers}");
+    let notice = h.state().notice().unwrap_or_default().to_owned();
+    assert!(!notice.contains("needs an open slide"), "{notice}");
+}
+
 /// Signing in with a device code, as `--headless` and agents do: the app
 /// shows a code, the person approves it in a browser (here with a
 /// password), and the server shows as signed in and is remembered.
