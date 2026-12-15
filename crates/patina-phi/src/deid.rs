@@ -251,6 +251,73 @@ fn scrub_ome(xml: &str) -> String {
     s
 }
 
+/// The pixel size in an Aperio description (`|MPP = 0.2520|`).
+fn aperio_mpp(desc: &str) -> Option<f64> {
+    if !desc.trim_start().starts_with("Aperio") {
+        return None;
+    }
+    desc.split('|')
+        .filter_map(|f| f.split_once('='))
+        .find(|(k, _)| k.trim() == "MPP")
+        .and_then(|(_, v)| v.trim().parse::<f64>().ok())
+        .filter(|m| (0.01..=100.0).contains(m))
+}
+
+fn ome_type(k: SampleKind) -> &'static str {
+    match k {
+        SampleKind::U8 => "uint8",
+        SampleKind::U16 => "uint16",
+        SampleKind::U32 => "uint32",
+        SampleKind::I8 => "int8",
+        SampleKind::I16 => "int16",
+        SampleKind::I32 => "int32",
+        SampleKind::F32 => "float",
+        SampleKind::F64 => "double",
+    }
+}
+
+fn xml_attr(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Fresh OME-XML for a converted copy: one Image per IFD in the main
+/// chain (the slide, then kept label or macro), with name, size, sample
+/// type and pixel size, and nothing else.
+fn ome_xml(images: &[(String, Image, Option<f64>)]) -> String {
+    let mut x = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+         <OME xmlns=\"http://www.openmicroscopy.org/Schemas/OME/2016-06\" \
+         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" \
+         xsi:schemaLocation=\"http://www.openmicroscopy.org/Schemas/OME/2016-06 http://www.openmicroscopy.org/Schemas/OME/2016-06/ome.xsd\" \
+         Creator=\"Patina de-identified copy\">",
+    );
+    for (i, (name, img, mpp)) in images.iter().enumerate() {
+        let spp = img.samples_per_pixel;
+        let size = match mpp {
+            Some(m) => format!(
+                " PhysicalSizeX=\"{m}\" PhysicalSizeXUnit=\"µm\" PhysicalSizeY=\"{m}\" PhysicalSizeYUnit=\"µm\""
+            ),
+            None => String::new(),
+        };
+        let interleaved = if spp > 1 { " Interleaved=\"true\"" } else { "" };
+        x.push_str(&format!(
+            "<Image ID=\"Image:{i}\" Name=\"{}\"><Pixels ID=\"Pixels:{i}\" DimensionOrder=\"XYCZT\" \
+             Type=\"{}\" SizeX=\"{}\" SizeY=\"{}\" SizeC=\"{spp}\" SizeZ=\"1\" SizeT=\"1\"{interleaved}{size}>\
+             <Channel ID=\"Channel:{i}:0\" SamplesPerPixel=\"{spp}\"><LightPath/></Channel>\
+             <TiffData IFD=\"{i}\" PlaneCount=\"1\"/></Pixels></Image>",
+            xml_attr(name),
+            ome_type(img.sample),
+            img.width,
+            img.height,
+        ));
+    }
+    x.push_str("</OME>");
+    x
+}
+
 /// Black out `rect` (chunk pixels, `[x0, y0, x1, y1)`) in a decoded chunk.
 fn blank(buf: &mut [u8], row_bytes: usize, px_bytes: usize, rect: [u64; 4]) {
     for y in rect[1]..rect[3] {
@@ -430,10 +497,17 @@ fn write_copy(src: &Path, dst: &Path, plan: &CopyPlan) -> R<CopyReport> {
         profile: PROFILE.into(),
         ..Default::default()
     };
-    // Which main-chain IFDs to keep.
-    let mut keep = Vec::new();
+    // Which main-chain IFDs to keep: pyramid levels (or OME planes), and
+    // associated images the reviewer kept.
+    let mut levels = Vec::new();
+    let mut extras: Vec<(String, Source)> = Vec::new();
     for (i, &off) in ifds.iter().enumerate() {
         let name = format!("ifd[{i}]");
+        let src_of = |name: String| Source {
+            tags: dump.iter().filter(|t| t.ifd == name).collect(),
+            name,
+            off,
+        };
         if let Some(kind) = assoc.get(&off) {
             let kept = plan.keep_images.contains(kind);
             if ome && !kept {
@@ -448,21 +522,19 @@ fn write_copy(src: &Path, dst: &Path, plan: &CopyPlan) -> R<CopyReport> {
             }
             if !kept {
                 report.images_dropped.push(format!("{kind} ({name})"));
-                continue;
+            } else if ome {
+                levels.push(src_of(name));
+            } else {
+                extras.push((kind.clone(), src_of(name)));
             }
-        } else if i > 0 && !ome {
-            // An untiled extra image the reader does not offer: leave out.
-            let img = tiff.image(off).map_err(e)?;
-            if !img.tiled {
-                report.images_dropped.push(name.clone());
-                continue;
-            }
+            continue;
         }
-        keep.push(Source {
-            tags: dump.iter().filter(|t| t.ifd == name).collect(),
-            name,
-            off,
-        });
+        if i > 0 && !ome && !tiff.image(off).map_err(e)?.tiled {
+            // An untiled extra image the reader does not offer: leave out.
+            report.images_dropped.push(name);
+            continue;
+        }
+        levels.push(src_of(name));
     }
     let base = tiff.image(ifds[0]).map_err(e)?;
 
@@ -476,26 +548,135 @@ fn write_copy(src: &Path, dst: &Path, plan: &CopyPlan) -> R<CopyReport> {
     w.write(&8u16.to_le_bytes())?;
     w.write(&0u16.to_le_bytes())?;
     let mut next_ptr = w.write(&0u64.to_le_bytes())?;
-    for s in &keep {
-        // SubIFDs first (OME-TIFF pyramid levels), so the parent can
-        // point at them.
-        let img = tiff.image(s.off).map_err(e)?;
-        let mut subs = Vec::new();
-        for (j, &so) in img.sub_ifds.iter().enumerate() {
-            let sname = format!("{}/sub[{j}]", s.name);
-            let st: Vec<&patina_slide::RawTag> = dump.iter().filter(|t| t.ifd == sname).collect();
-            let sub = Source {
-                name: sname,
-                off: so,
-                tags: st,
-            };
-            let (at, _) = write_ifd(&tiff, &mut w, &sub, &base, plan, &mut report, None)?;
-            subs.push(at);
+    if ome {
+        // Already OME-TIFF: the same layout, OME-XML scrubbed.
+        for s in &levels {
+            let img = tiff.image(s.off).map_err(e)?;
+            let mut subs = Vec::new();
+            for (j, &so) in img.sub_ifds.iter().enumerate() {
+                let sname = format!("{}/sub[{j}]", s.name);
+                let sub = Source {
+                    tags: dump.iter().filter(|t| t.ifd == sname).collect(),
+                    name: sname,
+                    off: so,
+                };
+                let (at, _) = write_ifd(
+                    &tiff,
+                    &mut w,
+                    &sub,
+                    &base,
+                    plan,
+                    &mut report,
+                    IfdOpts {
+                        subs: None,
+                        desc: Desc::Drop,
+                        subfile: None,
+                        redact: true,
+                        kept_text: false,
+                    },
+                )?;
+                subs.push(at);
+            }
+            let (at, next) = write_ifd(
+                &tiff,
+                &mut w,
+                s,
+                &base,
+                plan,
+                &mut report,
+                IfdOpts {
+                    subs: Some(&subs),
+                    desc: Desc::Source,
+                    subfile: None,
+                    redact: true,
+                    kept_text: false,
+                },
+            )?;
+            w.patch(next_ptr, at)?;
+            next_ptr = next;
+            report.images_kept += 1;
         }
-        let (at, next) = write_ifd(&tiff, &mut w, s, &base, plan, &mut report, Some(&subs))?;
+    } else {
+        // SVS or plain TIFF becomes OME-TIFF: the full-resolution image
+        // with its levels as SubIFDs, kept associated images after it, and
+        // OME-XML that holds only the layout and the pixel size.
+        let mpp = aperio_mpp(&first_desc).or_else(|| tiff.mpp(ifds[0]).ok().flatten());
+        // A plain name: the file's generated id can look like a number
+        // to the PHI check, and says nothing anyway.
+        let stem = "slide".to_owned();
+        let mut images = vec![(stem, base.clone(), mpp)];
+        for (kind, x) in &extras {
+            images.push((kind.clone(), tiff.image(x.off).map_err(e)?, None));
+        }
+        let xml = ome_xml(&images);
+        let mut subs = Vec::new();
+        for l in levels.iter().skip(1) {
+            let (at, _) = write_ifd(
+                &tiff,
+                &mut w,
+                l,
+                &base,
+                plan,
+                &mut report,
+                IfdOpts {
+                    subs: None,
+                    desc: Desc::Drop,
+                    subfile: Some(1),
+                    redact: true,
+                    kept_text: false,
+                },
+            )?;
+            subs.push(at);
+            report.images_kept += 1;
+        }
+        let (at, next) = write_ifd(
+            &tiff,
+            &mut w,
+            &levels[0],
+            &base,
+            plan,
+            &mut report,
+            IfdOpts {
+                subs: Some(&subs),
+                desc: Desc::Set(xml),
+                subfile: Some(0),
+                redact: true,
+                kept_text: false,
+            },
+        )?;
         w.patch(next_ptr, at)?;
         next_ptr = next;
         report.images_kept += 1;
+        for (_, x) in &extras {
+            let (at, next) = write_ifd(
+                &tiff,
+                &mut w,
+                x,
+                &base,
+                plan,
+                &mut report,
+                IfdOpts {
+                    subs: None,
+                    desc: Desc::Drop,
+                    subfile: Some(0),
+                    redact: false,
+                    kept_text: false,
+                },
+            )?;
+            w.patch(next_ptr, at)?;
+            next_ptr = next;
+            report.images_kept += 1;
+        }
+        // Report the Aperio fields that did not come across.
+        if first_desc.trim().starts_with("Aperio") {
+            aperio(
+                &format!("tiff/ifd[0]/tag {DESCRIPTION}"),
+                &first_desc,
+                &CopyPlan::default(),
+                &mut report.fields_dropped,
+            );
+        }
+        report.notes.push("Written as OME-TIFF: the pyramid's tiles as they were, with new OME-XML holding only the image size and pixel size.".into());
     }
     w.out.flush().map_err(e)?;
     report.bytes = w.pos;
@@ -504,6 +685,29 @@ fn write_copy(src: &Path, dst: &Path, plan: &CopyPlan) -> R<CopyReport> {
     Ok(report)
 }
 
+/// What to do with an IFD's description.
+enum Desc {
+    /// Rebuild it from the source's (Aperio allowlist, OME scrub, or kept).
+    Source,
+    /// Write this instead (the copy's own OME-XML).
+    Set(String),
+    /// Leave it out.
+    Drop,
+}
+
+struct IfdOpts<'a> {
+    subs: Option<&'a [u64]>,
+    desc: Desc,
+    /// NewSubfileType to write instead of the source's.
+    subfile: Option<u32>,
+    /// Apply the plan's redaction regions (pyramid levels only).
+    redact: bool,
+    /// Carry other text tags the reviewer kept (not into a new OME-TIFF,
+    /// whose metadata is its OME-XML).
+    kept_text: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn write_ifd(
     tiff: &Tiff,
     w: &mut Writer,
@@ -511,13 +715,17 @@ fn write_ifd(
     base: &Image,
     plan: &CopyPlan,
     report: &mut CopyReport,
-    subs: Option<&[u64]>,
+    o: IfdOpts,
 ) -> R<(u64, u64)> {
+    let subs = o.subs;
     let img = tiff.image(s.off).map_err(e)?;
     let mut entries = Vec::new();
     let loc = |tag: u16| format!("tiff/{}/tag {tag}", s.name);
     for t in &s.tags {
         let at = loc(t.tag);
+        if t.tag == 254 && o.subfile.is_some() {
+            continue;
+        }
         if ALLOWED.contains(&t.tag) {
             if let RawValue::Numbers(v) = &t.value
                 && let Some(en) = numbers(t.tag, t.typ, v)
@@ -542,7 +750,9 @@ fn write_ifd(
             _ => {
                 // Any other text tag only when the reviewer kept it.
                 match &t.value {
-                    RawValue::Text(v) if plan.keep.contains(&at) && !plan.strip.contains(&at) => {
+                    RawValue::Text(v)
+                        if o.kept_text && plan.keep.contains(&at) && !plan.strip.contains(&at) =>
+                    {
                         entries.push(ascii(t.tag, &v.join("\n")));
                     }
                     _ => report.fields_dropped.push(at),
@@ -558,8 +768,28 @@ fn write_ifd(
             data: t.clone(),
         });
     }
+    if let Some(n) = o.subfile {
+        entries.extend(numbers(254, 4, &[f64::from(n)]));
+    }
     // ImageDescription.
-    if let Some(d) = tiff.description(s.off).map_err(e)? {
+    let source_desc = match o.desc {
+        Desc::Source => tiff.description(s.off).map_err(e)?,
+        Desc::Set(x) => {
+            entries.push(ascii(DESCRIPTION, &x));
+            None
+        }
+        Desc::Drop => {
+            if tiff
+                .description(s.off)
+                .map_err(e)?
+                .is_some_and(|d| !d.trim().is_empty())
+            {
+                report.fields_dropped.push(loc(DESCRIPTION));
+            }
+            None
+        }
+    };
+    if let Some(d) = source_desc {
         let at = loc(DESCRIPTION);
         let t = d.trim();
         if t.starts_with("Aperio") || (t.contains('|') && t.contains(" = ")) {
@@ -601,6 +831,7 @@ fn write_ifd(
                 let hits: Vec<[u64; 4]> = plan
                     .redact
                     .iter()
+                    .filter(|_| o.redact)
                     .filter_map(|r| {
                         let (l, t, rr, b) = (r[0] / ds, r[1] / dsy, r[2] / ds, r[3] / dsy);
                         let a = [
@@ -737,13 +968,7 @@ pub fn new_name(src: &Path) -> String {
     h.update(std::process::id().to_le_bytes());
     let d = h.finalize();
     let hex: String = d.iter().take(6).map(|b| format!("{b:02x}")).collect();
-    let ext = src
-        .extension()
-        .and_then(|x| x.to_str())
-        .map(str::to_ascii_lowercase)
-        .filter(|x| x == "svs")
-        .unwrap_or_else(|| "tif".into());
-    format!("deid-{hex}.{ext}")
+    format!("deid-{hex}.ome.tif")
 }
 
 /// Where a copy goes: `dir/<new name>`, creating `dir`.
@@ -939,7 +1164,7 @@ mod tests {
                 "{phi} in the copy"
             );
         }
-        assert!(String::from_utf8_lossy(&bytes).contains("MPP = 0.4990"));
+        assert!(String::from_utf8_lossy(&bytes).contains("PhysicalSizeX=\"0.499\""));
         assert_eq!(std::fs::read(&src).unwrap(), before, "original changed");
         // The copy opens and reads like the original.
         let a = OmeTiffSlide::open(&src).unwrap();
@@ -948,6 +1173,27 @@ mod tests {
         assert_eq!(a.info().width(), b.info().width());
         assert_eq!(a.info().levels.len(), b.info().levels.len());
         assert!(b.info().associated.is_empty(), "{:?}", b.info().associated);
+        assert!(dst.to_string_lossy().ends_with(".ome.tif"));
+        assert!(
+            Tiff::open(&dst)
+                .unwrap()
+                .description(Tiff::open(&dst).unwrap().first_ifd())
+                .unwrap()
+                .unwrap()
+                .contains("<OME"),
+            "the copy is OME-TIFF"
+        );
+
+        // A label the reviewer kept comes across as an OME image of its own.
+        let dst3 = destination(&dir.path().join("out"), &src).unwrap();
+        let plan = CopyPlan {
+            keep_images: vec!["label".into()],
+            ..Default::default()
+        };
+        copy(&src, &dst3, &plan, &rules).unwrap();
+        let c = OmeTiffSlide::open(&dst3).unwrap();
+        assert_eq!(c.info().associated, ["label"]);
+        assert_eq!(c.info().levels.len(), a.info().levels.len());
 
         // Redacted: the region is black, the rest is untouched.
         let dst2 = destination(&dir.path().join("out"), &src).unwrap();

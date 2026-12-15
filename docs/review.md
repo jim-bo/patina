@@ -94,16 +94,19 @@ leaves the original as it is:
   Deflate or none), at every level.
 - **Label, macro and thumbnail** are left out unless answered *keep*.
   *Crop to tissue* leaves the macro out too for now, and the result says so.
-- **Metadata is rebuilt from an allowlist**: image layout, compression,
-  resolution, colour profile. The Aperio description keeps its header and
-  fields such as `AppMag` and `MPP`; OME-XML loses people, dates, serial
-  numbers, descriptions and annotations; any other text comes across only
-  if the reviewer answered *keep*. A field answered *strip* never does.
+- **Always OME-TIFF.** An SVS or plain pyramidal TIFF becomes an OME-TIFF:
+  the full-resolution image with its levels as SubIFDs, a kept label or
+  macro as an image of its own, and new OME-XML that holds only the image
+  size, sample type and pixel size. Only layout, compression, resolution
+  and colour-profile tags come across; the vendor description and every
+  other text field are left out, whatever the answers. An OME-TIFF stays
+  OME-TIFF, its OME-XML without people, dates, serial numbers,
+  descriptions and annotations.
 - **Checked before it is kept**: the PHI check runs on the copy and must
   find nothing the reviewer did not keep; every copied tile is compared
   with the original's bytes; the original's size and time are checked
   unchanged. A copy that fails is deleted and the reason shown.
-- **A new name** (`deid-` and 12 hex digits) that says nothing about the
+- **A new name** (`deid-` and 12 hex digits, `.ome.tif`) that says nothing about the
   original. The copy is added to the project as a new slide with PHI status
   `deidentified`, the reviewer's answers and the pair
   `review.copy_profile` (`patina-basic-1`); the original names it in
@@ -114,7 +117,8 @@ Copies go in a `deidentified` folder beside the library (or project file),
 and on a server in `deidentified/<project>` under its data folder. Aperio
 SVS and pyramidal TIFF (classic or BigTIFF) are supported, and OME-TIFF
 without label or macro images; NDPI, MRXS, DICOM and the rest are refused
-with the reason. The copy is always a little-endian BigTIFF.
+with the reason. The file is a little-endian BigTIFF. OME-Zarr output
+is not built yet.
 
 Redacted JPEG tiles are encoded with the `jpeg-encoder` crate; this
 software is based in part on the work of the Independent JPEG Group.
