@@ -96,19 +96,25 @@ leaves the original as it is:
   *Crop to tissue* leaves the macro out too for now, and the result says so.
 - **Always OME-TIFF.** An SVS or plain pyramidal TIFF becomes an OME-TIFF:
   the full-resolution image with its levels as SubIFDs, a kept label or
-  macro as an image of its own, and new OME-XML that holds only the image
-  size, sample type and pixel size. Only layout, compression, resolution
-  and colour-profile tags come across; the vendor description and every
-  other text field are left out, whatever the answers. An OME-TIFF stays
-  OME-TIFF, its OME-XML without people, dates, serial numbers,
-  descriptions and annotations.
+  macro as an image of its own, and new OME-XML with the image size,
+  sample type and pixel size.
+- **Vendor metadata comes across**, as the copy's original metadata (an
+  `XMLAnnotation` in the `openmicroscopy.org/OriginalMetadata` namespace, as
+  Bio-Formats writes it, so QuPath and other OME readers list it): every
+  text field of the first image, such as the Aperio description's fields
+  and TIFF text tags, that the PHI check passed or that the reviewer
+  answered *keep*. Fields answered *strip*, and any flagged field nobody
+  kept, are left out. In the copy, a TIFF tag is named `TIFF tag 306` and
+  an Aperio field by its key. An OME-TIFF stays OME-TIFF, its OME-XML
+  without people, dates, serial numbers, descriptions and annotations.
 - **Checked before it is kept**: the PHI check runs on the copy and must
   find nothing the reviewer did not keep; every copied tile is compared
   with the original's bytes; the original's size and time are checked
   unchanged. A copy that fails is deleted and the reason shown.
-- **A new name** (`deid-` and 12 hex digits, `.ome.tif`) that says nothing about the
+- **A new name** (`deid-` and 12 letters, `.ome.tif`) that says nothing about the
   original. The copy is added to the project as a new slide with PHI status
-  `deidentified`, the reviewer's answers and the pair
+  `deidentified`, the reviewer's answers (carried fields answered *keep* at
+  their new place, so the copy's sheet has nothing open) and the pair
   `review.copy_profile` (`patina-basic-1`); the original names it in
   `review.copy_slide`, and **Open copy** opens it. The copy carries no
   link back.

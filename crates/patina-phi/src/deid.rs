@@ -91,6 +91,11 @@ const NDPI_MARKER: u16 = 65420;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CopyReport {
     pub path: String,
+    /// Vendor fields carried into the copy's OME-XML as original metadata,
+    /// by key, with the original's inventory location (for the check of
+    /// the copy; not shown).
+    #[serde(skip)]
+    pub carried: BTreeMap<String, String>,
     pub profile: String,
     pub bytes: u64,
     /// IFDs written, and left out with why.
@@ -286,7 +291,7 @@ fn xml_attr(s: &str) -> String {
 /// Fresh OME-XML for a converted copy: one Image per IFD in the main
 /// chain (the slide, then kept label or macro), with name, size, sample
 /// type and pixel size, and nothing else.
-fn ome_xml(images: &[(String, Image, Option<f64>)]) -> String {
+fn ome_xml(images: &[(String, Image, Option<f64>)], original: &BTreeMap<String, String>) -> String {
     let mut x = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
          <OME xmlns=\"http://www.openmicroscopy.org/Schemas/OME/2016-06\" \
@@ -314,8 +319,86 @@ fn ome_xml(images: &[(String, Image, Option<f64>)]) -> String {
             img.height,
         ));
     }
+    if !original.is_empty() {
+        // As Bio-Formats writes a file's original metadata, so QuPath and
+        // other OME readers show it.
+        x.push_str("<StructuredAnnotations>");
+        for (i, (k, v)) in original.iter().enumerate() {
+            x.push_str(&format!(
+                "<XMLAnnotation ID=\"Annotation:{i}\" Namespace=\"openmicroscopy.org/OriginalMetadata\">\
+                 <Value><OriginalMetadata><Key>{}</Key><Value>{}</Value></OriginalMetadata></Value></XMLAnnotation>",
+                xml_attr(k),
+                xml_attr(v)
+            ));
+        }
+        x.push_str("</StructuredAnnotations>");
+    }
     x.push_str("</OME>");
     x
+}
+
+/// The original's vendor metadata to carry into the copy: every text field
+/// of the first image (TIFF tags, the Aperio description's fields, vendor
+/// XML) that the PHI check passed, or that it flagged and the reviewer
+/// answered `keep`. Anything answered `strip` is left out. Keys are readable (`Date`, `TIFF tag 306`) and
+/// unique; `report.carried` maps each back to its location.
+fn vendor_metadata(
+    src: &Path,
+    plan: &CopyPlan,
+    rules: &crate::rules::Rules,
+    report: &mut CopyReport,
+) -> BTreeMap<String, String> {
+    let (_, items) = crate::inventory::scan(src);
+    let flagged = flagged_in_original(src, rules);
+    let mut out = BTreeMap::new();
+    for it in items {
+        let Some(rest) = it.location.strip_prefix("tiff/ifd[0]/") else {
+            continue;
+        };
+        let Some(v) = it.value.text() else { continue };
+        if matches!(it.value, crate::inventory::ItemValue::Number(_)) {
+            // Layout numbers (sizes, offsets) are in the TIFF itself.
+            continue;
+        }
+        // Stripped, or flagged and not kept by the reviewer: left out.
+        if plan.strip.contains(&it.location)
+            || (flagged.contains(&it.location) && !plan.keep.contains(&it.location))
+        {
+            continue;
+        }
+        let mut key = if let Some((_, k)) = rest.split_once("/aperio/") {
+            k.to_owned()
+        } else if let Some(t) = rest
+            .strip_prefix("tag ")
+            .filter(|t| t.parse::<u16>().is_ok())
+        {
+            format!("TIFF tag {t}")
+        } else {
+            rest.to_owned()
+        };
+        if key == "header" {
+            key = "Aperio header".into();
+        }
+        if out.contains_key(&key) {
+            key = rest.to_owned();
+        }
+        report.carried.insert(key.clone(), it.location.clone());
+        out.insert(key, v.to_owned());
+    }
+    out
+}
+
+/// Locations the PHI check flags in the original, unclassified fields
+/// included (each is an item on the decision sheet).
+fn flagged_in_original(
+    src: &Path,
+    rules: &crate::rules::Rules,
+) -> std::collections::BTreeSet<String> {
+    crate::check(src, rules)
+        .findings
+        .into_iter()
+        .map(|f| f.location)
+        .collect()
 }
 
 /// Black out `rect` (chunk pixels, `[x0, y0, x1, y1)`) in a decoded chunk.
@@ -448,7 +531,7 @@ pub fn copy(src: &Path, dst: &Path, plan: &CopyPlan, rules: &crate::rules::Rules
         return Err("the copy cannot overwrite the original".into());
     }
     let before = std::fs::metadata(src).map_err(e)?;
-    let result = write_copy(src, dst, plan).and_then(|mut r| {
+    let result = write_copy(src, dst, plan, rules).and_then(|mut r| {
         verify(src, dst, plan, rules, &mut r)?;
         Ok(r)
     });
@@ -467,7 +550,12 @@ pub fn copy(src: &Path, dst: &Path, plan: &CopyPlan, rules: &crate::rules::Rules
     }
 }
 
-fn write_copy(src: &Path, dst: &Path, plan: &CopyPlan) -> R<CopyReport> {
+fn write_copy(
+    src: &Path,
+    dst: &Path,
+    plan: &CopyPlan,
+    rules: &crate::rules::Rules,
+) -> R<CopyReport> {
     let ext = src
         .extension()
         .and_then(|x| x.to_str())
@@ -608,7 +696,8 @@ fn write_copy(src: &Path, dst: &Path, plan: &CopyPlan) -> R<CopyReport> {
         for (kind, x) in &extras {
             images.push((kind.clone(), tiff.image(x.off).map_err(e)?, None));
         }
-        let xml = ome_xml(&images);
+        let original = vendor_metadata(src, plan, rules, &mut report);
+        let xml = ome_xml(&images, &original);
         let mut subs = Vec::new();
         for l in levels.iter().skip(1) {
             let (at, _) = write_ifd(
@@ -676,10 +765,18 @@ fn write_copy(src: &Path, dst: &Path, plan: &CopyPlan) -> R<CopyReport> {
                 &mut report.fields_dropped,
             );
         }
-        report.notes.push("Written as OME-TIFF: the pyramid's tiles as they were, with new OME-XML holding only the image size and pixel size.".into());
+        report.notes.push("Written as OME-TIFF: the pyramid's tiles as they were, new OME-XML with the image size and pixel size, and the vendor metadata (less what was stripped) as original metadata.".into());
     }
     w.out.flush().map_err(e)?;
     report.bytes = w.pos;
+    let carried: std::collections::BTreeSet<&String> = report.carried.values().collect();
+    let dropped: Vec<String> = report
+        .fields_dropped
+        .iter()
+        .filter(|f| !carried.contains(f))
+        .cloned()
+        .collect();
+    report.fields_dropped = dropped;
     report.fields_dropped.sort();
     report.fields_dropped.dedup();
     Ok(report)
@@ -898,10 +995,27 @@ fn verify(
     report: &mut CopyReport,
 ) -> R<()> {
     let check = crate::check(dst, rules);
+    let flagged = if report.carried.is_empty() {
+        Default::default()
+    } else {
+        flagged_in_original(src, rules)
+    };
     let mut left = Vec::new();
     for f in &check.findings {
         let loc = f.location.as_str();
         if loc.starts_with("path/") || loc == "name" {
+            continue;
+        }
+        // A carried vendor field: fine if the reviewer kept it or the
+        // original's check did not flag it.
+        if let Some(key) = loc
+            .split_once("/OriginalMetadata[")
+            .and_then(|(_, k)| k.strip_suffix(']'))
+            && let Some(orig) = report.carried.get(key)
+        {
+            if plan.strip.contains(orig) || (!plan.keep.contains(orig) && flagged.contains(orig)) {
+                left.push(loc.to_owned());
+            }
             continue;
         }
         let kept = plan.keep.iter().any(|k| k == loc);
@@ -952,8 +1066,8 @@ fn verify(
     Ok(())
 }
 
-/// A new name for a copy: `deid-` and 12 hex digits, with the original's
-/// extension. It says nothing about the original.
+/// A new name for a copy: `deid-` and 12 letters, always `.ome.tif`. It
+/// says nothing about the original.
 pub fn new_name(src: &Path) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
@@ -967,14 +1081,44 @@ pub fn new_name(src: &Path) -> String {
     );
     h.update(std::process::id().to_le_bytes());
     let d = h.finalize();
-    let hex: String = d.iter().take(6).map(|b| format!("{b:02x}")).collect();
-    format!("deid-{hex}.ome.tif")
+    // Letters only: a run of digits in a file name looks like a record
+    // number to the PHI check.
+    let id: String = d
+        .iter()
+        .take(12)
+        .map(|b| char::from(b'a' + b % 26))
+        .collect();
+    format!("deid-{id}.ome.tif")
 }
 
 /// Where a copy goes: `dir/<new name>`, creating `dir`.
 pub fn destination(dir: &Path, src: &Path) -> R<PathBuf> {
     std::fs::create_dir_all(dir).map_err(e)?;
     Ok(dir.join(new_name(src)))
+}
+
+/// Where a carried field sits in a converted copy's OME-XML, as the
+/// inventory names it.
+pub fn carried_location(key: &str) -> String {
+    format!(
+        "tiff/ifd[0]/tag 270/xml/OME/StructuredAnnotations/XMLAnnotation/Value/OriginalMetadata[{key}]"
+    )
+}
+
+/// The original's answers, plus `keep` for every carried field at its new
+/// location.
+fn copy_answers(
+    given: &BTreeMap<String, patina_core::review_sheet::Answer>,
+    report: &CopyReport,
+) -> BTreeMap<String, patina_core::review_sheet::Answer> {
+    let mut out = given.clone();
+    for k in report.carried.keys() {
+        out.insert(
+            format!("field:{}", carried_location(k)),
+            patina_core::review_sheet::Answer::Keep,
+        );
+    }
+    out
 }
 
 /// A copy made and added to its project.
@@ -1051,9 +1195,11 @@ pub async fn make_copy(
                 (patina_core::review::KEY_BY.into(), by.into()),
                 (patina_core::review::KEY_AT.into(), now),
                 ("review.copy_profile".into(), report.profile.clone()),
-                // The reviewer's answers stand for what came across (fields
-                // they kept), so the copy's own sheet reads as answered.
-                sheet::answers_pair(&sheet::answers(&s)),
+                // The reviewer's answers stand for what came across, at the
+                // copy's own locations (carried fields are kept fields, or
+                // ones the check passed), so the copy's sheet reads as
+                // answered.
+                sheet::answers_pair(&copy_answers(&sheet::answers(&s), &report)),
             ],
         )
         .await?;
@@ -1293,6 +1439,43 @@ mod tests {
             let d = t.description(t.first_ifd()).unwrap().unwrap();
             assert!(!d.contains("01/02/26"), "{d}");
         }
+    }
+
+    #[test]
+    fn vendor_metadata_comes_across_less_what_was_stripped() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fake(dir.path());
+        let rules = crate::rules::Rules::default_rules();
+        let flagged = flagged_in_original(&src, &rules);
+        let at = |k: &str| format!("tiff/ifd[0]/tag 270/aperio/{k}");
+        assert!(flagged.contains(&at("Date")), "{flagged:?}");
+        // The reviewer strips the date and keeps the serial; the user and
+        // the other flagged fields stay out because nobody kept them.
+        let plan = CopyPlan {
+            strip: vec![at("Date")],
+            keep: vec![at("S/N")],
+            ..Default::default()
+        };
+        let dst = destination(&dir.path().join("out"), &src).unwrap();
+        let r = copy(&src, &dst, &plan, &rules).unwrap();
+        let t = Tiff::open(&dst).unwrap();
+        let xml = t.description(t.first_ifd()).unwrap().unwrap();
+        assert!(xml.contains("openmicroscopy.org/OriginalMetadata"), "{xml}");
+        assert!(xml.contains("<Key>S/N</Key><Value>SS7788</Value>"), "{xml}");
+        assert!(xml.contains("<Key>MPP</Key><Value>0.4990</Value>"), "{xml}");
+        for gone in ["12/01/26", "Jane Testperson", "MRN 4455667"] {
+            assert!(!xml.contains(gone), "{gone}: {xml}");
+        }
+        assert!(r.fields_dropped.contains(&at("Date")), "{r:?}");
+        assert!(!r.fields_dropped.contains(&at("S/N")), "{r:?}");
+        // The reader sees the carried fields as the slide's metadata.
+        let (_, items) = crate::inventory::scan(&dst);
+        assert!(
+            items
+                .iter()
+                .any(|i| i.location.ends_with("OriginalMetadata[S/N]")),
+            "{items:?}"
+        );
     }
 
     #[test]
