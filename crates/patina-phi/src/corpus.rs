@@ -506,7 +506,11 @@ pub fn make(dir: &Path, n: usize, seed: u64) -> Result<Vec<Truth>, String> {
                     true,
                 );
                 plant("slide-writing", "image/overview", &p.accession);
-                let desc = aperio_description(&[("AppMag", "20"), ("MPP", "0.4990")]);
+                // The whole slide is one small image, so its pixels are
+                // given an overview's size: the accession is then about
+                // 3 mm tall, as marker writing is (the ink pass measures in
+                // mm; at 0.5 µm a pixel it would be a 45 µm speck).
+                let desc = aperio_description(&[("AppMag", "20"), ("MPP", "32.0")]);
                 let lab = blank(420, 420, [250, 250, 250]);
                 write_svs(&file, &base, &desc, Some(&lab)).map_err(io)?;
                 (file, false)

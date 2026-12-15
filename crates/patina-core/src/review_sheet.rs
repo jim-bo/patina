@@ -617,8 +617,15 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
         let key = format!("mark:{id}");
         let (title, reason) = if r.kind == "ink" {
             (
-                "Ink mark",
-                "Marker ink was found here; no text was read in it.",
+                "Pen mark",
+                "A pen mark (a line, dot, ring or arrow) was found here; it is \
+                 too simple to hold writing, and no text was read in it.",
+            )
+        } else if r.kind == "writing" {
+            (
+                "Possible writing",
+                "Marks the size and shape of letters or digits were found \
+                 here; no text was read in them.",
             )
         } else {
             ("Possible writing", "Text was read in marker ink here.")
@@ -630,7 +637,7 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
             section: Section::Marks,
             title: title.to_owned(),
             reason: reason.to_owned(),
-            excerpt: (!r.excerpt.is_empty() && r.kind != "ink").then(|| r.excerpt.clone()),
+            excerpt: (!r.excerpt.is_empty() && r.kind == "text").then(|| r.excerpt.clone()),
             details: format!("Patina PHI check, box {id}"),
             annotation: Some(id),
             choices: mark_choices(),

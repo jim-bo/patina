@@ -1,3 +1,12 @@
+# Ink pass on the TCGA set: before
+
+The overview ink pass as it was on main at 501b25d (PR 68: solid 3x3 ink,
+parts sized before closing), run on the 51 slides of `ink-tcga.toml` with
+`ink_eval run`. Every box was a question on the review sheet. Sizes are
+the box in mm. TCGA-EB-A3XD was labelled clean for this run and relabelled
+dye afterwards (red ink blots on the glass); the old pass found nothing on
+it, which meets either label.
+
 | slide | label | questions | specks | marks (class w x h mm) | target |
 |---|---|---|---|---|---|
 | TCGA-P3-A6T3-01Z-00-DX1 | writing +ring | 13 | 0 | ink 2.8x1.3; ink 2.3x2.9; ink 5.5x10.8; ink 3.3x5.7; ink 1.0x0.9; ink 3.0x2.1; ink 3.4x3.8; ink 1.5x2.5; ink 3.9x5.4; ink 2.9x2.3; ink 5.0x4.7; ink 10.0x0.3; ink 7.6x0.2 | MISSED |

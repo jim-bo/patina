@@ -44,7 +44,7 @@ read from the slide's file (on a server, through the audited
 report, logs, agents and `review.sheet` only ever see the masked excerpt.
 Text read on the label and macro stays masked, since the images themselves
 are shown. Each section carries a line of guidance. Marks are numbered the same way
-on the slide ("4.2 Ink mark") and in the sheet, with the answer beside the
+on the slide ("4.2 Pen mark") and in the sheet, with the answer beside the
 number once given; **Show** zooms to the box and selects it. `Candidate`
 boxes imported from another detector (below) are marks too.
 

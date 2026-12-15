@@ -21,12 +21,13 @@ fn main() {
     let r = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["fetch", keys, cache] => fetch(Path::new(keys), Path::new(cache)),
         ["run", manifest, cache] => run(Path::new(manifest), Path::new(cache), None),
-        ["run", manifest, cache, out] => run(
-            Path::new(manifest),
-            Path::new(cache),
-            Some(Path::new(out)),
+        ["run", manifest, cache, out] => {
+            run(Path::new(manifest), Path::new(cache), Some(Path::new(out)))
+        }
+        _ => Err(
+            "usage: ink_eval fetch MANIFEST.toml|KEYS.txt CACHE | run MANIFEST.toml CACHE [OUT]"
+                .into(),
         ),
-        _ => Err("usage: ink_eval fetch MANIFEST.toml|KEYS.txt CACHE | run MANIFEST.toml CACHE [OUT]".into()),
     };
     if let Err(e) = r {
         eprintln!("{e}");
@@ -120,17 +121,30 @@ struct Entry {
 struct Mark {
     class: &'static str,
     bbox: [f32; 4],
+    ring: bool,
 }
 
 /// The ink pass under test.
-fn marks(img: &patina_phi::images::Rgb, _um: Option<f64>) -> (Vec<Mark>, usize) {
-    let boxes = patina_phi::images::ink_regions(img);
+fn marks(img: &patina_phi::images::Rgb, um: Option<f64>) -> (Vec<Mark>, usize) {
+    use patina_phi::ink::{ASSUMED_MPP, InkClass, ink_marks};
+    // As the check does: an unknown pixel size reads as a 40x scan's
+    // overview (see `patina_phi::ink::ASSUMED_MPP`).
+    let um = um.unwrap_or(ASSUMED_MPP * 128.0);
+    let all = ink_marks(img, um);
+    let specks = all.iter().filter(|m| m.class == InkClass::Speck).count();
     (
-        boxes
-            .into_iter()
-            .map(|bbox| Mark { class: "ink", bbox })
+        all.into_iter()
+            .map(|m| Mark {
+                class: match m.class {
+                    InkClass::Speck => "speck",
+                    InkClass::PenMark => "pen",
+                    InkClass::Writing => "writing",
+                },
+                bbox: m.bbox,
+                ring: m.ring,
+            })
             .collect(),
-        0,
+        specks,
     )
 }
 
@@ -178,9 +192,13 @@ fn run(manifest: &Path, cache: &Path, out: Option<&Path>) -> Result<(), String> 
         let mm = |px: f32| um.map_or(f64::NAN, |u| f64::from(px) * u / 1000.0);
         let questions = found.iter().filter(|k| asks(k.class)).count();
         total_q += questions;
-        let writing = found.iter().any(|k| k.class == "writing" || k.class == "text");
+        let writing = found
+            .iter()
+            .any(|k| k.class == "writing" || k.class == "text");
         let big = |k: &Mark| mm((k.bbox[2] - k.bbox[0]).max(k.bbox[3] - k.bbox[1])) >= 8.0;
-        let ring_found = found.iter().any(|k| asks(k.class) && big(k));
+        // A ring is found when a mark is classed as one, or a pen mark at
+        // least 8 mm long covers it.
+        let ring_found = found.iter().any(|k| asks(k.class) && (k.ring || big(k)));
         let ok = match e.label.as_str() {
             "clean" => questions == 0,
             "dye" => !writing,
@@ -197,8 +215,9 @@ fn run(manifest: &Path, cache: &Path, out: Option<&Path>) -> Result<(), String> 
             .filter(|k| asks(k.class))
             .map(|k| {
                 format!(
-                    "{} {:.1}x{:.1}",
+                    "{}{} {:.1}x{:.1}",
                     k.class,
+                    if k.ring { " (ring)" } else { "" },
                     mm(k.bbox[2] - k.bbox[0]),
                     mm(k.bbox[3] - k.bbox[1])
                 )

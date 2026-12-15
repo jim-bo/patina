@@ -1,7 +1,7 @@
-# TCGA slides for evaluating the overview ink pass (patina-phi images.rs).
+# TCGA slides for evaluating the overview ink pass (patina-phi ink.rs).
 # Labelled by eye from each slide's overview, 2026-12-15. Keys are in the
 # AWS Open Data bucket s3://tcga-2-open (anonymous). Rerun with:
-#   cargo run --release -p patina-phi --example ink_eval -- fetch-manifest crates/patina-phi/eval/ink-tcga.toml CACHE
+#   cargo run --release -p patina-phi --example ink_eval -- fetch crates/patina-phi/eval/ink-tcga.toml CACHE
 #   cargo run --release -p patina-phi --example ink_eval -- run crates/patina-phi/eval/ink-tcga.toml CACHE
 #
 # label: clean (nothing written on the glass), dye (tissue marking dye on
@@ -300,8 +300,8 @@ notes = "black blocks of missing tiles"
 [[slide]]
 id = "TCGA-EB-A3XD-01Z-00-DX1"
 key = "857184af-d3c0-4c4c-93d7-362cc628aac7/TCGA-EB-A3XD-01Z-00-DX1.B0C8A3FE-21A5-4807-9343-0BFD9DFCA458.svs"
-label = "clean"
-notes = "blood clumps"
+label = "dye"
+notes = "red ink blots along the tissue edge (first labelled clean as blood clumps; on a closer look they lie on the glass)"
 
 [[slide]]
 id = "TCGA-A8-A081-01Z-00-DX1"

@@ -836,7 +836,7 @@ impl State {
         false
     }
 
-    /// On-slide labels for the decision sheet's marks: "4.2 Ink mark", with
+    /// On-slide labels for the decision sheet's marks: "4.2 Pen mark", with
     /// a tick once answered, so the slide and the panel number them alike.
     #[cfg(not(target_arch = "wasm32"))]
     fn sheet_labels(&self) -> std::collections::HashMap<String, String> {

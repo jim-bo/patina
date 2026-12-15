@@ -86,6 +86,8 @@ pub fn candidate_features(report: &Report) -> Vec<Value> {
             let (w, h) = (rt - l, b - t);
             let name = if r.kind == "ink" {
                 "Pen mark".to_owned()
+            } else if r.kind == "writing" {
+                "Possible writing".to_owned()
             } else {
                 format!("Writing: {}", r.excerpt)
             };
