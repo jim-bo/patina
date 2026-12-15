@@ -4073,16 +4073,43 @@ impl ViewerApp {
                 run = Some(("review.second-look", serde_json::json!({ "note": note })));
             }
         });
-        if !ready {
-            ui.weak(if o.unsure > 0 {
-                format!("{} unsure: send it for a second look.", o.unsure)
-            } else {
-                format!(
-                    "{} item{} left to answer before you can sign off.",
-                    o.total - o.answered,
-                    if o.total - o.answered == 1 { "" } else { "s" }
-                )
-            });
+        if !ready && sheet.signed_off.is_none() {
+            // Say exactly what stands in the way, by item number.
+            let list = |unsure: bool| {
+                sheet
+                    .items
+                    .iter()
+                    .filter(|i| {
+                        if unsure {
+                            i.answer == Some(Answer::Unsure)
+                        } else {
+                            i.answer.is_none()
+                        }
+                    })
+                    .map(|i| i.number(sheet))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let open = o.total - o.answered;
+            if open > 0 {
+                ui.colored_label(
+                    WARNING,
+                    format!(
+                        "Sign off needs every item answered: {} left ({}).",
+                        open,
+                        list(false)
+                    ),
+                );
+            }
+            if o.unsure > 0 {
+                ui.colored_label(
+                    WARNING,
+                    format!(
+                        "Unsure: {}. Change those answers to sign off, or send the slide for a second look.",
+                        list(true)
+                    ),
+                );
+            }
         }
         run
     }

@@ -7,7 +7,7 @@
 mod common;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use patina_app::{Source, StartOptions, ViewerApp};
 use patina_phi::synth::{Page, Tag, aperio_description, write_tiff};
 use serde_json::{Value, json};
@@ -165,6 +165,9 @@ fn a_person_clicks_through_the_decision_sheet() {
     settle(&mut h);
     let sheet = run(&mut h, "review.sheet", json!({}));
     assert_eq!(sheet["outcome"]["unsure"], 1, "{sheet}");
+    // Sign off is held back, and the panel says which item is why.
+    assert!(h.get_by_label("Sign off").accesskit_node().is_disabled());
+    assert!(h.query_by_label_contains("Unsure: ").is_some());
 
     // The note is kept when the box loses focus.
     h.get_by_label("Note").click();
@@ -206,4 +209,81 @@ fn a_person_clicks_through_the_decision_sheet() {
     // de-identified copy.
     let st = run(&mut h, "phi.status", json!({}));
     assert_eq!(st["slides"][0]["phi"], "contains_phi", "{st}");
+}
+
+/// A slide the PHI check boxed writing on, as on the user's Mac: answer
+/// every item, marks included, then click Sign off.
+#[test]
+fn sign_off_works_on_a_checked_slide_with_marks() {
+    let dir = tempfile::tempdir().unwrap();
+    let truth =
+        patina_phi::corpus::make(&dir.path().join("slides"), 6, 7).expect("synthetic slides");
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = harness(options);
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "PHI demo" }));
+    let paths: Vec<String> = truth
+        .iter()
+        .map(|t| t.file.to_string_lossy().into_owned())
+        .collect();
+    run(&mut h, "project.add-slides", json!({ "paths": paths }));
+    let mut marked = None;
+    for _ in 0..600 {
+        settle(&mut h);
+        let list = run(&mut h, "project.list-slides", json!({}));
+        let slides = list["slides"].as_array().unwrap().clone();
+        let done = slides.iter().all(|s| s.to_string().contains("PHI report"));
+        if done {
+            marked = slides
+                .into_iter()
+                .find(|s| s["annotation_counts"]["Candidate"].as_u64().unwrap_or(0) > 0);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let marked = marked.expect("a slide with Candidate boxes");
+    run(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": marked["id"] }),
+    );
+    settle(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    let items = sheet["items"].as_array().unwrap().clone();
+    assert!(
+        items
+            .iter()
+            .any(|i| i["key"].as_str().unwrap().starts_with("mark:")),
+        "{sheet}"
+    );
+    for i in &items {
+        // Keep / pen mark / dismiss: the second choice, never unsure.
+        person(
+            &mut h,
+            "review.answer",
+            json!({"key": i["key"], "answer": i["choices"][1]}),
+        );
+    }
+    settle(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(
+        sheet["outcome"]["answered"], sheet["outcome"]["total"],
+        "{sheet}"
+    );
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    let notice = h.state().state_json();
+    assert!(h.query_by_label("Signed off:").is_some(), "{notice}");
+    let st = run(&mut h, "phi.status", json!({}));
+    let mine = st["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["slide"] == marked["id"])
+        .unwrap()
+        .clone();
+    assert_eq!(mine["phi"], "contains_phi", "{st}");
 }
