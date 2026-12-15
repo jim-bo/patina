@@ -4119,7 +4119,40 @@ impl ViewerApp {
         });
         if sheet.signed_off.is_some() {
             // Signed off: nothing more to decide here (a second checker
-            // uses the box above).
+            // uses the box above). What is left is the shared copy.
+            use patina_core::review::pair;
+            let is_copy = pair(slide, "review.copy_profile").is_some();
+            let sent_back = pair(slide, patina_core::review_sheet::KEY_SECOND)
+                == Some(patina_core::review_sheet::Verdict::SendBack.id());
+            if is_copy {
+                ui.add_space(6.0);
+                ui.colored_label(SUCCESS, "This is a de-identified copy");
+                ui.weak("Made from a signed-off slide's answers and checked again; it says nothing about the original.");
+            } else if !sent_back {
+                ui.add_space(6.0);
+                ui.strong("Shared copy");
+                let copy = pair(slide, patina_core::review_sheet::KEY_COPY_SLIDE)
+                    .filter(|c| !c.is_empty())
+                    .map(str::to_owned);
+                if let Some(c) = &copy {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(SUCCESS, "De-identified copy made");
+                        if ui.button("Open copy").clicked() {
+                            run = Some(("project.open-slide", serde_json::json!({ "slide": c })));
+                        }
+                    });
+                } else {
+                    ui.weak("Make a copy to share: what you answered strip, drop or redact is left out, the label and macro are left out unless kept, and the copy is checked again. The original is not changed.");
+                }
+                let label = if copy.is_some() {
+                    "Make another copy"
+                } else {
+                    "Make de-identified copy"
+                };
+                if ui.button(label).clicked() {
+                    run = Some(("review.make-copy", serde_json::json!({})));
+                }
+            }
             return run;
         }
         let l = ui.label("Note");

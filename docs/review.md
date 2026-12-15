@@ -57,8 +57,8 @@ drop the label and redact 1 region."
   mark kept is `pen-mark`, otherwise `clear`), the note, who and when, and
   sets the slide's PHI status:
   - any answer that removes something (strip, drop, crop, redact):
-    **`contains_phi`**, and `review.copy` is `needed` (de-identified copies
-    are Phase 10c);
+    **`contains_phi`**, and `review.copy` is `needed`: make a de-identified
+    copy to share (below);
   - otherwise **`deidentified`**: the signer certifies the slide as it
     stands. A slide the check found nothing on is signed off the same way.
 - **Send for a second look** records the decision `unsure` with the note
@@ -80,6 +80,41 @@ signs off: agents and scripts can read the sheet (`review.sheet`, and
 `review.items` (a JSON object from item key to answer), the outcome as
 `review.outcome`. An export counts marks answered *redact* as redaction
 regions, alongside `Redact` annotations.
+
+### De-identified copies
+
+Once a slide is signed off, the sheet shows **Shared copy** with **Make
+de-identified copy** (`review.make-copy`; on a server, the right to organise
+the project). Patina writes a new file from the reviewer's answers and
+leaves the original as it is:
+
+- **Pyramid tiles are copied byte for byte**. Tiles that a `Redact` region
+  or a mark answered *redact* touches are decoded, blacked out over the
+  region and encoded again in the slide's own compression (JPEG, LZW,
+  Deflate or none), at every level.
+- **Label, macro and thumbnail** are left out unless answered *keep*.
+  *Crop to tissue* leaves the macro out too for now, and the result says so.
+- **Metadata is rebuilt from an allowlist**: image layout, compression,
+  resolution, colour profile. The Aperio description keeps its header and
+  fields such as `AppMag` and `MPP`; OME-XML loses people, dates, serial
+  numbers, descriptions and annotations; any other text comes across only
+  if the reviewer answered *keep*. A field answered *strip* never does.
+- **Checked before it is kept**: the PHI check runs on the copy and must
+  find nothing the reviewer did not keep; every copied tile is compared
+  with the original's bytes; the original's size and time are checked
+  unchanged. A copy that fails is deleted and the reason shown.
+- **A new name** (`deid-` and 12 hex digits) that says nothing about the
+  original. The copy is added to the project as a new slide with PHI status
+  `deidentified`, the reviewer's answers and the pair
+  `review.copy_profile` (`patina-basic-1`); the original names it in
+  `review.copy_slide`, and **Open copy** opens it. The copy carries no
+  link back.
+
+Copies go in a `deidentified` folder beside the library (or project file),
+and on a server in `deidentified/<project>` under its data folder. Aperio
+SVS and pyramidal TIFF (classic or BigTIFF) are supported, and OME-TIFF
+without label or macro images; NDPI, MRXS, DICOM and the rest are refused
+with the reason. The copy is always a little-endian BigTIFF.
 
 ## Working through a queue
 
@@ -197,6 +232,7 @@ run a review or read one:
 | `review.second-look` | Decision `unsure` with an optional `note`; a person only |
 | `review.note` | Keep the reviewer's `note` on the slide without deciding anything |
 | `review.second-check` | `verdict` `confirm` or `send_back` (with a `note`), optional `slide`: a second reviewer's check of a sign-off ([workflows.md](workflows.md)); a person only |
+| `review.make-copy` | Optional `slide`: make a de-identified copy of a signed-off slide and add it to the project |
 | `review.show-item` | `key`: zoom to a mark and select its box |
 
 ## On a Patina server
@@ -219,6 +255,7 @@ can be finished in the desktop viewer and the other way round.
 | `GET .../review/values?slide=` | | The real values of its metadata fields, for the person reviewing in the viewer (needs the right to annotate; audited as `review_values`) |
 | `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
+| `POST .../review/copy` | (none) | `slide`: make a de-identified copy of a signed-off slide in the server's data folder and add it to the project as `deidentified`; needs the right to organise; audited as `review_copy`. The reply names the file, never the folder |
 | `POST .../review/second-check` | (none) | `slide`, `verdict`, `note`: someone other than the signer confirms the sign-off or sends it back (status back to `flagged`); audited as `review_second_check` |
 
 Answering and signing off have no MCP tools: a person does them, in the

@@ -17,6 +17,7 @@
 
 pub mod cli;
 pub mod corpus;
+pub mod deid;
 pub mod detect;
 pub mod images;
 pub mod inventory;

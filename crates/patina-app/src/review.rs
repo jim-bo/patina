@@ -550,6 +550,49 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
+/// Make a de-identified copy of a signed-off slide from its answers and
+/// add it to the project.
+fn make_copy(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    // Checked here first for a plain message; the store checks again.
+    let features = block_on(ctx.0.load_annotations(&ctx.1, &s.id))
+        .map_err(e)?
+        .features;
+    sheet::copy_plan(&s, &features)?;
+    let made = block_on(ctx.0.make_deid_copy(&ctx.1, &s.id)).map_err(e)?;
+    v.project_changed();
+    let name = made["name"].as_str().unwrap_or("the copy").to_owned();
+    let r = &made["report"];
+    let mut what = vec![];
+    if let Some(n) = r["fields_dropped"]
+        .as_array()
+        .map(Vec::len)
+        .filter(|n| *n > 0)
+    {
+        what.push(format!("{n} field{}", if n == 1 { "" } else { "s" }));
+    }
+    if let Some(n) = r["images_dropped"]
+        .as_array()
+        .map(Vec::len)
+        .filter(|n| *n > 0)
+    {
+        what.push(format!("{n} image{}", if n == 1 { "" } else { "s" }));
+    }
+    if let Some(n) = r["tiles_redacted"].as_u64().filter(|n| *n > 0) {
+        what.push(format!("{n} tiles redacted"));
+    }
+    v.notify(format!(
+        "Made de-identified copy {name}{}",
+        if what.is_empty() {
+            String::new()
+        } else {
+            format!(" (left out {})", what.join(", "))
+        }
+    ));
+    Ok(made)
+}
+
 /// Keep the reviewer's note on the slide without deciding anything.
 fn save_note(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
@@ -844,6 +887,19 @@ impl Extension for ReviewCommands {
             .needs_project()
             .requires(Permission::Annotate)
             .describe("Second-check a slide someone else signed off: confirm it, or send it back to its reviewer with a note (the sign-off is withdrawn and the PHI status returns to flagged). A person only, never the signer."),
+        );
+        r.add(
+            Command::with_args(
+                "review.make-copy",
+                "Make de-identified copy",
+                Menu::Tools,
+                obj(json!({"slide": slide_prop}), &[]),
+                make_copy,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Make a de-identified copy of a signed-off slide (the open one by default) from its reviewer's answers: fields answered strip and anything outside the allowlist left out, label and macro left out unless kept, Redact regions blacked out. The copy is checked again, added to the project as a new slide named deid-<id> with PHI status deidentified, and the original is only read."),
         );
         r.add(
             Command::with_args(

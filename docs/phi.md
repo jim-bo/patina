@@ -254,5 +254,7 @@ file names 5/5, slide writing 5/5, no labelled slide missed.
 
 - Clean controls are still flagged, because OCR reads tissue in the macro
   as text. That costs a reviewer a look, not a leak.
-- PHI states and certification (10b), de-identified copies (10c), and the
-  optional agentic check (10d).
+- De-identified copies (10c) are made from a signed-off decision sheet
+  ([review.md](review.md#de-identified-copies)); still to come there:
+  cropping the macro to tissue, NDPI, MRXS and DICOM, and a `patina phi
+  deid` command line. The optional agentic check (10d) is not built.

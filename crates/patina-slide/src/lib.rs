@@ -36,7 +36,7 @@ pub use ome_tiff::OmeTiffSlide;
 pub use ome_zarr::OmeZarrSlide;
 pub use source::{ByteSource, FileSource, MemorySource};
 pub use stream::{HttpSource, is_stream_url};
-pub use tiff::{RawTag, RawValue, Tiff};
+pub use tiff::{Image, RawTag, RawValue, SampleKind, Tiff};
 pub use wsi::WsiSlide;
 
 /// File extensions Patina can try to open, lower case. `zarr` is a folder.

@@ -209,6 +209,94 @@ fn a_person_clicks_through_the_decision_sheet() {
     // de-identified copy.
     let st = run(&mut h, "phi.status", json!({}));
     assert_eq!(st["slides"][0]["phi"], "contains_phi", "{st}");
+
+    // Make the shared copy by clicking: what was stripped is gone from
+    // the file, the original is untouched, and the copy is deidentified.
+    let original = std::fs::read(&file).unwrap();
+    let answers: Vec<(String, String)> = run(&mut h, "review.sheet", json!({}))["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["key"].as_str().unwrap().to_owned(),
+                i["answer"].as_str().unwrap_or("").to_owned(),
+            )
+        })
+        .collect();
+    assert!(h.query_by_label("Shared copy").is_some());
+    h.get_by_label("Make de-identified copy").click();
+    settle(&mut h);
+    assert!(h.query_by_label("De-identified copy made").is_some());
+    let copy_id = review_pair(&mut h, "review.copy_slide").expect("copy named on the original");
+    let list = run(&mut h, "project.list-slides", json!({}));
+    let copy = list["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == copy_id.as_str())
+        .unwrap_or_else(|| panic!("no copy in {list}"))
+        .clone();
+    let copy_path = copy["uri"].as_str().unwrap().to_owned();
+    assert!(
+        copy["name"].as_str().unwrap().starts_with("deid-"),
+        "{copy}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), original, "original changed");
+    let bytes = std::fs::read(&copy_path).unwrap();
+    let has = |v: &str| bytes.windows(v.len()).any(|w| w == v.as_bytes());
+    let real = [
+        ("tag 306", "2026:12:01 10:30:00"),
+        ("aperio/S/N", "SS7788"),
+        ("tag 40001", "MRN 4455667"),
+        ("aperio/User", "Jane Testperson"),
+        ("aperio/Date", "12/01/26"),
+    ];
+    let mut stripped = 0;
+    for (k, a) in &answers {
+        if a != "strip" {
+            continue;
+        }
+        if let Some((_, v)) = real.iter().find(|(end, _)| k.ends_with(end)) {
+            assert!(!has(v), "{k} was stripped but {v} is in the copy");
+            stripped += 1;
+        }
+    }
+    assert!(stripped >= 1, "{answers:?}");
+    // The file's name, which the check flags, does not come across.
+    assert!(!has("fake-phi"));
+    let st = run(&mut h, "phi.status", json!({}));
+    let copy_status = st["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["slide"] == copy_id.as_str())
+        .unwrap_or_else(|| panic!("{st}"))["phi"]
+        .clone();
+    assert_eq!(copy_status, "deidentified", "{st}");
+
+    // Open copy shows it, and says what it is.
+    h.get_by_label("Open copy").click();
+    settle(&mut h);
+    assert_eq!(
+        h.state().state_json()["project"]["open_slide"],
+        copy_id.as_str()
+    );
+    assert!(h.query_by_label("This is a de-identified copy").is_some());
+    // The reviewer's answers came with it, so nothing is left to answer.
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(
+        sheet["outcome"]["answered"], sheet["outcome"]["total"],
+        "{sheet}"
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("deidentified-copy.png"))
+            .unwrap();
+    }
 }
 
 /// A slide the PHI check boxed writing on, as on the user's Mac: answer

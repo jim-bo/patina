@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 patina-core.workspace = true
+# De-identified copies of the library's slides.
+patina-phi.workspace = true
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true

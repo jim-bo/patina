@@ -937,6 +937,18 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("second checks of a PHI review")
     }
 
+    /// Make a de-identified copy of a signed-off slide from its reviewer's
+    /// answers and add it to the project as a new slide with PHI status
+    /// `deidentified`; the original is only read. Returns the copy's slide
+    /// id and name and what the copy left out (`patina_phi::deid`).
+    async fn make_deid_copy(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<serde_json::Value> {
+        unsupported("de-identified copies")
+    }
+
     /// Keep the automated PHI check's verdict as the slide's status
     /// ([`crate::setup::phi_after_check`]). Stores without PHI status
     /// ignore it; a server keeps its own.
