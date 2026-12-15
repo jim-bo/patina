@@ -412,7 +412,7 @@ fn the_server_makes_a_deidentified_copy() {
     let copy = made["slide"].as_str().unwrap().to_owned();
     let name = made["name"].as_str().unwrap();
     assert!(
-        name.starts_with("deid-") && name.ends_with(".svs"),
+        name.starts_with("deid-") && name.ends_with(".ome.tif"),
         "{made}"
     );
     // The reply names the file, never the server's folders.
