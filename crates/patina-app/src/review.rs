@@ -521,6 +521,35 @@ fn second_look(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     after_slide_done(v, &s.id, args["advance"].as_bool().unwrap_or(true))
 }
 
+/// A second check of someone else's sign-off: confirm it, or send the
+/// slide back with a note.
+fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "a second check")?;
+    let verdict = args["verdict"]
+        .as_str()
+        .and_then(sheet::Verdict::parse)
+        .ok_or("verdict is confirm or send_back")?;
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    let note = args["note"]
+        .as_str()
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_owned);
+    // Checked here first for a plain message; the store checks again.
+    sheet::second_check(&s, &v.actor(), v.now(), verdict, note.clone())?;
+    let status = block_on(ctx.0.second_check_phi(&ctx.1, &s.id, verdict, note)).map_err(e)?;
+    v.project_changed();
+    v.notify(match verdict {
+        sheet::Verdict::Confirm => format!("Second check done: {} stands as signed off", s.name),
+        sheet::Verdict::SendBack => format!("Sent {} back to its reviewer", s.name),
+    });
+    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
+    let mut out = sheet_reply(v, &s, &built);
+    out["second_check"] = json!(verdict.id());
+    out["phi"] = json!(status);
+    Ok(out)
+}
+
 /// Keep the reviewer's note on the slide without deciding anything.
 fn save_note(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
@@ -795,6 +824,26 @@ impl Extension for ReviewCommands {
             .needs_project()
             .requires(Permission::Annotate)
             .describe("Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged."),
+        );
+        r.add(
+            Command::with_args(
+                "review.second-check",
+                "Second check",
+                Menu::Tools,
+                obj(
+                    json!({
+                        "verdict": {"type": "string", "enum": ["confirm", "send_back"]},
+                        "note": {"type": "string", "description": "Why it goes back (needed to send back)"},
+                        "slide": slide_prop
+                    }),
+                    &["verdict"],
+                ),
+                second_check,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Second-check a slide someone else signed off: confirm it, or send it back to its reviewer with a note (the sign-off is withdrawn and the PHI status returns to flagged). A person only, never the signer."),
         );
         r.add(
             Command::with_args(

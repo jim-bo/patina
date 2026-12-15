@@ -2322,10 +2322,28 @@ impl Viewer for State {
                 store.assign_cases(&project, wf()?, &cases, args["assignee"].as_str())
             }
             "distribute" => store.distribute_cases(&project, wf()?),
+            "progress" => {
+                if args["close"].as_bool() == Some(true) {
+                    if let Some(e) = self.servers.find_mut(server) {
+                        e.progress = None;
+                    }
+                    return Ok(serde_json::json!({ "closed": true }));
+                }
+                return self.load_progress(server, &project);
+            }
             _ => return Err(format!("unknown workflow request {op}")),
         }
         .map_err(|e| e.to_string())?;
         let _ = self.servers.refresh(server);
+        // An open progress window shows the change.
+        let open = self
+            .servers
+            .find(server)
+            .and_then(|e| e.progress.as_ref())
+            .is_some_and(|p| p.project == project);
+        if open {
+            let _ = self.load_progress(server, &project);
+        }
         Ok(r)
     }
 
@@ -3875,6 +3893,73 @@ impl ViewerApp {
                 }
             });
         }
+        // A second checker's verdict, or the controls to give one.
+        let second = patina_core::review_sheet::second_check_of(slide);
+        if let Some((v, by, at, note)) = second {
+            use patina_core::review_sheet::Verdict;
+            let (colour, what) = match v {
+                Verdict::Confirm => (SUCCESS, "Second check: confirmed"),
+                Verdict::SendBack => (WARNING, "Sent back for changes"),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(colour, what);
+                if let Some(by) = by {
+                    ui.weak(format!("by {by}"));
+                }
+                if let Some(at) = at {
+                    ui.weak(short_time(at));
+                }
+            });
+            if let Some(n) = note.filter(|n| !n.trim().is_empty()) {
+                ui.label(format!("Note: {n}"));
+            }
+        }
+        let signer = patina_core::review::pair(slide, patina_core::review::KEY_BY);
+        let me = patina_api::Viewer::actor(&self.state);
+        if sheet.signed_off.is_some()
+            && !matches!(
+                second,
+                Some((patina_core::review_sheet::Verdict::Confirm, ..))
+            )
+            && signer.is_some_and(|s| s != me)
+        {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.strong("Second check");
+                ui.weak("Look over the answers below. Confirm them, or send the slide back to its reviewer with a note saying what to change.");
+                let id = ui.scope_id().with(("second-check-note", &slide.id));
+                let mut note: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+                let l = ui.label("Note for the reviewer");
+                ui.add(
+                    egui::TextEdit::multiline(&mut note)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(l.id);
+                ui.data_mut(|d| d.insert_temp(id, note.clone()));
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add(egui::Button::new("Confirm sign-off").selected(true))
+                        .clicked()
+                    {
+                        run = Some((
+                            "review.second-check",
+                            serde_json::json!({ "verdict": "confirm", "note": note }),
+                        ));
+                    }
+                    if ui
+                        .add_enabled(!note.trim().is_empty(), egui::Button::new("Send back"))
+                        .on_disabled_hover_text("Write in the note what the reviewer should change")
+                        .clicked()
+                    {
+                        run = Some((
+                            "review.second-check",
+                            serde_json::json!({ "verdict": "send_back", "note": note }),
+                        ));
+                    }
+                });
+            });
+        }
         let second_look = sheet.signed_off.is_none()
             && patina_core::review::decision(slide) == Some(patina_core::review::Decision::Unsure);
         if second_look {
@@ -4032,6 +4117,11 @@ impl ViewerApp {
             ui.strong("Outcome so far:");
             ui.label(&o.summary);
         });
+        if sheet.signed_off.is_some() {
+            // Signed off: nothing more to decide here (a second checker
+            // uses the box above).
+            return run;
+        }
         let l = ui.label("Note");
         let edit = ui
             .add(
@@ -6726,6 +6816,38 @@ impl eframe::App for ViewerApp {
         {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
+    }
+}
+
+impl State {
+    /// Fetch every workflow of a server project in full and show them in
+    /// its progress window.
+    fn load_progress(&mut self, server: &str, project: &str) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let list = store.workflows(project, None).map_err(|e| e.to_string())?;
+        let mut full = Vec::new();
+        for w in list.as_array().into_iter().flatten() {
+            if let Some(id) = w["id"].as_str() {
+                full.push(
+                    store
+                        .workflows(project, Some(id))
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+        }
+        let e = self
+            .servers
+            .find_mut(server)
+            .ok_or_else(|| format!("no server {server}"))?;
+        let name = e
+            .projects
+            .iter()
+            .find(|p| p.info.id == project)
+            .map_or_else(|| project.to_owned(), |p| p.info.name.clone());
+        let p = crate::work_ui::Progress::new(project, &name, &full);
+        let out = serde_json::json!({ "project": project, "workflows": full });
+        e.progress = Some(p);
+        Ok(out)
     }
 }
 

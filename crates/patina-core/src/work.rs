@@ -56,6 +56,13 @@ pub struct Workflow {
     /// included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cases: Option<Vec<String>>,
+    /// Second check of signed-off slides by someone else: 0 off, 1 every
+    /// slide, `n` about one slide in `n` (the same slides every time).
+    #[serde(default)]
+    pub second_check: u32,
+    /// Who does second checks; empty means the other reviewers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub second_checkers: Vec<String>,
     #[serde(default)]
     pub created_by: String,
     #[serde(default)]
@@ -84,6 +91,12 @@ impl Workflow {
         self.reviewers.retain(|r| !r.is_empty());
         let mut seen = std::collections::HashSet::new();
         self.reviewers.retain(|r| seen.insert(r.clone()));
+        for r in &mut self.second_checkers {
+            *r = r.trim().to_owned();
+        }
+        self.second_checkers.retain(|r| !r.is_empty());
+        let mut seen2 = std::collections::HashSet::new();
+        self.second_checkers.retain(|r| seen2.insert(r.clone()));
         if let Some(cases) = &mut self.cases {
             for c in cases.iter_mut() {
                 *c = c.trim().to_owned();
@@ -100,12 +113,52 @@ impl Workflow {
         Ok(())
     }
 
+    /// Does a signed-off slide get a second check? The same slides every
+    /// time, so the sample does not shift as slides are signed off.
+    pub fn samples(&self, slide: &str) -> bool {
+        match self.second_check {
+            0 => false,
+            1 => true,
+            n => fnv(&format!("{}/{slide}", self.id)).is_multiple_of(u64::from(n)),
+        }
+    }
+
+    /// Who second-checks `case`: one of the second checkers (or of the
+    /// other reviewers), never its own reviewer, spread by case name.
+    pub fn second_checker(&self, case: &str, assignee: Option<&str>) -> Option<String> {
+        if self.second_check == 0 {
+            return None;
+        }
+        let pool: Vec<&String> = if self.second_checkers.is_empty() {
+            &self.reviewers
+        } else {
+            &self.second_checkers
+        }
+        .iter()
+        .filter(|r| Some(r.as_str()) != assignee)
+        .collect();
+        if pool.is_empty() {
+            return None;
+        }
+        Some(pool[(fnv(case) % pool.len() as u64) as usize].clone())
+    }
+
     /// Does the workflow cover `case`?
     pub fn covers(&self, case: &str) -> bool {
         self.cases
             .as_ref()
             .is_none_or(|c| c.iter().any(|x| x == case))
     }
+}
+
+/// FNV-1a: a small stable hash, the same on every platform and build.
+fn fnv(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in s.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
 }
 
 fn valid_date(d: &str) -> bool {
@@ -137,17 +190,23 @@ pub enum Stage {
     Check,
     /// Checked; a person has to go through the decision sheet.
     Review,
+    /// A second checker sent it back to its reviewer, with a note.
+    SentBack,
     /// Someone was unsure and asked for a second look.
     SecondLook,
-    /// A person signed it off.
+    /// Signed off, and waiting for a second checker.
+    SecondCheck,
+    /// A person signed it off (and any second check confirmed it).
     SignedOff,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 4] = [
+    pub const ALL: [Stage; 6] = [
         Stage::Check,
         Stage::Review,
+        Stage::SentBack,
         Stage::SecondLook,
+        Stage::SecondCheck,
         Stage::SignedOff,
     ];
 
@@ -155,7 +214,9 @@ impl Stage {
         match self {
             Stage::Check => "check",
             Stage::Review => "review",
+            Stage::SentBack => "sent_back",
             Stage::SecondLook => "second_look",
+            Stage::SecondCheck => "second_check",
             Stage::SignedOff => "signed_off",
         }
     }
@@ -164,14 +225,16 @@ impl Stage {
         match self {
             Stage::Check => "Waiting for the PHI check",
             Stage::Review => "To review",
+            Stage::SentBack => "Sent back",
             Stage::SecondLook => "Second look",
+            Stage::SecondCheck => "Second check",
             Stage::SignedOff => "Signed off",
         }
     }
 
     /// Does this slide still need its reviewer?
     pub fn open(self) -> bool {
-        matches!(self, Stage::Review | Stage::SecondLook)
+        matches!(self, Stage::Review | Stage::SecondLook | Stage::SentBack)
     }
 }
 
@@ -189,6 +252,9 @@ pub fn slide_stage(slide: &Slide) -> Stage {
     if review::pair(slide, review_sheet::KEY_OUTCOME).is_some() {
         return Stage::SignedOff;
     }
+    if review::pair(slide, review_sheet::KEY_SECOND) == Some("sent_back") {
+        return Stage::SentBack;
+    }
     if review::decision(slide) == Some(Decision::Unsure) {
         return Stage::SecondLook;
     }
@@ -196,6 +262,19 @@ pub fn slide_stage(slide: &Slide) -> Stage {
         return Stage::Check;
     }
     Stage::Review
+}
+
+/// The slide's stage in `wf`: a signed-off slide the workflow samples
+/// waits for its second check until someone confirms it.
+pub fn stage_in(wf: &Workflow, slide: &Slide) -> Stage {
+    let s = slide_stage(slide);
+    if s == Stage::SignedOff
+        && wf.samples(&slide.id)
+        && review::pair(slide, review_sheet::KEY_SECOND) != Some("confirmed")
+    {
+        return Stage::SecondCheck;
+    }
+    s
 }
 
 /// The slide's case: its `Case` pair, or its name when it has none.
@@ -221,6 +300,12 @@ pub struct SlideRow {
     pub name: String,
     pub stage: Stage,
     pub findings: usize,
+    /// `contains_phi` or `deidentified` once signed off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    /// Why a second checker sent it back, or their note on confirming.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// One case of a workflow: its slides, who has it and how far it has got.
@@ -229,6 +314,9 @@ pub struct CaseRow {
     pub case: String,
     #[serde(default)]
     pub assignee: Option<String>,
+    /// Who second-checks it, when the workflow has second checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second_checker: Option<String>,
     pub slides: Vec<SlideRow>,
     /// Slides per stage.
     pub counts: BTreeMap<Stage, usize>,
@@ -274,8 +362,12 @@ pub fn case_rows(
                 .map(|s| SlideRow {
                     id: s.id.clone(),
                     name: s.name.clone(),
-                    stage: slide_stage(s),
+                    stage: stage_in(wf, s),
                     findings: findings(s),
+                    outcome: review::pair(s, review_sheet::KEY_OUTCOME).map(str::to_owned),
+                    note: review::pair(s, review_sheet::KEY_SECOND_NOTE)
+                        .filter(|n| !n.is_empty())
+                        .map(str::to_owned),
                 })
                 .collect();
             let mut counts = BTreeMap::new();
@@ -283,20 +375,29 @@ pub fn case_rows(
                 *counts.entry(s.stage).or_insert(0) += 1;
             }
             let done = counts.get(&Stage::SignedOff).copied().unwrap_or(0);
-            let stage = [Stage::SecondLook, Stage::Review, Stage::Check]
-                .into_iter()
-                .find(|s| counts.contains_key(s))
-                .unwrap_or(Stage::SignedOff);
+            let stage = [
+                Stage::SentBack,
+                Stage::SecondLook,
+                Stage::Review,
+                Stage::Check,
+                Stage::SecondCheck,
+            ]
+            .into_iter()
+            .find(|s| counts.contains_key(s))
+            .unwrap_or(Stage::SignedOff);
             let next = slides
                 .iter()
-                .find(|s| s.stage == Stage::SecondLook)
+                .find(|s| s.stage == Stage::SentBack)
+                .or_else(|| slides.iter().find(|s| s.stage == Stage::SecondLook))
                 .or_else(|| slides.iter().find(|s| s.stage == Stage::Review))
                 .cloned();
+            let assignee = who
+                .get(case.as_str())
+                .map(|s| (*s).to_owned())
+                .or_else(|| default.map(str::to_owned));
             CaseRow {
-                assignee: who
-                    .get(case.as_str())
-                    .map(|s| (*s).to_owned())
-                    .or_else(|| default.map(str::to_owned)),
+                second_checker: wf.second_checker(&case, assignee.as_deref()),
+                assignee,
                 findings: slides.iter().map(|s| s.findings).sum(),
                 total: slides.len(),
                 case,
@@ -410,8 +511,20 @@ pub struct WorkItem {
     pub due: Option<String>,
     #[serde(default)]
     pub protocol: String,
+    /// Whether the person reviews this case or second-checks it.
+    #[serde(default)]
+    pub role: Role,
     #[serde(flatten)]
     pub case: CaseRow,
+}
+
+/// A person's part in a case.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    #[default]
+    Review,
+    SecondCheck,
 }
 
 /// What the top of My work counts.
@@ -423,6 +536,12 @@ pub struct Counts {
     pub second_look: usize,
     /// Slides still waiting for the PHI check.
     pub waiting: usize,
+    /// Slides a second checker sent back to the person.
+    #[serde(default)]
+    pub sent_back: usize,
+    /// Slides waiting for the person's second check.
+    #[serde(default)]
+    pub to_check: usize,
     /// Slides signed off.
     pub done: usize,
     /// Cases with anything left to do.
@@ -446,18 +565,37 @@ pub fn my_items(
     project_name: &str,
     rows: Vec<CaseRow>,
 ) -> Vec<WorkItem> {
-    rows.into_iter()
-        .filter(|r| r.assignee.as_deref() == Some(login))
-        .map(|case| WorkItem {
-            project: wf.project.clone(),
-            project_name: project_name.to_owned(),
-            workflow: wf.id.clone(),
-            workflow_name: wf.name.clone(),
-            due: wf.due.clone(),
-            protocol: wf.protocol.clone(),
-            case,
-        })
-        .collect()
+    let item = |case: CaseRow, role: Role| WorkItem {
+        project: wf.project.clone(),
+        project_name: project_name.to_owned(),
+        workflow: wf.id.clone(),
+        workflow_name: wf.name.clone(),
+        due: wf.due.clone(),
+        protocol: wf.protocol.clone(),
+        role,
+        case,
+    };
+    let mut out = Vec::new();
+    for r in rows {
+        // Slides of someone else's case waiting for my second check.
+        if r.second_checker.as_deref() == Some(login)
+            && r.assignee.as_deref() != Some(login)
+            && r.counts.contains_key(&Stage::SecondCheck)
+        {
+            let mut c = r.clone();
+            c.stage = Stage::SecondCheck;
+            c.next = c
+                .slides
+                .iter()
+                .find(|s| s.stage == Stage::SecondCheck)
+                .cloned();
+            out.push(item(c, Role::SecondCheck));
+        }
+        if r.assignee.as_deref() == Some(login) {
+            out.push(item(r, Role::Review));
+        }
+    }
+    out
 }
 
 /// Gather items into a list: counted, open cases first.
@@ -466,19 +604,28 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
     for i in &items {
         let c = &i.case.counts;
         let n = |s| c.get(&s).copied().unwrap_or(0);
+        if i.role == Role::SecondCheck {
+            counts.to_check += n(Stage::SecondCheck);
+            counts.open_cases += 1;
+            continue;
+        }
         counts.to_review += n(Stage::Review);
         counts.second_look += n(Stage::SecondLook);
+        counts.sent_back += n(Stage::SentBack);
         counts.waiting += n(Stage::Check);
-        counts.done += n(Stage::SignedOff);
-        if i.case.stage != Stage::SignedOff {
+        counts.done += n(Stage::SignedOff) + n(Stage::SecondCheck);
+        if i.case.stage.open() || i.case.stage == Stage::Check {
             counts.open_cases += 1;
         }
     }
-    let rank = |i: &WorkItem| match i.case.stage {
-        Stage::SecondLook => 0,
-        Stage::Review => 1,
-        Stage::Check => 2,
-        Stage::SignedOff => 3,
+    let rank = |i: &WorkItem| match (i.role, i.case.stage) {
+        (_, Stage::SentBack) => 0,
+        (_, Stage::SecondLook) => 1,
+        (Role::SecondCheck, _) => 2,
+        (_, Stage::Review) => 3,
+        (_, Stage::Check) => 4,
+        (_, Stage::SecondCheck) => 5,
+        (_, Stage::SignedOff) => 6,
     };
     items.sort_by(|a, b| {
         rank(a)
@@ -515,6 +662,8 @@ pub fn local_items(
         due: None,
         reviewers: vec![login.to_owned()],
         cases: None,
+        second_check: 0,
+        second_checkers: Vec::new(),
         created_by: String::new(),
         created_at: String::new(),
     };
@@ -582,6 +731,8 @@ mod tests {
             due: None,
             reviewers: vec!["ann".into(), "bob".into()],
             cases: None,
+            second_check: 0,
+            second_checkers: Vec::new(),
             created_by: "owner".into(),
             created_at: String::new(),
         }
@@ -693,6 +844,7 @@ mod tests {
                 waiting: 0,
                 done: 1,
                 open_cases: 2,
+                ..Default::default()
             }
         );
         let v = serde_json::to_value(&w.items[0]).unwrap();
@@ -719,6 +871,78 @@ mod tests {
                 .iter()
                 .all(|i| i.case.assignee.as_deref() == Some("me"))
         );
+    }
+
+    #[test]
+    fn second_checks_go_to_someone_else_and_send_backs_return() {
+        let mut w = wf();
+        w.second_check = 1;
+        let signed = |id: &str, extra: &[(&'static str, &'static str, &'static str)]| {
+            let mut p = vec![
+                checked(),
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"),
+                (review::SOURCE, review::KEY_BY, "ann"),
+            ];
+            p.extend_from_slice(extra);
+            slide(id, Some("A"), &p)
+        };
+        let slides = vec![
+            signed("a1", &[]),
+            signed(
+                "a2",
+                &[(review::SOURCE, review_sheet::KEY_SECOND, "confirmed")],
+            ),
+            slide(
+                "a3",
+                Some("A"),
+                &[
+                    checked(),
+                    (review::SOURCE, review_sheet::KEY_SECOND, "sent_back"),
+                    (
+                        review::SOURCE,
+                        review_sheet::KEY_SECOND_NOTE,
+                        "label has a name",
+                    ),
+                ],
+            ),
+        ];
+        let assigned = vec![Assignment {
+            case: "A".into(),
+            assignee: "ann".into(),
+            assigned_by: String::new(),
+            assigned_at: String::new(),
+        }];
+        let rows = case_rows(&w, &slides, &assigned, None);
+        let a = &rows[0];
+        assert_eq!(a.second_checker.as_deref(), Some("bob"));
+        let stages: Vec<Stage> = a.slides.iter().map(|s| s.stage).collect();
+        assert_eq!(
+            stages,
+            [Stage::SecondCheck, Stage::SignedOff, Stage::SentBack]
+        );
+        assert_eq!(a.stage, Stage::SentBack);
+        assert_eq!(
+            a.next.as_ref().unwrap().note.as_deref(),
+            Some("label has a name")
+        );
+
+        let ann = my_work("ann", my_items("ann", &w, "P", rows.clone()));
+        assert_eq!(ann.items.len(), 1);
+        assert_eq!(ann.counts.sent_back, 1);
+        let bob = my_work("bob", my_items("bob", &w, "P", rows));
+        assert_eq!(bob.items.len(), 1);
+        assert_eq!(bob.items[0].role, Role::SecondCheck);
+        assert_eq!(bob.items[0].case.next.as_ref().unwrap().id, "a1");
+        assert_eq!(bob.counts.to_check, 1);
+
+        // A sample of one in n is stable and roughly that size.
+        w.second_check = 4;
+        let n = (0..400).filter(|i| w.samples(&i.to_string())).count();
+        assert!((60..140).contains(&n), "{n}");
+        assert_eq!(w.samples("17"), w.samples("17"));
+        // Nobody else to check: no second checker.
+        w.reviewers = vec!["ann".into()];
+        assert_eq!(w.second_checker("A", Some("ann")), None);
     }
 
     #[test]

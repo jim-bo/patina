@@ -923,6 +923,20 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("reading a slide's metadata values")
     }
 
+    /// Record a second check of a signed-off slide by someone other than
+    /// its signer ([`crate::review_sheet::second_check`]). Sending it back
+    /// withdraws the sign-off and returns the PHI status to `flagged`;
+    /// returns the new status, if it changed. Only a person does this.
+    async fn second_check_phi(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _verdict: crate::review_sheet::Verdict,
+        _note: Option<String>,
+    ) -> Result<Option<String>> {
+        unsupported("second checks of a PHI review")
+    }
+
     /// Keep the automated PHI check's verdict as the slide's status
     /// ([`crate::setup::phi_after_check`]). Stores without PHI status
     /// ignore it; a server keeps its own.

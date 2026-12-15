@@ -144,6 +144,11 @@ struct NewWorkflow {
     reviewers: Vec<String>,
     #[serde(default)]
     cases: Option<Vec<String>>,
+    /// Second checks: 0 off, 1 every slide, n one slide in n.
+    #[serde(default)]
+    second_check: u32,
+    #[serde(default)]
+    second_checkers: Vec<String>,
     /// Hand the cases out among the reviewers straight away.
     #[serde(default)]
     distribute: bool,
@@ -171,11 +176,14 @@ async fn create(
         due: b.due.filter(|d| !d.trim().is_empty()),
         reviewers: b.reviewers,
         cases: b.cases,
+        second_check: b.second_check,
+        second_checkers: b.second_checkers,
         created_by: c.user.login.clone(),
         created_at: db::now(),
     };
     w.normalise().map_err(ApiError::bad)?;
     check_people(&st, &row, &w.reviewers)?;
+    check_people(&st, &row, &w.second_checkers)?;
     if b.distribute && w.reviewers.is_empty() {
         return Err(ApiError::bad("distribute needs at least one reviewer"));
     }
@@ -228,6 +236,8 @@ struct Change {
     /// A date, or `""` to clear it.
     due: Option<String>,
     reviewers: Option<Vec<String>>,
+    second_check: Option<u32>,
+    second_checkers: Option<Vec<String>>,
     /// The cases covered; `[]` (or `null` with `all_cases`) covers every case.
     cases: Option<Vec<String>>,
     #[serde(default)]
@@ -257,6 +267,12 @@ async fn change(
     if let Some(r) = b.reviewers {
         w.reviewers = r;
     }
+    if let Some(n) = b.second_check {
+        w.second_check = n;
+    }
+    if let Some(r) = b.second_checkers {
+        w.second_checkers = r;
+    }
     if b.all_cases {
         w.cases = None;
     } else if let Some(cs) = b.cases {
@@ -264,6 +280,7 @@ async fn change(
     }
     w.normalise().map_err(ApiError::bad)?;
     check_people(&st, &row, &w.reviewers)?;
+    check_people(&st, &row, &w.second_checkers)?;
     st.db.save_workflow(&w)?;
     st.audit(
         &c.user,
