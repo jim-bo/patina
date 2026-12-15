@@ -263,6 +263,18 @@ fn a_person_clicks_through_the_decision_sheet() {
         }
     }
     assert!(stripped >= 1, "{answers:?}");
+    // What the reviewer kept comes across, as the copy's original metadata.
+    let mut kept = 0;
+    for (k, a) in &answers {
+        if a == "keep"
+            && let Some((_, v)) = real.iter().find(|(end, _)| k.ends_with(end))
+        {
+            assert!(has(v), "{k} was kept but {v} is not in the copy");
+            kept += 1;
+        }
+    }
+    assert!(kept >= 1, "{answers:?}");
+    assert!(has("openmicroscopy.org/OriginalMetadata"));
     // The file's name, which the check flags, does not come across.
     assert!(!has("fake-phi"));
     let st = run(&mut h, "phi.status", json!({}));

@@ -714,6 +714,19 @@ fn field_title(location: &str) -> String {
     if let Some((_, key)) = location.split_once("/aperio/") {
         return key.to_owned();
     }
+    // Original metadata in OME-XML (Bio-Formats, and Patina's own copies):
+    // the key whole, and a TIFF tag by its name.
+    if let Some(key) = location
+        .split_once("OriginalMetadata[")
+        .and_then(|(_, k)| k.strip_suffix(']'))
+    {
+        if let Some(t) = key.strip_prefix("TIFF tag ").and_then(|t| t.parse().ok())
+            && let (Some(n), at) = tag_title(t)
+        {
+            return format!("{n} ({at})");
+        }
+        return key.to_owned();
+    }
     if let Some((head, key)) = location.split_once("/kv/") {
         return match tiff_tag(head).map(tag_title) {
             Some((Some(n), _)) => format!("{key} ({n})"),
@@ -1295,6 +1308,12 @@ mod tests {
             "S/N (Scanner properties)"
         );
         assert_eq!(field_title("tiff/ifd[0]/tag 270/aperio/S/N"), "S/N");
+        let om = "tiff/ifd[0]/tag 270/xml/OME/StructuredAnnotations/XMLAnnotation/Value/OriginalMetadata";
+        assert_eq!(field_title(&format!("{om}[S/N]")), "S/N");
+        assert_eq!(
+            field_title(&format!("{om}[TIFF tag 306]")),
+            "Scan date and time (TIFF tag 306)"
+        );
         assert_eq!(field_title("dicom/(0010,0010)"), "(0010,0010)");
         assert!(field_note("tiff/ifd[1]/tag 40001").is_some());
         assert!(field_note("tiff/ifd[0]/tag 306").is_none());
