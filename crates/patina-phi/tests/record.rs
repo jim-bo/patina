@@ -30,6 +30,7 @@ fn report(status: Status, regions: Vec<Region>) -> Report {
             Vec::new()
         },
         regions,
+        specks: Vec::new(),
     }
 }
 

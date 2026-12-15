@@ -20,6 +20,7 @@ pub mod corpus;
 pub mod deid;
 pub mod detect;
 pub mod images;
+pub mod ink;
 pub mod inventory;
 pub mod models;
 pub mod record;
@@ -166,6 +167,11 @@ pub struct Report {
     /// Text and barcodes found on images, with their boxes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub regions: Vec<Region>,
+    /// Ink on the slide too small to write in (see `ink::SPECK_MAX_MM`),
+    /// boxes in level-0 pixels. Kept for the record; not a finding and not
+    /// a box on the slide.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub specks: Vec<[f64; 4]>,
 }
 
 impl Report {
@@ -211,7 +217,7 @@ pub fn check_with(path: &Path, opts: &Options) -> Report {
     let (format, mut items) = inventory::scan(path);
     let mut engines = serde_json::Map::new();
     engines.insert("patina-phi".into(), env!("CARGO_PKG_VERSION").into());
-    let regions = read_images(path, &mut items, opts, &mut engines);
+    let (regions, specks) = read_images(path, &mut items, opts, &mut engines);
     let (findings, counts) = evaluate(&items, rules);
     Report {
         schema: REPORT_SCHEMA,
@@ -231,6 +237,7 @@ pub fn check_with(path: &Path, opts: &Options) -> Report {
         counts,
         findings,
         regions,
+        specks,
     }
 }
 
@@ -243,7 +250,7 @@ fn read_images(
     items: &mut Vec<Item>,
     opts: &Options,
     engines: &mut serde_json::Map<String, serde_json::Value>,
-) -> Vec<Region> {
+) -> (Vec<Region>, Vec<[f64; 4]>) {
     let names: Vec<String> = items
         .iter()
         .filter(|i| matches!(i.value, ItemValue::Image))
@@ -251,10 +258,10 @@ fn read_images(
         .collect();
     let mut regions = Vec::new();
     if names.is_empty() && !opts.overview {
-        return regions;
+        return (regions, Vec::new());
     }
     let Ok(src) = patina_slide::open(path) else {
-        return regions;
+        return (regions, Vec::new());
     };
     engines.insert("barcodes".into(), "rxing 0.9".into());
     if let Some(r) = opts.reader {
@@ -316,38 +323,61 @@ fn read_images(
         let loc = format!("image/{name}");
         items.retain(|i| i.location != loc);
     }
+    let mut specks = Vec::new();
     if opts.overview
         && let Some((img, down)) = images::overview(src.as_ref())
     {
-        // Writing on the slide is marker ink: find the ink first, then read
-        // what is inside each patch. Ink that reads as text is writing;
-        // ink that does not is a pen mark (circling, dots, arrows), still
-        // worth a reviewer's look because it can be initials or numbers.
-        let mut n_text = 0;
-        for (n, bbox) in images::ink_regions(&img).into_iter().enumerate() {
-            let text = opts.reader.and_then(|r| {
-                let part = images::crop(&img, bbox, 8.0);
-                let found = images::read_any_orientation(r, &part).ok()?;
-                let words: Vec<String> = found
-                    .into_iter()
-                    .map(|f| f.text)
-                    .filter(|t| !t.is_empty())
-                    .collect();
-                (!words.is_empty()).then(|| words.join(" "))
-            });
-            let f = images::Found {
-                text: text.clone().unwrap_or_default(),
-                bbox,
-            };
-            if text.is_some() {
-                add("overview", "text", n_text, &f, down, items);
-                n_text += 1;
-            } else {
-                add("overview", "ink", n, &f, down, items);
+        // Writing on the slide is marker ink: find the ink, sort it by
+        // size and shape (see `ink`), and read what is inside the marks
+        // that could be writing. Specks go in the report only; pen marks
+        // (circling, dots, arrows, rings) are one low-cost finding; marks
+        // the size of letters or digits are possible writing, or text when
+        // the reader reads something in them.
+        let mpp = src.info().microns_per_pixel.unwrap_or(ink::ASSUMED_MPP);
+        let (mut n_text, mut n_writing, mut n_ink) = (0, 0, 0);
+        engines.insert("ink".into(), ink::RULES.into());
+        for mark in ink::ink_marks(&img, mpp * down) {
+            let bbox = mark.bbox;
+            match mark.class {
+                ink::InkClass::Speck => {
+                    specks.push(bbox.map(|v| f64::from(v) * down));
+                    continue;
+                }
+                ink::InkClass::PenMark => {
+                    let f = images::Found {
+                        text: String::new(),
+                        bbox,
+                    };
+                    add("overview", "ink", n_ink, &f, down, items);
+                    n_ink += 1;
+                }
+                ink::InkClass::Writing => {
+                    let text = opts.reader.and_then(|r| {
+                        let part = images::crop(&img, bbox, 8.0);
+                        let found = images::read_any_orientation(r, &part).ok()?;
+                        let words: Vec<String> = found
+                            .into_iter()
+                            .map(|f| f.text)
+                            .filter(|t| !t.is_empty())
+                            .collect();
+                        (!words.is_empty()).then(|| words.join(" "))
+                    });
+                    let f = images::Found {
+                        text: text.clone().unwrap_or_default(),
+                        bbox,
+                    };
+                    if text.is_some() {
+                        add("overview", "text", n_text, &f, down, items);
+                        n_text += 1;
+                    } else {
+                        add("overview", "writing", n_writing, &f, down, items);
+                        n_writing += 1;
+                    }
+                }
             }
         }
     }
-    regions
+    (regions, specks)
 }
 
 /// Sort the inventory into findings.

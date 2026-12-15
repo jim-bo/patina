@@ -1,0 +1,1225 @@
+//! Marker ink on a slide overview, sorted by whether it could carry
+//! something a person wrote.
+//!
+//! The pass finds solid marker-coloured ink, splits it into parts, measures
+//! each part in millimetres (from the slide's pixel size, not as a fraction
+//! of the overview) and sorts what it finds into three classes:
+//!
+//! - **speck**: too small to write in (shorter than [`SPECK_MAX_MM`] or
+//!   with less than [`MIN_INK_MM2`] of ink). Kept in the report only.
+//! - **pen mark**: a stroke, dot, loop or ring: circling, arrows, edge
+//!   lines. Worth one low-cost look per slide.
+//! - **possible writing**: marks the size of letters or digits
+//!   ([`CHAR_MIN_MM`] to [`CHAR_MAX_MM`]) with several parts in a row, a
+//!   single part with far more stroke than its size (joined-up writing), or
+//!   light text knocked out of a dark patch (a label or sticker). These get
+//!   a closer look, and OCR when a reader is loaded.
+//!
+//! The thresholds and how they were chosen are in `docs/phi.md` ("Ink on
+//! the slide"); the evaluation on TCGA slides is in `crates/patina-phi/eval`.
+
+use crate::images::Rgb;
+
+/// The ink rules' version, recorded in the report's engines.
+pub const RULES: &str = "2026-12-15: specks <1 mm, letters 1-8 mm, rings by shape";
+
+/// Overview pixels finer than this are averaged to about this size before
+/// classifying, so stained nuclei blur into the tissue around them.
+pub const WORK_UM: f64 = 4.0;
+/// Level-0 pixel size assumed when a slide records none: 40x scanners'
+/// 0.25 µm. A slide scanned coarser then reads as smaller marks (fewer
+/// questions), never larger.
+pub const ASSUMED_MPP: f64 = 0.25;
+/// Marks whose longest side is shorter than this are specks: the smallest
+/// legible marker digits measured on TCGA slides are about 1.5 mm tall.
+pub const SPECK_MAX_MM: f64 = 1.0;
+/// Marks with less ink than this (a 0.1 × 0.1 mm smear) are specks.
+pub const MIN_INK_MM2: f64 = 0.01;
+/// Letters and digits written in marker on a slide: about 1 to 5 mm tall
+/// (up to 8 mm for a capital or a sprawling digit).
+pub const CHAR_MIN_MM: f64 = 1.0;
+/// See [`CHAR_MIN_MM`].
+pub const CHAR_MAX_MM: f64 = 8.0;
+/// A loop or arc at least this long is a ring round tissue, not a letter.
+pub const RING_MIN_MM: f64 = 5.0;
+/// Red ink counts only as a thin line at least this long (measured along
+/// the line): a ring or arc.
+pub const RED_MIN_MM: f64 = 6.0;
+/// Pen-mark parts closer than this are boxed together.
+pub const PEN_MERGE_MM: f64 = 1.5;
+/// A letter or digit fills at least this much of its box (a 0.2 mm stroke
+/// in a 3 mm box covers about 13%); sparser parts are pieces of long thin
+/// lines such as a ring.
+const MIN_CHAR_FILL: f64 = 0.08;
+/// A joined-up word: longer than one letter, no longer than a line of
+/// writing across a slide's label end.
+pub const WORD_MIN_MM: f64 = 4.0;
+/// See [`WORD_MIN_MM`].
+pub const WORD_MAX_MM: f64 = 40.0;
+/// Outline length over twice the long side: 1 for a straight stroke,
+/// about 2 for cursive or a cross, π for a circle.
+const WORD_COMPLEXITY: f64 = 1.8;
+/// Ink over box area for a word: measured 0.15-0.2 on TCGA handwriting;
+/// rings and arcs 0.03-0.10.
+const WORD_MIN_FILL: f64 = 0.12;
+/// Straight marks narrower than this are scratches or edges, not marker.
+const MIN_STROKE_MM: f64 = 0.2;
+/// Marker strokes are about 0.2-0.5 mm wide (fine to broad tip); writing
+/// with strokes wider than this is a blot or a smear over tissue.
+pub const MAX_STROKE_MM: f64 = 1.2;
+/// Strokes broken by less than this are joined before splitting into parts.
+const CLOSE_MM: f64 = 0.25;
+/// Most boxes kept per class (specks: in the report only).
+const MAX_MARKS: usize = 64;
+
+/// What a mark could carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum InkClass {
+    /// Too small to write in.
+    Speck,
+    /// A stroke, dot, loop or ring.
+    PenMark,
+    /// Letter- or digit-sized marks that could be writing.
+    Writing,
+}
+
+impl InkClass {
+    /// `speck`, `pen-mark` or `writing`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Speck => "speck",
+            Self::PenMark => "pen-mark",
+            Self::Writing => "writing",
+        }
+    }
+}
+
+/// One mark: its class, its box in the given image's pixels
+/// (`[left, top, right, bottom]`) and its size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InkMark {
+    pub class: InkClass,
+    pub bbox: [f32; 4],
+    /// Box width and height in mm.
+    pub size_mm: [f64; 2],
+    /// Ink in the mark, mm².
+    pub ink_mm2: f64,
+    /// Separate parts boxed together.
+    pub parts: usize,
+    /// A loop or long arc: a ring drawn round something.
+    pub ring: bool,
+}
+
+/// Marker ink on an overview whose pixels are `um_per_px` micrometres,
+/// classed and boxed. Writing comes first, then pen marks, then specks.
+pub fn ink_marks(img: &Rgb, um_per_px: f64) -> Vec<InkMark> {
+    let um_in = if um_per_px.is_finite() && um_per_px > 0.0 {
+        um_per_px
+    } else {
+        ASSUMED_MPP * 16.0
+    };
+    // Average down to about WORK_UM per pixel when the overview is finer.
+    let k = ((WORK_UM / um_in).floor() as u32).max(1);
+    let small;
+    let img = if k > 1 {
+        small = shrink(img, k);
+        &small
+    } else {
+        img
+    };
+    let um = um_in * f64::from(k);
+    let (w, h) = (img.width as usize, img.height as usize);
+    if w < 3 || h < 3 {
+        return Vec::new();
+    }
+    let px_mm = um / 1000.0;
+    let mm2 = px_mm * px_mm;
+    let r = ((CLOSE_MM * 1000.0 / um).round() as usize).max(1);
+    let mut pens: Vec<Part> = Vec::new();
+    // Red: only long thin lines (rings and arcs round tissue) count.
+    {
+        let solid = solid_mask(img, is_red_ink);
+        let closed = dilate(&solid, w, h, r);
+        let (labels, n_labels) = label(&closed, w, h);
+        for mut p in measure(&labels, n_labels, &solid, w, h) {
+            let (pw, ph) = p.size_px();
+            // Length along the line: half its outline.
+            let length_mm = p.closed_perimeter as f64 / 2.0 * px_mm;
+            if p.n == 0 || length_mm < RED_MIN_MM || !p.ring_like {
+                continue;
+            }
+            if scanner_band(&p, w, h, pw.min(ph) as f64 * px_mm) {
+                continue;
+            }
+            p.ring = pw.max(ph) as f64 * px_mm >= RING_MIN_MM;
+            pens.push(p);
+        }
+    }
+    let solid = solid_mask(img, is_ink);
+    let closed = dilate(&solid, w, h, r);
+    let (labels, n_labels) = label(&closed, w, h);
+    let parts = measure(&labels, n_labels, &solid, w, h);
+
+    let mut specks: Vec<Part> = Vec::new();
+    let mut writing: Vec<Vec<Part>> = Vec::new();
+    let mut chars: Vec<Part> = Vec::new();
+    for mut p in parts {
+        if p.n == 0 {
+            continue;
+        }
+        let (pw, ph) = p.size_px();
+        let long = pw.max(ph) as f64 * px_mm;
+        let short = pw.min(ph) as f64 * px_mm;
+        let ink_mm2 = p.n as f64 * mm2;
+        if scanner_band(&p, w, h, short) {
+            continue;
+        }
+        // Ink scattered thinly over the grown part is dots of stain that
+        // the growing joined up, not a stroke: a 0.2 mm stroke covers about
+        // a quarter of its grown part, a dotted line a few hundredths, and
+        // stain scatter under 1%. Marks narrower than a marker stroke are
+        // scratches, fibres or the coverslip's edge.
+        let scattered = (p.n as f64) < 0.01 * p.closed_n as f64;
+        if long < SPECK_MAX_MM || ink_mm2 < MIN_INK_MM2 || short < MIN_STROKE_MM || scattered {
+            specks.push(p);
+            continue;
+        }
+        holes(&mut p, &labels, w, h, mm2);
+        let area = (pw * ph) as f64;
+        let fill = p.n as f64 / area;
+        // Stroke length over size: about 1 for a line, π for a loop, more
+        // for joined-up writing. Measured on the grown outline, so texture
+        // inside a broad stroke over tissue does not count as stroke.
+        let (cw, ch) = (p.cx1 + 1 - p.cx0, p.cy1 + 1 - p.cy0);
+        let complexity = (p.closed_perimeter as f64 / 2.0) / cw.max(ch) as f64;
+        // Stroke width: area over half the outline, less the growth.
+        let stroke_mm = ((2.0 * p.closed_n as f64 / p.closed_perimeter.max(1) as f64)
+            - 2.0 * r as f64)
+            .max(0.0)
+            * px_mm;
+        let is_loop = p.biggest_hole as f64 >= 0.25 * area && fill <= 0.35;
+        p.ring = is_loop && long >= RING_MIN_MM;
+        if fill >= 0.6 && long >= 3.0 && p.text_holes >= 2 {
+            // Light marks knocked out of a dark patch: printed text on a
+            // label or sticker over the glass.
+            writing.push(vec![p]);
+        } else if !is_loop
+            && (CHAR_MIN_MM..=CHAR_MAX_MM).contains(&short)
+            && (WORD_MIN_MM..=WORD_MAX_MM).contains(&long)
+            && complexity >= WORD_COMPLEXITY
+            && (WORD_MIN_FILL..0.5).contains(&fill)
+            && stroke_mm <= MAX_STROKE_MM
+            && (p.biggest_hole as f64) < 0.05 * area
+            && !two_colours(&p, &labels, &solid, img, w)
+        {
+            // One part bigger than a letter that winds back and forth and
+            // covers its box densely: joined-up words. A ring or arc covers
+            // its box thinly or encloses much of it, a dot or blot covers it
+            // solidly, and a word is written with one pen. When it is no
+            // bigger than a letter it joins the letters round it.
+            if long <= CHAR_MAX_MM {
+                p.fill = fill;
+                p.wordy = true;
+                chars.push(p);
+            } else {
+                writing.push(vec![p]);
+            }
+        } else if (CHAR_MIN_MM..=CHAR_MAX_MM).contains(&long) && fill >= MIN_CHAR_FILL {
+            p.fill = fill;
+            chars.push(p);
+        } else {
+            pens.push(p);
+        }
+    }
+    // Letter-sized parts in a row, or with a word among them, are writing;
+    // on their own, pen marks.
+    for group in groups(chars, px_mm) {
+        if is_text_row(&group) || group.iter().any(|p| p.wordy) {
+            writing.push(group);
+        } else {
+            pens.extend(group);
+        }
+    }
+    let mut out: Vec<InkMark> = Vec::new();
+    let merge_px = PEN_MERGE_MM / px_mm;
+    for (class, boxes) in [
+        (
+            InkClass::Writing,
+            merge(writing.into_iter().flatten().collect(), 2.0 * merge_px),
+        ),
+        (InkClass::PenMark, merge(pens, merge_px)),
+        (
+            InkClass::Speck,
+            specks.into_iter().map(|p| vec![p]).collect(),
+        ),
+    ] {
+        for parts in boxes.into_iter().take(MAX_MARKS) {
+            let (x0, y0, x1, y1) = parts
+                .iter()
+                .fold((usize::MAX, usize::MAX, 0, 0), |(a, b, c, d), p| {
+                    (a.min(p.x0), b.min(p.y0), c.max(p.x1), d.max(p.y1))
+                });
+            let s = k as f32;
+            out.push(InkMark {
+                class,
+                bbox: [
+                    x0 as f32 * s,
+                    y0 as f32 * s,
+                    ((x1 + 1) as f32 * s).min(w as f32 * s),
+                    ((y1 + 1) as f32 * s).min(h as f32 * s),
+                ],
+                size_mm: [(x1 + 1 - x0) as f64 * px_mm, (y1 + 1 - y0) as f64 * px_mm],
+                ink_mm2: parts.iter().map(|p| p.n).sum::<usize>() as f64 * mm2,
+                parts: parts.len(),
+                ring: parts.iter().any(|p| p.ring)
+                    || (class == InkClass::PenMark
+                        && (x1 + 1 - x0).max(y1 + 1 - y0) as f64 * px_mm >= 2.0 * RING_MIN_MM
+                        && parts.iter().any(|p| p.ring_like)),
+            });
+        }
+    }
+    out
+}
+
+/// Whether a pixel looks like marker ink rather than stained tissue,
+/// glass or missing data:
+///
+/// - black: value below 0.22 and not strongly coloured;
+/// - dull dark marker (blue-grey, grey): value below 0.50, saturation
+///   below 0.25 (stained tissue that dark is saturated purple or brown);
+/// - green or blue: hue 70–220° with saturation at least 0.30. Hematoxylin
+///   sits at about 220–300°, eosin at 300–360°, DAB brown at 20–40°.
+///
+/// Pure black (no channel above 8) is a missing tile, not ink. Red marker
+/// is left out: blood and eosin share its hue.
+pub fn is_ink(p: [u8; 3]) -> bool {
+    ink_colour(p).is_some()
+}
+
+/// Marker colours told apart, so a mark drawn with two pens is not taken
+/// for one word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Colour {
+    Dark,
+    Green,
+    Blue,
+}
+
+/// The marker colour of a pixel, if it looks like ink (see [`is_ink`]).
+fn ink_colour(p: [u8; 3]) -> Option<Colour> {
+    let (r, g, b) = (f32::from(p[0]), f32::from(p[1]), f32::from(p[2]));
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    // Black with no channel above 8 is a missing tile, not ink.
+    if max <= 8.0 {
+        return None;
+    }
+    let v = max / 255.0;
+    let s = (max - min) / max;
+    let d = max - min;
+    let h = if d <= 0.0 {
+        0.0
+    } else if max == r {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    // Melanin, haemosiderin and DAB are dark brown: hue 0-45°. Black
+    // marker can look warm too, but it is darker than any pigment.
+    let brown = h < 45.0 && s >= 0.12 && v >= 0.14;
+    if v < 0.28 && s < 0.45 && !brown {
+        return Some(Colour::Dark);
+    }
+    if v < 0.50 && s < 0.25 && !brown && (s < 0.12 || (150.0..=300.0).contains(&h)) {
+        return Some(Colour::Dark);
+    }
+    if v < 0.15 {
+        return None;
+    }
+    // Green and blue-green: nothing in H&E. Even pale marker counts.
+    if (70.0..220.0).contains(&h) && s >= 0.20 {
+        return Some(Colour::Green);
+    }
+    // Blue: hematoxylin reaches 220-250° too, but never this saturated.
+    ((220.0..=250.0).contains(&h) && s >= 0.55).then_some(Colour::Blue)
+}
+
+/// Bright pinkish red, as red marker over glass looks. Blood and dense
+/// eosin can look the same, so red only counts as a long thin line (see
+/// [`RED_MIN_MM`]).
+pub fn is_red_ink(p: [u8; 3]) -> bool {
+    let (r, g, b) = (f32::from(p[0]), f32::from(p[1]), f32::from(p[2]));
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    if max < 191.0 || max != r {
+        return false;
+    }
+    let s = (max - min) / max;
+    // Red marker is a pinkish red (hue about 340-350°); blood is
+    // scarlet (352-360°) and eosin paler.
+    if g >= b {
+        return false;
+    }
+    let h = 360.0 - 60.0 * (b - g) / (max - min);
+    s >= 0.55 && (325.0..=351.0).contains(&h)
+}
+
+/// The image averaged over `k` by `k` blocks.
+fn shrink(img: &Rgb, k: u32) -> Rgb {
+    let (w, h) = (img.width / k, img.height / k);
+    let mut pixels = vec![0u8; (w * h * 3) as usize];
+    let kk = k * k;
+    for y in 0..h {
+        for x in 0..w {
+            let mut sum = [0u32; 3];
+            for yy in y * k..(y + 1) * k {
+                let row = (yy * img.width * 3) as usize;
+                for xx in x * k..(x + 1) * k {
+                    let i = row + (xx * 3) as usize;
+                    for c in 0..3 {
+                        sum[c] += u32::from(img.pixels[i + c]);
+                    }
+                }
+            }
+            let o = ((y * w + x) * 3) as usize;
+            for c in 0..3 {
+                pixels[o + c] = (sum[c] / kk) as u8;
+            }
+        }
+    }
+    Rgb {
+        width: w,
+        height: h,
+        pixels,
+    }
+}
+
+/// Pixels that pass `test` along with their eight neighbours. A marker
+/// lays down strokes several pixels wide; stained tissue that happens to
+/// be marker-coloured comes out as single scattered pixels.
+fn solid_mask(img: &Rgb, test: fn([u8; 3]) -> bool) -> Vec<bool> {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let ink: Vec<bool> = img
+        .pixels
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| test(*p))
+        .collect();
+    let mut solid = vec![false; w * h];
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            solid[y * w + x] = (y - 1..=y + 1).all(|yy| (x - 1..=x + 1).all(|xx| ink[yy * w + xx]));
+        }
+    }
+    solid
+}
+
+/// A mask grown by `r` pixels (a square of side `2r + 1`).
+fn dilate(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
+    let pass = |src: &[bool], len: usize, lines: usize, at: &dyn Fn(usize, usize) -> usize| {
+        let mut out = vec![false; src.len()];
+        for line in 0..lines {
+            let mut count = 0usize;
+            // Window [i - r, i + r]: add i + r, drop i - r - 1.
+            for i in 0..len.min(r) {
+                count += usize::from(src[at(line, i)]);
+            }
+            for i in 0..len {
+                if i + r < len {
+                    count += usize::from(src[at(line, i + r)]);
+                }
+                if i > r {
+                    count -= usize::from(src[at(line, i - r - 1)]);
+                }
+                out[at(line, i)] = count > 0;
+            }
+        }
+        out
+    };
+    let rows = pass(mask, w, h, &|y, x| y * w + x);
+    pass(&rows, h, w, &|x, y| y * w + x)
+}
+
+/// Connected parts (8-connected) of a mask: a label per pixel (0 for none)
+/// and the number of parts.
+fn label(mask: &[bool], w: usize, h: usize) -> (Vec<u32>, usize) {
+    let mut labels = vec![0u32; w * h];
+    let mut n = 0u32;
+    let mut stack = Vec::new();
+    for start in 0..w * h {
+        if !mask[start] || labels[start] != 0 {
+            continue;
+        }
+        n += 1;
+        labels[start] = n;
+        stack.push(start);
+        while let Some(i) = stack.pop() {
+            let (x, y) = (i % w, i / w);
+            for ny in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    let j = ny * w + nx;
+                    if mask[j] && labels[j] == 0 {
+                        labels[j] = n;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+    }
+    (labels, n as usize)
+}
+
+/// One connected part of the ink.
+#[derive(Debug, Clone, Default)]
+struct Part {
+    id: u32,
+    /// Solid ink pixels (before closing).
+    n: usize,
+    /// Box of the solid ink, inclusive.
+    x0: usize,
+    y0: usize,
+    x1: usize,
+    y1: usize,
+    /// Box of the closed part, inclusive.
+    cx0: usize,
+    cy0: usize,
+    cx1: usize,
+    cy1: usize,
+    /// Solid pixels with a 4-neighbour that is not solid.
+    perimeter: usize,
+    /// Closed (grown) pixels, and those with a 4-neighbour outside: the
+    /// outline of the stroke without the texture inside it.
+    closed_n: usize,
+    closed_perimeter: usize,
+    /// Largest enclosed background region, pixels.
+    biggest_hole: usize,
+    /// Enclosed regions the size of a printed character's counter or more.
+    text_holes: usize,
+    fill: f64,
+    ring: bool,
+    /// Thin and long: a stroke that may be part of a ring.
+    ring_like: bool,
+    /// Shaped like a joined-up word on its own.
+    wordy: bool,
+}
+
+impl Part {
+    fn size_px(&self) -> (usize, usize) {
+        (self.x1 + 1 - self.x0, self.y1 + 1 - self.y0)
+    }
+}
+
+fn measure(labels: &[u32], n: usize, solid: &[bool], w: usize, h: usize) -> Vec<Part> {
+    let mut parts: Vec<Part> = (0..=n)
+        .map(|i| Part {
+            id: i as u32,
+            x0: usize::MAX,
+            y0: usize::MAX,
+            cx0: usize::MAX,
+            cy0: usize::MAX,
+            ..Part::default()
+        })
+        .collect();
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let l = labels[i] as usize;
+            if l == 0 {
+                continue;
+            }
+            let p = &mut parts[l];
+            p.cx0 = p.cx0.min(x);
+            p.cy0 = p.cy0.min(y);
+            p.cx1 = p.cx1.max(x);
+            p.cy1 = p.cy1.max(y);
+            p.closed_n += 1;
+            let outline = x == 0
+                || y == 0
+                || x + 1 == w
+                || y + 1 == h
+                || labels[i - 1] as usize != l
+                || labels[i + 1] as usize != l
+                || labels[i - w] as usize != l
+                || labels[i + w] as usize != l;
+            p.closed_perimeter += usize::from(outline);
+            if solid[i] {
+                p.n += 1;
+                p.x0 = p.x0.min(x);
+                p.y0 = p.y0.min(y);
+                p.x1 = p.x1.max(x);
+                p.y1 = p.y1.max(y);
+                let edge = x == 0
+                    || y == 0
+                    || x + 1 == w
+                    || y + 1 == h
+                    || !solid[i - 1]
+                    || !solid[i + 1]
+                    || !solid[i - w]
+                    || !solid[i + w];
+                p.perimeter += usize::from(edge);
+            }
+        }
+    }
+    parts.remove(0);
+    for p in &mut parts {
+        let (pw, ph) = (
+            p.x1.wrapping_add(1).wrapping_sub(p.x0),
+            p.y1.wrapping_add(1).wrapping_sub(p.y0),
+        );
+        if p.n > 0 {
+            p.ring_like = (p.n as f64) / ((pw * ph) as f64) < 0.35;
+        }
+    }
+    parts
+}
+
+/// Enclosed background inside a part: everything in its box that the
+/// outside cannot reach without crossing the part.
+fn holes(p: &mut Part, labels: &[u32], w: usize, h: usize, mm2: f64) {
+    let (x0, y0) = (p.cx0.saturating_sub(1), p.cy0.saturating_sub(1));
+    let (x1, y1) = ((p.cx1 + 1).min(w - 1), (p.cy1 + 1).min(h - 1));
+    let (bw, bh) = (x1 + 1 - x0, y1 + 1 - y0);
+    let mine = |bx: usize, by: usize| labels[(y0 + by) * w + x0 + bx] == p.id;
+    // 0 unseen, 1 outside, 2 hole (counted).
+    let mut seen = vec![0u8; bw * bh];
+    let mut stack = Vec::new();
+    for by in 0..bh {
+        for bx in 0..bw {
+            if (bx == 0 || by == 0 || bx + 1 == bw || by + 1 == bh) && !mine(bx, by) {
+                seen[by * bw + bx] = 1;
+                stack.push((bx, by));
+            }
+        }
+    }
+    let fill = |stack: &mut Vec<(usize, usize)>, seen: &mut [u8], mark: u8| -> usize {
+        let mut n = 0;
+        while let Some((bx, by)) = stack.pop() {
+            n += 1;
+            for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                let (nx, ny) = (bx as i64 + dx, by as i64 + dy);
+                if nx < 0 || ny < 0 || nx as usize >= bw || ny as usize >= bh {
+                    continue;
+                }
+                let (nx, ny) = (nx as usize, ny as usize);
+                if seen[ny * bw + nx] == 0 && !mine(nx, ny) {
+                    seen[ny * bw + nx] = mark;
+                    stack.push((nx, ny));
+                }
+            }
+        }
+        n
+    };
+    fill(&mut stack, &mut seen, 1);
+    let min_text_hole = (0.03 / mm2).max(2.0) as usize;
+    for by in 0..bh {
+        for bx in 0..bw {
+            if seen[by * bw + bx] == 0 && !mine(bx, by) {
+                seen[by * bw + bx] = 2;
+                stack.push((bx, by));
+                let n = fill(&mut stack, &mut seen, 2);
+                p.biggest_hole = p.biggest_hole.max(n);
+                if n >= min_text_hole {
+                    p.text_holes += 1;
+                }
+            }
+        }
+    }
+}
+
+/// Whether a part was drawn in two marker colours: a second colour makes
+/// up at least a fifth of its ink.
+fn two_colours(p: &Part, labels: &[u32], solid: &[bool], img: &Rgb, w: usize) -> bool {
+    let mut counts = [0usize; 3];
+    let px = img.pixels.as_chunks::<3>().0;
+    for y in p.y0..=p.y1 {
+        for x in p.x0..=p.x1 {
+            let i = y * w + x;
+            if solid[i] && labels[i] == p.id {
+                match ink_colour(px[i]) {
+                    Some(Colour::Dark) => counts[0] += 1,
+                    Some(Colour::Green) => counts[1] += 1,
+                    Some(Colour::Blue) => counts[2] += 1,
+                    None => {}
+                }
+            }
+        }
+    }
+    counts.sort_unstable();
+    counts[1] * 5 >= p.n
+}
+
+/// A thin dark band along the image edge: the scanner's view of the slide's
+/// edge or the stage, not a mark on the glass.
+fn scanner_band(p: &Part, w: usize, h: usize, short_mm: f64) -> bool {
+    if short_mm >= 1.5 {
+        return false;
+    }
+    let (pw, ph) = p.size_px();
+    let horizontal = (p.y0 <= 2 || p.y1 + 3 >= h) && pw * 10 >= w * 4;
+    let vertical = (p.x0 <= 2 || p.x1 + 3 >= w) && ph * 10 >= h * 4;
+    horizontal || vertical
+}
+
+/// Gap between two parts' boxes, pixels (0 when they overlap).
+fn gap(a: &Part, b: &Part) -> f64 {
+    let dx = (a.x0.max(b.x0) as f64 - a.x1.min(b.x1) as f64 - 1.0).max(0.0);
+    let dy = (a.y0.max(b.y0) as f64 - a.y1.min(b.y1) as f64 - 1.0).max(0.0);
+    dx.hypot(dy)
+}
+
+/// Letter-sized parts grouped by nearness: parts of similar size closer
+/// than three quarters of the larger one's size.
+fn groups(parts: Vec<Part>, _px_mm: f64) -> Vec<Vec<Part>> {
+    let n = parts.len();
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut i: usize) -> usize {
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    }
+    let size = |p: &Part| {
+        let (w, h) = p.size_px();
+        w.max(h) as f64
+    };
+    for i in 0..n {
+        for j in i + 1..n {
+            let (a, b) = (&parts[i], &parts[j]);
+            let (sa, sb) = (size(a), size(b));
+            if sa.max(sb) > 3.0 * sa.min(sb) {
+                continue;
+            }
+            if gap(a, b) <= 0.75 * sa.max(sb) {
+                let (ri, rj) = (find(&mut root, i), find(&mut root, j));
+                root[ri] = rj;
+            }
+        }
+    }
+    let mut out: Vec<Vec<Part>> = Vec::new();
+    let mut index: Vec<Option<usize>> = vec![None; n];
+    for (i, p) in parts.into_iter().enumerate() {
+        let r = find(&mut root, i);
+        match index[r] {
+            Some(g) => out[g].push(p),
+            None => {
+                index[r] = Some(out.len());
+                out.push(vec![p]);
+            }
+        }
+    }
+    out
+}
+
+/// Three or more letter-sized parts in a line, mostly strokes rather than
+/// filled dots.
+fn is_text_row(group: &[Part]) -> bool {
+    if group.len() < 3 {
+        return false;
+    }
+    let strokes = group.iter().filter(|p| p.fill < 0.6).count();
+    if strokes * 2 < group.len() {
+        return false;
+    }
+    let mut sizes: Vec<f64> = group
+        .iter()
+        .map(|p| {
+            let (w, h) = p.size_px();
+            w.max(h) as f64
+        })
+        .collect();
+    sizes.sort_by(f64::total_cmp);
+    let median = sizes[sizes.len() / 2];
+    let (x0, y0, x1, y1) = group
+        .iter()
+        .fold((usize::MAX, usize::MAX, 0, 0), |(a, b, c, d), p| {
+            (a.min(p.x0), b.min(p.y0), c.max(p.x1), d.max(p.y1))
+        });
+    let (gw, gh) = ((x1 + 1 - x0) as f64, (y1 + 1 - y0) as f64);
+    // One line of text: much longer than tall, and no taller than about
+    // two characters.
+    gw.max(gh) >= 1.8 * median && gw.min(gh) <= 2.2 * median
+}
+
+/// Parts whose boxes come within `gap_px` of each other, boxed together.
+fn merge(parts: Vec<Part>, gap_px: f64) -> Vec<Vec<Part>> {
+    let n = parts.len();
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut i: usize) -> usize {
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    }
+    for i in 0..n {
+        for j in i + 1..n {
+            if gap(&parts[i], &parts[j]) <= gap_px {
+                let (ri, rj) = (find(&mut root, i), find(&mut root, j));
+                root[ri] = rj;
+            }
+        }
+    }
+    let mut out: Vec<Vec<Part>> = Vec::new();
+    let mut index: Vec<Option<usize>> = vec![None; n];
+    for (i, p) in parts.into_iter().enumerate() {
+        let r = find(&mut root, i);
+        match index[r] {
+            Some(g) => out[g].push(p),
+            None => {
+                index[r] = Some(out.len());
+                out.push(vec![p]);
+            }
+        }
+    }
+    // Biggest first, so the cap drops the smallest.
+    out.sort_by_key(|g| std::cmp::Reverse(g.iter().map(|p| p.n).sum::<usize>()));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Overview pixel size for the test images: a 40x scan's overview at
+    /// 1/128 (0.25 µm × 128).
+    const UM: f64 = 32.0;
+
+    /// Millimetres to test-image pixels.
+    fn mm(v: f32) -> f32 {
+        v * 1000.0 / UM as f32
+    }
+
+    /// A tiny deterministic random number generator for the test images.
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> u32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) as u32
+        }
+        /// A number in `0..n`.
+        fn below(&mut self, n: u32) -> u32 {
+            self.next() % n
+        }
+    }
+
+    /// Bare glass with a little scanner noise, `w` by `h` mm.
+    fn glass(w: f32, h: f32, rng: &mut Lcg) -> Rgb {
+        let (w, h) = (mm(w) as u32, mm(h) as u32);
+        let mut pixels = Vec::with_capacity((w * h * 3) as usize);
+        for _ in 0..w * h {
+            let n = rng.below(9) as u8;
+            pixels.extend_from_slice(&[232 + n, 230 + n, 238 + n]);
+        }
+        Rgb {
+            width: w,
+            height: h,
+            pixels,
+        }
+    }
+
+    fn set(img: &mut Rgb, x: i64, y: i64, c: [u8; 3]) {
+        if x < 0 || y < 0 || x >= i64::from(img.width) || y >= i64::from(img.height) {
+            return;
+        }
+        let i = ((y as u32 * img.width + x as u32) * 3) as usize;
+        img.pixels[i..i + 3].copy_from_slice(&c);
+    }
+
+    /// Half way between a pixel and `c`: a stroke's soft edge.
+    fn blend(img: &mut Rgb, x: i64, y: i64, c: [u8; 3]) {
+        if x < 0 || y < 0 || x >= i64::from(img.width) || y >= i64::from(img.height) {
+            return;
+        }
+        let i = ((y as u32 * img.width + x as u32) * 3) as usize;
+        for k in 0..3 {
+            img.pixels[i + k] = ((u16::from(img.pixels[i + k]) + u16::from(c[k])) / 2) as u8;
+        }
+    }
+
+    /// A marker stroke through `points` (mm), `width` mm wide, with a soft
+    /// edge and some noise in the ink.
+    fn stroke(img: &mut Rgb, points: &[(f32, f32)], width: f32, c: [u8; 3], rng: &mut Lcg) {
+        let r = mm(width) / 2.0;
+        for seg in points.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((mm(seg[0].0), mm(seg[0].1)), (mm(seg[1].0), mm(seg[1].1)));
+            let steps = ((x1 - x0).hypot(y1 - y0) * 2.0).ceil().max(1.0) as usize;
+            for s in 0..=steps {
+                let t = s as f32 / steps as f32;
+                let (cx, cy) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                let reach = (r + 1.0).ceil() as i64;
+                for dy in -reach..=reach {
+                    for dx in -reach..=reach {
+                        let (x, y) = (cx.round() as i64 + dx, cy.round() as i64 + dy);
+                        let d = (x as f32 - cx).hypot(y as f32 - cy);
+                        if d <= r {
+                            let n = rng.below(21) as i16 - 10;
+                            let px = c.map(|v| (i16::from(v) + n).clamp(0, 255) as u8);
+                            set(img, x, y, px);
+                        } else if d <= r + 1.0 {
+                            blend(img, x, y, c);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A filled dot `d` mm across.
+    fn dot(img: &mut Rgb, cx: f32, cy: f32, d: f32, c: [u8; 3], rng: &mut Lcg) {
+        stroke(img, &[(cx, cy), (cx, cy)], d, c, rng);
+    }
+
+    /// Points round an ellipse (mm): a pen ring round something.
+    fn ring(cx: f32, cy: f32, rx: f32, ry: f32) -> Vec<(f32, f32)> {
+        (0..=96)
+            .map(|i| {
+                let a = i as f32 / 96.0 * std::f32::consts::TAU;
+                (cx + rx * a.cos(), cy + ry * a.sin())
+            })
+            .collect()
+    }
+
+    /// Lightly stained tissue over a box (mm): pale blue with texture, and
+    /// `speckle` of its pixels (per thousand) in a stronger colour
+    /// `strong`, in clumps of up to two by two pixels.
+    fn tissue(img: &mut Rgb, bbox: [f32; 4], speckle: u32, strong: [u8; 3], rng: &mut Lcg) {
+        let b = bbox.map(|v| mm(v) as i64);
+        for y in b[1]..b[3] {
+            for x in b[0]..b[2] {
+                let n = rng.below(30) as u8;
+                set(img, x, y, [190 + n / 2, 200 + n / 2, 222 + n / 3]);
+            }
+        }
+        for y in b[1]..b[3] {
+            for x in b[0]..b[2] {
+                if rng.below(1000) < speckle {
+                    let (cw, ch) = (1 + rng.below(2) as i64, 1 + rng.below(2) as i64);
+                    for yy in y..y + ch {
+                        for xx in x..x + cw {
+                            set(img, xx, yy, strong);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Hand-drawn digits and capitals as strokes in a box one unit tall
+    /// and 0.6 wide.
+    fn glyph(c: char) -> Vec<Vec<(f32, f32)>> {
+        let oval = |cx: f32, cy: f32, rx: f32, ry: f32| {
+            (0..=24)
+                .map(|i| {
+                    let a = i as f32 / 24.0 * std::f32::consts::TAU;
+                    (cx + rx * a.cos(), cy + ry * a.sin())
+                })
+                .collect::<Vec<_>>()
+        };
+        match c {
+            '0' => vec![oval(0.3, 0.5, 0.28, 0.5)],
+            '1' => vec![vec![(0.1, 0.2), (0.35, 0.0), (0.35, 1.0)]],
+            '2' => vec![vec![
+                (0.02, 0.2),
+                (0.3, 0.0),
+                (0.56, 0.2),
+                (0.02, 1.0),
+                (0.6, 1.0),
+            ]],
+            '3' => vec![vec![
+                (0.0, 0.1),
+                (0.5, 0.0),
+                (0.25, 0.45),
+                (0.6, 0.7),
+                (0.3, 1.0),
+                (0.0, 0.9),
+            ]],
+            '4' => vec![vec![(0.45, 1.0), (0.45, 0.0), (0.0, 0.7), (0.6, 0.7)]],
+            '5' => vec![vec![
+                (0.6, 0.0),
+                (0.1, 0.0),
+                (0.05, 0.45),
+                (0.5, 0.4),
+                (0.6, 0.72),
+                (0.4, 1.0),
+                (0.0, 0.95),
+            ]],
+            '7' => vec![vec![(0.0, 0.0), (0.6, 0.0), (0.2, 1.0)]],
+            '8' => vec![oval(0.3, 0.25, 0.22, 0.25), oval(0.3, 0.74, 0.28, 0.26)],
+            'J' => vec![
+                vec![(0.1, 0.0), (0.6, 0.0)],
+                vec![(0.4, 0.0), (0.4, 0.85), (0.25, 1.0), (0.0, 0.85)],
+            ],
+            'R' => vec![vec![
+                (0.05, 1.0),
+                (0.05, 0.0),
+                (0.45, 0.02),
+                (0.55, 0.25),
+                (0.4, 0.48),
+                (0.05, 0.5),
+                (0.6, 1.0),
+            ]],
+            'L' => vec![vec![(0.05, 0.0), (0.05, 1.0), (0.6, 1.0)]],
+            _ => Vec::new(),
+        }
+    }
+
+    /// `text` in marker, `height` mm tall, starting at (x, y) mm, strokes
+    /// `width` mm wide.
+    fn write(img: &mut Rgb, text: &str, x: f32, y: f32, height: f32, width: f32, rng: &mut Lcg) {
+        let ink = [25, 25, 35];
+        for (i, c) in text.chars().enumerate() {
+            let x0 = x + i as f32 * 0.95 * height;
+            for line in glyph(c) {
+                let pts: Vec<(f32, f32)> = line
+                    .iter()
+                    .map(|&(gx, gy)| (x0 + gx * height, y + gy * height))
+                    .collect();
+                stroke(img, &pts, width, ink, rng);
+            }
+        }
+    }
+
+    fn of(marks: &[InkMark], class: InkClass) -> Vec<&InkMark> {
+        marks.iter().filter(|m| m.class == class).collect()
+    }
+
+    /// No marks that would put a question on the review sheet.
+    fn no_questions(marks: &[InkMark]) -> bool {
+        marks.iter().all(|m| m.class == InkClass::Speck)
+    }
+
+    const BLUE: [u8; 3] = [40, 70, 170];
+    const GREEN: [u8; 3] = [30, 130, 70];
+    const BLACK: [u8; 3] = [25, 25, 30];
+
+    #[test]
+    fn ring_round_tissue_is_a_pen_mark() {
+        let mut rng = Lcg(1);
+        let mut img = glass(40.0, 25.0, &mut rng);
+        stroke(&mut img, &ring(20.0, 12.5, 8.0, 6.0), 0.5, BLUE, &mut rng);
+        let marks = ink_marks(&img, UM);
+        let pens = of(&marks, InkClass::PenMark);
+        assert_eq!(pens.len(), 1, "{marks:?}");
+        assert!(pens[0].ring, "{marks:?}");
+        assert!(pens[0].size_mm[0] > 16.0, "{marks:?}");
+        assert!(of(&marks, InkClass::Writing).is_empty(), "{marks:?}");
+    }
+
+    #[test]
+    fn ring_bigger_than_a_third_of_the_overview_is_found() {
+        // The old pass dropped any part over a third of the overview.
+        let mut rng = Lcg(2);
+        let mut img = glass(24.0, 20.0, &mut rng);
+        stroke(&mut img, &ring(12.0, 10.0, 10.5, 8.5), 0.6, GREEN, &mut rng);
+        let marks = ink_marks(&img, UM);
+        let pens = of(&marks, InkClass::PenMark);
+        assert_eq!(pens.len(), 1, "{marks:?}");
+        assert!(pens[0].ring && pens[0].size_mm[0] > 20.0, "{marks:?}");
+    }
+
+    #[test]
+    fn red_ring_on_glass_is_a_pen_mark_but_blood_is_not() {
+        let mut rng = Lcg(3);
+        let mut img = glass(40.0, 25.0, &mut rng);
+        stroke(
+            &mut img,
+            &ring(20.0, 12.5, 9.0, 7.0),
+            0.6,
+            [215, 65, 105],
+            &mut rng,
+        );
+        // A scarlet pool of blood beside it.
+        dot(&mut img, 4.0, 4.0, 2.5, [215, 60, 65], &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert!(
+            marks[0].class == InkClass::PenMark && marks[0].ring,
+            "{marks:?}"
+        );
+    }
+
+    #[test]
+    fn marker_ring_over_stained_tissue_is_found() {
+        let mut rng = Lcg(4);
+        let mut img = glass(30.0, 25.0, &mut rng);
+        tissue(&mut img, [3.0, 3.0, 27.0, 22.0], 40, GREEN, &mut rng);
+        stroke(
+            &mut img,
+            &ring(15.0, 12.5, 9.0, 7.0),
+            0.5,
+            [30, 50, 160],
+            &mut rng,
+        );
+        let marks = ink_marks(&img, UM);
+        let pens = of(&marks, InkClass::PenMark);
+        assert_eq!(pens.len(), 1, "{marks:?}");
+        assert!(pens[0].ring, "{marks:?}");
+        assert!(of(&marks, InkClass::Writing).is_empty(), "{marks:?}");
+    }
+
+    #[test]
+    fn green_margin_dye_on_tissue_asks_nothing() {
+        // Tissue with green marking dye speckled along its edge (OS-2.ndpi
+        // had 12 boxes): close together, but never solid.
+        let mut rng = Lcg(5);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        tissue(&mut img, [3.0, 3.0, 27.0, 17.0], 0, [0, 0, 0], &mut rng);
+        for band in [
+            [3.0, 2.6, 27.0, 3.4],
+            [2.6, 3.0, 3.4, 17.0],
+            [26.6, 3.0, 27.4, 17.0],
+        ] {
+            tissue(&mut img, band, 40, GREEN, &mut rng);
+        }
+        let marks = ink_marks(&img, UM);
+        assert!(no_questions(&marks), "{marks:?}");
+    }
+
+    #[test]
+    fn hematoxylin_rich_tissue_asks_nothing() {
+        let mut rng = Lcg(6);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        tissue(
+            &mut img,
+            [3.0, 3.0, 27.0, 17.0],
+            60,
+            [70, 95, 160],
+            &mut rng,
+        );
+        let marks = ink_marks(&img, UM);
+        assert!(no_questions(&marks), "{marks:?}");
+    }
+
+    #[test]
+    fn dots_are_pen_marks_and_tiny_dots_are_specks() {
+        let mut rng = Lcg(7);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        dot(&mut img, 8.0, 10.0, 2.0, BLACK, &mut rng);
+        dot(&mut img, 22.0, 10.0, 0.6, BLACK, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert_eq!(of(&marks, InkClass::PenMark).len(), 1, "{marks:?}");
+        assert_eq!(of(&marks, InkClass::Speck).len(), 1, "{marks:?}");
+        assert!(of(&marks, InkClass::Writing).is_empty(), "{marks:?}");
+    }
+
+    #[test]
+    fn arrow_and_edge_line_are_pen_marks() {
+        let mut rng = Lcg(8);
+        let mut img = glass(40.0, 25.0, &mut rng);
+        // An arrow 10 mm long pointing at the tissue.
+        stroke(&mut img, &[(5.0, 5.0), (15.0, 12.0)], 0.4, BLUE, &mut rng);
+        stroke(
+            &mut img,
+            &[(12.0, 12.4), (15.0, 12.0), (14.2, 9.2)],
+            0.4,
+            BLUE,
+            &mut rng,
+        );
+        // A line along the tissue's edge.
+        stroke(&mut img, &[(25.0, 4.0), (27.0, 21.0)], 0.4, GREEN, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert_eq!(of(&marks, InkClass::PenMark).len(), 2, "{marks:?}");
+        assert!(of(&marks, InkClass::Writing).is_empty(), "{marks:?}");
+    }
+
+    #[test]
+    fn handwritten_digits_are_possible_writing() {
+        let mut rng = Lcg(9);
+        let mut img = glass(40.0, 25.0, &mut rng);
+        // An accession-like number, 3 mm tall in a 0.4 mm marker.
+        write(&mut img, "1508", 5.0, 5.0, 3.0, 0.4, &mut rng);
+        let marks = ink_marks(&img, UM);
+        let words = of(&marks, InkClass::Writing);
+        assert_eq!(words.len(), 1, "{marks:?}");
+        assert!(words[0].parts >= 4, "{marks:?}");
+        assert!(of(&marks, InkClass::PenMark).is_empty(), "{marks:?}");
+    }
+
+    #[test]
+    fn handwritten_initials_are_possible_writing() {
+        let mut rng = Lcg(10);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        write(&mut img, "JRL", 8.0, 8.0, 4.0, 0.5, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert_eq!(of(&marks, InkClass::Writing).len(), 1, "{marks:?}");
+    }
+
+    #[test]
+    fn joined_up_word_is_possible_writing() {
+        let mut rng = Lcg(11);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        // Cursive "mmmmm": one stroke winding up and down, 3 mm tall.
+        let pts: Vec<(f32, f32)> = (0..=10)
+            .map(|i| (5.0 + i as f32, if i % 2 == 0 { 11.0 } else { 8.0 }))
+            .collect();
+        stroke(&mut img, &pts, 0.3, BLUE, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert_eq!(of(&marks, InkClass::Writing).len(), 1, "{marks:?}");
+    }
+
+    #[test]
+    fn writing_too_small_or_too_big_is_not_writing() {
+        let mut rng = Lcg(12);
+        let mut img = glass(60.0, 40.0, &mut rng);
+        // Digits 0.6 mm tall: smaller than anyone writes with a marker.
+        write(&mut img, "1508", 3.0, 3.0, 0.6, 0.2, &mut rng);
+        // Digits 20 mm tall: strokes round tissue, not a label.
+        write(&mut img, "70", 15.0, 12.0, 20.0, 0.6, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert!(of(&marks, InkClass::Writing).is_empty(), "{marks:?}");
+    }
+
+    #[test]
+    fn thresholds_scale_with_pixel_size() {
+        // The same ring and digits read the same at 16 µm per pixel (the
+        // image drawn twice as large).
+        let mut rng = Lcg(13);
+        let mut img = glass(40.0, 25.0, &mut rng);
+        stroke(&mut img, &ring(25.0, 12.5, 8.0, 6.0), 0.5, BLUE, &mut rng);
+        write(&mut img, "1508", 2.0, 18.0, 3.0, 0.4, &mut rng);
+        let at = |um: f64| {
+            let mut m: Vec<InkClass> = ink_marks(&img, um).iter().map(|m| m.class).collect();
+            m.sort();
+            m
+        };
+        assert_eq!(at(UM), vec![InkClass::PenMark, InkClass::Writing]);
+        // Read as a 64 µm overview, everything is twice the size: the
+        // digits are still letter-sized and the ring still a ring.
+        let m = ink_marks(&img, 2.0 * UM);
+        assert_eq!(
+            at(2.0 * UM),
+            vec![InkClass::PenMark, InkClass::Writing],
+            "{m:?}"
+        );
+    }
+
+    #[test]
+    fn missing_tiles_and_scanner_edges_are_ignored() {
+        let mut rng = Lcg(14);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        // A missing tile: pure black.
+        let t = mm(4.0) as i64;
+        for y in 0..t {
+            for x in 0..t {
+                set(&mut img, x + t, y + t, [0, 0, 0]);
+            }
+        }
+        // A thin dark band along the bottom edge.
+        stroke(
+            &mut img,
+            &[(0.0, 19.9), (30.0, 19.9)],
+            0.15,
+            BLACK,
+            &mut rng,
+        );
+        let marks = ink_marks(&img, UM);
+        assert!(no_questions(&marks), "{marks:?}");
+    }
+}

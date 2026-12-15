@@ -1,0 +1,334 @@
+# TCGA slides for evaluating the overview ink pass (patina-phi ink.rs).
+# Labelled by eye from each slide's overview, 2026-12-15. Keys are in the
+# AWS Open Data bucket s3://tcga-2-open (anonymous). Rerun with:
+#   cargo run --release -p patina-phi --example ink_eval -- fetch crates/patina-phi/eval/ink-tcga.toml CACHE
+#   cargo run --release -p patina-phi --example ink_eval -- run crates/patina-phi/eval/ink-tcga.toml CACHE
+#
+# label: clean (nothing written on the glass), dye (tissue marking dye on
+# the tissue edge: a pen-mark question is acceptable, no writing), pen
+# (marker strokes, dots, rings, arrows), writing (letters or digits).
+# ring: a ring or long arc drawn round tissue. either: the mark could be
+# read as pen or writing, so either class counts as right.
+
+[[slide]]
+id = "TCGA-P3-A6T3-01Z-00-DX1"
+key = "d57a7115-762a-4848-8ebf-76fe45206f52/TCGA-P3-A6T3-01Z-00-DX1.EC756904-A270-44E1-8935-9B9F6C25AAB6.svs"
+label = "writing"
+ring = true
+notes = "black handwriting (words and digits) beside the tissue, a dark label patch with printed digits, black rings"
+
+[[slide]]
+id = "TCGA-OR-A5JA-01Z-00-DX5"
+key = "7ab4095b-0d63-4c32-8dcd-7e5009ef5d46/TCGA-OR-A5JA-01Z-00-DX5.FDD990FA-B41F-4F83-BD33-B3E2BB8C29ED.svs"
+label = "pen"
+either = true
+notes = "blue W-shaped mark cut off at the slide edge, could be a letter"
+
+[[slide]]
+id = "TCGA-FA-A82F-01Z-00-DX1"
+key = "f84c2d35-e832-4a4c-a960-db40f0afa77e/TCGA-FA-A82F-01Z-00-DX1.6D1B9A0A-FAA1-4E4D-9280-3D87F9929972.svs"
+label = "pen"
+ring = true
+notes = "green, blue, black, red and orange rings"
+
+[[slide]]
+id = "TCGA-FA-A86F-01Z-00-DX1"
+key = "2f2ae127-0a3d-46b6-8485-ec54d30ff8c3/TCGA-FA-A86F-01Z-00-DX1.EE36DC3F-7539-41E8-ADF6-6BA0FB0F47C4.svs"
+label = "pen"
+ring = true
+notes = "green arc, red and orange rings"
+
+[[slide]]
+id = "TCGA-02-0085-01Z-00-DX1"
+key = "e57f16ea-b9b1-48ed-8997-65dd1dae86a7/TCGA-02-0085-01Z-00-DX1.ac1b3db0-1647-4303-9a95-d67fab6bf700.svs"
+label = "pen"
+ring = true
+notes = "black and green rings round the tissue"
+
+[[slide]]
+id = "TCGA-B0-4847-01Z-00-DX1"
+key = "3563f07c-1c1e-4fbc-b55e-ecede667180d/TCGA-B0-4847-01Z-00-DX1.d3846058-14c5-40c7-bee9-e2ffe42b5729.svs"
+label = "pen"
+ring = true
+notes = "black ring drawn inside the tissue"
+
+[[slide]]
+id = "TCGA-DX-A23V-01Z-00-DX1"
+key = "bac30596-e84e-4373-b584-a440ce08ee13/TCGA-DX-A23V-01Z-00-DX1.E7E5DAB8-EB00-44A2-91F1-2C660F624D1E.svs"
+label = "pen"
+ring = true
+notes = "blue ring with a gap, round the tissue"
+
+[[slide]]
+id = "TCGA-YL-A9WI-01Z-00-DX1"
+key = "7555ba36-2f12-4669-b942-3b377ffa22b6/TCGA-YL-A9WI-01Z-00-DX1.7BEF88F1-9093-41C0-834C-7DD4A332455E.svs"
+label = "pen"
+ring = true
+notes = "thick blue ring round the tissue"
+
+[[slide]]
+id = "TCGA-EJ-5506-01Z-00-DX1"
+key = "4ab15efb-5e0a-4916-98c2-7d77a029411e/TCGA-EJ-5506-01Z-00-DX1.9d0714eb-b01a-482e-b077-76f92b3a5e3f.svs"
+label = "pen"
+ring = true
+notes = "thick blue box drawn round tissue"
+
+[[slide]]
+id = "TCGA-OR-A5K9-01Z-00-DX1"
+key = "5ad698b4-7b4b-43d6-90e5-9951a8da4347/TCGA-OR-A5K9-01Z-00-DX1.A136472B-C35C-493C-8175-73CA4BF00520.svs"
+label = "pen"
+ring = true
+notes = "thin teal ring round the tissue"
+
+[[slide]]
+id = "TCGA-EB-A6QZ-01Z-00-DX1"
+key = "95826eca-8b78-4917-9e88-0d90811c68c0/TCGA-EB-A6QZ-01Z-00-DX1.1773352D-5C62-4FC2-A377-2F73EFA5FCD2.svs"
+label = "pen"
+ring = true
+notes = "blue and red rings"
+
+[[slide]]
+id = "TCGA-86-7953-01Z-00-DX1"
+key = "1ac67634-7c99-445e-abb0-7ed7f801a080/TCGA-86-7953-01Z-00-DX1.847865ce-df59-4677-bac2-ee88a258fe4e.svs"
+label = "pen"
+ring = true
+notes = "red ring, green arcs, small black loops"
+
+[[slide]]
+id = "TCGA-BR-8058-01Z-00-DX1"
+key = "dacb7269-b542-4d6b-8f88-1be1a094b463/TCGA-BR-8058-01Z-00-DX1.e2c9bf25-0e6b-4088-9148-483f45893c3d.svs"
+label = "pen"
+ring = true
+notes = "green ring, red loops, grey loop"
+
+[[slide]]
+id = "TCGA-KK-A7B3-01Z-00-DX1"
+key = "bac18c0f-a692-4428-9483-fbf1eaac78bb/TCGA-KK-A7B3-01Z-00-DX1.2525F4D7-C3A5-4469-9D5E-F33532A3BA21.svs"
+label = "pen"
+ring = true
+notes = "ring of black dots, green dashes"
+
+[[slide]]
+id = "TCGA-SN-A6IS-01Z-00-DX2"
+key = "100d109e-8e5b-40b9-976a-fa8f78919a45/TCGA-SN-A6IS-01Z-00-DX2.83D9998F-2070-4146-BA14-70A69488DD4B.svs"
+label = "pen"
+ring = true
+notes = "ring of black dots, green strokes"
+
+[[slide]]
+id = "TCGA-85-7696-01Z-00-DX1"
+key = "9ac4d269-215a-45f9-8b60-a1a9c67f7fb5/TCGA-85-7696-01Z-00-DX1.d8756b4c-819f-4a5c-b148-125b8c6b3c27.svs"
+label = "pen"
+ring = true
+notes = "red ring, teal arcs, blue blobs"
+
+[[slide]]
+id = "TCGA-3X-AAVC-01Z-00-DX1"
+key = "85677e24-9787-4fe1-9a8b-afde4fb5a04c/TCGA-3X-AAVC-01Z-00-DX1.4E5A22D6-108E-48E1-B7F3-A99B52A0DB18.svs"
+label = "pen"
+notes = "one short blue stroke"
+
+[[slide]]
+id = "TCGA-3X-AAVE-01Z-00-DX1"
+key = "da0ccaf4-82fa-4e58-9433-e2ff77e957cd/TCGA-3X-AAVE-01Z-00-DX1.26FC1984-B066-4BE4-9A5A-DFEC74D4C582.svs"
+label = "pen"
+notes = "two small blue curved strokes on tissue"
+
+[[slide]]
+id = "TCGA-WD-A7RX-01Z-00-DX1"
+key = "91ac6663-e0b0-4a94-bcbe-182683fbe976/TCGA-WD-A7RX-01Z-00-DX1.9489CBFD-8D05-46C9-B6A3-55684E29862A.svs"
+label = "pen"
+notes = "blue hook at the slide edge"
+
+[[slide]]
+id = "TCGA-ZH-A8Y1-01Z-00-DX1"
+key = "5af6ee35-6515-402b-9584-89971c39137c/TCGA-ZH-A8Y1-01Z-00-DX1.2FE51BA7-9B4D-48B3-AB81-9C744DBA13A4.svs"
+label = "pen"
+notes = "black plus sign"
+
+[[slide]]
+id = "TCGA-2G-AAFO-01Z-00-DX1"
+key = "40289c41-25c4-44d4-829d-46cec65d023c/TCGA-2G-AAFO-01Z-00-DX1.A5B669EC-8338-4A0E-BD19-021DFE6C9BC9.svs"
+label = "pen"
+notes = "blue strokes and blobs on tissue"
+
+[[slide]]
+id = "TCGA-AX-A06F-01Z-00-DX1"
+key = "f0217fbe-b444-418f-af43-0556162d6249/TCGA-AX-A06F-01Z-00-DX1.0DA1ED86-DF47-4357-B301-BFE32DB9E241.svs"
+label = "pen"
+notes = "two blue bracket-shaped strokes"
+
+[[slide]]
+id = "TCGA-BA-6869-01Z-00-DX1"
+key = "d573f157-590c-4fa5-ab2f-0a6bded12998/TCGA-BA-6869-01Z-00-DX1.6e58648e-3309-47bb-b2c7-b71bcd9dc69b.svs"
+label = "pen"
+notes = "blue strokes on tissue"
+
+[[slide]]
+id = "TCGA-CJ-4913-01Z-00-DX1"
+key = "95672335-760e-4e7b-8115-bdfd06d33f35/TCGA-CJ-4913-01Z-00-DX1.47D39794-A772-41CA-8921-65B7FD5C6006.svs"
+label = "pen"
+notes = "blue line"
+
+[[slide]]
+id = "TCGA-DD-AAEK-01Z-00-DX1"
+key = "eaaae95a-0275-478e-9c90-8252c5ac0b64/TCGA-DD-AAEK-01Z-00-DX1.EE268947-C582-475F-9639-E8420E61827A.svs"
+label = "pen"
+notes = "three blue lines across the tissue"
+
+[[slide]]
+id = "TCGA-B6-A0WV-01Z-00-DX1"
+key = "5ab9bb78-d1ad-430e-9603-ce88d4352a92/TCGA-B6-A0WV-01Z-00-DX1.A8B9E114-A8CF-4389-B47C-2E1B842F7FF9.svs"
+label = "pen"
+notes = "one blue dot"
+
+[[slide]]
+id = "TCGA-IB-AAUR-01Z-00-DX1"
+key = "901f56d6-946f-4c7f-8dff-85cb936019ff/TCGA-IB-AAUR-01Z-00-DX1.97C45E09-EC88-4543-A854-63C87BAFA782.svs"
+label = "pen"
+notes = "two short blue strokes side by side"
+
+[[slide]]
+id = "TCGA-V1-A9OH-01Z-00-DX1"
+key = "4ab1dd75-d83e-4bd5-a6ab-a364e9ebad42/TCGA-V1-A9OH-01Z-00-DX1.E4CD8354-A5F2-4582-9CED-F81F3AB6BD75.svs"
+label = "pen"
+notes = "many blue dots and dashes"
+
+[[slide]]
+id = "TCGA-BB-7861-01Z-00-DX1"
+key = "eac6709c-57db-4273-bd56-9517ab2a325b/TCGA-BB-7861-01Z-00-DX1.efdd186f-1bbf-4e43-9875-9458cebcd0dd.svs"
+label = "pen"
+notes = "cluster of black dots"
+
+[[slide]]
+id = "TCGA-S9-A6U1-01Z-00-DX1"
+key = "c572dcf6-8260-4f12-9196-6ca4958b146b/TCGA-S9-A6U1-01Z-00-DX1.1F328064-7637-4194-836B-6D6F2221AB8B.svs"
+label = "pen"
+notes = "two green filled blobs"
+
+[[slide]]
+id = "TCGA-FB-AAPU-01Z-00-DX1"
+key = "aabdd162-0ab4-4c07-8afd-91811b5850e9/TCGA-FB-AAPU-01Z-00-DX1.D0C41C8C-F73A-4E3C-AAB5-6C8529E3B50B.svs"
+label = "pen"
+ring = true
+notes = "red ring only (red is not counted as ink)"
+
+[[slide]]
+id = "TCGA-A3-3383-01Z-00-DX1"
+key = "3abfee49-8825-4bb3-aeba-72621817886f/TCGA-A3-3383-01Z-00-DX1.47624bec-fdf1-48d6-8cd6-04cad2948117.svs"
+label = "dye"
+notes = "blue-green dye on a tissue edge"
+
+[[slide]]
+id = "TCGA-EM-A3FN-01Z-00-DX1"
+key = "5570777f-a9c1-4f2e-a197-d3b0f637f9a7/TCGA-EM-A3FN-01Z-00-DX1.B93AB1DC-1F4A-46FE-A269-0BEC3256E76F.svs"
+label = "dye"
+notes = "black dye along the tissue edges"
+
+[[slide]]
+id = "TCGA-3X-AAVA-01Z-00-DX1"
+key = "d3478ada-b18a-4576-bd49-2ff6dd79b898/TCGA-3X-AAVA-01Z-00-DX1.A04F5D5B-5D2B-478E-90BE-572DC5E3FAE6.svs"
+label = "clean"
+notes = "black blocks of missing tiles"
+
+[[slide]]
+id = "TCGA-FF-8046-01Z-00-DX1"
+key = "203fdedc-a249-4d50-825b-7fee5b9e7b0e/TCGA-FF-8046-01Z-00-DX1.074ee1a6-9809-450d-bf4e-42230ce9ef70.svs"
+label = "clean"
+notes = "dark scanner band along the top"
+
+[[slide]]
+id = "TCGA-FF-8061-01Z-00-DX1"
+key = "98e44fa6-10cb-4978-9bd7-14d5deb4941c/TCGA-FF-8061-01Z-00-DX1.c48e8418-275d-403d-b645-71eac3fb5c2d.svs"
+label = "clean"
+notes = "dark scanner band along the top"
+
+[[slide]]
+id = "TCGA-GR-7353-01Z-00-DX1"
+key = "bc7c89ee-de0f-4fc6-b89f-60247bdbf543/TCGA-GR-7353-01Z-00-DX1.98554629-7e97-41ea-9fef-13e7b88f4ecc.svs"
+label = "clean"
+notes = "dark folds"
+
+[[slide]]
+id = "TCGA-V4-A9EK-01Z-00-DX1"
+key = "1cdcd7c0-4551-4c12-b725-505fb6456d08/TCGA-V4-A9EK-01Z-00-DX1.3AD38873-F6F5-45E1-87EC-3C1B6C5D9967.svs"
+label = "clean"
+notes = "heavily pigmented melanoma"
+
+[[slide]]
+id = "TCGA-VD-A8KI-01Z-00-DX1"
+key = "6ec8bfec-630e-45ef-853d-f45a72503883/TCGA-VD-A8KI-01Z-00-DX1.E82FC46C-138C-4115-B81C-6A991FB753A2.svs"
+label = "clean"
+notes = "pigmented tumour"
+
+[[slide]]
+id = "TCGA-WC-A881-01Z-00-DX1"
+key = "61842fcb-a8f3-4650-93a4-0db09c1c48ce/TCGA-WC-A881-01Z-00-DX1.E3827A53-8E60-4018-AA54-37A8596C7040.svs"
+label = "clean"
+notes = "dark blue tumour"
+
+[[slide]]
+id = "TCGA-FA-A6HO-01Z-00-DX1"
+key = "fab5a7ee-087f-4d14-9aaf-ccd62f1c6e2f/TCGA-FA-A6HO-01Z-00-DX1.9E6256E7-5C4A-4D57-9810-8F52D3826BC7.svs"
+label = "clean"
+notes = "blood spatter"
+
+[[slide]]
+id = "TCGA-55-8204-01Z-00-DX1"
+key = "5566a89d-7e94-4de2-a332-a835a7c08566/TCGA-55-8204-01Z-00-DX1.30ba69f3-53f1-41cc-826c-20dce3cfe86b.svs"
+label = "clean"
+notes = "black debris"
+
+[[slide]]
+id = "TCGA-AA-3509-01Z-00-DX1"
+key = "3ac10c45-4096-4839-982d-3019e77587db/TCGA-AA-3509-01Z-00-DX1.EAE46823-3132-486F-8C2A-C0F548A08335.svs"
+label = "clean"
+notes = "grey-blue tissue on grey background"
+
+[[slide]]
+id = "TCGA-2G-AALY-01Z-00-DX3"
+key = "2ac8c739-6f9e-417c-ad0d-dee76d5e5b9c/TCGA-2G-AALY-01Z-00-DX3.F00F61A3-F711-4AE1-B797-F7C5DC34A969.svs"
+label = "clean"
+notes = "grey glass"
+
+[[slide]]
+id = "TCGA-XU-A92X-01Z-00-DX1"
+key = "6005e2d4-16f0-4f28-b0f6-b3c72ed6c3e8/TCGA-XU-A92X-01Z-00-DX1.89BCFB4F-8C02-4E95-BE6B-C90E2ADE00B5.svs"
+label = "clean"
+notes = "black blocks of missing tiles"
+
+[[slide]]
+id = "TCGA-EB-A3XD-01Z-00-DX1"
+key = "857184af-d3c0-4c4c-93d7-362cc628aac7/TCGA-EB-A3XD-01Z-00-DX1.B0C8A3FE-21A5-4807-9343-0BFD9DFCA458.svs"
+label = "dye"
+notes = "red ink blots along the tissue edge (first labelled clean as blood clumps; on a closer look they lie on the glass)"
+
+[[slide]]
+id = "TCGA-A8-A081-01Z-00-DX1"
+key = "1abc11f2-f463-41b7-8e84-4e2197fe917f/TCGA-A8-A081-01Z-00-DX1.06D727F7-4B41-419B-A251-3D804235ACE5.svs"
+label = "clean"
+notes = "fine overview (3.7 um/px)"
+
+[[slide]]
+id = "TCGA-CG-5727-01Z-00-DX1"
+key = "056afd35-242a-4952-b98e-7d4bbfa9441d/TCGA-CG-5727-01Z-00-DX1.2B805B2B-6D29-4F6F-B22E-944091C53127.svs"
+label = "clean"
+notes = "dark blue knife lines, no pixel size"
+
+[[slide]]
+id = "TCGA-12-0619-01Z-00-DX3"
+key = "4ab5b1d6-21c4-4b7f-89a9-21214f53e658/TCGA-12-0619-01Z-00-DX3.bfb91928-1b12-46dc-a734-dd87ae164c13.svs"
+label = "clean"
+notes = "grey smudge"
+
+[[slide]]
+id = "TCGA-GS-A9TV-01Z-00-DX1"
+key = "191cd824-67d7-463f-b00b-abe166a4f9ea/TCGA-GS-A9TV-01Z-00-DX1.FD6E85B5-1F95-47DA-84CE-C7B888D29D26.svs"
+label = "clean"
+notes = "plain"
+
+[[slide]]
+id = "TCGA-W5-AA2Q-01Z-00-DX1"
+key = "9d58d76b-285a-4da3-a893-e6361f01a336/TCGA-W5-AA2Q-01Z-00-DX1.6548C6C8-A24B-426B-A01C-F6E067CC8381.svs"
+label = "clean"
+notes = "plain"

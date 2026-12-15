@@ -14,14 +14,15 @@
 # fail-closed rule). Numbers no rule matches are checked by the detectors.
 #
 # A `phi` rule may set `severity` (high by default; medium for images and
-# pen marks a person should look at). `match` is a glob over the location, case-insensitive: `*` stays inside one
-# path segment, `**` crosses segments. A site can add rules in its own file
+# possible writing a person should look at; low for pen marks). `match` is
+# a glob over the location, case-insensitive: `*` stays inside one path
+# segment, `**` crosses segments. A site can add rules in its own file
 # (`--rules`); those come first.
 #
 # Sources for the per-format fields: wsi-anon (EMPAIA, MIT) and Bauer et al.
 # 2023 (PMC10185865), ImageDePHI's rule sets, and DICOM PS3.15 Annex E.
 
-version = "2026-12-13.2"
+version = "2026-12-15.1"
 
 # ---------------------------------------------------------------- names
 
@@ -61,6 +62,13 @@ kind = "label-writing"
 match = "image/macro/writing*"
 class = "phi"
 kind = "macro-writing"
+# Marks on the slide the size and shape of letters or digits, with no text
+# read in them (no OCR, or nothing legible): worth a close look.
+[[rule]]
+match = "image/overview/writing*"
+class = "phi"
+kind = "possible-writing"
+severity = "medium"
 [[rule]]
 match = "image/*/writing*"
 class = "phi"
@@ -69,11 +77,13 @@ kind = "image-writing"
 match = "image/overview/text*"
 class = "phi"
 kind = "slide-writing"
+# Pen marks on the slide (circling, rings, dots, arrows, edge lines): too
+# simple to carry writing, so one quick look. Specks are not findings.
 [[rule]]
 match = "image/overview/ink*"
 class = "phi"
 kind = "pen-mark"
-severity = "medium"
+severity = "low"
 [[rule]]
 match = "image/*/text*"
 class = "phi"

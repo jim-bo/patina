@@ -69,16 +69,62 @@ pinned by size and SHA-256, into `<data dir>/models/ocrs`. Without them the
 check still decodes barcodes and lists a label or macro image as a finding
 of its own, and says that text was not read.
 
-`--overview` also looks for writing on the slide itself. It builds an
-overview of at most 2048 pixels, finds marker ink by colour (blue, green and
-black pens; red is too close to eosin) and by shape (solid strokes several
-pixels wide, so blue or green stained tissue and margin dye, which come out
-as a speckle, are not taken for ink), and reads each inked region: ink
-that reads as text is
-`image/overview/text[n]` (slide writing, high), other ink is
-`image/overview/ink[n]` (a pen mark, medium). Every image finding carries
-its box, in level-0 pixels for the overview, as `regions` in the report, so
-the review queue can show it as a Candidate.
+`--overview` also looks for writing on the slide itself: see the next
+section. Every image finding carries its box, in level-0 pixels for the
+overview, as `regions` in the report, so the review queue can show it as a
+Candidate.
+
+## Ink on the slide
+
+The overview pass (`crates/patina-phi/src/ink.rs`) builds an overview of at
+most 2048 pixels, finds marker ink in it, and sorts each mark by whether it
+could hold something a person wrote. Sizes are in millimetres, from the
+slide's pixel size (0.25 µm assumed when the slide records none), so the
+same mark gets the same answer on a small biopsy and on a whole resection.
+
+**Ink.** A pixel is ink when it is black or dark grey (but not dark brown:
+melanin, haemosiderin and DAB), green or blue-green (hue 70-220°: nothing in
+H&E), or a saturated blue (hue 220-250°, saturation at least 0.55;
+hematoxylin reaches those hues but measured no higher than about 0.57 on
+TCGA slides, against 0.85-0.92 for blue marker). Overviews finer than 4 µm a
+pixel are averaged to about 4 µm first, so nuclei blur into the tissue.
+Only solid ink counts (a pixel whose eight neighbours are ink too): marker
+lays down strokes, while stained tissue and margin dye come out as
+scattered pixels. Strokes broken by less than 0.25 mm are joined. Red
+marker shares its hue with eosin and blood, so pinkish red (hue
+325-351°, bright and saturated, unlike scarlet blood) counts only as a
+thin line at least 6 mm long: a ring or an arc round tissue.
+
+**Classes.**
+
+| Class | What it is | Finding |
+|---|---|---|
+| speck | shorter than 1 mm, under 0.01 mm² of ink, narrower than 0.2 mm, or ink scattered over less than 1% of its joined-up area | none: listed in the report's `specks` only |
+| pen mark | anything else: strokes, dots, arrows, edge lines, loops and rings (a loop at least 5 mm across is marked as a ring) | `image/overview/ink[n]`, `pen-mark`, low |
+| possible writing | parts 1-8 mm long, at least three in a row; or one part 4-40 mm long and 1-8 mm tall that winds back and forth (outline at least 1.8 times its length), covers 12-50% of its box, has strokes under 1.2 mm, encloses no big loop and is drawn in one colour; or light marks knocked out of a dark patch (a label or sticker) | `image/overview/writing[n]`, `possible-writing`, medium; with OCR loaded, text read in it becomes `image/overview/text[n]`, `slide-writing`, high |
+
+**Why these sizes.** Handwriting in marker is about 1-5 mm tall (up to
+about 8 mm for a sprawling capital or digit) with strokes about 0.2-0.5 mm
+wide, fine to broad tip. On TCGA-P3-A6T3, the one slide in the evaluation
+set with handwriting on the glass, the words ("0.2 mm", a vertical word
+and "LN?") have letters about 3-5 mm tall and strokes about 0.5-0.75 mm,
+and cover 15-20% of their boxes; rings and arcs drawn round tissue cover
+3-10%. Nothing shorter than 1 mm holds a legible character, so specks only
+go in the report. A 0.2 mm floor on width drops scratches, fibres and the
+coverslip's edge, which a marker never draws that thin.
+
+**Evaluation.** `crates/patina-phi/eval/ink-tcga.toml` lists 51 TCGA H&E
+diagnostic slides from the open bucket `s3://tcga-2-open`, each labelled by
+eye (clean, dye, pen marks, rings, writing). `cargo run --release -p
+patina-phi --example ink_eval -- fetch MANIFEST CACHE` saves their
+overviews; `... -- run MANIFEST CACHE [OUT]` prints a table per slide and
+draws the boxes. The pass before this change met the target on 35 of 51
+slides with 11 questions on clean slides
+([before](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-before.md)); now 48 of 51 with
+none on clean slides ([after](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-after.md)).
+Known misses: a pale teal ring and a ring of sub-millimetre dots are found
+only in part (the slide still gets a pen-mark question), a single 0.8 mm
+dot is a speck, and dark or red marker drawn over tissue is not ink.
 
 ## In the app
 
@@ -250,7 +296,9 @@ the tissue, and clean controls), checks them, and scores the result
 against the truth it wrote. The gate: every metadata field caught, at least
 95% of labels flagged, no labelled slide returned as `no_findings`. On 35
 slides: metadata 75/75, labels 15/15 (24 of 30 label lines read exactly),
-file names 5/5, slide writing 5/5, no labelled slide missed.
+file names 5/5, slide writing 5/5, no labelled slide missed. The slide
+with marker writing on the glass records an overview's pixel size (32 µm),
+so its writing is the size marker writing is.
 
 ## Not yet
 
