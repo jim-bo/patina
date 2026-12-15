@@ -22,6 +22,49 @@ claude mcp add patina-desktop -- /path/to/patina --mcp
 Logs go to stderr; stdout carries only MCP messages. When the client closes
 stdin, Patina quits.
 
+## Over HTTP on this computer (`--mcp-http`)
+
+Where MCP servers on stdio are not allowed (some managed computers allow
+only servers on localhost), `patina --mcp-http [ADDR]` serves the same
+tools at `POST http://ADDR/mcp`, by default `127.0.0.1:7273`. It goes with
+everything `--mcp` goes with: a slide or project to open, `--headless`,
+`--size`, and `--mcp` itself (both feed the same window).
+
+```sh
+patina --mcp-http                    # a normal window, MCP on 127.0.0.1:7273
+patina --mcp-http 7300 slide.svs     # another port on 127.0.0.1
+patina --mcp-http 127.0.0.1:7300 --headless
+```
+
+Every request needs `Authorization: Bearer <token>`. The token is made on
+first use and kept in `mcp-token` in Patina's settings folder (on the Mac
+`~/Library/Application Support/Patina/mcp-token`, or `$PATINA_CONFIG_DIR`),
+readable only by you; delete the file for a new one. On start Patina prints
+the line that registers it:
+
+```sh
+claude mcp add --transport http patina-desktop http://127.0.0.1:7273/mcp \
+    --header "Authorization: Bearer $(cat "$HOME/Library/Application Support/Patina/mcp-token")"
+```
+
+The shell reads the file when you run `claude mcp add`, so the registration
+holds the token: it keeps working across restarts until the file is deleted.
+
+How it differs from stdio:
+
+- **Transport.** Stateless Streamable HTTP, the same as `patina-server`'s
+  `/mcp`: a POST carries one JSON-RPC message or a batch and gets a JSON
+  reply; notifications get `202 Accepted` with no body; `GET` is `405`
+  because there is no event stream. A missing or wrong token is `401`, and a
+  request with another site's `Origin` (a web page in a browser) is `403`.
+- **Clients come and go.** Patina does not quit when a client disconnects;
+  it runs until you close it, and several agents can attach one after
+  another or at once. Their tool calls run one at a time on the viewer.
+- **Address.** `ADDR` is `HOST:PORT` or a bare port on `127.0.0.1`. Any
+  address other than loopback gets a warning, as with `patina serve`: it is
+  plain HTTP, so keep it on this computer.
+- If the port is taken, Patina still opens and says so in the window.
+
 Two more ways in, described in [web.md](web.md): in the browser version the
 same tools are on `window.patina` and registered with WebMCP, and a Patina
 server answers MCP at `/mcp` for agents that work on its projects without a
@@ -34,7 +77,7 @@ connected can tell them apart:
 
 | | `patina-desktop` | `patina-server` |
 |---|---|---|
-| Started by | `patina --mcp` (stdio) | `patina serve` or `patina-server`, at `POST /mcp` (HTTP) |
+| Started by | `patina --mcp` (stdio) or `patina --mcp-http` (HTTP on localhost) | `patina serve` or `patina-server`, at `POST /mcp` (HTTP) |
 | Acts on | the app on this computer: its window, open slide and open project (local or on a server) | every project the signed-in user may see on that server, with no viewer |
 | Tools | every registry command ([commands.md](commands.md)), plus `screenshot` and `wait` | about 40 data tools ([web.md](web.md#remote-mcp-on-the-server)) |
 
@@ -42,6 +85,8 @@ Register both under these names:
 
 ```sh
 claude mcp add patina-desktop -- /path/to/patina --mcp
+# or, where only localhost HTTP servers are allowed, with `patina --mcp-http` running:
+#   claude mcp add --transport http patina-desktop http://127.0.0.1:7273/mcp --header "Authorization: Bearer $(cat <token file>)"
 claude mcp add --transport http patina-server http://127.0.0.1:7272/mcp \
     --header "Authorization: Bearer $(cat "$TOKEN_FILE")"
 ```
@@ -68,6 +113,7 @@ a PHI status per slide that an agent may tighten but never clear.
 | Check for PHI | `phi_check` (files on this computer) | `phi_check` (files on the server, as a job) |
 | PHI status | `phi_status`, `phi_set` | `phi_status`, `set_phi` |
 | Review queue | the `needs-review` tag and `review_*` | the `needs-review` tag and `review_*` ([review.md](review.md#on-a-patina-server)) |
+| Hand review out to people | `workflow_*` on a server project, `work_list` | `create_workflow`, `assign_cases`, `distribute_cases`, `workflow_status`, `my_work` ([workflows.md](workflows.md)) |
 
 Only the server has: `audit_log` and `annotation_revisions` (history),
 `list_server_files` (browsing the server's slide folders), `list_jobs` and
@@ -104,7 +150,8 @@ current.
 | `objects_classes`, `objects_add_class` | The classification list |
 | `edit_undo`, `edit_redo` | Undo and redo, for the agent's and the person's changes alike |
 | `project_new`, `project_open`, `project_add_slides`, `project_list_slides`, `project_open_slide`, `project_tag`, `project_set_metadata`, `project_import_csv`, `project_import_qupath`, `project_link`, `project_move`, `project_paste_display`, ... | Projects: create and open them, add slides, filter, organise into datasets, tag, set and import metadata, copy display settings. See [projects.md](projects.md) |
-| `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions. See [review.md](review.md) |
+| `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, `review_sheet`, ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions; read a slide's PHI decision sheet (a person answers and signs off). See [review.md](review.md) |
+| `work_list`, `work_open`, `workflow_create`, `workflow_assign`, `workflow_distribute`, `workflow_status` | My work and review workflows: the cases to review on this computer and each server, opening one, and handing a server project's cases out to reviewers. See [workflows.md](workflows.md) |
 | `analysis_detectors`, `analysis_detect`, `analysis_status`, `analysis_cancel` | Cell detection (StarDist and any detector an extension adds) on an annotation, a rectangle or the whole slide, in the background. `wait` returns when it has finished. See [analysis.md](analysis.md) |
 | `analysis_list_models`, `analysis_download_models`, `analysis_download_status`, `settings_data_folder` | Download models into the data folder, and get or set that folder |
 | `multiplex_measure`, `multiplex_set_gate`, `multiplex_set_phenotype`, `multiplex_override`, `multiplex_counts`, `multiplex_export_positivity`, `multiplex_compare`, `multiplex_set_channel_names`, ... | Multiplex: compartment measurements, marker gates, phenotypes, counts, positivity export and reader agreement. See [multiplex.md](multiplex.md) |

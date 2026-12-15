@@ -150,12 +150,37 @@ fn read_password() -> Result<String, String> {
         return Ok(p);
     }
     eprint!("Password: ");
-    let mut line = String::new();
-    std::io::stdin()
-        .lock()
-        .read_line(&mut line)
-        .map_err(|e| e.to_string())?;
+    let line = read_line_hidden().map_err(|e| e.to_string())?;
     Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+/// A line from standard input, not echoed when it is a terminal.
+#[cfg(unix)]
+fn read_line_hidden() -> std::io::Result<String> {
+    use rustix::termios::{LocalModes, OptionalActions, isatty, tcgetattr, tcsetattr};
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    if !isatty(&stdin) {
+        stdin.lock().read_line(&mut line)?;
+        return Ok(line);
+    }
+    let saved = tcgetattr(&stdin)?;
+    let mut quiet = saved.clone();
+    quiet.local_modes.remove(LocalModes::ECHO);
+    quiet.local_modes.insert(LocalModes::ECHONL);
+    tcsetattr(&stdin, OptionalActions::Now, &quiet)?;
+    let read = stdin.lock().read_line(&mut line);
+    tcsetattr(&stdin, OptionalActions::Now, &saved)?;
+    read?;
+    Ok(line)
+}
+
+/// A line from standard input. Windows consoles echo it.
+#[cfg(not(unix))]
+fn read_line_hidden() -> std::io::Result<String> {
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line)?;
+    Ok(line)
 }
 
 /// Admin commands that work on the database directly.

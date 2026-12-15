@@ -24,7 +24,7 @@ mod lens;
 mod loader;
 #[cfg(target_os = "macos")]
 mod macos;
-mod mcp;
+pub mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
 mod multiplex;
@@ -52,6 +52,8 @@ mod theme;
 mod toasts;
 mod viewer;
 mod wand;
+mod work_cmds;
+mod work_ui;
 
 pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};

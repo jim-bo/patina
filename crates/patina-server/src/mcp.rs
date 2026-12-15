@@ -46,7 +46,10 @@ flag slides but never clear them. To work through a review queue: review_start, 
 in review_status look at it with get_tile (and its Candidate boxes with get_annotations), record \
 review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
 review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
-and the Redact regions as GeoJSON. This is patina-server (data, no viewer); patina-desktop \
+and the Redact regions as GeoJSON. review_sheet shows what a person must answer on a slide before \
+signing it off; only a person signs off. To hand review out to people: create_workflow with \
+reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
+progress; each reviewer sees their cases on My work (my_work). This is patina-server (data, no viewer); patina-desktop \
 (`patina --mcp`) drives a viewer window instead and has different tools.";
 
 struct McpState {
@@ -684,6 +687,162 @@ const TOOLS: &[Tool] = &[
                 tag_query(a)
             )))
         },
+    },
+    Tool {
+        name: "review_sheet",
+        title: "PHI decision sheet",
+        description: "One slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide), each with a plain-language reason, the masked value, the answers it takes and the answer a reviewer gave; plus the outcome so far (answered, unsure, whether the slide contains PHI and what a de-identified copy would remove) and any sign-off. Read only: answering and signing off are for a person in the viewer.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slide": { "type": "string", "description": "Slide id (or a name unique in the project)." }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "{}/review/sheet?slide={}",
+                project(a)?,
+                seg(&text(a, "slide")?)
+            )))
+        },
+    },
+    Tool {
+        name: "create_workflow",
+        title: "Set up a PHI review workflow",
+        description: "Set up a PHI review workflow on a project: who reviews (logins of people who may annotate the project), which cases it covers (every case when left out; a case is the slides sharing a Case pair, and a slide without one is a case of its own), what reviewers should know (protocol) and a due date. With distribute true the cases are handed out among the reviewers straight away, evenly by slide count. Each reviewer then sees their cases on My work. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "name": { "type": "string", "description": "Such as \"PHI review, batch 1\"." },
+                    "reviewers": { "type": "array", "items": { "type": "string" }, "description": "Reviewers' logins." },
+                    "cases": { "type": "array", "items": { "type": "string" }, "description": "Case names to cover; leave out for every case." },
+                    "protocol": { "type": "string", "description": "Guidance shown to reviewers above the decision sheet." },
+                    "due": { "type": "string", "description": "Due date, YYYY-MM-DD." },
+                    "second_check": { "type": "integer", "minimum": 0, "description": "Second check of signed-off slides by someone else: 0 off (default), 1 every slide, n about one slide in n." },
+                    "second_checkers": { "type": "array", "items": { "type": "string" }, "description": "Who does second checks; default the other reviewers." },
+                    "distribute": { "type": "boolean", "description": "Hand the cases out among the reviewers now." }
+                }),
+                &["project", "name"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({ "name": text(a, "name")? });
+            for k in [
+                "reviewers",
+                "cases",
+                "protocol",
+                "due",
+                "distribute",
+                "second_check",
+                "second_checkers",
+            ] {
+                if !a[k].is_null() {
+                    body[k] = a[k].clone();
+                }
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/workflows", project(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "workflow_status",
+        title: "Workflow progress",
+        description: "A project's review workflows with their totals; with workflow, that one in full: every case with its assignee, each slide's stage (check: waiting for the PHI check; review: a person must answer its decision sheet; second_look: someone was unsure; signed_off) and each reviewer's share.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "workflow": { "type": "string", "description": "Workflow id, from this tool without it." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let base = format!("{}/workflows", project(a)?);
+            Ok(ApiCall::get(
+                match a["workflow"].as_str().filter(|s| !s.is_empty()) {
+                    Some(w) => format!("{base}/{}", seg(w)),
+                    None => base,
+                },
+            ))
+        },
+    },
+    Tool {
+        name: "assign_cases",
+        title: "Assign cases to a reviewer",
+        description: "Give cases of a workflow to one person (who must be able to annotate the project), or take them back with assignee null. At most 1000 cases per call. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "workflow": { "type": "string", "description": "Workflow id, from workflow_status." },
+                    "cases": { "type": "array", "items": { "type": "string" }, "description": "Case names, as workflow_status lists them." },
+                    "assignee": { "type": ["string", "null"], "description": "A login, or null to unassign." }
+                }),
+                &["project", "workflow", "cases"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!(
+                    "{}/workflows/{}/assign",
+                    project(a)?,
+                    seg(&text(a, "workflow")?)
+                ),
+                json!({ "cases": a["cases"], "assignee": a["assignee"] }),
+            ))
+        },
+    },
+    Tool {
+        name: "distribute_cases",
+        title: "Hand out unassigned cases",
+        description: "Hand every unassigned case of a workflow to its reviewers (or to the reviewers given), evenly by slide count, biggest cases first. Cases already assigned stay with their reviewer. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "workflow": { "type": "string", "description": "Workflow id, from workflow_status." },
+                    "reviewers": { "type": "array", "items": { "type": "string" }, "description": "Logins to hand out among, instead of the workflow's reviewers." }
+                }),
+                &["project", "workflow"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({});
+            if !a["reviewers"].is_null() {
+                body["reviewers"] = a["reviewers"].clone();
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!(
+                    "{}/workflows/{}/distribute",
+                    project(a)?,
+                    seg(&text(a, "workflow")?)
+                ),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "my_work",
+        title: "My work",
+        description: "The signed-in user's review work across projects: each case assigned to them, with its slides' stages, the next slide to review, and counts (to review, second looks, waiting for the PHI check, signed off).",
+        schema: || props(json!({}), &[]),
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/my-work".to_owned())),
     },
     Tool {
         name: "review_import_candidates",

@@ -27,7 +27,10 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
   --automation FILE     run automation commands from FILE, then quit (see docs/automation.md)
   --automation-port N   take automation commands on 127.0.0.1:N, one per line, JSON replies
   --mcp                 serve the Model Context Protocol on stdin/stdout (for AI agents)
-  --headless            no window: render offscreen (with --mcp or --automation)
+  --mcp-http [ADDR]     serve the same MCP tools at POST http://ADDR/mcp (default
+                        127.0.0.1:7273), with a bearer token in <config dir>/mcp-token;
+                        keeps running when clients disconnect
+  --headless            no window: render offscreen (with --mcp, --mcp-http or --automation)
   --size WxH            headless canvas size in points (default 1280x800)";
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -72,7 +75,7 @@ fn main() -> eframe::Result {
     let mut headless = false;
     let mut size = [1280.0f32, 800.0];
     let mut adjust = patina_core::DisplayAdjust::default();
-    let mut args = std::env::args_os().skip(1);
+    let mut args = std::env::args_os().skip(1).peekable();
     let num = |args: &mut dyn Iterator<Item = std::ffi::OsString>, name: &str| -> f64 {
         args.next()
             .and_then(|v| v.to_str()?.parse().ok())
@@ -128,6 +131,22 @@ fn main() -> eframe::Result {
                 }
             }
             Some("--mcp") => opts.mcp = true,
+            Some("--mcp-http") => {
+                // ADDR is optional: take the next argument only if it is one.
+                let given = args
+                    .peek()
+                    .and_then(|v| v.to_str())
+                    .map(str::to_owned)
+                    .filter(|v| !v.starts_with('-') && parse_mcp_addr(v).is_some());
+                if given.is_some() {
+                    args.next();
+                }
+                let v = given.as_deref().unwrap_or(patina_app::mcp::HTTP_DEFAULT);
+                opts.mcp_http = Some(parse_mcp_addr(v).unwrap_or_else(|| {
+                    eprintln!("--mcp-http needs an address like 127.0.0.1:7273\n\n{USAGE}");
+                    std::process::exit(2);
+                }));
+            }
             Some("--headless") => headless = true,
             Some("--size") => {
                 let v = args
@@ -232,6 +251,19 @@ fn main() -> eframe::Result {
         std::process::exit(1);
     }
     Ok(())
+}
+
+/// `--mcp-http` ADDR: `HOST:PORT`, or a bare port on 127.0.0.1.
+#[cfg(not(target_arch = "wasm32"))]
+fn parse_mcp_addr(v: &str) -> Option<std::net::SocketAddr> {
+    use std::net::ToSocketAddrs;
+    if let Ok(port) = v.parse::<u16>() {
+        return Some(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
+    }
+    if !v.contains(':') {
+        return None;
+    }
+    v.to_socket_addrs().ok()?.next()
 }
 
 /// The browser build (`trunk build` in this crate; see web/index.html).

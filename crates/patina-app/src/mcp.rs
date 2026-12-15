@@ -1,4 +1,5 @@
-//! `patina --mcp`: the viewer as a Model Context Protocol server on stdio.
+//! `patina --mcp`: the viewer as a Model Context Protocol server on stdio,
+//! and `patina --mcp-http`: the same server over HTTP on localhost.
 //!
 //! Every registry command becomes an MCP tool (`view.set` is `view_set`,
 //! `objects.add` is `objects_add`), with the command's description and its
@@ -313,6 +314,196 @@ pub fn serve_stdio(
         log::info!("MCP client closed stdin; quitting");
         let _ = call(Cmd::Quit);
     });
+}
+
+/// The default address for `--mcp-http`.
+#[cfg(not(target_arch = "wasm32"))]
+pub const HTTP_DEFAULT: &str = "127.0.0.1:7273";
+
+/// A new random bearer token for `--mcp-http`: 32 random bytes, base64url.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn new_token() -> Result<String, String> {
+    patina_server::auth::new_token().map_err(|e| e.to_string())
+}
+
+/// Serve MCP over HTTP at `POST http://ADDR/mcp` on a background thread,
+/// for clients that may not start stdio servers. The transport is the
+/// stateless Streamable HTTP one `patina-server` uses: a POST carries one
+/// JSON-RPC message or a batch and gets a JSON reply; notifications get
+/// 202 Accepted and no body; GET is 405 because there is no event stream.
+/// Every request needs `Authorization: Bearer <token>`, and requests a
+/// browser sends from another site (a foreign `Origin`) are refused.
+///
+/// Unlike stdio, a client going away does not quit the viewer: several
+/// clients can connect, one after another or at once (their tool calls
+/// run one at a time). Returns the bound address, so ADDR may use port 0.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn serve_http(
+    addr: std::net::SocketAddr,
+    token: String,
+    commands: Vec<Value>,
+    call: impl FnMut(Cmd) -> Result<String, String> + Send + 'static,
+) -> std::io::Result<std::net::SocketAddr> {
+    use std::sync::{Arc, Mutex};
+
+    if !addr.ip().is_loopback() {
+        log::warn!(
+            "serving the desktop MCP on {addr}, not this computer only: anyone who can reach it \
+             and has the token can drive Patina, over plain HTTP. Use 127.0.0.1 unless you mean it."
+        );
+    }
+    let listener = std::net::TcpListener::bind(addr)?;
+    listener.set_nonblocking(true)?;
+    let bound = listener.local_addr()?;
+    let state = Arc::new(HttpState {
+        token,
+        commands,
+        call: Mutex::new(Box::new(call)),
+    });
+    std::thread::Builder::new()
+        .name("mcp-http".into())
+        .spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_io()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(e) => return log::error!("MCP over HTTP: {e}"),
+            };
+            rt.block_on(async move {
+                let listener = match tokio::net::TcpListener::from_std(listener) {
+                    Ok(l) => l,
+                    Err(e) => return log::error!("MCP over HTTP: {e}"),
+                };
+                let app = axum::Router::new()
+                    .route(
+                        "/mcp",
+                        axum::routing::post(http_post)
+                            .get(http_no_stream)
+                            .delete(http_no_stream),
+                    )
+                    .with_state(state);
+                if let Err(e) = axum::serve(listener, app).await {
+                    log::error!("MCP over HTTP stopped: {e}");
+                }
+            });
+        })?;
+    log::info!("MCP server ready on http://{bound}/mcp");
+    Ok(bound)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+type BoxedCall = Box<dyn FnMut(Cmd) -> Result<String, String> + Send>;
+
+#[cfg(not(target_arch = "wasm32"))]
+struct HttpState {
+    token: String,
+    commands: Vec<Value>,
+    /// Calls wait for the UI thread; one at a time, whoever is calling.
+    call: std::sync::Mutex<BoxedCall>,
+}
+
+/// No messages of our own to send, so no event stream.
+#[cfg(not(target_arch = "wasm32"))]
+async fn http_no_stream() -> axum::response::Response {
+    use axum::http::{StatusCode, header};
+    use axum::response::IntoResponse;
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [(header::ALLOW, "POST")],
+        "this MCP server answers POSTs only",
+    )
+        .into_response()
+}
+
+/// A browser always sends `Origin`; it must name this server (DNS
+/// rebinding and other sites' pages are refused).
+#[cfg(not(target_arch = "wasm32"))]
+fn http_origin_ok(headers: &axum::http::HeaderMap) -> bool {
+    use axum::http::header;
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    origin
+        .to_str()
+        .ok()
+        .and_then(|o| o.split_once("://").map(|(_, rest)| rest))
+        .is_some_and(|o| o == host)
+}
+
+/// Whether the request carries the token, compared in constant time.
+#[cfg(not(target_arch = "wasm32"))]
+fn http_token_ok(headers: &axum::http::HeaderMap, token: &str) -> bool {
+    let Some(given) = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "))
+    else {
+        return false;
+    };
+    let (a, b) = (given.trim().as_bytes(), token.as_bytes());
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn http_post(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<HttpState>>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    use axum::http::{StatusCode, header};
+    use axum::response::IntoResponse;
+
+    if !http_origin_ok(&headers) {
+        return (
+            StatusCode::FORBIDDEN,
+            "cross-origin MCP requests are refused",
+        )
+            .into_response();
+    }
+    if !http_token_ok(&headers, &state.token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, "Bearer realm=\"patina-desktop\"")],
+            "missing or wrong token: send Authorization: Bearer <the token in mcp-token>",
+        )
+            .into_response();
+    }
+    let msg: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(e) => {
+            return axum::Json(json!({
+                "jsonrpc": "2.0", "id": null,
+                "error": { "code": -32700, "message": format!("parse error: {e}") }
+            }))
+            .into_response();
+        }
+    };
+    // Tool calls block until the UI thread has run them.
+    let answer = tokio::task::spawn_blocking(move || {
+        let mut call = state.call.lock().unwrap_or_else(|p| p.into_inner());
+        match msg {
+            Value::Array(batch) => {
+                let out: Vec<Value> = batch
+                    .iter()
+                    .filter_map(|m| handle(m, &state.commands, &mut *call))
+                    .collect();
+                (!out.is_empty()).then_some(Value::Array(out))
+            }
+            msg => handle(&msg, &state.commands, &mut *call),
+        }
+    })
+    .await;
+    match answer {
+        Ok(Some(a)) => axum::Json(a).into_response(),
+        // Notifications and responses only.
+        Ok(None) => StatusCode::ACCEPTED.into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
 }
 
 #[cfg(test)]

@@ -28,6 +28,7 @@ pub use patina_core::review::{
     CANDIDATE_CLASS, DEFAULT_TAG, Decision, KEY_NOTE, KEY_ORDER, REDACT_CLASS, REVIEW_CLASSES,
     SOURCE, decision, decisions_csv, next_undecided, pair, queue,
 };
+use patina_core::review_sheet as sheet;
 
 use crate::loader::block_on;
 
@@ -376,6 +377,264 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
     }))
 }
 
+// ---- the PHI decision sheet (patina_core::review_sheet) ----
+
+/// The open slide's (or `slide`'s) annotations as GeoJSON features, from
+/// the viewer when it is open (its latest edits may not be saved yet).
+fn features_of(v: &dyn Viewer, ctx: &Ctx, slide: &str) -> Result<Value, String> {
+    if v.open_project_slide_id().as_deref() == Some(slide)
+        && let Some(a) = v.annotations()
+    {
+        return Ok(patina_core::geojson::export(a));
+    }
+    Ok(block_on(ctx.0.load_annotations(&ctx.1, &slide.to_owned()))
+        .map_err(e)?
+        .features)
+}
+
+/// A project slide by id or name, or the open one.
+fn slide_arg(v: &dyn Viewer, ctx: &Ctx, arg: &Value) -> Result<Slide, String> {
+    let want = arg
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| v.open_project_slide_id())
+        .ok_or("open a project slide first")?;
+    let all = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
+    let mut hits = all.into_iter().filter(|s| s.id == want || s.name == want);
+    let s = hits.next().ok_or_else(|| format!("no slide {want}"))?;
+    if s.id != want && hits.next().is_some() {
+        return Err(format!("several slides are named {want}; use the slide id"));
+    }
+    Ok(s)
+}
+
+fn sheet_of(v: &dyn Viewer, args: &Value) -> Result<(Ctx, Slide, sheet::Sheet), String> {
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    let features = features_of(v, &ctx, &s.id)?;
+    let built = sheet::build(&s, &features);
+    Ok((ctx, s, built))
+}
+
+fn sheet_reply(v: &dyn Viewer, s: &Slide, built: &sheet::Sheet) -> Value {
+    let mut out = built.to_json();
+    out["slide"] = json!({"id": s.id});
+    if !v.review().is_some_and(|r| r.blind) {
+        out["slide"]["name"] = json!(s.name);
+    }
+    out
+}
+
+fn person_only(v: &dyn Viewer, what: &str) -> Result<(), String> {
+    if v.by_person() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what} is a person's to do in the viewer; agents and scripts may read the sheet (review.sheet)"
+        ))
+    }
+}
+
+fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "answering the PHI decision sheet")?;
+    let key = args["key"].as_str().ok_or("key names the item")?;
+    let a = match &args["answer"] {
+        Value::Null => None,
+        x => Some(x.as_str().and_then(sheet::Answer::parse).ok_or_else(|| {
+            format!(
+                "answer is one of {}, or null to clear it",
+                sheet::Answer::ALL.map(sheet::Answer::id).join(", ")
+            )
+        })?),
+    };
+    let (ctx, s, built) = sheet_of(v, args)?;
+    let new = sheet::answer(&built, &sheet::answers(&s), key, a)?;
+    block_on(ctx.0.set_metadata(
+        &ctx.1,
+        std::slice::from_ref(&s.id),
+        SOURCE,
+        &[sheet::answers_pair(&new)],
+    ))
+    .map_err(e)?;
+    v.project_changed();
+    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
+    Ok(sheet_reply(v, &s, &built))
+}
+
+/// After a sign-off or a second look: the next undecided queue slide while
+/// a review runs, else the sheet as it stands.
+fn after_slide_done(v: &mut dyn Viewer, slide: &str, advance: bool) -> Result<Value, String> {
+    if advance && v.review().is_some() {
+        return go(v, None);
+    }
+    let (_, s, built) = sheet_of(v, &json!({"slide": slide}))?;
+    Ok(sheet_reply(v, &s, &built))
+}
+
+fn sign_off(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "signing off a PHI review")?;
+    let (ctx, s, built) = sheet_of(v, args)?;
+    let note = args["note"]
+        .as_str()
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_owned);
+    // Checked here first for a plain message; the store checks again.
+    sheet::sign_off(&built, &v.actor(), v.now(), note.clone())?;
+    // The store reads the boxes from saved annotations.
+    v.save_open_annotations();
+    let state = block_on(ctx.0.sign_off_phi(&ctx.1, &s.id, note)).map_err(e)?;
+    v.project_changed();
+    v.notify(format!(
+        "Signed off: {}",
+        if state == "contains_phi" {
+            "contains PHI, needs a de-identified copy"
+        } else {
+            "de-identified as it stands"
+        }
+    ));
+    let mut out = after_slide_done(v, &s.id, args["advance"].as_bool().unwrap_or(true))?;
+    out["phi"] = json!(state);
+    Ok(out)
+}
+
+/// Send the slide for a second look: the slide-level decision `unsure`,
+/// with the note; the PHI status stays as it is.
+fn second_look(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "sending a slide for a second look")?;
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    let note = args["note"]
+        .as_str()
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_owned);
+    let pairs = core::decision_pairs(Decision::Unsure, &v.actor(), v.now(), note);
+    block_on(
+        ctx.0
+            .set_metadata(&ctx.1, std::slice::from_ref(&s.id), SOURCE, &pairs),
+    )
+    .map_err(e)?;
+    v.project_changed();
+    v.notify(format!(
+        "Sent {} for a second look; its answers so far are kept",
+        s.name
+    ));
+    after_slide_done(v, &s.id, args["advance"].as_bool().unwrap_or(true))
+}
+
+/// A second check of someone else's sign-off: confirm it, or send the
+/// slide back with a note.
+fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "a second check")?;
+    let verdict = args["verdict"]
+        .as_str()
+        .and_then(sheet::Verdict::parse)
+        .ok_or("verdict is confirm or send_back")?;
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    let note = args["note"]
+        .as_str()
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_owned);
+    // Checked here first for a plain message; the store checks again.
+    sheet::second_check(&s, &v.actor(), v.now(), verdict, note.clone())?;
+    let status = block_on(ctx.0.second_check_phi(&ctx.1, &s.id, verdict, note)).map_err(e)?;
+    v.project_changed();
+    v.notify(match verdict {
+        sheet::Verdict::Confirm => format!("Second check done: {} stands as signed off", s.name),
+        sheet::Verdict::SendBack => format!("Sent {} back to its reviewer", s.name),
+    });
+    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
+    let mut out = sheet_reply(v, &s, &built);
+    out["second_check"] = json!(verdict.id());
+    out["phi"] = json!(status);
+    Ok(out)
+}
+
+/// Make a de-identified copy of a signed-off slide from its answers and
+/// add it to the project.
+fn make_copy(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    // Checked here first for a plain message; the store checks again.
+    let features = block_on(ctx.0.load_annotations(&ctx.1, &s.id))
+        .map_err(e)?
+        .features;
+    sheet::copy_plan(&s, &features)?;
+    let made = block_on(ctx.0.make_deid_copy(&ctx.1, &s.id)).map_err(e)?;
+    v.project_changed();
+    let name = made["name"].as_str().unwrap_or("the copy").to_owned();
+    let r = &made["report"];
+    let mut what = vec![];
+    if let Some(n) = r["fields_dropped"]
+        .as_array()
+        .map(Vec::len)
+        .filter(|n| *n > 0)
+    {
+        what.push(format!("{n} field{}", if n == 1 { "" } else { "s" }));
+    }
+    if let Some(n) = r["images_dropped"]
+        .as_array()
+        .map(Vec::len)
+        .filter(|n| *n > 0)
+    {
+        what.push(format!("{n} image{}", if n == 1 { "" } else { "s" }));
+    }
+    if let Some(n) = r["tiles_redacted"].as_u64().filter(|n| *n > 0) {
+        what.push(format!("{n} tiles redacted"));
+    }
+    v.notify(format!(
+        "Made de-identified copy {name}{}",
+        if what.is_empty() {
+            String::new()
+        } else {
+            format!(" (left out {})", what.join(", "))
+        }
+    ));
+    Ok(made)
+}
+
+/// Keep the reviewer's note on the slide without deciding anything.
+fn save_note(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let s = slide_arg(v, &ctx, &args["slide"])?;
+    let note = args["note"].as_str().unwrap_or("").trim().to_owned();
+    block_on(ctx.0.set_metadata(
+        &ctx.1,
+        std::slice::from_ref(&s.id),
+        SOURCE,
+        &[(KEY_NOTE.to_owned(), note.clone())],
+    ))
+    .map_err(e)?;
+    v.project_changed();
+    Ok(json!({ "slide": s.id, "note": note }))
+}
+
+/// Zoom to a mark's box and select it.
+fn show_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let (_, _, built) = sheet_of(v, &json!({}))?;
+    let key = args["key"].as_str().ok_or("key names the item")?;
+    let item = built
+        .item(key)
+        .ok_or_else(|| format!("no item {key:?} on the open slide's sheet"))?;
+    let id = item
+        .annotation
+        .clone()
+        .ok_or("only marks on the slide have a place to show")?;
+    let anns = v.annotations_mut().ok_or("no annotations are open")?;
+    let b = anns
+        .get(&id)
+        .map(|a| a.shape.bounds())
+        .ok_or_else(|| format!("the box {id} is not on the slide any more"))?;
+    anns.select(std::slice::from_ref(&id));
+    let mut vp = v.viewport().ok_or("no slide is open")?;
+    let (w, h) = ((b[2] - b[0]).max(1.0), (b[3] - b[1]).max(1.0));
+    vp.center = patina_core::viewport::Vec2::new((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+    // The box at about a third of a typical canvas.
+    vp.zoom = (300.0 / w.max(h)).min(patina_core::viewport::MAX_ZOOM);
+    v.set_viewport(vp);
+    Ok(json!({"key": key, "annotation": id, "bounds": b}))
+}
+
 pub struct ReviewCommands;
 
 fn obj(props: Value, required: &[&str]) -> Value {
@@ -536,6 +795,137 @@ impl Extension for ReviewCommands {
             .hidden()
             .needs_project()
             .describe("Write the queue's decisions as CSV (order, slide id, name, path, decision, note, who, when) and, optionally, every annotation of class Redact on queue slides as one GeoJSON FeatureCollection with the slide named in each feature."),
+        );
+        let slide_prop = json!({"type": "string", "description": "Slide id or name; defaults to the open slide"});
+        r.add(
+            Command::with_args(
+                "review.sheet",
+                "PHI decision sheet",
+                Menu::Tools,
+                obj(json!({"slide": slide_prop}), &[]),
+                |v, args| {
+                    let (_, s, built) = sheet_of(v, args)?;
+                    Ok(sheet_reply(v, &s, &built))
+                },
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("A slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide) with a plain reason, the masked value, the answers it takes and the answer given; the outcome so far; and any sign-off. Agents may read it; a person answers and signs off in the review panel."),
+        );
+        r.add(
+            Command::with_args(
+                "review.answer",
+                "Answer a PHI sheet item",
+                Menu::Tools,
+                obj(
+                    json!({
+                        "key": {"type": "string", "description": "The item's key, as review.sheet lists it"},
+                        "answer": {"type": ["string", "null"], "enum": [
+                            "strip", "keep", "drop", "crop", "redact", "pen_mark", "dismiss", "unsure", null
+                        ]},
+                        "slide": slide_prop,
+                    }),
+                    &["key", "answer"],
+                ),
+                answer_item,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Answer one item on a slide's PHI decision sheet (null clears it). A person's to do."),
+        );
+        r.add(
+            Command::with_args(
+                "review.sign-off",
+                "Sign off PHI review",
+                Menu::Tools,
+                obj(
+                    json!({
+                        "note": {"type": "string"},
+                        "slide": slide_prop,
+                        "advance": {"type": "boolean", "description": "Open the next undecided queue slide afterwards (default true, while a review runs)"}
+                    }),
+                    &[],
+                ),
+                sign_off,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Sign off a slide's PHI review once every item is answered and none is unsure. Sets its PHI status to contains_phi (something must be removed; it needs a de-identified copy) or deidentified (certified as it stands). A person's to do."),
+        );
+        r.add(
+            Command::with_args(
+                "review.second-look",
+                "Send for a second look",
+                Menu::Tools,
+                obj(json!({"note": {"type": "string"}, "slide": slide_prop, "advance": {"type": "boolean"}}), &[]),
+                second_look,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged."),
+        );
+        r.add(
+            Command::with_args(
+                "review.second-check",
+                "Second check",
+                Menu::Tools,
+                obj(
+                    json!({
+                        "verdict": {"type": "string", "enum": ["confirm", "send_back"]},
+                        "note": {"type": "string", "description": "Why it goes back (needed to send back)"},
+                        "slide": slide_prop
+                    }),
+                    &["verdict"],
+                ),
+                second_check,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Second-check a slide someone else signed off: confirm it, or send it back to its reviewer with a note (the sign-off is withdrawn and the PHI status returns to flagged). A person only, never the signer."),
+        );
+        r.add(
+            Command::with_args(
+                "review.make-copy",
+                "Make de-identified copy",
+                Menu::Tools,
+                obj(json!({"slide": slide_prop}), &[]),
+                make_copy,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Make a de-identified copy of a signed-off slide (the open one by default) from its reviewer's answers: fields answered strip and anything outside the allowlist left out, label and macro left out unless kept, Redact regions blacked out. The copy is checked again, added to the project as a new slide named deid-<id> with PHI status deidentified, and the original is only read."),
+        );
+        r.add(
+            Command::with_args(
+                "review.note",
+                "Save review note",
+                Menu::Tools,
+                obj(json!({"note": {"type": "string"}, "slide": slide_prop}), &["note"]),
+                save_note,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Keep a note on the slide for whoever reviews it next (the pair review.note), without deciding anything. The panel saves the note when you leave the box."),
+        );
+        r.add(
+            Command::with_args(
+                "review.show-item",
+                "Show a PHI sheet mark",
+                Menu::Tools,
+                obj(json!({"key": {"type": "string"}}), &["key"]),
+                show_item,
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("Zoom to a mark on the open slide's PHI decision sheet and select its box."),
         );
         r.add(
             Command::with_args(

@@ -1669,6 +1669,19 @@ pub fn start_screen(
             ));
         }
     });
+    if let Some(lib) = library
+        && !lib.work.items.is_empty()
+    {
+        ui.add_space(28.0);
+        let width = 760.0_f32.min(ui.available_width() - 32.0);
+        ui.horizontal_top(|ui| {
+            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                crate::work_ui::my_work(ui, &lib.work, None, pending);
+            });
+        });
+    }
     if !any {
         return;
     }
@@ -1858,6 +1871,12 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         }
     });
     ui.add_space(12.0);
+    if let Some(w) = &server.work
+        && !w.items.is_empty()
+    {
+        crate::work_ui::my_work(ui, w, Some(&server.url), pending);
+        ui.add_space(16.0);
+    }
 
     // New project: name kept in egui's memory between frames.
     let id = ui.scope_id().with(("new-server-project", &server.url));
@@ -1882,6 +1901,8 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         ui.weak("No projects you can see yet.");
         return;
     }
+    let setup_id = ui.scope_id().with(("workflow-setup", &server.url));
+    let mut setup: Option<crate::work_ui::Setup> = None;
     egui::ScrollArea::vertical().show(ui, |ui| {
         egui::Grid::new(("server-projects", &server.url))
             .num_columns(5)
@@ -1899,16 +1920,48 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
                     ui.label(&p.group.name);
                     ui.label(p.group.level.as_str());
                     ui.label(&p.owner);
-                    if ui.button("Open").clicked() {
-                        pending.push((
-                            "server.open-project",
-                            json!({ "server": server.url, "project": p.info.id }),
-                        ));
-                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Open").clicked() {
+                            pending.push((
+                                "server.open-project",
+                                json!({ "server": server.url, "project": p.info.id }),
+                            ));
+                        }
+                        if p.access.allows(Action::Organise)
+                            && ui
+                                .button("Set up review…")
+                                .on_hover_text(
+                                    "Hand this project's cases out to reviewers for PHI review",
+                                )
+                                .clicked()
+                        {
+                            setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
+                        }
+                        if p.access.allows(Action::Organise)
+                            && ui
+                                .button("Progress…")
+                                .on_hover_text(
+                                    "How far this project's review has got, case by case",
+                                )
+                                .clicked()
+                        {
+                            pending.push((
+                                "workflow.progress",
+                                json!({ "server": server.url, "project": p.info.id }),
+                            ));
+                        }
+                    });
                     ui.end_row();
                 }
             });
     });
+    if setup.is_some() {
+        ui.data_mut(|d| d.insert_temp(setup_id, setup.clone()));
+    }
+    crate::work_ui::setup_dialog(ui.ctx(), setup_id, &server.url, pending);
+    if let Some(p) = &server.progress {
+        crate::work_ui::progress_window(ui.ctx(), &server.url, p, pending);
+    }
 }
 
 #[cfg(test)]

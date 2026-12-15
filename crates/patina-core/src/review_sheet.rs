@@ -1,0 +1,1335 @@
+//! The PHI decision sheet: a slide's PHI check report turned into the
+//! questions a reviewer answers, one per finding, and the sign-off that
+//! turns those answers into the slide's PHI status.
+//!
+//! The sheet has four sections, in the order a reviewer works:
+//!
+//! 1. **Metadata**: each flagged field. Strip it from a shared copy, or keep
+//!    it (a claim that it identifies no one).
+//! 2. **Label** and 3. **Macro**: drop, keep, or (macro) crop to tissue.
+//!    Other associated images join section 3.
+//! 4. **Marks on the slide**: each box the check drew (and each box an
+//!    outside detector imported): writing to redact, a pen mark to keep, or
+//!    not ink at all.
+//!
+//! Every item can also be answered *unsure*, which keeps the slide from
+//! being signed off and sends it to a second look.
+//!
+//! Answers are kept as one slide pair, [`KEY_ITEMS`] (a JSON object from
+//! item key to answer id) under the `review` source, so they travel with the
+//! slide like every other review pair, on any [`crate::project::ProjectStore`].
+//! Sign-off ([`sign_off`]) is refused until every item has an answer and
+//! none is unsure; it then says which PHI status the slide gets:
+//!
+//! - any answer that removes something (strip, drop, crop, redact):
+//!   `contains_phi`, and the slide needs a de-identified copy;
+//! - otherwise `deidentified`: the signer certifies the slide as it stands.
+//!
+//! Only a person signs off; agents and scripts may read the sheet and
+//! answer nothing. The desktop app and the server both build the sheet with
+//! [`build`] and check a sign-off with [`sign_off`], so they cannot drift.
+//! See `docs/review.md`.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::project::{KEY_PHI_REPORT, ProjectId, ProjectStore, SOURCE_PHI, Slide, SlideId};
+use crate::review::{self, CANDIDATE_CLASS, Decision, class_of};
+
+/// The pair holding the reviewer's answers: a JSON object from item key to
+/// answer id.
+pub const KEY_ITEMS: &str = "review.items";
+/// The pair holding the outcome of a sign-off: `contains_phi` or
+/// `deidentified`.
+pub const KEY_OUTCOME: &str = "review.outcome";
+/// `needed` when the signed-off slide needs a de-identified copy.
+pub const KEY_COPY: &str = "review.copy";
+/// A second check of a signed-off slide: `confirmed` or `sent_back` (empty
+/// once the slide is signed off again).
+pub const KEY_SECOND: &str = "review.second_check";
+pub const KEY_SECOND_BY: &str = "review.second_by";
+pub const KEY_SECOND_AT: &str = "review.second_at";
+pub const KEY_SECOND_NOTE: &str = "review.second_note";
+/// The status a sent-back slide goes back to.
+pub const SENT_BACK_STATUS: &str = "flagged";
+
+/// The sheet's sections, in working order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Section {
+    Metadata,
+    Label,
+    Macro,
+    Marks,
+}
+
+impl Section {
+    pub const ALL: [Section; 4] = [
+        Section::Metadata,
+        Section::Label,
+        Section::Macro,
+        Section::Marks,
+    ];
+
+    pub fn number(self) -> usize {
+        self as usize + 1
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Section::Metadata => "Metadata",
+            Section::Label => "Label image",
+            Section::Macro => "Macro and other images",
+            Section::Marks => "Marks on the slide",
+        }
+    }
+
+    /// The question the section asks, shown under its title.
+    pub fn question(self) -> &'static str {
+        match self {
+            Section::Metadata => "Should each flagged field be removed from a shared copy?",
+            Section::Label => "Does the label identify anyone?",
+            Section::Macro => "Does the image show the label, writing or anything identifying?",
+            Section::Marks => {
+                "Is each mark writing that could identify someone, or a pathologist's pen mark?"
+            }
+        }
+    }
+
+    /// One or two sentences of guidance, shown under the question.
+    pub fn guidance(self) -> &'static str {
+        match self {
+            Section::Metadata => {
+                "Stripping is always safe. Keeping a field is a claim that it identifies no one: \
+                 dates, accession numbers, names and device serials usually count."
+            }
+            Section::Label => {
+                "Names, dates, accession and record numbers, and barcodes that encode them are \
+                 PHI. A stain name or block number alone is not."
+            }
+            Section::Macro => {
+                "The macro often shows the label at one end. Crop to tissue keeps the overview \
+                 and loses the label; drop removes the image."
+            }
+            Section::Marks => {
+                "Circles, dots and arrows are pen marks. Letters or numbers, even partial ones, \
+                 are writing. Draw a Redact region if the writing runs past the box."
+            }
+        }
+    }
+
+    /// What the section says when it has no items.
+    pub fn empty(self) -> &'static str {
+        match self {
+            Section::Metadata => "No flagged fields",
+            Section::Label => "No label image, or nothing read on it",
+            Section::Macro => "No macro image, or nothing read on it",
+            Section::Marks => "No writing or ink found on the slide",
+        }
+    }
+}
+
+/// An answer to one item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    /// Metadata: remove the field from a shared copy.
+    Strip,
+    /// Metadata or image: keep it; it identifies no one.
+    Keep,
+    /// Image: leave it out of a shared copy.
+    Drop,
+    /// Macro: keep only the part showing tissue.
+    Crop,
+    /// Mark: writing; redact it.
+    Redact,
+    /// Mark: a pathologist's pen mark; keep it.
+    PenMark,
+    /// Mark: not ink at all (dust, fold, tissue).
+    Dismiss,
+    /// Needs a second look.
+    Unsure,
+}
+
+impl Answer {
+    pub const ALL: [Answer; 8] = [
+        Answer::Strip,
+        Answer::Keep,
+        Answer::Drop,
+        Answer::Crop,
+        Answer::Redact,
+        Answer::PenMark,
+        Answer::Dismiss,
+        Answer::Unsure,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Answer::Strip => "strip",
+            Answer::Keep => "keep",
+            Answer::Drop => "drop",
+            Answer::Crop => "crop",
+            Answer::Redact => "redact",
+            Answer::PenMark => "pen_mark",
+            Answer::Dismiss => "dismiss",
+            Answer::Unsure => "unsure",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Answer> {
+        Answer::ALL.into_iter().find(|a| a.id() == s)
+    }
+
+    /// The button text, for an item in `section`.
+    pub fn label(self, section: Section) -> &'static str {
+        match (self, section) {
+            (Answer::Strip, _) => "PHI: strip",
+            (Answer::Keep, Section::Metadata) => "Not PHI: keep",
+            (Answer::Keep, _) => "No PHI: keep",
+            (Answer::Drop, _) => "Has PHI: drop",
+            (Answer::Crop, _) => "Crop to tissue",
+            (Answer::Redact, _) => "Writing: redact",
+            (Answer::PenMark, _) => "Pen mark: keep",
+            (Answer::Dismiss, _) => "Not ink: dismiss",
+            (Answer::Unsure, _) => "Unsure",
+        }
+    }
+
+    /// Short past-tense form for a summary chip.
+    pub fn short(self) -> &'static str {
+        match self {
+            Answer::Strip => "strip",
+            Answer::Keep => "keep",
+            Answer::Drop => "drop",
+            Answer::Crop => "crop",
+            Answer::Redact => "redact",
+            Answer::PenMark => "pen mark",
+            Answer::Dismiss => "dismissed",
+            Answer::Unsure => "unsure",
+        }
+    }
+
+    /// Does this answer say something identifying must be removed?
+    pub fn removes(self) -> bool {
+        matches!(
+            self,
+            Answer::Strip | Answer::Drop | Answer::Crop | Answer::Redact
+        )
+    }
+}
+
+/// One question on the sheet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    /// Stable key the answer is kept under: `field:<location>`,
+    /// `image:<name>` or `mark:<box id>`.
+    pub key: String,
+    pub section: Section,
+    /// What it is, in plain words ("Filename", "Label", "Possible writing").
+    pub title: String,
+    /// Why it was raised, in plain words.
+    pub reason: String,
+    /// The masked value or text read, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// The field's real value, for the person reviewing only: filled in
+    /// by [`Sheet::reveal`], never by [`build`], so agents, logs and the
+    /// stored report only ever see the masked excerpt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// Where the check found it, and with which rule: shown on request.
+    pub details: String,
+    /// The box on the slide, for marks: the annotation's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub annotation: Option<String>,
+    /// The answers this item takes, in button order.
+    pub choices: Vec<Answer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer: Option<Answer>,
+}
+
+impl Item {
+    /// "4.2": its section's number and its place in the section.
+    pub fn number(&self, sheet: &Sheet) -> String {
+        let n = sheet
+            .items
+            .iter()
+            .filter(|i| i.section == self.section)
+            .position(|i| i.key == self.key)
+            .map_or(0, |p| p + 1);
+        format!("{}.{n}", self.section.number())
+    }
+}
+
+/// The whole sheet for one slide.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sheet {
+    /// The slide has a PHI check report. Without one there is nothing to
+    /// review and nothing to sign off.
+    pub checked: bool,
+    /// When the report was made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<String>,
+    pub items: Vec<Item>,
+    /// The sign-off already recorded, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signed_off: Option<SignedOff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SignedOff {
+    pub outcome: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+/// What the answers so far add up to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Outcome {
+    pub total: usize,
+    pub answered: usize,
+    pub unsure: usize,
+    /// Something must be removed before the slide is shared.
+    pub contains_phi: bool,
+    /// The PHI status a sign-off would set, once every item is answered.
+    pub status: &'static str,
+    /// In words: "contains PHI: a de-identified copy will strip 3 metadata
+    /// fields, drop the label and redact 1 region".
+    pub summary: String,
+}
+
+impl Sheet {
+    pub fn section(&self, s: Section) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(move |i| i.section == s)
+    }
+
+    pub fn item(&self, key: &str) -> Option<&Item> {
+        self.items.iter().find(|i| i.key == key)
+    }
+
+    /// The first item without an answer, in working order.
+    pub fn next_open(&self) -> Option<&Item> {
+        self.items.iter().find(|i| i.answer.is_none())
+    }
+
+    pub fn outcome(&self) -> Outcome {
+        let total = self.items.len();
+        let answered = self.items.iter().filter(|i| i.answer.is_some()).count();
+        let unsure = self
+            .items
+            .iter()
+            .filter(|i| i.answer == Some(Answer::Unsure))
+            .count();
+        let count = |section: Section, a: Answer| {
+            self.section(section)
+                .filter(|i| i.answer == Some(a))
+                .count()
+        };
+        let mut parts = Vec::new();
+        let fields = count(Section::Metadata, Answer::Strip);
+        if fields > 0 {
+            parts.push(format!("strip {}", plural(fields, "metadata field")));
+        }
+        for i in self
+            .items
+            .iter()
+            .filter(|i| matches!(i.section, Section::Label | Section::Macro))
+        {
+            match i.answer {
+                Some(Answer::Drop) => parts.push(format!("drop the {}", i.title.to_lowercase())),
+                Some(Answer::Crop) => {
+                    parts.push(format!("crop the {} to tissue", i.title.to_lowercase()));
+                }
+                _ => {}
+            }
+        }
+        let regions = count(Section::Marks, Answer::Redact);
+        if regions > 0 {
+            parts.push(format!("redact {}", plural(regions, "region")));
+        }
+        let contains_phi = !parts.is_empty();
+        let summary = if !self.checked {
+            "Not checked for PHI yet: run the PHI check first.".to_owned()
+        } else if contains_phi {
+            format!(
+                "Contains PHI. A de-identified copy will {}.",
+                join_and(&parts)
+            )
+        } else if total == 0 {
+            "The check found nothing. Signing off certifies the slide as it stands.".to_owned()
+        } else {
+            "No PHI so far. Signing off certifies the slide as it stands.".to_owned()
+        };
+        Outcome {
+            total,
+            answered,
+            unsure,
+            contains_phi,
+            status: if contains_phi {
+                "contains_phi"
+            } else {
+                "deidentified"
+            },
+            summary,
+        }
+    }
+
+    /// The slide-level review decision the answers imply, so the queue's
+    /// counts, filters and CSV keep working: writing redacted is `text`,
+    /// any pen mark kept is `pen-mark`, otherwise `clear`; any unsure item
+    /// is `unsure`.
+    pub fn decision(&self) -> Decision {
+        let marks: Vec<Answer> = self
+            .section(Section::Marks)
+            .filter_map(|i| i.answer)
+            .collect();
+        if self.items.iter().any(|i| i.answer == Some(Answer::Unsure)) {
+            Decision::Unsure
+        } else if marks.contains(&Answer::Redact) {
+            Decision::Text
+        } else if marks.contains(&Answer::PenMark) {
+            Decision::PenMark
+        } else {
+            Decision::Clear
+        }
+    }
+
+    /// Put the real values of metadata fields on their items, for the
+    /// person reviewing: `values` maps a field's location (as the report
+    /// names it) to its text. Agents never get a revealed sheet.
+    pub fn reveal(&mut self, values: &BTreeMap<String, String>) {
+        for i in &mut self.items {
+            if let Some(loc) = i.key.strip_prefix("field:") {
+                i.value = values.get(loc).cloned();
+            }
+        }
+    }
+
+    /// JSON for agents and the server's routes: the sheet, each item's
+    /// number, and the outcome.
+    pub fn to_json(&self) -> Value {
+        let mut v = serde_json::to_value(self).unwrap_or_default();
+        if let Some(items) = v["items"].as_array_mut() {
+            for (j, i) in self.items.iter().enumerate() {
+                items[j]["number"] = json!(i.number(self));
+            }
+        }
+        v["outcome"] = serde_json::to_value(self.outcome()).unwrap_or_default();
+        v
+    }
+}
+
+fn plural(n: usize, what: &str) -> String {
+    if n == 1 {
+        format!("1 {what}")
+    } else {
+        format!("{n} {what}s")
+    }
+}
+
+fn join_and(parts: &[String]) -> String {
+    match parts {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+// The parts of a stored PHI report the sheet reads. The report is
+// `patina_phi::Report`; core reads it as data so that every store can
+// build a sheet without the checker.
+#[derive(Deserialize)]
+struct StoredReport {
+    #[serde(default)]
+    checked_at: Option<String>,
+    #[serde(default)]
+    findings: Vec<StoredFinding>,
+    #[serde(default)]
+    regions: Vec<StoredRegion>,
+}
+
+#[derive(Deserialize)]
+struct StoredFinding {
+    location: String,
+    kind: String,
+    #[serde(default)]
+    excerpt: Option<String>,
+    #[serde(default)]
+    rule: Option<String>,
+    #[serde(default)]
+    repeats: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct StoredRegion {
+    image: String,
+    kind: String,
+    #[serde(default)]
+    excerpt: String,
+}
+
+/// The reviewer's answers stored on a slide, by item key.
+pub fn answers(slide: &Slide) -> BTreeMap<String, Answer> {
+    review::pair(slide, KEY_ITEMS)
+        .and_then(|v| serde_json::from_str::<BTreeMap<String, String>>(v).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| Some((k, Answer::parse(&v)?)))
+        .collect()
+}
+
+/// The pair that stores `answers`.
+pub fn answers_pair(answers: &BTreeMap<String, Answer>) -> (String, String) {
+    let m: BTreeMap<&str, &str> = answers.iter().map(|(k, a)| (k.as_str(), a.id())).collect();
+    (
+        KEY_ITEMS.to_owned(),
+        serde_json::to_string(&m).unwrap_or_default(),
+    )
+}
+
+/// Build the sheet for `slide` from its stored PHI report and answers.
+/// `features` is the slide's annotations as a GeoJSON FeatureCollection:
+/// `Candidate` boxes imported from an outside detector become marks too.
+pub fn build(slide: &Slide, features: &Value) -> Sheet {
+    let report: Option<StoredReport> = slide
+        .metadata
+        .iter()
+        .find(|kv| kv.source == SOURCE_PHI && kv.key == KEY_PHI_REPORT)
+        .and_then(|kv| serde_json::from_str(&kv.value).ok());
+    let given = answers(slide);
+    let signed_off = review::pair(slide, KEY_OUTCOME).map(|o| SignedOff {
+        outcome: o.to_owned(),
+        by: review::pair(slide, review::KEY_BY).map(str::to_owned),
+        at: review::pair(slide, review::KEY_AT).map(str::to_owned),
+    });
+    let Some(report) = report else {
+        return Sheet {
+            checked: false,
+            checked_at: None,
+            items: Vec::new(),
+            signed_off,
+        };
+    };
+    let mut items = Vec::new();
+
+    // Images: one item per associated image, gathering what was read on it.
+    let mut images: BTreeMap<String, Vec<&StoredFinding>> = BTreeMap::new();
+    for f in &report.findings {
+        if let Some(rest) = f.location.strip_prefix("image/") {
+            let name = rest.split('/').next().unwrap_or(rest);
+            // Writing on the overview is the slide itself: the marks below.
+            if name != "overview" {
+                images.entry(name.to_owned()).or_default().push(f);
+            }
+        }
+    }
+    // Label first, then macro, then the rest by name.
+    let mut names: Vec<&String> = images.keys().collect();
+    names.sort_by_key(|n| (image_rank(n), (*n).clone()));
+    for name in names {
+        let found = &images[name];
+        let section = if name == "label" {
+            Section::Label
+        } else {
+            Section::Macro
+        };
+        let read: Vec<&str> = found.iter().filter_map(|f| f.excerpt.as_deref()).collect();
+        let barcode = found.iter().any(|f| f.location.contains("/barcode["));
+        let reason = match (read.is_empty(), barcode) {
+            (_, true) => "A barcode was decoded on it; barcodes often encode an accession number.",
+            (false, false) => "Text was read on it.",
+            (true, false) => {
+                "It may hold writing that could not be read (no OCR, or nothing legible)."
+            }
+        };
+        let mut choices = vec![Answer::Drop, Answer::Keep];
+        if name == "macro" {
+            choices.insert(1, Answer::Crop);
+        }
+        choices.push(Answer::Unsure);
+        let key = format!("image:{name}");
+        items.push(Item {
+            value: None,
+            answer: given.get(&key).copied(),
+            key,
+            section,
+            title: capitalise(name),
+            reason: reason.to_owned(),
+            excerpt: (!read.is_empty()).then(|| read.join(" · ")),
+            details: found
+                .iter()
+                .map(|f| format!("{} ({})", f.location, f.kind))
+                .collect::<Vec<_>>()
+                .join("; "),
+            annotation: None,
+            choices,
+        });
+    }
+
+    // Metadata: every other finding, one item per field.
+    for f in report
+        .findings
+        .iter()
+        .filter(|f| !f.location.starts_with("image/"))
+    {
+        let key = format!("field:{}", f.location);
+        if items.iter().any(|i: &Item| i.key == key) {
+            continue;
+        }
+        let mut details = f.location.clone();
+        if let Some(r) = &f.rule {
+            details += &format!(" · rule {r}");
+        }
+        if let Some(n) = f.repeats.filter(|&n| n > 1) {
+            details += &format!(" · in {n} places");
+        }
+        items.push(Item {
+            value: None,
+            answer: given.get(&key).copied(),
+            key,
+            section: Section::Metadata,
+            title: field_title(&f.location),
+            reason: match field_note(&f.location) {
+                Some(n) => format!("{} {n}", reason(&f.kind)),
+                None => reason(&f.kind).to_owned(),
+            },
+            excerpt: f.excerpt.clone(),
+            details,
+            annotation: None,
+            choices: vec![Answer::Strip, Answer::Keep, Answer::Unsure],
+        });
+    }
+    items.sort_by_key(|i| i.section);
+
+    // Marks: the check's boxes, numbered as `patina_phi::record` ids them,
+    // then boxes imported from other detectors.
+    for (n, r) in report
+        .regions
+        .iter()
+        .filter(|r| r.image == "slide")
+        .enumerate()
+    {
+        let id = format!("phi-{n}");
+        let key = format!("mark:{id}");
+        let (title, reason) = if r.kind == "ink" {
+            (
+                "Ink mark",
+                "Marker ink was found here; no text was read in it.",
+            )
+        } else {
+            ("Possible writing", "Text was read in marker ink here.")
+        };
+        items.push(Item {
+            value: None,
+            answer: given.get(&key).copied(),
+            key,
+            section: Section::Marks,
+            title: title.to_owned(),
+            reason: reason.to_owned(),
+            excerpt: (!r.excerpt.is_empty() && r.kind != "ink").then(|| r.excerpt.clone()),
+            details: format!("Patina PHI check, box {id}"),
+            annotation: Some(id),
+            choices: mark_choices(),
+        });
+    }
+    for f in features["features"].as_array().into_iter().flatten() {
+        if class_of(f) != Some(CANDIDATE_CLASS) || f["properties"].get("phi").is_some() {
+            continue;
+        }
+        let Some(id) = feature_id(f) else { continue };
+        let key = format!("mark:{id}");
+        if items.iter().any(|i| i.key == key) {
+            continue;
+        }
+        let name = f["properties"]["name"].as_str().unwrap_or_default();
+        items.push(Item {
+            value: None,
+            answer: given.get(&key).copied(),
+            key,
+            section: Section::Marks,
+            title: "Box from another detector".to_owned(),
+            reason: "An outside detector marked this area for review.".to_owned(),
+            excerpt: (!name.is_empty()).then(|| name.to_owned()),
+            details: format!("Imported Candidate box {id}"),
+            annotation: Some(id),
+            choices: mark_choices(),
+        });
+    }
+
+    Sheet {
+        checked: true,
+        checked_at: report.checked_at,
+        items,
+        signed_off,
+    }
+}
+
+fn mark_choices() -> Vec<Answer> {
+    vec![
+        Answer::Redact,
+        Answer::PenMark,
+        Answer::Dismiss,
+        Answer::Unsure,
+    ]
+}
+
+/// A GeoJSON feature's id, as Patina and QuPath write it.
+pub fn feature_id(f: &Value) -> Option<String> {
+    match &f["id"] {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn image_rank(name: &str) -> u8 {
+    match name {
+        "label" => 0,
+        "macro" => 1,
+        _ => 2,
+    }
+}
+
+fn capitalise(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
+/// A field's name for people: the last part of its location.
+fn field_title(location: &str) -> String {
+    match location {
+        "name" => return "File name".to_owned(),
+        l if l.starts_with("path/") => return "Folder name".to_owned(),
+        _ => {}
+    }
+    // A field split out of a description or property list keeps its whole
+    // key ("S/N" is one key, not a path).
+    if let Some((_, key)) = location.split_once("/aperio/") {
+        return key.to_owned();
+    }
+    // Original metadata in OME-XML (Bio-Formats, and Patina's own copies):
+    // the key whole, and a TIFF tag by its name.
+    if let Some(key) = location
+        .split_once("OriginalMetadata[")
+        .and_then(|(_, k)| k.strip_suffix(']'))
+    {
+        if let Some(t) = key.strip_prefix("TIFF tag ").and_then(|t| t.parse().ok())
+            && let (Some(n), at) = tag_title(t)
+        {
+            return format!("{n} ({at})");
+        }
+        return key.to_owned();
+    }
+    if let Some((head, key)) = location.split_once("/kv/") {
+        return match tiff_tag(head).map(tag_title) {
+            Some((Some(n), _)) => format!("{key} ({n})"),
+            Some((None, at)) => format!("{key} ({at})"),
+            None => key.to_owned(),
+        };
+    }
+    if let Some(t) = tiff_tag(location) {
+        let (name, at) = tag_title(t);
+        return match name {
+            Some(n) => format!("{n} ({at})"),
+            None => at,
+        };
+    }
+    location.rsplit('/').next().unwrap_or(location).to_owned()
+}
+
+/// The tag number of a location that is exactly `tiff/ifd[n]/tag T`.
+fn tiff_tag(location: &str) -> Option<u32> {
+    let rest = location.strip_prefix("tiff/")?;
+    let (_, tag) = rest.split_once("/tag ")?;
+    tag.parse().ok()
+}
+
+/// A TIFF tag's plain name, if known, and where it comes from.
+fn tag_title(tag: u32) -> (Option<&'static str>, String) {
+    let name = match tag {
+        269 => Some("Document name"),
+        270 => Some("Image description"),
+        271 => Some("Scanner make"),
+        272 => Some("Scanner model"),
+        285 => Some("Page name"),
+        305 => Some("Software"),
+        306 => Some("Scan date and time"),
+        315 => Some("Operator"),
+        316 => Some("Host computer"),
+        33432 => Some("Copyright"),
+        // Hamamatsu NDPI.
+        65420 => Some("NDPI file format"),
+        65421 => Some("Magnification"),
+        65427 => Some("Slide label text"),
+        65428 => Some("Authentication code"),
+        65442 => Some("Scanner serial number"),
+        65448 => Some("Firmware version"),
+        65449 => Some("Scanner properties"),
+        _ => None,
+    };
+    let at = if (65420..=65500).contains(&tag) {
+        format!("Hamamatsu tag {tag}")
+    } else if tag >= 32768 {
+        format!("Vendor private tag {tag}")
+    } else {
+        format!("TIFF tag {tag}")
+    };
+    (name, at)
+}
+
+/// A note for fields whose meaning Patina does not know.
+fn field_note(location: &str) -> Option<&'static str> {
+    let t = tiff_tag(location)?;
+    (tag_title(t).0.is_none() && t >= 32768)
+        .then_some("A scanner maker's private field; Patina does not know what it holds, so look at the value.")
+}
+
+/// Why a finding of this kind was raised, in plain words.
+pub fn reason(kind: &str) -> &'static str {
+    match kind {
+        "date" => "A date. Dates more precise than the year count as identifiers.",
+        "accession" => "Looks like a surgical pathology accession number.",
+        "mrn" => "Looks like a medical record number.",
+        "ssn" => "Looks like a US social security number.",
+        "phone" => "Looks like a phone number.",
+        "email" => "Looks like an e-mail address.",
+        "patient" | "person" | "name" => "A field that holds a person's name.",
+        "identifier" | "specimen" | "study" | "procedure" => {
+            "An identifier field (patient, specimen, study or accession)."
+        }
+        "device" => "A scanner or device serial number. Many protocols strip these.",
+        "place" => "A place or institution name.",
+        "barcode" => "A barcode value; barcodes often encode an accession number.",
+        "unclassified" => "No rule knows this field, so it is flagged until someone decides.",
+        "unreadable" => "A field the check could not read.",
+        k if k.starts_with("site:") => "Matches a pattern your site added.",
+        k if k.ends_with("-field") || k == "field" || k == "original-metadata" => {
+            "A free-text field from the scanner that may hold names or numbers."
+        }
+        _ => "The PHI check's rules treat this field as possibly identifying.",
+    }
+}
+
+/// Set `answer` for `key`, checking that the item exists and takes it.
+/// Returns the new answers.
+pub fn answer(
+    sheet: &Sheet,
+    stored: &BTreeMap<String, Answer>,
+    key: &str,
+    answer: Option<Answer>,
+) -> Result<BTreeMap<String, Answer>, String> {
+    let item = sheet
+        .item(key)
+        .ok_or_else(|| format!("no item {key:?} on this slide's sheet"))?;
+    let mut out = stored.clone();
+    match answer {
+        Some(a) if !item.choices.contains(&a) => {
+            return Err(format!(
+                "{} takes {}",
+                item.title,
+                item.choices
+                    .iter()
+                    .map(|c| c.id())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        Some(a) => {
+            out.insert(key.to_owned(), a);
+        }
+        None => {
+            out.remove(key);
+        }
+    }
+    Ok(out)
+}
+
+/// Key-value pairs to write under the `review` source.
+pub type Pairs = Vec<(String, String)>;
+
+/// Check that `sheet` can be signed off and return the PHI status it sets
+/// and the review pairs to write. Refused while any item is unanswered or
+/// unsure, and for a slide the PHI check has not seen.
+pub fn sign_off(
+    sheet: &Sheet,
+    by: &str,
+    at: Option<String>,
+    note: Option<String>,
+) -> Result<(&'static str, Pairs), String> {
+    if !sheet.checked {
+        return Err("this slide has not been checked for PHI; check it first".into());
+    }
+    let o = sheet.outcome();
+    if o.unsure > 0 {
+        return Err(format!(
+            "{} unsure: send the slide for a second look instead",
+            plural(o.unsure, "item is"),
+        )
+        .replace("items is", "items are"));
+    }
+    if o.answered < o.total {
+        return Err(format!(
+            "{} still need{} an answer",
+            plural(o.total - o.answered, "item"),
+            if o.total - o.answered == 1 { "s" } else { "" }
+        ));
+    }
+    let mut pairs = review::decision_pairs(sheet.decision(), by, at, note);
+    pairs.push((KEY_OUTCOME.to_owned(), o.status.to_owned()));
+    pairs.push((
+        KEY_COPY.to_owned(),
+        if o.contains_phi { "needed" } else { "" }.to_owned(),
+    ));
+    // A new sign-off starts any second check afresh.
+    pairs.push((KEY_SECOND.to_owned(), String::new()));
+    Ok((o.status, pairs))
+}
+
+/// A second checker's verdict on a signed-off slide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// The answers and the sign-off stand.
+    Confirm,
+    /// Back to the reviewer: the sign-off is withdrawn, the slide's PHI
+    /// status goes back to `flagged`, and the note says why.
+    SendBack,
+}
+
+impl Verdict {
+    pub fn parse(s: &str) -> Option<Verdict> {
+        match s {
+            "confirm" | "confirmed" => Some(Verdict::Confirm),
+            "send_back" | "send-back" | "sent_back" => Some(Verdict::SendBack),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Verdict::Confirm => "confirmed",
+            Verdict::SendBack => "sent_back",
+        }
+    }
+}
+
+/// A second check: verdict, by whom, when and the note.
+pub type SecondCheck<'a> = (Verdict, Option<&'a str>, Option<&'a str>, Option<&'a str>);
+
+/// The slide's second check so far.
+pub fn second_check_of(slide: &Slide) -> Option<SecondCheck<'_>> {
+    let v = review::pair(slide, KEY_SECOND).and_then(Verdict::parse)?;
+    Some((
+        v,
+        review::pair(slide, KEY_SECOND_BY),
+        review::pair(slide, KEY_SECOND_AT),
+        review::pair(slide, KEY_SECOND_NOTE),
+    ))
+}
+
+/// What a second check writes: pairs to set, keys to remove and, when it
+/// sends the slide back, the PHI status it returns to. Refused unless the
+/// slide is signed off, by the person who signed it, or with no reason for
+/// a send-back.
+#[allow(clippy::type_complexity)]
+pub fn second_check(
+    slide: &Slide,
+    by: &str,
+    at: Option<String>,
+    verdict: Verdict,
+    note: Option<String>,
+) -> Result<(Pairs, Vec<String>, Option<&'static str>), String> {
+    if review::pair(slide, KEY_OUTCOME).is_none() {
+        return Err("only a signed-off slide can have a second check".into());
+    }
+    if review::pair(slide, review::KEY_BY) == Some(by) {
+        return Err("a second check is by someone other than the person who signed it off".into());
+    }
+    if review::pair(slide, KEY_SECOND) == Some(Verdict::Confirm.id()) {
+        return Err("this slide's second check is done already".into());
+    }
+    let note = note.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+    if verdict == Verdict::SendBack && note.is_none() {
+        return Err(
+            "say in the note why the slide goes back, so the reviewer knows what to change".into(),
+        );
+    }
+    let mut pairs = vec![
+        (KEY_SECOND.to_owned(), verdict.id().to_owned()),
+        (KEY_SECOND_BY.to_owned(), by.to_owned()),
+        (KEY_SECOND_NOTE.to_owned(), note.unwrap_or_default()),
+    ];
+    if let Some(at) = at {
+        pairs.push((KEY_SECOND_AT.to_owned(), at));
+    }
+    Ok(match verdict {
+        Verdict::Confirm => (pairs, Vec::new(), None),
+        Verdict::SendBack => (
+            pairs,
+            vec![KEY_OUTCOME.to_owned(), KEY_COPY.to_owned()],
+            Some(SENT_BACK_STATUS),
+        ),
+    })
+}
+
+/// Record a second check on `store`: the pairs, and the removal of the
+/// sign-off when it sends the slide back. Returns the PHI status to set,
+/// if any (the caller sets it, as each store keeps status its own way).
+pub async fn write_second_check(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    slide: &SlideId,
+    by: &str,
+    verdict: Verdict,
+    note: Option<String>,
+) -> crate::Result<Option<&'static str>> {
+    let s = store.get_slide(project, slide).await?;
+    let (pairs, remove, status) = second_check(&s, by, crate::time::now_rfc3339(), verdict, note)
+        .map_err(crate::PatinaError::Forbidden)?;
+    store
+        .set_metadata(project, std::slice::from_ref(slide), review::SOURCE, &pairs)
+        .await?;
+    if !remove.is_empty() {
+        store
+            .remove_metadata(
+                project,
+                std::slice::from_ref(slide),
+                Some(review::SOURCE),
+                &remove,
+            )
+            .await?;
+    }
+    Ok(status)
+}
+
+/// The sheet for one slide of a project, read from `store`.
+pub async fn load(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    slide: &SlideId,
+) -> crate::Result<(Slide, Sheet)> {
+    let s = store.get_slide(project, slide).await?;
+    let features = store.load_annotations(project, slide).await?.features;
+    let sheet = build(&s, &features);
+    Ok((s, sheet))
+}
+
+/// Check a sign-off against the stored sheet and write its review pairs:
+/// the part of [`ProjectStore::sign_off_phi`] every store shares. Returns
+/// the PHI status the store must then set.
+pub async fn write_sign_off(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    slide: &SlideId,
+    by: &str,
+    note: Option<String>,
+) -> crate::Result<&'static str> {
+    let (_, sheet) = load(store, project, slide).await?;
+    let (status, pairs) = sign_off(&sheet, by, crate::time::now_rfc3339(), note)
+        .map_err(crate::PatinaError::Forbidden)?;
+    store
+        .set_metadata(project, std::slice::from_ref(slide), review::SOURCE, &pairs)
+        .await?;
+    Ok(status)
+}
+
+/// The ids of mark boxes answered `redact`, which an export treats as
+/// redaction regions alongside `Redact` annotations.
+pub fn redacted_marks(slide: &Slide) -> Vec<String> {
+    answers(slide)
+        .into_iter()
+        .filter(|(k, a)| *a == Answer::Redact && k.starts_with("mark:"))
+        .map(|(k, _)| k["mark:".len()..].to_owned())
+        .collect()
+}
+
+/// What a de-identified copy of a signed-off slide leaves out, from the
+/// reviewer's answers: the plan [`patina_phi::deid`] carries out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CopyPlan {
+    /// Inventory locations answered `strip`.
+    pub strip: Vec<String>,
+    /// Inventory locations answered `keep` (a claim they identify no one).
+    pub keep: Vec<String>,
+    /// Associated images answered `keep`; every other one is left out
+    /// (`crop` too, until cropping is built).
+    pub keep_images: Vec<String>,
+    /// Associated images answered `crop`.
+    pub crop_images: Vec<String>,
+    /// Regions to black out, `[left, top, right, bottom]` in level-0
+    /// pixels: `Redact` annotations and marks answered `redact`.
+    pub redact: Vec<[f64; 4]>,
+}
+
+/// The pair on the original naming its de-identified copy's slide id.
+pub const KEY_COPY_SLIDE: &str = "review.copy_slide";
+
+/// The copy plan for a signed-off slide. Refuses a slide that is not
+/// signed off, or that a second checker sent back.
+pub fn copy_plan(slide: &Slide, features: &Value) -> Result<CopyPlan, String> {
+    if review::pair(slide, KEY_OUTCOME).is_none_or(str::is_empty) {
+        return Err(format!(
+            "{} is not signed off; answer its decision sheet and sign it off first",
+            slide.name
+        ));
+    }
+    if review::pair(slide, KEY_SECOND) == Some(Verdict::SendBack.id()) {
+        return Err(format!(
+            "{} was sent back by its second checker",
+            slide.name
+        ));
+    }
+    let mut plan = CopyPlan::default();
+    for (k, a) in answers(slide) {
+        if let Some(loc) = k.strip_prefix("field:") {
+            match a {
+                Answer::Keep => plan.keep.push(loc.to_owned()),
+                Answer::Strip => plan.strip.push(loc.to_owned()),
+                _ => {}
+            }
+        } else if let Some(name) = k.strip_prefix("image:") {
+            match a {
+                Answer::Keep => plan.keep_images.push(name.to_owned()),
+                Answer::Crop => plan.crop_images.push(name.to_owned()),
+                _ => {}
+            }
+        }
+    }
+    for f in review::slide_redactions(slide, features) {
+        let mut b = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        fn walk(v: &Value, b: &mut [f64; 4]) {
+            match v.as_array() {
+                Some(a) if a.len() >= 2 && a[0].is_number() && a[1].is_number() => {
+                    let (x, y) = (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0));
+                    b[0] = b[0].min(x);
+                    b[1] = b[1].min(y);
+                    b[2] = b[2].max(x);
+                    b[3] = b[3].max(y);
+                }
+                Some(a) => a.iter().for_each(|c| walk(c, b)),
+                None => {}
+            }
+        }
+        walk(&f["geometry"]["coordinates"], &mut b);
+        if b[0] < b[2] && b[1] < b[3] {
+            plan.redact.push(b);
+        }
+    }
+    Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project::KeyValue;
+
+    fn slide(report: Value, answers: &[(&str, &str)]) -> Slide {
+        let mut s = Slide {
+            id: "1".into(),
+            name: "S.svs".into(),
+            ..Default::default()
+        };
+        s.metadata.push(KeyValue {
+            key: KEY_PHI_REPORT.into(),
+            value: report.to_string(),
+            source: SOURCE_PHI.into(),
+        });
+        if !answers.is_empty() {
+            let m: BTreeMap<&str, &str> = answers.iter().copied().collect();
+            s.metadata.push(KeyValue {
+                key: KEY_ITEMS.into(),
+                value: serde_json::to_string(&m).unwrap(),
+                source: review::SOURCE.into(),
+            });
+        }
+        s
+    }
+
+    fn report() -> Value {
+        json!({
+            "checked_at": "2026-12-14T10:00:00Z",
+            "findings": [
+                {"location": "tiff/ifd[0]/tag 270/aperio/Date", "kind": "date", "severity": "high", "excerpt": "12/0*/2*", "repeats": 3},
+                {"location": "tiff/ifd[0]/tag 270/aperio/Rack", "kind": "unclassified", "severity": "low", "excerpt": "1*"},
+                {"location": "image/label/text[0]", "kind": "label-text", "severity": "medium", "excerpt": "J. S****"},
+                {"location": "image/label/barcode[0]", "kind": "barcode", "severity": "medium", "excerpt": "S2*-0****"},
+                {"location": "image/macro", "kind": "macro-image", "severity": "medium"},
+                {"location": "image/overview/text[0]", "kind": "slide-writing", "severity": "high", "excerpt": "S2*"},
+                {"location": "image/overview/ink[0]", "kind": "pen-mark", "severity": "medium"},
+            ],
+            "regions": [
+                {"image": "label", "kind": "text", "bbox": [0, 0, 10, 10], "excerpt": "J. S****"},
+                {"image": "slide", "kind": "text", "bbox": [0, 0, 10, 10], "excerpt": "S2*"},
+                {"image": "slide", "kind": "ink", "bbox": [20, 20, 30, 30], "excerpt": ""},
+            ]
+        })
+    }
+
+    fn features() -> Value {
+        json!({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "id": "phi-0", "properties": {"classification": {"name": "Candidate"}, "phi": {"kind": "text"}}},
+            {"type": "Feature", "id": "a7", "properties": {"name": "dark ink (pilot_detect)", "classification": {"name": "Candidate"}}},
+            {"type": "Feature", "id": "a8", "properties": {"classification": {"name": "Redact"}}},
+        ]})
+    }
+
+    #[test]
+    fn builds_one_item_per_finding_in_section_order() {
+        let sheet = build(&slide(report(), &[]), &features());
+        let keys: Vec<&str> = sheet.items.iter().map(|i| i.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "field:tiff/ifd[0]/tag 270/aperio/Date",
+                "field:tiff/ifd[0]/tag 270/aperio/Rack",
+                "image:label",
+                "image:macro",
+                "mark:phi-0",
+                "mark:phi-1",
+                "mark:a7",
+            ]
+        );
+        let date = &sheet.items[0];
+        assert_eq!(date.title, "Date");
+        assert!(date.details.contains("in 3 places"));
+        let label = sheet.item("image:label").unwrap();
+        assert_eq!(label.section, Section::Label);
+        assert!(label.reason.contains("barcode"));
+        assert_eq!(label.excerpt.as_deref(), Some("J. S**** · S2*-0****"));
+        assert!(
+            sheet
+                .item("image:macro")
+                .unwrap()
+                .choices
+                .contains(&Answer::Crop)
+        );
+        assert!(!label.choices.contains(&Answer::Crop));
+        assert_eq!(
+            sheet.item("mark:a7").unwrap().excerpt.as_deref(),
+            Some("dark ink (pilot_detect)")
+        );
+        assert_eq!(sheet.item("mark:phi-1").unwrap().number(&sheet), "4.2");
+        assert_eq!(sheet.outcome().answered, 0);
+    }
+
+    #[test]
+    fn sign_off_needs_every_answer_and_no_unsure() {
+        let s = slide(
+            report(),
+            &[("field:tiff/ifd[0]/tag 270/aperio/Date", "strip")],
+        );
+        let sheet = build(&s, &features());
+        let err = sign_off(&sheet, "alex", None, None).unwrap_err();
+        assert!(err.contains("6 items still need an answer"), "{err}");
+
+        let all = [
+            ("field:tiff/ifd[0]/tag 270/aperio/Date", "strip"),
+            ("field:tiff/ifd[0]/tag 270/aperio/Rack", "keep"),
+            ("image:label", "drop"),
+            ("image:macro", "crop"),
+            ("mark:phi-0", "redact"),
+            ("mark:phi-1", "pen_mark"),
+            ("mark:a7", "unsure"),
+        ];
+        let sheet = build(&slide(report(), &all), &features());
+        assert!(
+            sign_off(&sheet, "alex", None, None)
+                .unwrap_err()
+                .contains("unsure")
+        );
+        assert_eq!(sheet.decision(), Decision::Unsure);
+
+        let mut all = all;
+        all[6].1 = "dismiss";
+        let s = slide(report(), &all);
+        let sheet = build(&s, &features());
+        let o = sheet.outcome();
+        assert!(o.contains_phi);
+        assert_eq!(
+            o.summary,
+            "Contains PHI. A de-identified copy will strip 1 metadata field, drop the label, crop the macro to tissue and redact 1 region."
+        );
+        let (status, pairs) = sign_off(&sheet, "alex", Some("t".into()), None).unwrap();
+        assert_eq!(status, "contains_phi");
+        assert!(pairs.contains(&(review::KEY_DECISION.into(), "text".into())));
+        assert!(pairs.contains(&(KEY_COPY.into(), "needed".into())));
+        assert_eq!(redacted_marks(&s), ["phi-0"]);
+    }
+
+    #[test]
+    fn all_kept_certifies_and_unchecked_refuses() {
+        let r = json!({"findings": [{"location": "name", "kind": "date", "severity": "high", "excerpt": "2*"}]});
+        let sheet = build(&slide(r.clone(), &[("field:name", "keep")]), &json!({}));
+        assert_eq!(sheet.items[0].title, "File name");
+        let (status, pairs) = sign_off(&sheet, "alex", None, None).unwrap();
+        assert_eq!(status, "deidentified");
+        assert!(pairs.contains(&(review::KEY_DECISION.into(), "clear".into())));
+
+        // Nothing found: a person still signs off, and certifies.
+        let empty = build(&slide(json!({"findings": []}), &[]), &json!({}));
+        assert_eq!(
+            sign_off(&empty, "alex", None, None).unwrap().0,
+            "deidentified"
+        );
+
+        let unchecked = build(&Slide::default(), &json!({}));
+        assert!(!unchecked.checked);
+        assert!(sign_off(&unchecked, "alex", None, None).is_err());
+    }
+
+    #[test]
+    fn field_titles_are_readable() {
+        assert_eq!(
+            field_title("tiff/ifd[0]/tag 306"),
+            "Scan date and time (TIFF tag 306)"
+        );
+        assert_eq!(
+            field_title("tiff/ifd[0]/tag 65427"),
+            "Slide label text (Hamamatsu tag 65427)"
+        );
+        assert_eq!(
+            field_title("tiff/ifd[1]/tag 40001"),
+            "Vendor private tag 40001"
+        );
+        assert_eq!(
+            field_title("tiff/ifd[0]/tag 65449/kv/S/N"),
+            "S/N (Scanner properties)"
+        );
+        assert_eq!(field_title("tiff/ifd[0]/tag 270/aperio/S/N"), "S/N");
+        let om = "tiff/ifd[0]/tag 270/xml/OME/StructuredAnnotations/XMLAnnotation/Value/OriginalMetadata";
+        assert_eq!(field_title(&format!("{om}[S/N]")), "S/N");
+        assert_eq!(
+            field_title(&format!("{om}[TIFF tag 306]")),
+            "Scan date and time (TIFF tag 306)"
+        );
+        assert_eq!(field_title("dicom/(0010,0010)"), "(0010,0010)");
+        assert!(field_note("tiff/ifd[1]/tag 40001").is_some());
+        assert!(field_note("tiff/ifd[0]/tag 306").is_none());
+    }
+
+    #[test]
+    fn answer_checks_item_and_choice() {
+        let sheet = build(&slide(report(), &[]), &features());
+        let none = BTreeMap::new();
+        assert!(answer(&sheet, &none, "image:label", Some(Answer::Crop)).is_err());
+        assert!(answer(&sheet, &none, "nope", Some(Answer::Keep)).is_err());
+        let a = answer(&sheet, &none, "image:macro", Some(Answer::Crop)).unwrap();
+        let (k, v) = answers_pair(&a);
+        assert_eq!(k, KEY_ITEMS);
+        assert_eq!(v, r#"{"image:macro":"crop"}"#);
+        let cleared = answer(&sheet, &a, "image:macro", None).unwrap();
+        assert!(cleared.is_empty());
+    }
+}

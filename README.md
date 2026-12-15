@@ -34,7 +34,10 @@ On a server it runs blinded reader studies, with AI as a reader or an aid,
 agreement statistics and iMRMC export; see [docs/studies.md](docs/studies.md).
 Review queues step through a project's tagged slides, one decision each,
 with the label and macro images large, and export the decisions and any
-regions drawn to redact; see [docs/review.md](docs/review.md).
+regions drawn to redact; see [docs/review.md](docs/review.md). My work, at
+the top of the start screen, lists the cases each person has to review, and
+a server project's owner hands cases out to reviewers; see
+[docs/workflows.md](docs/workflows.md).
 `patina phi check` reads a slide's own metadata, file name and images for
 protected health information, on this computer, and reports what it found
 with the values masked; see [docs/phi.md](docs/phi.md).
@@ -161,6 +164,7 @@ accessible controls beside the canvas.
 ```sh
 patina --mcp                  # MCP on stdio, with the window
 patina --mcp --headless       # no window, offscreen rendering
+patina --mcp-http             # the same tools at http://127.0.0.1:7273/mcp, with a token
 claude mcp add patina-desktop -- /path/to/patina --mcp
 ```
 

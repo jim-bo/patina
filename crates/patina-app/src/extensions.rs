@@ -53,6 +53,7 @@ fn builtin_extensions() -> Vec<&'static dyn Extension> {
     let mut list: Vec<&'static dyn Extension> = vec![&crate::builtin::Builtins];
     list.push(&crate::project_cmds::ProjectCommands);
     list.push(&crate::server_cmds::ServerCommands);
+    list.push(&crate::work_cmds::WorkCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::study::StudyCommands);
     #[cfg(not(target_arch = "wasm32"))]

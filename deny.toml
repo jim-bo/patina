@@ -36,6 +36,12 @@ allow = [
 # copyleft, so it would be compatible even if it did.
 exceptions = [
     { allow = ["MPL-2.0"], crate = "colored" },
+    # jpeg-encoder (re-encoding redacted JPEG tiles in de-identified copies)
+    # is "(MIT OR Apache-2.0) AND IJG": its Huffman tables come from libjpeg.
+    # IJG is permissive; it asks binary distributions to say "this software
+    # is based in part on the work of the Independent JPEG Group", which
+    # docs/review.md does.
+    { allow = ["IJG"], crate = "jpeg-encoder" },
 ]
 
 [licenses.private]

@@ -64,6 +64,11 @@ pub struct ServerEntry {
     pub store: Option<Arc<ServerStore>>,
     pub error: Option<String>,
     pub projects: Vec<ServerProject>,
+    /// The signed-in user's My work on this server (none from a server
+    /// without workflows).
+    pub work: Option<patina_core::work::MyWork>,
+    /// The owner's progress window for one project, while open.
+    pub progress: Option<crate::work_ui::Progress>,
     /// A single sign-on in progress.
     pub waiting: Option<Waiting>,
     connecting: Option<Job<Result<ServerStore, String>>>,
@@ -79,6 +84,8 @@ impl ServerEntry {
             store: None,
             error: None,
             projects: Vec::new(),
+            work: None,
+            progress: None,
             waiting: None,
             connecting: None,
         }
@@ -127,6 +134,7 @@ impl ServerEntry {
                 }
                 Err(e) => self.error = Some(e.to_string()),
             }
+            self.work = s.my_work().ok();
         }
     }
 
@@ -297,7 +305,7 @@ impl Servers {
             .find(|e| e.url == key || e.label().eq_ignore_ascii_case(key))
     }
 
-    fn find_mut(&mut self, key: &str) -> Option<&mut ServerEntry> {
+    pub(crate) fn find_mut(&mut self, key: &str) -> Option<&mut ServerEntry> {
         let key = key.trim_end_matches('/');
         self.entries
             .iter_mut()
@@ -481,6 +489,7 @@ impl Servers {
             let _ = s.logout();
         }
         e.projects.clear();
+        e.work = None;
         e.waiting = None;
         e.connecting = None;
         let url = e.url.clone();
@@ -586,7 +595,9 @@ fn go_to_front() {
     }
 }
 
-/// `host:port` becomes `https://host:port`; a trailing slash goes.
+/// `host:port` becomes `https://host:port`, or `http://` for this computer
+/// (`localhost`, `127.x.x.x`, `[::1]`), where `patina serve` speaks plain
+/// HTTP; a trailing slash goes.
 pub fn normalise(url: &str) -> Result<String, String> {
     let url = url.trim().trim_end_matches('/');
     if url.is_empty() {
@@ -594,9 +605,28 @@ pub fn normalise(url: &str) -> Result<String, String> {
     }
     Ok(if url.contains("://") {
         url.to_owned()
+    } else if is_loopback(url) {
+        format!("http://{url}")
     } else {
         format!("https://{url}")
     })
+}
+
+/// Whether an address without a scheme names this computer.
+fn is_loopback(addr: &str) -> bool {
+    let host_port = addr.split('/').next().unwrap_or(addr);
+    let host = if let Some(rest) = host_port.strip_prefix('[') {
+        rest.split(']').next().unwrap_or(rest)
+    } else {
+        host_port.split(':').next().unwrap_or(host_port)
+    };
+    let host = host.to_ascii_lowercase();
+    host == "localhost"
+        || host.ends_with(".localhost")
+        || host == "::1"
+        || host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// A project of a server as JSON for commands and agents.
@@ -639,5 +669,22 @@ mod tests {
             "http://127.0.0.1:7272"
         );
         assert!(normalise("  ").is_err());
+    }
+
+    #[test]
+    fn this_computer_defaults_to_plain_http() {
+        for (given, want) in [
+            ("127.0.0.1:7272", "http://127.0.0.1:7272"),
+            ("localhost:7272/", "http://localhost:7272"),
+            ("LocalHost", "http://LocalHost"),
+            ("patina.localhost:7272", "http://patina.localhost:7272"),
+            ("[::1]:7272", "http://[::1]:7272"),
+            ("127.1.2.3", "http://127.1.2.3"),
+            ("localhost.example.org", "https://localhost.example.org"),
+            ("10.0.0.5:7272", "https://10.0.0.5:7272"),
+            ("https://localhost:7272", "https://localhost:7272"),
+        ] {
+            assert_eq!(normalise(given).unwrap(), want, "{given}");
+        }
     }
 }

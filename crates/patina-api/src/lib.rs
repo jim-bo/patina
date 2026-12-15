@@ -386,6 +386,10 @@ pub trait Viewer {
     /// thumbnails and file details read in the background.
     fn project_changed(&mut self) {}
 
+    /// Save the open project slide's annotation edits now, if any wait for
+    /// the next autosave.
+    fn save_open_annotations(&mut self) {}
+
     /// Something other than the viewer (the PHI check) changed the stored
     /// annotations of `slide`. If it is open, its candidate boxes are taken
     /// from the store, keeping the viewer's own unsaved edits.
@@ -526,6 +530,40 @@ pub trait Viewer {
     /// Open a server project, as `open_project` opens a file.
     fn open_server_project(&mut self, server: &str, project: &str) -> Result<Value, String> {
         let _ = (server, project);
+        Err("servers are not available here".into())
+    }
+
+    /// My work: this computer's review cases and each signed-in server's,
+    /// as `{local, servers: [{server, name, work}]}`. `refresh` reloads
+    /// them first.
+    fn my_work(&mut self, refresh: bool) -> Result<Value, String> {
+        let _ = refresh;
+        Err("My work is not available here".into())
+    }
+
+    /// Open a case's slide from My work: the project (on `server`, or in
+    /// the library) and then the slide, whose decision sheet opens with it.
+    fn open_work(
+        &mut self,
+        server: Option<&str>,
+        project: &str,
+        slide: Option<&str>,
+    ) -> Result<Value, String> {
+        let _ = (server, project, slide);
+        Err("My work is not available here".into())
+    }
+
+    /// A review-workflow request to a server project: `op` is `list`,
+    /// `status`, `create`, `assign` or `distribute`, with `args` as the
+    /// `workflow.*` commands take them.
+    fn workflow(
+        &mut self,
+        server: &str,
+        project: &str,
+        op: &str,
+        args: &Value,
+    ) -> Result<Value, String> {
+        let _ = (server, project, op, args);
         Err("servers are not available here".into())
     }
 

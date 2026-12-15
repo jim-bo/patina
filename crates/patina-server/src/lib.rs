@@ -44,6 +44,7 @@ pub mod site;
 pub mod sso;
 pub mod studies;
 pub mod throttle;
+pub mod workflows;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

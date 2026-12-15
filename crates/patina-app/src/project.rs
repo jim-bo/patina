@@ -777,6 +777,9 @@ pub struct Library {
     pub projects: Vec<LibraryProject>,
     /// How many slides the library holds.
     pub slides: usize,
+    /// My work: the library projects' cases with a PHI check or a review
+    /// tag, with the person at the desk as their only reviewer.
+    pub work: patina_core::work::MyWork,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -813,6 +816,7 @@ impl Library {
             store: Arc::new(store),
             projects: Vec::new(),
             slides: 0,
+            work: Default::default(),
         };
         lib.refresh();
         Ok((lib, serde_json::Value::Array(imported)))
@@ -834,6 +838,23 @@ impl Library {
                 opened_at: p.opened_at,
             })
             .collect();
+        self.refresh_work();
+    }
+
+    /// Rebuild My work from the library projects' slides.
+    pub fn refresh_work(&mut self) {
+        let me = self.store.actor();
+        let mut items = Vec::new();
+        for p in &self.projects {
+            let q = patina_core::project::SlideQuery::default();
+            match block_on(self.store.query_slides(&p.id, &q)) {
+                Ok(slides) => {
+                    items.extend(patina_core::work::local_items(&me, &p.id, &p.name, &slides))
+                }
+                Err(e) => log::warn!("my work: {}: {e}", p.name),
+            }
+        }
+        self.work = patina_core::work::my_work(&me, items);
     }
 
     /// The project a `project.open` argument names: the library itself, a

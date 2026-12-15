@@ -1,0 +1,346 @@
+//! Review workflows on a server: an agent sets one up over MCP and hands
+//! the cases out; each reviewer's My work lists their cases with progress
+//! read from the slides' own PHI check and sign-off pairs.
+
+use std::sync::Arc;
+
+use patina_core::{GroupRole, PermissionLevel};
+use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::{Config, Server, auth};
+use serde_json::{Value, json};
+
+const PASSWORD: &str = "a good password";
+
+struct T {
+    url: String,
+    _server: Arc<Server>,
+    _dir: tempfile::TempDir,
+    _rt: tokio::runtime::Runtime,
+}
+
+fn start(cfg: impl FnOnce(&std::path::Path) -> Config) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    server
+        .db
+        .create_user("admin", "Admin", Some(&hash), true)
+        .unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = patina_server::app(server.clone());
+    rt.spawn(async move { axum::serve(listener, app).await.unwrap() });
+    T {
+        url: format!("http://{addr}"),
+        _server: server,
+        _dir: dir,
+        _rt: rt,
+    }
+}
+
+fn mcp(t: &T, token: &str, body: Value) -> Value {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let req = ureq::http::Request::builder()
+        .method("POST")
+        .uri(format!("{}/mcp", t.url))
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .unwrap();
+    let mut resp = agent.run(req).unwrap();
+    let bytes = resp.body_mut().read_to_vec().unwrap();
+    assert_eq!(
+        resp.status().as_u16(),
+        200,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+fn call(t: &T, token: &str, name: &str, args: Value) -> Value {
+    mcp(
+        t,
+        token,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}),
+    )["result"]
+        .clone()
+}
+
+fn ok(r: &Value) -> &Value {
+    assert!(r["isError"].is_null(), "{r}");
+    &r["structuredContent"]
+}
+
+/// A one-level, one-channel OME-Zarr slide at `dir/name`.
+fn tiny_zarr(dir: &std::path::Path, name: &str) -> String {
+    let root = dir.join(name);
+    let write = |rel: &str, bytes: &[u8]| {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, bytes).unwrap();
+    };
+    let attrs = json!({ "multiscales": [{
+        "version": "0.4",
+        "axes": [{"name": "c", "type": "channel"}, {"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+        "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1.0, 0.5, 0.5]}]}]
+    }]});
+    write(".zattrs", attrs.to_string().as_bytes());
+    let zarray = json!({
+        "zarr_format": 2, "shape": [1, 48, 64], "chunks": [1, 48, 64],
+        "dtype": "|u1", "compressor": null, "fill_value": 0,
+        "order": "C", "filters": null, "dimension_separator": "/"
+    });
+    write("0/.zarray", zarray.to_string().as_bytes());
+    let pixels: Vec<u8> = (0..48 * 64).map(|i| (i % 251) as u8).collect();
+    write("0/0/0/0", &pixels);
+    root.to_string_lossy().into_owned()
+}
+
+#[test]
+fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
+    use patina_core::project::ProjectStore as _;
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let paths: Vec<String> = ["A1", "A2", "B1", "C1"]
+        .iter()
+        .map(|n| tiny_zarr(&root, &format!("{n}.ome.zarr")))
+        .collect();
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    for u in ["alice", "bob", "carol"] {
+        admin.create_user(u, PASSWORD, false).unwrap();
+    }
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    admin.set_member(g.id, "bob", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let bob = ServerStore::login(&t.url, "bob", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "PHI study", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let cases = ["A", "A", "B", "C"];
+    let entries: Vec<Value> = paths
+        .iter()
+        .zip(cases)
+        .map(|(p, c)| json!({"path": p, "case": c}))
+        .collect();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": entries}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+
+    // Carol is not in the project's group, so she cannot review it.
+    let e = call(
+        &t,
+        at,
+        "create_workflow",
+        json!({"project": p, "name": "PHI review", "reviewers": ["carol"]}),
+    );
+    assert_eq!(e["isError"], true, "{e}");
+    assert!(
+        e["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("carol may not annotate"),
+        "{e}"
+    );
+    // Bob can see the project but may not organise it.
+    let e = call(
+        &t,
+        bob.token(),
+        "create_workflow",
+        json!({"project": p, "name": "Mine", "reviewers": ["bob"]}),
+    );
+    assert_eq!(e["isError"], true, "{e}");
+
+    let w = ok(&call(
+        &t,
+        at,
+        "create_workflow",
+        json!({
+            "project": p, "name": "PHI review", "reviewers": ["alice", "bob"],
+            "protocol": "Scanner serials count as identifiers.", "due": "2027-01-31",
+            "distribute": true
+        }),
+    ))
+    .clone();
+    let wid = w["id"].as_str().unwrap().to_owned();
+    assert_eq!(w["summary"]["cases"], 3, "{w}");
+    assert_eq!(w["summary"]["unassigned"], 0, "{w}");
+    // A (2 slides) to alice, then B to bob, then C to bob (1 against 2).
+    let who: Vec<(String, String)> = w["case_rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["case"].as_str().unwrap().to_owned(),
+                r["assignee"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        who,
+        [("A", "alice"), ("B", "bob"), ("C", "bob")].map(|(a, b)| (a.to_owned(), b.to_owned()))
+    );
+
+    // Nothing checked yet: bob's cases wait for the PHI check.
+    let mine = bob.my_work().unwrap();
+    assert_eq!(mine.items.len(), 2);
+    assert_eq!(mine.counts.waiting, 2);
+    assert_eq!(
+        mine.items[0].protocol,
+        "Scanner serials count as identifiers."
+    );
+
+    // B1 gets a PHI report; C1 is signed off.
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&ids[2]),
+        "phi",
+        &[
+            ("PHI check".to_owned(), "flagged".to_owned()),
+            ("PHI findings".to_owned(), "3".to_owned()),
+        ],
+    ))
+    .unwrap();
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&ids[3]),
+        "review",
+        &[("review.outcome".to_owned(), "deidentified".to_owned())],
+    ))
+    .unwrap();
+    let mine = ok(&call(&t, bob.token(), "my_work", json!({}))).clone();
+    assert_eq!(mine["login"], "bob");
+    assert_eq!(mine["counts"]["to_review"], 1, "{mine}");
+    assert_eq!(mine["counts"]["done"], 1, "{mine}");
+    assert_eq!(mine["counts"]["open_cases"], 1, "{mine}");
+    let first = &mine["items"][0];
+    assert_eq!(first["case"], "B");
+    assert_eq!(first["stage"], "review");
+    assert_eq!(first["findings"], 3);
+    assert_eq!(first["next"]["id"], ids[2].as_str());
+    assert_eq!(first["project_name"], "PHI study");
+    assert_eq!(mine["items"][1]["stage"], "signed_off");
+
+    // Move A to bob, then take C back.
+    let r = ok(&call(
+        &t,
+        at,
+        "assign_cases",
+        json!({"project": p, "workflow": wid, "cases": ["A"], "assignee": "bob"}),
+    ))
+    .clone();
+    assert_eq!(r["changed"], 1);
+    alice
+        .assign_cases(&p, &wid, &["C".to_owned()], None)
+        .unwrap();
+    let e = call(
+        &t,
+        at,
+        "assign_cases",
+        json!({"project": p, "workflow": wid, "cases": ["Z"], "assignee": "bob"}),
+    );
+    assert!(
+        e["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("no case Z"),
+        "{e}"
+    );
+    let s = ok(&call(
+        &t,
+        at,
+        "workflow_status",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
+    assert_eq!(s["summary"]["unassigned"], 1, "{s}");
+    let bobs = s["reviewer_rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["login"] == "bob")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (bobs["cases"].as_u64(), bobs["slides"].as_u64()),
+        (Some(2), Some(3))
+    );
+    assert!(alice.my_work().unwrap().items.is_empty());
+
+    // Distributing again hands C out; the list shows the workflow's totals.
+    let d = alice.distribute_cases(&p, &wid).unwrap();
+    assert_eq!(d["assigned"], 1, "{d}");
+    let r = call(&t, at, "workflow_status", json!({"project": p}));
+    assert!(r["isError"].is_null(), "{r}");
+    let listed: Value = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(listed[0]["id"], wid.as_str());
+    let list = alice.workflows(&p, None).unwrap();
+    assert_eq!(list[0]["summary"]["slides"], 4, "{list}");
+    assert_eq!(list[0]["summary"]["done"], 1, "{list}");
+
+    // Removing the project's access removes the work from My work.
+    admin.remove_member(g.id, "bob").unwrap();
+    assert!(bob.my_work().unwrap().items.is_empty());
+
+    let audit = alice.audit_log(Some(&p), 50).unwrap();
+    for a in ["workflow_create", "workflow_assign", "workflow_distribute"] {
+        assert!(audit.iter().any(|e| e.action == a), "{a}");
+    }
+    let tools = mcp(
+        &t,
+        at,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    );
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    for n in [
+        "create_workflow",
+        "workflow_status",
+        "assign_cases",
+        "distribute_cases",
+        "my_work",
+    ] {
+        assert!(names.contains(&n), "{n}");
+    }
+}

@@ -898,6 +898,57 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("PHI status")
     }
 
+    /// Record a person's sign-off of a slide's PHI review: check the
+    /// decision sheet ([`crate::review_sheet`]) is complete, write the
+    /// sign-off pairs and set the slide's PHI status to what the answers
+    /// imply (`contains_phi` or `deidentified`). Returns that status. Only
+    /// a person may sign off; callers refuse agents and scripts.
+    async fn sign_off_phi(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _note: Option<String>,
+    ) -> Result<String> {
+        unsupported("signing off a PHI review")
+    }
+
+    /// The real values of a slide's metadata fields by location (as the
+    /// PHI check names them), for a person reviewing its decision sheet.
+    /// Stores that cannot read the slide's file say so.
+    async fn phi_values(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
+        unsupported("reading a slide's metadata values")
+    }
+
+    /// Record a second check of a signed-off slide by someone other than
+    /// its signer ([`crate::review_sheet::second_check`]). Sending it back
+    /// withdraws the sign-off and returns the PHI status to `flagged`;
+    /// returns the new status, if it changed. Only a person does this.
+    async fn second_check_phi(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _verdict: crate::review_sheet::Verdict,
+        _note: Option<String>,
+    ) -> Result<Option<String>> {
+        unsupported("second checks of a PHI review")
+    }
+
+    /// Make a de-identified copy of a signed-off slide from its reviewer's
+    /// answers and add it to the project as a new slide with PHI status
+    /// `deidentified`; the original is only read. Returns the copy's slide
+    /// id and name and what the copy left out (`patina_phi::deid`).
+    async fn make_deid_copy(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<serde_json::Value> {
+        unsupported("de-identified copies")
+    }
+
     /// Keep the automated PHI check's verdict as the slide's status
     /// ([`crate::setup::phi_after_check`]). Stores without PHI status
     /// ignore it; a server keeps its own.

@@ -44,6 +44,10 @@ toml = "1"
 minijinja = { version = "3", features = ["serde"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 
+# Reading a password at the terminal without echoing it, with no `unsafe`.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "termios"] }
+
 [dev-dependencies]
 patina-stats.workspace = true
 patina-remote.workspace = true

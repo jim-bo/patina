@@ -317,6 +317,12 @@ impl OmeTiffSlide {
 
     /// 8-bit RGB stored in tiles: a layout wsi-rs reads well, so
     /// [`crate::open`] prefers it there.
+    /// Associated images (label, macro, thumbnail) by name, with the IFD
+    /// offset of each one's first plane.
+    pub fn associated_ifds(&self) -> &HashMap<String, u64> {
+        &self.associated
+    }
+
     pub fn is_tiled_rgb(&self) -> bool {
         self.rgb && self.level0_tiled
     }

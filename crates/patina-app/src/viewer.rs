@@ -64,6 +64,10 @@ pub struct StartOptions {
     pub automation_port: Option<u16>,
     /// Serve MCP on stdin and stdout (`--mcp`).
     pub mcp: bool,
+    /// Serve MCP over HTTP at this address (`--mcp-http`), with a bearer
+    /// token written to `mcp-token` in the config folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub mcp_http: Option<std::net::SocketAddr>,
     /// No window: a driver steps and renders frames (`--headless`).
     pub headless: bool,
     /// A project file to open on start (`--project`, or a `.patina` file
@@ -97,6 +101,55 @@ static AUTOMATION_FAILED: AtomicBool = AtomicBool::new(false);
 /// True once a scripted automation command has failed; `main` exits non-zero.
 pub fn automation_failed() -> bool {
     AUTOMATION_FAILED.load(Ordering::Relaxed)
+}
+
+/// `--mcp-http`: the token in `<config dir>/mcp-token` (made on first use,
+/// readable only by this user), the server, and the line that adds it to Claude Code.
+#[cfg(not(target_arch = "wasm32"))]
+fn start_mcp_http(
+    addr: std::net::SocketAddr,
+    config_dir: Option<&std::path::Path>,
+    commands: Vec<serde_json::Value>,
+    call: impl FnMut(Cmd) -> Result<String, String> + Send + 'static,
+) -> Result<(), String> {
+    // The token is kept between runs, so `claude mcp add` (which copies it
+    // into Claude's settings) is needed once. Delete the file for a new one.
+    let mut token = crate::mcp::new_token()?;
+    let token_file = match config_dir {
+        Some(dir) => {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let f = dir.join("mcp-token");
+            if let Ok(t) = std::fs::read_to_string(&f)
+                && t.trim().len() >= 32
+            {
+                token = t.trim().to_owned();
+            }
+            // Written every time, so the file is this user's only.
+            patina_core::files::write_private(&f, &token)
+                .map_err(|e| format!("{}: {e}", f.display()))?;
+            Some(f)
+        }
+        None => None,
+    };
+    let bound =
+        crate::mcp::serve_http(addr, token.clone(), commands, call).map_err(|e| e.to_string())?;
+    println!("patina-desktop MCP on http://{bound}/mcp");
+    match token_file {
+        Some(f) => {
+            println!("Token in {}", f.display());
+            println!(
+                "For agents (Claude Code): claude mcp add --transport http patina-desktop http://{bound}/mcp \
+                 --header \"Authorization: Bearer $(cat '{}')\"",
+                f.display()
+            );
+        }
+        // No settings folder to keep it in: show it once.
+        None => println!(
+            "For agents (Claude Code): claude mcp add --transport http patina-desktop http://{bound}/mcp \
+             --header \"Authorization: Bearer {token}\""
+        ),
+    }
+    Ok(())
 }
 
 /// An automation command and where to send its reply (socket clients).
@@ -575,6 +628,10 @@ struct State {
     /// The review queue being worked through, with the panel's note draft.
     review: Option<patina_api::ReviewSession>,
     review_note: ReviewNote,
+    /// The real metadata values of the open slide's PHI findings, for the
+    /// person reviewing: (slide id, location -> value). Read once per slide.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    sheet_values: std::cell::RefCell<Option<(String, std::collections::BTreeMap<String, String>)>>,
 }
 
 /// The PHI check's findings for a slide in the review panel: what it
@@ -635,6 +692,21 @@ fn phi_findings(ui: &mut egui::Ui, slide: &patina_core::Slide) {
         });
 }
 
+/// An associated image (label, macro), as wide as the panel.
+#[cfg(not(target_arch = "wasm32"))]
+fn associated_image(ui: &mut egui::Ui, tex: &egui::TextureHandle) {
+    let w = ui.available_width();
+    let size = tex.size_vec2();
+    ui.image((tex.id(), size * (w / size.x.max(1.0))));
+}
+
+/// "2026-12-14 10:00" from an RFC 3339 time.
+#[cfg(not(target_arch = "wasm32"))]
+fn short_time(at: &str) -> String {
+    let t = at.replace('T', " ");
+    t.chars().take(16).collect()
+}
+
 /// The review panel's note field, and the slide it was loaded for.
 #[derive(Default)]
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -656,6 +728,143 @@ pub struct SignInDraft {
 }
 
 impl State {
+    /// The open project slide, as the project lists it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn open_project_slide_ref(&self) -> Option<&patina_core::Slide> {
+        let p = self.project.as_ref()?;
+        let id = &p.open.as_ref()?.slide;
+        p.slides.iter().find(|s| &s.id == id)
+    }
+
+    /// The PHI decision sheet for `slide` (the open project slide), when
+    /// the PHI check has seen it and it calls for one: it is in a running
+    /// review, tagged for review, flagged, or already answered.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_sheet(&self, slide: &patina_core::Slide) -> Option<patina_core::review_sheet::Sheet> {
+        use patina_core::project::{KEY_PHI_CHECK, KEY_PHI_REPORT, SOURCE_PHI};
+        use patina_core::review_sheet as sheet;
+        let phi = |key: &str| {
+            slide
+                .metadata
+                .iter()
+                .find(|kv| kv.source == SOURCE_PHI && kv.key == key)
+                .map(|kv| kv.value.as_str())
+        };
+        phi(KEY_PHI_REPORT)?;
+        let wanted = self.review.is_some()
+            || phi(KEY_PHI_CHECK) == Some("flagged")
+            || slide.tags.iter().any(|t| t == crate::review::DEFAULT_TAG)
+            || patina_core::review::pair(slide, sheet::KEY_ITEMS).is_some()
+            || patina_core::review::pair(slide, sheet::KEY_OUTCOME).is_some();
+        if !wanted {
+            return None;
+        }
+        // Imported Candidate boxes are marks too; the viewer holds the
+        // live set.
+        let features: Vec<Value> = self
+            .slide
+            .as_ref()
+            .map(|s| {
+                s.annotations
+                    .all()
+                    .iter()
+                    .filter(|a| a.class.as_deref() == Some(crate::review::CANDIDATE_CLASS))
+                    .map(|a| {
+                        let mut f = serde_json::json!({
+                            "id": a.id,
+                            "properties": {
+                                "name": a.name,
+                                "classification": { "name": a.class },
+                            },
+                        });
+                        if let Some(phi) = a.extra.get("phi") {
+                            f["properties"]["phi"] = phi.clone();
+                        }
+                        f
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some(sheet::build(
+            slide,
+            &serde_json::json!({ "features": features }),
+        ))
+    }
+
+    /// The real values of the slide's flagged metadata fields, by location,
+    /// for the person at the desk: read from the slide's file on this
+    /// computer, or asked of the server (which audits it). Agents never get
+    /// these: `review.sheet` builds its sheet without them.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sheet_values(
+        &self,
+        slide: &patina_core::Slide,
+    ) -> std::collections::BTreeMap<String, String> {
+        if let Some((id, v)) = &*self.sheet_values.borrow()
+            && id == &slide.id
+        {
+            return v.clone();
+        }
+        let mut values = std::collections::BTreeMap::new();
+        let path = std::path::Path::new(&slide.uri);
+        if path.exists() {
+            let (_, items) = patina_phi::inventory::scan(path);
+            for i in items {
+                if let Some(t) = i.value.text() {
+                    values.insert(i.location.clone(), t.to_owned());
+                }
+            }
+        } else if let Some(p) = self.project.as_ref() {
+            match crate::loader::block_on(p.store.phi_values(&p.id, &slide.id)) {
+                Ok(v) => values = v,
+                Err(e) => log::info!("PHI values for {}: {e}", slide.name),
+            }
+        }
+        *self.sheet_values.borrow_mut() = Some((slide.id.clone(), values.clone()));
+        values
+    }
+
+    /// Does the open slide show the review panel without a running review?
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sheet_wanted(&self) -> bool {
+        self.open_project_slide_ref()
+            .is_some_and(|s| self.open_sheet(s).is_some())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn sheet_wanted(&self) -> bool {
+        false
+    }
+
+    /// On-slide labels for the decision sheet's marks: "4.2 Ink mark", with
+    /// a tick once answered, so the slide and the panel number them alike.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sheet_labels(&self) -> std::collections::HashMap<String, String> {
+        let Some(slide) = self.open_project_slide_ref() else {
+            return Default::default();
+        };
+        let Some(sheet) = self.open_sheet(slide) else {
+            return Default::default();
+        };
+        sheet
+            .items
+            .iter()
+            .filter_map(|i| {
+                let id = i.annotation.clone()?;
+                let done = match i.answer {
+                    Some(a) => format!(" · {}", a.short()),
+                    None => String::new(),
+                };
+                Some((id, format!("{} {}{done}", i.number(&sheet), i.title)))
+            })
+            .collect()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn sheet_labels(&self) -> std::collections::HashMap<String, String> {
+        Default::default()
+    }
+
     fn open_source(&mut self, source: Arc<dyn TileSource>) {
         self.project_autosave(f64::INFINITY, true);
         if let Some(p) = &mut self.project {
@@ -1663,6 +1872,10 @@ impl Viewer for State {
         self.review.clone()
     }
 
+    fn save_open_annotations(&mut self) {
+        self.project_autosave(f64::INFINITY, true);
+    }
+
     fn set_review(&mut self, review: Option<patina_api::ReviewSession>) {
         self.review = review;
         self.review_note = ReviewNote::default();
@@ -2016,6 +2229,122 @@ impl Viewer for State {
         self.project = Some(session);
         self.start_source = Some(e_url(server, &self.servers));
         Ok(info)
+    }
+
+    fn my_work(&mut self, refresh: bool) -> Result<Value, String> {
+        if refresh {
+            self.refresh_library();
+            let urls: Vec<String> = self
+                .servers
+                .entries
+                .iter()
+                .filter(|e| e.store.is_some())
+                .map(|e| e.url.clone())
+                .collect();
+            for u in urls {
+                let _ = self.servers.refresh(&u);
+            }
+        }
+        let local = self.library.as_ref().map(|l| serde_json::json!(l.work));
+        let servers: Vec<Value> = self
+            .servers
+            .entries
+            .iter()
+            .filter(|e| e.store.is_some())
+            .map(|e| serde_json::json!({ "server": e.url, "name": e.label(), "work": e.work }))
+            .collect();
+        Ok(serde_json::json!({ "local": local, "servers": servers }))
+    }
+
+    fn open_work(
+        &mut self,
+        server: Option<&str>,
+        project: &str,
+        slide: Option<&str>,
+    ) -> Result<Value, String> {
+        let mut info = match server {
+            Some(s) => self.open_server_project(s, project)?,
+            None => self.open_project(project, None)?,
+        };
+        if let Some(sl) = slide {
+            self.open_project_slide(sl)?;
+            info["slide"] = Value::String(sl.to_owned());
+        }
+        Ok(info)
+    }
+
+    fn workflow(
+        &mut self,
+        server: &str,
+        project: &str,
+        op: &str,
+        args: &Value,
+    ) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let project = self
+            .servers
+            .find(server)
+            .and_then(|e| {
+                e.projects
+                    .iter()
+                    .find(|p| p.info.id == project || p.info.name == project)
+            })
+            .map_or_else(|| project.to_owned(), |p| p.info.id.clone());
+        let wf = || {
+            args["workflow"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "workflow is required".to_owned())
+        };
+        let r = match op {
+            "list" => store.workflows(&project, None),
+            "status" => store.workflows(
+                &project,
+                args["workflow"].as_str().filter(|s| !s.is_empty()),
+            ),
+            "create" => {
+                let mut body = args.clone();
+                if let Some(o) = body.as_object_mut() {
+                    o.remove("server");
+                    o.remove("project");
+                }
+                store.create_workflow(&project, body)
+            }
+            "assign" => {
+                let cases: Vec<String> = args["cases"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|c| c.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                store.assign_cases(&project, wf()?, &cases, args["assignee"].as_str())
+            }
+            "distribute" => store.distribute_cases(&project, wf()?),
+            "progress" => {
+                if args["close"].as_bool() == Some(true) {
+                    if let Some(e) = self.servers.find_mut(server) {
+                        e.progress = None;
+                    }
+                    return Ok(serde_json::json!({ "closed": true }));
+                }
+                return self.load_progress(server, &project);
+            }
+            _ => return Err(format!("unknown workflow request {op}")),
+        }
+        .map_err(|e| e.to_string())?;
+        let _ = self.servers.refresh(server);
+        // An open progress window shows the change.
+        let open = self
+            .servers
+            .find(server)
+            .and_then(|e| e.progress.as_ref())
+            .is_some_and(|p| p.project == project);
+        if open {
+            let _ = self.load_progress(server, &project);
+        }
+        Ok(r)
     }
 
     fn detections(&self) -> Option<&Detections> {
@@ -2551,6 +2880,7 @@ impl ViewerApp {
                 ann_baseline: None,
                 review: None,
                 review_note: ReviewNote::default(),
+                sheet_values: Default::default(),
                 compare: compare::CompareState::default(),
                 detectors: Vec::new(),
                 analysis: None,
@@ -2627,16 +2957,37 @@ impl ViewerApp {
             app.auto.rx = Some(spawn_automation_server(port, cc.egui_ctx.clone()));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if options.mcp {
+        if options.mcp || options.mcp_http.is_some() {
+            // stdio and HTTP clients share one queue to the UI thread.
             let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
             let ctx = cc.egui_ctx.clone();
-            crate::mcp::serve_stdio(app.registry_snapshot(), move |cmd| {
-                let (rtx, rrx) = std::sync::mpsc::channel();
-                tx.send((cmd, Some(rtx)))
-                    .map_err(|_| "the viewer has closed".to_owned())?;
-                ctx.request_repaint();
-                rrx.recv().map_err(|_| "the viewer has closed".to_owned())
-            });
+            let caller = move || {
+                let (tx, ctx) = (tx.clone(), ctx.clone());
+                move |cmd| {
+                    let (rtx, rrx) = std::sync::mpsc::channel();
+                    tx.send((cmd, Some(rtx)))
+                        .map_err(|_| "the viewer has closed".to_owned())?;
+                    ctx.request_repaint();
+                    rrx.recv().map_err(|_| "the viewer has closed".to_owned())
+                }
+            };
+            if options.mcp {
+                crate::mcp::serve_stdio(app.registry_snapshot(), caller());
+            }
+            if let Some(addr) = options.mcp_http {
+                match start_mcp_http(
+                    addr,
+                    options.config_dir.as_deref(),
+                    app.registry_snapshot(),
+                    caller(),
+                ) {
+                    Ok(()) => {}
+                    Err(e) => {
+                        log::error!("--mcp-http {addr}: {e}");
+                        app.state.notice = Some(format!("MCP over HTTP on {addr}: {e}"));
+                    }
+                }
+            }
             app.auto.rx = Some(rx);
         }
         // --bench opens slides outside the library, so every run starts
@@ -2710,9 +3061,10 @@ impl ViewerApp {
         self.pick_file();
     }
 
-    /// Run commands whose shortcut was pressed, unless a text field has focus.
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() {
+    /// Run commands whose shortcut was pressed, unless a text field has focus
+    /// now or had it when the frame began (`typing`).
+    fn shortcuts(&mut self, ctx: &egui::Context, typing: bool) {
+        if typing || ctx.egui_wants_keyboard_input() {
             return;
         }
         // egui matches a shortcut without Shift or Alt even when they are
@@ -3203,7 +3555,7 @@ impl ViewerApp {
     fn side_panel(&mut self, ui: &mut egui::Ui) {
         let show_slide = self.state.layer_visible(Layer::SlidePanel);
         let show_adjust = self.state.layer_visible(Layer::AdjustPanel);
-        let reviewing = self.state.review.is_some();
+        let reviewing = self.state.review.is_some() || self.state.sheet_wanted();
         if self.state.slide.is_none() || !(show_slide || show_adjust || reviewing) {
             return;
         }
@@ -3323,27 +3675,23 @@ impl ViewerApp {
         ui.separator();
     }
 
-    /// The review panel: progress, the slide's label and macro images large
-    /// enough to read, the decision buttons, a note and the queue controls.
-    /// Every button runs a `review.*` command.
+    /// The review panel. While a queue runs: progress and the queue's
+    /// controls. On a slide the PHI check has seen: the decision sheet,
+    /// one question per finding, the outcome and the sign-off. On other
+    /// queue slides: the four slide-level decisions. Every button runs a
+    /// `review.*` command.
     #[cfg(not(target_arch = "wasm32"))]
     fn review_section(&mut self, ui: &mut egui::Ui) {
         use crate::review::{self, Decision, DecisionKeys};
-        let Some(r) = self.state.review.clone() else {
-            return;
-        };
         let Some(p) = self.state.project.as_ref() else {
             return;
         };
         let open = p.open.as_ref().map(|o| o.slide.clone());
-        let q = review::queue(&p.slides, &r.tag);
-        let sum = review::summary(&q, open.as_deref(), &r);
+        let r = self.state.review.clone();
         let current: Option<patina_core::Slide> = open
             .as_deref()
-            .and_then(|o| q.iter().find(|s| s.id == o))
-            .map(|s| (*s).clone());
-        let total = q.len();
-        drop(q);
+            .and_then(|o| p.slides.iter().find(|s| s.id == o))
+            .cloned();
         if self.state.review_note.slide != open {
             self.state.review_note = ReviewNote {
                 slide: open.clone(),
@@ -3354,45 +3702,141 @@ impl ViewerApp {
                     .to_owned(),
             };
         }
-        let decided = sum["decided"].as_u64().unwrap_or(0);
-        let now = current.as_ref().and_then(review::decision);
         let mut run: Option<(&'static str, Value)> = None;
+        let mut in_queue = false;
+        let mut now = None;
 
-        ui.heading("Review");
-        ui.add(
-            egui::ProgressBar::new(if total == 0 {
-                0.0
-            } else {
-                decided as f32 / total as f32
-            })
-            .text(format!("{decided} of {total} decided")),
-        );
-        match sum["position"].as_u64() {
-            Some(i) => {
-                let name = match (&current, r.blind) {
-                    (Some(s), false) => format!(": {}", s.name),
-                    _ => String::new(),
-                };
-                ui.label(format!("Slide {i} of {total}{name}"));
+        if let Some(r) = &r {
+            let q = review::queue(&p.slides, &r.tag);
+            let sum = review::summary(&q, open.as_deref(), r);
+            let total = q.len();
+            in_queue = open.as_deref().is_some_and(|o| q.iter().any(|s| s.id == o));
+            drop(q);
+            let decided = sum["decided"].as_u64().unwrap_or(0);
+            now = current.as_ref().and_then(review::decision);
+            ui.heading("Review");
+            ui.add(
+                egui::ProgressBar::new(if total == 0 {
+                    0.0
+                } else {
+                    decided as f32 / total as f32
+                })
+                .text(format!("{decided} of {total} slides done")),
+            );
+            match sum["position"].as_u64() {
+                Some(i) => {
+                    let name = match (&current, r.blind) {
+                        (Some(s), false) => format!(": {}", s.name),
+                        _ => String::new(),
+                    };
+                    ui.label(format!("Slide {i} of {total}{name}"));
+                }
+                None => {
+                    ui.weak(format!("The open slide is not tagged {}", r.tag));
+                }
             }
-            None => {
-                ui.weak(format!("The open slide is not tagged {}", r.tag));
+            ui.horizontal(|ui| {
+                if ui.button("Previous").clicked() {
+                    run = Some(("review.previous", serde_json::json!({})));
+                }
+                if ui.button("Next").clicked() {
+                    run = Some(("review.next", serde_json::json!({})));
+                }
+                if ui.button("Next undecided").clicked() {
+                    run = Some(("review.next-undecided", serde_json::json!({})));
+                }
+            });
+            ui.separator();
+        }
+
+        let sheet = current.as_ref().and_then(|s| self.state.open_sheet(s));
+        match (&sheet, &current) {
+            (Some(sheet), Some(slide)) => {
+                if let Some(x) = self.decision_sheet(ui, slide, sheet) {
+                    run = Some(x);
+                }
+            }
+            _ => {
+                if let Some(s) = &current {
+                    phi_findings(ui, s);
+                }
+                ui.label(match now {
+                    Some(d) => format!("Decision: {}", d.label()),
+                    None => "No decision yet".to_owned(),
+                });
+                self.associated_images(ui);
+                ui.add_space(4.0);
+                let l = ui.label("Note");
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.state.review_note.text)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(l.id);
+                let note = self.state.review_note.text.clone();
+                egui::Grid::new("review-decisions")
+                    .num_columns(2)
+                    .show(ui, |ui| {
+                        for (i, d) in Decision::ALL.into_iter().enumerate() {
+                            let sc =
+                                egui::KeyboardShortcut::new(review::SHORTCUT_MODIFIERS, d.key());
+                            let b = egui::Button::new(d.label())
+                                .selected(now == Some(d))
+                                .shortcut_text(ui.ctx().format_shortcut(&sc));
+                            if ui.add_enabled(in_queue, b).clicked() {
+                                run = Some((
+                                    "review.decide",
+                                    serde_json::json!({ "decision": d.id(), "note": note }),
+                                ));
+                            }
+                            if i % 2 == 1 {
+                                ui.end_row();
+                            }
+                        }
+                    });
+                ui.weak(format!(
+                    "Draw {} regions over writing to redact.",
+                    review::REDACT_CLASS
+                ));
             }
         }
-        ui.label(match now {
-            Some(d) => format!("Decision: {}", d.label()),
-            None => "No decision yet".to_owned(),
-        });
-        if let Some(s) = &current {
-            phi_findings(ui, s);
+
+        if r.is_some() {
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Export decisions…").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .set_file_name("review-decisions.csv")
+                        .add_filter("CSV", &["csv"])
+                        .save_file()
+                {
+                    let gj = path.with_extension("redactions.geojson");
+                    run = Some((
+                        "review.export",
+                        serde_json::json!({
+                            "path": path.to_string_lossy(),
+                            "redactions": gj.to_string_lossy(),
+                        }),
+                    ));
+                }
+                if ui.button("Stop review").clicked() {
+                    run = Some(("review.stop", serde_json::json!({})));
+                }
+            });
         }
+        if let Some((id, args)) = run {
+            self.invoke_ui(id, &args);
+        }
+    }
+
+    /// The slide's label and macro images, as wide as the panel.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn associated_images(&self, ui: &mut egui::Ui) {
         if let Some(s) = &self.state.slide {
             for (name, tex) in &s.associated {
                 ui.add_space(4.0);
                 ui.strong(capitalise(name));
-                let w = ui.available_width();
-                let size = tex.size_vec2();
-                ui.image((tex.id(), size * (w / size.x.max(1.0))));
+                associated_image(ui, tex);
             }
             if s.assoc_job.is_some() {
                 ui.spinner();
@@ -3400,73 +3844,398 @@ impl ViewerApp {
                 ui.weak("This slide has no label or macro image");
             }
         }
-        ui.add_space(4.0);
-        let l = ui.label("Note");
+    }
+
+    /// The PHI decision sheet ([`patina_core::review_sheet`]): sections in
+    /// working order, each with its question, guidance and items; then the
+    /// outcome, a note and sign-off. Returns the command a button asked
+    /// for.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn decision_sheet(
+        &mut self,
+        ui: &mut egui::Ui,
+        slide: &patina_core::Slide,
+        sheet: &patina_core::review_sheet::Sheet,
+    ) -> Option<(&'static str, Value)> {
+        use crate::theme::tokens::{ACCENT, SUCCESS, WARNING};
+        use patina_core::review_sheet::{Answer, Section};
+        let mut run = None;
+        let o = sheet.outcome();
+        ui.heading("PHI review");
+        if !sheet.checked {
+            ui.label("This slide has not been checked for PHI yet.");
+            if ui.button("Check for PHI").clicked() {
+                run = Some(("phi.check", serde_json::json!({})));
+            }
+            return run;
+        }
+        if let Some(at) = &sheet.checked_at {
+            ui.weak(format!("Checked by Patina {}", short_time(at)));
+        }
         ui.add(
-            egui::TextEdit::multiline(&mut self.state.review_note.text)
-                .desired_rows(2)
-                .desired_width(f32::INFINITY),
-        )
-        .labelled_by(l.id);
-        let note = self.state.review_note.text.clone();
-        let in_queue = current.is_some();
-        egui::Grid::new("review-decisions")
-            .num_columns(2)
-            .show(ui, |ui| {
-                for (i, d) in Decision::ALL.into_iter().enumerate() {
-                    let sc = egui::KeyboardShortcut::new(review::SHORTCUT_MODIFIERS, d.key());
-                    let b = egui::Button::new(d.label())
-                        .selected(now == Some(d))
-                        .shortcut_text(ui.ctx().format_shortcut(&sc));
-                    if ui.add_enabled(in_queue, b).clicked() {
-                        run = Some((
-                            "review.decide",
-                            serde_json::json!({ "decision": d.id(), "note": note }),
-                        ));
-                    }
-                    if i % 2 == 1 {
-                        ui.end_row();
-                    }
+            egui::ProgressBar::new(if o.total == 0 {
+                1.0
+            } else {
+                o.answered as f32 / o.total as f32
+            })
+            .text(format!("{} of {} answered", o.answered, o.total)),
+        );
+        if let Some(done) = &sheet.signed_off {
+            let what = if done.outcome == "contains_phi" {
+                "contains PHI, needs a de-identified copy"
+            } else {
+                "de-identified as it stands"
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(SUCCESS, "Signed off:");
+                ui.label(what);
+                if let Some(by) = &done.by {
+                    ui.weak(format!("by {by}"));
                 }
             });
-        ui.horizontal(|ui| {
-            if ui.button("Previous").clicked() {
-                run = Some(("review.previous", serde_json::json!({})));
-            }
-            if ui.button("Next").clicked() {
-                run = Some(("review.next", serde_json::json!({})));
-            }
-            if ui.button("Next undecided").clicked() {
-                run = Some(("review.next-undecided", serde_json::json!({})));
-            }
-        });
-        ui.horizontal(|ui| {
-            if ui.button("Export decisions…").clicked()
-                && let Some(path) = rfd::FileDialog::new()
-                    .set_file_name("review-decisions.csv")
-                    .add_filter("CSV", &["csv"])
-                    .save_file()
-            {
-                let gj = path.with_extension("redactions.geojson");
-                run = Some((
-                    "review.export",
-                    serde_json::json!({
-                        "path": path.to_string_lossy(),
-                        "redactions": gj.to_string_lossy(),
-                    }),
-                ));
-            }
-            if ui.button("Stop review").clicked() {
-                run = Some(("review.stop", serde_json::json!({})));
-            }
-        });
-        ui.weak(format!(
-            "Draw {} regions over writing to redact.",
-            review::REDACT_CLASS
-        ));
-        if let Some((id, args)) = run {
-            self.invoke_ui(id, &args);
         }
+        // A second checker's verdict, or the controls to give one.
+        let second = patina_core::review_sheet::second_check_of(slide);
+        if let Some((v, by, at, note)) = second {
+            use patina_core::review_sheet::Verdict;
+            let (colour, what) = match v {
+                Verdict::Confirm => (SUCCESS, "Second check: confirmed"),
+                Verdict::SendBack => (WARNING, "Sent back for changes"),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(colour, what);
+                if let Some(by) = by {
+                    ui.weak(format!("by {by}"));
+                }
+                if let Some(at) = at {
+                    ui.weak(short_time(at));
+                }
+            });
+            if let Some(n) = note.filter(|n| !n.trim().is_empty()) {
+                ui.label(format!("Note: {n}"));
+            }
+        }
+        let signer = patina_core::review::pair(slide, patina_core::review::KEY_BY);
+        let me = patina_api::Viewer::actor(&self.state);
+        if sheet.signed_off.is_some()
+            && !matches!(
+                second,
+                Some((patina_core::review_sheet::Verdict::Confirm, ..))
+            )
+            && signer.is_some_and(|s| s != me)
+        {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.strong("Second check");
+                ui.weak("Look over the answers below. Confirm them, or send the slide back to its reviewer with a note saying what to change.");
+                let id = ui.scope_id().with(("second-check-note", &slide.id));
+                let mut note: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+                let l = ui.label("Note for the reviewer");
+                ui.add(
+                    egui::TextEdit::multiline(&mut note)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(l.id);
+                ui.data_mut(|d| d.insert_temp(id, note.clone()));
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add(egui::Button::new("Confirm sign-off").selected(true))
+                        .clicked()
+                    {
+                        run = Some((
+                            "review.second-check",
+                            serde_json::json!({ "verdict": "confirm", "note": note }),
+                        ));
+                    }
+                    if ui
+                        .add_enabled(!note.trim().is_empty(), egui::Button::new("Send back"))
+                        .on_disabled_hover_text("Write in the note what the reviewer should change")
+                        .clicked()
+                    {
+                        run = Some((
+                            "review.second-check",
+                            serde_json::json!({ "verdict": "send_back", "note": note }),
+                        ));
+                    }
+                });
+            });
+        }
+        let second_look = sheet.signed_off.is_none()
+            && patina_core::review::decision(slide) == Some(patina_core::review::Decision::Unsure);
+        if second_look {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                ui.colored_label(WARNING, "Sent for a second look");
+                if let Some(by) = patina_core::review::pair(slide, patina_core::review::KEY_BY) {
+                    ui.weak(format!("by {by}"));
+                }
+                if let Some(at) = patina_core::review::pair(slide, patina_core::review::KEY_AT) {
+                    ui.weak(short_time(at));
+                }
+            });
+            if let Some(n) = patina_core::review::pair(slide, patina_core::review::KEY_NOTE)
+                .filter(|n| !n.trim().is_empty())
+            {
+                ui.weak(format!("Note: {n}"));
+            }
+        }
+        if sheet.signed_off.is_none() {
+            ui.weak("Each answer is saved as you click it; come back any time to finish.");
+        }
+        let values = self.state.sheet_values(slide);
+        let open_key = sheet.next_open().map(|i| i.key.clone());
+        let textures: Vec<(String, egui::TextureHandle)> = self
+            .state
+            .slide
+            .as_ref()
+            .map(|s| s.associated.clone())
+            .unwrap_or_default();
+        for section in Section::ALL {
+            let items: Vec<_> = sheet.section(section).collect();
+            let open_n = items.iter().filter(|i| i.answer.is_none()).count();
+            let unsure = items.iter().any(|i| i.answer == Some(Answer::Unsure));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if items.is_empty() || open_n == 0 && !unsure {
+                    ui.label(crate::icons::icon(crate::icons::CHECK).color(SUCCESS));
+                } else if unsure && open_n == 0 {
+                    ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                } else {
+                    ui.colored_label(
+                        ACCENT,
+                        egui::RichText::new(section.number().to_string()).strong(),
+                    );
+                }
+                ui.strong(match items.len() {
+                    0 => section.title().to_owned(),
+                    n => format!("{} · {n}", section.title()),
+                });
+                if !items.is_empty() && open_n == 0 {
+                    // What was answered, once the section folds away.
+                    let mut counts: Vec<(Answer, usize)> = Vec::new();
+                    for a in items.iter().filter_map(|i| i.answer) {
+                        match counts.iter_mut().find(|(x, _)| *x == a) {
+                            Some((_, n)) => *n += 1,
+                            None => counts.push((a, 1)),
+                        }
+                    }
+                    let text = counts
+                        .iter()
+                        .map(|(a, n)| format!("{n} {}", a.short()))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    ui.weak(text);
+                }
+            });
+            if items.is_empty() {
+                ui.weak(section.empty());
+                continue;
+            }
+            let active = open_n > 0;
+            egui::CollapsingHeader::new(section.question())
+                // A new id when the section is finished, so it folds away
+                // then and can still be opened again.
+                .id_salt(("sheet-section", section.number(), slide.id.as_str(), active))
+                .default_open(active)
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(crate::icons::icon(crate::icons::INFO).color(ACCENT));
+                        ui.label(egui::RichText::new(section.guidance()).small().color(ACCENT));
+                    });
+                    for item in items {
+                        let current = open_key.as_deref() == Some(item.key.as_str());
+                        let frame = egui::Frame::group(ui.style()).stroke(egui::Stroke::new(
+                            if current { 1.5 } else { 1.0 },
+                            if current {
+                                ACCENT
+                            } else {
+                                ui.visuals().widgets.noninteractive.bg_stroke.color
+                            },
+                        ));
+                        frame.show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal_wrapped(|ui| {
+                                ui.strong(item.number(sheet));
+                                ui.label(&item.title).on_hover_text(&item.details);
+                                let real = item
+                                    .key
+                                    .strip_prefix("field:")
+                                    .and_then(|l| values.get(l));
+                                match (real, &item.excerpt) {
+                                    (Some(v), _) => {
+                                        let short: String = v.chars().take(160).collect();
+                                        let r = ui.add(
+                                            egui::Label::new(egui::RichText::new(&short).monospace())
+                                                .selectable(true),
+                                        );
+                                        if short.len() < v.len() {
+                                            r.on_hover_text(v.as_str());
+                                        }
+                                    }
+                                    (None, Some(x)) => {
+                                        ui.monospace(x).on_hover_text(
+                                            "Masked: the slide's file could not be read here to show the real value",
+                                        );
+                                    }
+                                    (None, None) => {}
+                                }
+                            });
+                            ui.weak(&item.reason);
+                            if let Some(name) = item.key.strip_prefix("image:")
+                                && let Some((_, tex)) = textures.iter().find(|(n, _)| n == name)
+                            {
+                                associated_image(ui, tex);
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                for &a in &item.choices {
+                                    let picked = item.answer == Some(a);
+                                    if ui.selectable_label(picked, a.label(section)).clicked() {
+                                        run = Some((
+                                            "review.answer",
+                                            serde_json::json!({
+                                                "key": item.key,
+                                                "answer": if picked { Value::Null } else { a.id().into() },
+                                            }),
+                                        ));
+                                    }
+                                }
+                                if item.annotation.is_some()
+                                    && ui.small_button("Show").on_hover_text("Zoom to this box").clicked()
+                                {
+                                    run = Some((
+                                        "review.show-item",
+                                        serde_json::json!({ "key": item.key }),
+                                    ));
+                                }
+                            });
+                        });
+                    }
+                });
+        }
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Outcome so far:");
+            ui.label(&o.summary);
+        });
+        if sheet.signed_off.is_some() {
+            // Signed off: nothing more to decide here (a second checker
+            // uses the box above). What is left is the shared copy.
+            use patina_core::review::pair;
+            let is_copy = pair(slide, "review.copy_profile").is_some();
+            let sent_back = pair(slide, patina_core::review_sheet::KEY_SECOND)
+                == Some(patina_core::review_sheet::Verdict::SendBack.id());
+            if is_copy {
+                ui.add_space(6.0);
+                ui.colored_label(SUCCESS, "This is a de-identified copy");
+                ui.weak("Made from a signed-off slide's answers and checked again; it says nothing about the original.");
+            } else if !sent_back {
+                ui.add_space(6.0);
+                ui.strong("Shared copy");
+                let copy = pair(slide, patina_core::review_sheet::KEY_COPY_SLIDE)
+                    .filter(|c| !c.is_empty())
+                    .map(str::to_owned);
+                if let Some(c) = &copy {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(SUCCESS, "De-identified copy made");
+                        if ui.button("Open copy").clicked() {
+                            run = Some(("project.open-slide", serde_json::json!({ "slide": c })));
+                        }
+                    });
+                } else {
+                    ui.weak("Make a copy to share: what you answered strip, drop or redact is left out, the label and macro are left out unless kept, and the copy is checked again. The original is not changed.");
+                }
+                let label = if copy.is_some() {
+                    "Make another copy"
+                } else {
+                    "Make de-identified copy"
+                };
+                if ui.button(label).clicked() {
+                    run = Some(("review.make-copy", serde_json::json!({})));
+                }
+            }
+            return run;
+        }
+        let l = ui.label("Note");
+        let edit = ui
+            .add(
+                egui::TextEdit::multiline(&mut self.state.review_note.text)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(l.id);
+        let note = self.state.review_note.text.clone();
+        let saved = patina_core::review::pair(slide, patina_core::review::KEY_NOTE).unwrap_or("");
+        if edit.lost_focus() && note.trim() != saved.trim() {
+            run = Some(("review.note", serde_json::json!({ "note": note })));
+        }
+        let ready = o.answered == o.total && o.unsure == 0;
+        ui.horizontal_wrapped(|ui| {
+            let b = ui
+                .add_enabled(ready, egui::Button::new("Sign off").selected(ready))
+                .on_disabled_hover_text(if o.unsure > 0 {
+                    "Some items are unsure: send the slide for a second look"
+                } else {
+                    "Answer every item to sign off"
+                });
+            if b.clicked() {
+                run = Some(("review.sign-off", serde_json::json!({ "note": note })));
+            }
+            if ui
+                .add_enabled(
+                    !second_look || note.trim() != saved.trim(),
+                    egui::Button::new(if second_look {
+                        "Update second-look note"
+                    } else {
+                        "Send for a second look"
+                    }),
+                )
+                .on_hover_text("Mark the slide unsure, with your note; its PHI status stays")
+                .on_disabled_hover_text("Already sent for a second look")
+                .clicked()
+            {
+                run = Some(("review.second-look", serde_json::json!({ "note": note })));
+            }
+        });
+        if !ready && sheet.signed_off.is_none() {
+            // Say exactly what stands in the way, by item number.
+            let list = |unsure: bool| {
+                sheet
+                    .items
+                    .iter()
+                    .filter(|i| {
+                        if unsure {
+                            i.answer == Some(Answer::Unsure)
+                        } else {
+                            i.answer.is_none()
+                        }
+                    })
+                    .map(|i| i.number(sheet))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let open = o.total - o.answered;
+            if open > 0 {
+                ui.colored_label(
+                    WARNING,
+                    format!(
+                        "Sign off needs every item answered: {} left ({}).",
+                        open,
+                        list(false)
+                    ),
+                );
+            }
+            if o.unsure > 0 {
+                ui.colored_label(
+                    WARNING,
+                    format!(
+                        "Unsure: {}. Change those answers to sign off, or send the slide for a second look.",
+                        list(true)
+                    ),
+                );
+            }
+        }
+        run
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -4171,6 +4940,7 @@ impl ViewerApp {
             );
         }
         let overlay_loaded = self.compare_paint_overlay(&painter, screen_e);
+        let labels = self.state.sheet_labels();
         let st = &mut self.state;
         let Some(s) = &mut st.slide else { return };
 
@@ -4179,6 +4949,7 @@ impl ViewerApp {
             show: !st.hidden.contains(&Layer::Annotations),
             fill: !st.hidden.contains(&Layer::AnnotationFill),
             names: !st.hidden.contains(&Layer::AnnotationNames),
+            labels,
         };
         if !st.hidden.contains(&Layer::Detections) {
             analysis::paint(
@@ -5903,6 +6674,10 @@ impl eframe::App for ViewerApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // A text field that had focus as the frame began may give it up while
+        // the UI is built (Enter submits and leaves a single-line field); the
+        // key it took must not also run a shortcut.
+        let typing = ctx.egui_wants_keyboard_input();
         // Time spent building and drawing the last frame, without the idle
         // wait between frames.
         if let Some(cpu) = frame.info().cpu_usage {
@@ -6058,7 +6833,7 @@ impl eframe::App for ViewerApp {
         }
         // Keyboard shortcuts after the canvas and dialogs, so a polygon being
         // drawn takes Enter and an open dialog takes Escape first.
-        self.shortcuts(&ctx);
+        self.shortcuts(&ctx, typing);
         #[cfg(target_os = "macos")]
         self.native_menu_frame(&ctx);
         for (id, args) in std::mem::take(&mut self.pending) {
@@ -6079,6 +6854,38 @@ impl eframe::App for ViewerApp {
         {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
+    }
+}
+
+impl State {
+    /// Fetch every workflow of a server project in full and show them in
+    /// its progress window.
+    fn load_progress(&mut self, server: &str, project: &str) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let list = store.workflows(project, None).map_err(|e| e.to_string())?;
+        let mut full = Vec::new();
+        for w in list.as_array().into_iter().flatten() {
+            if let Some(id) = w["id"].as_str() {
+                full.push(
+                    store
+                        .workflows(project, Some(id))
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+        }
+        let e = self
+            .servers
+            .find_mut(server)
+            .ok_or_else(|| format!("no server {server}"))?;
+        let name = e
+            .projects
+            .iter()
+            .find(|p| p.info.id == project)
+            .map_or_else(|| project.to_owned(), |p| p.info.name.clone());
+        let p = crate::work_ui::Progress::new(project, &name, &full);
+        let out = serde_json::json!({ "project": project, "workflows": full });
+        e.progress = Some(p);
+        Ok(out)
     }
 }
 
