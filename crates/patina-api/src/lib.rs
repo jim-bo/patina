@@ -771,10 +771,11 @@ pub enum Menu {
     Image,
     Objects,
     Analyze,
+    Data,
 }
 
 impl Menu {
-    pub const ALL: [Menu; 7] = [
+    pub const ALL: [Menu; 8] = [
         Menu::File,
         Menu::Edit,
         Menu::View,
@@ -782,6 +783,7 @@ impl Menu {
         Menu::Image,
         Menu::Objects,
         Menu::Analyze,
+        Menu::Data,
     ];
 
     pub fn title(self) -> &'static str {
@@ -793,6 +795,7 @@ impl Menu {
             Menu::Image => "Image",
             Menu::Objects => "Objects",
             Menu::Analyze => "Analyze",
+            Menu::Data => "Data",
         }
     }
 }

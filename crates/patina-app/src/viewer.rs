@@ -3123,9 +3123,41 @@ impl ViewerApp {
         result
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    /// Draw the Data catalog screen in place of the viewer.
+    fn catalog_screen(&mut self, ui: &mut egui::Ui) {
+        let config = self.state.config_dir.clone();
+        let targets = crate::catalog::Targets {
+            project: self
+                .state
+                .project
+                .as_ref()
+                .filter(|s| !s.library_view)
+                .map(|s| (s.info.name.clone(), s.source.clone())),
+            project_server: self
+                .state
+                .project
+                .as_ref()
+                .filter(|s| !s.library_view)
+                .and_then(|s| s.server_url.clone()),
+            servers: self
+                .state
+                .servers
+                .entries
+                .iter()
+                .filter(|e| e.store.is_some())
+                .map(|e| crate::catalog::ServerChoice {
+                    url: e.url.clone(),
+                    name: e.label(),
+                })
+                .collect(),
+        };
+        crate::catalog::screen(ui, &mut self.state.catalog, config.as_deref(), &targets);
+    }
+
     /// Run a command for the person at the keyboard; errors go to the
     /// status line.
-    /// Add the slides the Public datasets window picked: to the open
+    /// Add the slides the Data catalog picked: to the open
     /// project (in the background when it is on a server), or to a project
     /// on a signed-in server. The outcome shows in the window.
     #[cfg(not(target_arch = "wasm32"))]
@@ -5084,13 +5116,13 @@ impl ViewerApp {
         self.auto.queue.push_back((cmd, None));
     }
 
-    /// True while the Public datasets window lists a dataset or runs a job.
+    /// True while the Data catalog lists a dataset or runs a job.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn catalog_busy(&self) -> bool {
         self.state.catalog.busy() || self.state.catalog.browse.job.is_some()
     }
 
-    /// The outcome the Public datasets window shows in its action bar.
+    /// The outcome the Data catalog shows in its action bar.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn catalog_message(&self) -> Option<String> {
         self.state
@@ -6725,7 +6757,15 @@ impl eframe::App for ViewerApp {
         } else {
             self.menu_bar(ui);
         }
-        if self.state.project_browser_visible() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let catalog_open = self.state.catalog.open;
+        #[cfg(target_arch = "wasm32")]
+        let catalog_open = false;
+        if catalog_open {
+            // The Data catalog takes the whole window until closed.
+            #[cfg(not(target_arch = "wasm32"))]
+            self.catalog_screen(ui);
+        } else if self.state.project_browser_visible() {
             if let Some(p) = &mut self.state.project {
                 crate::project_ui::browser(ui, p, &mut self.pending);
             }
@@ -6769,34 +6809,9 @@ impl eframe::App for ViewerApp {
         self.url_dialog(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let config = self.state.config_dir.clone();
-            let targets = crate::catalog::Targets {
-                project: self
-                    .state
-                    .project
-                    .as_ref()
-                    .filter(|s| !s.library_view)
-                    .map(|s| (s.info.name.clone(), s.source.clone())),
-                project_server: self
-                    .state
-                    .project
-                    .as_ref()
-                    .filter(|s| !s.library_view)
-                    .and_then(|s| s.server_url.clone()),
-                servers: self
-                    .state
-                    .servers
-                    .entries
-                    .iter()
-                    .filter(|e| e.store.is_some())
-                    .map(|e| crate::catalog::ServerChoice {
-                        url: e.url.clone(),
-                        name: e.label(),
-                    })
-                    .collect(),
-            };
-            crate::catalog::window(&ctx, &mut self.state.catalog, config.as_deref(), &targets);
             if let Some(url) = self.state.catalog.want_open.take() {
+                // Show the slide: leave the catalog screen.
+                self.state.catalog.open = false;
                 self.state.open_target(&url);
             }
             if let Some(args) = self.state.catalog.want_add.take() {

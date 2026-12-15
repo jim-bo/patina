@@ -1,5 +1,5 @@
-//! Public datasets in the app: the `catalog.*` commands and the File >
-//! Public datasets window.
+//! Public datasets in the app: the `catalog.*` commands and the Data
+//! catalog screen.
 //!
 //! Offline by default (CI must not depend on the network). With
 //! `PATINA_NETWORK_TESTS=1` the live test resolves CAMELYON16 from its S3
@@ -133,10 +133,90 @@ fn catalog_commands_offline() {
     );
     assert!(e.contains("download"), "{e}");
 
-    // The window opens and draws.
+    // Search: words and facets, with counts per facet value.
+    let s = run(
+        &mut h,
+        "catalog.search",
+        json!({"query": "breast has:region-annotations"}),
+    );
+    assert_eq!(s["count"], 1, "{s}");
+    assert_eq!(s["datasets"][0]["id"], "camelyon16");
+    assert_eq!(s["datasets"][0]["loads"], "streams");
+    assert_eq!(s["datasets"][0]["licence_class"], "open");
+    let has = s["facets"]["has"].as_array().unwrap();
+    assert!(
+        has.iter()
+            .any(|v| v["value"] == "region-annotations" && v["picked"] == true),
+        "{s}"
+    );
+    let all = run(&mut h, "catalog.search", json!({}));
+    assert_eq!(all["count"], 6, "every entry, the group's own too");
+    let none = run(
+        &mut h,
+        "catalog.search",
+        json!({"query": "organ:eye licence:open"}),
+    );
+    assert_eq!(none["count"], 0);
+
+    // The screen opens and draws.
     run(&mut h, "catalog.browse", json!({}));
     h.run_steps(3);
     let _ = h.render();
+}
+
+/// The Data catalog screen: search, pick a facet, open a dataset. With
+/// `PATINA_SCREENSHOT_DIR` it saves each step.
+#[test]
+fn data_catalog_search_screen() {
+    use egui_kittest::kittest::Queryable;
+    let config = temp_dir("screen");
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let shots = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from);
+    let shot = |h: &mut Harness<'_, ViewerApp>, name: &str| {
+        if let Some(out) = &shots {
+            std::fs::create_dir_all(out).unwrap();
+            h.render().unwrap().save(out.join(name)).unwrap();
+        }
+    };
+    run(&mut h, "catalog.browse", json!({"query": "breast"}));
+    h.run_steps(4);
+    assert!(h.query_by_label("Data catalog").is_some());
+    assert!(
+        h.query_by_label("1 dataset").is_some(),
+        "breast finds CAMELYON16 only"
+    );
+    shot(&mut h, "data-catalog-search.png");
+
+    // Clear the words, then pick an organ: only that study is left.
+    h.get_by_label("Clear").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("5 datasets").is_some());
+    h.get_by_label("Eye  1").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("1 dataset").is_some());
+    assert!(
+        h.query_by_label("Organ: Eye ×").is_some(),
+        "the pick shows as a chip"
+    );
+    shot(&mut h, "data-catalog-facet.png");
+
+    // Open the dataset: its slides page, with the way back.
+    h.get_by_label("Open dataset").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("‹ Data catalog").is_some());
+    h.get_by_label("‹ Data catalog").click();
+    h.run_steps(3);
+    assert!(
+        h.query_by_label("Open dataset").is_some(),
+        "back on the search"
+    );
+    h.get_by_label("Close").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Data catalog").is_none(), "closed");
 }
 
 #[test]
@@ -294,7 +374,7 @@ fn catalog_slides_join_a_project_with_their_catalog_info() {
     assert!(e.contains("download-only"), "{e}");
 }
 
-/// The Public datasets window on a TCGA study: choosing it lists its slides
+/// The Data catalog on a TCGA study: choosing it lists its slides
 /// from the saved lock (no Resolve step), and the action bar's Add button
 /// puts every slide in the library with its case. With
 /// `PATINA_SCREENSHOT_DIR` it saves the window.

@@ -1,5 +1,6 @@
-//! Public datasets: the `catalog.*` commands and the File > Public
-//! datasets window.
+//! Public datasets: the `catalog.*` commands and the Data catalog screen
+//! (Data > Data catalog…), which searches the catalog and shows a dataset's
+//! slides with the actions to add or download them.
 //!
 //! The catalog (`patina_catalog`) lists datasets where their publishers
 //! keep them. Resolving one lists the source and writes a lock file in the
@@ -16,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 
 use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
-use patina_catalog::{Entry, Lock};
+use patina_catalog::{Entry, Facet, Lock, Query};
 
 /// What the app gives the catalog commands.
 pub trait CatalogHost: Viewer {
@@ -42,6 +43,10 @@ pub struct CatalogPanel {
     pub want_add: Option<Value>,
     /// The window's table, target and jobs.
     pub browse: Browse,
+    /// The search box: words and `facet:value` terms.
+    pub search: String,
+    /// Showing the chosen dataset's slides rather than the search.
+    pub dataset_open: bool,
 }
 
 impl CatalogPanel {
@@ -194,10 +199,46 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
                 Some(id) => {
                     p.open = true;
                     p.selected = Some(id.to_owned());
+                    p.dataset_open = true;
+                    p.browse.ticked.clear();
+                    p.browse.labels.clear();
+                    p.browse.project_name.clear();
+                    p.filter.clear();
                 }
-                None => p.open = !p.open,
+                None => {
+                    p.open = !p.open;
+                    p.dataset_open = false;
+                    if let Some(q) = args["query"].as_str() {
+                        p.open = true;
+                        p.search = q.to_owned();
+                    }
+                }
             }
             Ok(Value::Null)
+        }
+        "search" => {
+            let p = h.catalog_panel();
+            let q = Query::parse(args["query"].as_str().unwrap_or(""));
+            let entries = p.entries(config.as_deref());
+            let hits: Vec<Value> = patina_catalog::search(entries, &q)
+                .into_iter()
+                .map(|e| {
+                    let mut j = e.summary();
+                    j["description"] = e.description.clone().into();
+                    j
+                })
+                .collect();
+            let facets: serde_json::Map<String, Value> = patina_catalog::facet_counts(entries, &q)
+                .into_iter()
+                .map(|(f, vals)| {
+                    let list: Vec<Value> = vals
+                        .iter()
+                        .map(|c| json!({"value": c.value, "count": c.count, "picked": c.picked}))
+                        .collect();
+                    (f.key().to_owned(), Value::Array(list))
+                })
+                .collect();
+            Ok(json!({"query": q.text(), "count": hits.len(), "datasets": hits, "facets": facets}))
         }
         "list" => {
             let p = h.catalog_panel();
@@ -445,12 +486,18 @@ impl Extension for CatalogCommands {
         r.add(
             Command::with_args(
                 "catalog.browse",
-                "Public datasets…",
-                Menu::File,
-                obj(json!({"id": {"type": "string", "description": "Show this dataset"}}), &[]),
+                "Data catalog…",
+                Menu::Data,
+                obj(
+                    json!({
+                        "id": {"type": "string", "description": "Show this dataset's slides"},
+                        "query": {"type": "string", "description": "Or open the search with this query, as for catalog.search"}
+                    }),
+                    &[],
+                ),
                 |v: &mut dyn Viewer, args: &Value| v.catalog("browse", args),
             )
-            .describe("Show the public datasets window: datasets where their publishers keep them, to resolve and stream."),
+            .describe("Show the Data catalog: search public datasets where their publishers keep them, see a dataset's slides, and add them to a project (streamed) or download them."),
         );
         let mut add = |id: &'static str,
                        title: &'static str,
@@ -462,7 +509,7 @@ impl Extension for CatalogCommands {
             let mut c = Command::with_args(
                 id,
                 title,
-                Menu::File,
+                Menu::Data,
                 obj(props, req),
                 move |v: &mut dyn Viewer, args: &Value| v.catalog(op, args),
             )
@@ -473,6 +520,14 @@ impl Extension for CatalogCommands {
             }
             r.add(c);
         };
+        add(
+            "catalog.search",
+            "Search public datasets",
+            json!({"query": {"type": "string", "description": "Words and facet:value terms, all of which must hold; values of one facet are alternatives. Facets: loads (streams, download), has (slides, region-annotations, cell-labels, slide-labels, masks, cell-tables, clinical, embeddings), organ, stain, modality, licence (open, non-commercial, not-stated, other), source (aws, google), state (loadable, verified, retired). Example: \"breast has:region-annotations licence:open\". Empty: every dataset."}}),
+            &[],
+            true,
+            "Search the public dataset catalog. Returns the matching datasets (best first) with their licence, size, contents and how they load, and every facet's values with how many datasets each would match.",
+        );
         let id = json!({"id": {"type": "string", "description": "A dataset id from catalog.list, such as camelyon16"}});
         add(
             "catalog.list",
@@ -531,7 +586,7 @@ impl Extension for CatalogCommands {
             Command::with_args(
                 "catalog.add-to-project",
                 "Add public slides to project",
-                Menu::File,
+                Menu::Data,
                 obj(to_project, &["id"]),
                 |v: &mut dyn Viewer, args: &Value| v.catalog("add", args),
             )
@@ -797,10 +852,11 @@ impl CatalogPanel {
     }
 }
 
-/// Draw the window. A slide to open lands in `panel.want_open`, an add in
-/// `panel.browse.want_add_to`.
-pub fn window(
-    ctx: &egui::Context,
+/// Draw the Data catalog over the whole window: the search page, or one
+/// dataset's slides with the action bar. A slide to open lands in
+/// `panel.want_open`, an add in `panel.browse.want_add_to`.
+pub fn screen(
+    ui: &mut egui::Ui,
     panel: &mut CatalogPanel,
     config: Option<&std::path::Path>,
     targets: &Targets,
@@ -808,235 +864,611 @@ pub fn window(
     if !panel.open {
         return;
     }
+    let ctx = ui.ctx().clone();
     panel.poll(config);
     panel.poll_job();
     if panel.busy() || panel.browse.job.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
-    let mut open = !crate::dialog::escape(ctx);
-    crate::dialog::window("Public datasets", ctx)
-        .default_size([1040.0, 660.0])
-        .min_width(820.0)
-        .min_height(460.0)
-        .resizable(true)
-        .open(&mut open)
-        .show(ctx, |ui| {
-            let entries: Vec<Entry> = panel.entries(config).to_vec();
-            // Left: the datasets.
-            egui::Panel::left("catalog-datasets")
-                .resizable(true)
-                .default_size(280.0)
-                .min_size(200.0)
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new(
-                            "Datasets where their publishers keep them. Slides stream from there; nothing is re-served.",
-                        )
-                        .weak()
-                        .small(),
-                    );
-                    for e in &panel.errors {
-                        ui.colored_label(egui::Color32::from_rgb(220, 120, 60), e);
-                    }
-                    ui.add_space(4.0);
-                    egui::ScrollArea::vertical().id_salt("catalog-dataset-list").show(ui, |ui| {
-                        for e in &entries {
-                            let sel = panel.selected.as_deref() == Some(e.id.as_str());
-                            let text = egui::RichText::new(&e.title).strong();
-                            let r = ui.add(egui::Button::selectable(sel, text).wrap());
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{} slides · {} · {}",
-                                    e.slides,
-                                    gb(e.size_bytes),
-                                    e.licence
-                                ))
-                                .small()
-                                .weak(),
-                            );
-                            ui.add_space(4.0);
-                            if r.clicked() && !sel {
-                                panel.selected = Some(e.id.clone());
-                                panel.filter.clear();
-                                panel.browse.ticked.clear();
-                                panel.browse.labels.clear();
-                                panel.browse.project_name = e.title.clone();
-                            }
-                        }
-                    });
-                });
-            let Some(id) = panel.selected.clone() else {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    ui.centered_and_justified(|ui| ui.label("Choose a dataset on the left."));
-                });
-                return;
-            };
-            let Some(e) = entries.iter().find(|e| e.id == id).cloned() else {
-                return;
-            };
-            if panel.browse.project_name.is_empty() {
-                panel.browse.project_name = e.title.clone();
-            }
-            // Listing is cheap (a second or so): do it on choosing.
-            let has_lock = panel.load_lock(&id, config).is_some();
-            if !has_lock && !panel.busy() && panel.browse.auto_listed.insert(id.clone()) {
-                panel.start_resolve(&e);
-            }
-            let lock = panel.load_lock(&id, config).cloned();
-            let f = panel.filter.to_lowercase();
-            let mut rows: Vec<patina_catalog::LockRow> = lock
-                .as_ref()
-                .map(|l| {
-                    l.rows
-                        .iter()
-                        .filter(|r| r.role == "slide")
-                        .filter(|r| {
-                            panel.browse.labels.is_empty() || panel.browse.labels.contains(&r.dataset)
-                        })
-                        .filter(|r| {
-                            f.is_empty()
-                                || r.slide.to_lowercase().contains(&f)
-                                || r.case.to_lowercase().contains(&f)
-                                || r.dataset.to_lowercase().contains(&f)
-                        })
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            let b = &panel.browse;
-            let key = |r: &patina_catalog::LockRow| match b.sort {
-                SortBy::Case => (r.case.clone(), r.slide.clone(), 0),
-                SortBy::Slide => (r.slide.clone(), String::new(), 0),
-                SortBy::Label => (r.dataset.clone(), r.case.clone(), 0),
-                SortBy::Size => (String::new(), String::new(), r.size),
-            };
-            rows.sort_by_key(key);
-            if panel.browse.descending {
-                rows.reverse();
-            }
-            // What the actions act on: the ticked slides, else all shown.
-            let ticked: Vec<&patina_catalog::LockRow> = rows
-                .iter()
-                .filter(|r| panel.browse.ticked.contains(&r.key))
-                .collect();
-            let chosen: Vec<&patina_catalog::LockRow> = if ticked.is_empty() {
-                rows.iter().collect()
-            } else {
-                ticked
-            };
-            let chosen_bytes: u64 = chosen.iter().map(|r| r.size).sum();
-            let what = if panel.browse.ticked.is_empty() {
-                format!("{} slides", chosen.len())
-            } else {
-                format!("{} ticked slides", chosen.len())
-            };
+    if crate::dialog::escape(&ctx) {
+        if panel.dataset_open {
+            panel.dataset_open = false;
+        } else {
+            panel.open = false;
+            return;
+        }
+    }
+    let entries: Vec<Entry> = panel.entries(config).to_vec();
+    let chosen = panel
+        .selected
+        .as_ref()
+        .and_then(|id| entries.iter().find(|e| &e.id == id))
+        .cloned();
+    match chosen {
+        Some(e) if panel.dataset_open => dataset_page(ui, panel, config, targets, &e),
+        _ => {
+            panel.dataset_open = false;
+            search_page(ui, panel, &entries);
+        }
+    }
+}
 
-            // Bottom: the actions, always in view.
-            egui::Panel::bottom("catalog-actions")
-                .resizable(false)
-                .show(ui, |ui| {
-                    ui.add_space(6.0);
-                    action_bar(ui, panel, &e, lock.as_ref(), &chosen, chosen_bytes, &what, targets);
-                    ui.add_space(4.0);
-                });
+/// Make `e` the chosen dataset, clearing the last one's table state.
+fn choose(panel: &mut CatalogPanel, e: &Entry) {
+    if panel.selected.as_deref() != Some(e.id.as_str()) {
+        panel.selected = Some(e.id.clone());
+        panel.filter.clear();
+        panel.browse.ticked.clear();
+        panel.browse.labels.clear();
+        panel.browse.project_name = e.title.clone();
+    }
+}
 
-            egui::CentralPanel::default().show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.heading(&e.title);
-                });
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{} · {} · terms: {}",
-                        e.source_url(),
-                        e.licence,
-                        e.terms
-                    ))
-                    .small()
-                    .weak(),
-                );
-                egui::CollapsingHeader::new("About this dataset")
-                    .id_salt(("catalog-about", &id))
-                    .default_open(false)
-                    .show(ui, |ui| {
-                        if !e.description.is_empty() {
-                            ui.label(&e.description);
-                        }
-                        if !e.licence_note.is_empty() {
-                            ui.label(egui::RichText::new(&e.licence_note).weak());
-                        }
-                        if !e.citation.is_empty() {
-                            ui.label(format!("Cite: {}", e.citation));
-                        }
-                        if !e.homepage.is_empty() {
-                            ui.hyperlink(&e.homepage);
-                        }
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(!panel.busy(), egui::Button::new("List the source again"))
-                                .on_hover_text("Ask the source for its files again and save a new lock file")
-                                .clicked()
-                            {
-                                panel.start_resolve(&e);
-                            }
-                            if let Some(l) = &lock {
-                                ui.label(egui::RichText::new(format!("listed {}", l.resolved)).small().weak());
-                            }
-                        });
-                    });
-                if panel.busy() {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(&panel.status);
-                    });
-                } else if lock.is_none() && !panel.status.is_empty() {
-                    ui.colored_label(egui::Color32::from_rgb(220, 120, 60), &panel.status);
+/// A facet value as shown beside its count.
+fn facet_value(f: Facet, v: &str) -> String {
+    match (f, v) {
+        (Facet::Loads, "streams") => "Streams from source".into(),
+        (Facet::Loads, "download") => "Download only".into(),
+        (Facet::Licence, "open") => "Open (CC0, CC BY)".into(),
+        (Facet::Licence, "non-commercial") => "Non-commercial".into(),
+        (Facet::Licence, "not-stated") => "Not stated".into(),
+        (Facet::Source, "aws") => "Amazon S3".into(),
+        (Facet::Source, "google") => "Google Cloud".into(),
+        (Facet::Stain, _) if v.contains("&") || v.len() <= 4 => v.to_uppercase(),
+        _ => {
+            let v = v.replace('-', " ");
+            let mut c = v.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        }
+    }
+}
+
+/// A small rounded tag.
+fn chip(ui: &mut egui::Ui, text: &str, kind: Chip) {
+    let (fill, fg) = match (kind, ui.visuals().dark_mode) {
+        (Chip::Good, true) => (
+            egui::Color32::from_rgb(29, 77, 53),
+            egui::Color32::from_rgb(185, 240, 208),
+        ),
+        (Chip::Good, false) => (
+            egui::Color32::from_rgb(217, 242, 227),
+            egui::Color32::from_rgb(20, 83, 45),
+        ),
+        (Chip::Warn, true) => (
+            egui::Color32::from_rgb(90, 58, 20),
+            egui::Color32::from_rgb(255, 217, 168),
+        ),
+        (Chip::Warn, false) => (
+            egui::Color32::from_rgb(253, 231, 214),
+            egui::Color32::from_rgb(124, 45, 18),
+        ),
+        (Chip::Plain, _) => (ui.visuals().faint_bg_color, ui.visuals().text_color()),
+    };
+    egui::Frame::new()
+        .fill(fill)
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::symmetric(7, 1))
+        .show(ui, |ui| {
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).small().color(fg))
+                    .wrap_mode(egui::TextWrapMode::Extend),
+            );
+        });
+}
+
+#[derive(Clone, Copy)]
+enum Chip {
+    Good,
+    Warn,
+    Plain,
+}
+
+/// The chips for an entry: how it loads, licence, contents.
+fn entry_chips(ui: &mut egui::Ui, e: &Entry) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        match patina_catalog::search::loads(e) {
+            "streams" => chip(ui, "Streams", Chip::Good),
+            _ => chip(ui, "Download only", Chip::Plain),
+        }
+        let class = patina_catalog::search::licence_class(&e.licence);
+        let licence = if e.licence == "NOASSERTION" {
+            "Licence not stated"
+        } else {
+            e.licence.as_str()
+        };
+        chip(
+            ui,
+            licence,
+            if class == "open" {
+                Chip::Plain
+            } else {
+                Chip::Warn
+            },
+        );
+        for c in e.contents.iter().filter(|c| c.as_str() != "slides") {
+            chip(ui, &facet_value(Facet::Has, c), Chip::Plain);
+        }
+        if e.state == "verified" {
+            chip(ui, "Verified", Chip::Plain);
+        }
+        if e.state == "retired" {
+            chip(ui, "Retired", Chip::Warn);
+        }
+    });
+}
+
+fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
+    let q = Query::parse(&panel.search);
+    let hits: Vec<Entry> = patina_catalog::search(entries, &q)
+        .into_iter()
+        .cloned()
+        .collect();
+    egui::Panel::top("catalog-search-bar").show(ui, |ui| {
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.heading("Data catalog");
+            ui.add_space(12.0);
+            let w = (ui.available_width() - 150.0).max(220.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut panel.search)
+                    .hint_text("Search: breast, camelyon, organ:breast has:region-annotations")
+                    .desired_width(w),
+            );
+            if !panel.search.is_empty() && ui.button("Clear").clicked() {
+                panel.search.clear();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .button("Close")
+                    .on_hover_text("Back to the viewer (Esc)")
+                    .clicked()
+                {
+                    panel.open = false;
                 }
-                let Some(lock) = &lock else { return };
-                ui.separator();
-                // Filters: search, label chips, grouping.
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut panel.filter)
-                            .hint_text("Search slide or case")
-                            .desired_width(200.0),
-                    );
-                    let labels: std::collections::BTreeSet<String> = lock
-                        .rows
-                        .iter()
-                        .filter(|r| r.role == "slide" && !r.dataset.is_empty())
-                        .map(|r| r.dataset.clone())
-                        .collect();
-                    for l in &labels {
-                        let on = panel.browse.labels.contains(l);
-                        let n = lock.rows.iter().filter(|r| r.role == "slide" && &r.dataset == l).count();
-                        if ui.selectable_label(on, format!("{} {n}", dataset_name(l))).clicked() {
-                            if on {
-                                panel.browse.labels.remove(l);
-                            } else {
-                                panel.browse.labels.insert(l.clone());
-                            }
-                        }
-                    }
-                    ui.separator();
-                    ui.checkbox(&mut panel.browse.group_by_case, "Group by case");
-                    let cases: std::collections::BTreeSet<&str> = rows.iter().map(|r| r.case.as_str()).collect();
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} slides, {} cases, {}",
-                            rows.len(),
-                            cases.len(),
-                            gb(rows.iter().map(|r| r.size).sum())
-                        ))
-                        .weak(),
-                    );
-                });
-                ui.add_space(2.0);
-                slide_table(ui, panel, &rows);
             });
         });
-    if !open {
-        panel.open = false;
+        if !q.facets.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                for (f, vs) in &q.facets {
+                    for v in vs {
+                        if ui
+                            .button(format!("{}: {} ×", f.title(), facet_value(*f, v)))
+                            .on_hover_text("Remove this filter")
+                            .clicked()
+                        {
+                            let mut q2 = q.clone();
+                            q2.unpick(*f, v);
+                            panel.search = q2.text();
+                        }
+                    }
+                }
+            });
+        }
+        for e in &panel.errors {
+            ui.colored_label(egui::Color32::from_rgb(220, 120, 60), e);
+        }
+        ui.add_space(6.0);
+    });
+    egui::Panel::left("catalog-facets")
+        .resizable(false)
+        .default_size(220.0)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("catalog-facets")
+                .show(ui, |ui| {
+                    ui.add_space(6.0);
+                    for (f, values) in patina_catalog::facet_counts(entries, &q) {
+                        // Every entry in one state, or one source, says nothing.
+                        if values.len() < 2 && !values.iter().any(|c| c.picked) {
+                            continue;
+                        }
+                        ui.label(
+                            egui::RichText::new(f.title().to_uppercase())
+                                .small()
+                                .weak()
+                                .strong(),
+                        );
+                        for c in values {
+                            let text = format!("{}  {}", facet_value(f, &c.value), c.count);
+                            if ui.add(egui::Button::selectable(c.picked, text)).clicked() {
+                                let mut q2 = q.clone();
+                                if c.picked {
+                                    q2.unpick(f, &c.value);
+                                } else {
+                                    q2.pick(f, &c.value);
+                                }
+                                panel.search = q2.text();
+                            }
+                        }
+                        ui.add_space(10.0);
+                    }
+                });
+        });
+    let shown = panel
+        .selected
+        .as_ref()
+        .and_then(|id| hits.iter().find(|e| &e.id == id))
+        .or(hits.first())
+        .cloned();
+    if let Some(e) = &shown {
+        egui::Panel::right("catalog-preview")
+            .resizable(true)
+            .default_size(330.0)
+            .min_size(260.0)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("catalog-preview")
+                    .show(ui, |ui| {
+                        preview(ui, panel, e);
+                    });
+            });
     }
+    egui::CentralPanel::default().show(ui, |ui| {
+        let n = hits.len();
+        ui.label(
+            egui::RichText::new(match n {
+                1 => "1 dataset".to_owned(),
+                n => format!("{n} datasets"),
+            })
+            .weak(),
+        );
+        ui.add_space(4.0);
+        if hits.is_empty() {
+            ui.label("No datasets match. Remove a filter or try other words.");
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("catalog-results")
+            .show(ui, |ui| {
+                for e in &hits {
+                    let on = shown.as_ref().is_some_and(|s| s.id == e.id);
+                    let v = ui.visuals();
+                    let frame = egui::Frame::group(ui.style())
+                        .fill(if on {
+                            v.selection.bg_fill.gamma_multiply(0.35)
+                        } else {
+                            v.extreme_bg_color
+                        })
+                        .stroke(if on {
+                            v.selection.stroke
+                        } else {
+                            v.widgets.noninteractive.bg_stroke
+                        })
+                        .corner_radius(8.0)
+                        .inner_margin(egui::Margin::symmetric(12, 10));
+                    let r = frame
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(&e.title).strong());
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            egui::RichText::new(format!(
+                                                "{} slides · {}",
+                                                e.slides,
+                                                gb(e.size_bytes)
+                                            ))
+                                            .small()
+                                            .weak(),
+                                        );
+                                    },
+                                );
+                            });
+                            if !e.description.is_empty() {
+                                ui.label(egui::RichText::new(&e.description).small());
+                            }
+                            entry_chips(ui, e);
+                        })
+                        .response
+                        .interact(egui::Sense::click());
+                    if r.clicked() {
+                        choose(panel, e);
+                    }
+                    if r.double_clicked() {
+                        choose(panel, e);
+                        panel.dataset_open = true;
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+    });
+}
+
+/// The right-hand summary of the highlighted dataset.
+fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
+    ui.add_space(6.0);
+    ui.heading(&e.title);
+    ui.label(
+        egui::RichText::new(format!("{} · {}", e.version, e.source_url()))
+            .small()
+            .weak(),
+    );
+    ui.add_space(6.0);
+    egui::Grid::new(("catalog-preview-facts", &e.id))
+        .num_columns(2)
+        .striped(false)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            let row = |ui: &mut egui::Ui, k: &str, v: String| {
+                ui.label(egui::RichText::new(k).weak());
+                ui.label(v);
+                ui.end_row();
+            };
+            row(ui, "Slides", e.slides.to_string());
+            row(ui, "Size", gb(e.size_bytes));
+            row(ui, "Licence", e.licence.clone());
+            if !e.organs.is_empty() {
+                row(ui, "Organ", e.organs.join(", "));
+            }
+            if !e.stains.is_empty() {
+                row(ui, "Stain", e.stains.join(", "));
+            }
+            row(
+                ui,
+                "Loads",
+                match patina_catalog::search::loads(e) {
+                    "streams" => "streams from the source".into(),
+                    _ => "download only".into(),
+                },
+            );
+            row(ui, "State", facet_value(Facet::State, &e.state));
+        });
+    ui.add_space(6.0);
+    entry_chips(ui, e);
+    ui.add_space(6.0);
+    if !e.description.is_empty() {
+        ui.label(&e.description);
+    }
+    if !e.licence_note.is_empty() {
+        ui.label(egui::RichText::new(&e.licence_note).small().weak());
+    }
+    if !e.retired.is_empty() {
+        ui.colored_label(
+            egui::Color32::from_rgb(220, 120, 60),
+            format!("Retired: {}", e.retired),
+        );
+    }
+    ui.add_space(4.0);
+    if patina_catalog::search::loads(e) == "streams" {
+        ui.label(
+            egui::RichText::new(format!(
+                "Slides stream from {}. Nothing is copied unless you choose Download.",
+                e.source_url()
+            ))
+            .small(),
+        );
+    }
+    if !e.citation.is_empty() {
+        ui.label(egui::RichText::new(format!("Cite: {}", e.citation)).small());
+    }
+    ui.horizontal_wrapped(|ui| {
+        if !e.homepage.is_empty() {
+            ui.hyperlink_to("Homepage", &e.homepage);
+        }
+        if !e.kb.is_empty() {
+            ui.hyperlink_to(
+                "What the knowledge base says",
+                patina_catalog::kb_url(&e.kb),
+            );
+        }
+    });
+    ui.add_space(10.0);
+    if ui
+        .add(
+            egui::Button::new(egui::RichText::new("Open dataset").strong())
+                .min_size(egui::vec2(140.0, 28.0)),
+        )
+        .on_hover_text("See its slides, then add them to a project or download them")
+        .clicked()
+    {
+        choose(panel, e);
+        panel.dataset_open = true;
+    }
+}
+
+/// One dataset: its slides, filters and the action bar.
+fn dataset_page(
+    ui: &mut egui::Ui,
+    panel: &mut CatalogPanel,
+    config: Option<&std::path::Path>,
+    targets: &Targets,
+    e: &Entry,
+) {
+    let e = e.clone();
+    let id = e.id.clone();
+    if panel.browse.project_name.is_empty() {
+        panel.browse.project_name = e.title.clone();
+    }
+    // Listing is cheap (a second or so): do it on choosing.
+    let has_lock = panel.load_lock(&id, config).is_some();
+    if !has_lock && !panel.busy() && panel.browse.auto_listed.insert(id.clone()) {
+        panel.start_resolve(&e);
+    }
+    let lock = panel.load_lock(&id, config).cloned();
+    let f = panel.filter.to_lowercase();
+    let mut rows: Vec<patina_catalog::LockRow> = lock
+        .as_ref()
+        .map(|l| {
+            l.rows
+                .iter()
+                .filter(|r| r.role == "slide")
+                .filter(|r| {
+                    panel.browse.labels.is_empty() || panel.browse.labels.contains(&r.dataset)
+                })
+                .filter(|r| {
+                    f.is_empty()
+                        || r.slide.to_lowercase().contains(&f)
+                        || r.case.to_lowercase().contains(&f)
+                        || r.dataset.to_lowercase().contains(&f)
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let b = &panel.browse;
+    let key = |r: &patina_catalog::LockRow| match b.sort {
+        SortBy::Case => (r.case.clone(), r.slide.clone(), 0),
+        SortBy::Slide => (r.slide.clone(), String::new(), 0),
+        SortBy::Label => (r.dataset.clone(), r.case.clone(), 0),
+        SortBy::Size => (String::new(), String::new(), r.size),
+    };
+    rows.sort_by_key(key);
+    if panel.browse.descending {
+        rows.reverse();
+    }
+    // What the actions act on: the ticked slides, else all shown.
+    let ticked: Vec<&patina_catalog::LockRow> = rows
+        .iter()
+        .filter(|r| panel.browse.ticked.contains(&r.key))
+        .collect();
+    let chosen: Vec<&patina_catalog::LockRow> = if ticked.is_empty() {
+        rows.iter().collect()
+    } else {
+        ticked
+    };
+    let chosen_bytes: u64 = chosen.iter().map(|r| r.size).sum();
+    let what = if panel.browse.ticked.is_empty() {
+        format!("{} slides", chosen.len())
+    } else {
+        format!("{} ticked slides", chosen.len())
+    };
+
+    // Bottom: the actions, always in view.
+    egui::Panel::bottom("catalog-actions")
+        .resizable(false)
+        .show(ui, |ui| {
+            ui.add_space(6.0);
+            action_bar(
+                ui,
+                panel,
+                &e,
+                lock.as_ref(),
+                &chosen,
+                chosen_bytes,
+                &what,
+                targets,
+            );
+            ui.add_space(4.0);
+        });
+
+    egui::CentralPanel::default().show(ui, |ui| {
+        ui.horizontal(|ui| {
+            if ui
+                .button("‹ Data catalog")
+                .on_hover_text("Back to the search (Esc)")
+                .clicked()
+            {
+                panel.dataset_open = false;
+            }
+            ui.heading(&e.title);
+        });
+        ui.label(
+            egui::RichText::new(format!(
+                "{} · {} · terms: {}",
+                e.source_url(),
+                e.licence,
+                e.terms
+            ))
+            .small()
+            .weak(),
+        );
+        egui::CollapsingHeader::new("About this dataset")
+            .id_salt(("catalog-about", &id))
+            .default_open(false)
+            .show(ui, |ui| {
+                if !e.description.is_empty() {
+                    ui.label(&e.description);
+                }
+                if !e.licence_note.is_empty() {
+                    ui.label(egui::RichText::new(&e.licence_note).weak());
+                }
+                if !e.citation.is_empty() {
+                    ui.label(format!("Cite: {}", e.citation));
+                }
+                if !e.homepage.is_empty() {
+                    ui.hyperlink(&e.homepage);
+                }
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(!panel.busy(), egui::Button::new("List the source again"))
+                        .on_hover_text(
+                            "Ask the source for its files again and save a new lock file",
+                        )
+                        .clicked()
+                    {
+                        panel.start_resolve(&e);
+                    }
+                    if let Some(l) = &lock {
+                        ui.label(
+                            egui::RichText::new(format!("listed {}", l.resolved))
+                                .small()
+                                .weak(),
+                        );
+                    }
+                });
+            });
+        if panel.busy() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(&panel.status);
+            });
+        } else if lock.is_none() && !panel.status.is_empty() {
+            ui.colored_label(egui::Color32::from_rgb(220, 120, 60), &panel.status);
+        }
+        let Some(lock) = &lock else { return };
+        ui.separator();
+        // Filters: search, label chips, grouping.
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut panel.filter)
+                    .hint_text("Search slide or case")
+                    .desired_width(200.0),
+            );
+            let labels: std::collections::BTreeSet<String> = lock
+                .rows
+                .iter()
+                .filter(|r| r.role == "slide" && !r.dataset.is_empty())
+                .map(|r| r.dataset.clone())
+                .collect();
+            for l in &labels {
+                let on = panel.browse.labels.contains(l);
+                let n = lock
+                    .rows
+                    .iter()
+                    .filter(|r| r.role == "slide" && &r.dataset == l)
+                    .count();
+                if ui
+                    .selectable_label(on, format!("{} {n}", dataset_name(l)))
+                    .clicked()
+                {
+                    if on {
+                        panel.browse.labels.remove(l);
+                    } else {
+                        panel.browse.labels.insert(l.clone());
+                    }
+                }
+            }
+            ui.separator();
+            ui.checkbox(&mut panel.browse.group_by_case, "Group by case");
+            let cases: std::collections::BTreeSet<&str> =
+                rows.iter().map(|r| r.case.as_str()).collect();
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} slides, {} cases, {}",
+                    rows.len(),
+                    cases.len(),
+                    gb(rows.iter().map(|r| r.size).sum())
+                ))
+                .weak(),
+            );
+        });
+        ui.add_space(2.0);
+        slide_table(ui, panel, &rows);
+    });
 }
 
 const W_TICK: f32 = 22.0;

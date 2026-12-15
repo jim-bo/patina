@@ -16,6 +16,11 @@ slides = 399
 size_bytes = 762_000_000_000
 description = "Sentinel lymph node sections from Radboud UMC and UMC Utrecht, with tumour annotations. The TIFFs carry no pixel size; it is about 0.24 µm (Radboud) or 0.23 µm (Utrecht)."
 
+organs = ["lymph node", "breast"]
+contents = ["slides", "region-annotations", "slide-labels", "masks"]
+kb = "camelyon16"
+state = "verified"
+
 [source]
 adapter = "s3"
 bucket = "camelyon-dataset"

@@ -20,6 +20,10 @@ slides = 82
 size_bytes = 4_560_000_000_000
 description = "Each case is a same-section pair: the Orion image and an H&E registered to it."
 
+organs = ["colorectum"]
+contents = ["slides", "masks", "cell-tables"]
+kb = "orion-crc"
+
 [source]
 adapter = "s3"
 bucket = "lin-2023-orion-crc"
