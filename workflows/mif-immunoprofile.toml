@@ -8,7 +8,7 @@
 id = "mif-immunoprofile"
 version = 1
 name = "ImmunoProfile mIF"
-description = "Pathologist checks the H&E, technicians pick 3 to 6 ROIs and draw the tumour border for the pathologist to approve, train a cell classifier, the slide is scored for CD8, PD-1, FOXP3 and PD-L1, and a pathologist signs out."
+description = "Pathologist checks the H&E, technicians pick 3 to 6 ROIs and draw the tumour border for the pathologist to approve, set the marker thresholds, the slide is scored for CD8, PD-1, FOXP3 and PD-L1 (TPS, CPS), and a pathologist signs out."
 unit = "case"
 roles = ["pathologist", "technician"]
 sources = [
