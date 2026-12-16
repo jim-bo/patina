@@ -35,6 +35,13 @@ pub trait ByteSource: Send + Sync {
 
     /// Where the bytes come from: a path or a URL. For messages.
     fn location(&self) -> &str;
+
+    /// A file kept beside this source's cached blocks, for what a reader
+    /// works out once per file (a DICOM frame table). `None` when the
+    /// source has no cache folder.
+    fn side_path(&self, _name: &str) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// A local file.

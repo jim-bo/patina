@@ -103,10 +103,11 @@ impl Facet {
 /// How the dataset's slides load: `streams` when any slide rule streams,
 /// else `download`.
 pub fn loads(e: &Entry) -> &'static str {
-    let streams = e
-        .files
-        .iter()
-        .any(|r| r.role == "slide" && r.action != "download");
+    // IDC series folders always stream.
+    let streams = e.source.adapter == "idc"
+        || e.files
+            .iter()
+            .any(|r| r.role == "slide" && r.action != "download");
     if streams { "streams" } else { "download" }
 }
 
@@ -134,7 +135,7 @@ pub fn licence_class(spdx: &str) -> &'static str {
 /// Where the data lives, as a short word: `aws`, `google`, or the adapter.
 pub fn source(e: &Entry) -> &str {
     match e.source.adapter.as_str() {
-        "s3" => "aws",
+        "s3" | "idc" => "aws",
         "gcs" => "google",
         a => a,
     }
@@ -415,7 +416,8 @@ mod tests {
             Some("camelyon16")
         );
         assert_eq!(ids("has:region-annotations"), vec!["camelyon16"]);
-        assert_eq!(ids("licence:open"), vec!["camelyon16"]);
+        assert_eq!(ids("licence:open"), vec!["camelyon16", "cptac-ov"]);
+        assert_eq!(ids("ovary"), vec!["cptac-ov"]);
         // Values of one facet are alternatives.
         let mut two = ids("organ:eye organ:\"bile duct\"");
         two.sort();

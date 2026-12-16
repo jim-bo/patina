@@ -86,6 +86,7 @@ fn catalog_commands_offline() {
         ids,
         [
             "camelyon16",
+            "cptac-ov",
             "orion-crc",
             "our-bucket",
             "tcga-chol",
@@ -150,7 +151,7 @@ fn catalog_commands_offline() {
         "{s}"
     );
     let all = run(&mut h, "catalog.search", json!({}));
-    assert_eq!(all["count"], 6, "every entry, the group's own too");
+    assert_eq!(all["count"], 7, "every entry, the group's own too");
     let none = run(
         &mut h,
         "catalog.search",
@@ -194,7 +195,7 @@ fn data_catalog_search_screen() {
     // Clear the words, then pick an organ: only that study is left.
     h.get_by_label("Clear").click();
     h.run_steps(3);
-    assert!(h.query_by_label("5 datasets").is_some());
+    assert!(h.query_by_label("6 datasets").is_some());
     h.get_by_label("Eye  1").click();
     h.run_steps(3);
     assert!(h.query_by_label("1 dataset").is_some());
@@ -416,6 +417,57 @@ fn catalog_slides_join_a_project_with_their_catalog_info() {
         json!({ "id": "camelyon16", "filter": "test" }),
     );
     assert!(e.contains("download-only"), "{e}");
+}
+
+/// An IDC slide (DICOM, JPEG 2000) from the CPTAC-OV entry: listed from
+/// its slide table, streamed series folder and all, added to the library
+/// with its case. Needs `PATINA_NETWORK_TESTS=1`; `PATINA_SCREENSHOT_DIR`
+/// saves the slide.
+#[test]
+fn stream_an_idc_slide_live() {
+    if std::env::var_os("PATINA_NETWORK_TESTS").is_none() {
+        eprintln!("skipped: set PATINA_NETWORK_TESTS=1 to stream a CPTAC-OV slide from IDC");
+        return;
+    }
+    let config = temp_dir("idc");
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let r = run(&mut h, "catalog.resolve", json!({"id": "cptac-ov"}));
+    assert_eq!(r["slides"], 222, "{r}");
+    let slides = run(
+        &mut h,
+        "catalog.slides",
+        json!({"id": "cptac-ov", "filter": "01OV007"}),
+    );
+    let slide = slides["slides"][0]["slide"].as_str().unwrap().to_owned();
+    let started = std::time::Instant::now();
+    let st = run(
+        &mut h,
+        "catalog.open",
+        json!({"id": "cptac-ov", "slide": slide}),
+    );
+    settle(&mut h);
+    eprintln!(
+        "opened and drew in {:.2} s: {st}",
+        started.elapsed().as_secs_f64()
+    );
+    let added = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({"id": "cptac-ov", "slides": [slide]}),
+    );
+    assert_eq!(added["added"], 1, "{added}");
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("cptac-ov-streamed.png"))
+            .unwrap();
+    }
 }
 
 /// A CAMELYON16-style ASAP file: one tumour contour, one exclusion inside
