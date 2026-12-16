@@ -349,6 +349,7 @@ fn record_step(
         outputs,
         note: String::new(),
         inputs: wft::inputs_of(t, w, slide, step),
+        agent: false,
     };
     keep(store, t, w, project, slide, step, &rec)
 }
@@ -600,8 +601,17 @@ fn answer(
         .ok_or_else(|| format!("no slide {slide}"))?;
     let at = patina_core::time::now_rfc3339().unwrap_or_default();
     let mut answers = args["answers"].clone();
-    counted(store, &t, &w, project, s, step, &mut answers)?;
-    let rec = wft::answer_on(&t, &w, s, step, &answers, me, &at)?;
+    block_on(wft::count_items(
+        store,
+        &t,
+        &w,
+        project,
+        s,
+        step,
+        &mut answers,
+    ))?;
+    let agent = args["agent"].as_bool() == Some(true);
+    let rec = wft::answer_on(&t, &w, s, step, &answers, me, &at, agent)?;
     match wft::sent_back(&t, &w, s, step, &rec) {
         // Sent back: the reviewed step goes back to whoever did it, and
         // the review waits for it again.
@@ -873,58 +883,6 @@ fn run_remove(
         outputs.clone(),
     )?;
     Ok(json!(outputs))
-}
-
-/// Fill in the items the slide answers itself: how many annotations of
-/// each `annotations` item's class it has, and which markers its gating
-/// has a threshold for.
-fn counted(
-    store: &LocalStore,
-    t: &wft::Template,
-    w: &Workflow,
-    project: &str,
-    slide: &Slide,
-    step: &str,
-    answers: &mut Value,
-) -> Result<(), String> {
-    let Some(items) = t.step(step).and_then(|s| s.sheet["items"].as_array()) else {
-        return Ok(());
-    };
-    let items = wft::resolve_items(t, w, items);
-    if !answers.is_object() {
-        *answers = json!({});
-    }
-    let p = project.to_owned();
-    for i in &items {
-        let id = i["id"].as_str().unwrap_or_default();
-        match i["type"].as_str() {
-            Some("annotations") => {
-                let class = i["class"].as_str().unwrap_or_default();
-                let saved =
-                    block_on(store.load_annotations(&p, &slide.id)).map_err(|e| e.to_string())?;
-                let (anns, _) = patina_core::geojson::parse(&saved.features)?;
-                let n = anns
-                    .iter()
-                    .filter(|a| a.shape.is_area())
-                    .filter(|a| {
-                        a.class
-                            .as_deref()
-                            .is_some_and(|c| c.eq_ignore_ascii_case(class))
-                    })
-                    .count();
-                answers[id] = json!(n);
-            }
-            Some("thresholds") => {
-                let gated: Vec<String> = load_dets(store, project, &slide.id)?
-                    .gating
-                    .map(|g| g.markers.into_iter().map(|m| m.marker).collect())
-                    .unwrap_or_default();
-                answers[id] = json!(gated);
-            }
-            _ => {}
-        }
-    }
-    Ok(())
 }
 
 fn load_dets(

@@ -308,12 +308,17 @@ fn a_person_answers_the_sheet_and_signs_off() {
         at,
         json!({"jsonrpc": "2.0", "id": 0, "method": "tools/list"}),
     );
-    let names = tools["result"]["tools"].to_string();
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
     assert!(
-        names.contains("review_sheet")
-            && !names.contains("sign_off")
-            && !names.contains("\"review_values\""),
-        "{names}"
+        names.contains(&"review_sheet")
+            && !names.iter().any(|n| n.contains("sign_off"))
+            && !names.contains(&"review_values"),
+        "{names:?}"
     );
 }
 

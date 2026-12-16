@@ -434,7 +434,16 @@ impl Tasks {
                         .filter(|r| r.state == TaskState::SentBack)
                         .map(|r| r.note.clone())
                         .unwrap_or_default(),
-                    by: rec.map(|r| r.by).unwrap_or_default(),
+                    // An agent's answer says so wherever the name shows.
+                    by: rec
+                        .map(|r| {
+                            if r.agent {
+                                format!("{} (an agent)", r.by)
+                            } else {
+                                r.by
+                            }
+                        })
+                        .unwrap_or_default(),
                     facts,
                 });
             }

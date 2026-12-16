@@ -245,18 +245,28 @@ fn debris_cleanup_removes_flagged_cells() {
     h.get_by_label("Save").click();
     settle(&mut h);
 
-    // Cut-offs: nuclei over 50 µm² go (row 14's are 78 µm²).
-    let cut = by_person(
+    // Cut-offs: nuclei over 50 µm² go (row 14's are 78 µm²). The
+    // template opens the cut-offs to agents, and the record says an agent
+    // set them.
+    let cut = answer(
         &mut h,
+        Source::Agent,
         &wid,
         "cutoffs",
         json!({"dna_min": 50, "area_max": 50}),
     );
     assert!(cut.is_ok(), "{cut:?}");
+    assert_eq!(cut.unwrap()["record"]["agent"], true);
     settle(&mut h);
     // Cycle loss: cells whose DNA2 is under half their DNA1 go.
     assert!(h.query_by_label_contains("Cycle correlation").is_some());
-    let cyc = by_person(&mut h, &wid, "cycles", json!({"ratio_min": 0.5}));
+    let cyc = answer(
+        &mut h,
+        Source::Agent,
+        &wid,
+        "cycles",
+        json!({"ratio_min": 0.5}),
+    );
     assert!(cyc.is_ok(), "{cyc:?}");
     settle(&mut h);
 
@@ -284,8 +294,12 @@ fn debris_cleanup_removes_flagged_cells() {
             .is_some()
     );
     shot(&mut h, "debris-check.png");
+    // The final check is a person's sign-off: an agent is refused.
+    let e = answer(&mut h, Source::Agent, &wid, "check", json!({"ok": "yes"})).unwrap_err();
+    assert!(e.contains("sign-off"), "{e}");
     // ("no" is also the Selected panel's Locked value.)
-    by_person(&mut h, &wid, "check", json!({"ok": "no"})).unwrap();
+    let done = by_person(&mut h, &wid, "check", json!({"ok": "no"})).unwrap();
+    assert!(done["record"].get("agent").is_none(), "{done}");
     settle(&mut h);
     assert!(all_done(&mut h, &wid));
 }
@@ -296,9 +310,20 @@ fn by_person(
     step: &str,
     a: Value,
 ) -> Result<Value, String> {
+    answer(h, Source::User, wid, step, a)
+}
+
+fn answer(
+    h: &mut Harness<'_, ViewerApp>,
+    who: Source,
+    wid: &str,
+    step: &str,
+    a: Value,
+) -> Result<Value, String> {
+    // An "agent": false argument does not make an agent a person.
     h.state_mut().invoke(
         "workflow.answer",
-        &json!({"server": "local", "project": "CyCIF lab", "workflow": wid, "slide": "cycif.ome.tif", "step": step, "answers": a}),
-        Source::User,
+        &json!({"server": "local", "project": "CyCIF lab", "workflow": wid, "slide": "cycif.ome.tif", "step": step, "answers": a, "agent": false}),
+        who,
     )
 }

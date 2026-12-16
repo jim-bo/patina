@@ -4082,7 +4082,7 @@
         "tags": [
           "work"
         ],
-        "summary": "A reviewer's answers to a workflow step's sheet on one slide",
+        "summary": "Answers to a workflow step's sheet on one slide",
         "operationId": "answer",
         "parameters": [
           {
@@ -8691,6 +8691,10 @@
           },
           "answers": {
             "description": "Item id to answer."
+          },
+          "agent": {
+            "type": "boolean",
+            "description": "An agent answers, not a person (the MCP tool `answer_step` always\nsays so). Only steps a template opens to agents\n(`sign_off = \"any\"`) take it; the record says an agent answered."
           }
         }
       },
