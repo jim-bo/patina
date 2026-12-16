@@ -133,6 +133,28 @@ pub(crate) async fn show(
     Ok(Json(api::show_json(&entry, lock.as_ref())))
 }
 
+/// One dataset as Croissant.
+#[utoipa::path(
+    get,
+    path = "/api/v1/catalog/{id}/croissant",
+    tag = "catalog",
+    summary = "A catalog dataset as Croissant 1.0 JSON-LD (MLCommons), with its files once resolved",
+    params(("id" = String, Path, description = "Dataset id")),
+    responses((status = 200, body = Object), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn croissant(
+    State(st): St,
+    _c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    let entry = st.catalog_entry(&id)?;
+    let lock = st.cached_lock(&entry);
+    Ok(Json(patina_catalog::croissant::croissant(
+        &entry,
+        lock.as_ref(),
+    )))
+}
+
 #[derive(Deserialize, Serialize, Default)]
 pub(crate) struct SlidesArgs {
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
@@ -418,6 +440,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route("/api/v1/catalog", get(search))
         .route("/api/v1/catalog/{id}", get(show))
         .route("/api/v1/catalog/{id}/slides", get(slides))
+        .route("/api/v1/catalog/{id}/croissant", get(croissant))
         .route("/api/v1/projects/{p}/catalog/{id}/plan", post(plan))
         .route("/api/v1/projects/{p}/catalog/{id}/load", post(load))
 }

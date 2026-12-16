@@ -23,6 +23,15 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              disk has room (plus 1 GB spare)
   fetch LOCK --all [--filter TEXT] --to DIR
                              the same for every slide (or those matching)
+  check [ID…] [--locks DIR] [--report FILE] [--json FILE] [--probes N] [--no-open]
+                             the health check the nightly workflow runs: list
+                             each source afresh, compare with the lock kept in
+                             DIR (and keep the new one), read the first bytes
+                             of N slides (default 3), open one, count each
+                             layer's slides; exits 1 if a dataset has errors
+  croissant ID [--lock FILE] [-o FILE]
+                             the dataset as Croissant 1.0 JSON-LD (MLCommons),
+                             its files listed when a lock is given
   add ID [--project NAME]    add the dataset's slides to a project on a Patina
                              server, streamed, with cases and datasets
                              (`patina catalog add --help`)
@@ -187,6 +196,91 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
                         d.changed.len()
                     ));
                 }
+            }
+            Ok(())
+        }
+        "check" => {
+            let locks = take_opt(args, &["--locks"]).map(PathBuf::from);
+            let report = take_opt(args, &["--report"]);
+            let json_out = take_opt(args, &["--json"]);
+            let probes = take_opt(args, &["--probes"])
+                .map(|n| n.parse::<usize>().map_err(|e| format!("--probes: {e}")))
+                .transpose()?
+                .unwrap_or(3);
+            let open = !take_flag(args, "--no-open");
+            let chosen: Vec<&Entry> = if args.is_empty() {
+                entries.iter().filter(|e| e.retired.is_empty()).collect()
+            } else {
+                args.iter()
+                    .map(|id| find(&entries, id))
+                    .collect::<Result<_, _>>()?
+            };
+            let mut all = Vec::new();
+            for e in chosen {
+                let kept = locks.as_ref().map(|d| d.join(e.lock_name()));
+                let previous = kept
+                    .as_ref()
+                    .and_then(|p| std::fs::read_to_string(p).ok())
+                    .and_then(|t| Lock::parse(&t).ok());
+                let (h, fresh) = crate::health::check(e, previous.as_ref(), probes, open);
+                println!(
+                    "{:<14} {:>5} slides {:>10}  {:>4.0} s  {}",
+                    h.id,
+                    h.slides,
+                    gb(h.slide_bytes),
+                    h.seconds,
+                    if !h.ok() {
+                        format!("ERROR {}", h.errors.join("; "))
+                    } else if !h.warnings.is_empty() {
+                        format!("warning {}", h.warnings.join("; "))
+                    } else {
+                        "ok".into()
+                    }
+                );
+                if let (Some(p), Some(lock)) = (&kept, fresh) {
+                    if let Some(d) = p.parent() {
+                        let _ = std::fs::create_dir_all(d);
+                    }
+                    std::fs::write(p, lock.to_tsv())
+                        .map_err(|e| format!("{}: {e}", p.display()))?;
+                }
+                all.push(h);
+            }
+            let when = crate::resolve::now_rfc3339();
+            if let Some(r) = report {
+                std::fs::write(
+                    &r,
+                    crate::health::markdown(&all, &when[..10.min(when.len())]),
+                )
+                .map_err(|e| format!("{r}: {e}"))?;
+            }
+            if let Some(j) = json_out {
+                let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+                std::fs::write(&j, text).map_err(|e| format!("{j}: {e}"))?;
+            }
+            let bad = all.iter().filter(|h| !h.ok()).count();
+            if bad > 0 {
+                return Err(format!("{bad} of {} datasets have errors", all.len()));
+            }
+            Ok(())
+        }
+        "croissant" => {
+            let lock_file = take_opt(args, &["--lock"]);
+            let out = take_opt(args, &["-o", "--out"]);
+            let id = args.first().ok_or("croissant needs a dataset id")?;
+            let entry = find(&entries, id)?;
+            let lock = match lock_file {
+                Some(f) => Some(Lock::parse(
+                    &std::fs::read_to_string(&f).map_err(|e| format!("{f}: {e}"))?,
+                )?),
+                None => None,
+            };
+            let text =
+                serde_json::to_string_pretty(&crate::croissant::croissant(entry, lock.as_ref()))
+                    .map_err(|e| e.to_string())?;
+            match out {
+                Some(f) => std::fs::write(&f, text).map_err(|e| format!("{f}: {e}"))?,
+                None => println!("{text}"),
             }
             Ok(())
         }

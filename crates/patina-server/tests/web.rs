@@ -1139,6 +1139,22 @@ dataset = "{label}"
     );
     assert_eq!(r["structuredContent"]["total"], 1, "{r}");
     assert_eq!(r["structuredContent"]["slides"][0]["slide"], "tumor_1");
+    let auth = format!("Bearer {at}");
+    let c: Value = agent()
+        .get(format!("{}/api/v1/catalog/demo-set/croissant", t.url))
+        .header("Authorization", &auth)
+        .call()
+        .unwrap()
+        .body_mut()
+        .read_to_vec()
+        .map(|b| serde_json::from_slice(&b).unwrap())
+        .unwrap();
+    assert_eq!(c["conformsTo"], "http://mlcommons.org/croissant/1.0", "{c}");
+    assert_eq!(
+        c["recordSet"][0]["data"].as_array().unwrap().len(),
+        2,
+        "{c}"
+    );
     let r = call(&t, at, "catalog_describe", json!({"id": "nope"}));
     assert_eq!(r["isError"], true, "{r}");
 

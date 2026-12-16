@@ -21,7 +21,9 @@ use serde::{Deserialize, Serialize};
 
 pub mod api;
 pub mod apply;
-mod fetch;
+pub mod croissant;
+pub(crate) mod fetch;
+pub mod health;
 pub mod layers;
 mod lock;
 mod resolve;

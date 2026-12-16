@@ -148,6 +148,13 @@ They run:
   when the owner asks for full checks on that PR**. Do not add the label on
   your own judgement, even for UI or rendering changes.
 
+**The catalog health check**,
+[catalog.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/catalog.yml),
+runs every night and by hand (`gh workflow run catalog.yml`): it checks that
+every public dataset in `catalog/` is still reachable and unchanged
+([catalog.md](reference/catalog.md#keeping-the-catalog-healthy)). A red run
+means a publisher moved or removed something, not that a PR broke.
+
 full.yml has no schedule. Which tags count as staging or release
 candidates is not settled yet; the triggers above are placeholders.
 

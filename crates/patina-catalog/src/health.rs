@@ -1,0 +1,338 @@
+//! The catalog's nightly health check: is every dataset still where its
+//! entry says, and still what it says?
+//!
+//! For each entry [`check`] lists the source afresh (a new lock), compares
+//! it with the last lock kept (drift: files added, removed or changed),
+//! compares the slide count with the entry's, reads the first bytes of a
+//! few slides to see their sizes still match the lock, opens one slide
+//! the way Patina streams it, and counts each annotation layer's slides.
+//! Problems that stop a dataset loading are **errors**; drift and counts
+//! that moved are **warnings** for a person to look at (a publisher adding
+//! files is news, not breakage). [`markdown`] writes the report the
+//! workflow publishes.
+
+use std::time::Instant;
+
+use serde::Serialize;
+
+use crate::{Entry, Lock, LockRow};
+
+/// How one dataset fared.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Health {
+    pub id: String,
+    pub version: String,
+    pub title: String,
+    /// Files and slides in the fresh lock.
+    pub files: usize,
+    pub slides: usize,
+    pub slide_bytes: u64,
+    /// The entry's own slide count.
+    pub expected_slides: u64,
+    /// Against the last lock kept, when there is one.
+    pub drift: Option<crate::Drift>,
+    /// Slides whose first bytes were read, and what came back.
+    pub probes: Vec<Probe>,
+    /// The slide opened as Patina streams it: name and pyramid size.
+    pub opened: Option<String>,
+    /// Each layer: id and slides covered.
+    pub layers: Vec<(String, usize)>,
+    pub seconds: f64,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl Health {
+    pub fn ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+/// One slide's first bytes.
+#[derive(Debug, Clone, Serialize)]
+pub struct Probe {
+    pub slide: String,
+    pub url: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
+/// Up to `n` slides spread over the lock: first, last and between.
+fn sample(rows: &[&LockRow], n: usize) -> Vec<LockRow> {
+    if rows.is_empty() || n == 0 {
+        return Vec::new();
+    }
+    let mut idx: Vec<usize> = (0..n.min(rows.len()))
+        .map(|i| {
+            if n <= 1 {
+                0
+            } else {
+                i * (rows.len() - 1) / (n.min(rows.len()) - 1).max(1)
+            }
+        })
+        .collect();
+    idx.dedup();
+    idx.into_iter().map(|i| rows[i].clone()).collect()
+}
+
+/// Read a file's first 16 bytes and check its full size against the lock.
+/// Folders (DICOM series) are left to the open.
+fn probe(row: &LockRow) -> Probe {
+    let mut p = Probe {
+        slide: row.slide.clone(),
+        url: row.url.clone(),
+        ok: false,
+        detail: String::new(),
+    };
+    if row.url.ends_with('/') {
+        p.ok = true;
+        p.detail = "series folder (checked by opening)".into();
+        return p;
+    }
+    let url = match crate::fetch::https(&row.url) {
+        Ok(u) => u,
+        Err(e) => {
+            p.detail = e;
+            return p;
+        }
+    };
+    let agent = crate::resolve::agent();
+    match agent.get(&url).header("Range", "bytes=0-15").call() {
+        Ok(resp) => {
+            let total = resp
+                .headers()
+                .get("content-range")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit('/').next())
+                .and_then(|v| v.parse::<u64>().ok());
+            match total {
+                Some(t) if row.size > 0 && t != row.size => {
+                    p.detail = format!("size {t}, the lock says {}", row.size);
+                }
+                Some(t) => {
+                    p.ok = true;
+                    p.detail = format!("{t} bytes");
+                }
+                None => {
+                    p.detail = format!("no Content-Range (status {})", resp.status());
+                }
+            }
+        }
+        Err(e) => p.detail = e.to_string(),
+    }
+    p
+}
+
+/// Check one dataset. `previous` is the last lock kept for it; `open`
+/// also opens one slide (a few MB streamed); `probes` is how many slides'
+/// first bytes to read. Returns the health and the fresh lock, to keep for
+/// the next run.
+pub fn check(
+    entry: &Entry,
+    previous: Option<&Lock>,
+    probes: usize,
+    open: bool,
+) -> (Health, Option<Lock>) {
+    let start = Instant::now();
+    let mut h = Health {
+        id: entry.id.clone(),
+        version: entry.version.clone(),
+        title: entry.title.clone(),
+        expected_slides: entry.slides,
+        ..Default::default()
+    };
+    if entry.homepage.is_empty() {
+        h.warnings.push("no homepage".into());
+    }
+    if entry.licence.is_empty() {
+        h.errors.push("no licence".into());
+    }
+    let lock = match crate::resolve(entry) {
+        Ok(l) => l,
+        Err(e) => {
+            h.errors.push(format!("cannot list the source: {e}"));
+            h.seconds = start.elapsed().as_secs_f64();
+            return (h, None);
+        }
+    };
+    h.files = lock.rows.len();
+    let (n, bytes) = lock.slide_totals();
+    h.slides = n;
+    h.slide_bytes = bytes;
+    if n == 0 {
+        h.errors.push("the source lists no slides".into());
+    } else if entry.slides > 0 && n as u64 != entry.slides {
+        h.warnings.push(format!(
+            "{n} slides at the source; the entry says {}",
+            entry.slides
+        ));
+    }
+    if let Some(old) = previous {
+        let d = lock.diff(old);
+        if !d.is_empty() {
+            h.warnings.push(format!(
+                "the source changed since {}: {} added, {} removed, {} changed",
+                old.resolved,
+                d.added.len(),
+                d.removed.len(),
+                d.changed.len()
+            ));
+        }
+        h.drift = Some(d);
+    }
+    let slides: Vec<&LockRow> = lock
+        .rows
+        .iter()
+        .filter(|r| r.role == "slide" && r.action == "stream")
+        .collect();
+    for row in sample(&slides, probes) {
+        let p = probe(&row);
+        if !p.ok {
+            h.errors.push(format!("{}: {}", p.slide, p.detail));
+        }
+        h.probes.push(p);
+    }
+    if open && let Some(row) = slides.first() {
+        match patina_slide::open_url(&row.url) {
+            Ok(s) => {
+                let i = s.info();
+                h.opened = Some(format!(
+                    "{}: {} × {}, {} levels",
+                    row.slide,
+                    i.width(),
+                    i.height(),
+                    i.levels.len()
+                ));
+            }
+            Err(e) => h.errors.push(format!("cannot open {}: {e}", row.slide)),
+        }
+    }
+    for l in &entry.layers {
+        let c = l.coverage(&lock);
+        if c == 0 {
+            h.errors.push(format!("layer {} covers no slides", l.id));
+        }
+        h.layers.push((l.id.clone(), c));
+    }
+    h.seconds = start.elapsed().as_secs_f64();
+    (h, Some(lock))
+}
+
+fn gb(b: u64) -> String {
+    format!("{:.1} GB", b as f64 / 1e9)
+}
+
+/// The report as Markdown: a table, then each dataset's problems.
+pub fn markdown(all: &[Health], when: &str) -> String {
+    let bad = all.iter().filter(|h| !h.ok()).count();
+    let mut s = format!(
+        "## Data catalog health, {when}\n\n{} datasets, {} with errors, {} with warnings.\n\n\
+         | Dataset | Slides | Size | Layers | Opened | Time | State |\n\
+         | --- | ---: | ---: | --- | --- | ---: | --- |\n",
+        all.len(),
+        bad,
+        all.iter().filter(|h| !h.warnings.is_empty()).count()
+    );
+    for h in all {
+        let layers: Vec<String> = h.layers.iter().map(|(id, n)| format!("{id} {n}")).collect();
+        s.push_str(&format!(
+            "| `{}` {} | {} | {} | {} | {} | {:.0} s | {} |\n",
+            h.id,
+            h.title,
+            h.slides,
+            gb(h.slide_bytes),
+            if layers.is_empty() {
+                "–".into()
+            } else {
+                layers.join(", ")
+            },
+            h.opened.as_deref().unwrap_or("–"),
+            h.seconds,
+            if !h.ok() {
+                "error"
+            } else if !h.warnings.is_empty() {
+                "warning"
+            } else {
+                "ok"
+            }
+        ));
+    }
+    for h in all
+        .iter()
+        .filter(|h| !h.errors.is_empty() || !h.warnings.is_empty())
+    {
+        s.push_str(&format!("\n### `{}`\n\n", h.id));
+        for e in &h.errors {
+            s.push_str(&format!("- error: {e}\n"));
+        }
+        for w in &h.warnings {
+            s.push_str(&format!("- warning: {w}\n"));
+        }
+        if let Some(d) = &h.drift {
+            for (what, keys) in [
+                ("added", &d.added),
+                ("removed", &d.removed),
+                ("changed", &d.changed),
+            ] {
+                for k in keys.iter().take(20) {
+                    s.push_str(&format!("  - {what}: `{k}`\n"));
+                }
+                if keys.len() > 20 {
+                    s.push_str(&format!("  - … {} more {what}\n", keys.len() - 20));
+                }
+            }
+        }
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(i: usize) -> LockRow {
+        LockRow {
+            slide: format!("s{i}"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn samples_spread_over_the_slides() {
+        let rows: Vec<LockRow> = (0..10).map(row).collect();
+        let refs: Vec<&LockRow> = rows.iter().collect();
+        let s: Vec<String> = sample(&refs, 3).into_iter().map(|r| r.slide).collect();
+        assert_eq!(s, ["s0", "s4", "s9"]);
+        assert_eq!(sample(&refs[..1], 3).len(), 1);
+        assert!(sample(&refs, 0).is_empty());
+    }
+
+    #[test]
+    fn report_lists_errors_then_warnings() {
+        let mut a = Health {
+            id: "a".into(),
+            title: "A".into(),
+            slides: 2,
+            ..Default::default()
+        };
+        a.errors.push("cannot open s1: gone".into());
+        let b = Health {
+            id: "b".into(),
+            title: "B".into(),
+            warnings: vec!["3 slides at the source; the entry says 2".into()],
+            drift: Some(crate::Drift {
+                added: vec!["x.svs".into()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let md = markdown(&[a, b], "2026-12-16");
+        assert!(
+            md.contains("2 datasets, 1 with errors, 1 with warnings"),
+            "{md}"
+        );
+        assert!(md.contains("- error: cannot open s1: gone"));
+        assert!(md.contains("  - added: `x.svs`"));
+        assert!(md.contains("| warning |"));
+    }
+}
