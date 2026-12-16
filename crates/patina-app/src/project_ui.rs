@@ -981,6 +981,32 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             pending.push((id, json!({})));
         }
     }
+    if p.in_library && !p.library_view && !p.is_remote() {
+        // Workflow runs on this computer: slide QC and the like, with the
+        // person at the desk as the reviewer.
+        let setup_id = ui.scope_id().with(("workflow-setup", "local"));
+        ui.horizontal(|ui| {
+            if ui
+                .button("Set up workflow…")
+                .on_hover_text("Run a workflow, such as slide QC, on this project's slides")
+                .clicked()
+            {
+                let s = crate::work_ui::Setup::local(&p.id.to_string(), &p.info.name);
+                ui.data_mut(|d| d.insert_temp(setup_id, Some(s)));
+            }
+            if ui
+                .button("Workflow progress…")
+                .on_hover_text("How far this project's workflows have got, slide by slide")
+                .clicked()
+            {
+                pending.push((
+                    "workflow.progress",
+                    json!({ "server": "local", "project": p.id.to_string() }),
+                ));
+            }
+        });
+        crate::work_ui::setup_dialog(ui.ctx(), setup_id, "local", pending);
+    }
     if p.export.is_some()
         && ui
             .button("Save project as file…")

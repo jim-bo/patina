@@ -42,10 +42,20 @@ another reviewer counts the same everywhere.
 
 ### On this computer
 
-The slide library has no workflows to set up: each library project has one
-implicit workflow with you as its only reviewer. Its cases on My work are
-those with a slide the PHI check has seen or that is tagged `needs-review`,
-with all their slides; a library of slides nobody has checked is not work.
+PHI review needs no set up in the slide library: each library project has
+one implicit PHI review with you as its only reviewer. Its cases on My work
+are those with a slide the PHI check has seen or that is tagged
+`needs-review`, with all their slides; a library of slides nobody has
+checked is not work.
+
+Other workflows, such as Slide QC, run on library projects too. Open the
+project and click **Set up workflow…** in its details, or run
+`workflow.create` with `server: "local"`. You are the only reviewer, so
+there are no reviewers to name or cases to hand out. **Workflow
+progress…** shows each step, and **Run automatic steps** measures the
+slides on this computer, one after another. The checks come to My work
+under **Checks** and open beside the slide, as on a server. The runs are
+kept in the slide library, and their results are kept with the slides.
 
 ### On a server
 
@@ -208,8 +218,11 @@ On a server project, **Set up review…** offers the workflow to follow;
 the measurements as a server job (`workflow.run`, MCP
 `run_workflow_steps`). Opening a slide shows its QC check in a window
 beside it; **Save** keeps the answers (`workflow.answer`, a person only).
-On this computer, **Tools > Slide QC** (`qc.check`) measures library
-slides the same way.
+On a library project, **Set up workflow…** starts the same run (see
+[On this computer](#on-this-computer)); **Tools > Slide QC** (`qc.check`)
+measures library slides without a run.
+
+![Setting up Slide QC on a library project](screenshots/local-qc-setup.png)
 
 ![Slide QC progress](screenshots/slide-qc-progress.png)
 
@@ -237,15 +250,15 @@ the templates.
 
 | Command | What it does |
 | --- | --- |
-| `work.list` | My work for this computer (`local`) and each signed-in server (`servers`); `refresh: true` reloads first; a server's `tasks` are its open checks from other workflows |
+| `work.list` | My work for this computer (`local`) and each signed-in server (`servers`); `refresh: true` reloads first; `tasks` are the open checks from other workflows |
 | `work.open` | Open a case's slide: `project`, `slide`, and `server` for a server project |
-| `workflow.status` | A server project's workflows with totals; with `workflow`, every case, its assignee and its slides' stages, and each reviewer's share |
-| `workflow.create` | Set up a workflow: `name`, `reviewers`, `cases`, `protocol`, `due`, `distribute` |
+| `workflow.status` | A project's workflows (`server: "local"` for a library project) with totals; with `workflow`, every case, its assignee and its slides' stages, and each reviewer's share |
+| `workflow.create` | Set up a workflow: `name`, `template`, `reviewers`, `cases`, `protocol`, `due`, `distribute`; on a library project `name`, `template`, `cases`, `protocol`, `due` |
 | `workflow.assign` | Give `cases` to `assignee`, or take them back with `assignee: null` |
 | `workflow.distribute` | Hand the unassigned cases to the workflow's reviewers |
-| `workflow.progress` | Open the progress window for a server project (returns its workflows in full); `close: true` closes it |
-| `workflow.run` | Run a server run's automatic steps where they are ready (`step`, `slides` optional) |
-| `workflow.tasks` | The person steps of a server project's runs on a slide, with their sheets and answers |
+| `workflow.progress` | Open the progress window for a project (returns its workflows in full); `close: true` closes it |
+| `workflow.run` | Run a run's automatic steps (on the server, or here for a library project) where they are ready (`step`, `slides` optional) |
+| `workflow.tasks` | The person steps of a project's runs on a slide, with their sheets and answers |
 | `workflow.answer` | A person's `answers` to a step's sheet on a slide (refused for agents) |
 | `qc.check` | Slide QC on library slides on this computer |
 | `workflow.my-work` | Open the My work window (`close: true` closes it) |

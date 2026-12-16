@@ -702,6 +702,111 @@ pub fn answer(
     })
 }
 
+/// A person's answers to `step` on one slide of a run: refused while the
+/// step is not open there yet (waiting, skipped); stale and finished
+/// answers may be given again. The record carries what it was given from,
+/// so a later change makes it stale. Who may answer is the caller's rule.
+pub fn answer_on(
+    t: &Template,
+    wf: &Workflow,
+    slide: &Slide,
+    step: &str,
+    answers: &Value,
+    by: &str,
+    at: &str,
+) -> Result<StepRecord, String> {
+    let state = slide_states(t, wf, slide)
+        .into_iter()
+        .find(|(i, _)| i == step)
+        .map(|(_, x)| x);
+    if matches!(state, None | Some(TaskState::Waiting | TaskState::Skipped)) {
+        return Err(format!("step {step} is not open on this slide yet"));
+    }
+    let mut rec = answer(t, step, answers, by, at)?;
+    rec.inputs = inputs_of(t, wf, slide, step);
+    Ok(rec)
+}
+
+/// Why [`due_runs`] refused.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RunError {
+    /// The template has no such automatic step.
+    NoStep(String),
+    /// A slide asked for is not in the run.
+    NotInRun(String),
+}
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RunError::NoStep(m) => f.write_str(m),
+            RunError::NotInRun(s) => write!(f, "slide {s} in this run"),
+        }
+    }
+}
+
+/// What running a run's automatic steps would do now: for each slide (of
+/// `only`, or every slide in the run) whose automatic step (`step`, or
+/// each) is ready or stale and has one of `runs_here`'s commands, the
+/// slide's (id, uri) under the job that does it. Slide QC's steps are one
+/// pass, `qc`; other commands go under their own name.
+pub fn due_runs(
+    t: &Template,
+    wf: &Workflow,
+    slides: &[Slide],
+    assignments: &[Assignment],
+    step: Option<&str>,
+    only: &[String],
+    runs_here: &[&str],
+) -> Result<BTreeMap<String, Vec<(String, String)>>, RunError> {
+    let steps: Vec<&Step> = t
+        .steps
+        .iter()
+        .filter(|s| s.kind == StepKind::Auto)
+        .filter(|s| step.is_none_or(|x| x == s.id))
+        .collect();
+    if let Some(x) = step
+        && steps.is_empty()
+    {
+        return Err(RunError::NoStep(format!(
+            "{} has no automatic step {x}",
+            t.key()
+        )));
+    }
+    let grid = run_grid(t, wf, slides, assignments);
+    let in_run: HashSet<&str> = grid
+        .cases
+        .iter()
+        .flat_map(|c| c.slides.iter().map(|s| s.id.as_str()))
+        .collect();
+    if let Some(x) = only.iter().find(|x| !in_run.contains(x.as_str())) {
+        return Err(RunError::NotInRun(x.clone()));
+    }
+    let mut out: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for s in slides.iter().filter(|s| in_run.contains(s.id.as_str())) {
+        if !only.is_empty() && !only.contains(&s.id) {
+            continue;
+        }
+        let states = slide_states(t, wf, s);
+        for st in &steps {
+            let now = states.iter().find(|(i, _)| *i == st.id).map(|(_, x)| *x);
+            if !matches!(now, Some(TaskState::Ready | TaskState::Stale)) {
+                continue;
+            }
+            let Some(cmd) = st.command.as_deref().filter(|c| runs_here.contains(c)) else {
+                continue;
+            };
+            let job = if cmd.starts_with("qc.") { "qc" } else { cmd };
+            let entry = (s.id.clone(), s.uri.clone());
+            let list = out.entry(job.to_owned()).or_default();
+            if !list.contains(&entry) {
+                list.push(entry);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// A digest of what `step` is done from on a slide: the outputs of the
 /// steps it needs (and theirs), and the run's settings. Kept in a person's
 /// step record; when it no longer matches, their answer is stale.

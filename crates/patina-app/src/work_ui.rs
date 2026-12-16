@@ -283,6 +283,22 @@ pub struct Setup {
 }
 
 impl Setup {
+    /// Set up on a library project: the first workflow other than PHI
+    /// review, which the library does without one.
+    pub fn local(project: &str, project_name: &str) -> Self {
+        let t = patina_core::workflow::builtin()
+            .into_iter()
+            .find(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW);
+        Self {
+            project: project.to_owned(),
+            project_name: project_name.to_owned(),
+            name: t.as_ref().map(|t| t.name.clone()).unwrap_or_default(),
+            distribute: false,
+            template: t.map(|t| t.id).unwrap_or_default(),
+            ..Default::default()
+        }
+    }
+
     pub fn new(project: &str, project_name: &str) -> Self {
         Self {
             project: project.to_owned(),
@@ -301,10 +317,20 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
         return;
     };
     let mut keep = !crate::dialog::escape(ctx);
-    crate::dialog::window(format!("Set up review: {}", s.project_name), ctx)
+    let local = server == "local";
+    let title = if local {
+        format!("Set up workflow: {}", s.project_name)
+    } else {
+        format!("Set up review: {}", s.project_name)
+    };
+    crate::dialog::window(title, ctx)
         .resizable(false)
         .show(ctx, |ui| {
-            ui.weak("Each reviewer sees their cases on My work. A case is the slides that share a Case value.");
+            ui.weak(if local {
+                "Its checks come to you on My work, and beside each slide you open."
+            } else {
+                "Each reviewer sees their cases on My work. A case is the slides that share a Case value."
+            });
             ui.add_space(6.0);
             egui::Grid::new("workflow-setup-grid")
                 .num_columns(2)
@@ -314,6 +340,7 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                     let templates: Vec<_> = patina_core::workflow::builtin()
                         .into_iter()
                         .filter(|t| t.runnable())
+                        .filter(|t| !local || t.id != patina_core::workflow::PHI_REVIEW)
                         .collect();
                     let current = templates
                         .iter()
@@ -343,12 +370,14 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                     ui.label("Name");
                     ui.text_edit_singleline(&mut s.name);
                     ui.end_row();
-                    ui.label("Reviewers");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut s.reviewers)
-                            .hint_text("Logins, separated by commas"),
-                    );
-                    ui.end_row();
+                    if !local {
+                        ui.label("Reviewers");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut s.reviewers)
+                                .hint_text("Logins, separated by commas"),
+                        );
+                        ui.end_row();
+                    }
                     ui.label("Due");
                     ui.add(egui::TextEdit::singleline(&mut s.due).hint_text("YYYY-MM-DD (optional)"));
                     ui.end_row();
@@ -360,7 +389,9 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                     );
                     ui.end_row();
                 });
-            ui.checkbox(&mut s.distribute, "Hand the cases out evenly now");
+            if !local {
+                ui.checkbox(&mut s.distribute, "Hand the cases out evenly now");
+            }
             ui.add_space(6.0);
             let reviewers: Vec<String> = s
                 .reviewers
@@ -550,7 +581,12 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
         }
         a
     };
-    crate::dialog::window(format!("Review progress: {}", p.name), ctx)
+    let title = if server == "local" {
+        format!("Workflow progress: {}", p.name)
+    } else {
+        format!("Review progress: {}", p.name)
+    };
+    crate::dialog::window(title, ctx)
         .default_width(780.0)
         .default_height(640.0)
         .resizable(true)
@@ -675,7 +711,7 @@ fn workflow_progress(
     if ready_auto
         && ui
             .button("Run automatic steps")
-            .on_hover_text("Run the steps the server does itself (slide QC, the PHI check) on the slides where they are ready")
+            .on_hover_text("Run the steps Patina does itself (slide QC, and the PHI check on a server) on the slides where they are ready")
             .clicked()
     {
         pending.push(("workflow.run", args(json!({ "workflow": w.wf.id }))));
@@ -712,6 +748,10 @@ fn workflow_progress(
                     for c in &w.cases {
                         ui.label(&c.case);
                         let current = c.assignee.clone().unwrap_or_else(|| "Nobody".into());
+                        // Nobody to hand it to (a library project's run).
+                        if w.wf.reviewers.is_empty() {
+                            ui.label(&current);
+                        } else {
                         egui::ComboBox::from_id_salt(("assign", &w.wf.id, &c.case))
                             .selected_text(&current)
                             .width(110.0)
@@ -727,6 +767,7 @@ fn workflow_progress(
                                     }
                                 }
                             });
+                        }
                         ui.label(c.second_checker.as_deref().unwrap_or(""));
                         let run_case = w
                             .grid
