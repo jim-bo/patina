@@ -164,6 +164,8 @@ fn all_done(h: &mut Harness<'_, ViewerApp>, wid: &str) -> bool {
 
 #[test]
 fn cyclic_multiplex_segments_gates_and_phenotypes() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let dir = tempfile::tempdir().unwrap();
     let (mut h, wid) = set_up(dir.path(), "Cyclic multiplex");
 
@@ -224,6 +226,8 @@ fn cyclic_multiplex_segments_gates_and_phenotypes() {
 
 #[test]
 fn debris_cleanup_removes_flagged_cells() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let dir = tempfile::tempdir().unwrap();
     let (mut h, wid) = set_up(dir.path(), "Debris clean-up");
     step(&mut h, &wid);

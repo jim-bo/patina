@@ -70,6 +70,8 @@ fn states(h: &mut Harness<'_, ViewerApp>, project: &str, wid: &str, case: &str) 
 
 #[test]
 fn slide_qc_runs_on_a_library_project() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let dir = tempfile::tempdir().unwrap();
     // 8 µm pixels: 8 mm² of tissue, and 0.3 mm² (below the 1 mm² limit).
     let big = dir.path().join("big.svs");

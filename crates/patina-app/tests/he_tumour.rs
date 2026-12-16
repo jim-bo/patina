@@ -142,6 +142,8 @@ fn record(h: &mut Harness<'_, ViewerApp>, wid: &str, step: &str) -> Value {
 
 #[test]
 fn he_tumour_workflow_runs_on_a_library_project() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("he.svs");
     let nuclei = he_slide(&file);

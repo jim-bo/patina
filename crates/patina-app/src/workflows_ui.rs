@@ -33,7 +33,7 @@ pub struct TemplatesView {
 impl TemplatesView {
     /// Every built-in template, showing `select` (an id) when given.
     pub fn new(select: Option<&str>) -> Result<Self, String> {
-        let list = workflow::builtin();
+        let list = workflow::offered();
         let selected = match select {
             None => 0,
             Some(id) => {

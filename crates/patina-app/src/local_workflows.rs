@@ -214,7 +214,9 @@ fn create(store: &LocalStore, project: &str, me: &str, args: &Value) -> Result<V
         return Err("the library's PHI review needs no set up: My work lists its cases".into());
     }
     let version = args["template_version"].as_u64().map(|v| v as u32);
-    let t = wft::find(template, version).ok_or_else(|| format!("no template {template}"))?;
+    let t = wft::find(template, version)
+        .filter(|t| wft::offered_id(&t.id, wft::experimental()))
+        .ok_or_else(|| format!("no template {template}"))?;
     let mut w = Workflow::phi(project);
     w.id = patina_project::new_workflow_id();
     w.name = args["name"].as_str().unwrap_or(&t.name).to_owned();

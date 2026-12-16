@@ -985,11 +985,17 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         // Workflow runs on this computer: slide QC and the like, with the
         // person at the desk as the reviewer.
         let setup_id = ui.scope_id().with(("workflow-setup", "local"));
+        // The library does PHI review without a run, so there is nothing
+        // to set up until other (experimental) templates are offered.
+        let can_set_up = patina_core::workflow::offered()
+            .iter()
+            .any(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW);
         ui.horizontal(|ui| {
-            if ui
-                .button("Set up workflow…")
-                .on_hover_text("Run a workflow, such as slide QC, on this project's slides")
-                .clicked()
+            if can_set_up
+                && ui
+                    .button("Set up workflow…")
+                    .on_hover_text("Run a workflow, such as slide QC, on this project's slides")
+                    .clicked()
             {
                 let s = crate::work_ui::Setup::local(&p.id.to_string(), &p.info.name);
                 ui.data_mut(|d| d.insert_temp(setup_id, Some(s)));

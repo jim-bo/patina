@@ -27,6 +27,12 @@ fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
         .unwrap_or_else(|e| panic!("{id}: {e}"))
 }
 
+fn run_err(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> String {
+    h.state_mut()
+        .invoke(id, &args, Source::Agent)
+        .expect_err(id)
+}
+
 fn temp_dir(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!(
         "patina-workflows-{name}-{}-{}",
@@ -61,6 +67,23 @@ fn workflows_menu_shows_templates_and_my_work() {
         .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options.clone()));
     settle(&mut h);
+
+    // Only PHI review is offered until the experimental switch is on.
+    patina_core::workflow::set_experimental(false);
+    let r = run(&mut h, "workflow.templates", json!({}));
+    let ids: Vec<&str> = r["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["phi-review"], "{r}");
+    assert!(
+        run_err(&mut h, "workflow.template", json!({"template": "slide-qc"}))
+            .contains("no template")
+    );
+    run(&mut h, "workflow.templates", json!({"close": true}));
+    patina_core::workflow::set_experimental(true);
 
     // Templates… from the menu: PHI review first, ready to run.
     h.get_by_label("Workflows").click();
