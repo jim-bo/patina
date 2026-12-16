@@ -132,8 +132,59 @@ licence = ""                    # when it differs from the dataset's
 description = "…"
 ```
 
-Layers that live in another dataset (IDC's Pan-Cancer nuclei, TIL maps) and
-those that become detections or overlays come with the IDC adapter.
+#### Nuclei from the Imaging Data Commons (detection layers)
+
+![TCGA-WC-A885 streamed from the GDC copy in tcga-2-open, with IDC's Pan-Cancer nuclei outlines on it as 176,866 detections](../screenshots/tcga-uvm-nuclei.png)
+
+A layer can also come from somewhere other than the dataset's own files.
+**TCGA-UVM** has a `nuclei` layer: every nucleus on 62 of its 80 diagnostic
+slides, outlined by Stony Brook's Pan-Cancer segmentation model (Hou et al.,
+*Sci Data* 2020, doi:10.7937/TCIA.2019.4A4DKP9U) and published by the
+Imaging Data Commons as DICOM bulk annotations (Bridge et al. 2024,
+doi:10.5281/zenodo.11099004; CC BY 4.0). Between 176,000 and 1.75 million
+nuclei per slide, 12.7 GB for the 62.
+
+- **Same slide, two copies.** IDC drew the outlines on its own DICOM copy of
+  each GDC slide. The layer table matches them by slide barcode (IDC's
+  `ContainerIdentifier` is the GDC slide name) and records the IDC copy's
+  series and size. IDC converted the SVS files without resampling, so its
+  pixel coordinates are the SVS's level-0 pixels; the level-0 size of all 62
+  was checked against the SVS headers (2026-12-16).
+- **They become detections**, not annotations: that many shapes belong in
+  Patina's detection store, where the measurement table, classifiers, Explore
+  plots and CSV/GeoJSON export use them like Patina's own. Each keeps its
+  area as `Nucleus: Area µm^2`, and has the layer (`tcga-uvm/nuclei`) as its
+  parent; the slide's detection runs record the source series, maker and
+  licence. Adding the layer again replaces those detections and keeps any
+  others on the slide. The open slide reloads them at once.
+- **Fetched once.** Each slide's series (one `.dcm`, 50 to 610 MB) is fetched
+  into `<config>/catalog-files/tcga-uvm/<series>/`, each file checked by its
+  MD5, and kept; adding it again reads the copy there. Reading 177,000
+  nuclei takes about 0.1 s.
+
+The layer in `catalog/tcga-uvm.toml`:
+
+```toml
+[[layers]]
+id = "nuclei"
+title = "Nuclei (Pan-Cancer segmentation)"
+maker = "Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons"
+role = "nuclei"
+table = "tcga-uvm-nuclei.tsv"   # a layer table in catalog/tables: slide -> IDC series folder
+format = "dicom-ann"            # DICOM Microscopy Bulk Simple Annotations
+becomes = "detections"          # dicom-ann layers always do
+licence = "CC-BY-4.0"
+```
+
+The layer table comes from `scripts/make-idc-layer-table.py <collection>
+<analysis result> <out.tsv>` (idc-index-data plus its `ann_index` and
+`ann_group_index` tables): one row per annotation series with `series`,
+`case`, `slide`, `size`, `annotations`, `graphic`, `image_series`, `width` and
+`height`. The DICOM reader (`patina_slide::read_annotations`) takes 2D
+annotations in explicit or implicit VR little endian: points, polylines,
+polygons, rectangles and ellipses, single or double precision coordinates,
+and per-annotation measurements. 3D (slide coordinate) annotations are
+refused.
 
 Importing a whole dataset as a project with cases (patients) on your own
 computer still waits for the bulk import pipeline (Phase 12a). On a Patina
@@ -257,8 +308,74 @@ available without restriction under the NIH Genomic Data Sharing policy, IDC
 distributes the same slides as DICOM under CC BY 3.0, and the entries say so
 in `licence_note`. ACC, often called small, is not: 295 slides and 415 GB.
 
-IDC's DICOM copies of the same slides are not used yet because DICOM does not
-stream (below); a `gdc` or `idc` adapter (13c) would replace the key lists.
+IDC's DICOM copies of the same slides stream too (below). TCGA-UVM's
+diagnostic slides are linked to their IDC copies by slide barcode, which
+brings IDC's nuclei outlines onto them (see "Nuclei from the Imaging Data
+Commons" above). IDC's nuclei set covers 14 TCGA studies, but not CHOL or
+DLBC.
+
+### Imaging Data Commons (`idc`)
+
+![A CPTAC-OV slide streamed from IDC as DICOM, with its label](../screenshots/cptac-ov-streamed.png)
+
+The [Imaging Data Commons](https://portal.imaging.datacommons.cancer.gov)
+keeps about 77,000 slide series (TCGA, CPTAC, the Cancer Moonshot Biobank,
+HTAN and more) as DICOM in `s3://idc-open-data`, one folder per series. The
+bucket holds a million folders, so an `idc` entry does not list it: its lock
+comes from a **slide table** committed beside it in
+[`catalog/tables/`](https://github.com/jim-bo/patina/tree/main/catalog/tables), made by
+[`scripts/make-idc-table.py`](https://github.com/jim-bo/patina/blob/main/scripts/make-idc-table.py) from the
+IDC index (`idc-index-data`). The script joins IDC's main and slide
+microscopy indexes for one collection and lists each series folder for its
+exact size. Resolving such an entry needs no network.
+
+```toml
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+collection = "cptac_ov"        # the IDC collection id
+table = "cptac-ov.tsv"         # in catalog/tables/
+```
+
+A table has one row per slide: `series` (the folder), `case` (patient),
+`slide` (the container id), `size`, and what IDC knows about the specimen:
+`dataset`, `stain`, `organ`, `fixative`, `embedding`, `objective`, `mpp`,
+`width`, `height`, `series_uid`. Each becomes a lock row whose key and URL
+end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
+**Download** fetches a series folder file by file, checked by each file's
+MD5 and the folder's total size.
+
+The IDC entries so far, all CC BY 4.0:
+
+| Entry | Slides | Patients | Size | Notes |
+| --- | --- | --- | --- | --- |
+| `cptac-ov` | 222 | 73 | 58 GB | ovarian serous cystadenocarcinoma; JPEG 2000 tiles, label and overview |
+| `cptac-coad` | 372 | 178 | 70 GB | colon adenocarcinoma |
+| `cmb-pca` | 66 | 50 | 48 GB | Cancer Moonshot Biobank prostate (63 prostate, 3 lung), FFPE |
+
+### Choosing slides by their fields
+
+![CMB-PCA narrowed to its 3 lung slides with the Organ chips](../screenshots/data-catalog-fields.png)
+
+Every slide has fields: the lock's `case`, `slide`, `label`, `stain` and
+`size`, and for an entry with a slide table every table column (`organ`,
+`fixative`, `embedding`, `objective`, `mpp`, `width`, `height`). The dataset
+page's search box takes words and field terms, and shows a row of chips for
+each field with 2 to 12 values, with counts; a chip adds or removes its term.
+
+| Term | Means |
+| --- | --- |
+| `01OV007` | a word: in the case, slide, label or stain |
+| `organ:lung` | a field equals a value (any case); `"organ:lymph node"` keeps the space |
+| `organ:lung organ:prostate` | one field, several values: either |
+| `organ:lung fixative:formalin` | different fields: both |
+| `-organ:lung` | not |
+| `objective:>=40`, `size:<500000000` | numbers compare with `>`, `>=`, `<`, `<=` |
+
+`catalog.slides` and `catalog.add-to-project` take the same terms as `where`
+(and words as `filter`); `catalog.slides` returns each slide's fields and the
+choices with counts (`facets`), so an agent can ask for, say, "the lung
+slides of CMB-PCA" with `where: "organ:lung"`.
 
 ## Lock files
 
@@ -321,8 +438,21 @@ the codestream applied its own colour transform; JPEG tiles of an image whose
 Photometric is RGB (Aperio "JPEG/RGB") are decoded without a colour
 transform, as libtiff does; levels Aperio rounded down (34018 / 4 = 8504) are
 found; and the pixel size comes from the Aperio description's `MPP` when the
-TIFF resolution tags have none. NDPI, MRXS, DICOM and OME-Zarr do not stream
-yet: download them.
+TIFF resolution tags have none. NDPI, MRXS and OME-Zarr do not stream yet:
+download them.
+
+**DICOM** streams as a series: a URL ending in `/` (an `s3://` folder) is
+listed, and its `.dcm` files become the pyramid levels (VOLUME) and the
+label, overview and thumbnail images. Patina's own reader takes explicit
+and implicit VR little endian, JPEG baseline, JPEG 2000 (YCbCr converted as
+for SVS) and uncompressed frames, `TILED_FULL` and `TILED_SPARSE`, and the
+first focal plane and optical path. IDC's files, like many converters',
+leave out the frame offsets (empty Basic Offset Table, no Extended Offset
+Table), so the reader walks each level's fragments once to find them: in the
+background, smallest level first, reading 8 MB pieces eight at a time. A tile
+whose frame is not reached yet waits for it. The table is saved beside the
+level's cached blocks, so opening the slide again needs no walk. A single
+`.dcm` URL opens as a one-instance series.
 
 ### Measured (2026-12-13, from the cloud container)
 
@@ -337,6 +467,14 @@ cold cache:
 
 | TCGA-GR-7353 DX1, JPEG 2000 SVS (158 MB) | 1.4 s | 1.6 s, 26 requests | 6.6 MB (4.2%) |
 | TCGA-W5-AA34 TSA, JPEG/RGB SVS (30 MB) | 1.2 s | 0.3 s, 10 requests | 2.6 MB (8.7%) |
+
+IDC DICOM series (2026-12-16): TCGA-W5-AA34 (JPEG, 33 MB) and a CPTAC-OV
+slide (JPEG 2000, 19 MB) open in about 0.5 to 2 s and match the same files
+read by wsi-rs to within 1 of 255. A 1.5 GB TCGA-CHOL series opened in 1.5 s,
+showed its smallest level at once, and had every frame of its 103,583 ×
+81,903 base level found in 13 s (about 110 MB/s); opened again, a base tile
+came in under 0.1 s. In the app, a CPTAC-OV slide (109,440 × 60,110) opened
+and drew its first screen in about 6 s.
 
 The two TCGA slides match a downloaded copy read by wsi-rs (largest
 difference 0 and 1 of 255) on every level both readers store. Adding all 103
@@ -361,12 +499,26 @@ overview levels differ because wsi-rs builds them another way.
   trips and drift, size-then-checksum, the committed locks.
 - `crates/patina-catalog/src/layers.rs`: ASAP XML (order, closed rings,
   dots), class mapping, ids, and merging that replaces only the layer.
+- `crates/patina-slide/src/dicom/ann.rs`: DICOM bulk annotations (polygons
+  cut by the 1-based point index list, measurements, the slide's barcode),
+  and bad index lists refused.
 - `crates/patina-app/tests/catalog.rs`: the commands and the window offline,
   and a layer landing on its slide (locked, classed, not doubled, your own
   annotations kept); with `PATINA_NETWORK_TESTS=1` it resolves CAMELYON16,
   streams a slide, and adds `tumor_001` with its real contours.
+  `tcga_uvm_nuclei_come_as_detections` puts the nuclei layer on a TCGA-UVM
+  slide from a stand-in series offline (area column, parent, run record,
+  replaced not doubled, your own detections kept); with
+  `PATINA_NETWORK_TESTS=1` it fetches the real series (176,866 nuclei,
+  about 10 s) and with `PATINA_SCREENSHOT_DIR` saves the view above.
 
 ## Not built yet
+
+- **More nuclei layers.** IDC's Pan-Cancer nuclei cover 14 TCGA studies
+  (BLCA, BRCA, CESC, COAD, GBM, LUAD, LUSC, PAAD, PRAD, READ, SKCM, STAD, UCEC,
+  UVM); only UVM is in the catalog. Each new TCGA entry gets its layer from
+  one run of `scripts/make-idc-layer-table.py`. TIL maps need an overlay kind
+  of layer.
 
 - **The test corpus on the catalog.** `test-corpus/corpus.toml` still uses
   `scripts/fetch-corpus.py`. Moving it needs an `https` file-list adapter,
@@ -376,7 +528,11 @@ overview levels differ because wsi-rs builds them another way.
   `patina catalog fetch` already.
 - **Other adapters**: GCS listing, plain HTTPS lists, Zenodo, IDC, GDC,
   Hugging Face (13c). `gs://` slides already stream; only listing is missing.
-- **Streaming other formats**: DICOM WSI (IDC), OME-Zarr over HTTP, NDPI.
+- **Streaming other formats**: OME-Zarr over HTTP, NDPI.
+- **More IDC collections**: each is one run of
+  `scripts/make-idc-table.py` and a short entry. Clinical fields (stage,
+  diagnosis, age) are not in IDC's slide index; they need IDC's clinical
+  tables or GDC.
 - **TCGA clinical data**: cases carry only the patient barcode; diagnosis,
   stage and the rest are in GDC's clinical files, which need the GDC adapter.
 - **Streamed slides for non-administrators**: a server accepts URLs only

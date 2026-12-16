@@ -83,6 +83,36 @@ pub struct Membership {
 pub struct Me {
     pub user: User,
     pub groups: Vec<Membership>,
+    /// The server's terms of use, if it has any, and whether this person
+    /// accepted them. Until they do, other calls are refused.
+    #[serde(default)]
+    pub terms: Option<TermsState>,
+}
+
+impl Me {
+    /// The server's terms of use, when they have yet to be accepted.
+    pub fn terms_pending(&self) -> Option<&TermsState> {
+        self.terms.as_ref().filter(|t| t.accepted_at.is_none())
+    }
+}
+
+/// Which terms of use a server has, and when they were accepted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TermsState {
+    pub version: String,
+    pub title: String,
+    #[serde(default)]
+    pub accepted_at: Option<String>,
+}
+
+/// A server's terms of use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Terms {
+    pub version: String,
+    pub title: String,
+    /// The text, as Markdown.
+    pub markdown: String,
+    pub html: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -368,6 +398,21 @@ impl ServerStore {
         } else {
             self.unit("POST", "/auth/logout", None)
         }
+    }
+
+    /// Who is signed in, as of now (not as of sign-in).
+    pub fn fetch_me(&self) -> Result<Me> {
+        self.req("GET", "/me", None)
+    }
+
+    /// The server's terms of use.
+    pub fn terms(&self) -> Result<Terms> {
+        self.req("GET", "/terms", None)
+    }
+
+    /// Accept `version` of the terms of use (the one shown to the person).
+    pub fn accept_terms(&self, version: &str) -> Result<()> {
+        self.unit("POST", "/terms/accept", Some(json!({ "version": version })))
     }
 
     pub fn refresh_me(&mut self) -> Result<&Me> {

@@ -229,7 +229,14 @@ pub fn detector_json(d: &dyn Detector) -> Value {
     })
 }
 
-async fn list_detectors(State(st): St, _c: Caller) -> Json<Value> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/analysis/detectors",
+    tag = "jobs",
+    summary = "The detectors this server can run, with their parameters",
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn list_detectors(State(st): St, _c: Caller) -> Json<Value> {
     let list: Vec<Value> = st
         .detectors()
         .iter()
@@ -238,7 +245,14 @@ async fn list_detectors(State(st): St, _c: Caller) -> Json<Value> {
     Json(json!({ "detectors": list }))
 }
 
-async fn list_models(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/analysis/models",
+    tag = "jobs",
+    summary = "The models this server knows and whether each is downloaded",
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn list_models(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
     let installed: Vec<String> = patina_analysis::find_models(&st.model_dirs())
         .into_iter()
         .map(|m| m.name)
@@ -262,15 +276,23 @@ async fn list_models(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
     Ok(Json(v))
 }
 
-#[derive(Deserialize, Default)]
-struct Download {
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct Download {
     #[serde(default)]
     models: Vec<String>,
 }
 
 /// Download models from where their authors publish them (or the
 /// `PATINA_MODELS_URL` mirror), checking each file's SHA-256.
-async fn download_models(
+#[utoipa::path(
+    post,
+    path = "/api/v1/analysis/models/download",
+    tag = "jobs",
+    summary = "Download models (administrators), checking each file; returns the job",
+    request_body = Download,
+    responses((status = 200, body = JobStatus), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+)]
+pub(crate) async fn download_models(
     State(st): St,
     c: Caller,
     Json(body): Json<Download>,
@@ -335,7 +357,16 @@ async fn download_models(
 /// rings, parent, as the desktop sends it), `rect` `[x, y, w, h]`,
 /// `whole_slide: true`, or `annotation` (an area annotation's id).
 /// Measuring takes `params` as `multiplex.measure` does.
-async fn start_analysis(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/{s}/analysis",
+    tag = "jobs",
+    summary = "Run detection or measuring on a slide in a background job",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body = serde_json::Value,
+    responses((status = 200, body = JobStatus), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn start_analysis(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -574,7 +605,15 @@ pub(crate) async fn cancel_job(
 
 /// Count, classes, per-measurement statistics and runs of a slide's
 /// detections, as the desktop's `detections.summary` reports them.
-async fn detections_summary(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/detections/summary",
+    tag = "annotations",
+    summary = "Counts and classes of a slide's stored detections",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn detections_summary(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,

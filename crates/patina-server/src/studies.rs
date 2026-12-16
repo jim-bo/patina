@@ -12,6 +12,8 @@
 //!
 //! The rules themselves are in `patina_core::study`, shared with the app.
 
+#[allow(unused_imports)]
+use crate::error::ErrorBody;
 use std::sync::Arc;
 
 use axum::extract::{Path as UrlPath, Query, State};
@@ -110,7 +112,14 @@ fn summary(s: &Study, role: &Role) -> Value {
     })
 }
 
-async fn list(State(st): St, c: Caller) -> ApiResult<Json<Vec<Value>>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies",
+    tag = "studies",
+    summary = "The reader studies you run or read in",
+    responses((status = 200, body = Vec<serde_json::Value>), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn list(State(st): St, c: Caller) -> ApiResult<Json<Vec<Value>>> {
     Ok(Json(studies_for(&st, &c.user)?))
 }
 
@@ -126,7 +135,16 @@ pub(crate) fn studies_for(st: &Server, user: &crate::db::User) -> ApiResult<Vec<
     Ok(out)
 }
 
-async fn create(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/studies",
+    tag = "studies",
+    summary = "Make a draft reader study in a project",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Study,
+    responses((status = 200, body = Study), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn create(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -157,7 +175,15 @@ async fn create(
     Ok(Json(s))
 }
 
-async fn get_study(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}",
+    tag = "studies",
+    summary = "A study: its definition, and your role in it",
+    params(("id" = String, Path, description = "Study id")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_study(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,
@@ -173,7 +199,16 @@ async fn get_study(
 }
 
 /// Replace a draft's definition.
-async fn update(
+#[utoipa::path(
+    put,
+    path = "/api/v1/studies/{id}",
+    tag = "studies",
+    summary = "Replace a draft study's definition",
+    params(("id" = String, Path, description = "Study id")),
+    request_body = Study,
+    responses((status = 200, body = Study), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn update(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,
@@ -206,7 +241,19 @@ async fn update(
     Ok(Json(new))
 }
 
-async fn delete(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<StatusCode> {
+#[utoipa::path(
+    delete,
+    path = "/api/v1/studies/{id}",
+    tag = "studies",
+    summary = "Delete a draft study",
+    params(("id" = String, Path, description = "Study id")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<StatusCode> {
     let (s, role) = load(&st, &c.user, &id)?;
     need_coordinator(&role)?;
     if s.status != StudyStatus::Draft {
@@ -226,7 +273,19 @@ async fn delete(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiRe
 }
 
 /// Validate, check every case's slide is in the project, and open.
-async fn open(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<Json<Study>> {
+#[utoipa::path(
+    post,
+    path = "/api/v1/studies/{id}/open",
+    tag = "studies",
+    summary = "Check a draft and open it for reading",
+    params(("id" = String, Path, description = "Study id")),
+    responses((status = 200, body = Study), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn open(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Study>> {
     let (mut s, role) = load(&st, &c.user, &id)?;
     need_coordinator(&role)?;
     if s.status != StudyStatus::Draft {
@@ -267,7 +326,19 @@ async fn open(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResu
     Ok(Json(s))
 }
 
-async fn lock(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResult<Json<Study>> {
+#[utoipa::path(
+    post,
+    path = "/api/v1/studies/{id}/lock",
+    tag = "studies",
+    summary = "Close a study to further reads",
+    params(("id" = String, Path, description = "Study id")),
+    responses((status = 200, body = Study), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn lock(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Study>> {
     let (mut s, role) = load(&st, &c.user, &id)?;
     need_coordinator(&role)?;
     if s.status != StudyStatus::Open {
@@ -286,7 +357,15 @@ async fn lock(State(st): St, c: Caller, UrlPath(id): UrlPath<String>) -> ApiResu
 }
 
 /// The caller's reads in order, with status and when each may start.
-async fn worklist(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/worklist",
+    tag = "studies",
+    summary = "Your reads in order, with status and when each may start",
+    params(("id" = String, Path, description = "Study id")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn worklist(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,
@@ -335,7 +414,15 @@ fn check_item(s: &Study, me: &str, arm: &str, case: &str) -> ApiResult<Mode> {
 }
 
 /// The caller's read of a case (an empty draft if not started).
-async fn get_read(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/reads/{arm}/{case}",
+    tag = "studies",
+    summary = "Your read of a case (an empty draft if not started)",
+    params(("id" = String, Path, description = "Study id"), ("arm" = String, Path, description = "Study arm"), ("case" = String, Path, description = "Case id")),
+    responses((status = 200, body = Read), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_read(
     State(st): St,
     c: Caller,
     UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
@@ -355,8 +442,8 @@ async fn get_read(
     Ok(Json(r))
 }
 
-#[derive(Deserialize)]
-struct SaveRead {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SaveRead {
     #[serde(default)]
     answers: Map<String, Value>,
     #[serde(default)]
@@ -374,7 +461,16 @@ struct SaveRead {
 /// Save a read; with `submit`, lock it. In a second-read arm the first
 /// submit locks the first answers and reveals the AI; the second submits.
 /// A change to a submitted read becomes a new, audited revision.
-async fn save_read(
+#[utoipa::path(
+    put,
+    path = "/api/v1/studies/{id}/reads/{arm}/{case}",
+    tag = "studies",
+    summary = "Save your read of a case; with submit, lock it",
+    params(("id" = String, Path, description = "Study id"), ("arm" = String, Path, description = "Study arm"), ("case" = String, Path, description = "Case id")),
+    request_body = SaveRead,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn save_read(
     State(st): St,
     c: Caller,
     UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
@@ -454,7 +550,15 @@ async fn save_read(
 }
 
 /// The AI output for a case, when the arm's mode allows it now.
-async fn ai_output(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/reads/{arm}/{case}/ai",
+    tag = "studies",
+    summary = "The AI output for a case, when the arm's mode allows it now",
+    params(("id" = String, Path, description = "Study id"), ("arm" = String, Path, description = "Study arm"), ("case" = String, Path, description = "Case id")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn ai_output(
     State(st): St,
     c: Caller,
     UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
@@ -509,11 +613,20 @@ fn ai_arm(s: &Study) -> String {
 // ---- coordinator: reference and AI reads ----
 
 #[derive(Deserialize)]
-struct Answers {
+pub(crate) struct Answers {
     answers: Map<String, Value>,
 }
 
-async fn set_reference(
+#[utoipa::path(
+    put,
+    path = "/api/v1/studies/{id}/reference/{case}",
+    tag = "studies",
+    summary = "Set a case's reference answers",
+    params(("id" = String, Path, description = "Study id"), ("case" = String, Path, description = "Case id")),
+    request_body = serde_json::Value,
+    responses((status = 200, body = Read), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn set_reference(
     State(st): St,
     c: Caller,
     UrlPath((id, case)): UrlPath<(String, String)>,
@@ -549,8 +662,8 @@ async fn set_reference(
     Ok(Json(r))
 }
 
-#[derive(Deserialize)]
-struct AiRead {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct AiRead {
     case: String,
     answers: Map<String, Value>,
     #[serde(default)]
@@ -559,7 +672,16 @@ struct AiRead {
 
 /// Store an AI model's read of a case, as computed elsewhere. `seeded`
 /// marks the deliberately wrong read shown on seeded cases.
-async fn put_ai_read(
+#[utoipa::path(
+    post,
+    path = "/api/v1/studies/{id}/ai-reads",
+    tag = "studies",
+    summary = "Store an AI model's read of a case, computed elsewhere",
+    params(("id" = String, Path, description = "Study id")),
+    request_body = AiRead,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn put_ai_read(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,
@@ -600,7 +722,15 @@ async fn put_ai_read(
 
 /// AI reads for every case from the detections stored on the project's
 /// slides (cells with the gating's positivity calls).
-async fn ai_from_detections(
+#[utoipa::path(
+    post,
+    path = "/api/v1/studies/{id}/ai-reads/from-detections",
+    tag = "studies",
+    summary = "Make AI reads for every case from the detections stored on its slides",
+    params(("id" = String, Path, description = "Study id")),
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn ai_from_detections(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,
@@ -638,7 +768,15 @@ async fn ai_from_detections(
 
 // ---- coordinator: progress, results, exports ----
 
-async fn get_progress(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/progress",
+    tag = "studies",
+    summary = "How far each reader has got",
+    params(("id" = String, Path, description = "Study id")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_progress(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,
@@ -649,7 +787,7 @@ async fn get_progress(
 }
 
 #[derive(Deserialize)]
-struct ResultsQuery {
+pub(crate) struct ResultsQuery {
     #[serde(default = "default_reps")]
     reps: usize,
     #[serde(default = "default_adjudicate")]
@@ -663,7 +801,15 @@ fn default_adjudicate() -> f64 {
     0.25
 }
 
-async fn get_results(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/results",
+    tag = "studies",
+    summary = "Agreement and accuracy results (unblinded roles only)",
+    params(("id" = String, Path, description = "Study id"), ("reps" = Option<usize>, Query, description = "Bootstrap repetitions"), ("adjudicate_above" = Option<f64>, Query, description = "Flag cases whose readers disagree more than this")),
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_results(
     State(st): St,
     c: Caller,
     UrlPath(id): UrlPath<String>,
@@ -680,14 +826,22 @@ async fn get_results(
 }
 
 #[derive(Deserialize)]
-struct ExportQuery {
+pub(crate) struct ExportQuery {
     question: Option<String>,
     /// Comma-separated answers counted as positive (iMRMC truth).
     positive: Option<String>,
     threshold: Option<f64>,
 }
 
-async fn export(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/export/{kind}",
+    tag = "studies",
+    summary = "Export reads, shapes, the protocol, iMRMC input or the audit log",
+    params(("id" = String, Path, description = "Study id"), ("kind" = String, Path, description = "reads.csv, shapes.geojson, protocol.json, imrmc.txt or audit.json"), ("question" = Option<String>, Query, description = "For imrmc.txt: the question"), ("positive" = Option<String>, Query, description = "For imrmc.txt: comma-separated answers counted as positive"), ("threshold" = Option<f64>, Query, description = "For imrmc.txt: a numeric answer at or above this is positive")),
+    responses((status = 200, description = "The file", content_type = "text/plain"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn export(
     State(st): St,
     c: Caller,
     UrlPath((id, kind)): UrlPath<(String, String)>,
@@ -803,7 +957,15 @@ pub fn blinded_info(s: &Study, case: &str, info: &SlideInfo) -> SlideInfo {
     i
 }
 
-async fn case_info(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/slides/{case}/info",
+    tag = "studies",
+    summary = "A case's slide info, without revealing the slide's identity",
+    params(("id" = String, Path, description = "Study id"), ("case" = String, Path, description = "Case id")),
+    responses((status = 200, body = SlideInfo), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn case_info(
     State(st): St,
     c: Caller,
     UrlPath((id, case)): UrlPath<(String, String)>,
@@ -812,7 +974,15 @@ async fn case_info(
     Ok(Json(blinded_info(&s, &case, source.info())))
 }
 
-async fn case_tile(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/slides/{case}/tiles/{level}/{col}/{row}",
+    tag = "studies",
+    summary = "A tile of a case's slide",
+    params(("id" = String, Path, description = "Study id"), ("case" = String, Path, description = "Case id"), ("level" = u32, Path, description = "Pyramid level (0 is full resolution)"), ("col" = u64, Path, description = "Tile column"), ("row" = u64, Path, description = "Tile row")),
+    responses((status = 200, description = "The tile image", content_type = "image/jpeg"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn case_tile(
     State(st): St,
     c: Caller,
     UrlPath((id, case, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
@@ -833,7 +1003,15 @@ async fn case_tile(
     Ok(pixels::image_response(mime, bytes))
 }
 
-async fn case_associated(
+#[utoipa::path(
+    get,
+    path = "/api/v1/studies/{id}/slides/{case}/associated/{name}",
+    tag = "studies",
+    summary = "An associated image of a case's slide",
+    params(("id" = String, Path, description = "Study id"), ("case" = String, Path, description = "Case id"), ("name" = String, Path, description = "Associated image name, such as label or macro")),
+    responses((status = 200, description = "The image", content_type = "image/png"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn case_associated(
     State(st): St,
     c: Caller,
     UrlPath((id, case, name)): UrlPath<(String, String, String)>,

@@ -1998,6 +1998,17 @@ impl Viewer for State {
         }
     }
 
+    fn sync_open_detections(&mut self, slide: &str) {
+        let open = self
+            .project
+            .as_ref()
+            .and_then(|p| p.open.as_ref())
+            .is_some_and(|o| o.slide == slide);
+        if open && self.reload_detections().is_ok() {
+            self.hidden.remove(&Layer::Detections);
+        }
+    }
+
     fn sync_open_annotations(&mut self, slide: &str) {
         let Some(p) = &mut self.project else { return };
         let Some(open) = &mut p.open else { return };
@@ -2187,6 +2198,10 @@ impl Viewer for State {
             self.close_project();
         }
         self.servers.sign_out(server)
+    }
+
+    fn accept_terms(&mut self, server: &str) -> Result<(), String> {
+        self.servers.accept_terms(server)
     }
 
     fn server_store(&self, server: &str) -> Result<Arc<dyn patina_core::ProjectStore>, String> {

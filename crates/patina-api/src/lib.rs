@@ -396,6 +396,10 @@ pub trait Viewer {
     /// store, keeping the viewer's own unsaved edits.
     fn sync_open_annotations(&mut self, _slide: &str) {}
 
+    /// Something other than the viewer (a catalog detection layer) replaced
+    /// the stored detections of `slide`. If it is open, they are reloaded.
+    fn sync_open_detections(&mut self, _slide: &str) {}
+
     /// Slides selected in the project browser, by id.
     fn project_selection(&self) -> Vec<String> {
         Vec::new()
@@ -496,6 +500,12 @@ pub trait Viewer {
     /// Returns the code and where to type it.
     fn sign_in_device(&mut self, url: &str) -> Result<Value, String> {
         let _ = url;
+        Err("servers are not available here".into())
+    }
+
+    /// Accept a signed-in server's terms of use, as shown to the person.
+    fn accept_terms(&mut self, server: &str) -> Result<(), String> {
+        let _ = server;
         Err("servers are not available here".into())
     }
 

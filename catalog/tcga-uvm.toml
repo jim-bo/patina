@@ -22,7 +22,7 @@ size_bytes = 97_253_239_514
 description = "150 H&E slides from 80 patients: 80 diagnostic (FFPE) and 70 frozen (tissue and bottom sections). Case is the patient barcode; slide is the full slide barcode."
 
 organs = ["eye"]
-contents = ["slides"]
+contents = ["slides", "cell-outlines"]
 kb = "tcga"
 state = "verified"
 
@@ -200,3 +200,19 @@ case = "{case}"
 slide = "{stem}"
 dataset = "Frozen"
 stain = "H&E"
+
+# Nuclei outlines for 62 of the 80 diagnostic slides: the Pan-Cancer nuclei
+# segmentation (Hou et al., Sci Data 2020) as IDC converted it to DICOM bulk
+# annotations. Each series was drawn on IDC's DICOM copy of the GDC slide,
+# which has the same level-0 size (checked for all 62 on 2026-12-16), so the
+# pixel coordinates hold on the SVS. Made by scripts/make-idc-layer-table.py.
+[[layers]]
+id = "nuclei"
+title = "Nuclei (Pan-Cancer segmentation)"
+maker = "Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons"
+role = "nuclei"
+table = "tcga-uvm-nuclei.tsv"
+format = "dicom-ann"
+becomes = "detections"
+licence = "CC-BY-4.0"
+description = "Every nucleus on the slide outlined by a deep-learning segmentation model, with its area; 176,000 to 1.75 million per slide. They become detections, which the slide's measurements, classifiers and Explore plots use like Patina's own. Data: doi:10.7937/TCIA.2019.4A4DKP9U; DICOM: doi:10.5281/zenodo.11099004."

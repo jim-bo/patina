@@ -81,7 +81,12 @@ pub const TEMPLATES: &[(&str, &str)] = &[
         "message.html",
         include_str!("../site/templates/message.html"),
     ),
+    ("terms.html", include_str!("../site/templates/terms.html")),
 ];
+
+/// A sample `terms.md` for `theme init`: a template to replace with the
+/// institution's own terms.
+pub const TERMS: &str = include_str!("../site/terms.md");
 
 /// The built-in theme files, served at `/theme/NAME`. A file of the same
 /// name in the theme folder replaces one.
@@ -131,6 +136,46 @@ pub struct SiteConfig {
     pub links: Vec<SiteLink>,
     pub sign_in: SignInSite,
     pub home: HomeSite,
+    pub terms: TermsSite,
+}
+
+/// `[site.terms]`: terms of use that everyone accepts before using the
+/// server, on the web and in the desktop app.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct TermsSite {
+    /// Turns the terms on. Change it whenever the terms change, and
+    /// everyone is asked to accept them again.
+    pub version: Option<String>,
+    /// The terms' heading.
+    pub title: String,
+    /// A line above the terms, for someone who has not accepted them yet.
+    pub intro: Option<String>,
+    /// The terms, as Markdown in the theme folder. `{{ site.name }}` and
+    /// `{{ terms.version }}` are filled in.
+    pub file: String,
+}
+
+impl Default for TermsSite {
+    fn default() -> Self {
+        Self {
+            version: None,
+            title: "Terms of use".into(),
+            intro: None,
+            file: "terms.md".into(),
+        }
+    }
+}
+
+/// The terms of use, as loaded.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct Terms {
+    pub version: String,
+    pub title: String,
+    /// The text after filling in its values, as Markdown.
+    pub markdown: String,
+    /// The same as HTML.
+    pub html: String,
 }
 
 /// `[site.home]`: the page people land on once signed in.
@@ -172,6 +217,7 @@ impl Default for SiteConfig {
             links: Vec::new(),
             sign_in: SignInSite::default(),
             home: HomeSite::default(),
+            terms: TermsSite::default(),
         }
     }
 }
@@ -215,6 +261,7 @@ impl Default for SignInSite {
 struct Loaded {
     env: Environment<'static>,
     landing: String,
+    terms: Option<Arc<Terms>>,
 }
 
 /// The server's pages: settings and loaded templates.
@@ -276,6 +323,17 @@ impl Site {
         self.cfg.name.as_deref().unwrap_or("Patina")
     }
 
+    /// The terms of use everyone must accept, when `[site.terms]` sets a
+    /// version.
+    pub fn terms(&self) -> Option<Arc<Terms>> {
+        match self.loaded() {
+            Ok(l) => l.terms.clone(),
+            // A theme folder broken under --theme-dev: keep asking for the
+            // version that is set, with the text that could be read.
+            Err(_) => self.loaded.read().expect("site").terms.clone(),
+        }
+    }
+
     /// Render a template with `ctx` added to the site's own values.
     pub fn render(&self, name: &str, ctx: Value) -> Result<String, String> {
         let l = self.loaded()?;
@@ -321,6 +379,7 @@ impl Site {
                 "lang": c.lang,
                 "custom_css": custom_css,
                 "version": env!("CARGO_PKG_VERSION"),
+                "terms": self.terms().map(|t| json!({ "version": t.version, "title": t.title })),
             },
             "user": null,
             "csrf": "",
@@ -402,6 +461,17 @@ impl Site {
                 "message.html",
                 json!({ "user": user, "title": "Signed in", "body": "<p>Hi.</p>" }),
             ),
+            (
+                "terms.html",
+                json!({ "user": user, "csrf": "x", "next": "/home", "accepted": null,
+                    "terms": { "version": "1", "title": "Terms of use", "intro": "Please read." },
+                    "body": "<p>Be good.</p>" }),
+            ),
+            (
+                "terms.html",
+                json!({ "user": user, "accepted": "2026-12-16T09:00:00Z",
+                    "terms": { "version": "1", "title": "Terms of use" }, "body": "<p>Be good.</p>" }),
+            ),
         ];
         let mut problems = Vec::new();
         for (name, ctx) in cases {
@@ -453,6 +523,27 @@ fn check_config(c: &SiteConfig) -> Result<(), String> {
             return Err(format!(
                 "[site]: {f:?} must be a file name in the theme folder (png, jpg, svg, webp, gif or ico)"
             ));
+        }
+    }
+    if let Some(v) = &c.terms.version {
+        if v.trim().is_empty() || v.len() > 100 {
+            return Err("[site.terms] version: give a short label, such as \"2026-12\"".into());
+        }
+        if safe_relative(&c.terms.file).is_none() || !c.terms.file.ends_with(".md") {
+            return Err(format!(
+                "[site.terms] file = {:?}: give a .md file name in the theme folder",
+                c.terms.file
+            ));
+        }
+        match &c.theme_dir {
+            Some(d) if d.join(&c.terms.file).is_file() => {}
+            _ => {
+                return Err(format!(
+                    "[site.terms] needs the terms in the theme folder as {} \
+                     (`patina-server theme init` writes a sample to edit)",
+                    c.terms.file
+                ));
+            }
         }
     }
     let ok_url = |u: &str| {
@@ -509,9 +600,41 @@ fn load(cfg: &SiteConfig) -> Result<Loaded, String> {
             .map_err(|e| format!("{}: {e}", d.join("landing.md").display()))?,
         _ => LANDING.to_owned(),
     };
+    let terms = match &cfg.terms.version {
+        Some(version) => Some(Arc::new(load_terms(cfg, &env, version)?)),
+        None => None,
+    };
     Ok(Loaded {
         env,
         landing: markdown(&text, cfg.allow_html),
+        terms,
+    })
+}
+
+/// Read the terms file and fill in its values.
+fn load_terms(
+    cfg: &SiteConfig,
+    env: &Environment<'static>,
+    version: &str,
+) -> Result<Terms, String> {
+    let path = cfg
+        .theme_dir
+        .as_ref()
+        .map(|d| d.join(&cfg.terms.file))
+        .ok_or("[site.terms] needs [site] theme_dir")?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let ctx = minijinja::context! {
+        site => minijinja::context! { name => cfg.name.as_deref().unwrap_or("Patina") },
+        terms => minijinja::context! { version => version, title => &cfg.terms.title },
+    };
+    let filled = env
+        .render_str(&text, ctx)
+        .map_err(|e| format!("{}: {e:#}", path.display()))?;
+    Ok(Terms {
+        version: version.to_owned(),
+        title: cfg.terms.title.clone(),
+        html: markdown(&filled, cfg.allow_html),
+        markdown: filled,
     })
 }
 
@@ -1026,6 +1149,9 @@ async fn home_page(State(st): St, headers: HeaderMap) -> Response {
     let Some(user) = session_user(&st, &headers) else {
         return redirect("/sign-in?next=%2Fhome", &[]);
     };
+    if let Some(r) = terms_gate(&st, &user, "/home") {
+        return r;
+    }
     let origin = crate::home::origin(&st, &headers);
     let home = match crate::home::summary(&st, &user, &origin).await {
         Ok(h) => h,
@@ -1054,6 +1180,117 @@ async fn home_page(State(st): St, headers: HeaderMap) -> Response {
         "sections": sections,
     });
     page(&st, StatusCode::OK, "home.html", ctx, set.as_slice())
+}
+
+/// Send someone who has yet to accept the terms of use to them first,
+/// then on to `next`.
+fn terms_gate(st: &Server, user: &User, next: &str) -> Option<Response> {
+    match st.terms_pending(user) {
+        Ok(None) => None,
+        Ok(Some(_)) => {
+            let q: String =
+                openidconnect::url::form_urlencoded::byte_serialize(next.as_bytes()).collect();
+            Some(redirect(&format!("/terms?next={q}"), &[]))
+        }
+        Err(e) => Some(message(
+            st,
+            e.status,
+            "Error",
+            &format!("<p>{}</p>", esc(&e.message)),
+        )),
+    }
+}
+
+#[derive(Deserialize)]
+struct TermsQuery {
+    next: Option<String>,
+}
+
+/// `GET /terms`: the terms of use, with Accept for someone signed in who
+/// has not accepted them yet.
+async fn terms_page(State(st): St, headers: HeaderMap, Query(q): Query<TermsQuery>) -> Response {
+    let next = safe_next(q.next.as_deref().or(Some("/home")));
+    terms_form(&st, &headers, StatusCode::OK, &next, None)
+}
+
+fn terms_form(
+    st: &Server,
+    headers: &HeaderMap,
+    status: StatusCode,
+    next: &str,
+    error: Option<&str>,
+) -> Response {
+    let Some(terms) = st.site.terms() else {
+        return message(
+            st,
+            StatusCode::NOT_FOUND,
+            "No terms of use",
+            "<p>This server has no terms of use.</p>",
+        );
+    };
+    let user = session_user(st, headers);
+    let accepted = match &user {
+        Some(u) => match st.db.terms_accepted(u.id, &terms.version) {
+            Ok(a) => a,
+            Err(e) => {
+                return message(
+                    st,
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Error",
+                    &esc(&e.to_string()),
+                );
+            }
+        },
+        None => None,
+    };
+    let (csrf, set) = match form_token(st, headers) {
+        Ok(t) => t,
+        Err(e) => return message(st, StatusCode::INTERNAL_SERVER_ERROR, "Error", &esc(&e)),
+    };
+    let ctx = json!({
+        "user": user.as_ref().map(user_json),
+        "csrf": csrf,
+        "next": next,
+        "accepted": accepted,
+        "error": error,
+        "terms": {
+            "version": terms.version,
+            "title": terms.title,
+            "intro": st.site.cfg.terms.intro,
+        },
+        "body": terms.html,
+    });
+    page(st, status, "terms.html", ctx, set.as_slice())
+}
+
+#[derive(Deserialize)]
+struct TermsForm {
+    #[serde(default)]
+    csrf: String,
+    #[serde(default)]
+    version: String,
+    next: Option<String>,
+}
+
+/// `POST /terms`: accept the terms of use, then go on.
+async fn terms_post(State(st): St, headers: HeaderMap, Form(f): Form<TermsForm>) -> Response {
+    let next = safe_next(f.next.as_deref().or(Some("/home")));
+    let Some(user) = session_user(&st, &headers) else {
+        return redirect("/sign-in?next=%2Fterms", &[]);
+    };
+    if !form_ok(&st, &headers, &f.csrf) {
+        return terms_form(
+            &st,
+            &headers,
+            StatusCode::FORBIDDEN,
+            &next,
+            Some("This page had expired. Read the terms and accept them again."),
+        );
+    }
+    match st.accept_terms(&user, &f.version, "sign-in page") {
+        Ok(()) => redirect(&next, &[]),
+        Err(e) => terms_form(&st, &headers, e.status, &next, Some(&sentence(&e.message))),
+    }
 }
 
 /// A slide drawn small for the home page: its thumbnail, or a plain
@@ -1114,6 +1351,7 @@ pub fn routes(server: Arc<Server>) -> Router {
         .route("/sign-in", get(sign_in_page).post(sign_in_post))
         .route("/sign-out", post(sign_out))
         .route("/home", get(home_page))
+        .route("/terms", get(terms_page).post(terms_post))
         .route("/home/thumbnails/{p}/{s}", get(home_thumbnail))
         .route("/theme/{*path}", get(theme_file))
         .with_state(server)
@@ -1189,6 +1427,11 @@ fn app_index(State(st): State<Arc<Server>>, headers: HeaderMap, index: PathBuf) 
         return StatusCode::NOT_FOUND.into_response();
     };
     let user = session_user(&st, &headers);
+    if let Some(u) = &user
+        && let Some(r) = terms_gate(&st, u, "/app/")
+    {
+        return r;
+    }
     let (csrf, set) = match user.as_ref().map(|_| form_token(&st, &headers)) {
         Some(Ok(t)) => t,
         Some(Err(e)) => return message(&st, StatusCode::INTERNAL_SERVER_ERROR, "Error", &esc(&e)),

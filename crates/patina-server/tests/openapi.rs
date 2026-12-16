@@ -222,3 +222,84 @@ fn reference_page_needs_no_other_site() {
     );
     assert!(js.body.len() > 1_000_000, "{} bytes", js.body.len());
 }
+
+/// Routes under `/api/v1` that the document leaves out on purpose: the
+/// document itself, single sign-on browser redirects and the apps' OAuth
+/// endpoints.
+const NOT_DESCRIBED: &[&str] = &[
+    "/api/v1/openapi.json",
+    "/api/v1/auth/oidc/{provider}/authorize",
+    "/api/v1/auth/oidc/callback",
+    "/api/v1/auth/token",
+    "/api/v1/auth/device",
+];
+
+/// The `/api/v1` routes the server's source registers, read from the
+/// `.route(..)` calls (literal paths, or `format!` over a `let` path).
+fn source_routes() -> std::collections::BTreeSet<String> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut out = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        // `let name = "/api/v1/...";`
+        let mut vars = std::collections::HashMap::new();
+        for line in text.lines() {
+            let l = line.trim();
+            if let Some(rest) = l.strip_prefix("let ")
+                && let Some((name, value)) = rest.split_once(" = \"")
+                && let Some(value) = value.strip_suffix("\";")
+                && value.starts_with("/api/v1")
+            {
+                vars.insert(name.trim().to_owned(), value.to_owned());
+            }
+        }
+        // The first argument of each `.route(`, which may be on the next line.
+        for piece in text.split(".route(").skip(1) {
+            let arg = piece.trim_start();
+            let path = if let Some(rest) = arg.strip_prefix('"') {
+                rest.split('"').next().unwrap().to_owned()
+            } else if let Some(rest) = arg.strip_prefix("&format!(\"") {
+                let f = rest.split('"').next().unwrap();
+                let (var, tail) = f[1..].split_once('}').unwrap();
+                let Some(base) = vars.get(var) else { continue };
+                format!("{base}{}", tail.replace("{{", "{").replace("}}", "}"))
+            } else if let Some(var) = arg.split([',', ')']).next()
+                && let Some(base) = vars.get(var.trim())
+            {
+                base.clone()
+            } else {
+                continue;
+            };
+            if path.starts_with("/api/v1") {
+                out.insert(path);
+            }
+        }
+    }
+    out
+}
+
+/// Every `/api/v1` route is in the document, or listed in [`NOT_DESCRIBED`].
+#[test]
+fn every_route_is_described() {
+    let spec: serde_json::Value =
+        serde_json::from_str(&patina_server::openapi::spec_json()).unwrap();
+    let paths = spec["paths"].as_object().unwrap();
+    // Path parameter names may differ between router and document.
+    let shape = |p: &str| -> String {
+        p.split('/')
+            .map(|s| if s.starts_with('{') { "{}" } else { s })
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    let documented: std::collections::BTreeSet<String> = paths.keys().map(|p| shape(p)).collect();
+    let routes = source_routes();
+    assert!(routes.len() >= 80, "found only {} routes", routes.len());
+    let missing: Vec<&String> = routes
+        .iter()
+        .filter(|r| !documented.contains(&shape(r)) && !NOT_DESCRIBED.contains(&r.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "not in the OpenAPI document: {missing:#?}"
+    );
+}

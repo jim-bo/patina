@@ -7,6 +7,8 @@
 //! slide), and the slide's PHI status becomes `flagged` or `no_findings`,
 //! unless a person already set `contains_phi` or `deidentified`.
 
+#[allow(unused_imports)]
+use crate::error::ErrorBody;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -187,15 +189,24 @@ impl Server {
     }
 }
 
-#[derive(Deserialize, Default)]
-struct CheckBody {
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct CheckBody {
     #[serde(default)]
     slides: Vec<String>,
 }
 
 /// Check slides again (all of the project's when none are named), in a
 /// background job; poll `GET /api/v1/jobs/{id}`.
-async fn check(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/phi/check",
+    tag = "phi",
+    summary = "Check slides for PHI again (all of the project's when none are named), in a background job",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Option<CheckBody>,
+    responses((status = 200, body = JobStatus), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn check(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,

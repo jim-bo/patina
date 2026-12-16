@@ -32,6 +32,7 @@ pub fn is_ai(reader: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum StudyStatus {
     /// Being set up; only the coordinator sees it.
@@ -45,6 +46,7 @@ pub enum StudyStatus {
 
 /// How an arm uses AI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// No AI output.
@@ -112,6 +114,7 @@ impl Mode {
 
 /// One reading condition.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Arm {
     pub id: String,
     pub name: String,
@@ -121,6 +124,7 @@ pub struct Arm {
 
 /// One case: a slide, optionally a region of it, under a blinded id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Case {
     /// The blinded id readers see, such as `C007`.
     pub id: String,
@@ -141,6 +145,7 @@ pub struct Case {
 
 /// What a question asks for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum QuestionKind {
     /// One of several unordered options.
@@ -200,6 +205,7 @@ impl QuestionKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Question {
     pub id: String,
     pub label: String,
@@ -217,6 +223,7 @@ fn yes() -> bool {
 
 /// Randomisation and crossover.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Design {
     /// Seed for per-reader case order; stored so the order can be
     /// reproduced. Hidden from readers.
@@ -263,6 +270,7 @@ impl Default for Design {
 /// What readers are kept from seeing. The server always hides other
 /// readers' reads from readers; these add to that.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Blinding {
     /// Replace slide names with case ids and hide slide metadata.
     #[serde(default = "yes")]
@@ -288,6 +296,7 @@ impl Default for Blinding {
 
 /// The AI model used for AI arms.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AiModel {
     pub model: String,
     #[serde(default)]
@@ -302,6 +311,7 @@ impl AiModel {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Study {
     pub id: String,
     pub title: String,
@@ -530,6 +540,7 @@ impl Study {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ReadStatus {
     #[default]
@@ -539,6 +550,7 @@ pub enum ReadStatus {
 
 /// A point in a reader's viewport trail.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TrailStep {
     /// Seconds since the read started.
     pub t: f64,
@@ -552,6 +564,7 @@ pub struct TrailStep {
 /// Something that happened during a read: `ai_shown`, `ai_hidden`,
 /// `ai_revealed` (second read), `ai_accept`, `ai_reject`, `ai_edit`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ReadEvent {
     pub t: f64,
     pub kind: String,
@@ -561,6 +574,7 @@ pub struct ReadEvent {
 
 /// One reader's read of one case in one arm.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Read {
     pub reader: String,
     pub arm: String,

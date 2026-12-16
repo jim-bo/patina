@@ -208,7 +208,15 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
     Ok(work::my_work(me, items))
 }
 
-async fn list(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/workflows",
+    tag = "work",
+    summary = "A project's review workflows",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<serde_json::Value>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -222,8 +230,8 @@ async fn list(
     Ok(Json(out))
 }
 
-#[derive(Deserialize)]
-struct NewWorkflow {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct NewWorkflow {
     name: String,
     #[serde(default)]
     kind: Option<String>,
@@ -252,7 +260,16 @@ struct NewWorkflow {
     settings: std::collections::BTreeMap<String, Value>,
 }
 
-async fn create(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows",
+    tag = "work",
+    summary = "Start a review workflow over cases, with reviewers and second checks",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = NewWorkflow,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn create(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -320,7 +337,15 @@ async fn hand_out(st: &Server, h: &Handle, w: &Workflow, by: &str) -> ApiResult<
     Ok(plan.len())
 }
 
-async fn get_one(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/workflows/{w}",
+    tag = "work",
+    summary = "One workflow with its tasks and progress",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_one(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
@@ -330,8 +355,8 @@ async fn get_one(
     Ok(Json(detail(&st, &h, &w).await?))
 }
 
-#[derive(Deserialize)]
-struct Change {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct Change {
     name: Option<String>,
     protocol: Option<String>,
     /// A date, or `""` to clear it.
@@ -345,7 +370,16 @@ struct Change {
     all_cases: bool,
 }
 
-async fn change(
+#[utoipa::path(
+    patch,
+    path = "/api/v1/projects/{p}/workflows/{w}",
+    tag = "work",
+    summary = "Change a workflow's name, protocol, due date, reviewers or cases",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = Change,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn change(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
@@ -393,7 +427,15 @@ async fn change(
     Ok(Json(detail(&st, &h, &w).await?))
 }
 
-async fn delete(
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{p}/workflows/{w}",
+    tag = "work",
+    summary = "Delete a workflow (decisions already made stay)",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
@@ -414,14 +456,23 @@ async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-struct AssignBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct AssignBody {
     cases: Vec<String>,
     /// A login, or null to take the cases back.
     assignee: Option<String>,
 }
 
-async fn assign(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows/{w}/assign",
+    tag = "work",
+    summary = "Assign cases to a person, or take them back",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = AssignBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn assign(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
@@ -477,14 +528,23 @@ async fn assign(
     Ok(Json(v))
 }
 
-#[derive(Deserialize, Default)]
-struct DistributeBody {
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct DistributeBody {
     /// Hand out among these people instead of the workflow's reviewers.
     #[serde(default)]
     reviewers: Option<Vec<String>>,
 }
 
-async fn distribute(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows/{w}/distribute",
+    tag = "work",
+    summary = "Hand the unassigned cases out among the reviewers",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = Option<DistributeBody>,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn distribute(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,

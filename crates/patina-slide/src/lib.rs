@@ -13,9 +13,10 @@
 //!
 //! Slides at `s3://`, `gs://` and object-store `https://` URLs are streamed
 //! rather than downloaded ([`stream`]): range requests through a disk block
-//! cache, read with Patina's own TIFF reader. TIFF, BigTIFF, SVS (JPEG),
-//! OME-TIFF and plain pyramidal TIFF stream; other formats must be
-//! downloaded first.
+//! cache, read with Patina's own TIFF and DICOM readers. TIFF, BigTIFF,
+//! SVS, OME-TIFF, plain pyramidal TIFF and DICOM WSI series ([`DicomSlide`],
+//! an `s3://` folder per series as the Imaging Data Commons keeps them)
+//! stream; other formats must be downloaded first.
 //!
 //! The plan keeps an openslide-rs backend as a fallback behind a Cargo
 //! feature if wsi-rs mis-reads a format; it is not written yet.
@@ -25,6 +26,7 @@ use std::sync::Arc;
 
 use patina_core::{PatinaError, Result, TileSource};
 
+mod dicom;
 mod ome_tiff;
 mod ome_zarr;
 pub mod source;
@@ -32,10 +34,12 @@ pub mod stream;
 mod tiff;
 mod wsi;
 
+pub use dicom::ann::{AnnotationGroup, BulkAnnotations, Measurement, read_annotations};
+pub use dicom::{DicomSlide, is_dicom};
 pub use ome_tiff::OmeTiffSlide;
 pub use ome_zarr::OmeZarrSlide;
 pub use source::{ByteSource, FileSource, MemorySource};
-pub use stream::{HttpSource, is_stream_url};
+pub use stream::{HttpSource, is_stream_url, list_prefix};
 pub use tiff::{Image, RawTag, RawValue, SampleKind, Tiff};
 pub use wsi::WsiSlide;
 
@@ -74,17 +78,58 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
 }
 
 /// Stream a slide from a URL (`s3://`, `gs://` or `https://`) without
-/// downloading it. See [`stream`].
+/// downloading it. See [`stream`]. An `s3://` URL ending in `/` is a folder
+/// holding one DICOM series (as the Imaging Data Commons keeps them): its
+/// `.dcm` files are the pyramid levels and associated images.
 pub fn open_url(url: &str) -> Result<Arc<dyn TileSource>> {
+    if url.ends_with('/') {
+        return open_dicom_folder(url);
+    }
     open_source(Arc::new(HttpSource::open(url)?))
+}
+
+/// Stream a DICOM series from a bucket folder.
+pub fn open_dicom_folder(url: &str) -> Result<Arc<dyn TileSource>> {
+    let files: Vec<String> = list_prefix(url)?
+        .into_iter()
+        .filter(|u| u.to_lowercase().ends_with(".dcm"))
+        .collect();
+    if files.is_empty() {
+        return Err(PatinaError::NotFound(format!("{url}: no .dcm files")));
+    }
+    let sources: Vec<Arc<dyn ByteSource>> = std::thread::scope(|s| {
+        let handles: Vec<_> = files
+            .iter()
+            .map(|f| s.spawn(move || HttpSource::open(f)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| {
+                h.join()
+                    .unwrap_or_else(|_| Err(PatinaError::Backend("open panicked".into())))
+                    .map(|s| Arc::new(s) as Arc<dyn ByteSource>)
+            })
+            .collect::<Result<Vec<_>>>()
+    })?;
+    let name = url
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(url)
+        .to_owned();
+    Ok(Arc::new(DicomSlide::open_sources(&name, sources)?))
 }
 
 /// Open a slide from any byte source with Patina's own TIFF reader.
 pub fn open_source(src: Arc<dyn ByteSource>) -> Result<Arc<dyn TileSource>> {
-    let head = src.read_at(0, src.len().min(4) as usize)?;
+    let head = src.read_at(0, src.len().min(132) as usize)?;
+    if is_dicom(&head) {
+        let name = src.name().to_owned();
+        return Ok(Arc::new(DicomSlide::open_sources(&name, vec![src])?));
+    }
     if !(head.starts_with(b"II") || head.starts_with(b"MM")) {
         return Err(PatinaError::Unsupported(format!(
-            "{}: only TIFF-based slides (TIFF, SVS, OME-TIFF) can be streamed; download this one",
+            "{}: only TIFF-based slides (TIFF, SVS, OME-TIFF) and DICOM can be streamed; download this one",
             src.location()
         )));
     }

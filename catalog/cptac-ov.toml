@@ -1,0 +1,33 @@
+# CPTAC-OV (ovarian serous cystadenocarcinoma) slides as the Imaging Data
+# Commons keeps them: DICOM whole-slide images, one series folder per slide
+# in s3://idc-open-data, converted from the original Leica/Aperio scans by
+# IDC. Checked 2026-12-16: 222 slides from 73 patients, all H&E, JPEG 2000
+# tiles, with label and overview images. The slides are listed in the slide
+# table catalog/tables/cptac-ov.tsv, made with scripts/make-idc-table.py from
+# idc-index-data 25.1.1 (each folder listed for its exact size).
+schema = 1
+id = "cptac-ov"
+version = "idc-v25"
+title = "CPTAC-OV: ovarian serous cystadenocarcinoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ov"
+citation = "Clunie et al., DICOM converted Slide Microscopy images for the CPTAC-OV collection, doi:10.5281/zenodo.12666842"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the IDC conversion (doi:10.5281/zenodo.12666842) and the Clinical Proteomic Tumor Analysis Consortium."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 222
+size_bytes = 58425891768
+description = "222 H&E slides from 73 patients of the CPTAC ovarian serous cystadenocarcinoma cohort, with proteogenomic data at the CPTAC portals. Case is the CPTAC patient id. Served by the Imaging Data Commons as DICOM, streamed tile by tile."
+
+organs = ["ovary"]
+contents = ["slides"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_ov"
+table = "cptac-ov.tsv"
