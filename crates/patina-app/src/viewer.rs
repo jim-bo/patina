@@ -600,6 +600,8 @@ struct State {
     start_source: Option<String>,
     /// The Workflows section's windows.
     workflow_windows: crate::workflows_ui::Windows,
+    #[cfg(not(target_arch = "wasm32"))]
+    pixel_dialog: Option<crate::pixels::Dialog>,
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
@@ -1595,6 +1597,17 @@ impl crate::study::StudyHost for State {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+impl crate::pixels::PixelHost for State {
+    fn pixel_dir(&self) -> Option<std::path::PathBuf> {
+        self.config_dir.clone()
+    }
+
+    fn pixel_dialog(&mut self) -> &mut Option<crate::pixels::Dialog> {
+        &mut self.pixel_dialog
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl crate::catalog::CatalogHost for State {
     fn catalog_panel(&mut self) -> &mut crate::catalog::CatalogPanel {
         &mut self.catalog
@@ -2029,10 +2042,14 @@ impl Viewer for State {
         };
         // The check's own boxes are `phi-<n>` Candidates; everything else
         // stays as it is in the viewer, unsaved edits included.
-        // So are a catalog layer's shapes (`catalog-<dataset>-<layer>-<n>`).
+        // So are a catalog layer's shapes (`catalog-<dataset>-<layer>-<n>`),
+        // a pixel classifier's (`px-<classifier>-<class>`) and slide QC's
+        // tissue outlines (`qc-tissue-<n>`).
         let ours = |a: &patina_core::Annotation| {
             (a.id.starts_with("phi-") && a.class.as_deref() == Some("Candidate"))
                 || a.id.starts_with("catalog-")
+                || a.id.starts_with("px-")
+                || a.id.starts_with("qc-tissue-")
         };
         let clean = s.annotations.generation() == open.saved_generation;
         let old: Vec<String> = s
@@ -2157,6 +2174,11 @@ impl Viewer for State {
     #[cfg(not(target_arch = "wasm32"))]
     fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::catalog::run(self, op, args)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pixel_classifier(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        crate::pixels::run(self, op, args)
     }
 
     fn servers(&self) -> Value {
@@ -2975,6 +2997,8 @@ impl ViewerApp {
                 sign_in: None,
                 start_source: None,
                 workflow_windows: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                pixel_dialog: None,
                 ann_baseline: None,
                 review: None,
                 review_note: ReviewNote::default(),
@@ -4743,6 +4767,8 @@ impl ViewerApp {
         if let Some(p) = &st.workflow_windows.local_progress {
             crate::work_ui::progress_window(ctx, "local", p, &mut self.pending);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::pixels::dialog(ctx, &mut st.pixel_dialog, &mut self.pending);
         // The open slide's workflow tasks, on a server or in a library
         // project with runs: load them when another slide opens.
         let open = st.project.as_ref().and_then(|p| {
