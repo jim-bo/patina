@@ -185,6 +185,7 @@ pub struct Assignment {
 /// Where one slide is in a PHI review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Stage {
     /// Waiting for Patina's PHI check.
     Check,
@@ -295,6 +296,7 @@ fn findings(slide: &Slide) -> usize {
 
 /// One slide of a case, as the lists show it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SlideRow {
     pub id: String,
     pub name: String,
@@ -310,6 +312,7 @@ pub struct SlideRow {
 
 /// One case of a workflow: its slides, who has it and how far it has got.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CaseRow {
     pub case: String,
     #[serde(default)]
@@ -500,6 +503,7 @@ pub fn reviewer_rows(wf: &Workflow, rows: &[CaseRow]) -> Vec<serde_json::Value> 
 
 /// One line of a person's My work list: a case of theirs in one workflow.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct WorkItem {
     pub project: String,
     pub project_name: String,
@@ -521,6 +525,7 @@ pub struct WorkItem {
 /// A person's part in a case.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Role {
     #[default]
     Review,
@@ -529,6 +534,7 @@ pub enum Role {
 
 /// What the top of My work counts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Counts {
     /// Slides waiting for the person's decision sheet.
     pub to_review: usize,
@@ -552,6 +558,7 @@ pub struct Counts {
 /// give it: open cases first (second looks, then the most left to do),
 /// finished ones after.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MyWork {
     pub login: String,
     pub counts: Counts,

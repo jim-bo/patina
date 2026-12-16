@@ -20,6 +20,7 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR group list
   patina-server --data DIR models list
   patina-server --data DIR models download [NAME...]
+  patina-server openapi                            print the API's OpenAPI document
   patina-server theme init DIR                     write the built-in theme out to edit
   patina-server [--data DIR | --config FILE] theme check
   patina-server [--addr HOST:PORT] [--demo] SLIDE...  prototype: serve files, no accounts
@@ -638,6 +639,10 @@ fn server(args: Vec<String>) -> Result<(), String> {
     let a = parse(args)?;
     if a.rest.first().map(String::as_str) == Some("theme") {
         return theme(&a, &a.rest[1..]);
+    }
+    if a.rest.first().map(String::as_str) == Some("openapi") {
+        print!("{}", crate::openapi::spec_json());
+        return Ok(());
     }
     let addr = a.addr.unwrap_or_else(|| ([127, 0, 0, 1], 7171).into());
     let Some(data) = a.data.clone() else {

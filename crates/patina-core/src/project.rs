@@ -60,6 +60,7 @@ pub struct RegistrationRecord {
 /// Who made a row and when, kept on every project, dataset, slide and tag.
 /// Times are RFC 3339 in UTC.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Details {
     pub created_by: String,
     pub created_at: String,
@@ -67,7 +68,9 @@ pub struct Details {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ProjectInfo {
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     pub id: ProjectId,
     pub name: String,
     #[serde(default)]
@@ -79,7 +82,9 @@ pub struct ProjectInfo {
 /// A slide in a project. `uri` is a file path for local stores and a server
 /// URL for remote ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SlideRef {
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     pub id: SlideId,
     pub name: String,
     pub uri: String,
@@ -129,6 +134,7 @@ pub const KEY_PHI_REPORT: &str = "PHI report";
 /// [`SOURCE_READER`] or `import:<file name>`. A slide has at most one value
 /// per key per source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct KeyValue {
     pub key: String,
     pub value: String,
@@ -137,7 +143,9 @@ pub struct KeyValue {
 
 /// Everything a project knows about one slide.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Slide {
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     pub id: SlideId,
     pub name: String,
     #[serde(default)]
@@ -162,6 +170,7 @@ pub struct Slide {
     pub channel_names: Vec<String>,
     /// Datasets the slide is in; empty means Unsorted.
     #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>))]
     pub datasets: Vec<DatasetId>,
     /// Tag names.
     #[serde(default)]
@@ -234,6 +243,7 @@ impl Slide {
 
 /// A slide to add to a project.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct NewSlide {
     pub name: String,
     pub uri: String,

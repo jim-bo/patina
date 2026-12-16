@@ -1,0 +1,224 @@
+//! The OpenAPI document: it matches `docs/openapi.json`, every path in it
+//! is a real route, and the reference page and its script are served.
+
+use std::sync::Arc;
+
+use patina_server::{Config, Server};
+
+struct T {
+    url: String,
+    _dir: tempfile::TempDir,
+    _rt: tokio::runtime::Runtime,
+}
+
+fn start() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Arc::new(
+        Server::new(Config {
+            data_dir: dir.path().join("data"),
+            name: "Test".into(),
+            ..Config::default()
+        })
+        .unwrap(),
+    );
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = patina_server::app(server);
+    rt.spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
+    T {
+        url: format!("http://{addr}"),
+        _dir: dir,
+        _rt: rt,
+    }
+}
+
+struct Reply {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+fn send(method: &str, url: &str, headers: &[(&str, &str)], read: bool) -> Reply {
+    let a: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .into();
+    let mut req = ureq::http::Request::builder().method(method).uri(url);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut resp = a.run(req.body(()).unwrap()).unwrap();
+    let headers = resp
+        .headers()
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_owned()))
+        .collect();
+    let body = if read {
+        resp.body_mut()
+            .with_config()
+            .limit(64 << 20)
+            .read_to_string()
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    Reply {
+        status: resp.status().as_u16(),
+        headers,
+        body,
+    }
+}
+
+fn repo_file() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/openapi.json")
+}
+
+/// `docs/openapi.json` is what the server serves. Regenerate it with
+/// `PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test openapi`.
+#[test]
+fn checked_in_document_is_current() {
+    let now = patina_server::openapi::spec_json();
+    let path = repo_file();
+    if std::env::var_os("PATINA_UPDATE_DOCS").is_some() {
+        std::fs::write(&path, &now).unwrap();
+        return;
+    }
+    let old = std::fs::read_to_string(&path).unwrap_or_default();
+    // The version moves with every release; compare the rest.
+    let strip = |s: &str| -> serde_json::Value {
+        let mut v: serde_json::Value = serde_json::from_str(s).unwrap_or_default();
+        if let Some(info) = v.get_mut("info") {
+            info["version"] = "".into();
+        }
+        v
+    };
+    assert!(
+        strip(&old) == strip(&now),
+        "docs/openapi.json is out of date: run \
+         PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test openapi"
+    );
+}
+
+/// Every documented path and method reaches a handler: the reply is not
+/// the router's own empty 404 or a 405.
+#[test]
+fn documented_paths_are_routes() {
+    let t = start();
+    let r = send("GET", &format!("{}/api/v1/openapi.json", t.url), &[], true);
+    assert_eq!(r.status, 200);
+    assert!(
+        r.header("content-type")
+            .unwrap()
+            .starts_with("application/json")
+    );
+    let spec: serde_json::Value = serde_json::from_str(&r.body).unwrap();
+    assert!(spec["openapi"].as_str().unwrap().starts_with("3.1"));
+    assert_eq!(spec["info"]["version"], env!("CARGO_PKG_VERSION"));
+    let paths = spec["paths"].as_object().unwrap();
+    assert!(paths.len() >= 20, "{} paths", paths.len());
+    let mut checked = 0;
+    for (path, item) in paths {
+        // Fill in path parameters; numbers work for ids and names alike.
+        let mut url = String::new();
+        for part in path.split('/') {
+            if part.starts_with('{') {
+                url.push_str("/1");
+            } else if !part.is_empty() {
+                url.push('/');
+                url.push_str(part);
+            }
+        }
+        for method in item.as_object().unwrap().keys() {
+            let m = method.to_uppercase();
+            if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&m.as_str()) {
+                continue;
+            }
+            let r = send(&m, &format!("{}{url}", t.url), &[], true);
+            assert_ne!(r.status, 405, "{m} {path}");
+            assert!(
+                !(r.status == 404 && r.body.is_empty()),
+                "{m} {path} is not a route"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 30, "{checked} operations");
+}
+
+/// Every operation has a summary and a tag, and every error reply uses the
+/// shared error body.
+#[test]
+fn operations_are_described() {
+    let spec: serde_json::Value =
+        serde_json::from_str(&patina_server::openapi::spec_json()).unwrap();
+    for (path, item) in spec["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            assert!(op["summary"].is_string(), "{method} {path}: no summary");
+            assert!(op["tags"].is_array(), "{method} {path}: no tag");
+            for (status, resp) in op["responses"].as_object().unwrap() {
+                if status.starts_with('4') {
+                    let schema = &resp["content"]["application/json"]["schema"]["$ref"];
+                    assert_eq!(
+                        schema, "#/components/schemas/ErrorBody",
+                        "{method} {path} {status}"
+                    );
+                }
+            }
+        }
+    }
+    let schemes = &spec["components"]["securitySchemes"];
+    assert_eq!(schemes["token"]["scheme"], "bearer");
+    assert_eq!(schemes["session"]["in"], "cookie");
+}
+
+#[test]
+fn reference_page_needs_no_other_site() {
+    let t = start();
+    let r = send("GET", &format!("{}/api/docs", t.url), &[], true);
+    assert_eq!(r.status, 200);
+    let csp = r.header("content-security-policy").unwrap();
+    assert!(csp.contains("script-src 'self'"), "{csp}");
+    assert!(!csp.contains("http"), "{csp}");
+    assert!(r.body.contains("/api/v1/openapi.json"));
+    assert!(r.body.contains("src=\"/api/docs/scalar.js\""));
+    assert!(
+        !r.body.contains("https://"),
+        "the page loads nothing from elsewhere"
+    );
+
+    // The script is stored gzipped (the client here unpacks it, and drops
+    // the content-encoding header when it does).
+    let js = send(
+        "GET",
+        &format!("{}/api/docs/scalar.js", t.url),
+        &[("accept-encoding", "gzip")],
+        true,
+    );
+    assert_eq!(js.status, 200);
+    assert!(
+        js.header("content-type")
+            .unwrap()
+            .starts_with("text/javascript")
+    );
+    assert!(js.body.len() > 1_000_000, "{} bytes", js.body.len());
+}

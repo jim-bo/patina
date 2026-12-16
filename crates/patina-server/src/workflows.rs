@@ -23,6 +23,8 @@
 //! to annotate it (answering the decision sheet is annotating). Agents may
 //! do all of this over MCP; only a person signs a slide off.
 
+#[allow(unused_imports)]
+use crate::error::ErrorBody;
 use std::sync::Arc;
 
 use axum::extract::{Path as UrlPath, State};
@@ -103,7 +105,14 @@ async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
 
 /// The caller's My work: every case assigned to them in a project they can
 /// still see.
-async fn my_work(State(st): St, c: Caller) -> ApiResult<Json<work::MyWork>> {
+#[utoipa::path(
+    get,
+    path = "/api/v1/my-work",
+    tag = "work",
+    summary = "Cases assigned to you in review workflows",
+    responses((status = 200, body = patina_core::work::MyWork), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn my_work(State(st): St, c: Caller) -> ApiResult<Json<work::MyWork>> {
     Ok(Json(my_work_for(&st, &c.user).await?))
 }
 

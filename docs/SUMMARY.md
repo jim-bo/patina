@@ -33,6 +33,7 @@
 # Reference
 
 - [Commands](commands.md)
+- [Server API reference](api.md)
 - [Testing Patina](testing.md)
 
 # Background research
