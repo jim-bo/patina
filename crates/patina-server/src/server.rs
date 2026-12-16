@@ -1882,16 +1882,20 @@ pub(crate) async fn register_slides(
     // slides takes a while, and a registration cut off halfway would leave
     // slides without their key-values, dataset or PHI check.
     let user = c.user;
-    tokio::spawn(register_slides_all(st, user, p, b))
+    tokio::spawn(register_slides_all(st, user, p, b, false))
         .await
         .map_err(ApiError::internal)?
 }
 
-async fn register_slides_all(
+/// Register `b`'s slides in project `p` as `user`. `from_catalog`: the
+/// paths come from this server's own catalog (`crate::catalog`), so they
+/// need not be in its slide folders.
+pub(crate) async fn register_slides_all(
     st: Arc<Server>,
     user: User,
     p: String,
     b: RegisterRequest,
+    from_catalog: bool,
 ) -> ApiResult<Json<RegisterResult>> {
     patina_core::setup::check_request(&b).map_err(|e| ApiError::bad(e.to_string()))?;
     let (h, _g, access) = st.writable(&user, &p, Action::Organise).await?;
@@ -1903,7 +1907,9 @@ async fn register_slides_all(
         let (st, user) = (st.clone(), user.clone());
         async move {
             let path = e.path.trim().to_owned();
-            st.check_slide_path(&user, &path).map_err(|e| e.message)?;
+            if !from_catalog {
+                st.check_slide_path(&user, &path).map_err(|e| e.message)?;
+            }
             let uri = path.clone();
             let info =
                 tokio::task::spawn_blocking(move || open_uri(&uri).map(|s| s.info().clone()))
@@ -3050,6 +3056,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
         .merge(crate::phi::routes())
+        .merge(crate::catalog::routes())
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
         .with_state(server)

@@ -935,6 +935,39 @@ fn tcga_uvm_nuclei_come_as_detections() {
             .unwrap();
     }
 
+    // In the background, as an agent's large load runs: the job reports
+    // progress, the strip shows it, and the result lands the same.
+    let bg = run(
+        &mut h,
+        "catalog.add-layer",
+        json!({ "id": "tcga-uvm", "background": true }),
+    );
+    assert_eq!(bg["layers"]["background"], true, "{bg}");
+    {
+        let mut job = json!({});
+        for _ in 0..1200 {
+            settle(&mut h);
+            job = run(&mut h, "catalog.job", json!({}));
+            if job["running"] == false {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(
+            job["result"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("Nuclei"),
+            "{job}"
+        );
+        assert_eq!(read(&store).len() as u64, want, "replaced, not doubled");
+    }
+    assert_eq!(
+        run(&mut h, "catalog.stop", json!({}))["stopping"],
+        false,
+        "nothing left to stop"
+    );
+
     // A detection of one's own, then the layer again: replaced, not doubled.
     let mut mine = d.clone();
     mine.append(

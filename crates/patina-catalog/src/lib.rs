@@ -19,6 +19,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+pub mod api;
+pub mod apply;
 mod fetch;
 pub mod layers;
 mod lock;
@@ -29,6 +31,7 @@ pub mod table;
 
 pub mod cli;
 
+pub use apply::{Ctl, layers_onto};
 pub use fetch::{FetchOutcome, bytes_needed, check_space, destination, fetch, free_space};
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};

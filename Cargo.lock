@@ -5590,6 +5590,9 @@ name = "patina-catalog"
 version = "0.1.0"
 dependencies = [
  "md-5",
+ "patina-core",
+ "patina-slide",
+ "pollster",
  "regex",
  "roxmltree",
  "rustix 1.1.6",
@@ -5726,6 +5729,7 @@ dependencies = [
  "moka",
  "openidconnect",
  "patina-analysis",
+ "patina-catalog",
  "patina-core",
  "patina-phi",
  "patina-project",
