@@ -4,42 +4,62 @@
 id = "debris-cleanup"
 version = 1
 name = "Debris clean-up"
-description = "Mark artefact regions, set intensity and area cut-offs on histograms while looking at the image, check cycle correlation, remove the flagged cells and check what was removed."
+description = "Segment cells, mark artefact regions, set DNA intensity and nucleus area cut-offs on histograms, a cycle-loss cut-off, remove the flagged cells and check what was removed."
 unit = "slide"
 roles = ["analyst"]
 sources = [
   { title = "CyLinter (Baker et al., Nat Methods 2024)", url = "https://doi.org/10.1038/s41592-024-02328-0" },
 ]
 
+[settings]
+detector = { type = "text", default = "", help = "Cell detector id; blank picks StarDist (fluorescence) if installed, else nuclei by threshold" }
+
+[[step]]
+id = "segment"
+name = "Segment cells"
+kind = "auto"
+on = "slide"
+command = "analysis.detect"
+args = { whole_slide = true }
+outputs = ["detections"]
+basis = "assumed"
+cite = "CyLinter starts from MCMICRO's single-cell table; Patina segments and measures here first"
+
 [[step]]
 id = "artefacts"
 name = "Mark artefact regions"
 kind = "human"
 on = "slide"
+needs = ["segment"]
 role = "analyst"
 sign_off = "any"
 basis = "sourced"
-cite = "CyLinter selectROIs: tissue damage, antibody aggregates and illumination aberrations, with automated suggestions"
+cite = "CyLinter selectROIs: tissue damage, antibody aggregates and illumination aberrations"
+help = "Draw areas of class Artefact over folds, antibody aggregates, bubbles and bright or dark aberrations. Cells in them are removed. None is fine."
 
 [step.sheet]
 items = [
-  { id = "regions", type = "annotations", class = "Artefact", min = 0 },
+  { id = "regions", type = "annotations", question = "Artefact areas", class = "Artefact", min = 0 },
 ]
 
 [[step]]
 id = "cutoffs"
-name = "Intensity and area cut-offs"
+name = "DNA intensity and nucleus area cut-offs"
 kind = "human"
 on = "slide"
 needs = ["artefacts"]
 role = "analyst"
 sign_off = "any"
 basis = "sourced"
-cite = "CyLinter dnaIntensity, dnaArea and pruneOutliers: cut-offs set on histograms"
+cite = "CyLinter dnaIntensity and dnaArea: cut-offs set on histograms while looking at the image"
+help = "Look at the histograms of the first DNA channel's nucleus mean and of nucleus area (Marker histogram). Cells outside the cut-offs are removed; leave a box blank for no cut-off."
 
 [step.sheet]
 items = [
-  { id = "cutoffs", type = "thresholds" },
+  { id = "dna_min", type = "number", question = "Lowest DNA intensity (nucleus mean)", optional = true },
+  { id = "dna_max", type = "number", question = "Highest DNA intensity (nucleus mean)", optional = true },
+  { id = "area_min", type = "number", question = "Smallest nucleus (µm²)", optional = true },
+  { id = "area_max", type = "number", question = "Largest nucleus (µm²)", optional = true },
 ]
 
 [[step]]
@@ -52,10 +72,11 @@ role = "analyst"
 sign_off = "any"
 basis = "sourced"
 cite = "CyLinter cycleCorrelation: cells lost to tissue movement between cycles"
+help = "Cells whose last DNA channel is much dimmer than their first moved or were lost between cycles. Give the lowest last/first ratio to keep (0.5 is common); blank keeps them all."
 
 [step.sheet]
 items = [
-  { id = "cutoff", type = "thresholds" },
+  { id = "ratio_min", type = "number", question = "Lowest last/first DNA ratio", optional = true },
 ]
 
 [[step]]
@@ -65,8 +86,9 @@ kind = "auto"
 on = "slide"
 needs = ["cycles"]
 command = "detections.remove-flagged"
-outputs = ["detections"]
+outputs = ["detections", "annotations:removed"]
 basis = "assumed"
+help = "Removes the cells, and marks where each one was with a point of class Removed so they can be checked."
 
 [[step]]
 id = "check"
@@ -78,8 +100,11 @@ role = "analyst"
 sign_off = "person"
 basis = "sourced"
 cite = "CyLinter stresses visual review so real cell populations are not removed"
+help = "Look at the Removed points over the image."
 
 [step.sheet]
 items = [
   { id = "ok", type = "choice", question = "Was anything real removed?", options = ["no", "yes"] },
+  { id = "note", type = "text", optional = true },
 ]
+outcome = { from = "ok", stop_on = ["yes"] }

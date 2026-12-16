@@ -64,7 +64,7 @@ const BUILTIN: [(&str, &str); 6] = [
 
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
-pub const STEP_COMMANDS: [(&str, &str); 12] = [
+pub const STEP_COMMANDS: [(&str, &str); 14] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
@@ -93,6 +93,14 @@ pub const STEP_COMMANDS: [(&str, &str); 12] = [
         "Densities of gated cells and PD-L1 TPS and CPS in the slide's ROIs",
     ),
     ("report.case", "Write the case's results as a CSV report"),
+    (
+        "multiplex.phenotype",
+        "Call each cell's phenotype from the slide's gating",
+    ),
+    (
+        "detections.remove-flagged",
+        "Remove cells in artefacts or outside the DNA, area and cycle cut-offs",
+    ),
     ("detections.export-csv", "Export detections as CSV"),
     ("multiplex.export-counts", "Export phenotype counts"),
 ];
@@ -723,6 +731,10 @@ pub fn answer(
                         "set a threshold for {} (Gating panel)",
                         missing.join(", ")
                     ));
+                }
+                let named = i["markers"].as_array().is_some_and(|a| !a.is_empty());
+                if !named && have.is_empty() {
+                    return Err("set a threshold for at least one marker (Gating panel)".into());
                 }
             }
             // Objects drawn by an earlier step that the person accepts as
@@ -2074,14 +2086,16 @@ mod tests {
             .filter(|t| t.runnable())
             .map(|t| t.id.as_str())
             .collect();
-        assert_eq!(
-            runnable,
-            [PHI_REVIEW, "slide-qc", "he-tumour", "mif-immunoprofile"]
-        );
+        // Every built-in template runs.
+        assert_eq!(runnable.len(), all.len(), "{runnable:?}");
         assert_eq!(phi.steps.len(), 3);
-        let cyclic = find("cyclic-multiplex", None).unwrap();
-        assert!(!cyclic.runnable());
-        assert!(!cyclic.missing().is_empty());
+        // A step naming a command Patina does not have makes a draft.
+        let draft = Template::parse(
+            "id = \"d\"\nversion = 1\nname = \"D\"\nroles = [\"a\"]\n[[step]]\nid = \"u\"\nkind = \"auto\"\ncommand = \"image.unmix\"\n",
+        )
+        .unwrap();
+        assert!(!draft.runnable());
+        assert_eq!(draft.missing(), ["image.unmix"]);
         let mif = find("mif-immunoprofile", None).unwrap();
         // Every step of the published workflow says where it comes from.
         assert!(mif.steps.iter().all(|s| !s.basis.is_empty()));

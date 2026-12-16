@@ -2044,12 +2044,14 @@ impl Viewer for State {
         // stays as it is in the viewer, unsaved edits included.
         // So are a catalog layer's shapes (`catalog-<dataset>-<layer>-<n>`),
         // a pixel classifier's (`px-<classifier>-<class>`) and slide QC's
-        // tissue outlines (`qc-tissue-<n>`).
+        // tissue outlines (`qc-tissue-<n>`), and what a workflow step
+        // drew (`wf-<run>-<what>`).
         let ours = |a: &patina_core::Annotation| {
             (a.id.starts_with("phi-") && a.class.as_deref() == Some("Candidate"))
                 || a.id.starts_with("catalog-")
                 || a.id.starts_with("px-")
                 || a.id.starts_with("qc-tissue-")
+                || a.id.starts_with("wf-")
         };
         let clean = s.annotations.generation() == open.saved_generation;
         let old: Vec<String> = s

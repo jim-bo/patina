@@ -27,7 +27,7 @@ SHA-256 with every run, so exports say which model made them.
 **Nuclei by threshold** (`nuclei-threshold`) needs no model and is
 always offered. On brightfield (H&E, H-DAB) it separates the haematoxylin
 stain by colour deconvolution and takes optical density above 0.2; on
-fluorescence it reads the nuclear channel (one named DAPI, Hoechst or
+fluorescence it reads the nuclear channel (one named DNA, DAPI, Hoechst or
 nuclear, else the first, or `channel`) above Otsu's threshold for the
 region (or `threshold`). Each connected part of 10 to 400 µm² is a
 nucleus, and cells grow 5 µm around them, at 0.5 µm per pixel. Touching

@@ -174,7 +174,7 @@ impl Detector for ThresholdDetector {
             "properties": {
                 "pixel_size_um": {"type": "number", "description": format!("Resolution to run at, µm per pixel (default {DEFAULT_PIXEL_UM})")},
                 "threshold": {"type": "number", "description": format!("Brightfield: haematoxylin optical density a nucleus is darker than (default {DEFAULT_THRESHOLD}). Fluorescence: nuclear channel intensity a nucleus is brighter than (default: Otsu's threshold)")},
-                "channel": {"type": "string", "description": "Fluorescence: the nuclear channel (default: one named DAPI, Hoechst or nuclear, else the first)"},
+                "channel": {"type": "string", "description": "Fluorescence: the nuclear channel (default: one named DNA, DAPI, Hoechst or nuclear, else the first)"},
                 "min_area_um2": {"type": "number", "description": format!("Smallest nucleus, µm² (default {DEFAULT_MIN_AREA_UM2})")},
                 "max_area_um2": {"type": "number", "description": format!("Largest nucleus, µm² (default {DEFAULT_MAX_AREA_UM2})")},
                 "cell_expansion_um": {"type": "number", "description": format!("Grow cells this far around nuclei; 0 for nuclei only (default {DEFAULT_EXPANSION_UM})")}
@@ -205,7 +205,7 @@ impl Detector for ThresholdDetector {
                     None => names
                         .iter()
                         .position(|n| {
-                            ["dapi", "hoechst", "nuclear", "nuclei"]
+                            ["dna", "dapi", "hoechst", "nuclear", "nuclei"]
                                 .iter()
                                 .any(|k| n.contains(k))
                         })
