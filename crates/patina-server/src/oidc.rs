@@ -55,6 +55,9 @@ pub struct ServerFile {
     /// What each person may store and ask for (`[limits]`).
     #[serde(default)]
     pub limits: crate::limits::LimitsConfig,
+    /// Trying the server without an account (`[guests]`).
+    #[serde(default)]
+    pub guests: crate::limits::GuestsConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

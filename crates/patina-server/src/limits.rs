@@ -42,6 +42,25 @@ pub struct SlidesConfig {
     /// With `sources = "catalog"`: URL prefixes slides may also come from,
     /// such as `s3://camelyon-dataset/`.
     pub allowed_prefixes: Vec<String>,
+    /// Serve the pixels of public-dataset images (PHI status
+    /// `public_source`, from an allowed prefix) to anyone, without signing
+    /// in, as `Cache-Control: public` so a CDN can keep them.
+    pub public_tiles: bool,
+}
+
+/// `[guests]`: trying the server without an account.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct GuestsConfig {
+    /// Show "Try it as a guest": a new account with no password, for one
+    /// browser session (or one token). Guests are members like anyone else,
+    /// so `[limits]` applies to them; their projects go to a personal
+    /// group when `personal_groups` is on.
+    pub enabled: bool,
+    /// New guests from one address in a day (0: no limit).
+    pub per_address_per_day: u32,
+    /// New guests in an hour, from everyone (0: no limit).
+    pub per_hour: u32,
 }
 
 /// `[limits]`. 0 (or false) leaves a limit off.
@@ -109,6 +128,15 @@ pub fn personal_group_name(login: &str) -> String {
 impl SlidesConfig {
     /// May a slide come from `uri`? `in_catalog` says whether the
     /// server's catalog lists it. Only asked in catalog mode.
+    /// Whether anyone may read this image's pixels (`public_tiles`).
+    pub fn is_public(&self, uri: &str, phi: &str) -> bool {
+        self.public_tiles
+            && phi == patina_core::setup::PUBLIC_SOURCE
+            && patina_slide::is_stream_url(uri)
+            && (self.allowed_prefixes.is_empty()
+                || self.allowed_prefixes.iter().any(|p| uri.starts_with(p)))
+    }
+
     pub fn allows(&self, uri: &str, in_catalog: bool) -> Result<(), String> {
         if self.sources == SlideSources::Files {
             return Ok(());
@@ -363,6 +391,7 @@ mod tests {
         let cfg = SlidesConfig {
             sources: SlideSources::Catalog,
             allowed_prefixes: vec!["s3://camelyon-dataset/".into()],
+            ..Default::default()
         };
         assert!(
             cfg.allows("s3://camelyon-dataset/CAMELYON16/a.tif", false)
@@ -376,6 +405,25 @@ mod tests {
                 .allows("/srv/slides/a.svs", false)
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn only_public_dataset_images_are_public() {
+        let mut c = SlidesConfig {
+            sources: SlideSources::Catalog,
+            allowed_prefixes: vec!["s3://camelyon-dataset/".into()],
+            public_tiles: true,
+        };
+        let open = "s3://camelyon-dataset/CAMELYON16/images/normal_001.tif";
+        assert!(c.is_public(open, "public_source"));
+        // Checked and flagged, or never marked a public source.
+        assert!(!c.is_public(open, "flagged"));
+        assert!(!c.is_public(open, "no_findings"));
+        // Outside the allowed prefixes, or a file on the server.
+        assert!(!c.is_public("s3://someone-else/a.svs", "public_source"));
+        assert!(!c.is_public("/data/slides/a.svs", "public_source"));
+        c.public_tiles = false;
+        assert!(!c.is_public(open, "public_source"));
     }
 
     #[test]

@@ -903,6 +903,7 @@ fn sign_in_context(st: &Server, next: &str, show_password: bool) -> Value {
         "title": s.title,
         "intro": s.intro,
         "methods": methods(st, next, show_password),
+        "guest": st.config().guests.enabled,
         "none": "This server has no way to sign in from a browser. Ask its administrator.",
     })
 }
@@ -1069,6 +1070,59 @@ async fn sign_in_post(
         "login",
         json!({ "client": "sign-in page", "session": "browser" }),
     );
+    redirect(&next, &[st.session_cookie(Some(&token))])
+}
+
+#[derive(Deserialize)]
+struct GuestForm {
+    next: Option<String>,
+    #[serde(default)]
+    csrf: String,
+}
+
+/// `POST /sign-in/guest`: "Try it as a guest" (`[guests]`).
+async fn guest_post(
+    State(st): St,
+    Peer(peer): Peer,
+    headers: HeaderMap,
+    Form(f): Form<GuestForm>,
+) -> Response {
+    let next = safe_next(f.next.as_deref());
+    if !form_ok(&st, &headers, &f.csrf) {
+        return sign_in_form(
+            &st,
+            &headers,
+            StatusCode::FORBIDDEN,
+            &next,
+            "",
+            Some("This page had expired. Try again."),
+            false,
+        );
+    }
+    let user = match st.new_guest(peer.map(|p: SocketAddr| p.ip())) {
+        Ok(u) => u,
+        Err(e) => {
+            let mut r = sign_in_form(
+                &st,
+                &headers,
+                e.status,
+                &next,
+                "",
+                Some(&sentence(&e.message)),
+                false,
+            );
+            if let Some(s) = e.retry_after
+                && let Ok(v) = s.to_string().parse()
+            {
+                r.headers_mut().insert(header::RETRY_AFTER, v);
+            }
+            return r;
+        }
+    };
+    let token = match st.new_session(&user, "browser: guest") {
+        Ok(t) => t,
+        Err(e) => return message(&st, e.status, "Sign-in failed", &esc(&e.message)),
+    };
     redirect(&next, &[st.session_cookie(Some(&token))])
 }
 
@@ -1349,6 +1403,7 @@ pub fn routes(server: Arc<Server>) -> Router {
     Router::new()
         .route("/", get(landing))
         .route("/sign-in", get(sign_in_page).post(sign_in_post))
+        .route("/sign-in/guest", post(guest_post))
         .route("/sign-out", post(sign_out))
         .route("/home", get(home_page))
         .route("/terms", get(terms_page).post(terms_post))

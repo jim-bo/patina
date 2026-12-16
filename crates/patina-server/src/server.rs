@@ -91,6 +91,8 @@ pub struct Config {
     pub slides: crate::limits::SlidesConfig,
     /// What each person may store and ask for (`[limits]`).
     pub limits: crate::limits::LimitsConfig,
+    /// Trying the server without an account (`[guests]`).
+    pub guests: crate::limits::GuestsConfig,
     /// `"cloudflare"`: trust `CF-Connecting-IP` on requests from this
     /// computer (`[server] trusted_proxy`).
     pub trusted_proxy: Option<String>,
@@ -157,6 +159,10 @@ pub struct Server {
     /// Projects whose use was recorded lately, so a busy project is not
     /// written to the database on every request.
     touched: moka::sync::Cache<String, ()>,
+    /// Guests made this hour (`[guests] per_hour`).
+    guest_hour: Mutex<(i64, u32)>,
+    /// Guests made from each address in the last day.
+    guest_addresses: moka::sync::Cache<String, u32>,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
     /// The landing and sign-in pages.
@@ -279,6 +285,76 @@ impl Server {
             }
         }
         gone
+    }
+
+    /// Make a guest account (`[guests]`): no password, a personal group
+    /// when the server gives them, limited per address and per hour.
+    pub(crate) fn new_guest(&self, peer: Option<std::net::IpAddr>) -> ApiResult<User> {
+        let g = &self.cfg.guests;
+        if !g.enabled {
+            return Err(ApiError::forbidden("This server has no guest access"));
+        }
+        if self.cfg.read_only {
+            return Err(ApiError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "This server is read-only for now; try again later",
+            ));
+        }
+        let busy = |what: &str| {
+            let mut e = ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("Too many guests {what}; try again later, or sign in"),
+            );
+            e.retry_after = Some(3600);
+            e
+        };
+        let hour = patina_core::time::now_secs().unwrap_or(0) / 3600;
+        {
+            let mut h = self.guest_hour.lock().expect("guest count");
+            if h.0 != hour {
+                *h = (hour, 0);
+            }
+            if g.per_hour > 0 && h.1 >= g.per_hour {
+                return Err(busy("this hour"));
+            }
+            h.1 += 1;
+        }
+        if let Some(ip) = peer {
+            let key = ip.to_string();
+            let n = self.guest_addresses.get(&key).unwrap_or(0);
+            if g.per_address_per_day > 0 && n >= g.per_address_per_day {
+                return Err(busy("from this address today"));
+            }
+            self.guest_addresses.insert(key, n + 1);
+        }
+        let login = format!("guest-{}", &auth::token_hash(&auth::new_token()?)[..10]);
+        let user = self
+            .db
+            .create_user(&login, "Guest", None, false)
+            .map_err(ApiError::bad)?;
+        self.db.add_guest(user.id)?;
+        self.ensure_personal_group(&user)?;
+        self.audit(&user, "guest_created", None, None, json!({}));
+        Ok(user)
+    }
+
+    /// Switch off guest accounts whose sign-ins have all ended: they have
+    /// no password, so nobody can use them again. Their projects expire
+    /// like anyone's. Returns how many.
+    pub fn close_finished_guests(&self) -> usize {
+        let Some(now) = patina_core::time::now_secs() else {
+            return 0;
+        };
+        // Give a new guest a minute to finish signing in.
+        let before = patina_core::time::rfc3339(now - 60);
+        let mut n = 0;
+        for id in self.db.finished_guests(&before).unwrap_or_default() {
+            match self.db.set_disabled(id, true) {
+                Ok(()) => n += 1,
+                Err(e) => log::warn!("could not close guest {id}: {e}"),
+            }
+        }
+        n
     }
 
     /// Take a project off the server: its file moves to `trash/`.
@@ -476,6 +552,11 @@ impl Server {
             touched: moka::sync::Cache::builder()
                 .max_capacity(100_000)
                 .time_to_live(std::time::Duration::from_secs(3600))
+                .build(),
+            guest_hour: Mutex::new((0, 0)),
+            guest_addresses: moka::sync::Cache::builder()
+                .max_capacity(100_000)
+                .time_to_live(std::time::Duration::from_secs(24 * 3600))
                 .build(),
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
@@ -750,6 +831,21 @@ impl FromRequestParts<Arc<Server>> for Caller {
     }
 }
 
+/// `Option<Caller>`: nobody when the request carries no token; a token
+/// that doesn't work is still refused.
+impl axum::extract::OptionalFromRequestParts<Arc<Server>> for Caller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, st: &Arc<Server>) -> ApiResult<Option<Self>> {
+        if token_of(parts).is_none() {
+            return Ok(None);
+        }
+        <Caller as FromRequestParts<Arc<Server>>>::from_request_parts(parts, st)
+            .await
+            .map(Some)
+    }
+}
+
 /// API calls that work before the terms of use are accepted: who is
 /// signed in, the terms themselves, and signing in and out.
 fn terms_exempt(path: &str) -> bool {
@@ -780,7 +876,7 @@ impl Server {
 pub struct ServerInfo {
     pub name: String,
     pub version: String,
-    /// Sign-in methods: `password` and `oidc`.
+    /// Sign-in methods: `password`, `oidc` and `guest`.
     pub sign_in: Vec<String>,
     pub single_user: bool,
     /// Single sign-on providers, in the order to show them.
@@ -824,6 +920,9 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
     }
     if !providers.is_empty() {
         sign_in.push("oidc".into());
+    }
+    if st.cfg.guests.enabled {
+        sign_in.push("guest".into());
     }
     Json(ServerInfo {
         name: st.cfg.name.clone(),
@@ -1047,6 +1146,37 @@ pub(crate) struct SignInLink {
     code: String,
     /// The path to open, relative to the server.
     path: String,
+}
+
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct GuestLogin {
+    /// What is signing in, such as `patina-desktop`; shown in the account's
+    /// sign-ins.
+    #[serde(default)]
+    client: String,
+}
+
+/// `POST /auth/guest`: a new guest account and a token for it, on a server
+/// with `[guests]`. Apps and agents keep the token; browsers use the
+/// sign-in page's "Try it as a guest", which sets the session cookie.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/guest",
+    tag = "auth",
+    summary = "Try the server as a guest: a new account with no password, and a token",
+    request_body = GuestLogin,
+    responses((status = 200, description = "Signed in as a new guest", body = LoginReply), (status = 403, description = "No guest access here", body = ErrorBody), (status = 429, description = "Too many guests", body = ErrorBody)),
+    security(())
+)]
+pub(crate) async fn guest_login(
+    State(st): St,
+    Peer(peer): Peer,
+    body: Option<Json<GuestLogin>>,
+) -> ApiResult<Json<LoginReply>> {
+    let b = body.map(|Json(b)| b).unwrap_or_default();
+    let user = st.new_guest(peer.map(|p| p.ip()))?;
+    let token = st.new_session(&user, &format!("guest: {}", b.client))?;
+    Ok(Json(LoginReply { token, user }))
 }
 
 /// `DELETE /auth/session`: sign out in the browser.
@@ -3039,13 +3169,25 @@ pub(crate) async fn slide_source(
 }
 
 /// An image's source, if `c` may see it.
+/// An image's file, opened, and whether its pixels are public
+/// (`[slides] public_tiles`): those need no sign-in, and shared caches may
+/// keep them. Any other image needs a caller who can see a project that
+/// uses it.
 pub(crate) async fn image_source(
     st: &Server,
-    c: &Caller,
+    c: Option<&Caller>,
     image: &str,
-) -> ApiResult<(String, Arc<dyn TileSource>)> {
+) -> ApiResult<(String, Arc<dyn TileSource>, bool)> {
+    if let Some(row) = st.db.image(image)?
+        && st.cfg.slides.is_public(&row.uri, &row.phi)
+    {
+        let (uri, source) = open_cached(st, row.uri).await?;
+        return Ok((uri, source, true));
+    }
+    let c = c.ok_or_else(|| ApiError::unauthorized("sign in first"))?;
     let row = st.image_visible(&c.user, image)?;
-    open_cached(st, row.uri).await
+    let (uri, source) = open_cached(st, row.uri).await?;
+    Ok((uri, source, false))
 }
 
 /// Open `uri` through the server's open-slide cache, which every project
@@ -3124,11 +3266,12 @@ pub(crate) async fn slide_tile(
 ) -> ApiResult<Response> {
     let channels = tile_channels_query(q.c.as_deref())?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
-    tile_response(&st, uri, source, channels, level, col, row).await
+    tile_response(&st, uri, source, channels, level, col, row, false).await
 }
 
 /// One tile as JPEG or PNG, through the server's tile cache (keyed by the
 /// file, so every project and image route shares it).
+#[allow(clippy::too_many_arguments)]
 async fn tile_response(
     st: &Server,
     uri: String,
@@ -3137,7 +3280,13 @@ async fn tile_response(
     level: u32,
     col: u64,
     row: u64,
+    public: bool,
 ) -> ApiResult<Response> {
+    let respond = if public {
+        pixels::image_response
+    } else {
+        pixels::private_image_response
+    };
     let uri = match &channels {
         Some(cs) => format!(
             "{uri}?c={}",
@@ -3147,7 +3296,7 @@ async fn tile_response(
     };
     let key = (uri, level, col, row);
     if let Some(t) = st.tiles.get(&key) {
-        return Ok(pixels::private_image_response(t.0, t.1.clone()));
+        return Ok(respond(t.0, t.1.clone()));
     }
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
@@ -3160,7 +3309,7 @@ async fn tile_response(
     .await
     .map_err(ApiError::internal)??;
     st.tiles.insert(key, Arc::new((mime, bytes.clone())));
-    Ok(pixels::private_image_response(mime, bytes))
+    Ok(respond(mime, bytes))
 }
 
 #[utoipa::path(
@@ -3177,17 +3326,25 @@ pub(crate) async fn slide_associated(
     UrlPath((p, s, name)): UrlPath<(String, String, String)>,
 ) -> ApiResult<Response> {
     let (_, source) = slide_source(&st, &c, &p, &s).await?;
-    associated_response(source, name).await
+    associated_response(source, name, false).await
 }
 
-async fn associated_response(source: Arc<dyn TileSource>, name: String) -> ApiResult<Response> {
+async fn associated_response(
+    source: Arc<dyn TileSource>,
+    name: String,
+    public: bool,
+) -> ApiResult<Response> {
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
         let t = pixels::pollster_block_on(source.associated(&name))?;
         pixels::encode(t, false)
     })
     .await
     .map_err(ApiError::internal)??;
-    Ok(pixels::private_image_response(mime, bytes))
+    Ok(if public {
+        pixels::image_response(mime, bytes)
+    } else {
+        pixels::private_image_response(mime, bytes)
+    })
 }
 
 // ---- images ----
@@ -3207,10 +3364,10 @@ async fn associated_response(source: Arc<dyn TileSource>, name: String) -> ApiRe
 )]
 pub(crate) async fn image_info(
     State(st): St,
-    c: Caller,
+    c: Option<Caller>,
     UrlPath(i): UrlPath<String>,
 ) -> ApiResult<Json<SlideInfo>> {
-    let (_, source) = image_source(&st, &c, &i).await?;
+    let (_, source, _) = image_source(&st, c.as_ref(), &i).await?;
     Ok(Json(source.info().clone()))
 }
 
@@ -3224,13 +3381,13 @@ pub(crate) async fn image_info(
 )]
 pub(crate) async fn image_tile(
     State(st): St,
-    c: Caller,
+    c: Option<Caller>,
     UrlPath((i, level, col, row)): UrlPath<(String, u32, u64, u64)>,
     Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
     let channels = tile_channels_query(q.c.as_deref())?;
-    let (uri, source) = image_source(&st, &c, &i).await?;
-    tile_response(&st, uri, source, channels, level, col, row).await
+    let (uri, source, public) = image_source(&st, c.as_ref(), &i).await?;
+    tile_response(&st, uri, source, channels, level, col, row, public).await
 }
 
 #[utoipa::path(
@@ -3243,11 +3400,11 @@ pub(crate) async fn image_tile(
 )]
 pub(crate) async fn image_associated(
     State(st): St,
-    c: Caller,
+    c: Option<Caller>,
     UrlPath((i, name)): UrlPath<(String, String)>,
 ) -> ApiResult<Response> {
-    let (_, source) = image_source(&st, &c, &i).await?;
-    associated_response(source, name).await
+    let (_, source, public) = image_source(&st, c.as_ref(), &i).await?;
+    associated_response(source, name, public).await
 }
 
 // ---- server files ----
@@ -3387,6 +3544,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/server", get(server_info))
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
+        .route("/api/v1/auth/guest", post(guest_login))
         .route(
             "/api/v1/auth/session",
             post(session_login).delete(session_logout),
@@ -3526,14 +3684,18 @@ pub fn app(server: Arc<Server>) -> Router {
     let site = server.clone();
     let docs = server.cfg.docs_dir.clone();
     let server_for_layers = server.clone();
-    if server.cfg.limits.idle().is_some()
+    if (server.cfg.limits.idle().is_some() || server.cfg.guests.enabled)
         && let Ok(rt) = tokio::runtime::Handle::try_current()
     {
         let s = server.clone();
         rt.spawn(async move {
             loop {
                 let st = s.clone();
-                let _ = tokio::task::spawn_blocking(move || st.expire_idle_projects()).await;
+                let _ = tokio::task::spawn_blocking(move || {
+                    st.expire_idle_projects();
+                    st.close_finished_guests();
+                })
+                .await;
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
             }
         });

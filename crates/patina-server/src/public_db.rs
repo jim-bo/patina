@@ -30,6 +30,12 @@ CREATE TABLE IF NOT EXISTS annotation_usage (
     bytes INTEGER NOT NULL,
     PRIMARY KEY (login, project, slide)
 );
+-- Accounts made by "Try it as a guest" (`[guests]`): no password, so once
+-- their sign-ins end nobody can use them again.
+CREATE TABLE IF NOT EXISTS guest_user (
+    user_id INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+);
 "#;
 
 pub(super) fn create(conn: &Connection) -> rusqlite::Result<()> {
@@ -37,6 +43,44 @@ pub(super) fn create(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 impl Db {
+    /// Record that `user` is a guest.
+    pub fn add_guest(&self, user: i64) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT OR IGNORE INTO guest_user (user_id, created_at) VALUES (?1, ?2)",
+                params![user, now()],
+            )
+        })?;
+        Ok(())
+    }
+
+    pub fn is_guest(&self, user: i64) -> Result<bool> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT count(*) FROM guest_user WHERE user_id = ?1",
+                [user],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .map(|n| n > 0)
+    }
+
+    /// Guests still enabled whose every sign-in has ended (expired, or
+    /// signed out) and who were made before `before`.
+    pub fn finished_guests(&self, before: &str) -> Result<Vec<i64>> {
+        let at = now();
+        self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT g.user_id FROM guest_user g JOIN user u ON u.id = g.user_id
+                 WHERE u.disabled = 0 AND g.created_at < ?1
+                   AND NOT EXISTS (SELECT 1 FROM token t WHERE t.user_id = g.user_id
+                                   AND (t.expires_at IS NULL OR t.expires_at > ?2))",
+            )?;
+            s.query_map(params![before, at], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<i64>>>()
+        })
+    }
+
     /// Note that someone used project `p` now.
     pub fn touch_project(&self, project: &str) -> Result<()> {
         self.with(|c| {
