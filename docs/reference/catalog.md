@@ -132,8 +132,59 @@ licence = ""                    # when it differs from the dataset's
 description = "…"
 ```
 
-Layers that live in another dataset (IDC's Pan-Cancer nuclei, TIL maps) and
-those that become detections or overlays come with the IDC adapter.
+#### Nuclei from the Imaging Data Commons (detection layers)
+
+![TCGA-WC-A885 streamed from the GDC copy in tcga-2-open, with IDC's Pan-Cancer nuclei outlines on it as 176,866 detections](../screenshots/tcga-uvm-nuclei.png)
+
+A layer can also come from somewhere other than the dataset's own files.
+**TCGA-UVM** has a `nuclei` layer: every nucleus on 62 of its 80 diagnostic
+slides, outlined by Stony Brook's Pan-Cancer segmentation model (Hou et al.,
+*Sci Data* 2020, doi:10.7937/TCIA.2019.4A4DKP9U) and published by the
+Imaging Data Commons as DICOM bulk annotations (Bridge et al. 2024,
+doi:10.5281/zenodo.11099004; CC BY 4.0). Between 176,000 and 1.75 million
+nuclei per slide, 12.7 GB for the 62.
+
+- **Same slide, two copies.** IDC drew the outlines on its own DICOM copy of
+  each GDC slide. The layer table matches them by slide barcode (IDC's
+  `ContainerIdentifier` is the GDC slide name) and records the IDC copy's
+  series and size. IDC converted the SVS files without resampling, so its
+  pixel coordinates are the SVS's level-0 pixels; the level-0 size of all 62
+  was checked against the SVS headers (2026-12-16).
+- **They become detections**, not annotations: that many shapes belong in
+  Patina's detection store, where the measurement table, classifiers, Explore
+  plots and CSV/GeoJSON export use them like Patina's own. Each keeps its
+  area as `Nucleus: Area µm^2`, and has the layer (`tcga-uvm/nuclei`) as its
+  parent; the slide's detection runs record the source series, maker and
+  licence. Adding the layer again replaces those detections and keeps any
+  others on the slide. The open slide reloads them at once.
+- **Fetched once.** Each slide's series (one `.dcm`, 50 to 610 MB) is fetched
+  into `<config>/catalog-files/tcga-uvm/<series>/`, each file checked by its
+  MD5, and kept; adding it again reads the copy there. Reading 177,000
+  nuclei takes about 0.1 s.
+
+The layer in `catalog/tcga-uvm.toml`:
+
+```toml
+[[layers]]
+id = "nuclei"
+title = "Nuclei (Pan-Cancer segmentation)"
+maker = "Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons"
+role = "nuclei"
+table = "tcga-uvm-nuclei.tsv"   # a layer table in catalog/tables: slide -> IDC series folder
+format = "dicom-ann"            # DICOM Microscopy Bulk Simple Annotations
+becomes = "detections"          # dicom-ann layers always do
+licence = "CC-BY-4.0"
+```
+
+The layer table comes from `scripts/make-idc-layer-table.py <collection>
+<analysis result> <out.tsv>` (idc-index-data plus its `ann_index` and
+`ann_group_index` tables): one row per annotation series with `series`,
+`case`, `slide`, `size`, `annotations`, `graphic`, `image_series`, `width` and
+`height`. The DICOM reader (`patina_slide::read_annotations`) takes 2D
+annotations in explicit or implicit VR little endian: points, polylines,
+polygons, rectangles and ellipses, single or double precision coordinates,
+and per-annotation measurements. 3D (slide coordinate) annotations are
+refused.
 
 Importing a whole dataset as a project with cases (patients) on your own
 computer still waits for the bulk import pipeline (Phase 12a). On a Patina
@@ -257,8 +308,11 @@ available without restriction under the NIH Genomic Data Sharing policy, IDC
 distributes the same slides as DICOM under CC BY 3.0, and the entries say so
 in `licence_note`. ACC, often called small, is not: 295 slides and 415 GB.
 
-IDC's DICOM copies of the same slides now stream too (below); linking a GDC
-slide to its IDC copy, and the IDC nuclei layers on TCGA slides, come next.
+IDC's DICOM copies of the same slides stream too (below). TCGA-UVM's
+diagnostic slides are linked to their IDC copies by slide barcode, which
+brings IDC's nuclei outlines onto them (see "Nuclei from the Imaging Data
+Commons" above). IDC's nuclei set covers 14 TCGA studies, but not CHOL or
+DLBC.
 
 ### Imaging Data Commons (`idc`)
 
@@ -445,12 +499,26 @@ overview levels differ because wsi-rs builds them another way.
   trips and drift, size-then-checksum, the committed locks.
 - `crates/patina-catalog/src/layers.rs`: ASAP XML (order, closed rings,
   dots), class mapping, ids, and merging that replaces only the layer.
+- `crates/patina-slide/src/dicom/ann.rs`: DICOM bulk annotations (polygons
+  cut by the 1-based point index list, measurements, the slide's barcode),
+  and bad index lists refused.
 - `crates/patina-app/tests/catalog.rs`: the commands and the window offline,
   and a layer landing on its slide (locked, classed, not doubled, your own
   annotations kept); with `PATINA_NETWORK_TESTS=1` it resolves CAMELYON16,
   streams a slide, and adds `tumor_001` with its real contours.
+  `tcga_uvm_nuclei_come_as_detections` puts the nuclei layer on a TCGA-UVM
+  slide from a stand-in series offline (area column, parent, run record,
+  replaced not doubled, your own detections kept); with
+  `PATINA_NETWORK_TESTS=1` it fetches the real series (176,866 nuclei,
+  about 10 s) and with `PATINA_SCREENSHOT_DIR` saves the view above.
 
 ## Not built yet
+
+- **More nuclei layers.** IDC's Pan-Cancer nuclei cover 14 TCGA studies
+  (BLCA, BRCA, CESC, COAD, GBM, LUAD, LUSC, PAAD, PRAD, READ, SKCM, STAD, UCEC,
+  UVM); only UVM is in the catalog. Each new TCGA entry gets its layer from
+  one run of `scripts/make-idc-layer-table.py`. TIL maps need an overlay kind
+  of layer.
 
 - **The test corpus on the catalog.** `test-corpus/corpus.toml` still uses
   `scripts/fetch-corpus.py`. Moving it needs an `https` file-list adapter,

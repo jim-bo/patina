@@ -34,6 +34,7 @@ pub mod stream;
 mod tiff;
 mod wsi;
 
+pub use dicom::ann::{AnnotationGroup, BulkAnnotations, Measurement, read_annotations};
 pub use dicom::{DicomSlide, is_dicom};
 pub use ome_tiff::OmeTiffSlide;
 pub use ome_zarr::OmeZarrSlide;

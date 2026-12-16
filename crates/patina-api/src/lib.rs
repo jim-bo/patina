@@ -396,6 +396,10 @@ pub trait Viewer {
     /// store, keeping the viewer's own unsaved edits.
     fn sync_open_annotations(&mut self, _slide: &str) {}
 
+    /// Something other than the viewer (a catalog detection layer) replaced
+    /// the stored detections of `slide`. If it is open, they are reloaded.
+    fn sync_open_detections(&mut self, _slide: &str) {}
+
     /// Slides selected in the project browser, by id.
     fn project_selection(&self) -> Vec<String> {
         Vec::new()
