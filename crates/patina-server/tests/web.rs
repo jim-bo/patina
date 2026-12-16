@@ -918,3 +918,116 @@ fn signed_in_callers_can_make_a_sign_in_link() {
     let again = send("POST", &session, &[("x-patina-csrf", "1")], Some(body));
     assert_eq!(again.status, 401);
 }
+
+/// Slides streamed from a public dataset are not checked for PHI unless
+/// asked: they start public_source, which nobody can set by hand. Asked to
+/// check, the server checks them as any other slide; a file on the server
+/// is checked whatever the source says. Streams two TCGA-UVM slides from
+/// tcga-2-open, so it runs with `PATINA_NETWORK_TESTS=1`; the
+/// rules themselves are tested offline in patina-core and patina-project.
+#[test]
+fn public_dataset_slides_skip_the_phi_check_unless_asked() {
+    if std::env::var_os("PATINA_NETWORK_TESTS").is_none() {
+        eprintln!("skipped: set PATINA_NETWORK_TESTS=1 to stream TCGA slides");
+        return;
+    }
+    // TCGA's Aperio headers name a scan date, user and scanner, so a check
+    // flags every TCGA slide.
+    let a = "s3://tcga-2-open/ef714ed2-53c7-4e8e-966e-572b2309497a/TCGA-WC-A885-01Z-00-DX1.E38A80BB-5313-4ED5-8818-C5CC21365E16.svs";
+    let b = "s3://tcga-2-open/00e1b43d-6217-47f5-bb65-57bc7b8b5fb4/TCGA-V4-A9EY-01Z-00-DX1.685E5631-DF28-479B-AB4A-20B2BF07E97D.svs";
+    let slides = tempfile::tempdir().unwrap();
+    let root = slides.path().to_path_buf();
+    let zarr = tiny_zarr(&root, "local.ome.zarr");
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        slide_roots: roots,
+        ..plain(d)
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    let at = admin.token();
+    let r = call(&t, at, "create_project", json!({"name": "Public"}));
+    let p = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "source": "catalog:demo", "slides": [
+            {"path": a, "case": "TCGA-WC-A885"},
+            {"path": zarr},
+        ]}),
+    );
+    assert_eq!(r["structuredContent"]["added"], 2, "{r}");
+    let public = r["structuredContent"]["slides"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let local = r["structuredContent"]["slides"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        r["structuredContent"]["slides"][0]["public_source"], true,
+        "{r}"
+    );
+    assert!(
+        r["structuredContent"]["slides"][1]["public_source"].is_null(),
+        "{r}"
+    );
+    // Asked to check.
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "source": "catalog:demo", "phi_check": true, "slides": [
+            {"path": b},
+        ]}),
+    );
+    let checked = r["structuredContent"]["slides"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let mut states = HashMap::new();
+    for _ in 0..600 {
+        states = phi_states(&t, at, &p);
+        if states[&local]["phi"] != "unknown" && states[&checked]["phi"] != "unknown" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(states[&public]["phi"], "public_source", "{states:?}");
+    assert_eq!(states[&public]["set_by"], "admin");
+    assert_eq!(states[&checked]["phi"], "flagged", "{states:?}");
+    assert_ne!(
+        states[&local]["phi"], "public_source",
+        "a server file is checked"
+    );
+    assert_ne!(states[&local]["phi"], "unknown");
+
+    // Nobody marks a slide public by hand.
+    let auth = format!("Bearer {at}");
+    let r = send(
+        "PUT",
+        &format!("{}/api/v1/projects/{p}/phi", t.url),
+        &[("authorization", &auth), ("x-patina-csrf", "1")],
+        Some(json!({"slides": [local], "state": "public_source"})),
+    );
+    assert_eq!(r.status, 403);
+    // The check, run on a public slide, can still flag it.
+    let r = call(
+        &t,
+        at,
+        "phi_check",
+        json!({"project": p, "slides": [public]}),
+    );
+    let job = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    for _ in 0..600 {
+        let r = call(&t, at, "job_status", json!({"job": job}));
+        if r["structuredContent"]["state"] == "done" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(phi_states(&t, at, &p)[&public]["phi"], "flagged");
+}

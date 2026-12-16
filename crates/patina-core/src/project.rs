@@ -261,6 +261,12 @@ pub struct NewSlide {
     pub pixel_size: Option<[f64; 2]>,
     #[serde(default)]
     pub channel_names: Vec<String>,
+    /// The public dataset (catalog id) a streamed slide comes from, when it
+    /// is added without a PHI check: the store marks it `public_source`
+    /// (see [`crate::setup::PUBLIC_SOURCE`]). Ignored for files that are not
+    /// URLs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_source: Option<String>,
 }
 
 /// Changes to a slide's fields. `None` leaves a field as it is.

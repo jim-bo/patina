@@ -212,10 +212,55 @@ settings folder. Registering a URL rather than a file under `--slides` needs
 an administrator (the one account of `patina serve` is one), since the
 server fetches it.
 
-The server checks every new slide for PHI as it is added (`docs/phi.md`),
-streaming the header and the label, macro and overview images; `--wait`
-waits for those checks and prints the states. Slides that were registered
-before but never checked are checked when they are registered again.
+### PHI: not checked unless asked
+
+A public dataset's slides were released by their publisher, so loading them
+does not run the PHI check (it would flag every TCGA slide for its Aperio
+header and spend about 4.7 s a slide streaming it). They get the PHI state
+**`public_source`** instead, which counts as released, as `no_findings`
+does, and records who added them and from which dataset. To check them
+anyway:
+
+| Where | How |
+| --- | --- |
+| Data catalog window | tick **Scan for PHI as they load** beside Add |
+| `catalog.add-to-project` (desktop, `patina-desktop` MCP) | `phi_check: true`; on this computer the check runs as each slide is added, on a server project the server runs it |
+| `patina catalog add` | `--phi-check` (`--wait` then waits for the checks) |
+| `register_slides` (`patina-server` MCP) and `POST /projects/{p}/slides/register` | `source: "catalog:<id>"` with `phi_check: true` |
+
+The rules, in `patina_core::setup`:
+
+- Only a slide streamed from a bucket or the web (`s3://`, `gs://`,
+  `https://`) can be `public_source`. A file on this computer or under the
+  server's slide folders is checked as before, whatever source the request
+  names.
+- Nobody sets `public_source` by hand, agents and people alike; it is set
+  only as the slide is added, and never over a state already set.
+- The PHI check can still run on such a slide later (Tools > Check for PHI,
+  `phi_check`): a finding makes it `flagged`; finding nothing leaves it
+  `public_source`.
+
+## Plan before you load: `catalog.plan`
+
+`catalog.plan` (`catalog_plan` over `patina-desktop` MCP) takes the same
+arguments as `catalog.add-to-project` and says what the add would do without
+doing it:
+
+```json
+{"id": "tcga-uvm", "target": {"kind": "project on this computer"},
+ "slides": 2, "cases": 1, "datasets": {"Diagnostic": 1, "Frozen": 1},
+ "stream_bytes": 767066266, "copied_bytes": 0, "download_only": [],
+ "layers": [{"id": "nuclei", "becomes": "detections", "slides": 1,
+             "bytes": 49723062, "bytes_to_fetch": 49723062}],
+ "fetch_bytes": 49723062, "free_bytes": 31473242112, "fits": true,
+ "phi": {"check": false, "state": "public_source"}}
+```
+
+Slides stream, so they copy nothing; layer files are fetched into the
+settings folder, and `fits` compares what is still to fetch (plus 1 GB
+spare, as `patina catalog fetch` keeps) with the free space there. An agent
+can load any size from the catalog (no approval step); the plan is how it
+sees what that means first.
 
 ## Catalog entries (schema 1)
 

@@ -8,8 +8,10 @@
 //! `catalog:<id>` (`Catalog`, `Case`, `Label`, `Stain`, `Licence`,
 //! `Source file`), never into the image, and slides are grouped into
 //! datasets by their label, as `catalog.add-to-project` does in the app.
-//! New slides are checked for PHI by the server as they are added; with
-//! `--wait` this command waits for those checks and prints the states.
+//! New slides are not checked for PHI unless `--phi-check` is given: the
+//! server marks them `public_source` (released by their publisher). With
+//! `--phi-check --wait` this command waits for the checks and prints the
+//! states.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -30,7 +32,11 @@ on each slide and a dataset per label.
   --filter TEXT    only slides whose name, case or label contains TEXT
   --lock FILE      use this lock file instead of resolving the source now
   --server URL     the server (default http://127.0.0.1:7272, `patina serve`)
-  --wait           wait for the server's PHI checks and print the results
+  --phi-check      check the slides for PHI as they are added (off by
+                   default: a public dataset's slides are marked
+                   public_source, released by their publisher)
+  --wait           with --phi-check, wait for the checks and print the
+                   results
 
 Signs in with PATINA_TOKEN, else the token `patina serve` keeps in the
 settings folder. The account must be an admin to add streamed slides.";
@@ -64,6 +70,11 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
     let wait = args
         .iter()
         .position(|a| a == "--wait")
+        .map(|i| args.remove(i))
+        .is_some();
+    let phi_check = args
+        .iter()
+        .position(|a| a == "--phi-check")
         .map(|i| args.remove(i))
         .is_some();
     let project = take(args, "--project");
@@ -124,9 +135,16 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
     );
     let started = Instant::now();
     let rows: Vec<LockRow> = rows.into_iter().cloned().collect();
-    let out = register_rows(&store, &pid, &lock, &rows, &mut |done, total, label| {
-        eprintln!("registered {done} of {total} ({label}) …");
-    })?;
+    let out = register_rows(
+        &store,
+        &pid,
+        &lock,
+        &rows,
+        phi_check,
+        &mut |done, total, label| {
+            eprintln!("registered {done} of {total} ({label}) …");
+        },
+    )?;
     for e in &out.errors {
         eprintln!("  failed: {e}");
     }
@@ -136,7 +154,14 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         started.elapsed().as_secs_f64()
     );
 
-    if wait {
+    if !phi_check {
+        if added > 0 {
+            println!(
+                "Not checked for PHI: the slides are marked public_source (released by their publisher). \
+                 Add --phi-check to check them as they are added."
+            );
+        }
+    } else if wait {
         wait_for_phi(&store, &pid)?;
     } else if added > 0 {
         println!(
@@ -195,6 +220,7 @@ pub fn register_rows(
     pid: &str,
     lock: &Lock,
     rows: &[LockRow],
+    phi_check: bool,
     progress: &mut dyn FnMut(usize, usize, &str),
 ) -> Result<Registered, String> {
     let catalog = format!("{} {}", lock.catalog, lock.version);
@@ -227,8 +253,11 @@ pub fn register_rows(
                     json!({ "path": r.url, "name": r.slide, "case": r.case, "metadata": kv })
                 })
                 .collect();
-            let mut body =
-                json!({ "slides": slides, "source": format!("catalog:{}", lock.catalog) });
+            let mut body = json!({
+                "slides": slides,
+                "source": format!("catalog:{}", lock.catalog),
+                "phi_check": phi_check,
+            });
             if !label.is_empty() {
                 body["dataset"] = label.clone().into();
             }

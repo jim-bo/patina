@@ -13,7 +13,10 @@
 //! - a slide's case is the [`CASE_KEY`] key-value;
 //! - an agent may tighten a slide's PHI status ([`PHI_BY_AGENT`]) but never
 //!   clear it; `no_findings` comes only from the PHI check and
-//!   `deidentified` only from a person who certifies it.
+//!   `deidentified` only from a person who certifies it;
+//! - slides from a public dataset's catalog are not checked for PHI unless
+//!   asked (`phi_check`): they start `public_source`, which counts as
+//!   released, as `no_findings` does.
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -36,14 +39,41 @@ pub const REGISTER_MAX: usize = 200;
 pub const CASE_KEY: &str = "Case";
 
 /// A slide's PHI states (docs/reference/phi-checks.md). Slides start
-/// `unknown`.
-pub const PHI_STATES: [&str; 5] = [
+/// `unknown`, or [`PUBLIC_SOURCE`] when they come from a public dataset.
+pub const PHI_STATES: [&str; 6] = [
     "unknown",
     "flagged",
     "no_findings",
     "contains_phi",
     "deidentified",
+    PUBLIC_SOURCE,
 ];
+
+/// The PHI state of a slide added from a public dataset's catalog without a
+/// check: its publisher released it, so it is treated as released. Set only
+/// when the slide is added, never by hand; the PHI check, if run, can still
+/// flag it.
+pub const PUBLIC_SOURCE: &str = "public_source";
+
+/// Whether `uri` names a slide in a bucket or on the web, which is where
+/// public datasets are streamed from. Only such slides can be marked
+/// [`PUBLIC_SOURCE`]: a file on this computer or the server is never one.
+pub fn public_uri(uri: &str) -> bool {
+    let u = uri.trim().to_ascii_lowercase();
+    ["s3://", "gs://", "https://", "http://"]
+        .iter()
+        .any(|p| u.starts_with(p))
+}
+
+/// The catalog dataset a new slide is marked as coming from, if it may be
+/// marked [`PUBLIC_SOURCE`] (see [`NewSlide::public_source`]).
+pub fn marks_public(slide: &NewSlide) -> Option<&str> {
+    slide
+        .public_source
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && public_uri(&slide.uri))
+}
 
 /// PHI states an agent or script may set: it may tighten, never clear.
 /// (`unknown` is left out too: from `contains_phi` it would open the slide
@@ -59,6 +89,9 @@ pub fn phi_by_hand(state: &str) -> std::result::Result<Action, String> {
         "unknown" => Ok(Action::Organise),
         "no_findings" | "deidentified" => Err(format!(
             "{state} is set by the PHI check or a certifier, not by hand"
+        )),
+        PUBLIC_SOURCE => Err(format!(
+            "{PUBLIC_SOURCE} is set when slides are added from a public dataset's catalog, not by hand"
         )),
         _ => Err(format!(
             "unknown PHI state {state:?}: one of {}",
@@ -81,12 +114,14 @@ pub fn phi_by_agent(state: &str) -> std::result::Result<(), String> {
 
 /// The status the automated PHI check leaves: `flagged` or `no_findings`,
 /// unless a person already said `contains_phi` or `deidentified`, which
-/// the check keeps.
+/// the check keeps. A public dataset's slide the check finds nothing on
+/// stays `public_source`.
 pub fn phi_after_check(current: &str, flagged: bool) -> &'static str {
     match current {
         "contains_phi" => "contains_phi",
         "deidentified" => "deidentified",
         _ if flagged => "flagged",
+        PUBLIC_SOURCE => PUBLIC_SOURCE,
         _ => "no_findings",
     }
 }
@@ -121,6 +156,12 @@ pub struct RegisterRequest {
     /// slide.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// For a `catalog:<id>` source: check the slides for PHI as they are
+    /// added. Off by default, since a public dataset's slides were released
+    /// by their publisher; they are marked `public_source` instead. Other
+    /// sources are always checked as the server is set up to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phi_check: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -155,8 +196,24 @@ pub struct Registered {
     /// The project already had this file; its record was reused.
     #[serde(default)]
     pub existing: bool,
+    /// Added from a public dataset without a PHI check: `public_source`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub public_source: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// The catalog dataset a request's slides come from when they are to be
+/// marked `public_source` (a `catalog:<id>` source without `phi_check`).
+pub fn public_dataset(req: &RegisterRequest) -> Option<&str> {
+    if req.phi_check == Some(true) {
+        return None;
+    }
+    req.source
+        .as_deref()
+        .map(str::trim)
+        .and_then(|s| s.strip_prefix("catalog:"))
+        .filter(|id| !id.is_empty())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -251,6 +308,7 @@ where
                 .filter(|c| !c.is_empty())
                 .map(str::to_owned),
             existing: false,
+            public_source: false,
             error: None,
         };
         let slide = if path.is_empty() {
@@ -262,6 +320,7 @@ where
                 Err(err) => Err(err),
                 Ok(mut new) => {
                     new.uri = path.clone();
+                    new.public_source = public_dataset(req).map(str::to_owned);
                     if let Some(n) = e.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                         new.name = n.to_owned();
                     }
@@ -288,6 +347,8 @@ where
         };
         match slide {
             Ok((slide, existing)) => {
+                r.public_source =
+                    !existing && public_dataset(req).is_some() && public_uri(&slide.uri);
                 r.id = Some(slide.id.clone());
                 r.name = Some(slide.name.clone());
                 r.existing = existing;
@@ -386,7 +447,9 @@ pub fn register_schema(project: bool, path_help: &str) -> Value {
             }
         },
         "dataset": { "type": "string", "description": "Dataset id or name for every slide; created if no dataset has it." },
-        "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags for every slide, such as needs-review." }
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags for every slide, such as needs-review." },
+        "source": { "type": "string", "description": "Where the key-values come from: user (default), or catalog:<id> for slides streamed from a public dataset in Patina's catalog." },
+        "phi_check": { "type": "boolean", "description": "With source catalog:<id>: check the slides for PHI as they are added. Off by default: a public dataset's streamed slides are marked public_source (released by their publisher). Other slides are always checked as the server is set up to." }
     });
     let mut required = vec!["slides"];
     if project {
@@ -415,7 +478,7 @@ pub fn set_phi_schema(project: bool, slides_help: &str) -> Value {
 pub const SET_PHI_HELP: &str = "Mark slides 'flagged' (likely PHI; say why in reason) or 'contains_phi' (a person confirmed PHI is present and the data is meant to be identified). Agents can tighten a status but never clear one: 'no_findings' comes only from the PHI check and 'deidentified' only from a person who certifies it. Every change records who made it, when and why.";
 
 /// What `phi_status` tells an agent.
-pub const PHI_STATUS_HELP: &str = "Every slide in the project with its PHI status (unknown, flagged, no_findings, contains_phi or deidentified), who set it and when. Slides start unknown; the PHI check sets flagged or no_findings.";
+pub const PHI_STATUS_HELP: &str = "Every slide in the project with its PHI status (unknown, flagged, no_findings, contains_phi, deidentified or public_source), who set it and when. Slides start unknown; the PHI check sets flagged or no_findings. Slides streamed from a public dataset in Patina's catalog start public_source (released by their publisher, not checked unless asked).";
 
 #[cfg(test)]
 mod tests {
@@ -435,6 +498,42 @@ mod tests {
         assert_eq!(phi_after_check("flagged", false), "no_findings");
         assert_eq!(phi_after_check("contains_phi", false), "contains_phi");
         assert_eq!(phi_after_check("deidentified", true), "deidentified");
+        assert!(phi_by_hand(PUBLIC_SOURCE).is_err());
+        assert!(phi_by_agent(PUBLIC_SOURCE).is_err());
+        assert_eq!(phi_after_check(PUBLIC_SOURCE, false), PUBLIC_SOURCE);
+        assert_eq!(phi_after_check(PUBLIC_SOURCE, true), "flagged");
+    }
+
+    #[test]
+    fn public_sources_are_only_catalog_urls() {
+        let s3 = NewSlide {
+            uri: "s3://tcga-2-open/x/TCGA-1.svs".into(),
+            public_source: Some("tcga-uvm".into()),
+            ..Default::default()
+        };
+        assert_eq!(marks_public(&s3), Some("tcga-uvm"));
+        let local = NewSlide {
+            uri: "/data/slides/x.svs".into(),
+            ..s3.clone()
+        };
+        assert_eq!(marks_public(&local), None, "a local file is never public");
+        assert_eq!(
+            marks_public(&NewSlide {
+                public_source: None,
+                ..s3
+            }),
+            None
+        );
+        let mut req = RegisterRequest {
+            source: Some("catalog:tcga-uvm".into()),
+            ..Default::default()
+        };
+        assert_eq!(public_dataset(&req), Some("tcga-uvm"));
+        req.phi_check = Some(true);
+        assert_eq!(public_dataset(&req), None, "asked to check");
+        req.source = Some("user".into());
+        req.phi_check = None;
+        assert_eq!(public_dataset(&req), None);
     }
 
     #[test]

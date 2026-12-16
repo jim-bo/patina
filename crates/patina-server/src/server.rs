@@ -1614,8 +1614,12 @@ pub(crate) async fn add_slide(
         Some(&id),
         json!({ "name": b.name, "path": b.uri }),
     );
-    // Check the new slide for PHI in the background (docs/phi.md).
-    if st.check_phi_on_add() {
+    // A public dataset's streamed slide, added without asking for a check,
+    // is marked as released by its publisher; anything else is checked for
+    // PHI in the background (docs/phi.md).
+    if let Some(ds) = patina_core::setup::marks_public(&b) {
+        st.mark_public_source(&c.user, &p, std::slice::from_ref(&id), ds);
+    } else if st.check_phi_on_add() {
         st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())]);
     }
     Ok(Json(Created { id }))
@@ -1926,11 +1930,25 @@ async fn register_slides_all(
         );
     }
 
+    // A public dataset's slides, added without asking for a check, are
+    // marked as released by their publisher.
+    let public: Vec<String> = r
+        .slides
+        .iter()
+        .filter(|s| s.public_source)
+        .filter_map(|s| s.id.clone())
+        .collect();
+    if let Some(ds) = patina_core::setup::public_dataset(&b)
+        && !public.is_empty()
+    {
+        st.mark_public_source(&user, &p, &public, ds);
+    }
     // New slides are checked for PHI in one background job (docs/phi.md),
     // and so are slides already in the project that were never checked.
     let new: Vec<(String, String)> = r
         .slides
         .iter()
+        .filter(|s| !s.public_source)
         .filter(|s| {
             !s.existing
                 || s.id

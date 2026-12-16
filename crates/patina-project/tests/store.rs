@@ -571,6 +571,7 @@ fn register_adds_cases_datasets_and_tags_and_is_safe_to_retry() {
         dataset: Some("Cohort".into()),
         tags: vec!["needs-review".into()],
         source: None,
+        phi_check: None,
     };
     let open = |e: RegisterEntry| async move {
         if e.path.contains("broken") {
@@ -595,4 +596,55 @@ fn register_adds_cases_datasets_and_tags_and_is_safe_to_retry() {
     let r = block_on(register(&store, &p, &req, open)).unwrap();
     assert_eq!((r.added, r.existing, r.failed), (0, 2, 1));
     assert!(!r.dataset_created);
+}
+
+/// Slides registered from a public dataset's catalog are marked
+/// public_source unless a PHI check is asked for; files that are not URLs
+/// never are, and a status already set is kept.
+#[test]
+fn catalog_slides_start_public_source() {
+    use patina_core::setup::{RegisterEntry, RegisterRequest, register};
+    let store = LocalStore::in_memory("Public", "tester").unwrap();
+    let p = store.id().to_owned();
+    let entry = |path: &str| RegisterEntry {
+        path: path.into(),
+        ..Default::default()
+    };
+    let open = |_e: RegisterEntry| async move { Ok(NewSlide::default()) };
+    let mut req = RegisterRequest {
+        slides: vec![
+            entry("s3://tcga-2-open/a/TCGA-1.svs"),
+            entry("/data/local.svs"),
+        ],
+        source: Some("catalog:tcga-uvm".into()),
+        ..Default::default()
+    };
+    let r = block_on(register(&store, &p, &req, open)).unwrap();
+    assert!(r.slides[0].public_source);
+    assert!(!r.slides[1].public_source, "a local file is not public");
+    let phi = |store: &LocalStore| {
+        let mut v: Vec<(String, String)> = block_on(store.phi_states(&p))
+            .unwrap()
+            .into_iter()
+            .map(|s| (s.name, s.phi))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        phi(&store),
+        vec![
+            ("TCGA-1.svs".to_owned(), "public_source".to_owned()),
+            ("local.svs".to_owned(), "unknown".to_owned()),
+        ]
+    );
+    // Asked to check: left unknown for the check.
+    req.slides = vec![entry("s3://tcga-2-open/b/TCGA-2.svs")];
+    req.phi_check = Some(true);
+    let r = block_on(register(&store, &p, &req, open)).unwrap();
+    assert!(!r.slides[0].public_source);
+    assert!(phi(&store).contains(&("TCGA-2.svs".to_owned(), "unknown".to_owned())));
+    // Nobody sets it by hand.
+    let id = r.slides[0].id.clone().unwrap();
+    assert!(block_on(store.set_phi(&p, &[id], "public_source", "")).is_err());
 }

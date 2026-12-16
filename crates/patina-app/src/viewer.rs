@@ -1985,6 +1985,10 @@ impl Viewer for State {
             .map(|o| o.slide.clone())
     }
 
+    fn project_server_url(&self) -> Option<String> {
+        self.project.as_ref()?.server_url.clone()
+    }
+
     fn project_changed(&mut self) {
         let Some(p) = &mut self.project else { return };
         p.refresh();
@@ -3213,12 +3217,18 @@ impl ViewerApp {
                 .cloned()
                 .collect();
             let files = crate::catalog::files_dir(self.state.config_dir.as_deref(), &entry.id);
-            self.state
-                .catalog
-                .start_server_add(store, entry, lock, rows, project, (layers, files));
+            self.state.catalog.start_server_add(
+                store,
+                entry,
+                lock,
+                rows,
+                project,
+                (layers, files),
+                req.phi_check,
+            );
             return;
         }
-        let args = serde_json::json!({"id": req.id, "slides": req.keys, "layers": req.layers});
+        let args = serde_json::json!({"id": req.id, "slides": req.keys, "layers": req.layers, "phi_check": req.phi_check});
         let n = req.keys.len();
         let out = self.invoke("catalog.add-to-project", &args, Source::User);
         let where_ = self

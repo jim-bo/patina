@@ -965,3 +965,85 @@ fn tcga_uvm_nuclei_come_as_detections() {
         1
     );
 }
+
+/// catalog.plan says what an add would do without doing it, and the add
+/// marks a public dataset's slides public_source instead of checking them
+/// for PHI.
+#[test]
+fn plan_then_add_without_a_phi_check() {
+    let config = temp_dir("plan");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog-locks/tcga-uvm@2026-12-13.lock.tsv"),
+        include_str!("../../../catalog/locks/tcga-uvm@2026-12-13.lock.tsv"),
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let path = config.join("plan.patina");
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path.to_string_lossy(), "name": "Plan" }),
+    );
+    let two = json!(["TCGA-WC-A885-01Z-00-DX1", "TCGA-WC-A885-01A-01-TS1"]);
+    let p = run(
+        &mut h,
+        "catalog.plan",
+        json!({ "id": "tcga-uvm", "slides": two }),
+    );
+    assert_eq!(
+        (p["slides"].as_u64(), p["cases"].as_u64()),
+        (Some(2), Some(1)),
+        "{p}"
+    );
+    assert_eq!(p["datasets"], json!({"Diagnostic": 1, "Frozen": 1}), "{p}");
+    assert_eq!(p["copied_bytes"], 0);
+    assert_eq!(p["stream_bytes"], 767_066_266, "{p}");
+    assert_eq!(p["target"]["kind"], "project on this computer", "{p}");
+    let l = &p["layers"][0];
+    assert_eq!(
+        (l["id"].as_str(), l["slides"].as_u64()),
+        (Some("nuclei"), Some(1)),
+        "{p}"
+    );
+    assert_eq!(l["bytes_to_fetch"], 49_723_062, "{p}");
+    assert_eq!(p["fetch_bytes"], 49_723_062, "{p}");
+    assert!(p["fits"].is_boolean(), "{p}");
+    assert_eq!(p["phi"]["check"], false, "{p}");
+    assert_eq!(p["phi"]["state"], "public_source", "{p}");
+    // Leave the layer out: nothing to fetch.
+    let p = run(
+        &mut h,
+        "catalog.plan",
+        json!({ "id": "tcga-uvm", "slides": two, "layers": [] }),
+    );
+    assert_eq!(p["fetch_bytes"], 0, "{p}");
+    // Planning changed nothing.
+    let listed = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(
+        listed["slides"].as_array().map(Vec::len),
+        Some(0),
+        "{listed}"
+    );
+
+    let r = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({ "id": "tcga-uvm", "slides": two, "layers": [] }),
+    );
+    assert_eq!(r["added"], 2, "{r}");
+    assert_eq!(r["phi"]["checked"], false, "{r}");
+    let st = run(&mut h, "phi.status", json!({}));
+    assert_eq!(st["counts"], json!({"public_source": 2}), "{st}");
+    // Nobody sets it by hand, agents included.
+    let e = fails(
+        &mut h,
+        "phi.set",
+        json!({ "slides": [r["ids"][0]], "state": "public_source" }),
+    );
+    assert!(e.contains("public_source"), "{e}");
+}

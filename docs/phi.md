@@ -149,7 +149,7 @@ column. The review panel lists the open slide's findings.
 | `phi.check` | Check the selected slides, the open one, `slides` or `all` again (`overview` defaults to true) |
 | `phi.report` | One slide's stored report |
 | `phi.install-models` | Download the OCR models, as `patina phi models` does |
-| `phi.status` | Every slide's PHI status (`unknown`, `flagged`, `no_findings`, `contains_phi`, `deidentified`), who set it and when; `state` filters |
+| `phi.status` | Every slide's PHI status (`unknown`, `flagged`, `no_findings`, `contains_phi`, `deidentified`, `public_source`), who set it and when; `state` filters |
 | `phi.set` | Set slides' status by hand: `flagged` or `contains_phi`, or (a person only) `unknown` to check again |
 
 All of them are MCP tools too (`phi_check`, `phi_status`, `phi_set`). Slides
@@ -178,8 +178,12 @@ result as the desktop does. It also sets the slide's PHI status in
 `server.db` to `flagged` or `no_findings`, recorded as set by `phi-check`.
 A status a person set (`contains_phi`, `deidentified`) is kept.
 
-Slides a server streams from a public bucket (`patina catalog add`, see
-[reference/catalog.md](reference/catalog.md)) are checked the same way: the
+Slides added from a public dataset in Patina's catalog are **not** checked
+unless asked: they get the status `public_source` (released by their
+publisher; see [reference/catalog.md](reference/catalog.md#phi-not-checked-unless-asked)).
+Asked to check (`--phi-check`, `phi_check: true`, or the window's **Scan for
+PHI as they load**), slides a server streams from a public bucket are checked
+the same way as files: the
 TIFF header is read with range requests, the object's name and the parts of
 its URL stand in for the file name and folders, and the label, macro and
 overview images are streamed for OCR. `patina phi check s3://…` does the same
