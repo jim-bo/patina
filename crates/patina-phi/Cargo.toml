@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 patina-core.workspace = true
 patina-slide.workspace = true
+geo.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 regex = "1"

@@ -51,7 +51,8 @@ signing it off; only a person signs off. To hand review out to people: create_wo
 reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
-TOML for a new one); only templates whose steps all exist can run. This is patina-server (data, no viewer); patina-desktop \
+TOML for a new one); only templates whose steps all exist can run. run_workflow_steps runs a \
+workflow's automatic steps (slide QC, the PHI check) where they are ready. This is patina-server (data, no viewer); patina-desktop \
 (`patina --mcp`) drives a viewer window instead and has different tools.";
 
 struct McpState {
@@ -843,6 +844,40 @@ const TOOLS: &[Tool] = &[
                 Method::POST,
                 format!(
                     "{}/workflows/{}/distribute",
+                    project(a)?,
+                    seg(&text(a, "workflow")?)
+                ),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "run_workflow_steps",
+        title: "Run a workflow's automatic steps",
+        description: "Run a workflow's automatic steps (slide QC's tissue and metrics, the PHI check) on the slides where they are ready, in background jobs; poll them with job_status. Leave step out for every automatic step and slides out for every slide of the run. Person steps (the QC check, the PHI decision sheet) are answered by people in Patina, not here. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "workflow": { "type": "string", "description": "Workflow id, from workflow_status." },
+                    "step": { "type": "string", "description": "One step id, from get_template." },
+                    "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids; leave out for every slide." }
+                }),
+                &["project", "workflow"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({});
+            for k in ["step", "slides"] {
+                if !a[k].is_null() {
+                    body[k] = a[k].clone();
+                }
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!(
+                    "{}/workflows/{}/run",
                     project(a)?,
                     seg(&text(a, "workflow")?)
                 ),

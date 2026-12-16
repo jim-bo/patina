@@ -193,3 +193,36 @@ pub fn ome_xml(image_name: &str, width: u32, height: u32, extra: &str) -> String
 </OME>"#
     )
 }
+
+/// A small brightfield slide for slide-QC tests: white glass with a pink
+/// disc of tissue `radius` pixels across the middle (dotted with nuclei
+/// when `sharp`), written as a tiled Aperio-style TIFF whose pixels are
+/// `mpp` µm.
+pub fn tissue_slide(path: &Path, size: u32, radius: f64, sharp: bool, mpp: f64) -> std::io::Result<()> {
+    let mut pixels = Vec::with_capacity((size * size * 3) as usize);
+    let c = f64::from(size) / 2.0;
+    for y in 0..size {
+        for x in 0..size {
+            let d = ((f64::from(x) - c).powi(2) + (f64::from(y) - c).powi(2)).sqrt();
+            let p = if d > radius {
+                [244, 244, 246]
+            } else if sharp && (x * 7 + y * 13) % 5 == 0 {
+                [70, 40, 120]
+            } else {
+                [222, 150, 190]
+            };
+            pixels.extend_from_slice(&p);
+        }
+    }
+    let desc = aperio_description(&[("AppMag", "20"), ("MPP", &format!("{mpp}"))]);
+    write_tiff(
+        path,
+        &[Page {
+            width: size,
+            height: size,
+            rgb: pixels,
+            tags: vec![Tag::Ascii(270, desc)],
+            tile: Some(256),
+        }],
+    )
+}

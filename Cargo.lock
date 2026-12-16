@@ -5642,6 +5642,7 @@ dependencies = [
  "dicom-dictionary-std",
  "dicom-object",
  "flate2",
+ "geo",
  "image",
  "jpeg-encoder",
  "ocrs",
