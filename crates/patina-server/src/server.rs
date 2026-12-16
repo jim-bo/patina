@@ -453,10 +453,39 @@ impl FromRequestParts<Arc<Server>> for Caller {
             .db
             .user_for_token(&hash)?
             .ok_or_else(|| ApiError::unauthorized("the sign-in has expired; sign in again"))?;
+        if !terms_exempt(parts.uri.path())
+            && let Some(t) = st.terms_pending(&user)?
+        {
+            return Err(ApiError::terms_required(&t.title));
+        }
         Ok(Caller {
             user,
             token_hash: hash,
         })
+    }
+}
+
+/// API calls that work before the terms of use are accepted: who is
+/// signed in, the terms themselves, and signing in and out.
+fn terms_exempt(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/v1/me" | "/api/v1/terms" | "/api/v1/terms/accept"
+    ) || path.starts_with("/api/v1/auth/")
+}
+
+impl Server {
+    /// The terms of use, when `user` has yet to accept their current
+    /// version.
+    pub fn terms_pending(&self, user: &User) -> ApiResult<Option<Arc<crate::site::Terms>>> {
+        let Some(t) = self.site.terms() else {
+            return Ok(None);
+        };
+        Ok(self
+            .db
+            .terms_accepted(user.id, &t.version)?
+            .is_none()
+            .then_some(t))
     }
 }
 
@@ -472,6 +501,18 @@ pub struct ServerInfo {
     /// Single sign-on providers, in the order to show them.
     #[serde(default)]
     pub providers: Vec<crate::oidc::ProviderInfo>,
+    /// Terms of use everyone accepts before using the server
+    /// (`GET /api/v1/terms` has the text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<TermsVersion>,
+}
+
+/// Which terms of use a server asks people to accept.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TermsVersion {
+    /// Changes whenever the terms change.
+    pub version: String,
+    pub title: String,
 }
 
 #[utoipa::path(
@@ -497,6 +538,10 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
         sign_in,
         single_user: st.cfg.single_user.is_some(),
         providers,
+        terms: st.site.terms().map(|t| TermsVersion {
+            version: t.version.clone(),
+            title: t.title.clone(),
+        }),
     })
 }
 
@@ -735,6 +780,21 @@ pub(crate) async fn session_logout(State(st): St, c: Caller) -> ApiResult<Respon
 pub(crate) struct Me {
     user: User,
     groups: Vec<Membership>,
+    /// The server's terms of use, when it has any, and whether this person
+    /// has accepted them. Until they do, other calls fail with
+    /// `terms_required`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terms: Option<TermsState>,
+}
+
+/// The terms of use and whether the caller has accepted this version.
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct TermsState {
+    version: String,
+    title: String,
+    /// When they accepted this version; absent if they have not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    accepted_at: Option<String>,
 }
 
 #[utoipa::path(
@@ -746,10 +806,86 @@ pub(crate) struct Me {
 )]
 pub(crate) async fn me(State(st): St, c: Caller) -> ApiResult<Json<Me>> {
     let groups = st.db.memberships(c.user.id)?;
+    let terms = match st.site.terms() {
+        Some(t) => Some(TermsState {
+            accepted_at: st.db.terms_accepted(c.user.id, &t.version)?,
+            version: t.version.clone(),
+            title: t.title.clone(),
+        }),
+        None => None,
+    };
     Ok(Json(Me {
         user: c.user,
         groups,
+        terms,
     }))
+}
+
+/// `GET /terms`: the terms of use.
+#[utoipa::path(
+    get,
+    path = "/api/v1/terms",
+    tag = "auth",
+    summary = "The server's terms of use (404 when it has none)",
+    responses((status = 200, body = crate::site::Terms), (status = 404, description = "No terms", body = ErrorBody)),
+    security(())
+)]
+pub(crate) async fn get_terms(State(st): St) -> ApiResult<Json<crate::site::Terms>> {
+    st.site
+        .terms()
+        .map(|t| Json((*t).clone()))
+        .ok_or_else(|| ApiError::not_found("this server has no terms of use"))
+}
+
+/// Which version of the terms is being accepted.
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct AcceptTerms {
+    /// The version shown to the person; it must still be the current one.
+    version: String,
+}
+
+/// `POST /terms/accept`: the caller accepts the terms of use.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terms/accept",
+    tag = "auth",
+    summary = "Accept the terms of use (the version must be the current one)",
+    request_body = AcceptTerms,
+    responses((status = 204, description = "Accepted"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "No terms", body = ErrorBody), (status = 409, description = "The terms changed; show the new ones", body = ErrorBody))
+)]
+pub(crate) async fn accept_terms(
+    State(st): St,
+    c: Caller,
+    Json(b): Json<AcceptTerms>,
+) -> ApiResult<StatusCode> {
+    st.accept_terms(&c.user, &b.version, "api")?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+impl Server {
+    /// Record that `user` accepted `version` of the terms, from `client`.
+    pub(crate) fn accept_terms(&self, user: &User, version: &str, client: &str) -> ApiResult<()> {
+        let t = self
+            .site
+            .terms()
+            .ok_or_else(|| ApiError::not_found("this server has no terms of use"))?;
+        if t.version != version {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "the terms of use have changed; read the new ones and accept them",
+            ));
+        }
+        let first = self.db.terms_accepted(user.id, version)?.is_none();
+        self.db.accept_terms(user.id, version)?;
+        if first {
+            self.audit_as(
+                user,
+                "terms-accept",
+                json!({ "version": version, "client": client }),
+            );
+        }
+        Ok(())
+    }
 }
 
 // ---- users and groups ----
@@ -1398,7 +1534,16 @@ pub(crate) fn p_id(h: &Handle) -> String {
     h.store.id().to_owned()
 }
 
-async fn query_slides(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/query",
+    tag = "slides",
+    summary = "Find slides by tag, dataset, case and key-values, in order",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SlideQuery,
+    responses((status = 200, body = Vec<Slide>), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn query_slides(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1476,7 +1621,16 @@ pub(crate) async fn add_slide(
     Ok(Json(Created { id }))
 }
 
-async fn update_slide(
+#[utoipa::path(
+    patch,
+    path = "/api/v1/projects/{p}/slides/{s}",
+    tag = "slides",
+    summary = "Change a slide's name, description, pixel size or channel names",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body = SlideUpdate,
+    responses((status = 200, body = Slide), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn update_slide(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -1494,17 +1648,26 @@ async fn update_slide(
     Ok(Json(public_slide(&p, out)))
 }
 
-#[derive(Deserialize)]
-struct Slides {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct Slides {
     slides: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Count {
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub(crate) struct Count {
     count: usize,
 }
 
-async fn remove_slides(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/remove",
+    tag = "slides",
+    summary = "Remove slides from a project (they go to the trash)",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Slides,
+    responses((status = 200, body = Count), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn remove_slides(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1524,7 +1687,15 @@ async fn remove_slides(
 
 // ---- datasets ----
 
-async fn list_datasets(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/datasets",
+    tag = "datasets",
+    summary = "A project's datasets",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<Dataset>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_datasets(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1533,15 +1704,24 @@ async fn list_datasets(
     Ok(Json(h.store.list_datasets(&p_id(&h)).await?))
 }
 
-#[derive(Deserialize)]
-struct NameDesc {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct NameDesc {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
     description: Option<String>,
 }
 
-async fn create_dataset(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/datasets",
+    tag = "datasets",
+    summary = "Make a dataset",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = NameDesc,
+    responses((status = 200, body = Dataset), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn create_dataset(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1563,7 +1743,16 @@ async fn create_dataset(
     Ok(Json(d))
 }
 
-async fn update_dataset(
+#[utoipa::path(
+    patch,
+    path = "/api/v1/projects/{p}/datasets/{d}",
+    tag = "datasets",
+    summary = "Rename a dataset or change its description",
+    params(("p" = String, Path, description = "Project id"), ("d" = String, Path, description = "Dataset id")),
+    request_body = NameDesc,
+    responses((status = 200, body = Dataset), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn update_dataset(
     State(st): St,
     c: Caller,
     UrlPath((p, d)): UrlPath<(String, String)>,
@@ -1584,7 +1773,15 @@ async fn update_dataset(
     Ok(Json(out))
 }
 
-async fn delete_dataset(
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{p}/datasets/{d}",
+    tag = "datasets",
+    summary = "Delete a dataset (its slides stay in the project)",
+    params(("p" = String, Path, description = "Project id"), ("d" = String, Path, description = "Dataset id")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete_dataset(
     State(st): St,
     c: Caller,
     UrlPath((p, d)): UrlPath<(String, String)>,
@@ -1595,7 +1792,16 @@ async fn delete_dataset(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn link_slides(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/datasets/{d}/link",
+    tag = "datasets",
+    summary = "Put slides in a dataset",
+    params(("p" = String, Path, description = "Project id"), ("d" = String, Path, description = "Dataset id")),
+    request_body = Slides,
+    responses((status = 200, body = Count), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn link_slides(
     State(st): St,
     c: Caller,
     UrlPath((p, d)): UrlPath<(String, String)>,
@@ -1613,7 +1819,16 @@ async fn link_slides(
     Ok(Json(Count { count }))
 }
 
-async fn unlink_slides(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/datasets/{d}/unlink",
+    tag = "datasets",
+    summary = "Take slides out of a dataset",
+    params(("p" = String, Path, description = "Project id"), ("d" = String, Path, description = "Dataset id")),
+    request_body = Slides,
+    responses((status = 200, body = Count), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn unlink_slides(
     State(st): St,
     c: Caller,
     UrlPath((p, d)): UrlPath<(String, String)>,
@@ -1644,7 +1859,16 @@ pub use patina_core::setup::{
 /// slide gets its case, its key-values, the tags and the dataset. One file
 /// that cannot be opened does not stop the others; it is reported with its
 /// error.
-async fn register_slides(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/register",
+    tag = "slides",
+    summary = "Add many slide files at once, with their case, key-values, tags and dataset",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = RegisterRequest,
+    responses((status = 200, body = RegisterResult), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn register_slides(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1738,7 +1962,15 @@ async fn register_slides_all(
 // ---- PHI status ----
 
 /// Every slide in the project with its PHI status.
-async fn list_phi(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/phi",
+    tag = "phi",
+    summary = "Every slide's PHI status",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<PhiStatus>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_phi(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1765,8 +1997,8 @@ async fn list_phi(
     ))
 }
 
-#[derive(Deserialize)]
-struct SetPhi {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SetPhi {
     slides: Vec<String>,
     state: String,
     #[serde(default)]
@@ -1780,7 +2012,16 @@ struct SetPhi {
 /// comes only from the automated PHI check (`crate::phi`) and
 /// `deidentified` only from a certifier (Phase 10b), so both are refused
 /// here.
-async fn set_phi(
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/phi",
+    tag = "phi",
+    summary = "Set slides' PHI status by hand",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SetPhi,
+    responses((status = 200, body = Count), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn set_phi(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1825,7 +2066,15 @@ async fn set_phi(
 
 // ---- tags and key-values (annotations in OMERO's sense) ----
 
-async fn list_tags(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/tags",
+    tag = "tags",
+    summary = "A project's tags",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<Tag>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_tags(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1834,8 +2083,8 @@ async fn list_tags(
     Ok(Json(h.store.list_tags(&p_id(&h)).await?))
 }
 
-#[derive(Deserialize)]
-struct TagPatch {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct TagPatch {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -1856,7 +2105,16 @@ mod double_option {
 
 /// Renaming, recolouring and deleting tags changes the project's
 /// vocabulary for everyone, so it needs the Organise right.
-async fn update_tag(
+#[utoipa::path(
+    patch,
+    path = "/api/v1/projects/{p}/tags/{tag}",
+    tag = "tags",
+    summary = "Rename or recolour a tag",
+    params(("p" = String, Path, description = "Project id"), ("tag" = String, Path, description = "Tag id")),
+    request_body = TagPatch,
+    responses((status = 200, body = Tag), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn update_tag(
     State(st): St,
     c: Caller,
     UrlPath((p, tag)): UrlPath<(String, String)>,
@@ -1877,7 +2135,15 @@ async fn update_tag(
     Ok(Json(t))
 }
 
-async fn delete_tag(
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{p}/tags/{tag}",
+    tag = "tags",
+    summary = "Delete a tag from every slide",
+    params(("p" = String, Path, description = "Project id"), ("tag" = String, Path, description = "Tag id")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete_tag(
     State(st): St,
     c: Caller,
     UrlPath((p, tag)): UrlPath<(String, String)>,
@@ -1888,8 +2154,8 @@ async fn delete_tag(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-struct TagSlides {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct TagSlides {
     slides: Vec<String>,
     #[serde(default)]
     add: Vec<String>,
@@ -1897,7 +2163,16 @@ struct TagSlides {
     remove: Vec<String>,
 }
 
-async fn tag_slides(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/tags/apply",
+    tag = "tags",
+    summary = "Add and remove tags on slides (new tag names are created)",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = TagSlides,
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn tag_slides(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1917,14 +2192,23 @@ async fn tag_slides(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-struct SetMetadata {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SetMetadata {
     slides: Vec<String>,
     source: String,
     pairs: Vec<(String, String)>,
 }
 
-async fn set_metadata(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/metadata/set",
+    tag = "metadata",
+    summary = "Set key-values on slides",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SetMetadata,
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn set_metadata(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1944,15 +2228,24 @@ async fn set_metadata(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-struct RemoveMetadata {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct RemoveMetadata {
     slides: Vec<String>,
     #[serde(default)]
     source: Option<String>,
     keys: Vec<String>,
 }
 
-async fn remove_metadata(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/metadata/remove",
+    tag = "metadata",
+    summary = "Remove keys from slides",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = RemoveMetadata,
+    responses((status = 200, body = Count), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn remove_metadata(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -1973,14 +2266,23 @@ async fn remove_metadata(
     Ok(Json(Count { count }))
 }
 
-#[derive(Deserialize)]
-struct ReplaceSource {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct ReplaceSource {
     rows: Vec<(String, Vec<(String, String)>)>,
 }
 
 /// Replacing a whole source (a CSV re-import) can remove other people's
 /// values, so it needs the Organise right.
-async fn replace_metadata_source(
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/metadata/sources/{source}",
+    tag = "metadata",
+    summary = "Replace every key-value from one source (a CSV re-import)",
+    params(("p" = String, Path, description = "Project id"), ("source" = String, Path, description = "Key-value source, such as user or catalog:<id>")),
+    request_body = ReplaceSource,
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn replace_metadata_source(
     State(st): St,
     c: Caller,
     UrlPath((p, source)): UrlPath<(String, String)>,
@@ -2002,7 +2304,15 @@ async fn replace_metadata_source(
 
 // ---- display settings, thumbnails, trash, relink ----
 
-async fn load_display(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/display",
+    tag = "slides",
+    summary = "A slide's saved display settings (null when none)",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = Option<DisplaySettings>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn load_display(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2011,13 +2321,22 @@ async fn load_display(
     Ok(Json(h.store.load_display(&p_id(&h), &s).await?))
 }
 
-#[derive(Deserialize)]
-struct SaveDisplay {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SaveDisplay {
     slides: Vec<String>,
     settings: Option<DisplaySettings>,
 }
 
-async fn save_display(
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/display",
+    tag = "slides",
+    summary = "Save display settings for slides (null clears them)",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SaveDisplay,
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn save_display(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -2037,7 +2356,15 @@ async fn save_display(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn get_thumbnail(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/thumbnail",
+    tag = "slides",
+    summary = "A slide's thumbnail",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "PNG image", content_type = "image/png"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_thumbnail(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2049,7 +2376,16 @@ async fn get_thumbnail(
     }
 }
 
-async fn set_thumbnail(
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/slides/{s}/thumbnail",
+    tag = "slides",
+    summary = "Store a slide's thumbnail (a PNG the app makes)",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body(content = Vec<u8>, content_type = "image/png"),
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn set_thumbnail(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2064,7 +2400,15 @@ async fn set_thumbnail(
 }
 
 /// A slide's stored detections (an opaque blob the app writes).
-async fn get_detections(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/detections",
+    tag = "annotations",
+    summary = "A slide's stored detections (an opaque blob the app writes)",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "The detections; 204 when there are none", content_type = "application/octet-stream"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2082,7 +2426,16 @@ async fn get_detections(
 
 /// Replace a slide's detections; they are analysis results, so anyone
 /// who may annotate may store them.
-async fn set_detections(
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/slides/{s}/detections",
+    tag = "annotations",
+    summary = "Replace a slide's detections",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn set_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2095,7 +2448,15 @@ async fn set_detections(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn delete_detections(
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{p}/slides/{s}/detections",
+    tag = "annotations",
+    summary = "Delete a slide's detections",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2105,7 +2466,15 @@ async fn delete_detections(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn list_trash(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/trash",
+    tag = "projects",
+    summary = "What was removed from a project",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<TrashEntry>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_trash(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -2117,15 +2486,24 @@ async fn list_trash(
     Ok(Json(h.store.list_trash(&p_id(&h)).await?))
 }
 
-#[derive(Deserialize)]
-struct Relink {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct Relink {
     from: String,
     to: String,
 }
 
 /// Relinking points slides at other server paths, so only administrators
 /// may do it.
-async fn relink(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/relink",
+    tag = "projects",
+    summary = "Point slides at a moved folder (administrators)",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Relink,
+    responses((status = 200, body = Count), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn relink(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -2148,7 +2526,15 @@ async fn relink(
 
 // ---- annotations ----
 
-async fn load_annotations(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/annotations",
+    tag = "annotations",
+    summary = "A slide's annotations as GeoJSON, with their revision",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = AnnotationSet), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn load_annotations(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2157,18 +2543,27 @@ async fn load_annotations(
     Ok(Json(h.store.load_annotations(&p_id(&h), &s).await?))
 }
 
-#[derive(Deserialize)]
-struct SaveAnnotations {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SaveAnnotations {
     features: Value,
     base_revision: u64,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Saved {
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub(crate) struct Saved {
     revision: u64,
 }
 
-async fn save_annotations(
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/slides/{s}/annotations",
+    tag = "annotations",
+    summary = "Save a slide's annotations; fails with 409 if someone saved since base_revision",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body = SaveAnnotations,
+    responses((status = 200, body = Saved), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "Someone else saved first", body = ErrorBody))
+)]
+pub(crate) async fn save_annotations(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2219,7 +2614,15 @@ async fn save_annotations(
     Ok(Json(Saved { revision }))
 }
 
-async fn annotation_revisions(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/annotations/revisions",
+    tag = "annotations",
+    summary = "The saved revisions of a slide's annotations",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = Vec<RevisionInfo>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn annotation_revisions(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2228,7 +2631,15 @@ async fn annotation_revisions(
     Ok(Json(st.db.revisions(&p, &s)?))
 }
 
-async fn annotations_at(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/annotations/revisions/{r}",
+    tag = "annotations",
+    summary = "A slide's annotations as they were at a revision",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("r" = u64, Path, description = "Annotation revision")),
+    responses((status = 200, body = AnnotationSet), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn annotations_at(
     State(st): St,
     c: Caller,
     UrlPath((p, s, r)): UrlPath<(String, String, u64)>,
@@ -2274,7 +2685,15 @@ pub(crate) async fn slide_source(
     Ok((key, source))
 }
 
-async fn slide_info(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/info",
+    tag = "pixels",
+    summary = "A slide's size, pyramid levels, tile size, pixel size and channels",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = SlideInfo), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn slide_info(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
@@ -2284,7 +2703,7 @@ async fn slide_info(
 }
 
 #[derive(Deserialize)]
-struct TileQuery {
+pub(crate) struct TileQuery {
     /// Channels to send, as `0,3,5`, for multichannel slides; all when
     /// left out. A viewer shows a few of many channels at a time.
     #[serde(default)]
@@ -2306,7 +2725,15 @@ pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, A
         .map(Some)
 }
 
-async fn slide_tile(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/tiles/{level}/{col}/{row}",
+    tag = "pixels",
+    summary = "One tile of the slide, as JPEG or PNG",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("level" = u32, Path, description = "Pyramid level (0 is full resolution)"), ("col" = u64, Path, description = "Tile column"), ("row" = u64, Path, description = "Tile row"), ("c" = Option<String>, Query, description = "Channels to send, as 0,3,5 (multichannel slides); all when left out")),
+    responses((status = 200, description = "The tile image", content_type = "image/jpeg"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn slide_tile(
     State(st): St,
     c: Caller,
     UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
@@ -2339,7 +2766,15 @@ async fn slide_tile(
     Ok(pixels::private_image_response(mime, bytes))
 }
 
-async fn slide_associated(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/associated/{name}",
+    tag = "pixels",
+    summary = "An associated image, such as the label or macro",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("name" = String, Path, description = "Associated image name, such as label or macro")),
+    responses((status = 200, description = "The image", content_type = "image/png"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn slide_associated(
     State(st): St,
     c: Caller,
     UrlPath((p, s, name)): UrlPath<(String, String, String)>,
@@ -2357,12 +2792,12 @@ async fn slide_associated(
 // ---- server files ----
 
 #[derive(Deserialize)]
-struct FilesQuery {
+pub(crate) struct FilesQuery {
     #[serde(default)]
     dir: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct FileEntry {
     pub name: String,
     pub path: String,
@@ -2371,7 +2806,15 @@ pub struct FileEntry {
 
 /// Browse the slide folders, so a client can pick files to add. With no
 /// `dir`, lists the folders themselves.
-async fn list_files(
+#[utoipa::path(
+    get,
+    path = "/api/v1/files",
+    tag = "files",
+    summary = "Browse the server's slide folders to pick files to add",
+    params(("dir" = Option<String>, Query, description = "A folder; the slide folders themselves when left out")),
+    responses((status = 200, body = Vec<FileEntry>), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_files(
     State(st): St,
     c: Caller,
     Query(q): Query<FilesQuery>,
@@ -2497,6 +2940,8 @@ pub fn api(server: Arc<Server>) -> Router {
             get(crate::sso::device_page).post(crate::sso::device_post),
         )
         .route("/api/v1/me", get(me))
+        .route("/api/v1/terms", get(get_terms))
+        .route("/api/v1/terms/accept", post(accept_terms))
         .route("/api/v1/users", get(list_users).post(create_user))
         .route("/api/v1/users/{login}", axum::routing::patch(update_user))
         .route("/api/v1/groups", get(list_groups).post(create_group))

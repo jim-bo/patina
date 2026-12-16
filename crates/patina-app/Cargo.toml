@@ -23,6 +23,7 @@ headless = ["dep:egui_kittest"]
 ext-example = ["dep:patina-ext-example"]
 
 [dependencies]
+pulldown-cmark = { version = "0.13", default-features = false }
 patina-core.workspace = true
 geo.workspace = true
 base64 = "0.22"

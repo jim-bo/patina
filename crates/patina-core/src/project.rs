@@ -93,7 +93,9 @@ pub struct SlideRef {
 /// A group of slides inside a project. A slide can be in several datasets;
 /// slides in none show under the virtual "Unsorted" node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Dataset {
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     pub id: DatasetId,
     pub name: String,
     #[serde(default)]
@@ -105,7 +107,9 @@ pub struct Dataset {
 
 /// A project-wide label.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Tag {
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     pub id: TagId,
     pub name: String,
     #[serde(default)]
@@ -261,6 +265,7 @@ pub struct NewSlide {
 
 /// Changes to a slide's fields. `None` leaves a field as it is.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SlideUpdate {
     #[serde(default)]
     pub name: Option<String>,
@@ -282,6 +287,7 @@ pub struct SlideUpdate {
 
 /// How a metadata condition compares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Op {
     #[serde(rename = "=")]
     Eq,
@@ -335,6 +341,7 @@ impl Op {
 
 /// One key-value condition of a filter, such as `age > 60`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct KvCondition {
     pub key: String,
     pub op: Op,
@@ -386,11 +393,13 @@ pub fn compare(a: &str, b: &str) -> Option<Ordering> {
 
 /// Which slides a browser tree node holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
     /// Every slide in the project.
     #[default]
     All,
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     Dataset(DatasetId),
     /// Slides in no dataset.
     Unsorted,
@@ -400,6 +409,7 @@ pub enum Scope {
 
 /// Stackable conditions over a project's slides; every condition must pass.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SlideFilter {
     #[serde(default)]
     pub scope: Scope,
@@ -443,6 +453,7 @@ impl SlideFilter {
 
 /// A filter plus an order.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SlideQuery {
     #[serde(default)]
     pub filter: SlideFilter,
@@ -520,6 +531,7 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 /// A slide's display settings: the overall adjustment and, for
 /// multichannel slides, each channel's colour, range and visibility.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DisplaySettings {
     pub adjust: crate::DisplayAdjust,
     #[serde(default)]
@@ -528,6 +540,7 @@ pub struct DisplaySettings {
 
 /// Something removed from a project, kept so it can be recovered by hand.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TrashEntry {
     pub id: String,
     /// `slide`, `dataset` or `tag`.
@@ -545,6 +558,7 @@ pub struct TrashEntry {
 /// Saves name the revision they started from, so two editors never silently
 /// overwrite each other: a stale save returns [`PatinaError::Conflict`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AnnotationSet {
     pub revision: u64,
     pub features: serde_json::Value,
@@ -563,6 +577,7 @@ impl AnnotationSet {
 /// One saved revision of a slide's annotations, as kept by a store that
 /// keeps history (the server).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RevisionInfo {
     pub revision: u64,
     pub saved_by: String,

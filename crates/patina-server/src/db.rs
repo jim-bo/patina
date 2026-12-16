@@ -132,6 +132,17 @@ CREATE TABLE IF NOT EXISTS recent_open (
 CREATE INDEX IF NOT EXISTS recent_open_at ON recent_open (user_id, at);
 ";
 
+/// Who accepted which version of the terms of use (`[site.terms]`), and
+/// when. Added without a schema bump, like `recent_open`.
+const TERMS_ACCEPTED: &str = "
+CREATE TABLE IF NOT EXISTS terms_accepted (
+    user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    version TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (user_id, version)
+);
+";
+
 /// How many slides [`Db::recent_opens`] remembers per person.
 pub const RECENT_KEPT: usize = 50;
 
@@ -310,6 +321,7 @@ impl Db {
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
         conn.execute_batch(RECENT_OPENS).map_err(db)?;
+        conn.execute_batch(TERMS_ACCEPTED).map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -773,6 +785,36 @@ impl Db {
             )
         })?;
         Ok(())
+    }
+
+    /// When `user` accepted `version` of the terms of use, if they have.
+    pub fn terms_accepted(&self, user: i64, version: &str) -> Result<Option<String>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT at FROM terms_accepted WHERE user_id = ?1 AND version = ?2",
+                params![user, version],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+    }
+
+    /// `user` accepts `version` of the terms of use now. Returns when (the
+    /// first time, if they had already).
+    pub fn accept_terms(&self, user: i64, version: &str) -> Result<String> {
+        let at = now();
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO terms_accepted (user_id, version, at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (user_id, version) DO NOTHING",
+                params![user, version, at],
+            )?;
+            c.query_row(
+                "SELECT at FROM terms_accepted WHERE user_id = ?1 AND version = ?2",
+                params![user, version],
+                |r| r.get(0),
+            )
+        })
     }
 
     /// `user` opened `slide` of `project` now. Keeps the newest

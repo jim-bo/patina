@@ -1,0 +1,27 @@
+{#- The terms of use, with Accept for someone signed in who has not accepted
+    this version yet. `body` is terms.md as HTML. -#}
+{%- extends "base.html" %}
+{%- block title %}{{ terms.title }} · {{ site.name }}{% endblock %}
+{%- block body_class %}narrow terms-page{% endblock %}
+{%- block main %}
+<section class="card terms">
+  <h2>{{ terms.title }}</h2>
+  {% if terms.intro and user and not accepted %}<p class="lead">{{ terms.intro }}</p>{% endif %}
+  {%- if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="terms-text">{{ body }}</div>
+  {%- if user and not accepted %}
+  <form method="post" action="/terms" class="terms-accept">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="version" value="{{ terms.version }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="primary">Accept</button>
+  </form>
+  <form method="post" action="/sign-out" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="muted">To use {{ site.name }} you need to accept these terms. If you don't, <button type="submit" class="link">sign out</button>.</p>
+  </form>
+  {%- elif accepted %}
+  <p class="muted">You accepted these terms on {{ accepted[:10] }}.</p>
+  {%- endif %}
+</section>
+{%- endblock %}

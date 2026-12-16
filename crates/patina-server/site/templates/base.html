@@ -39,6 +39,7 @@
 <footer class="bottom">
   {%- if site.footer %}<span>{{ site.footer }}</span>{% endif %}
   <span class="spacer"></span>
+  {%- if site.terms %}<a href="/terms">{{ site.terms.title }}</a>{% endif %}
   <span>Patina {{ site.version }}</span>
 </footer>
 </body>

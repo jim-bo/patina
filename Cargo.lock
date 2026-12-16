@@ -5569,6 +5569,7 @@ dependencies = [
  "patina-server",
  "patina-slide",
  "pollster",
+ "pulldown-cmark",
  "rfd",
  "serde",
  "serde_json",

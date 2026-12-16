@@ -121,6 +121,42 @@ Choose and order the sections in `server.toml`:
 sections = ["work", "continue", "projects", "help"]   # any of continue, work, projects, recent, help
 ```
 
+## Terms of use
+
+A server can ask everyone to accept its terms of use, such as your
+institution's, before they use it. The terms are a Markdown file in the theme
+folder. `patina-server theme init` writes a sample `terms.md` to edit. Turn
+them on in `server.toml`:
+
+```toml
+[site.terms]
+version = "2026-12"          # change this whenever the terms change
+title = "Terms of use"       # the heading (default)
+intro = "Please read these before you start."
+file = "terms.md"            # in the theme folder (default)
+```
+
+`{{ site.name }}` and `{{ terms.version }}` in the file are filled in, so one
+file can serve several servers.
+
+- **In the browser**, people who have not accepted the current version go to
+  `/terms` after signing in, before the home page or the viewer. They choose
+  **Accept** or sign out. Afterwards, `/terms` shows when they accepted, and
+  every page's footer links to it. Anyone can read it, signed in or not.
+- **In the desktop app**, the terms show in the server's pane when you
+  connect, with **Accept** and **Decline and sign out**. Nothing on that
+  server opens until you accept.
+- **Over the API** (scripts, agents, `patina-remote`), every call except
+  `/api/v1/me`, `/api/v1/terms` and signing in and out fails with
+  `{"error": "terms_required"}` until the caller accepts
+  (`POST /api/v1/terms/accept` with the version). `GET /api/v1/server` and
+  `GET /api/v1/me` say which terms apply and whether they were accepted.
+
+Each acceptance is kept per person and version, with the time, and goes in
+the audit log (`terms-accept`). When you change `version`, everyone is asked
+again the next time they use the server. The server checks at start that the
+file is there.
+
 ## 3. Templates
 
 A file in the theme folder's `templates/` replaces the built-in template of

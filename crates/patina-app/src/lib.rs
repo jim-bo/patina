@@ -48,6 +48,7 @@ mod servers;
 mod study;
 #[cfg(not(target_arch = "wasm32"))]
 mod study_ui;
+mod terms_ui;
 mod theme;
 mod toasts;
 mod viewer;

@@ -579,3 +579,85 @@ fn new_project_from_the_start_screen() {
     let row = db.list_groups().unwrap();
     assert_eq!(row.len(), 1, "no new group when the server has one");
 }
+
+#[test]
+fn a_servers_terms_are_accepted_before_its_projects_show() {
+    let data = tempfile::tempdir().unwrap();
+    let theme = data.path().join("theme");
+    std::fs::create_dir_all(&theme).unwrap();
+    std::fs::write(
+        theme.join("terms.md"),
+        "# Hospital rules\n\nUse **{{ site.name }}** for approved research only.\n\n1. Keep data here.\n2. Report PHI.\n",
+    )
+    .unwrap();
+    let mut site = patina_server::site::SiteConfig {
+        name: Some("Hospital server".into()),
+        theme_dir: Some(theme),
+        ..Default::default()
+    };
+    site.terms.version = Some("v1".into());
+    let server = Arc::new(
+        Server::new(Config {
+            data_dir: data.path().join("data"),
+            name: "Hospital server".into(),
+            site,
+            ..Config::default()
+        })
+        .unwrap(),
+    );
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    let g = server
+        .db
+        .create_group("lab", "", PermissionLevel::ReadWrite)
+        .unwrap();
+    let u = server
+        .db
+        .create_user("dana", "Dana", Some(&hash), false)
+        .unwrap();
+    server.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+    let server = patina_server::spawn(server).unwrap();
+
+    let config = tempfile::tempdir().unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": server.url, "login": "dana", "password": PASSWORD }),
+    );
+    settle(&mut h);
+
+    // Signed in, but the terms come first: they show, and nothing else.
+    let list = run(&mut h, "server.list", json!({}));
+    assert_eq!(list[0]["signed_in"], true, "{list}");
+    assert_eq!(list[0]["terms"]["version"], "v1", "{list}");
+    assert!(
+        list[0]["terms"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("**Hospital server**"),
+        "{list}"
+    );
+    let why = refused(&mut h, "server.projects", json!({ "server": server.url }));
+    assert!(why.contains("terms of use"), "{why}");
+    h.get_by_label("Terms of use");
+    h.get_by_label("Decline and sign out");
+    h.get_by_label("Accept").click();
+    settle(&mut h);
+
+    let list = run(&mut h, "server.list", json!({}));
+    assert!(list[0]["terms"].is_null(), "{list}");
+    run(&mut h, "server.projects", json!({ "server": server.url }));
+    let dana = server.server.db.user_by_login("dana").unwrap();
+    assert!(
+        server
+            .server
+            .db
+            .terms_accepted(dana.id, "v1")
+            .unwrap()
+            .is_some()
+    );
+}

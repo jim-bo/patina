@@ -93,6 +93,7 @@ pub fn phi_after_check(current: &str, flagged: bool) -> &'static str {
 
 /// One slide's PHI status.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PhiStatus {
     pub slide: String,
     pub name: String,
@@ -105,6 +106,7 @@ pub struct PhiStatus {
 
 /// A request to register slides.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RegisterRequest {
     pub slides: Vec<RegisterEntry>,
     /// Link every slide to this dataset: an id, or a name (created when no
@@ -122,6 +124,7 @@ pub struct RegisterRequest {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RegisterEntry {
     /// A slide file (or OME-Zarr folder) where the project's store can read
     /// it: on this computer for a local project, under the server's slide
@@ -140,6 +143,7 @@ pub struct RegisterEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Registered {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -156,6 +160,7 @@ pub struct Registered {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RegisterResult {
     pub slides: Vec<Registered>,
     pub added: usize,

@@ -503,6 +503,12 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
+    /// Accept a signed-in server's terms of use, as shown to the person.
+    fn accept_terms(&mut self, server: &str) -> Result<(), String> {
+        let _ = server;
+        Err("servers are not available here".into())
+    }
+
     /// Sign out of a server and forget its token.
     fn sign_out(&mut self, server: &str) -> Result<(), String> {
         let _ = server;
