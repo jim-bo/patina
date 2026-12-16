@@ -22,13 +22,16 @@ use crate::loader::block_on;
 pub const LOCAL: &str = "local";
 
 /// The automatic steps this computer runs itself.
-const RUNS_HERE: [&str; 6] = [
+const RUNS_HERE: [&str; 9] = [
     "qc.tissue",
     "qc.metrics",
     "classify.pixels",
     "analysis.detect",
     "multiplex.score",
     "report.case",
+    "multiplex.measure",
+    "multiplex.phenotype",
+    "detections.remove-flagged",
 ];
 
 /// What the automatic steps run with: the cell detectors on offer and the
@@ -279,6 +282,9 @@ fn run(
                     "analysis.detect" => run_detect(store, tools, &t, &w, project, s),
                     "multiplex.score" => run_score(store, &t, &w, project, s),
                     "report.case" => run_report(store, &t, &w, project, s),
+                    "multiplex.measure" => run_measure(store, &t, &w, project, s),
+                    "multiplex.phenotype" => run_phenotype(store, &t, &w, project, s),
+                    "detections.remove-flagged" => run_remove(store, &t, &w, project, s),
                     other => Err(format!("{other} does not run here")),
                 };
                 let mut v = r.unwrap_or_else(|e| json!({ "error": e }));
@@ -504,21 +510,22 @@ fn run_detect(
     slide: &Slide,
 ) -> Result<Value, String> {
     use geo::Area;
-    let class = step_arg(t, w, "analysis.detect", "region_class");
-    if class.is_empty() {
-        return Err("the detect step names no region_class".into());
-    }
-    let area = class_area(store, project, &slide.id, &class)?;
-    if area.0.is_empty() {
-        return Err(format!("no {class} region on this slide"));
-    }
-    if !crate::project::is_local_file(&slide.uri) {
-        return Err("cell detection here reads slide files on this computer".into());
-    }
-    let src = patina_slide::open(&slide.uri).map_err(|e| e.to_string())?;
-    let info = slide.apply_to(src.info());
-    let src: Arc<dyn patina_core::TileSource> =
-        Arc::new(patina_core::WithInfo::new(src, info.clone()));
+    let (src, info) = open_slide(slide)?;
+    let whole = step_arg(t, w, "analysis.detect", "whole_slide") == "true";
+    let area = if whole {
+        let (w0, h0) = (info.width() as f64, info.height() as f64);
+        geo::MultiPolygon::new(vec![geo::Rect::new((0.0, 0.0), (w0, h0)).to_polygon()])
+    } else {
+        let class = step_arg(t, w, "analysis.detect", "region_class");
+        if class.is_empty() {
+            return Err("the detect step names no region_class or whole_slide".into());
+        }
+        let area = class_area(store, project, &slide.id, &class)?;
+        if area.0.is_empty() {
+            return Err(format!("no {class} region on this slide"));
+        }
+        area
+    };
     let fluorescence = !info.channels.is_rgb();
     let det = detector_for(tools, &setting(t, w, "detector"), fluorescence)?;
     let mpp = info.microns_per_pixel.unwrap_or(0.0);
@@ -548,18 +555,14 @@ fn run_detect(
             None => patina_core::Detections::new(),
         };
     let n = patina_core::analysis::merge_detections(&mut dets, &region, out);
-    if let patina_core::Channels::Multi { channels, .. } = &info.channels {
-        // Every channel in each compartment, for gating.
-        let names: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
-        let (objects, ids) = patina_analysis::compartments::objects_of(&dets);
-        let (columns, rows) = patina_analysis::compartments::measure(
-            src.as_ref(),
-            &names,
-            &objects,
-            &patina_analysis::compartments::MeasureParams::default(),
-            &progress,
-        )?;
-        patina_core::analysis::merge_measurements(&mut dets, &ids, &columns, rows);
+    // Every channel in each compartment, for gating, unless a later step
+    // measures.
+    let measured_later = t
+        .steps
+        .iter()
+        .any(|s| s.command.as_deref() == Some("multiplex.measure"));
+    if !measured_later {
+        measure_all(src.as_ref(), &info, &mut dets)?;
     }
     let data = (!dets.is_empty()).then(|| dets.encode());
     block_on(store.save_detections(&p, &slide.id, data)).map_err(|e| e.to_string())?;
@@ -625,6 +628,251 @@ fn answer(
         .map(|(i, x)| json!({ "step": i, "state": x }))
         .collect();
     Ok(json!({ "slide": s.id, "record": rec, "states": states }))
+}
+
+/// The slide's pixels as its record describes them (renamed channels,
+/// pixel size set by hand).
+fn open_slide(
+    slide: &Slide,
+) -> Result<(Arc<dyn patina_core::TileSource>, patina_core::SlideInfo), String> {
+    if !crate::project::is_local_file(&slide.uri) {
+        return Err("this step reads slide files on this computer".into());
+    }
+    let src = patina_slide::open(&slide.uri).map_err(|e| e.to_string())?;
+    let info = slide.apply_to(src.info());
+    let src: Arc<dyn patina_core::TileSource> =
+        Arc::new(patina_core::WithInfo::new(src, info.clone()));
+    Ok((src, info))
+}
+
+/// Measure every channel of a fluorescence slide in each compartment of
+/// every cell. Returns how many columns; brightfield slides are left.
+fn measure_all(
+    src: &dyn patina_core::TileSource,
+    info: &patina_core::SlideInfo,
+    dets: &mut patina_core::Detections,
+) -> Result<usize, String> {
+    let patina_core::Channels::Multi { channels, .. } = &info.channels else {
+        return Ok(0);
+    };
+    let names: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
+    let (objects, ids) = patina_analysis::compartments::objects_of(dets);
+    let (columns, rows) = patina_analysis::compartments::measure(
+        src,
+        &names,
+        &objects,
+        &patina_analysis::compartments::MeasureParams::default(),
+        &patina_core::Progress::new(),
+    )?;
+    let n = columns.len();
+    patina_core::analysis::merge_measurements(dets, &ids, &columns, rows);
+    Ok(n)
+}
+
+fn save_dets(
+    store: &LocalStore,
+    project: &str,
+    slide: &str,
+    dets: &patina_core::Detections,
+) -> Result<(), String> {
+    let data = (!dets.is_empty()).then(|| dets.encode());
+    block_on(store.save_detections(&project.to_owned(), &slide.to_owned(), data))
+        .map_err(|e| e.to_string())
+}
+
+/// Measure every channel of the slide's cells (MCQuant's step).
+fn run_measure(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    let (src, info) = open_slide(slide)?;
+    let mut dets = load_dets(store, project, &slide.id)?;
+    if dets.is_empty() {
+        return Err("no cells on this slide to measure".into());
+    }
+    let columns = measure_all(src.as_ref(), &info, &mut dets)?;
+    save_dets(store, project, &slide.id, &dets)?;
+    let mut outputs = BTreeMap::new();
+    outputs.insert("cells".to_owned(), json!(dets.len()));
+    outputs.insert("columns".to_owned(), json!(columns));
+    record_step(
+        store,
+        t,
+        w,
+        project,
+        slide,
+        step_of(t, "multiplex.measure")?,
+        outputs.clone(),
+    )?;
+    Ok(json!(outputs))
+}
+
+/// Call each cell's phenotype from the slide's gating; the outputs are
+/// the cells of each class (`<class>_cells`).
+fn run_phenotype(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    let mut dets = load_dets(store, project, &slide.id)?;
+    let g = dets
+        .gating
+        .clone()
+        .filter(|g| !g.markers.is_empty())
+        .ok_or("no marker gates on this slide")?;
+    let counts = g.apply(&mut dets)?;
+    save_dets(store, project, &slide.id, &dets)?;
+    let mut outputs: BTreeMap<String, Value> = counts
+        .iter()
+        .map(|(k, v)| (format!("{}_cells", key(k)), json!(v)))
+        .collect();
+    outputs.insert("cells".to_owned(), json!(dets.len()));
+    outputs.insert("phenotypes".to_owned(), json!(g.phenotypes.len()));
+    record_step(
+        store,
+        t,
+        w,
+        project,
+        slide,
+        step_of(t, "multiplex.phenotype")?,
+        outputs.clone(),
+    )?;
+    Ok(json!(outputs))
+}
+
+/// The number a person gave on an earlier step's sheet.
+fn given(slide: &Slide, w: &Workflow, step: &str, item: &str) -> Option<f64> {
+    wft::record(slide, &w.id, step)?.outputs.get(item)?.as_f64()
+}
+
+/// CyLinter's clean-up: remove cells in `Artefact` areas, whose first DNA
+/// channel's nucleus mean or nucleus area is outside the cut-offs, or whose
+/// last/first DNA ratio is below the cycle cut-off (the sheets' answers).
+/// Where each went is kept as a point of class `Removed`, so a person can
+/// check them.
+fn run_remove(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    use geo::Contains;
+    let mut dets = load_dets(store, project, &slide.id)?;
+    if dets.is_empty() {
+        return Err("no cells on this slide".into());
+    }
+    let answer_of = |item: &str| {
+        t.steps.iter().find_map(|s| {
+            let has = s.sheet["items"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|i| i["id"] == item));
+            has.then(|| given(slide, w, &s.id, item)).flatten()
+        })
+    };
+    let (dna_lo, dna_hi) = (answer_of("dna_min"), answer_of("dna_max"));
+    let (area_lo, area_hi) = (answer_of("area_min"), answer_of("area_max"));
+    let ratio_lo = answer_of("ratio_min");
+    let artefacts = class_area(store, project, &slide.id, "Artefact")?;
+    // The DNA channels, in cycle order, by their nucleus mean columns.
+    let dna: Vec<usize> = dets
+        .columns()
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| {
+            let c = c.to_lowercase();
+            c.starts_with("nucleus: ")
+                && c.ends_with(" mean")
+                && ["dna", "dapi", "hoechst"].iter().any(|k| c.contains(k))
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let area_col = dets
+        .columns()
+        .iter()
+        .position(|c| c.starts_with("Nucleus: Area"));
+    if (dna_lo.is_some() || dna_hi.is_some() || ratio_lo.is_some()) && dna.is_empty() {
+        return Err("no DNA channel measured (a channel named DNA, DAPI or Hoechst)".into());
+    }
+    let mut why = [0usize; 4];
+    let mut gone: std::collections::HashSet<u64> = std::collections::HashSet::new();
+    let mut points = Vec::new();
+    for i in 0..dets.len() {
+        let c = dets.centroid(i);
+        let pt = geo::Point::new(f64::from(c[0]), f64::from(c[1]));
+        let first = dna.first().map(|&k| f64::from(dets.value(i, k)));
+        let last = dna.last().map(|&k| f64::from(dets.value(i, k)));
+        let area = area_col.map(|k| f64::from(dets.value(i, k)));
+        let out_of = |v: Option<f64>, lo: Option<f64>, hi: Option<f64>| {
+            v.is_some_and(|v| lo.is_some_and(|lo| v < lo) || hi.is_some_and(|hi| v > hi))
+        };
+        let reason = if artefacts.contains(&pt) {
+            Some(0)
+        } else if out_of(first, dna_lo, dna_hi) {
+            Some(1)
+        } else if out_of(area, area_lo, area_hi) {
+            Some(2)
+        } else if let (Some(lo), Some(f), Some(l), true) = (ratio_lo, first, last, dna.len() > 1)
+            && f > 0.0
+            && l / f < lo
+        {
+            Some(3)
+        } else {
+            None
+        };
+        if let Some(r) = reason {
+            why[r] += 1;
+            gone.insert(dets.items()[i].id);
+            points.push([pt.x(), pt.y()]);
+        }
+    }
+    dets.remove_where(|d, _| gone.contains(&d.id));
+    save_dets(store, project, &slide.id, &dets)?;
+    // The Removed points, replacing this run's earlier ones.
+    let id = format!("wf-{}-removed", w.id);
+    let p = project.to_owned();
+    let saved = block_on(store.load_annotations(&p, &slide.id)).map_err(|e| e.to_string())?;
+    let mut all = saved.features["features"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    all.retain(|f| f["id"] != id.as_str());
+    if !points.is_empty() {
+        let mut a = patina_core::Annotation::new(id, patina_core::Shape::Points(points));
+        a.class = Some("Removed".into());
+        a.locked = true;
+        let classes = [patina_core::PathClass::new("Removed", [230, 60, 60])];
+        all.push(patina_core::geojson::to_feature(&a, &classes));
+    }
+    block_on(store.save_annotations(
+        &p,
+        &slide.id,
+        json!({ "type": "FeatureCollection", "features": all }),
+        saved.revision,
+    ))
+    .map_err(|e| e.to_string())?;
+    let mut outputs = BTreeMap::new();
+    outputs.insert("removed".to_owned(), json!(gone.len()));
+    outputs.insert("in_artefacts".to_owned(), json!(why[0]));
+    outputs.insert("dna_cutoff".to_owned(), json!(why[1]));
+    outputs.insert("area_cutoff".to_owned(), json!(why[2]));
+    outputs.insert("cycle_loss".to_owned(), json!(why[3]));
+    outputs.insert("kept".to_owned(), json!(dets.len()));
+    record_step(
+        store,
+        t,
+        w,
+        project,
+        slide,
+        step_of(t, "detections.remove-flagged")?,
+        outputs.clone(),
+    )?;
+    Ok(json!(outputs))
 }
 
 /// Fill in the items the slide answers itself: how many annotations of

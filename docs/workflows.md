@@ -154,14 +154,15 @@ lists the templates Patina ships with:
 | Template | Unit | Runs today |
 | --- | --- | --- |
 | `phi-review` | slide | yes |
-| `slide-qc` | slide | yes (server projects) |
-| `he-tumour` | slide | draft: needs a pixel classifier |
-| `mif-immunoprofile` | case | draft: needs unmixing, cell classifier, report |
-| `cyclic-multiplex` | slide | draft: needs cycle registration, phenotyping |
-| `debris-cleanup` | slide | draft: needs flagged-cell removal |
+| `slide-qc` | slide | yes |
+| `he-tumour` | slide | yes; classifier and detection steps on library projects only |
+| `mif-immunoprofile` | case | yes, on unmixed images; detection, scoring and report on library projects only |
+| `cyclic-multiplex` | slide | yes, on registered images; automatic steps on library projects only |
+| `debris-cleanup` | slide | yes; automatic steps on library projects only |
 
 A template can only start a run once Patina has every command its steps
-name; the others are shown so their steps can be read and argued with.
+name; a template naming one it doesn't have is shown as a draft, so its
+steps can be read and argued with.
 Each step says where it comes from: **From the paper** (a published
 workflow states it; hover for the quote), **Assumed** (Patina's reading of
 what the paper leaves out) or **Patina** (Patina's own).
@@ -338,6 +339,54 @@ threshold items can't be answered there yet.
 ![ROIs sent back with a note](screenshots/mif-sent-back.png)
 
 ![Signing out with the scores](screenshots/mif-sign-out.png)
+
+## Cyclic multiplex
+
+`cyclic-multiplex@1` follows MCMICRO (Schapiro et al. 2022) and steinbock
+(Windhager et al. 2023), with a person checking between the stages. The
+slides come in **stitched and registered** (MCMICRO's ASHLAR output, or any
+multichannel OME-TIFF with one channel per marker and cycle); registering
+cycles inside Patina is still to come.
+
+1. **Channel and cycle check** (analyst): are the cycles aligned and the
+   channels named? *No* stops the slide.
+2. **Segment cells** (automatic): the whole slide, with StarDist's
+   fluorescence model when installed, otherwise nuclei by threshold on the
+   first DNA channel.
+3. **Quantify** (automatic): every channel in nucleus, cytoplasm, membrane
+   and cell (MCQuant's step).
+4. **Gate each marker** (analyst): thresholds and phenotypes in the Gating
+   panel. The run's `markers` setting lists the markers that must have a
+   gate; blank needs at least one.
+5. **Call phenotypes** (automatic): the gating classifies every cell; the
+   step keeps the cells of each phenotype (`cytotoxic_t_cells`, ...).
+6. **Verify phenotypes** (analyst, signed off): do they match the image?
+
+![Verifying phenotypes](screenshots/cyclic-verify.png)
+
+## Debris clean-up
+
+`debris-cleanup@1` is a shortened run of CyLinter (Baker et al. 2024).
+
+1. **Segment cells** (automatic): as above, measuring every channel.
+2. **Mark artefact regions** (analyst): areas of class `Artefact` over
+   folds, antibody aggregates, bubbles and aberrations; none is fine.
+3. **DNA intensity and nucleus area cut-offs** (analyst): lowest and
+   highest nucleus mean of the first DNA channel and smallest and largest
+   nucleus in µm², read off the histograms (Marker histogram). Blank is no
+   cut-off.
+4. **Cycle correlation** (analyst): the lowest last/first DNA ratio to keep
+   (cells lost between cycles have a dim last DNA channel).
+5. **Remove flagged cells** (automatic): removes the cells in artefacts or
+   outside the cut-offs, and counts each reason (`in_artefacts`,
+   `dna_cutoff`, `area_cutoff`, `cycle_loss`, `kept`). Where each was is
+   kept as one locked Points annotation of class `Removed`.
+6. **Check what was removed** (analyst, signed off): was anything real
+   removed? *Yes* stops the slide.
+
+DNA channels are the ones named DNA, DAPI or Hoechst, in channel order.
+
+![Checking what was removed](screenshots/debris-check.png)
 
 ## Workflows menu
 

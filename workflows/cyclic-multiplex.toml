@@ -2,10 +2,15 @@
 # (Schapiro et al. 2022) and steinbock (Windhager et al. 2023), with
 # person checks between the stages. MCMICRO itself does QC outside the
 # pipeline, so those checks are assumed.
+#
+# The slides come in stitched and registered (MCMICRO's ASHLAR output, or
+# any multichannel OME-TIFF with one channel per marker and cycle);
+# registering cycles inside Patina is still to come, so the first step is
+# a person's check of the channels rather than registration.
 id = "cyclic-multiplex"
 version = 1
 name = "Cyclic multiplex"
-description = "Register the cycles, check channels, segment cells, quantify, gate each marker and call phenotypes, with a person checking between the stages."
+description = "Check the registered cycles and channels, segment cells, quantify, gate each marker, call phenotypes, and a person checks the phenotypes against the image."
 unit = "slide"
 roles = ["analyst"]
 sources = [
@@ -13,29 +18,27 @@ sources = [
   { title = "steinbock workflow (Windhager et al., Nat Protoc 2023)", url = "https://doi.org/10.1038/s41596-023-00881-0" },
 ]
 
-[[step]]
-id = "register"
-name = "Register cycles"
-kind = "auto"
-on = "slide"
-command = "registration.cycles"
-basis = "sourced"
-cite = "MCMICRO: illumination correction, then stitching and registration (ASHLAR)"
+[settings]
+markers = { type = "markers", default = [], help = "Markers that need a gate before phenotyping (blank: at least one)" }
+detector = { type = "text", default = "", help = "Cell detector id; blank picks StarDist (fluorescence) if installed, else nuclei by threshold" }
 
 [[step]]
 id = "channels"
 name = "Channel and cycle check"
 kind = "human"
 on = "slide"
-needs = ["register"]
 role = "analyst"
 sign_off = "any"
 basis = "assumed"
+cite = "MCMICRO registers cycles with ASHLAR before segmentation; Patina takes registered images and has a person check them"
+help = "Look through the channels: is every cycle aligned (the DNA channels overlap) and is each channel named after its marker? Rename channels with Set channel names if not."
 
 [step.sheet]
 items = [
-  { id = "ok", type = "checklist", question = "Channels to drop", options = [], optional = true },
+  { id = "aligned", type = "choice", question = "Are the cycles aligned and the channels named?", options = ["yes", "no"] },
+  { id = "note", type = "text", optional = true },
 ]
+outcome = { from = "aligned", stop_on = ["no"] }
 
 [[step]]
 id = "segment"
@@ -44,6 +47,7 @@ kind = "auto"
 on = "slide"
 needs = ["channels"]
 command = "analysis.detect"
+args = { whole_slide = true }
 outputs = ["detections"]
 basis = "sourced"
 cite = "MCMICRO: segmentation (UnMICST, Mesmer, Cellpose and others)"
@@ -63,16 +67,17 @@ cite = "MCMICRO: quantification (MCQuant)"
 id = "gates"
 name = "Gate each marker"
 kind = "human"
-on = "batch"
+on = "slide"
 needs = ["quantify"]
 role = "analyst"
 sign_off = "any"
 basis = "assumed"
-cite = "MCMICRO's downstream modules cluster or gate; a person sets the gates here"
+cite = "MCMICRO's downstream modules cluster or gate; a person sets the gates and phenotypes here"
+help = "In the Gating panel, set a threshold for each marker and define the phenotypes (for example Cytotoxic T = CD3+ CD8+)."
 
 [step.sheet]
 items = [
-  { id = "gates", type = "thresholds" },
+  { id = "gates", type = "thresholds", question = "Marker gates", markers = "settings.markers" },
 ]
 
 [[step]]
@@ -95,8 +100,11 @@ needs = ["phenotype"]
 role = "analyst"
 sign_off = "person"
 basis = "assumed"
+help = "Look at the cells coloured by phenotype over the image."
 
 [step.sheet]
 items = [
   { id = "right", type = "choice", question = "Do the phenotypes match the image?", options = ["yes", "no"] },
+  { id = "note", type = "text", optional = true },
 ]
+outcome = { from = "right", stop_on = ["no"] }

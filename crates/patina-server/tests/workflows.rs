@@ -398,15 +398,8 @@ fn templates_are_listed_shown_and_checked() {
         .filter(|t| t["runnable"] == true)
         .map(|t| t["id"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        runnable,
-        ["phi-review", "slide-qc", "he-tumour", "mif-immunoprofile"]
-    );
-    let cyclic = list.iter().find(|t| t["id"] == "cyclic-multiplex").unwrap();
-    assert!(
-        !cyclic["missing"].as_array().unwrap().is_empty(),
-        "{cyclic}"
-    );
+    // Every built-in template runs.
+    assert_eq!(runnable.len(), 6, "{runnable:?}");
 
     let mif = ok(&call(
         &t,
@@ -448,7 +441,7 @@ needs = ["zzz"]
     assert_eq!(c["ok"], true, "{c}");
     assert_eq!(c["runnable"], true, "{c}");
 
-    // Only runnable templates can start a run.
+    // An unknown template can't start a run.
     let p = ok(&call(&t, tok, "create_project", json!({"name": "QC"})))["id"]
         .as_str()
         .unwrap()
@@ -457,16 +450,9 @@ needs = ["zzz"]
         &t,
         tok,
         "create_workflow",
-        json!({"project": p, "name": "CyCIF", "template": "cyclic-multiplex"}),
+        json!({"project": p, "name": "X", "template": "no-such-template"}),
     );
     assert_eq!(e["isError"], true, "{e}");
-    assert!(
-        e["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("can't be run yet"),
-        "{e}"
-    );
 }
 
 fn post(t: &T, token: &str, path: &str, body: Value) -> (u16, Value) {

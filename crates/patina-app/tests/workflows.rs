@@ -71,16 +71,9 @@ fn workflows_menu_shows_templates_and_my_work() {
     assert!(h.query_by_label("Ready to run").is_some());
     assert!(h.query_by_label("review.make-copy").is_some());
 
-    // The cyclic multiplex template is a draft: some of its commands are
-    // not built.
-    h.get_by_label("Cyclic multiplex (draft)").click();
-    settle(&mut h);
-    assert!(
-        h.query_by_label_contains("Draft: Patina does not have")
-            .is_some()
-    );
-    // The ImmunoProfile-style one runs, and its steps say where they come
-    // from.
+    // Every built-in template runs; the ImmunoProfile-style one's steps
+    // say where they come from.
+    assert!(h.query_by_label_contains("(draft)").is_none());
     h.get_by_label("ImmunoProfile mIF").click();
     settle(&mut h);
     shot(&mut h, "workflow-templates.png");
