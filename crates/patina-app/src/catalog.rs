@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 
 use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
-use patina_catalog::{Entry, Facet, Lock, Query};
+use patina_catalog::{Ctl, Entry, Facet, Lock, Query, layers_onto};
 
 /// What the app gives the catalog commands.
 pub trait CatalogHost: Viewer {
@@ -184,24 +184,7 @@ fn need(args: &Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
-fn row_json(r: &patina_catalog::LockRow) -> Value {
-    json!({
-        "key": r.key, "url": r.url, "size": r.size, "checksum": r.checksum,
-        "case": r.case, "slide": r.slide, "role": r.role, "dataset": r.dataset,
-        "stain": r.stain, "licence": r.licence, "action": r.action,
-    })
-}
-
-/// The slide query of a command: `filter` (words, or terms) and `where`
-/// (terms such as `organ:ovary -fixative:formalin objective:>=40`).
-fn slide_query(args: &Value) -> patina_catalog::SlideQuery {
-    let text = format!(
-        "{} {}",
-        args["filter"].as_str().unwrap_or(""),
-        args["where"].as_str().unwrap_or("")
-    );
-    patina_catalog::SlideQuery::parse(&text)
-}
+use patina_catalog::api::{dataset_name, pick_layers};
 
 /// Run a catalog operation; see the `catalog.*` commands.
 pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, String> {
@@ -232,27 +215,10 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
         }
         "search" => {
             let p = h.catalog_panel();
-            let q = Query::parse(args["query"].as_str().unwrap_or(""));
-            let entries = p.entries(config.as_deref());
-            let hits: Vec<Value> = patina_catalog::search(entries, &q)
-                .into_iter()
-                .map(|e| {
-                    let mut j = e.summary();
-                    j["description"] = e.description.clone().into();
-                    j
-                })
-                .collect();
-            let facets: serde_json::Map<String, Value> = patina_catalog::facet_counts(entries, &q)
-                .into_iter()
-                .map(|(f, vals)| {
-                    let list: Vec<Value> = vals
-                        .iter()
-                        .map(|c| json!({"value": c.value, "count": c.count, "picked": c.picked}))
-                        .collect();
-                    (f.key().to_owned(), Value::Array(list))
-                })
-                .collect();
-            Ok(json!({"query": q.text(), "count": hits.len(), "datasets": hits, "facets": facets}))
+            Ok(patina_catalog::api::search_json(
+                p.entries(config.as_deref()),
+                args["query"].as_str().unwrap_or(""),
+            ))
         }
         "list" => {
             let p = h.catalog_panel();
@@ -267,33 +233,8 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
             let id = need(args, "id")?;
             let p = h.catalog_panel();
             let e = patina_catalog::find(p.entries(config.as_deref()), &id)?.clone();
-            let mut j = e.summary();
-            j["licence_note"] = e.licence_note.clone().into();
-            j["citation"] = e.citation.clone().into();
-            j["description"] = e.description.clone().into();
-            j["files"] = e
-                .files
-                .iter()
-                .map(|r| json!({"match": r.pattern, "role": r.role}))
-                .collect();
             let lock = p.load_lock(&id, config.as_deref()).cloned();
-            j["layers"] = e
-                .layers
-                .iter()
-                .map(|l| {
-                    json!({
-                        "id": l.id, "title": l.title, "maker": l.maker,
-                        "format": l.format, "becomes": l.becomes,
-                        "description": l.description,
-                        "slides": lock.as_ref().map(|k| l.coverage(k)),
-                    })
-                })
-                .collect();
-            if let Some(l) = &lock {
-                let (n, bytes) = l.slide_totals();
-                j["lock"] = json!({"resolved": l.resolved, "slides": n, "slide_bytes": bytes, "files": l.rows.len()});
-            }
-            Ok(j)
+            Ok(patina_catalog::api::show_json(&e, lock.as_ref()))
         }
         "resolve" => {
             let id = need(args, "id")?;
@@ -318,46 +259,12 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
         }
         "slides" => {
             let id = need(args, "id")?;
-            let q = slide_query(args);
-            let limit = args["limit"].as_u64().unwrap_or(50) as usize;
             let p = h.catalog_panel();
             let entry = patina_catalog::find(p.entries(config.as_deref()), &id)?.clone();
             let lock = p
                 .load_lock(&id, config.as_deref())
                 .ok_or_else(|| format!("{id} is not resolved yet: run catalog.resolve first"))?;
-            let all = patina_catalog::slide_rows(&entry, lock);
-            let rows: Vec<&patina_catalog::SlideRow> =
-                all.iter().filter(|r| q.matches(r)).collect();
-            let shown: Vec<patina_catalog::SlideRow> = rows.iter().map(|r| (*r).clone()).collect();
-            let facets: serde_json::Map<String, Value> = patina_catalog::slide_facets(&shown)
-                .into_iter()
-                .map(|(k, v)| {
-                    (
-                        k,
-                        v.into_iter()
-                            .map(|(value, count)| json!({"value": value, "count": count}))
-                            .collect(),
-                    )
-                })
-                .collect();
-            Ok(json!({
-                "total": rows.len(),
-                "bytes": rows.iter().map(|r| r.lock.size).sum::<u64>(),
-                "slides": rows
-                    .iter()
-                    .take(limit)
-                    .map(|r| {
-                        let mut j = row_json(r.lock);
-                        for (k, v) in &r.fields {
-                            if j.get(k).is_none() && !v.is_empty() {
-                                j[k] = json!(v);
-                            }
-                        }
-                        j
-                    })
-                    .collect::<Vec<_>>(),
-                "facets": facets,
-            }))
+            Ok(patina_catalog::api::slides_json(&entry, lock, args))
         }
         "add" => add_to_project(h, args, config.as_deref()),
         "plan" => plan(h, args, config.as_deref()),
@@ -409,13 +316,6 @@ fn metadata_source(id: &str) -> String {
 }
 
 /// A catalog dataset label as a project dataset name: `tumor` -> `Tumor`.
-fn dataset_name(label: &str) -> String {
-    let mut c = label.trim().chars();
-    c.next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default()
-}
-
 /// The slides of a resolved dataset that `args` chooses (`slides`,
 /// `filter`, `where`), with the entry and its lock.
 fn chosen_rows<H: CatalogHost>(
@@ -424,15 +324,6 @@ fn chosen_rows<H: CatalogHost>(
     config: Option<&std::path::Path>,
 ) -> Result<(Entry, Lock, Vec<patina_catalog::LockRow>), String> {
     let id = need(args, "id")?;
-    let q = slide_query(args);
-    let wanted: Vec<String> = args["slides"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
     let lock = h
         .catalog_panel()
         .load_lock(&id, config)
@@ -445,20 +336,7 @@ fn chosen_rows<H: CatalogHost>(
         .find(|e| e.id == id)
         .cloned()
         .ok_or_else(|| format!("no dataset {id} in the catalog"))?;
-    let picked: Vec<patina_catalog::LockRow> = patina_catalog::slide_rows(&entry, &lock)
-        .into_iter()
-        .filter(|r| {
-            wanted.is_empty()
-                || wanted
-                    .iter()
-                    .any(|w| *w == r.lock.slide || *w == r.lock.key)
-        })
-        .filter(|r| q.matches(r))
-        .map(|r| r.lock.clone())
-        .collect();
-    if picked.is_empty() {
-        return Err(format!("{id} has no slides that match"));
-    }
+    let picked = patina_catalog::api::choose(&entry, &lock, args)?;
     Ok((entry, lock, picked))
 }
 
@@ -544,77 +422,21 @@ fn plan<H: CatalogHost>(
 ) -> Result<Value, String> {
     let (entry, lock, picked) = chosen_rows(h, args, config)?;
     let phi_check = args["phi_check"].as_bool().unwrap_or(false);
-    let (rows, skipped): (Vec<_>, Vec<_>) = picked.iter().partition(|r| r.action == "stream");
-    let cases: std::collections::BTreeSet<&str> = rows.iter().map(|r| r.case.as_str()).collect();
-    let mut datasets: std::collections::BTreeMap<String, usize> = Default::default();
-    for r in &rows {
-        let n = dataset_name(&r.dataset);
-        if !n.is_empty() {
-            *datasets.entry(n).or_default() += 1;
-        }
-    }
-    let dir = files_dir(config, &entry.id);
-    let free = {
-        let mut d = dir.as_path();
-        loop {
-            if d.exists() || d.parent().is_none() {
-                break patina_catalog::free_space(d);
-            }
-            d = d.parent().unwrap_or(d);
-        }
-    };
-    let chosen_layers = pick_layers(&entry, args)?;
-    let mut fetch_total = 0u64;
-    let layers: Vec<Value> = chosen_layers
-        .iter()
-        .map(|l| {
-            let files: Vec<patina_catalog::LockRow> = rows
-                .iter()
-                .filter_map(|r| l.row_for(&lock, &r.slide))
-                .collect();
-            let refs: Vec<&patina_catalog::LockRow> = files.iter().collect();
-            let need = patina_catalog::bytes_needed(&refs, &dir);
-            fetch_total += need;
-            json!({
-                "id": l.id,
-                "title": l.title,
-                "becomes": l.becomes,
-                "slides": files.len(),
-                "bytes": files.iter().map(|f| f.size).sum::<u64>(),
-                "bytes_to_fetch": need,
-            })
-        })
-        .collect();
-    // The same 1 GB spare `patina catalog fetch` keeps.
-    let fits = free.is_none_or(|f| fetch_total.saturating_add(1 << 30) <= f);
+    let layers = pick_layers(&entry, args)?;
     let target = match (h.project(), h.project_server_url()) {
         (None, _) => json!({"kind": "library"}),
         (Some(_), Some(url)) => json!({"kind": "server project", "server": url}),
         (Some(_), None) => json!({"kind": "project on this computer"}),
     };
-    Ok(json!({
-        "id": entry.id,
-        "title": entry.title,
-        "version": lock.version,
-        "licence": entry.licence,
-        "terms": entry.terms,
-        "target": target,
-        "slides": rows.len(),
-        "cases": cases.len(),
-        "datasets": datasets,
-        "stream_bytes": rows.iter().map(|r| r.size).sum::<u64>(),
-        "copied_bytes": 0,
-        "download_only": skipped.iter().map(|r| r.slide.as_str()).collect::<Vec<_>>(),
-        "layers": layers,
-        "fetch_bytes": fetch_total,
-        "free_bytes": free,
-        "fits": fits,
-        "phi": if phi_check {
-            json!({"check": true, "state": "flagged or no_findings, as the check finds"})
-        } else {
-            json!({"check": false, "state": patina_core::setup::PUBLIC_SOURCE})
-        },
-    }))
+    Ok(patina_catalog::api::plan_json(
+        &entry,
+        &lock,
+        &picked,
+        &layers,
+        &files_dir(config, &entry.id),
+        phi_check,
+        target,
+    ))
 }
 
 /// `catalog.add-to-project`: put a resolved dataset's streamable slides in
@@ -749,37 +571,6 @@ fn add_to_project<H: CatalogHost>(
     }))
 }
 
-/// The layers `args["layers"]` names (ids), or all the entry's layers when
-/// it names none. An empty list means none.
-fn pick_layers(entry: &Entry, args: &Value) -> Result<Vec<patina_catalog::Layer>, String> {
-    let Some(asked) = args["layers"].as_array() else {
-        return Ok(entry.layers.clone());
-    };
-    asked
-        .iter()
-        .map(|v| {
-            let want = v.as_str().unwrap_or_default();
-            entry
-                .layers
-                .iter()
-                .find(|l| l.id == want)
-                .cloned()
-                .ok_or_else(|| {
-                    let have: Vec<&str> = entry.layers.iter().map(|l| l.id.as_str()).collect();
-                    format!(
-                        "{} has no layer {want:?} (it has: {})",
-                        entry.id,
-                        if have.is_empty() {
-                            "none".to_owned()
-                        } else {
-                            have.join(", ")
-                        }
-                    )
-                })
-        })
-        .collect()
-}
-
 /// Where layer files are kept once fetched: `<config>/catalog-files/<id>`.
 pub(crate) fn files_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
     config
@@ -788,41 +579,8 @@ pub(crate) fn files_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
         .join(id)
 }
 
-/// Fetch small files (layer files), eight at a time, checked against the
-/// lock; files already there and intact are read, not fetched again.
-fn fetch_texts(
-    rows: &[&patina_catalog::LockRow],
-    dir: &std::path::Path,
-) -> Vec<Result<String, String>> {
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    let next = AtomicUsize::new(0);
-    let out: Mutex<Vec<Option<Result<String, String>>>> = Mutex::new(vec![None; rows.len()]);
-    std::thread::scope(|s| {
-        for _ in 0..rows.len().min(8) {
-            s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(row) = rows.get(i) else { break };
-                    let r = patina_catalog::fetch(row, dir).and_then(|o| {
-                        std::fs::read_to_string(&o.path)
-                            .map_err(|e| format!("{}: {e}", o.path.display()))
-                    });
-                    if let Ok(mut v) = out.lock() {
-                        v[i] = Some(r);
-                    }
-                }
-            });
-        }
-    });
-    out.into_inner()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|r| r.unwrap_or_else(|| Err("not fetched".into())))
-        .collect()
-}
-
-/// Put `layers` on the viewer's project slides; see [`layers_onto`]. The
+/// Put `layers` on the viewer's project slides; see
+/// [`patina_catalog::layers_onto`]. The
 /// viewer's unsaved edits are saved first and the open slide refreshed.
 fn apply_layers<H: CatalogHost>(
     h: &mut H,
@@ -857,290 +615,6 @@ fn apply_layers<H: CatalogHost>(
         }
     }
     Ok(out)
-}
-
-/// How a layer run is watched: Stop between slides, and slides done so far.
-#[derive(Default, Clone, Copy)]
-pub(crate) struct Ctl<'a> {
-    pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
-    pub progress: Option<&'a std::sync::Mutex<JobProgress>>,
-}
-
-impl Ctl<'_> {
-    fn stopped(&self) -> bool {
-        self.cancel
-            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
-    }
-
-    fn step(&self, n: u64) {
-        if let Some(p) = self.progress
-            && let Ok(mut p) = p.lock()
-        {
-            p.done += n;
-        }
-    }
-}
-
-/// Put `layers` on project slides, given as (project slide id, slide name
-/// in the lock). Each layer's file for a slide is fetched into `dir`
-/// (checked against the lock), read, and merged into the slide's stored
-/// annotations, replacing that layer's earlier shapes and keeping
-/// everything else. One summary per layer, and the slides changed.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn layers_onto(
-    store: &dyn patina_core::project::ProjectStore,
-    p: &patina_core::project::ProjectId,
-    entry: &Entry,
-    lock: &Lock,
-    layers: &[patina_catalog::Layer],
-    slides: &[(String, String)],
-    dir: &std::path::Path,
-    ctl: Ctl<'_>,
-) -> (Vec<Value>, std::collections::BTreeSet<String>) {
-    use crate::loader::block_on;
-    let mut out = Vec::new();
-    let mut touched = std::collections::BTreeSet::new();
-    for layer in layers {
-        if ctl.stopped() {
-            break;
-        }
-        if layer.detections() {
-            let (summary, t) = detection_layer_onto(store, p, entry, lock, layer, slides, dir, ctl);
-            out.push(summary);
-            touched.extend(t);
-            continue;
-        }
-        let todo: Vec<(&String, patina_catalog::LockRow)> = slides
-            .iter()
-            .filter_map(|(sid, name)| layer.row_for(lock, name).map(|r| (sid, r)))
-            .collect();
-        let rows: Vec<&patina_catalog::LockRow> = todo.iter().map(|(_, r)| r).collect();
-        let texts = fetch_texts(&rows, dir);
-        ctl.step(rows.len() as u64);
-        let tag = layer.tag(&entry.id);
-        let (mut done, mut shapes) = (0usize, 0usize);
-        let mut failed = Vec::new();
-        for ((sid, row), text) in todo.iter().zip(texts) {
-            let saved = text
-                .and_then(|t| layer.features(entry, &row.slide, &t))
-                .and_then(|fc| {
-                    let n = fc["features"].as_array().map_or(0, Vec::len);
-                    let stored =
-                        block_on(store.load_annotations(p, sid)).map_err(|e| e.to_string())?;
-                    let merged = patina_catalog::merge_layer(&stored.features, &tag, &fc);
-                    block_on(store.save_annotations(p, sid, merged, stored.revision))
-                        .map_err(|e| e.to_string())?;
-                    Ok(n)
-                });
-            match saved {
-                Ok(n) => {
-                    done += 1;
-                    shapes += n;
-                    touched.insert((*sid).clone());
-                }
-                Err(e) => failed.push(json!({"slide": row.slide, "error": e})),
-            }
-        }
-        out.push(json!({
-            "layer": layer.id,
-            "title": layer.title,
-            "maker": layer.maker,
-            "slides": done,
-            "shapes": shapes,
-            "without": slides.len() - todo.len(),
-            "failed": failed,
-        }));
-    }
-    (out, touched)
-}
-
-/// A detection layer (DICOM bulk annotations, such as IDC's nuclei) on
-/// project slides: each slide's annotation series is fetched into `dir`
-/// (checked by size and MD5), read, and its shapes replace the layer's
-/// earlier detections on the slide; the slide's other detections stay. The
-/// layer's detections carry its tag as their parent, so they can be told
-/// apart, and the slide's detection runs record where they came from.
-#[allow(clippy::too_many_arguments)]
-fn detection_layer_onto(
-    store: &dyn patina_core::project::ProjectStore,
-    p: &patina_core::project::ProjectId,
-    entry: &Entry,
-    lock: &Lock,
-    layer: &patina_catalog::Layer,
-    slides: &[(String, String)],
-    dir: &std::path::Path,
-    ctl: Ctl<'_>,
-) -> (Value, std::collections::BTreeSet<String>) {
-    let todo: Vec<(&String, patina_catalog::LockRow)> = slides
-        .iter()
-        .filter_map(|(sid, name)| layer.row_for(lock, name).map(|r| (sid, r)))
-        .collect();
-    let tag = layer.tag(&entry.id);
-    let (mut done, mut shapes) = (0usize, 0usize);
-    let mut failed = Vec::new();
-    let mut touched = std::collections::BTreeSet::new();
-    let mut stopped = false;
-    for (sid, row) in &todo {
-        if ctl.stopped() {
-            stopped = true;
-            break;
-        }
-        let r = detection_layer_slide(store, p, entry, layer, &tag, sid, row, dir);
-        ctl.step(1);
-        match r {
-            Ok(n) => {
-                done += 1;
-                shapes += n;
-                touched.insert((*sid).clone());
-            }
-            Err(e) => failed.push(json!({"slide": row.slide, "error": e})),
-        }
-    }
-    (
-        json!({
-            "layer": layer.id,
-            "title": layer.title,
-            "maker": layer.maker,
-            "becomes": "detections",
-            "stopped": stopped,
-            "slides": done,
-            "shapes": shapes,
-            "without": slides.len() - todo.len(),
-            "failed": failed,
-        }),
-        touched,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn detection_layer_slide(
-    store: &dyn patina_core::project::ProjectStore,
-    p: &patina_core::project::ProjectId,
-    entry: &Entry,
-    layer: &patina_catalog::Layer,
-    tag: &str,
-    sid: &str,
-    row: &patina_catalog::LockRow,
-    dir: &std::path::Path,
-) -> Result<usize, String> {
-    use crate::loader::block_on;
-    let got = patina_catalog::fetch(row, dir)?;
-    let mut files = Vec::new();
-    dicom_files(&got.path, &mut files);
-    if files.is_empty() {
-        return Err(format!("{}: no DICOM files", got.path.display()));
-    }
-    let mut rows: Vec<(patina_core::Detection, Vec<f32>)> = Vec::new();
-    let mut columns: Vec<String> = Vec::new();
-    for f in &files {
-        let bytes = std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()))?;
-        let ann = patina_slide::read_annotations(&bytes).map_err(|e| e.to_string())?;
-        if let Some(c) = &ann.container
-            && c != &row.slide
-        {
-            return Err(format!(
-                "{} was drawn on slide {c}, not {}",
-                f.display(),
-                row.slide
-            ));
-        }
-        for g in ann.groups {
-            let prefix = match g.property.as_deref() {
-                Some(p) if !p.is_empty() => format!("{p}: "),
-                _ => String::new(),
-            };
-            let at: Vec<usize> = g
-                .measurements
-                .iter()
-                .map(|m| {
-                    let name = format!("{prefix}{} {}", m.name, ucum(&m.unit));
-                    let name = name.trim_end().to_owned();
-                    columns.iter().position(|c| *c == name).unwrap_or_else(|| {
-                        columns.push(name);
-                        columns.len() - 1
-                    })
-                })
-                .collect();
-            for (i, mut ring) in g.shapes.into_iter().enumerate() {
-                if ring.len() > 1 && ring.first() == ring.last() {
-                    ring.pop();
-                }
-                if ring.len() < 3 {
-                    continue;
-                }
-                let mut vals = vec![f32::NAN; columns.len()];
-                for (m, &c) in g.measurements.iter().zip(&at) {
-                    vals[c] = m.values.get(i).copied().unwrap_or(f32::NAN);
-                }
-                rows.push((
-                    patina_core::Detection {
-                        nucleus: ring,
-                        parent: Some(tag.to_owned()),
-                        ..Default::default()
-                    },
-                    vals,
-                ));
-            }
-        }
-    }
-    // Rows made before a later group added columns are shorter; pad them.
-    for (_, v) in &mut rows {
-        v.resize(columns.len(), f32::NAN);
-    }
-    let n = rows.len();
-    let mut dets =
-        match block_on(store.load_detections(p, &sid.to_owned())).map_err(|e| e.to_string())? {
-            Some(b) => patina_core::Detections::decode(&b)?,
-            None => patina_core::Detections::new(),
-        };
-    dets.remove_where(|d, _| d.parent.as_deref() == Some(tag));
-    dets.runs
-        .retain(|r| r["catalogLayer"].as_str() != Some(tag));
-    dets.append(&columns, rows);
-    let licence = if layer.licence.is_empty() {
-        &entry.licence
-    } else {
-        &layer.licence
-    };
-    dets.runs.push(json!({
-        "catalogLayer": tag,
-        "model": layer.title,
-        "maker": layer.maker,
-        "licence": licence,
-        "source": row.url,
-        "detections": n,
-        "time": crate::actions::now_rfc3339(),
-    }));
-    block_on(store.save_detections(p, &sid.to_owned(), Some(dets.encode())))
-        .map_err(|e| e.to_string())?;
-    Ok(n)
-}
-
-/// The `.dcm` files in a fetched series folder (and its subfolders).
-fn dicom_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            dicom_files(&p, out);
-        } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dcm")) {
-            out.push(p);
-        }
-    }
-}
-
-/// A UCUM unit as Patina's measurement names write it (`um2` is `µm^2`).
-fn ucum(unit: &str) -> String {
-    match unit {
-        "um2" => "µm^2".into(),
-        "um" => "µm".into(),
-        "mm2" => "mm^2".into(),
-        "1" | "{ratio}" => String::new(),
-        u => u.to_owned(),
-    }
 }
 
 /// `catalog.add-layer`: put a dataset's annotation layers on the slides of
@@ -1479,7 +953,7 @@ pub struct CatalogJob {
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct JobProgress {
+struct JobProgress {
     done: u64,
     total: u64,
     /// Bytes or slides: how `done` and `total` read.
@@ -1632,7 +1106,7 @@ impl CatalogPanel {
                         &on,
                         &files,
                         Ctl {
-                            cancel: Some(cancel.as_ref()),
+                            cancel: Some(&|| cancel.load(std::sync::atomic::Ordering::Relaxed)),
                             progress: None,
                         },
                     );
@@ -1735,6 +1209,11 @@ impl CatalogPanel {
         let job = CatalogJob::new(label, false, total);
         let (progress, cancel) = (job.progress.clone(), job.cancel.clone());
         std::thread::spawn(move || {
+            let step = |n: u64| {
+                if let Ok(mut p) = progress.lock() {
+                    p.done += n;
+                }
+            };
             let (out, touched) = layers_onto(
                 store.as_ref(),
                 &p,
@@ -1744,8 +1223,8 @@ impl CatalogPanel {
                 &on,
                 &dir,
                 Ctl {
-                    cancel: Some(cancel.as_ref()),
-                    progress: Some(progress.as_ref()),
+                    cancel: Some(&|| cancel.load(std::sync::atomic::Ordering::Relaxed)),
+                    progress: Some(&step),
                 },
             );
             let stopped = cancel.load(std::sync::atomic::Ordering::Relaxed);

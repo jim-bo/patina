@@ -1031,3 +1031,248 @@ fn public_dataset_slides_skip_the_phi_check_unless_asked() {
     }
     assert_eq!(phi_states(&t, at, &p)[&public]["phi"], "flagged");
 }
+
+/// The catalog over the server's MCP: search, describe, slides, plan and a
+/// load as a job, as a group member who is not an administrator. The
+/// dataset is a server-side entry whose lock (already resolved) points at
+/// two slide files outside the server's slide folders: a catalog load may
+/// add them because the URLs come from the server's catalog, while the
+/// same member registering them by hand is refused.
+#[test]
+fn catalog_tools_load_a_dataset_as_a_job() {
+    let files = tempfile::tempdir().unwrap();
+    let a = tiny_zarr(files.path(), "a1.ome.zarr");
+    let b = tiny_zarr(files.path(), "b1.ome.zarr");
+    let (a2, b2) = (a.clone(), b.clone());
+    let t = start(move |d| {
+        std::fs::create_dir_all(d.join("catalog")).unwrap();
+        std::fs::write(
+            d.join("catalog/demo-set.toml"),
+            r#"schema = 1
+id = "demo-set"
+version = "1"
+title = "Demo set: two tiny slides"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 2
+organs = ["lymph node"]
+contents = ["slides"]
+state = "verified"
+description = "Test data."
+
+[source]
+adapter = "s3"
+bucket = "nowhere"
+prefix = "demo/"
+anonymous = true
+
+[[files]]
+match = "{label:normal|tumor}_{n:\\d+}.ome.zarr/"
+role = "slide"
+case = "{label}_{n}"
+slide = "{label}_{n}"
+dataset = "{label}"
+"#,
+        )
+        .unwrap();
+        let row = |key: &str, url: &str, label: &str| patina_catalog::LockRow {
+            key: key.into(),
+            url: url.into(),
+            size: 1000,
+            case: key.trim_end_matches(".ome.zarr/").into(),
+            slide: key.trim_end_matches(".ome.zarr/").into(),
+            role: "slide".into(),
+            dataset: label.into(),
+            stain: "H&E".into(),
+            licence: "CC0-1.0".into(),
+            action: "stream".into(),
+            ..Default::default()
+        };
+        let lock = patina_catalog::Lock {
+            catalog: "demo-set".into(),
+            version: "1".into(),
+            source: "s3://nowhere/demo/".into(),
+            resolved: "2026-12-16T00:00:00Z".into(),
+            checksums: "none".into(),
+            rows: vec![
+                row("normal_1.ome.zarr/", &a2, "normal"),
+                row("tumor_1.ome.zarr/", &b2, "tumor"),
+            ],
+        };
+        std::fs::create_dir_all(d.join("catalog-locks")).unwrap();
+        std::fs::write(d.join("catalog-locks/demo-set@1.lock.tsv"), lock.to_tsv()).unwrap();
+        plain(d)
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = alice
+        .create_project("Nodes", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+
+    let r = call(&t, at, "catalog_search", json!({"query": "lymph"}));
+    let hits = &r["structuredContent"]["datasets"];
+    assert!(
+        hits.as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["id"] == "demo-set"),
+        "{r}"
+    );
+    let r = call(&t, at, "catalog_describe", json!({"id": "demo-set"}));
+    assert_eq!(r["structuredContent"]["lock"]["slides"], 2, "{r}");
+    let r = call(
+        &t,
+        at,
+        "catalog_slides",
+        json!({"id": "demo-set", "where": "label:tumor"}),
+    );
+    assert_eq!(r["structuredContent"]["total"], 1, "{r}");
+    assert_eq!(r["structuredContent"]["slides"][0]["slide"], "tumor_1");
+    let r = call(&t, at, "catalog_describe", json!({"id": "nope"}));
+    assert_eq!(r["isError"], true, "{r}");
+
+    let r = call(
+        &t,
+        at,
+        "catalog_plan",
+        json!({"project": p, "id": "demo-set"}),
+    );
+    let plan = &r["structuredContent"];
+    assert_eq!(plan["slides"], 2, "{r}");
+    assert_eq!(plan["datasets"]["Tumor"], 1);
+    assert_eq!(plan["target"]["project"], p.as_str());
+    assert_eq!(plan["phi"]["check"], false);
+
+    // By hand, these files are outside the server's slide folders.
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": [{"path": a}]}),
+    );
+    assert!(
+        r["structuredContent"]["slides"][0]["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("outside")),
+        "{r}"
+    );
+
+    let r = call(
+        &t,
+        at,
+        "catalog_load",
+        json!({"project": p, "id": "demo-set"}),
+    );
+    assert!(r["isError"].is_null(), "{r}");
+    let job = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    let mut done = Value::Null;
+    for _ in 0..600 {
+        let r = call(&t, at, "job_status", json!({"job": job}));
+        let s = &r["structuredContent"];
+        if s["state"] == "done" || s["state"] == "failed" {
+            done = s.clone();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["result"]["added"], 2, "{done}");
+    let list = b!(alice.list_slides(&p)).unwrap();
+    assert_eq!(list.len(), 2);
+    let r = call(&t, at, "list_datasets", json!({"project": p}));
+    let names = r["content"][0]["text"].as_str().unwrap().to_owned();
+    assert!(
+        names.contains("Normal") && names.contains("Tumor"),
+        "{names}"
+    );
+
+    // Loading again reuses the slides.
+    let r = call(
+        &t,
+        at,
+        "catalog_load",
+        json!({"project": p, "id": "demo-set", "slides": ["tumor_1"]}),
+    );
+    let job = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    for _ in 0..600 {
+        let r = call(&t, at, "job_status", json!({"job": job}));
+        let s = &r["structuredContent"];
+        if s["state"] == "done" {
+            assert_eq!(s["result"]["existing"], 1, "{s}");
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(b!(alice.list_slides(&p)).unwrap().len(), 2);
+}
+
+/// A catalog load with a detection layer: one TCGA-UVM slide streamed from
+/// tcga-2-open and IDC's nuclei for it (a 50 MB DICOM file from
+/// idc-open-data) stored as the slide's detections. Runs with
+/// `PATINA_NETWORK_TESTS=1`.
+#[test]
+fn catalog_load_brings_nuclei_as_detections() {
+    if std::env::var_os("PATINA_NETWORK_TESTS").is_none() {
+        eprintln!("skipped: set PATINA_NETWORK_TESTS=1 to stream TCGA slides");
+        return;
+    }
+    let t = start(plain);
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    let at = admin.token();
+    let p = admin.create_project("UVM", "", None).unwrap().info.id;
+    let slide = "TCGA-WC-A885-01Z-00-DX1";
+    let r = call(
+        &t,
+        at,
+        "catalog_plan",
+        json!({"project": p, "id": "tcga-uvm", "slides": [slide]}),
+    );
+    assert_eq!(r["structuredContent"]["layers"][0]["slides"], 1, "{r}");
+    let r = call(
+        &t,
+        at,
+        "catalog_load",
+        json!({"project": p, "id": "tcga-uvm", "slides": [slide]}),
+    );
+    let job = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    let mut done = Value::Null;
+    for _ in 0..2400 {
+        let r = call(&t, at, "job_status", json!({"job": job}));
+        let s = &r["structuredContent"];
+        if s["state"] == "done" || s["state"] == "failed" {
+            done = s.clone();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(done["state"], "done", "{done}");
+    let layer = &done["result"]["layers"][0];
+    assert_eq!(layer["slides"], 1, "{done}");
+    assert!(layer["shapes"].as_u64().unwrap() > 100_000, "{done}");
+    let sid = b!(admin.list_slides(&p)).unwrap()[0].id.clone();
+    let r = call(
+        &t,
+        at,
+        "detections_summary",
+        json!({"project": p, "slide": sid}),
+    );
+    assert!(r["isError"].is_null(), "{r}");
+    assert!(
+        r["content"][0]["text"].as_str().unwrap().contains("Nucle"),
+        "{r}"
+    );
+    let phi = phi_states(&t, at, &p);
+    assert_eq!(phi[&sid]["phi"], "public_source", "{phi:?}");
+}

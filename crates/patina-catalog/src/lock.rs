@@ -28,7 +28,7 @@ pub const COLUMNS: [&str; 11] = [
 ];
 
 /// One file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct LockRow {
     /// The file's path relative to the dataset's prefix; unique in a lock.
     pub key: String,
@@ -45,7 +45,7 @@ pub struct LockRow {
 }
 
 /// A resolved dataset.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Lock {
     pub catalog: String,
     pub version: String,

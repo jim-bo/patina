@@ -111,6 +111,7 @@ a PHI status per slide that an agent may tighten but never clear.
 | Register slides with cases | `project_register_slides` | `register_slides` |
 | Datasets | `project_create_dataset`, `project_link`, `project_unlink` | `create_dataset`, `link_slides`, `unlink_slides` |
 | Check for PHI | `phi_check` (files on this computer) | `phi_check` (files on the server, as a job) |
+| Public datasets | `catalog_search`, `catalog_show`, `catalog_slides`, `catalog_plan`, `catalog_add_to_project` | `catalog_search`, `catalog_describe`, `catalog_slides`, `catalog_plan`, `catalog_load` (as a job) ([catalog.md](reference/catalog.md#on-a-server-the-catalog-over-mcp)) |
 | PHI status | `phi_status`, `phi_set` | `phi_status`, `set_phi` |
 | Review queue | the `needs-review` tag and `review_*` | the `needs-review` tag and `review_*` ([review.md](review.md#on-a-patina-server)) |
 | Hand review out to people | `workflow_*` on a server project, `work_list` | `create_workflow`, `assign_cases`, `distribute_cases`, `workflow_status`, `my_work` ([workflows.md](workflows.md)) |

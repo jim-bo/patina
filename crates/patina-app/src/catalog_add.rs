@@ -19,7 +19,6 @@ use std::time::{Duration, Instant};
 
 use patina_catalog::{Lock, LockRow};
 use patina_remote::{ConnectOptions, ServerStore};
-use serde_json::{Value, json};
 
 pub const USAGE: &str = "Usage: patina catalog add ID [options]
 
@@ -40,11 +39,6 @@ on each slide and a dataset per label.
 
 Signs in with PATINA_TOKEN, else the token `patina serve` keeps in the
 settings folder. The account must be an admin to add streamed slides.";
-
-/// Slides per request. The server opens each one from its bucket (about a
-/// second each) before it answers, so batches stay well inside the
-/// client's request timeout.
-const BATCH: usize = 25;
 
 pub fn main(mut args: Vec<String>) -> i32 {
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
@@ -212,7 +206,7 @@ pub struct Registered {
 }
 
 /// Register `rows` (streamable slides of `lock`) in server project `pid`:
-/// a dataset per label, in batches of [`BATCH`], each slide with its case
+/// a dataset per label, in batches of [`patina_catalog::api::BATCH`], each slide with its case
 /// and the catalog's key-values under `catalog:<id>`. `progress` hears
 /// (slides done, total, label) after each batch.
 pub fn register_rows(
@@ -223,67 +217,32 @@ pub fn register_rows(
     phi_check: bool,
     progress: &mut dyn FnMut(usize, usize, &str),
 ) -> Result<Registered, String> {
-    let catalog = format!("{} {}", lock.catalog, lock.version);
-    let mut by_label: BTreeMap<String, Vec<&LockRow>> = BTreeMap::new();
-    for r in rows {
-        by_label
-            .entry(dataset_name(&r.dataset))
-            .or_default()
-            .push(r);
-    }
+    let refs: Vec<&LockRow> = rows.iter().collect();
     let mut out = Registered::default();
     let (mut done, total) = (0, rows.len());
-    for (label, group) in &by_label {
-        for chunk in group.chunks(BATCH) {
-            let slides: Vec<Value> = chunk
-                .iter()
-                .map(|r| {
-                    let mut kv = serde_json::Map::new();
-                    for (k, v) in [
-                        ("Catalog", catalog.as_str()),
-                        ("Label", r.dataset.as_str()),
-                        ("Stain", r.stain.as_str()),
-                        ("Licence", r.licence.as_str()),
-                        ("Source file", r.key.as_str()),
-                    ] {
-                        if !v.is_empty() {
-                            kv.insert(k.into(), v.into());
-                        }
-                    }
-                    json!({ "path": r.url, "name": r.slide, "case": r.case, "metadata": kv })
-                })
-                .collect();
-            let mut body = json!({
-                "slides": slides,
-                "source": format!("catalog:{}", lock.catalog),
-                "phi_check": phi_check,
-            });
-            if !label.is_empty() {
-                body["dataset"] = label.clone().into();
+    for (label, n, body) in patina_catalog::api::register_bodies(lock, &refs, phi_check) {
+        let res = store
+            .register_slides(pid, body)
+            .map_err(|e| e.to_string())?;
+        out.added += res["added"].as_u64().unwrap_or(0);
+        out.existing += res["existing"].as_u64().unwrap_or(0);
+        out.failed += res["failed"].as_u64().unwrap_or(0);
+        for s in res["slides"].as_array().into_iter().flatten() {
+            if let Some(e) = s["error"].as_str() {
+                out.errors
+                    .push(format!("{}: {e}", s["path"].as_str().unwrap_or("")));
             }
-            let res = store
-                .register_slides(pid, body)
-                .map_err(|e| e.to_string())?;
-            out.added += res["added"].as_u64().unwrap_or(0);
-            out.existing += res["existing"].as_u64().unwrap_or(0);
-            out.failed += res["failed"].as_u64().unwrap_or(0);
-            for s in res["slides"].as_array().into_iter().flatten() {
-                if let Some(e) = s["error"].as_str() {
-                    out.errors
-                        .push(format!("{}: {e}", s["path"].as_str().unwrap_or("")));
-                }
-            }
-            done += chunk.len();
-            progress(
-                done,
-                total,
-                if label.is_empty() {
-                    "unlabelled"
-                } else {
-                    label
-                },
-            );
         }
+        done += n;
+        progress(
+            done,
+            total,
+            if label.is_empty() {
+                "unlabelled"
+            } else {
+                &label
+            },
+        );
     }
     Ok(out)
 }
@@ -339,14 +298,5 @@ fn wait_for_phi(store: &ServerStore, project: &str) -> Result<(), String> {
             list.len()
         );
         std::thread::sleep(Duration::from_secs(10));
-    }
-}
-
-/// A catalog label as a dataset name: `tumor` -> `Tumor`.
-fn dataset_name(label: &str) -> String {
-    let mut c = label.trim().chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().chain(c).collect(),
-        None => String::new(),
     }
 }
