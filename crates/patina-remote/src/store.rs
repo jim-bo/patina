@@ -46,6 +46,10 @@ pub struct ServerInfo {
     /// Single sign-on providers (empty on older servers).
     #[serde(default)]
     pub providers: Vec<Provider>,
+    /// `catalog` on a server that takes slides from public datasets only;
+    /// `files` otherwise (and on older servers).
+    #[serde(default)]
+    pub slide_sources: String,
 }
 
 /// A single sign-on provider a server offers.
@@ -130,6 +134,10 @@ pub struct ServerProject {
     pub group: Group,
     pub owner: String,
     pub access: Access,
+    /// When the server will delete this project unless someone uses it
+    /// (personal projects on a public server).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
 }
 
 /// A file or folder in the server's slide folders.

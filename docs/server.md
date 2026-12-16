@@ -126,6 +126,56 @@ Passwords are hashed with Argon2id. Sign-in returns a random 256-bit token;
 only its SHA-256 is stored. The audit log is append-only: the database
 refuses updates and deletes of its rows.
 
+## A server open to the public
+
+A server anyone can sign in to (a demo, a teaching server) needs a few
+switches that a lab server does not. All are off unless `server.toml` turns
+them on; a zero means no limit.
+
+```toml
+[server]
+# Behind Cloudflare Tunnel every request arrives from 127.0.0.1; take the
+# caller's address from CF-Connecting-IP instead (only from loopback).
+trusted_proxy = "cloudflare"
+# Refuse every change (503) while signing in still works: for upgrades,
+# backups or an incident.
+read_only = false
+
+[slides]
+# "catalog": slides come only from public datasets, never from server
+# folders, and only from these URL prefixes. Applies to administrators too.
+sources = "catalog"
+allowed_prefixes = ["s3://camelyon-dataset/", "s3://tcga-2-open/", "s3://idc-open-data/"]
+
+[limits]
+max_request_mb = 8                # request bodies (default 256)
+max_features_per_slide = 20000
+max_vertices_per_feature = 5000
+max_annotation_mb_per_user = 50   # across all of a person's projects
+max_projects_per_user = 5         # administrators are exempt
+personal_groups = true            # each person gets a private group "personal-<login>"
+idle_days = 14                    # personal projects unused this long are deleted
+analysis_admins_only = true       # cell detection and other jobs
+
+[limits.rate]                     # per caller: token, session or address
+api_per_sec = 20
+api_burst = 60
+tiles_per_sec = 200
+tiles_burst = 400
+mcp_per_minute = 60
+```
+
+- **Personal projects.** With `personal_groups`, a project made without
+  naming a group goes to the person's own group. Administrators have none:
+  what they make is shared and kept. Opening, reading or changing a project
+  counts as use; the project list shows `expires_at` for each personal
+  project. Once an hour the server moves expired ones to the trash and
+  writes `project_expired` to the audit log.
+- **Over a limit** a request gets 403 with the reason, or 429 with
+  `Retry-After` when it comes too fast.
+- `GET /api/v1/server` reports `slide_sources` (`files` or `catalog`) so
+  clients can hide the server-folder browser.
+
 ## In the desktop app
 
 The start screen lists **Sources**: *This computer* (the slide library and

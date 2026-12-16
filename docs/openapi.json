@@ -11432,6 +11432,10 @@
                 "type": "null"
               }
             ]
+          },
+          "slide_sources": {
+            "type": "string",
+            "description": "Where slides come from: `files`, or `catalog` on a server that\ntakes public datasets only (`[slides] sources`)."
           }
         }
       },
@@ -11456,6 +11460,13 @@
               },
               "access": {
                 "$ref": "#/components/schemas/Access"
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When a personal project will be deleted unless someone uses it\nbefore then (`[limits] idle_days`)."
               }
             }
           }

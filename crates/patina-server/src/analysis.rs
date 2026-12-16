@@ -372,6 +372,11 @@ pub(crate) async fn start_analysis(
     UrlPath((p, s)): UrlPath<(String, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult<Json<JobStatus>> {
+    if st.config().limits.analysis_admins_only && !c.user.admin {
+        return Err(ApiError::forbidden(
+            "Cell detection and measuring are not open to everyone on this server",
+        ));
+    }
     let (_, access, h) = st.visible(&c.user, &p)?;
     access
         .check(Action::Annotate)
