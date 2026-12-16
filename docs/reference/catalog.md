@@ -291,9 +291,37 @@ end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
 **Download** fetches a series folder file by file, checked by each file's
 MD5 and the folder's total size.
 
-The first entry is **CPTAC-OV**: 222 H&E slides from 73 patients of the
-CPTAC ovarian cohort, 58 GB, CC BY 4.0, JPEG 2000 tiles with label and
-overview images.
+The IDC entries so far, all CC BY 4.0:
+
+| Entry | Slides | Patients | Size | Notes |
+| --- | --- | --- | --- | --- |
+| `cptac-ov` | 222 | 73 | 58 GB | ovarian serous cystadenocarcinoma; JPEG 2000 tiles, label and overview |
+| `cptac-coad` | 372 | 178 | 70 GB | colon adenocarcinoma |
+| `cmb-pca` | 66 | 50 | 48 GB | Cancer Moonshot Biobank prostate (63 prostate, 3 lung), FFPE |
+
+### Choosing slides by their fields
+
+![CMB-PCA narrowed to its 3 lung slides with the Organ chips](../screenshots/data-catalog-fields.png)
+
+Every slide has fields: the lock's `case`, `slide`, `label`, `stain` and
+`size`, and for an entry with a slide table every table column (`organ`,
+`fixative`, `embedding`, `objective`, `mpp`, `width`, `height`). The dataset
+page's search box takes words and field terms, and shows a row of chips for
+each field with 2 to 12 values, with counts; a chip adds or removes its term.
+
+| Term | Means |
+| --- | --- |
+| `01OV007` | a word: in the case, slide, label or stain |
+| `organ:lung` | a field equals a value (any case); `"organ:lymph node"` keeps the space |
+| `organ:lung organ:prostate` | one field, several values: either |
+| `organ:lung fixative:formalin` | different fields: both |
+| `-organ:lung` | not |
+| `objective:>=40`, `size:<500000000` | numbers compare with `>`, `>=`, `<`, `<=` |
+
+`catalog.slides` and `catalog.add-to-project` take the same terms as `where`
+(and words as `filter`); `catalog.slides` returns each slide's fields and the
+choices with counts (`facets`), so an agent can ask for, say, "the lung
+slides of CMB-PCA" with `where: "organ:lung"`.
 
 ## Lock files
 
@@ -433,9 +461,10 @@ overview levels differ because wsi-rs builds them another way.
 - **Other adapters**: GCS listing, plain HTTPS lists, Zenodo, IDC, GDC,
   Hugging Face (13c). `gs://` slides already stream; only listing is missing.
 - **Streaming other formats**: OME-Zarr over HTTP, NDPI.
-- **More IDC collections and their slide filters**: one entry per
-  collection is a script run away; filtering slides by the table's columns
-  (organ, fixative, objective) on the dataset page comes next.
+- **More IDC collections**: each is one run of
+  `scripts/make-idc-table.py` and a short entry. Clinical fields (stage,
+  diagnosis, age) are not in IDC's slide index; they need IDC's clinical
+  tables or GDC.
 - **TCGA clinical data**: cases carry only the patient barcode; diagnosis,
   stage and the rest are in GDC's clinical files, which need the GDC adapter.
 - **Streamed slides for non-administrators**: a server accepts URLs only

@@ -86,6 +86,8 @@ fn catalog_commands_offline() {
         ids,
         [
             "camelyon16",
+            "cmb-pca",
+            "cptac-coad",
             "cptac-ov",
             "orion-crc",
             "our-bucket",
@@ -151,7 +153,7 @@ fn catalog_commands_offline() {
         "{s}"
     );
     let all = run(&mut h, "catalog.search", json!({}));
-    assert_eq!(all["count"], 7, "every entry, the group's own too");
+    assert_eq!(all["count"], 9, "every entry, the group's own too");
     let none = run(
         &mut h,
         "catalog.search",
@@ -195,7 +197,7 @@ fn data_catalog_search_screen() {
     // Clear the words, then pick an organ: only that study is left.
     h.get_by_label("Clear").click();
     h.run_steps(3);
-    assert!(h.query_by_label("6 datasets").is_some());
+    assert!(h.query_by_label("8 datasets").is_some());
     h.get_by_label("Eye  1").click();
     h.run_steps(3);
     assert!(h.query_by_label("1 dataset").is_some());
@@ -417,6 +419,66 @@ fn catalog_slides_join_a_project_with_their_catalog_info() {
         json!({ "id": "camelyon16", "filter": "test" }),
     );
     assert!(e.contains("download-only"), "{e}");
+}
+
+/// An IDC dataset's slides carry its slide table's fields: filter by them
+/// with `where`, get the choices with counts, and pick one on the dataset
+/// page. Offline: an IDC entry resolves from its committed table.
+#[test]
+fn idc_slides_filter_by_their_fields() {
+    use egui_kittest::kittest::Queryable;
+    let config = temp_dir("fields");
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let r = run(&mut h, "catalog.resolve", json!({"id": "cmb-pca"}));
+    assert_eq!(r["slides"], 66, "{r}");
+    let all = run(
+        &mut h,
+        "catalog.slides",
+        json!({"id": "cmb-pca", "limit": 1}),
+    );
+    let organs = all["facets"]["organ"].as_array().unwrap();
+    assert_eq!(
+        organs[0],
+        json!({"value": "prostate", "count": 63}),
+        "{all}"
+    );
+    assert_eq!(organs[1], json!({"value": "lung", "count": 3}), "{all}");
+    assert_eq!(all["slides"][0]["fixative"], "Formalin", "{all}");
+    let lung = run(
+        &mut h,
+        "catalog.slides",
+        json!({"id": "cmb-pca", "where": "organ:lung"}),
+    );
+    assert_eq!(lung["total"], 3, "{lung}");
+    let not = run(
+        &mut h,
+        "catalog.slides",
+        json!({"id": "cmb-pca", "where": "-organ:lung objective:>=40"}),
+    );
+    assert_eq!(not["total"], 63, "{not}");
+
+    // The dataset page: the organ chips narrow the table.
+    run(&mut h, "catalog.browse", json!({"id": "cmb-pca"}));
+    h.run_steps(6);
+    assert!(h.query_by_label("Organ").is_some());
+    h.get_by_label("lung 3").click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains("3 slides,").is_some(),
+        "the lung chip leaves 3 slides"
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("data-catalog-fields.png"))
+            .unwrap();
+    }
 }
 
 /// An IDC slide (DICOM, JPEG 2000) from the CPTAC-OV entry: listed from

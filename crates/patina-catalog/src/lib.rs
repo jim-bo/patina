@@ -24,6 +24,7 @@ pub mod layers;
 mod lock;
 mod resolve;
 pub mod search;
+pub mod slides;
 pub mod table;
 
 pub mod cli;
@@ -33,6 +34,7 @@ pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
 pub use search::{Facet, FacetCount, Query, facet_counts, search};
+pub use slides::{SlideQuery, SlideRow, slide_facets, slide_rows};
 pub use table::{SlideTable, resolve_table, table};
 
 /// The catalog format version this crate reads.
@@ -43,6 +45,14 @@ const BUILTIN: &[(&str, &str)] = &[
     (
         "camelyon16.toml",
         include_str!("../../../catalog/camelyon16.toml"),
+    ),
+    (
+        "cmb-pca.toml",
+        include_str!("../../../catalog/cmb-pca.toml"),
+    ),
+    (
+        "cptac-coad.toml",
+        include_str!("../../../catalog/cptac-coad.toml"),
     ),
     (
         "cptac-ov.toml",

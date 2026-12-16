@@ -189,6 +189,17 @@ fn row_json(r: &patina_catalog::LockRow) -> Value {
     })
 }
 
+/// The slide query of a command: `filter` (words, or terms) and `where`
+/// (terms such as `organ:ovary -fixative:formalin objective:>=40`).
+fn slide_query(args: &Value) -> patina_catalog::SlideQuery {
+    let text = format!(
+        "{} {}",
+        args["filter"].as_str().unwrap_or(""),
+        args["where"].as_str().unwrap_or("")
+    );
+    patina_catalog::SlideQuery::parse(&text)
+}
+
 /// Run a catalog operation; see the `catalog.*` commands.
 pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, String> {
     let config = h.catalog_config_dir();
@@ -304,27 +315,45 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
         }
         "slides" => {
             let id = need(args, "id")?;
-            let filter = args["filter"].as_str().unwrap_or("").to_lowercase();
+            let q = slide_query(args);
             let limit = args["limit"].as_u64().unwrap_or(50) as usize;
             let p = h.catalog_panel();
+            let entry = patina_catalog::find(p.entries(config.as_deref()), &id)?.clone();
             let lock = p
                 .load_lock(&id, config.as_deref())
                 .ok_or_else(|| format!("{id} is not resolved yet: run catalog.resolve first"))?;
-            let rows: Vec<&patina_catalog::LockRow> = lock
-                .rows
-                .iter()
-                .filter(|r| r.role == "slide")
-                .filter(|r| {
-                    filter.is_empty()
-                        || r.slide.to_lowercase().contains(&filter)
-                        || r.case.to_lowercase().contains(&filter)
-                        || r.dataset.to_lowercase().contains(&filter)
-                        || r.stain.to_lowercase().contains(&filter)
+            let all = patina_catalog::slide_rows(&entry, lock);
+            let rows: Vec<&patina_catalog::SlideRow> =
+                all.iter().filter(|r| q.matches(r)).collect();
+            let shown: Vec<patina_catalog::SlideRow> = rows.iter().map(|r| (*r).clone()).collect();
+            let facets: serde_json::Map<String, Value> = patina_catalog::slide_facets(&shown)
+                .into_iter()
+                .map(|(k, v)| {
+                    (
+                        k,
+                        v.into_iter()
+                            .map(|(value, count)| json!({"value": value, "count": count}))
+                            .collect(),
+                    )
                 })
                 .collect();
             Ok(json!({
                 "total": rows.len(),
-                "slides": rows.iter().take(limit).map(|r| row_json(r)).collect::<Vec<_>>(),
+                "bytes": rows.iter().map(|r| r.lock.size).sum::<u64>(),
+                "slides": rows
+                    .iter()
+                    .take(limit)
+                    .map(|r| {
+                        let mut j = row_json(r.lock);
+                        for (k, v) in &r.fields {
+                            if j.get(k).is_none() && !v.is_empty() {
+                                j[k] = json!(v);
+                            }
+                        }
+                        j
+                    })
+                    .collect::<Vec<_>>(),
+                "facets": facets,
             }))
         }
         "add" => add_to_project(h, args, config.as_deref()),
@@ -387,7 +416,7 @@ fn add_to_project<H: CatalogHost>(
     use patina_core::project::NewSlide;
 
     let id = need(args, "id")?;
-    let filter = args["filter"].as_str().unwrap_or("").to_lowercase();
+    let q = slide_query(args);
     let wanted: Vec<String> = args["slides"]
         .as_array()
         .map(|a| {
@@ -402,18 +431,23 @@ fn add_to_project<H: CatalogHost>(
         .load_lock(&id, config)
         .cloned()
         .ok_or_else(|| format!("{id} is not resolved yet: run catalog.resolve first"))?;
-    let picked: Vec<&patina_catalog::LockRow> = lock
-        .rows
+    let entry_now = h
+        .catalog_panel()
+        .entries(config)
         .iter()
-        .filter(|r| r.role == "slide")
-        .filter(|r| wanted.is_empty() || wanted.iter().any(|w| *w == r.slide || *w == r.key))
+        .find(|e| e.id == id)
+        .cloned()
+        .ok_or_else(|| format!("no dataset {id} in the catalog"))?;
+    let picked: Vec<&patina_catalog::LockRow> = patina_catalog::slide_rows(&entry_now, &lock)
+        .into_iter()
         .filter(|r| {
-            filter.is_empty()
-                || r.slide.to_lowercase().contains(&filter)
-                || r.case.to_lowercase().contains(&filter)
-                || r.dataset.to_lowercase().contains(&filter)
-                || r.stain.to_lowercase().contains(&filter)
+            wanted.is_empty()
+                || wanted
+                    .iter()
+                    .any(|w| *w == r.lock.slide || *w == r.lock.key)
         })
+        .filter(|r| q.matches(r))
+        .map(|r| r.lock)
         .collect();
     if picked.is_empty() {
         return Err(format!("{id} has no slides that match"));
@@ -831,7 +865,8 @@ impl Extension for CatalogCommands {
             "List the dataset's source and save a lock file (URL, size, checksum, case, slide, role, licence and action per file). Read-only at the source; reports drift since the last lock.",
         );
         let mut slides = id.clone();
-        slides["filter"] = json!({"type": "string", "description": "Only slides whose name, case, dataset or stain contains this"});
+        slides["filter"] = json!({"type": "string", "description": "Words: only slides whose case, slide, label or stain contains each"});
+        slides["where"] = json!({"type": "string", "description": "Field terms over the slide's fields (case, slide, label, stain, size and, for IDC datasets, organ, fixative, embedding, objective, mpp, width, height): organ:ovary, -fixative:formalin, objective:>=40. One field's values are alternatives; different fields must all hold"});
         slides["limit"] =
             json!({"type": "integer", "description": "Most slides to return (default 50)"});
         add(
@@ -840,7 +875,7 @@ impl Extension for CatalogCommands {
             slides,
             &["id"],
             true,
-            "The slides of a resolved dataset, from its lock file.",
+            "The slides of a resolved dataset with their fields (from the lock and, for IDC datasets, the slide table), filtered by words and field terms, with the fields worth choosing by and their counts.",
         );
         let mut open = id;
         open["slide"] =
@@ -857,7 +892,8 @@ impl Extension for CatalogCommands {
         );
         let mut to_project = json!({"id": {"type": "string", "description": "A dataset id from catalog.list, such as camelyon16"}});
         to_project["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names or keys from catalog.slides; by default every slide that matches filter"});
-        to_project["filter"] = json!({"type": "string", "description": "Only slides whose name, case, label or stain contains this"});
+        to_project["filter"] = json!({"type": "string", "description": "Words: only slides whose case, slide, label or stain contains each"});
+        to_project["where"] = json!({"type": "string", "description": "Field terms, as for catalog.slides: organ:prostate fixative:formalin"});
         to_project["group"] = json!({"type": "boolean", "description": "Put slides in a dataset per catalog label, such as Normal and Tumor (default true)"});
         to_project["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers to add with the slides, by id from catalog.show (default: all the dataset has; [] for none)"});
         r.add(
@@ -1608,26 +1644,18 @@ fn dataset_page(
         panel.start_resolve(&e);
     }
     let lock = panel.load_lock(&id, config).cloned();
-    let f = panel.filter.to_lowercase();
-    let mut rows: Vec<patina_catalog::LockRow> = lock
+    let q = patina_catalog::SlideQuery::parse(&panel.filter);
+    let all_rows: Vec<patina_catalog::SlideRow> = lock
         .as_ref()
-        .map(|l| {
-            l.rows
-                .iter()
-                .filter(|r| r.role == "slide")
-                .filter(|r| {
-                    panel.browse.labels.is_empty() || panel.browse.labels.contains(&r.dataset)
-                })
-                .filter(|r| {
-                    f.is_empty()
-                        || r.slide.to_lowercase().contains(&f)
-                        || r.case.to_lowercase().contains(&f)
-                        || r.dataset.to_lowercase().contains(&f)
-                })
-                .cloned()
-                .collect()
-        })
+        .map(|l| patina_catalog::slide_rows(&e, l))
         .unwrap_or_default();
+    let facets = patina_catalog::slide_facets(&all_rows);
+    let mut rows: Vec<patina_catalog::LockRow> = all_rows
+        .iter()
+        .filter(|r| panel.browse.labels.is_empty() || panel.browse.labels.contains(&r.lock.dataset))
+        .filter(|r| q.matches(r))
+        .map(|r| r.lock.clone())
+        .collect();
     let b = &panel.browse;
     let key = |r: &patina_catalog::LockRow| match b.sort {
         SortBy::Case => (r.case.clone(), r.slide.clone(), 0),
@@ -1744,8 +1772,8 @@ fn dataset_page(
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut panel.filter)
-                    .hint_text("Search slide or case")
-                    .desired_width(200.0),
+                    .hint_text("Search, or organ:ovary objective:>=40 …")
+                    .desired_width(260.0),
             );
             let labels: std::collections::BTreeSet<String> = lock
                 .rows
@@ -1785,10 +1813,40 @@ fn dataset_page(
                 .weak(),
             );
         });
+        field_choices(ui, panel, &facets);
         layer_ticks(ui, panel, &e, lock);
         ui.add_space(2.0);
         slide_table(ui, panel, &rows);
     });
+}
+
+/// A row per field worth choosing by (from the slide table: organ,
+/// fixative, objective, …), its values as chips with counts; a click adds
+/// or removes `field:value` in the search box. Label has its own chips.
+fn field_choices(
+    ui: &mut egui::Ui,
+    panel: &mut CatalogPanel,
+    facets: &[(String, Vec<(String, usize)>)],
+) {
+    let q = patina_catalog::SlideQuery::parse(&panel.filter);
+    for (field, values) in facets.iter().filter(|(f, _)| f != "label") {
+        ui.horizontal_wrapped(|ui| {
+            let mut name = field.clone();
+            if let Some(c) = name.get_mut(..1) {
+                c.make_ascii_uppercase();
+            }
+            ui.label(egui::RichText::new(name).strong());
+            for (v, n) in values {
+                if ui
+                    .selectable_label(q.has(field, v), format!("{v} {n}"))
+                    .on_hover_text(format!("Only slides with {field} {v} (again to undo)"))
+                    .clicked()
+                {
+                    panel.filter = patina_catalog::SlideQuery::toggle(&panel.filter, field, v);
+                }
+            }
+        });
+    }
 }
 
 /// The dataset's annotation layers, ticked to come with Add: title, who

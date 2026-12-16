@@ -11,10 +11,20 @@
 use crate::{Entry, Lock, LockRow};
 
 /// The tables of the built-in entries, compiled in.
-const BUILTIN_TABLES: &[(&str, &str)] = &[(
-    "cptac-ov.tsv",
-    include_str!("../../../catalog/tables/cptac-ov.tsv"),
-)];
+const BUILTIN_TABLES: &[(&str, &str)] = &[
+    (
+        "cmb-pca.tsv",
+        include_str!("../../../catalog/tables/cmb-pca.tsv"),
+    ),
+    (
+        "cptac-coad.tsv",
+        include_str!("../../../catalog/tables/cptac-coad.tsv"),
+    ),
+    (
+        "cptac-ov.tsv",
+        include_str!("../../../catalog/tables/cptac-ov.tsv"),
+    ),
+];
 
 /// Columns every table has.
 pub const REQUIRED: &[&str] = &["series", "case", "slide", "size"];
@@ -154,6 +164,19 @@ mod tests {
         let cases: std::collections::BTreeSet<&str> =
             lock.rows.iter().map(|r| r.case.as_str()).collect();
         assert_eq!(cases.len(), 73);
+    }
+
+    #[test]
+    fn every_idc_entry_has_its_table() {
+        for e in crate::builtin()
+            .iter()
+            .filter(|e| e.source.adapter == "idc")
+        {
+            let lock = resolve_table(e).unwrap();
+            assert_eq!(lock.rows.len() as u64, e.slides, "{}", e.id);
+            let bytes: u64 = lock.rows.iter().map(|r| r.size).sum();
+            assert_eq!(bytes, e.size_bytes, "{}", e.id);
+        }
     }
 
     #[test]
