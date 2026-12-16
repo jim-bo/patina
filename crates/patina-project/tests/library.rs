@@ -343,3 +343,28 @@ fn version_1_files_import_untouched_and_upgrade_when_opened() {
     assert!(library.import_file(&libfile, true).is_err());
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn workflow_runs_are_kept_per_project_and_survive_reopening() {
+    let dir = temp_dir("workflow-runs");
+    let path = dir.join("library.sqlite");
+    let store = LocalStore::open_library(&path, "ann").unwrap();
+    let p = store.create_project("Lung", "").unwrap().id;
+    let mut w = patina_core::work::Workflow::phi(&p);
+    w.id = "wf-1".into();
+    w.name = "Slide QC".into();
+    w.template = "slide-qc".into();
+    store.save_workflow_run(&w).unwrap();
+    w.name = "QC of the lung slides".into();
+    store.save_workflow_run(&w).unwrap();
+    assert!(store.workflow_runs(Some("other")).unwrap().is_empty());
+    drop(store);
+    let store = LocalStore::open_library(&path, "ann").unwrap();
+    let runs = store.workflow_runs(Some(&p)).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].name, "QC of the lung slides");
+    assert_eq!(store.workflow_runs(None).unwrap().len(), 1);
+    assert!(store.delete_workflow_run("wf-1").unwrap());
+    assert!(!store.delete_workflow_run("wf-1").unwrap());
+    assert!(store.workflow_runs(None).unwrap().is_empty());
+}

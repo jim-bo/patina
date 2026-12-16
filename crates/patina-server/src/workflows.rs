@@ -48,7 +48,7 @@ use axum::{Json, Router};
 use patina_core::Action;
 use patina_core::project::{ProjectStore, Slide, SlideQuery};
 use patina_core::work::{self, Workflow};
-use patina_core::workflow::{self as wft, StepKind, TaskState, TemplateSummary};
+use patina_core::workflow::{self as wft, TemplateSummary};
 use patina_core::{JobStatus, Progress};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -635,59 +635,15 @@ pub(crate) async fn run(
     let w = workflow_of(&st, &p, &id)?;
     let t =
         wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
-    let steps: Vec<&wft::Step> = t
-        .steps
-        .iter()
-        .filter(|s| s.kind == StepKind::Auto)
-        .filter(|s| b.step.as_deref().is_none_or(|x| x == s.id))
-        .collect();
-    if let Some(x) = &b.step
-        && steps.is_empty()
-    {
-        return Err(ApiError::bad(format!(
-            "{} has no automatic step {x}",
-            t.key()
-        )));
-    }
     let a = st.db.assignments(&w.id)?;
     let all = slides(&h).await?;
-    let grid = wft::run_grid(&t, &w, &all, &a);
-    let in_run: std::collections::HashSet<&str> = grid
-        .cases
-        .iter()
-        .flat_map(|c| c.slides.iter().map(|s| s.id.as_str()))
-        .collect();
-    for want in &b.slides {
-        if !in_run.contains(want.as_str()) {
-            return Err(ApiError::not_found(format!("slide {want} in this run")));
-        }
-    }
-    let mut qc = Vec::new();
-    let mut phi = Vec::new();
-    for s in all.iter().filter(|s| in_run.contains(s.id.as_str())) {
-        if !b.slides.is_empty() && !b.slides.contains(&s.id) {
-            continue;
-        }
-        let states = wft::slide_states(&t, &w, s);
-        for step in &steps {
-            let st_ = states.iter().find(|(i, _)| *i == step.id).map(|(_, x)| *x);
-            if !matches!(st_, Some(TaskState::Ready | TaskState::Stale)) {
-                continue;
-            }
-            let Some(cmd) = step.command.as_deref().filter(|c| RUNS_HERE.contains(c)) else {
-                continue;
-            };
-            let entry = (s.id.clone(), s.uri.clone());
-            let list = if cmd == "phi.check" {
-                &mut phi
-            } else {
-                &mut qc
-            };
-            if !list.contains(&entry) {
-                list.push(entry);
-            }
-        }
-    }
+    let mut due = wft::due_runs(&t, &w, &all, &a, b.step.as_deref(), &b.slides, &RUNS_HERE)
+        .map_err(|e| match e {
+            wft::RunError::NoStep(m) => ApiError::bad(m),
+            e @ wft::RunError::NotInRun(_) => ApiError::not_found(e.to_string()),
+        })?;
+    let qc = due.remove("qc").unwrap_or_default();
+    let phi = due.remove("phi.check").unwrap_or_default();
     let mut jobs = Vec::new();
     if !qc.is_empty() {
         jobs.push(st.start_qc(&c.user, &p, qc.clone()));
@@ -818,27 +774,14 @@ pub(crate) async fn answer(
         .iter()
         .find(|s| s.id == b.slide || s.name == b.slide)
         .ok_or_else(|| ApiError::not_found(format!("slide {}", b.slide)))?;
-    let state = wft::slide_states(&t, &w, s)
-        .into_iter()
-        .find(|(i, _)| *i == b.step)
-        .map(|(_, x)| x);
-    if matches!(state, None | Some(TaskState::Waiting | TaskState::Skipped)) {
-        // Stale answers may be given again; finished slides keep theirs.
-        return Err(ApiError::bad(format!(
-            "step {} is not open on this slide yet",
-            b.step
-        )));
-    }
     if !w.reviewers.is_empty() && !w.reviewers.contains(&c.user.login) {
         return Err(ApiError::forbidden(format!(
             "{} is not one of this run's reviewers",
             c.user.login
         )));
     }
-    let mut rec =
-        wft::answer(&t, &b.step, &b.answers, &c.user.login, &db::now()).map_err(ApiError::bad)?;
-    // What the answer was given from, so a change makes it stale.
-    rec.inputs = wft::inputs_of(&t, &w, s, &b.step);
+    let rec = wft::answer_on(&t, &w, s, &b.step, &b.answers, &c.user.login, &db::now())
+        .map_err(ApiError::bad)?;
     let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
     h.store
         .set_metadata(

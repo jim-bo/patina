@@ -22,6 +22,8 @@ mod icons;
 mod keychain;
 mod lens;
 mod loader;
+#[cfg(not(target_arch = "wasm32"))]
+mod local_workflows;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod mcp;

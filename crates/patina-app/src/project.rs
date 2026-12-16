@@ -855,6 +855,7 @@ impl Library {
             }
         }
         self.work = patina_core::work::my_work(&me, items);
+        self.work.tasks = crate::local_workflows::my_tasks(&self.store, &me);
     }
 
     /// The project a `project.open` argument names: the library itself, a

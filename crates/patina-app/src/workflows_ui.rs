@@ -18,8 +18,10 @@ use crate::theme::tokens;
 pub struct Windows {
     pub my_work: bool,
     pub templates: Option<TemplatesView>,
-    /// The open server slide's tasks in workflows other than PHI review.
+    /// The open slide's tasks in workflows other than PHI review.
     pub tasks: Tasks,
+    /// The progress window of a library project's workflow runs.
+    pub local_progress: Option<crate::work_ui::Progress>,
 }
 
 /// The Templates window: the built-in templates and the one shown.

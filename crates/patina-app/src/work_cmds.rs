@@ -33,7 +33,7 @@ fn need(args: &Value, key: &str) -> Result<String, String> {
     opt_str(args, key).ok_or_else(|| format!("{key} is required"))
 }
 
-const SERVER: &str = "The server's URL or name, as server.list shows it";
+const SERVER: &str = "The server's URL or name, as server.list shows it, or local for a project in this computer's slide library";
 const PROJECT: &str = "Project id or name, as server.projects shows it";
 const WORKFLOW: &str = "Workflow id, from workflow.status";
 

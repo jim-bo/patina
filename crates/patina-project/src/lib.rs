@@ -439,6 +439,11 @@ impl LocalStore {
                 state TEXT NOT NULL,
                 reason TEXT NOT NULL DEFAULT '',
                 set_by TEXT NOT NULL, set_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS workflow_run (
+                id TEXT PRIMARY KEY,
+                project TEXT NOT NULL,
+                json TEXT NOT NULL
             );",
         )
         .map_err(db)
@@ -526,6 +531,40 @@ impl LocalStore {
     /// True for the library.
     pub fn is_library(&self) -> bool {
         self.library
+    }
+
+    /// Workflow runs on this computer (`patina_core::work::Workflow`): every
+    /// run, or a project's, oldest first. Their results live with the
+    /// slides as pairs, as on a server.
+    pub fn workflow_runs(&self, project: Option<&str>) -> Result<Vec<patina_core::work::Workflow>> {
+        let rows: Vec<String> = self.with(|c| {
+            let mut st = c.prepare(
+                "SELECT json FROM workflow_run WHERE ?1 IS NULL OR project = ?1 ORDER BY rowid",
+            )?;
+            st.query_map([project], |r| r.get(0))?.collect()
+        })?;
+        rows.iter()
+            .map(|t| serde_json::from_str(t).map_err(|e| PatinaError::Backend(e.to_string())))
+            .collect()
+    }
+
+    /// Add or replace a workflow run.
+    pub fn save_workflow_run(&self, w: &patina_core::work::Workflow) -> Result<()> {
+        let text = serde_json::to_string(w).map_err(|e| PatinaError::Backend(e.to_string()))?;
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO workflow_run (id, project, json) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(id) DO UPDATE SET project = ?2, json = ?3",
+                params![w.id, w.project, text],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Forget a workflow run; its results stay with the slides. True if
+    /// there was one.
+    pub fn delete_workflow_run(&self, id: &str) -> Result<bool> {
+        Ok(self.with(|c| c.execute("DELETE FROM workflow_run WHERE id = ?1", [id]))? > 0)
     }
 
     /// Set who the next changes are recorded as made by.
@@ -1061,6 +1100,11 @@ fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectInfo> {
 }
 
 /// A random UUID v4 from the clock, the process id and a counter.
+/// A new workflow run's id, `wf-` and 12 hex digits.
+pub fn new_workflow_id() -> String {
+    format!("wf-{}", &new_uuid().replace('-', "")[..12])
+}
+
 fn new_uuid() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
