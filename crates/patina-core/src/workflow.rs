@@ -64,7 +64,7 @@ const BUILTIN: [(&str, &str); 6] = [
 
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
-pub const STEP_COMMANDS: [(&str, &str); 10] = [
+pub const STEP_COMMANDS: [(&str, &str); 12] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
@@ -88,6 +88,11 @@ pub const STEP_COMMANDS: [(&str, &str); 10] = [
         "Measure cells per channel and compartment",
     ),
     ("registration.run", "Register one slide onto another"),
+    (
+        "multiplex.score",
+        "Densities of gated cells and PD-L1 TPS and CPS in the slide's ROIs",
+    ),
+    ("report.case", "Write the case's results as a CSV report"),
     ("detections.export-csv", "Export detections as CSV"),
     ("multiplex.export-counts", "Export phenotype counts"),
 ];
@@ -634,12 +639,22 @@ pub fn answer(
     let s = t
         .step(step)
         .ok_or_else(|| format!("{} has no step {step}", t.key()))?;
-    if s.kind != StepKind::Human {
-        return Err(format!("step {step} is not a person's step"));
-    }
-    let items = s.sheet["items"]
-        .as_array()
-        .ok_or_else(|| format!("step {step} has no sheet to answer here"))?;
+    let review;
+    let items = match s.kind {
+        StepKind::Human => s.sheet["items"]
+            .as_array()
+            .ok_or_else(|| format!("step {step} has no sheet to answer here"))?,
+        StepKind::Review => {
+            review = review_items();
+            if answers["verdict"] == SEND_BACK
+                && answers["note"].as_str().is_none_or(|n| n.trim().is_empty())
+            {
+                return Err("say why it goes back, in the note".into());
+            }
+            &review
+        }
+        _ => return Err(format!("step {step} is not a person's step")),
+    };
     let given = answers
         .as_object()
         .ok_or("answers map item ids to values")?;
@@ -655,10 +670,13 @@ pub fn answer(
             .as_array()
             .map(|a| a.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
+        // A list of thresholds is given even when empty: it says which
+        // are missing.
+        let listed = i["type"] == "thresholds";
         let v = given.get(id).filter(|v| match v {
             Value::Null => false,
             Value::String(x) => !x.trim().is_empty(),
-            Value::Array(a) => !a.is_empty(),
+            Value::Array(a) => listed || !a.is_empty(),
             _ => true,
         });
         let Some(v) = v else {
@@ -669,6 +687,44 @@ pub fn answer(
             continue;
         };
         match i["type"].as_str().unwrap_or_default() {
+            // How many annotations of the item's class the slide has, as
+            // the caller counted them.
+            "annotations" => {
+                let n = v.as_f64().ok_or_else(|| format!("{id} is a count"))?;
+                let (lo, hi) = (i["min"].as_f64(), i["max"].as_f64());
+                if lo.is_some_and(|lo| n < lo) || hi.is_some_and(|hi| n > hi) {
+                    let class = i["class"].as_str().unwrap_or("area");
+                    let want = match (lo, hi) {
+                        (Some(lo), Some(hi)) => format!("{lo} to {hi}"),
+                        (Some(lo), None) => format!("at least {lo}"),
+                        (None, Some(hi)) => format!("at most {hi}"),
+                        _ => unreachable!(),
+                    };
+                    return Err(format!(
+                        "draw {want} {class} annotations on the slide (it has {n})"
+                    ));
+                }
+            }
+            // The markers with a threshold, as the caller found them.
+            "thresholds" => {
+                let have: Vec<&str> = v
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Value::as_str).collect())
+                    .ok_or_else(|| format!("{id} is a list of markers"))?;
+                let missing: Vec<&str> = i["markers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter(|m| !have.iter().any(|h| h.eq_ignore_ascii_case(m)))
+                    .collect();
+                if !missing.is_empty() {
+                    return Err(format!(
+                        "set a threshold for {} (Gating panel)",
+                        missing.join(", ")
+                    ));
+                }
+            }
             // Objects drawn by an earlier step that the person accepts as
             // they are or after editing them on the slide.
             "accept-objects" => {
@@ -742,9 +798,90 @@ pub fn answer_on(
     if matches!(state, None | Some(TaskState::Waiting | TaskState::Skipped)) {
         return Err(format!("step {step} is not open on this slide yet"));
     }
-    let mut rec = answer(t, step, answers, by, at)?;
+    let mut resolved = t.clone();
+    if let Some(s) = resolved.steps.iter_mut().find(|s| s.id == step)
+        && let Some(items) = s.sheet.get_mut("items")
+        && let Some(list) = items.as_array()
+    {
+        *items = Value::Array(resolve_items(t, wf, list));
+    }
+    let mut rec = answer(&resolved, step, answers, by, at)?;
     rec.inputs = inputs_of(t, wf, slide, step);
     Ok(rec)
+}
+
+/// The verdicts of a review step, which checks an earlier step's work.
+pub const APPROVE: &str = "approve";
+pub const SEND_BACK: &str = "send back";
+
+/// A review step's sheet: approve or send back, with a note.
+pub fn review_items() -> Vec<Value> {
+    vec![
+        serde_json::json!({ "id": "verdict", "type": "choice", "question": "Is it right?", "options": [APPROVE, SEND_BACK] }),
+        serde_json::json!({ "id": "note", "type": "text", "question": "Note (needed to send it back)", "optional": true }),
+    ]
+}
+
+/// A step's sheet items with `settings.<name>` values (an item's class or
+/// markers) replaced by the run's setting.
+pub fn resolve_items(t: &Template, wf: &Workflow, items: &[Value]) -> Vec<Value> {
+    let setting = |v: &Value| -> Option<Value> {
+        let name = v.as_str()?.strip_prefix("settings.")?;
+        wf.settings
+            .get(name)
+            .cloned()
+            .or_else(|| t.setting_default(name))
+    };
+    items
+        .iter()
+        .map(|i| {
+            let mut i = i.clone();
+            if let Some(o) = i.as_object_mut() {
+                for v in o.values_mut() {
+                    if let Some(x) = setting(v) {
+                        *v = x;
+                    }
+                }
+            }
+            i
+        })
+        .collect()
+}
+
+/// What a review's answer does to the step it reviews: sent back, that
+/// step's record (kept, with the note, as sent back) to write in place of
+/// the review's own, which is not kept.
+pub fn sent_back(
+    t: &Template,
+    wf: &Workflow,
+    slide: &Slide,
+    step: &str,
+    rec: &StepRecord,
+) -> Option<(String, StepRecord)> {
+    let s = t.step(step)?;
+    if s.kind != StepKind::Review || rec.outputs.get("verdict")? != SEND_BACK {
+        return None;
+    }
+    let target = s.reviews.clone()?;
+    let mut back = record(slide, &wf.id, &target).unwrap_or(StepRecord {
+        state: TaskState::SentBack,
+        by: String::new(),
+        at: String::new(),
+        template: t.key(),
+        outputs: BTreeMap::new(),
+        note: String::new(),
+        inputs: String::new(),
+    });
+    back.state = TaskState::SentBack;
+    back.note = format!(
+        "Sent back by {}: {}",
+        rec.by,
+        rec.outputs
+            .get("note")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    );
+    Some((target, back))
 }
 
 /// Why [`due_runs`] refused.
@@ -1387,7 +1524,7 @@ fn states_and_outputs(
         };
         // A person's answer given from other inputs is stale.
         let st = if st == TaskState::Done
-            && s.kind == StepKind::Human
+            && matches!(s.kind, StepKind::Human | StepKind::Review)
             && let Some(r) = record(slide, &wf.id, &s.id)
             && !r.inputs.is_empty()
             && r.inputs != inputs_digest(t, wf, &outputs, &s.id)
@@ -1937,11 +2074,15 @@ mod tests {
             .filter(|t| t.runnable())
             .map(|t| t.id.as_str())
             .collect();
-        assert_eq!(runnable, [PHI_REVIEW, "slide-qc", "he-tumour"]);
+        assert_eq!(
+            runnable,
+            [PHI_REVIEW, "slide-qc", "he-tumour", "mif-immunoprofile"]
+        );
         assert_eq!(phi.steps.len(), 3);
+        let cyclic = find("cyclic-multiplex", None).unwrap();
+        assert!(!cyclic.runnable());
+        assert!(!cyclic.missing().is_empty());
         let mif = find("mif-immunoprofile", None).unwrap();
-        assert!(!mif.runnable());
-        assert!(mif.missing().contains(&"image.unmix".to_owned()));
         // Every step of the published workflow says where it comes from.
         assert!(mif.steps.iter().all(|s| !s.basis.is_empty()));
         assert!(mif.steps.iter().filter(|s| s.basis == "sourced").count() >= 7);

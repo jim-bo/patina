@@ -1,9 +1,10 @@
 //! Nuclei without a model: haematoxylin optical density after colour
-//! deconvolution, smoothed and thresholded, each connected part a nucleus,
-//! and cells grown around them. In the spirit of QuPath's built-in cell
+//! deconvolution on brightfield slides, or the nuclear channel (DAPI,
+//! Hoechst) of fluorescence slides, smoothed and thresholded, each
+//! connected part a nucleus, and cells grown around them. In the spirit of QuPath's built-in cell
 //! detection, without its watershed split of touching nuclei, so dense
-//! clumps count as one. Brightfield (H&E, H-DAB) slides. It needs no
-//! download, so a workflow can run on any computer; StarDist is better.
+//! clumps count as one. It needs no download, so a workflow can run on any
+//! computer; StarDist is better.
 
 use std::time::Instant;
 
@@ -29,7 +30,10 @@ pub struct ThresholdDetector;
 
 struct Params {
     pixel_um: f64,
-    threshold: f32,
+    /// Haematoxylin OD on brightfield; on fluorescence, the nuclear
+    /// channel's intensity (`None`: Otsu's threshold on the region).
+    threshold: Option<f32>,
+    channel: Option<String>,
     min_px: usize,
     max_px: usize,
     expand_um: f64,
@@ -55,7 +59,8 @@ fn params(p: &Value) -> Result<Params, String> {
     }
     Ok(Params {
         pixel_um,
-        threshold: f("threshold", DEFAULT_THRESHOLD) as f32,
+        threshold: p["threshold"].as_f64().map(|t| t as f32),
+        channel: p["channel"].as_str().map(str::to_owned),
         min_px: (lo / px2).ceil().max(1.0) as usize,
         max_px: (hi / px2).floor().max(1.0) as usize,
         expand_um,
@@ -156,11 +161,11 @@ impl Detector for ThresholdDetector {
     }
 
     fn label(&self) -> &str {
-        "Nuclei by haematoxylin (no model)"
+        "Nuclei by threshold (no model)"
     }
 
     fn description(&self) -> &str {
-        "Nuclei on brightfield slides from the haematoxylin stain alone: colour deconvolution, a threshold, and each connected part a nucleus, with cells grown around them. Needs no model download; touching nuclei are not split, so StarDist counts dense tissue better."
+        "Nuclei from the haematoxylin stain (brightfield) or the nuclear channel (fluorescence) alone: a threshold, and each connected part a nucleus, with cells grown around them. Needs no model download; touching nuclei are not split, so StarDist counts dense tissue better."
     }
 
     fn params(&self) -> Value {
@@ -168,7 +173,8 @@ impl Detector for ThresholdDetector {
             "type": "object",
             "properties": {
                 "pixel_size_um": {"type": "number", "description": format!("Resolution to run at, µm per pixel (default {DEFAULT_PIXEL_UM})")},
-                "threshold": {"type": "number", "description": format!("Haematoxylin optical density a nucleus is darker than (default {DEFAULT_THRESHOLD})")},
+                "threshold": {"type": "number", "description": format!("Brightfield: haematoxylin optical density a nucleus is darker than (default {DEFAULT_THRESHOLD}). Fluorescence: nuclear channel intensity a nucleus is brighter than (default: Otsu's threshold)")},
+                "channel": {"type": "string", "description": "Fluorescence: the nuclear channel (default: one named DAPI, Hoechst or nuclear, else the first)"},
                 "min_area_um2": {"type": "number", "description": format!("Smallest nucleus, µm² (default {DEFAULT_MIN_AREA_UM2})")},
                 "max_area_um2": {"type": "number", "description": format!("Largest nucleus, µm² (default {DEFAULT_MAX_AREA_UM2})")},
                 "cell_expansion_um": {"type": "number", "description": format!("Grow cells this far around nuclei; 0 for nuclei only (default {DEFAULT_EXPANSION_UM})")}
@@ -186,12 +192,28 @@ impl Detector for ThresholdDetector {
         let started = Instant::now();
         let p = params(params_in)?;
         let info = source.info();
-        if !matches!(info.channels, Channels::Rgb) {
-            return Err(
-                "this detector reads brightfield (RGB) slides; use StarDist for fluorescence"
-                    .into(),
-            );
-        }
+        // The nuclear channel of a fluorescence slide.
+        let nuclear: Option<u32> = match &info.channels {
+            Channels::Rgb => None,
+            Channels::Multi { channels, .. } => {
+                let names: Vec<String> = channels.iter().map(|c| c.name.to_lowercase()).collect();
+                let i = match &p.channel {
+                    Some(c) => names
+                        .iter()
+                        .position(|n| *n == c.to_lowercase())
+                        .ok_or_else(|| format!("no channel {c}"))?,
+                    None => names
+                        .iter()
+                        .position(|n| {
+                            ["dapi", "hoechst", "nuclear", "nuclei"]
+                                .iter()
+                                .any(|k| n.contains(k))
+                        })
+                        .unwrap_or(0),
+                };
+                Some(i as u32)
+            }
+        };
         let mpp = info.microns_per_pixel.filter(|m| *m > 0.0);
         // Level-0 pixels per analysis pixel.
         let ds = mpp.map_or(1.0, |m| (p.pixel_um / m).max(1.0));
@@ -203,6 +225,25 @@ impl Detector for ThresholdDetector {
             ((ry1 - ry0) / ds).ceil().max(1.0) as usize,
         );
         let (nx, ny) = (aw.div_ceil(TILE), ah.div_ceil(TILE));
+        let threshold = match (nuclear, p.threshold) {
+            (None, t) => t.unwrap_or(DEFAULT_THRESHOLD as f32),
+            (Some(_), Some(t)) => t,
+            (Some(c), None) => {
+                // Otsu's threshold on an overview of the region.
+                let k = (aw.max(ah) as f64 / 1024.0).max(1.0);
+                let (w, h) = (
+                    (aw as f64 / k).ceil() as usize,
+                    (ah as f64 / k).ceil() as usize,
+                );
+                let img = read_region(source, rx0, ry0, w, h, ds * k, Bands::Some(&[c]), 0.0)
+                    .map_err(|e| e.to_string())?;
+                patina_core::multiplex::auto_threshold(
+                    &img.data,
+                    patina_core::multiplex::AutoMethod::Otsu,
+                )
+                .ok_or("the nuclear channel is empty here")?
+            }
+        };
         progress.set_total(nx * ny);
         progress.set_message("Finding nuclei");
         let mut nuclei: Vec<Poly> = Vec::new();
@@ -216,21 +257,20 @@ impl Detector for ThresholdDetector {
                 let ox = cx0 as f64 - PAD as f64;
                 let oy = cy0 as f64 - PAD as f64;
                 let (w, h) = (TILE + 2 * PAD, TILE + 2 * PAD);
-                let rgb = read_region(
-                    source,
-                    rx0 + ox * ds,
-                    ry0 + oy * ds,
-                    w,
-                    h,
-                    ds,
-                    Bands::All,
-                    255.0,
-                )
-                .map_err(|e| e.to_string())?;
-                let he = deconvolve_he(&rgb);
-                let hema: Vec<f32> = (0..w * h).map(|i| he.data[i * 2]).collect();
-                let hema = blur(&hema, w, h);
-                let mask: Vec<bool> = hema.iter().map(|&v| v > p.threshold).collect();
+                let (bands, fill) = match &nuclear {
+                    Some(c) => (Bands::Some(std::slice::from_ref(c)), 0.0),
+                    None => (Bands::All, 255.0),
+                };
+                let img = read_region(source, rx0 + ox * ds, ry0 + oy * ds, w, h, ds, bands, fill)
+                    .map_err(|e| e.to_string())?;
+                let signal: Vec<f32> = if nuclear.is_some() {
+                    img.data.clone()
+                } else {
+                    let he = deconvolve_he(&img);
+                    (0..w * h).map(|i| he.data[i * 2]).collect()
+                };
+                let signal = blur(&signal, w, h);
+                let mask: Vec<bool> = signal.iter().map(|&v| v > threshold).collect();
                 for part in parts(&mask, w, h) {
                     if part.len() < p.min_px || part.len() > p.max_px {
                         continue;
@@ -295,7 +335,8 @@ impl Detector for ThresholdDetector {
             run: json!({
                 "detector": ID,
                 "pixel_size_um": p.pixel_um,
-                "threshold": p.threshold,
+                "threshold": threshold,
+                "channel": nuclear,
                 "cell_expansion_um": p.expand_um,
                 "seconds": started.elapsed().as_secs_f64(),
             }),

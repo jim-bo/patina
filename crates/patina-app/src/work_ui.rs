@@ -325,6 +325,7 @@ fn setting_label(name: &str) -> String {
 fn plain(v: &serde_json::Value) -> String {
     match v {
         serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Array(a) => a.iter().map(plain).collect::<Vec<_>>().join(", "),
         v => v.to_string(),
     }
 }
@@ -343,9 +344,15 @@ fn typed_settings(s: &Setup) -> serde_json::Map<String, serde_json::Value> {
         let Some(spec) = t.as_ref().and_then(|t| t.settings.get(k)) else {
             continue;
         };
-        let number = spec["type"] == "number";
-        let value = match v.parse::<f64>() {
-            Ok(n) if number => json!(n),
+        let value = match spec["type"].as_str() {
+            Some("number") => v.parse::<f64>().map_or_else(|_| json!(v), |n| json!(n)),
+            // A list of markers: "CD8, PD-1, FOXP3".
+            Some("markers") => json!(
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|m| !m.is_empty())
+                    .collect::<Vec<_>>()
+            ),
             _ => json!(v),
         };
         out.insert(k.clone(), value);

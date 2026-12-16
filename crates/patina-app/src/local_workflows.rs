@@ -22,11 +22,13 @@ use crate::loader::block_on;
 pub const LOCAL: &str = "local";
 
 /// The automatic steps this computer runs itself.
-const RUNS_HERE: [&str; 4] = [
+const RUNS_HERE: [&str; 6] = [
     "qc.tissue",
     "qc.metrics",
     "classify.pixels",
     "analysis.detect",
+    "multiplex.score",
+    "report.case",
 ];
 
 /// What the automatic steps run with: the cell detectors on offer and the
@@ -37,16 +39,25 @@ pub struct Tools {
     pub classifiers: Option<PathBuf>,
 }
 
-/// The detector a run asked for, else StarDist's H&E model when it is
-/// installed, else nuclei by haematoxylin, which needs no model.
-fn detector_for(tools: &Tools, wanted: &str) -> Result<Arc<dyn Detector>, String> {
+/// The detector a run asked for, else StarDist's H&E or fluorescence model
+/// when it is installed, else nuclei by threshold, which needs no model.
+fn detector_for(
+    tools: &Tools,
+    wanted: &str,
+    fluorescence: bool,
+) -> Result<Arc<dyn Detector>, String> {
     let find = |id: &str| tools.detectors.iter().find(|d| d.id() == id).cloned();
     if !wanted.is_empty() {
         let d = find(wanted).ok_or_else(|| format!("no cell detector {wanted}"))?;
         d.available()?;
         return Ok(d);
     }
-    if let Some(d) = find("stardist-he").filter(|d| d.available().is_ok()) {
+    let stardist = if fluorescence {
+        "stardist-fluo"
+    } else {
+        "stardist-he"
+    };
+    if let Some(d) = find(stardist).filter(|d| d.available().is_ok()) {
         return Ok(d);
     }
     find(patina_analysis::threshold::ID).ok_or_else(|| "no cell detector".to_owned())
@@ -266,6 +277,8 @@ fn run(
                     "qc" => run_qc(store, project, slide, uri),
                     "classify.pixels" => run_classify(store, tools, &t, &w, project, s),
                     "analysis.detect" => run_detect(store, tools, &t, &w, project, s),
+                    "multiplex.score" => run_score(store, &t, &w, project, s),
+                    "report.case" => run_report(store, &t, &w, project, s),
                     other => Err(format!("{other} does not run here")),
                 };
                 let mut v = r.unwrap_or_else(|e| json!({ "error": e }));
@@ -331,14 +344,73 @@ fn record_step(
         note: String::new(),
         inputs: wft::inputs_of(t, w, slide, step),
     };
-    let value = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
-    block_on(store.set_metadata(
-        &project.to_owned(),
-        std::slice::from_ref(&slide.id),
-        wft::SOURCE,
-        &[(wft::record_key(&w.id, step), value)],
-    ))
-    .map_err(|e| e.to_string())
+    keep(store, t, w, project, slide, step, &rec)
+}
+
+/// The slides a step's record goes on: the slide, or for a step on the
+/// case every slide of its case in the run's project.
+fn targets(
+    store: &LocalStore,
+    t: &wft::Template,
+    project: &str,
+    slide: &Slide,
+    step: &str,
+) -> Result<Vec<Slide>, String> {
+    let case_step = t.step(step).is_some_and(|s| s.on == wft::Unit::Case);
+    if !case_step {
+        return Ok(vec![slide.clone()]);
+    }
+    let case = work::case_of(slide);
+    Ok(slides(store, project)?
+        .into_iter()
+        .filter(|s| work::case_of(s) == case)
+        .collect())
+}
+
+/// Keep a step record on the slide (or its case's slides), each with the
+/// inputs it was given from there.
+fn keep(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+    step: &str,
+    rec: &wft::StepRecord,
+) -> Result<(), String> {
+    for s in targets(store, t, project, slide, step)? {
+        let mut r = rec.clone();
+        if !r.inputs.is_empty() || s.id != slide.id {
+            r.inputs = wft::inputs_of(t, w, &s, step);
+        }
+        let value = serde_json::to_string(&r).map_err(|e| e.to_string())?;
+        block_on(store.set_metadata(
+            &project.to_owned(),
+            std::slice::from_ref(&s.id),
+            wft::SOURCE,
+            &[(wft::record_key(&w.id, step), value)],
+        ))
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// A step argument, with `settings.<name>` read from the run.
+fn step_arg(t: &wft::Template, w: &Workflow, command: &str, key: &str) -> String {
+    let v = t
+        .steps
+        .iter()
+        .find(|s| s.command.as_deref() == Some(command))
+        .map(|s| s.args[key].clone())
+        .unwrap_or_default();
+    match v.as_str().and_then(|x| x.strip_prefix("settings.")) {
+        Some(name) => setting(t, w, name),
+        None => match v {
+            Value::String(s) => s,
+            Value::Null => String::new(),
+            v => v.to_string(),
+        },
+    }
 }
 
 /// The id of the step of `t` that runs `command`.
@@ -432,8 +504,10 @@ fn run_detect(
     slide: &Slide,
 ) -> Result<Value, String> {
     use geo::Area;
-    let det = detector_for(tools, &setting(t, w, "detector"))?;
-    let class = setting(t, w, "tumour_class");
+    let class = step_arg(t, w, "analysis.detect", "region_class");
+    if class.is_empty() {
+        return Err("the detect step names no region_class".into());
+    }
     let area = class_area(store, project, &slide.id, &class)?;
     if area.0.is_empty() {
         return Err(format!("no {class} region on this slide"));
@@ -445,6 +519,8 @@ fn run_detect(
     let info = slide.apply_to(src.info());
     let src: Arc<dyn patina_core::TileSource> =
         Arc::new(patina_core::WithInfo::new(src, info.clone()));
+    let fluorescence = !info.channels.is_rgb();
+    let det = detector_for(tools, &setting(t, w, "detector"), fluorescence)?;
     let mpp = info.microns_per_pixel.unwrap_or(0.0);
     let (w0, h0) = (info.width() as f64, info.height() as f64);
     let rings: Vec<Vec<[f32; 2]>> = area
@@ -472,6 +548,19 @@ fn run_detect(
             None => patina_core::Detections::new(),
         };
     let n = patina_core::analysis::merge_detections(&mut dets, &region, out);
+    if let patina_core::Channels::Multi { channels, .. } = &info.channels {
+        // Every channel in each compartment, for gating.
+        let names: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
+        let (objects, ids) = patina_analysis::compartments::objects_of(&dets);
+        let (columns, rows) = patina_analysis::compartments::measure(
+            src.as_ref(),
+            &names,
+            &objects,
+            &patina_analysis::compartments::MeasureParams::default(),
+            &progress,
+        )?;
+        patina_core::analysis::merge_measurements(&mut dets, &ids, &columns, rows);
+    }
     let data = (!dets.is_empty()).then(|| dets.encode());
     block_on(store.save_detections(&p, &slide.id, data)).map_err(|e| e.to_string())?;
     let region_mm2 = area.unsigned_area() * mpp * mpp / 1e6;
@@ -507,15 +596,26 @@ fn answer(
         .find(|s| s.id == slide || s.name == slide)
         .ok_or_else(|| format!("no slide {slide}"))?;
     let at = patina_core::time::now_rfc3339().unwrap_or_default();
-    let rec = wft::answer_on(&t, &w, s, step, &args["answers"], me, &at)?;
-    let value = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
-    block_on(store.set_metadata(
-        &project.to_owned(),
-        std::slice::from_ref(&s.id),
-        wft::SOURCE,
-        &[(wft::record_key(&w.id, step), value)],
-    ))
-    .map_err(|e| e.to_string())?;
+    let mut answers = args["answers"].clone();
+    counted(store, &t, &w, project, s, step, &mut answers)?;
+    let rec = wft::answer_on(&t, &w, s, step, &answers, me, &at)?;
+    match wft::sent_back(&t, &w, s, step, &rec) {
+        // Sent back: the reviewed step goes back to whoever did it, and
+        // the review waits for it again.
+        Some((target, back)) => {
+            keep(store, &t, &w, project, s, &target, &back)?;
+            for x in targets(store, &t, project, s, step)? {
+                block_on(store.remove_metadata(
+                    &project.to_owned(),
+                    std::slice::from_ref(&x.id),
+                    Some(wft::SOURCE),
+                    &[wft::record_key(&w.id, step)],
+                ))
+                .map_err(|e| e.to_string())?;
+            }
+        }
+        None => keep(store, &t, &w, project, s, step, &rec)?,
+    }
     let s = slides(store, project)?
         .into_iter()
         .find(|x| x.id == s.id)
@@ -525,4 +625,272 @@ fn answer(
         .map(|(i, x)| json!({ "step": i, "state": x }))
         .collect();
     Ok(json!({ "slide": s.id, "record": rec, "states": states }))
+}
+
+/// Fill in the items the slide answers itself: how many annotations of
+/// each `annotations` item's class it has, and which markers its gating
+/// has a threshold for.
+fn counted(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+    step: &str,
+    answers: &mut Value,
+) -> Result<(), String> {
+    let Some(items) = t.step(step).and_then(|s| s.sheet["items"].as_array()) else {
+        return Ok(());
+    };
+    let items = wft::resolve_items(t, w, items);
+    if !answers.is_object() {
+        *answers = json!({});
+    }
+    let p = project.to_owned();
+    for i in &items {
+        let id = i["id"].as_str().unwrap_or_default();
+        match i["type"].as_str() {
+            Some("annotations") => {
+                let class = i["class"].as_str().unwrap_or_default();
+                let saved =
+                    block_on(store.load_annotations(&p, &slide.id)).map_err(|e| e.to_string())?;
+                let (anns, _) = patina_core::geojson::parse(&saved.features)?;
+                let n = anns
+                    .iter()
+                    .filter(|a| a.shape.is_area())
+                    .filter(|a| {
+                        a.class
+                            .as_deref()
+                            .is_some_and(|c| c.eq_ignore_ascii_case(class))
+                    })
+                    .count();
+                answers[id] = json!(n);
+            }
+            Some("thresholds") => {
+                let gated: Vec<String> = load_dets(store, project, &slide.id)?
+                    .gating
+                    .map(|g| g.markers.into_iter().map(|m| m.marker).collect())
+                    .unwrap_or_default();
+                answers[id] = json!(gated);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn load_dets(
+    store: &LocalStore,
+    project: &str,
+    slide: &str,
+) -> Result<patina_core::Detections, String> {
+    match block_on(store.load_detections(&project.to_owned(), &slide.to_owned()))
+        .map_err(|e| e.to_string())?
+    {
+        Some(b) => patina_core::Detections::decode(&b),
+        None => Ok(patina_core::Detections::new()),
+    }
+}
+
+/// `CD8` + `_per_mm2`, as an output name: lower case, `-` and spaces as
+/// `_`.
+fn key(name: &str) -> String {
+    name.to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+/// Score a slide's gated cells in its ROIs: cells per mm² positive for
+/// each marker (and CD8+PD-1+ when the panel has both), PD-L1 TPS (the
+/// share of tumour cells that are PD-L1+) and CPS (PD-L1+ cells per 100
+/// tumour cells, at most 100), as in ImmunoProfile. Kept as the step's
+/// outputs and as `scores` pairs.
+fn run_score(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    use geo::{Area, Contains};
+    let dets = load_dets(store, project, &slide.id)?;
+    let gating = dets
+        .gating
+        .clone()
+        .filter(|g| !g.markers.is_empty())
+        .ok_or("no marker thresholds on this slide")?;
+    let pos = gating.positivity(&dets)?;
+    let rois = class_area(store, project, &slide.id, "ROI")?;
+    if rois.0.is_empty() {
+        return Err("no ROI annotations on this slide".into());
+    }
+    let mpp = match slide.pixel_size {
+        Some([x, y]) => (x + y) / 2.0,
+        None => patina_slide::open(&slide.uri)
+            .ok()
+            .and_then(|s| s.info().microns_per_pixel)
+            .ok_or("the slide's pixel size is not known")?,
+    };
+    let roi_mm2 = rois.unsigned_area() * mpp * mpp / 1e6;
+    let inside: Vec<usize> = (0..dets.len())
+        .filter(|&i| {
+            let c = dets.centroid(i);
+            rois.contains(&geo::Point::new(f64::from(c[0]), f64::from(c[1])))
+        })
+        .collect();
+    let m = |name: &str| {
+        pos.markers
+            .iter()
+            .position(|x| x.eq_ignore_ascii_case(name))
+    };
+    let is = |cell: usize, marker: Option<usize>| {
+        marker.is_some_and(|k| pos.get(cell, k).as_bool() == Some(true))
+    };
+    let mut outputs = BTreeMap::new();
+    outputs.insert("cells".to_owned(), json!(inside.len()));
+    outputs.insert("roi_mm2".to_owned(), json!(round3(roi_mm2)));
+    let density = |n: usize| (n as f64 / roi_mm2.max(1e-9)).round();
+    for (k, name) in pos.markers.iter().enumerate() {
+        let n = inside.iter().filter(|&&i| is(i, Some(k))).count();
+        outputs.insert(format!("{}_per_mm2", key(name)), json!(density(n)));
+    }
+    if let (Some(cd8), Some(pd1)) = (m("CD8"), m("PD-1")) {
+        let n = inside
+            .iter()
+            .filter(|&&i| is(i, Some(cd8)) && is(i, Some(pd1)))
+            .count();
+        outputs.insert("cd8_pd_1_per_mm2".to_owned(), json!(density(n)));
+    }
+    let tumour = m(&setting(t, w, "tumour_marker"));
+    if let (Some(tm), Some(pdl1)) = (tumour, m("PD-L1")) {
+        let tumour_cells = inside.iter().filter(|&&i| is(i, Some(tm))).count();
+        if tumour_cells > 0 {
+            let pos_tumour = inside
+                .iter()
+                .filter(|&&i| is(i, Some(tm)) && is(i, Some(pdl1)))
+                .count();
+            let pos_all = inside.iter().filter(|&&i| is(i, Some(pdl1))).count();
+            let tps = 100.0 * pos_tumour as f64 / tumour_cells as f64;
+            let cps = (100.0 * pos_all as f64 / tumour_cells as f64).min(100.0);
+            outputs.insert("pd_l1_tps".to_owned(), json!((tps * 10.0).round() / 10.0));
+            outputs.insert("pd_l1_cps".to_owned(), json!(cps.round()));
+        }
+        outputs.insert("tumour_cells".to_owned(), json!(tumour_cells));
+    }
+    let pairs: Vec<(String, String)> = outputs
+        .iter()
+        .map(|(k, v)| (format!("Score {k}"), v.to_string()))
+        .collect();
+    block_on(store.set_metadata(
+        &project.to_owned(),
+        std::slice::from_ref(&slide.id),
+        "scores",
+        &pairs,
+    ))
+    .map_err(|e| e.to_string())?;
+    let step = step_of(t, "multiplex.score")?;
+    record_step(store, t, w, project, slide, step, outputs.clone())?;
+    Ok(json!(outputs))
+}
+
+/// Where a run's reports go: `reports/<run>` beside the slide library.
+fn reports_dir(store: &LocalStore, run: &str) -> PathBuf {
+    store
+        .path()
+        .and_then(std::path::Path::parent)
+        .map_or_else(
+            || std::env::temp_dir().join("patina-reports"),
+            |d| d.join("reports"),
+        )
+        .join(run)
+}
+
+/// Write the case's report: one row per slide with every step's outputs
+/// and who answered each person's step, as CSV.
+fn run_report(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    let case = work::case_of(slide);
+    let mine: Vec<Slide> = slides(store, project)?
+        .into_iter()
+        .filter(|s| work::case_of(s) == case)
+        .collect();
+    let step = step_of(t, "report.case")?;
+    let mut columns: Vec<String> = Vec::new();
+    let mut rows: Vec<BTreeMap<String, String>> = Vec::new();
+    for s in &mine {
+        let mut row = BTreeMap::new();
+        row.insert("case".to_owned(), case.clone());
+        row.insert("slide".to_owned(), s.name.clone());
+        for st in &t.steps {
+            if st.id == step {
+                continue;
+            }
+            let Some(r) = wft::record(s, &w.id, &st.id) else {
+                continue;
+            };
+            for (k, v) in &r.outputs {
+                let v = match v {
+                    Value::String(x) => x.clone(),
+                    v => v.to_string(),
+                };
+                row.insert(format!("{}.{k}", st.id), v);
+            }
+            if !matches!(st.kind, wft::StepKind::Auto) && !r.by.is_empty() {
+                row.insert(format!("{}.by", st.id), r.by.clone());
+                row.insert(format!("{}.at", st.id), r.at.clone());
+            }
+        }
+        for k in row.keys() {
+            if !columns.contains(k) {
+                columns.push(k.clone());
+            }
+        }
+        rows.push(row);
+    }
+    let quote = |x: &str| {
+        if x.contains([',', '"', '\n']) {
+            format!("\"{}\"", x.replace('"', "\"\""))
+        } else {
+            x.to_owned()
+        }
+    };
+    let mut csv = columns
+        .iter()
+        .map(|c| quote(c))
+        .collect::<Vec<_>>()
+        .join(",");
+    csv.push('\n');
+    for r in &rows {
+        let line: Vec<String> = columns
+            .iter()
+            .map(|c| quote(r.get(c).map_or("", String::as_str)))
+            .collect();
+        csv.push_str(&line.join(","));
+        csv.push('\n');
+    }
+    let dir = reports_dir(store, &w.id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let safe: String = case
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let path = dir.join(format!("{safe}.csv"));
+    std::fs::write(&path, csv).map_err(|e| e.to_string())?;
+    let mut outputs = BTreeMap::new();
+    outputs.insert("report".to_owned(), json!(path.display().to_string()));
+    outputs.insert("slides".to_owned(), json!(mine.len()));
+    record_step(store, t, w, project, slide, step, outputs)?;
+    Ok(json!({ "report": path.display().to_string() }))
 }
