@@ -64,7 +64,7 @@ const BUILTIN: [(&str, &str); 6] = [
 
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
-pub const STEP_COMMANDS: [(&str, &str); 9] = [
+pub const STEP_COMMANDS: [(&str, &str); 10] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
@@ -75,7 +75,14 @@ pub const STEP_COMMANDS: [(&str, &str); 9] = [
         "Check a slide for PHI (metadata, label, overview)",
     ),
     ("review.make-copy", "Make a de-identified OME-TIFF copy"),
-    ("analysis.detect", "Detect cells (StarDist or Cellpose)"),
+    (
+        "classify.pixels",
+        "Classify tissue with a trained pixel classifier",
+    ),
+    (
+        "analysis.detect",
+        "Detect cells (StarDist, Cellpose or by haematoxylin)",
+    ),
     (
         "multiplex.measure",
         "Measure cells per channel and compartment",
@@ -662,6 +669,19 @@ pub fn answer(
             continue;
         };
         match i["type"].as_str().unwrap_or_default() {
+            // Objects drawn by an earlier step that the person accepts as
+            // they are or after editing them on the slide.
+            "accept-objects" => {
+                let x = v.as_str().unwrap_or_default();
+                let allowed = if options.is_empty() {
+                    ACCEPT_OBJECTS.to_vec()
+                } else {
+                    options.clone()
+                };
+                if !allowed.contains(&x) {
+                    return Err(format!("{id} is one of {}", allowed.join(", ")));
+                }
+            }
             "choice" => {
                 let x = v.as_str().unwrap_or_default();
                 if !options.contains(&x) {
@@ -853,6 +873,9 @@ fn inputs_digest(
 
 /// Built-in sheets.
 pub const SHEET_KINDS: [&str; 1] = ["phi-decision"];
+
+/// The answers to an `accept-objects` item that names no options.
+pub const ACCEPT_OBJECTS: [&str; 2] = ["accepted", "edited"];
 
 /// Item types of an inline sheet.
 pub const ITEM_TYPES: [&str; 8] = [
@@ -1759,6 +1782,66 @@ mod tests {
     }
 
     #[test]
+    fn he_tumour_gates_on_tumour_area_and_accepts_the_region() {
+        let t = find("he-tumour", Some(1)).unwrap();
+        assert!(t.runnable(), "{:?}", t.check(&command_known));
+        let wf = Workflow {
+            id: "h1".into(),
+            template: "he-tumour".into(),
+            ..Workflow::phi("p")
+        };
+        use TaskState::*;
+        let ids = |v: Vec<(String, TaskState)>| v.into_iter().map(|(_, s)| s).collect::<Vec<_>>();
+        fn auto(run: &str, step: &str, outputs: serde_json::Value) -> (String, String) {
+            let r = StepRecord {
+                state: TaskState::Done,
+                by: "patina".into(),
+                at: String::new(),
+                template: "he-tumour@1".into(),
+                outputs: serde_json::from_value(outputs).unwrap(),
+                note: String::new(),
+                inputs: String::new(),
+            };
+            (record_key(run, step), serde_json::to_string(&r).unwrap())
+        }
+        let qc = (QC_SOURCE, "QC tissue mm2", "4");
+        let (k, v) = auto("h1", "classify", serde_json::json!({"tumour_mm2": 2.0}));
+        let a = slide("a", &[qc, (SOURCE, &k, &v)]);
+        assert_eq!(
+            ids(slide_states(&t, &wf, &a)),
+            [Done, Done, Done, Ready, Waiting, Waiting]
+        );
+        // Too little tumour: the region check gets it, flagged.
+        let (k2, v2) = auto("h1", "classify", serde_json::json!({"tumour_mm2": 0.1}));
+        let b = slide("b", &[qc, (SOURCE, &k2, &v2)]);
+        assert_eq!(ids(slide_states(&t, &wf, &b))[2..4], [Failed, SentBack]);
+        // The region is accepted or edited, nothing else.
+        let bad = answer(
+            &t,
+            "region",
+            &serde_json::json!({"tumour": "fine", "adequate": "yes"}),
+            "ann",
+            "",
+        )
+        .unwrap_err();
+        assert!(bad.contains("edited"), "{bad}");
+        let r = answer(
+            &t,
+            "region",
+            &serde_json::json!({"tumour": "edited", "adequate": "yes"}),
+            "ann",
+            "",
+        )
+        .unwrap();
+        let (k3, v3) = (
+            record_key("h1", "region"),
+            serde_json::to_string(&r).unwrap(),
+        );
+        let a = slide("a", &[qc, (SOURCE, &k, &v), (SOURCE, &k3, &v3)]);
+        assert_eq!(ids(slide_states(&t, &wf, &a))[3..], [Done, Ready, Waiting]);
+    }
+
+    #[test]
     fn answers_go_stale_and_my_tasks_list_open_steps() {
         let t = find("slide-qc", Some(1)).unwrap();
         let wf = Workflow {
@@ -1854,7 +1937,7 @@ mod tests {
             .filter(|t| t.runnable())
             .map(|t| t.id.as_str())
             .collect();
-        assert_eq!(runnable, [PHI_REVIEW, "slide-qc"]);
+        assert_eq!(runnable, [PHI_REVIEW, "slide-qc", "he-tumour"]);
         assert_eq!(phi.steps.len(), 3);
         let mif = find("mif-immunoprofile", None).unwrap();
         assert!(!mif.runnable());

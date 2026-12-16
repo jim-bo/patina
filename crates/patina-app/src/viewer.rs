@@ -7139,7 +7139,13 @@ impl State {
                 }
                 return self.load_progress(LOCAL, &project);
             }
-            _ => lw::request(&store, &project, op, args)?,
+            _ => {
+                let tools = lw::Tools {
+                    detectors: self.detectors.clone(),
+                    classifiers: self.config_dir.as_deref().map(crate::pixels::folder),
+                };
+                lw::request(&store, &tools, &project, op, args)?
+            }
         };
         if matches!(op, "create" | "delete") {
             // The open slide's checks change with the runs.
@@ -7149,6 +7155,7 @@ impl State {
             self.project_changed();
             if let Some(o) = self.open_project_slide_id() {
                 self.sync_open_annotations(&o);
+                self.sync_open_detections(&o);
                 let _ = self.load_tasks(LOCAL, &project, &o);
             }
         }

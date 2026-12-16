@@ -4,10 +4,14 @@
 //! the Set up, Progress, QC check and My work windows work on both.
 //! See `docs/workflows.md`.
 
-use patina_core::Slide;
+use std::collections::{BTreeMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use patina_core::project::{ProjectStore, SlideQuery};
 use patina_core::work::{self, Workflow};
 use patina_core::workflow::{self as wft, TemplateSummary};
+use patina_core::{Detector, Slide};
 use patina_project::LocalStore;
 use serde_json::{Value, json};
 
@@ -18,7 +22,35 @@ use crate::loader::block_on;
 pub const LOCAL: &str = "local";
 
 /// The automatic steps this computer runs itself.
-const RUNS_HERE: [&str; 2] = ["qc.tissue", "qc.metrics"];
+const RUNS_HERE: [&str; 4] = [
+    "qc.tissue",
+    "qc.metrics",
+    "classify.pixels",
+    "analysis.detect",
+];
+
+/// What the automatic steps run with: the cell detectors on offer and the
+/// folder the pixel classifiers are kept in.
+#[derive(Default, Clone)]
+pub struct Tools {
+    pub detectors: Vec<Arc<dyn Detector>>,
+    pub classifiers: Option<PathBuf>,
+}
+
+/// The detector a run asked for, else StarDist's H&E model when it is
+/// installed, else nuclei by haematoxylin, which needs no model.
+fn detector_for(tools: &Tools, wanted: &str) -> Result<Arc<dyn Detector>, String> {
+    let find = |id: &str| tools.detectors.iter().find(|d| d.id() == id).cloned();
+    if !wanted.is_empty() {
+        let d = find(wanted).ok_or_else(|| format!("no cell detector {wanted}"))?;
+        d.available()?;
+        return Ok(d);
+    }
+    if let Some(d) = find("stardist-he").filter(|d| d.available().is_ok()) {
+        return Ok(d);
+    }
+    find(patina_analysis::threshold::ID).ok_or_else(|| "no cell detector".to_owned())
+}
 
 /// A library project's id and name, by id or name.
 pub fn project(store: &LocalStore, project: &str) -> Result<(String, String), String> {
@@ -109,7 +141,13 @@ pub fn my_tasks(store: &LocalStore, me: &str) -> Vec<wft::TaskItem> {
 
 /// `workflow.<op>` on a library project. `progress` and `tasks` are the
 /// viewer's, which builds its windows from [`full`].
-pub fn request(store: &LocalStore, project: &str, op: &str, args: &Value) -> Result<Value, String> {
+pub fn request(
+    store: &LocalStore,
+    tools: &Tools,
+    project: &str,
+    op: &str,
+    args: &Value,
+) -> Result<Value, String> {
     let (p, _) = self::project(store, project)?;
     let me = store.actor();
     let wf = || {
@@ -147,7 +185,7 @@ pub fn request(store: &LocalStore, project: &str, op: &str, args: &Value) -> Res
         "assign" | "distribute" => {
             Err("on this computer every case is yours; hand cases out on a server project".into())
         }
-        "run" => run(store, &p, wf()?, args),
+        "run" => run(store, tools, &p, wf()?, args),
         "answer" => answer(store, &p, &me, wf()?, args),
         _ => Err(format!("unknown workflow request {op}")),
     }
@@ -189,8 +227,16 @@ fn create(store: &LocalStore, project: &str, me: &str, args: &Value) -> Result<V
     Ok(detail(&w, &slides(store, project)?, me, true))
 }
 
-/// Run the automatic steps where they are ready, here and now.
-fn run(store: &LocalStore, project: &str, id: &str, args: &Value) -> Result<Value, String> {
+/// Run the automatic steps where they are ready, here and now, until none
+/// is: a step that finishes may open the next (classify, then the gate).
+/// A step that fails on a slide stays ready, with the error in the answer.
+fn run(
+    store: &LocalStore,
+    tools: &Tools,
+    project: &str,
+    id: &str,
+    args: &Value,
+) -> Result<Value, String> {
     let w = run_of(store, project, id)?;
     let t = wft::template_of(&w).ok_or_else(|| format!("no template {}", w.template))?;
     let only: Vec<String> = args["slides"]
@@ -201,38 +247,247 @@ fn run(store: &LocalStore, project: &str, id: &str, args: &Value) -> Result<Valu
                 .collect()
         })
         .unwrap_or_default();
-    let all = slides(store, project)?;
-    let due = wft::due_runs(
-        &t,
-        &w,
-        &all,
-        &[],
-        args["step"].as_str().filter(|s| !s.is_empty()),
-        &only,
-        &RUNS_HERE,
-    )
-    .map_err(|e| e.to_string())?;
+    let step = args["step"].as_str().filter(|s| !s.is_empty());
     let mut out = Vec::new();
-    let p = project.to_owned();
-    for (slide, uri) in due.get("qc").into_iter().flatten() {
-        let r = match patina_phi::qc::check_path(std::path::Path::new(uri)) {
-            Ok(r) => r,
-            Err(e) => {
-                out.push(json!({ "slide": slide, "error": e }));
-                continue;
+    let mut tried: HashSet<(String, String)> = HashSet::new();
+    loop {
+        let all = slides(store, project)?;
+        let due =
+            wft::due_runs(&t, &w, &all, &[], step, &only, &RUNS_HERE).map_err(|e| e.to_string())?;
+        let mut any = false;
+        for (job, list) in &due {
+            for (slide, uri) in list {
+                if !tried.insert((job.clone(), slide.clone())) {
+                    continue;
+                }
+                any = true;
+                let s = all.iter().find(|s| &s.id == slide).ok_or("slide gone")?;
+                let r = match job.as_str() {
+                    "qc" => run_qc(store, project, slide, uri),
+                    "classify.pixels" => run_classify(store, tools, &t, &w, project, s),
+                    "analysis.detect" => run_detect(store, tools, &t, &w, project, s),
+                    other => Err(format!("{other} does not run here")),
+                };
+                let mut v = r.unwrap_or_else(|e| json!({ "error": e }));
+                v["slide"] = json!(slide);
+                v["job"] = json!(job);
+                out.push(v);
             }
-        };
-        match block_on(patina_phi::qc::record(store, &p, slide, &r)) {
-            Ok(_) => out.push(json!({
-                "slide": slide,
-                "tissue_mm2": r.tissue_mm2,
-                "blur": r.blur,
-                "pen_marks": r.pen_marks,
-            })),
-            Err(e) => out.push(json!({ "slide": slide, "error": e.to_string() })),
+        }
+        if !any {
+            break;
         }
     }
     Ok(json!({ "jobs": [], "slides": out.len(), "measured": out }))
+}
+
+fn run_qc(store: &LocalStore, project: &str, slide: &str, uri: &str) -> Result<Value, String> {
+    let r = patina_phi::qc::check_path(std::path::Path::new(uri))?;
+    block_on(patina_phi::qc::record(
+        store,
+        &project.to_owned(),
+        &slide.to_owned(),
+        &r,
+    ))
+    .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "tissue_mm2": r.tissue_mm2,
+        "blur": r.blur,
+        "pen_marks": r.pen_marks,
+    }))
+}
+
+/// A run's setting as text, or the template's default.
+fn setting(t: &wft::Template, w: &Workflow, name: &str) -> String {
+    let v = w
+        .settings
+        .get(name)
+        .cloned()
+        .or_else(|| t.setting_default(name))
+        .unwrap_or_default();
+    match v {
+        Value::String(s) => s,
+        Value::Null => String::new(),
+        v => v.to_string(),
+    }
+}
+
+/// Keep an automatic step's record on a slide.
+fn record_step(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+    step: &str,
+    outputs: BTreeMap<String, Value>,
+) -> Result<(), String> {
+    let rec = wft::StepRecord {
+        state: wft::TaskState::Done,
+        by: "patina".into(),
+        at: patina_core::time::now_rfc3339().unwrap_or_default(),
+        template: t.key(),
+        outputs,
+        note: String::new(),
+        inputs: wft::inputs_of(t, w, slide, step),
+    };
+    let value = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
+    block_on(store.set_metadata(
+        &project.to_owned(),
+        std::slice::from_ref(&slide.id),
+        wft::SOURCE,
+        &[(wft::record_key(&w.id, step), value)],
+    ))
+    .map_err(|e| e.to_string())
+}
+
+/// The id of the step of `t` that runs `command`.
+fn step_of<'a>(t: &'a wft::Template, command: &str) -> Result<&'a str, String> {
+    t.steps
+        .iter()
+        .find(|s| s.command.as_deref() == Some(command))
+        .map(|s| s.id.as_str())
+        .ok_or_else(|| format!("{} has no {command} step", t.key()))
+}
+
+fn round3(x: f64) -> f64 {
+    (x * 1000.0).round() / 1000.0
+}
+
+/// Run the run's pixel classifier on a slide. Its outputs are each class's
+/// area (`<class>_mm2`, lower case) and `tumour_mm2`, the area of the
+/// run's tumour class.
+fn run_classify(
+    store: &LocalStore,
+    tools: &Tools,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    let dir = tools
+        .classifiers
+        .as_ref()
+        .ok_or("no settings folder with pixel classifiers")?;
+    let name = setting(t, w, "classifier");
+    let c = crate::pixels::load(dir, &name)?;
+    let areas = crate::pixels::classify_slide(
+        store,
+        project,
+        slide,
+        &c,
+        crate::pixels::DEFAULT_MIN_AREA_UM2,
+    )?;
+    let tumour = setting(t, w, "tumour_class");
+    let mut outputs: BTreeMap<String, Value> = areas
+        .iter()
+        .map(|(k, v)| (format!("{}_mm2", k.to_lowercase()), json!(round3(*v))))
+        .collect();
+    let tumour_mm2 = areas
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(&tumour))
+        .map_or(0.0, |(_, v)| *v);
+    outputs.insert("tumour_mm2".into(), json!(round3(tumour_mm2)));
+    outputs.insert("classifier".into(), json!(c.name));
+    let step = step_of(t, "classify.pixels")?;
+    record_step(store, t, w, project, slide, step, outputs)?;
+    Ok(json!({ "classifier": c.name, "areas_mm2": areas, "tumour_mm2": round3(tumour_mm2) }))
+}
+
+/// The union of a slide's area annotations of `class`, in level-0 pixels.
+fn class_area(
+    store: &LocalStore,
+    project: &str,
+    slide: &str,
+    class: &str,
+) -> Result<geo::MultiPolygon<f64>, String> {
+    use geo::BooleanOps;
+    let saved = block_on(store.load_annotations(&project.to_owned(), &slide.to_owned()))
+        .map_err(|e| e.to_string())?;
+    let (anns, _) = patina_core::geojson::parse(&saved.features)?;
+    let mut area = geo::MultiPolygon::<f64>::new(Vec::new());
+    for a in &anns {
+        let named = a
+            .class
+            .as_deref()
+            .is_some_and(|c| c.eq_ignore_ascii_case(class));
+        if !named || !a.shape.is_area() {
+            continue;
+        }
+        if let Some(mp) = a.shape.to_multi_polygon() {
+            area = area.union(&mp);
+        }
+    }
+    Ok(area)
+}
+
+/// Detect cells inside the slide's tumour region. Outputs `cells`,
+/// `region_mm2` and `cells_per_mm2`.
+fn run_detect(
+    store: &LocalStore,
+    tools: &Tools,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    use geo::Area;
+    let det = detector_for(tools, &setting(t, w, "detector"))?;
+    let class = setting(t, w, "tumour_class");
+    let area = class_area(store, project, &slide.id, &class)?;
+    if area.0.is_empty() {
+        return Err(format!("no {class} region on this slide"));
+    }
+    if !crate::project::is_local_file(&slide.uri) {
+        return Err("cell detection here reads slide files on this computer".into());
+    }
+    let src = patina_slide::open(&slide.uri).map_err(|e| e.to_string())?;
+    let info = slide.apply_to(src.info());
+    let src: Arc<dyn patina_core::TileSource> =
+        Arc::new(patina_core::WithInfo::new(src, info.clone()));
+    let mpp = info.microns_per_pixel.unwrap_or(0.0);
+    let (w0, h0) = (info.width() as f64, info.height() as f64);
+    let rings: Vec<Vec<[f32; 2]>> = area
+        .iter()
+        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
+        .map(|r| r.0.iter().map(|c| [c.x as f32, c.y as f32]).collect())
+        .collect();
+    let b = geo::BoundingRect::bounding_rect(&area).ok_or("empty region")?;
+    let region = patina_core::Region {
+        bounds: [
+            b.min().x.max(0.0),
+            b.min().y.max(0.0),
+            b.max().x.min(w0),
+            b.max().y.min(h0),
+        ],
+        rings,
+        parent: None,
+    };
+    let progress = patina_core::Progress::new();
+    let out = det.detect(src.as_ref(), &region, &json!({}), &progress)?;
+    let p = project.to_owned();
+    let mut dets =
+        match block_on(store.load_detections(&p, &slide.id)).map_err(|e| e.to_string())? {
+            Some(b) => patina_core::Detections::decode(&b)?,
+            None => patina_core::Detections::new(),
+        };
+    let n = patina_core::analysis::merge_detections(&mut dets, &region, out);
+    let data = (!dets.is_empty()).then(|| dets.encode());
+    block_on(store.save_detections(&p, &slide.id, data)).map_err(|e| e.to_string())?;
+    let region_mm2 = area.unsigned_area() * mpp * mpp / 1e6;
+    let per_mm2 = if region_mm2 > 0.0 {
+        n as f64 / region_mm2
+    } else {
+        0.0
+    };
+    let mut outputs = BTreeMap::new();
+    outputs.insert("cells".to_owned(), json!(n));
+    outputs.insert("region_mm2".to_owned(), json!(round3(region_mm2)));
+    outputs.insert("cells_per_mm2".to_owned(), json!(per_mm2.round()));
+    outputs.insert("detector".to_owned(), json!(det.id()));
+    let step = step_of(t, "analysis.detect")?;
+    record_step(store, t, w, project, slide, step, outputs)?;
+    Ok(json!({ "detector": det.id(), "cells": n, "cells_per_mm2": per_mm2.round() }))
 }
 
 fn answer(

@@ -398,9 +398,12 @@ fn templates_are_listed_shown_and_checked() {
         .filter(|t| t["runnable"] == true)
         .map(|t| t["id"].as_str().unwrap())
         .collect();
-    assert_eq!(runnable, ["phi-review", "slide-qc"]);
-    let he = list.iter().find(|t| t["id"] == "he-tumour").unwrap();
-    assert!(!he["missing"].as_array().unwrap().is_empty(), "{he}");
+    assert_eq!(runnable, ["phi-review", "slide-qc", "he-tumour"]);
+    let mif = list
+        .iter()
+        .find(|t| t["id"] == "mif-immunoprofile")
+        .unwrap();
+    assert!(!mif["missing"].as_array().unwrap().is_empty(), "{mif}");
 
     let mif = ok(&call(
         &t,

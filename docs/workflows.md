@@ -240,6 +240,53 @@ is measured again and the numbers change, the answer turns **stale**: the
 check says "Measured again since alice answered: check it again." and the
 slide is back on My work until someone saves it again.
 
+## Tissue and tumour segmentation (H&E)
+
+`he-tumour@1` is a common pattern rather than one published protocol, so
+every step is marked *assumed*. It needs a pixel classifier the lab
+trained ([pixel-classifier.md](pixel-classifier.md)) with a tumour class.
+
+1. **Slide QC** (automatic): the tissue, as in Slide QC.
+2. **Classify tissue** (automatic): runs the classifier named in the run's
+   `classifier` setting (`Tissue` by default). Its areas become annotations
+   and `classify` pairs, and the step keeps each class's area
+   (`tumor_mm2`, `stroma_mm2`, ...) and `tumour_mm2`, the area of the
+   `tumour_class` setting (`Tumor`, QuPath's name, by default).
+3. **Enough tumour?** (gate): `tumour_mm2` at least `min_tumour_mm2`
+   (0.5 mm²). A slide with less goes to the region check marked *sent
+   back*.
+4. **Accept the tumour region** (a person): edit the tumour annotation on
+   the slide with the brush or eraser if it is wrong, then say whether it
+   was *accepted* or *edited* (an `accept-objects` item), and whether
+   there is enough tumour to analyse. *No* stops the slide.
+5. **Detect cells in the tumour** (automatic): cells are detected inside
+   the union of the slide's areas of the tumour class, edits included.
+   The detector is the run's `detector` setting; blank picks StarDist's
+   H&E model when it is installed and otherwise **Nuclei by haematoxylin**
+   (`nuclei-threshold`, built in, no download; see
+   [analysis.md](analysis.md)). The step keeps `cells`, `region_mm2`,
+   `cells_per_mm2` and `detector`.
+6. **Check the counts** (a person, signed off): are the counts right?
+
+Set up asks for the settings, with the defaults shown. The check beside a
+slide lists what the automatic steps before it found, such as
+"Classify tissue: tumour_mm2 0.672". A finished check makes way for the
+run's next one.
+
+Library projects run every step on this computer: **Run automatic
+steps** keeps going until no automatic step is ready, so QC and the
+classifier run together; cell detection runs after the region is
+accepted. A step that fails on a slide (no classifier by that name, no
+tumour region) stays ready and the answer says why. Server projects do
+not run the classifier or the detection step yet: those steps stay ready
+there.
+
+![Setting up the H&E workflow](screenshots/he-tumour-setup.png)
+
+![The tumour region check](screenshots/he-tumour-region.png)
+
+![Checking the counts](screenshots/he-tumour-counts.png)
+
 ## Workflows menu
 
 **Workflows > My work…** opens My work in a window from anywhere, with

@@ -5,12 +5,13 @@
 //! slides, keeps the trained classifiers as JSON in the settings folder,
 //! and draws the dialog. See `docs/pixel-classifier.md`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use patina_api::{Command, Extension, Menu, Registry, Viewer};
 use patina_core::Action as Permission;
 use patina_core::pixel_classifier::{self as pc, ClassInfo, Examples, PixelClassifier};
-use patina_core::project::SlideQuery;
+use patina_core::project::{ProjectStore, SlideQuery};
 use serde_json::{Value, json};
 
 use crate::annotate::Edit;
@@ -79,7 +80,7 @@ fn file_of(dir: &Path, name: &str) -> Result<PathBuf, String> {
 
 fn dir_of<H: PixelHost>(h: &H) -> Result<PathBuf, String> {
     h.pixel_dir()
-        .map(|d| d.join("pixel-classifiers"))
+        .map(|d| folder(&d))
         .ok_or_else(|| "no settings folder to keep classifiers in".into())
 }
 
@@ -354,14 +355,71 @@ fn train<H: PixelHost>(h: &mut H, args: &Value) -> Result<Value, String> {
     Ok(summary(&c))
 }
 
+/// The classifier kept under `name` in `dir`.
+pub fn load(dir: &Path, name: &str) -> Result<PixelClassifier, String> {
+    let text = std::fs::read_to_string(file_of(dir, name)?)
+        .map_err(|_| format!("no classifier {name} (classify.list)"))?;
+    serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))
+}
+
+/// Where a host keeps its classifiers.
+pub fn folder(config_dir: &Path) -> PathBuf {
+    config_dir.join("pixel-classifiers")
+}
+
+/// Classify one slide of a project: its class areas become annotations
+/// (replacing this classifier's earlier ones) and `classify` pairs.
+/// Returns each class's area in mm².
+pub fn classify_slide(
+    store: &dyn ProjectStore,
+    project: &str,
+    slide: &patina_core::Slide,
+    c: &PixelClassifier,
+    min_area_um2: f64,
+) -> Result<BTreeMap<String, f64>, String> {
+    let (img, down, _) = read(&slide.uri, c.um_per_px)?;
+    let (w, hgt) = (img.width as usize, img.height as usize);
+    let map = c.classify(&pc::Rgb {
+        width: w,
+        height: hgt,
+        pixels: &img.pixels,
+    });
+    let features = c.features(&map, w, hgt, down, min_area_um2);
+    let areas = c.areas(&map);
+    let p = project.to_owned();
+    let saved = block_on(store.load_annotations(&p, &slide.id)).map_err(|e| e.to_string())?;
+    let mut all = saved.features["features"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    all.retain(|f| !pc::is_classifier_feature(f, Some(&c.name)));
+    all.extend(features);
+    block_on(store.save_annotations(
+        &p,
+        &slide.id,
+        json!({ "type": "FeatureCollection", "features": all }),
+        saved.revision,
+    ))
+    .map_err(|e| e.to_string())?;
+    let pairs: Vec<(String, String)> = areas
+        .iter()
+        .map(|(k, v)| {
+            (
+                format!("{} {k} mm2", c.name),
+                format!("{}", (v * 1000.0).round() / 1000.0),
+            )
+        })
+        .collect();
+    block_on(store.set_metadata(&p, std::slice::from_ref(&slide.id), SOURCE, &pairs))
+        .map_err(|e| e.to_string())?;
+    Ok(areas)
+}
+
 fn apply<H: PixelHost>(h: &mut H, args: &Value) -> Result<Value, String> {
     let name = args["classifier"]
         .as_str()
         .ok_or("classifier is required (classify.list)")?;
-    let dir = dir_of(h)?;
-    let text = std::fs::read_to_string(file_of(&dir, name)?)
-        .map_err(|_| format!("no classifier {name}"))?;
-    let c: PixelClassifier = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+    let c = load(&dir_of(h)?, name)?;
     let min_area = args["min_area_um2"]
         .as_f64()
         .unwrap_or(DEFAULT_MIN_AREA_UM2);
@@ -370,50 +428,15 @@ fn apply<H: PixelHost>(h: &mut H, args: &Value) -> Result<Value, String> {
     let (store, p) = h.project().ok_or("no project is open")?;
     let mut out = Vec::new();
     for s in &slides {
-        let (img, down, _) = match read(&s.uri, c.um_per_px) {
-            Ok(x) => x,
-            Err(e) => {
-                out.push(json!({ "slide": s.id, "error": e }));
-                continue;
+        match classify_slide(store.as_ref(), &p, s, &c, min_area) {
+            Ok(areas) => {
+                if h.open_project_slide_id().as_deref() == Some(s.id.as_str()) {
+                    h.sync_open_annotations(&s.id);
+                }
+                out.push(json!({ "slide": s.id, "areas_mm2": areas }));
             }
-        };
-        let (w, hgt) = (img.width as usize, img.height as usize);
-        let map = c.classify(&pc::Rgb {
-            width: w,
-            height: hgt,
-            pixels: &img.pixels,
-        });
-        let features = c.features(&map, w, hgt, down, min_area);
-        let areas = c.areas(&map);
-        let saved = block_on(store.load_annotations(&p, &s.id)).map_err(|e| e.to_string())?;
-        let mut all = saved.features["features"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        all.retain(|f| !pc::is_classifier_feature(f, Some(&c.name)));
-        all.extend(features);
-        block_on(store.save_annotations(
-            &p,
-            &s.id,
-            json!({ "type": "FeatureCollection", "features": all }),
-            saved.revision,
-        ))
-        .map_err(|e| e.to_string())?;
-        let pairs: Vec<(String, String)> = areas
-            .iter()
-            .map(|(k, v)| {
-                (
-                    format!("{} {k} mm2", c.name),
-                    format!("{}", (v * 1000.0).round() / 1000.0),
-                )
-            })
-            .collect();
-        block_on(store.set_metadata(&p, std::slice::from_ref(&s.id), SOURCE, &pairs))
-            .map_err(|e| e.to_string())?;
-        if h.open_project_slide_id().as_deref() == Some(s.id.as_str()) {
-            h.sync_open_annotations(&s.id);
+            Err(e) => out.push(json!({ "slide": s.id, "error": e })),
         }
-        out.push(json!({ "slide": s.id, "areas_mm2": areas }));
     }
     h.project_changed();
     Ok(json!({ "classifier": c.name, "slides": out }))

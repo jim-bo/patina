@@ -39,6 +39,9 @@ Each class's area in mm² is kept with the slide as pairs under the source
 
 ![Tumour and stroma from the classifier](screenshots/pixel-classifier-result.png)
 
+The H&E tumour workflow runs a classifier as one of its steps, by name;
+see [workflows.md](workflows.md#tissue-and-tumour-segmentation-he).
+
 ## How it works
 
 Each pixel is described by 27 numbers. Colour deconvolution (Ruifrok and
