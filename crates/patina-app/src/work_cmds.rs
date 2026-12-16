@@ -7,6 +7,16 @@ use patina_api::{Command, Extension, Menu, Registry, Value, json};
 
 pub struct WorkCommands;
 
+/// The built-in templates' summaries, as `workflow.templates` returns them.
+pub fn template_list() -> Value {
+    json!(
+        patina_core::workflow::builtin()
+            .iter()
+            .map(|t| patina_core::workflow::TemplateSummary::of(t, true))
+            .collect::<Vec<_>>()
+    )
+}
+
 fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
@@ -44,9 +54,13 @@ fn workflow_cmd(
     }
     let mut req = vec!["server", "project"];
     req.extend_from_slice(required);
-    Command::with_args(id, title, Menu::File, obj(props, &req), move |v, args| {
-        v.workflow(&need(args, "server")?, &need(args, "project")?, op, args)
-    })
+    Command::with_args(
+        id,
+        title,
+        Menu::Workflows,
+        obj(props, &req),
+        move |v, args| v.workflow(&need(args, "server")?, &need(args, "project")?, op, args),
+    )
     .hidden()
     .describe(describe)
 }
@@ -96,13 +110,78 @@ impl Extension for WorkCommands {
             .hidden()
             .describe("Open a case's slide from My work: its project, then the slide, with the PHI decision sheet beside it."),
         );
+        r.add(
+            Command::with_args(
+                "workflow.my-work",
+                "My work…",
+                Menu::Workflows,
+                obj(
+                    json!({"close": {"type": "boolean", "description": "Close the window instead"}}),
+                    &[],
+                ),
+                |v, args| v.workflow_window("my-work", args["close"].as_bool() != Some(true), None),
+            )
+            .describe("Open the My work window: every case handed to you, on this computer and on each signed-in server, with its slides' stages and a button that opens the next slide to review. Returns My work as work.list does."),
+        );
+        r.add(
+            Command::with_args(
+                "workflow.templates",
+                "Templates…",
+                Menu::Workflows,
+                obj(
+                    json!({
+                        "template": {"type": "string", "description": "Template id to show first, such as slide-qc"},
+                        "close": {"type": "boolean", "description": "Close the window instead"}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    v.workflow_window(
+                        "templates",
+                        args["close"].as_bool() != Some(true),
+                        opt_str(args, "template").as_deref(),
+                    )
+                },
+            )
+            .describe("Open the Templates window: the workflows Patina knows (PHI review, slide QC, H&E tumour segmentation, ImmunoProfile-style mIF, cyclic multiplex, debris clean-up), each step with who does it, what it runs and whether a published workflow states it. Only templates whose commands all exist can run; the rest are drafts. Returns the templates' summaries."),
+        );
+        r.add(
+            Command::with_args(
+                "workflow.template",
+                "Show a workflow template",
+                Menu::Workflows,
+                obj(
+                    json!({"template": {"type": "string", "description": "Template id, optionally with @version"}}),
+                    &["template"],
+                ),
+                |_, args| patina_core::workflow::detail(&need(args, "template")?),
+            )
+            .read_only()
+            .hidden()
+            .describe("One workflow template in full: its steps (kind auto, human, gate or review; command or sheet; role; needs; source and citation), run order, problems and TOML text."),
+        );
+        r.add(
+            Command::with_args(
+                "workflow.check-template",
+                "Check a workflow template",
+                Menu::Workflows,
+                obj(
+                    json!({"toml": {"type": "string", "description": "The template as TOML, in the format workflow.template returns"}}),
+                    &["toml"],
+                ),
+                |_, args| Ok(patina_core::workflow::check_text(&need(args, "toml")?)),
+            )
+            .read_only()
+            .hidden()
+            .describe("Check a workflow template's TOML without saving it: ok is false when it would not load (unknown steps in needs, a cycle, a bad condition, a person's step without a sheet), runnable is false while a step names a command Patina does not have yet."),
+        );
         r.add(workflow_cmd(
             "workflow.status",
             "Workflow progress",
             "status",
             json!({"workflow": {"type": "string", "description": "Workflow id; leave out to list the project's workflows"}}),
             &[],
-            "A server project's review workflows with their totals; with workflow, that one in full: each case with its assignee and its slides' stages, and each reviewer's share.",
+            "A server project's workflows with their totals; with workflow, that one in full: each case with its assignee and its slides' stages, each reviewer's share, and grid: the template's steps with each slide's state in each step.",
         ).read_only());
         r.add(workflow_cmd(
             "workflow.progress",
@@ -110,7 +189,7 @@ impl Extension for WorkCommands {
             "progress",
             json!({"close": {"type": "boolean", "description": "Close the window instead"}}),
             &[],
-            "Open the progress window for a server project's review workflows: stage totals, each case with its reviewer, second checker and slides, and each reviewer's share. Returns the workflows in full.",
+            "Open the progress window for a server project's workflows: the template's steps with how many slides are done in each, stage totals, each case with its reviewer, second checker and slides, and each reviewer's share. Returns the workflows in full.",
         ));
         r.add(workflow_cmd(
             "workflow.create",

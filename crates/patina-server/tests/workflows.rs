@@ -291,6 +291,36 @@ fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
     ))
     .clone();
     assert_eq!(s["summary"]["unassigned"], 1, "{s}");
+    // The run follows the PHI review template; its grid has each slide's
+    // state in each step.
+    assert_eq!(s["template"], "phi-review", "{s}");
+    assert_eq!(s["template_summary"]["runnable"], true, "{s}");
+    let grid = &s["grid"];
+    assert_eq!(grid["template"], "phi-review@1");
+    let steps: Vec<&str> = grid["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(steps, ["check", "decide", "copy"]);
+    let state = |case: &str, step: usize| {
+        grid["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["case"] == case)
+            .unwrap()["slides"][0]["states"][step]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(state("B", 0), "done", "{grid}");
+    assert_eq!(state("B", 1), "ready", "{grid}");
+    assert_eq!(state("C", 1), "done", "{grid}");
+    // Signed off with nothing removed: no copy is needed.
+    assert_eq!(state("C", 2), "skipped", "{grid}");
+    assert_eq!(grid["steps"][1]["counts"]["done"], 1, "{grid}");
     let bobs = s["reviewer_rows"]
         .as_array()
         .unwrap()
@@ -340,7 +370,101 @@ fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
         "assign_cases",
         "distribute_cases",
         "my_work",
+        "list_templates",
+        "get_template",
+        "check_template",
     ] {
         assert!(names.contains(&n), "{n}");
     }
+}
+
+#[test]
+fn templates_are_listed_shown_and_checked() {
+    let t = start(|d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        ..Config::default()
+    });
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &ConnectOptions::default()).unwrap();
+    let tok = admin.token();
+    let r = call(&t, tok, "list_templates", json!({}));
+    assert!(r["isError"].is_null(), "{r}");
+    let list: Value = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 6, "{list:?}");
+    let runnable: Vec<&str> = list
+        .iter()
+        .filter(|t| t["runnable"] == true)
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(runnable, ["phi-review"]);
+    let qc = list.iter().find(|t| t["id"] == "slide-qc").unwrap();
+    assert!(
+        qc["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m == "qc.tissue"),
+        "{qc}"
+    );
+
+    let mif = ok(&call(
+        &t,
+        tok,
+        "get_template",
+        json!({"template": "mif-immunoprofile@1"}),
+    ))
+    .clone();
+    assert_eq!(mif["id"], "mif-immunoprofile");
+    assert!(mif["toml"].as_str().unwrap().contains("[[step]]"));
+    let sign = mif["step"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "sign-out")
+        .unwrap();
+    assert_eq!(sign["basis"], "sourced", "{sign}");
+    let e = call(&t, tok, "get_template", json!({"template": "nope"}));
+    assert_eq!(e["isError"], true, "{e}");
+
+    // A broken template: a step needs one that is not there.
+    let bad = r#"
+id = "mine"
+version = 1
+name = "Mine"
+unit = "slide"
+
+[[step]]
+id = "a"
+kind = "auto"
+command = "phi.check"
+needs = ["zzz"]
+"#;
+    let c = ok(&call(&t, tok, "check_template", json!({"toml": bad}))).clone();
+    assert_eq!(c["ok"], false, "{c}");
+    assert!(c["problems"].to_string().contains("zzz"), "{c}");
+    let good = bad.replace("needs = [\"zzz\"]\n", "");
+    let c = ok(&call(&t, tok, "check_template", json!({"toml": good}))).clone();
+    assert_eq!(c["ok"], true, "{c}");
+    assert_eq!(c["runnable"], true, "{c}");
+
+    // Only runnable templates can start a run.
+    let p = ok(&call(&t, tok, "create_project", json!({"name": "QC"})))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let e = call(
+        &t,
+        tok,
+        "create_workflow",
+        json!({"project": p, "name": "QC", "template": "slide-qc"}),
+    );
+    assert_eq!(e["isError"], true, "{e}");
+    assert!(
+        e["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("can't be run yet"),
+        "{e}"
+    );
 }

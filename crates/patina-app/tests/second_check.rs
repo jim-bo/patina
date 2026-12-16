@@ -272,6 +272,9 @@ fn a_second_reviewer_sends_back_then_confirms() {
     assert!(alice.query_by_label("Review progress: Biopsies").is_some());
     assert!(alice.query_by_label("second check: every slide").is_some());
     assert!(alice.query_by_label("1 / 1").is_some());
+    // The run's steps, from the PHI review template.
+    assert!(alice.query_by_label("Steps (phi-review@1)").is_some());
+    assert!(alice.query_by_label("De-identified copy").is_some());
     assert!(alice.query_all_by_label("Signed off").count() >= 2);
     if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
         let out = std::path::PathBuf::from(out);

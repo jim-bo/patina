@@ -584,6 +584,18 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
+    /// Show or close one of the Workflows section's windows: `my-work` or
+    /// `templates` (with `select`, the template shown first).
+    fn workflow_window(
+        &mut self,
+        which: &str,
+        show: bool,
+        select: Option<&str>,
+    ) -> Result<Value, String> {
+        let _ = (which, show, select);
+        Err("windows are not available here".into())
+    }
+
     /// Ask the app to show its sign-in dialog, with `url` filled in.
     fn request_sign_in(&mut self, url: Option<&str>) {
         let _ = url;
@@ -788,11 +800,12 @@ pub enum Menu {
     Image,
     Objects,
     Analyze,
+    Workflows,
     Data,
 }
 
 impl Menu {
-    pub const ALL: [Menu; 8] = [
+    pub const ALL: [Menu; 9] = [
         Menu::File,
         Menu::Edit,
         Menu::View,
@@ -800,6 +813,7 @@ impl Menu {
         Menu::Image,
         Menu::Objects,
         Menu::Analyze,
+        Menu::Workflows,
         Menu::Data,
     ];
 
@@ -812,6 +826,7 @@ impl Menu {
             Menu::Image => "Image",
             Menu::Objects => "Objects",
             Menu::Analyze => "Analyze",
+            Menu::Workflows => "Workflows",
             Menu::Data => "Data",
         }
     }

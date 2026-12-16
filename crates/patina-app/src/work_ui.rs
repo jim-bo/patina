@@ -319,6 +319,8 @@ pub struct WorkflowProgress {
     pub summary: Summary,
     pub cases: Vec<CaseRow>,
     pub reviewers: Vec<serde_json::Value>,
+    /// Each step of the run's template with each slide's state.
+    pub grid: Option<patina_core::workflow::RunGrid>,
 }
 
 /// The owner's progress window for one server project: its workflows as
@@ -340,6 +342,7 @@ impl Progress {
                     summary: serde_json::from_value(v["summary"].clone()).unwrap_or_default(),
                     cases: serde_json::from_value(v["case_rows"].clone()).unwrap_or_default(),
                     reviewers: v["reviewer_rows"].as_array().cloned().unwrap_or_default(),
+                    grid: serde_json::from_value(v["grid"].clone()).ok(),
                 })
             })
             .collect();
@@ -388,6 +391,21 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
         .default_width(760.0)
         .resizable(true)
         .show(ctx, |ui| {
+            // The buttons first, so a long list never pushes them out of
+            // the window.
+            let row = egui::vec2(ui.available_width(), 24.0);
+            ui.allocate_ui_with_layout(
+                row,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    if ui.button("Close").clicked() {
+                        open = false;
+                    }
+                    if ui.button("Reload").clicked() {
+                        pending.push(("workflow.progress", args(json!({}))));
+                    }
+                },
+            );
             if p.workflows.is_empty() {
                 ui.weak("No review set up yet. Use Set up review… to hand the cases out.");
             }
@@ -399,14 +417,6 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
                         ui.add_space(14.0);
                     }
                 });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Close").clicked() {
-                    open = false;
-                }
-                if ui.button("Reload").clicked() {
-                    pending.push(("workflow.progress", args(json!({}))));
-                }
-            });
         });
     if !open {
         pending.push(("workflow.progress", args(json!({ "close": true }))));
@@ -461,6 +471,15 @@ fn workflow_progress(
         count(ui, s.unassigned, "unassigned", tokens::WARNING);
     });
     stage_bar(ui, s);
+    if let Some(g) = &w.grid {
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(format!("Steps ({})", g.template))
+                .small()
+                .color(tokens::TEXT_WEAK),
+        );
+        crate::workflows_ui::step_strip(ui, g);
+    }
     ui.add_space(6.0);
     if s.unassigned > 0
         && ui

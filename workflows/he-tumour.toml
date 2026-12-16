@@ -1,0 +1,81 @@
+# Tissue and tumour segmentation on H&E: a common pattern rather than one
+# published protocol, so every step is marked assumed.
+id = "he-tumour"
+version = 1
+name = "Tissue and tumour segmentation (H&E)"
+description = "Slide QC, a tissue classifier for tumour, stroma and necrosis, a person accepts or edits the tumour region, then cells are detected and measured in it."
+unit = "slide"
+roles = ["pathologist"]
+
+[[step]]
+id = "qc"
+name = "Slide QC"
+kind = "auto"
+on = "slide"
+command = "qc.tissue"
+basis = "assumed"
+
+[[step]]
+id = "classify"
+name = "Classify tissue"
+kind = "auto"
+on = "slide"
+needs = ["qc"]
+command = "classify.pixels"
+args = { classes = ["Tumour", "Stroma", "Necrosis"] }
+outputs = ["annotations:tissue-classes"]
+basis = "assumed"
+
+[[step]]
+id = "region"
+name = "Accept the tumour region"
+kind = "human"
+on = "slide"
+needs = ["classify"]
+role = "pathologist"
+basis = "assumed"
+help = "Edit the tumour region the classifier drew, or accept it."
+
+[step.sheet]
+items = [
+  { id = "tumour", type = "accept-objects", layer = "annotations:tissue-classes", class = "Tumour" },
+  { id = "adequate", type = "choice", question = "Is there enough tumour to analyse?", options = ["yes", "no"] },
+]
+outcome = { from = "adequate", stop_on = ["no"] }
+
+[[step]]
+id = "detect"
+name = "Detect cells"
+kind = "auto"
+on = "slide"
+needs = ["region"]
+command = "analysis.detect"
+args = { region = "region.tumour" }
+outputs = ["detections"]
+basis = "assumed"
+
+[[step]]
+id = "measure"
+name = "Measure"
+kind = "auto"
+on = "slide"
+needs = ["detect"]
+command = "multiplex.measure"
+outputs = ["detections"]
+basis = "assumed"
+
+[[step]]
+id = "counts"
+name = "Review counts"
+kind = "human"
+on = "slide"
+needs = ["measure"]
+role = "pathologist"
+sign_off = "person"
+basis = "assumed"
+
+[step.sheet]
+items = [
+  { id = "counts", type = "table", source = "detections" },
+  { id = "right", type = "choice", question = "Are the counts right?", options = ["yes", "no"] },
+]
