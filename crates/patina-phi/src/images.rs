@@ -253,6 +253,7 @@ fn overlap(a: &[f32; 4], b: &[f32; 4]) -> bool {
 }
 
 /// An image as tightly packed 8-bit RGB.
+#[derive(Clone)]
 pub struct Rgb {
     pub width: u32,
     pub height: u32,
@@ -301,14 +302,26 @@ pub fn overview(src: &dyn TileSource) -> Option<(Rgb, f64)> {
     let level = (0..levels.len())
         .find(|&l| levels[l].width.max(levels[l].height) <= u64::from(OVERVIEW_MAX))
         .unwrap_or(levels.len().saturating_sub(1));
-    let lv = levels.get(level)?;
-    let (w, h) = (lv.width.min(8192) as u32, lv.height.min(8192) as u32);
+    let img = stitch(src, level, 8192)?;
+    let down = info.width() as f64 / f64::from(img.width.max(1));
+    Some((img, down))
+}
+
+/// One level of an RGB slide, stitched from its tiles, at most `max` on
+/// each side.
+fn stitch(src: &dyn TileSource, level: usize, max: u64) -> Option<Rgb> {
+    let info = src.info();
+    let lv = info.levels.get(level)?;
+    let (w, h) = (lv.width.min(max) as u32, lv.height.min(max) as u32);
     let (cols, rows) = info.tile_grid(level as u32)?;
-    let mut out = vec![255u8; (w * h * 3) as usize];
+    let mut out = vec![255u8; (w as usize) * (h as usize) * 3];
     for row in 0..rows {
         for col in 0..cols {
             let key = TileKey::new(level as u32, col, row);
             let (x0, y0, _, _) = info.tile_bounds(key)?;
+            if x0 >= u64::from(w) || y0 >= u64::from(h) {
+                continue;
+            }
             let Some(t) = pollster::block_on(src.tile(key))
                 .ok()
                 .as_ref()
@@ -328,15 +341,84 @@ pub fn overview(src: &dyn TileSource) -> Option<(Rgb, f64)> {
             }
         }
     }
-    let down = info.width() as f64 / f64::from(w.max(1));
-    Some((
-        Rgb {
-            width: w,
-            height: h,
-            pixels: out,
-        },
-        down,
-    ))
+    Some(Rgb {
+        width: w,
+        height: h,
+        pixels: out,
+    })
+}
+
+/// Largest side [`at_resolution`] reads.
+pub const RESOLUTION_MAX: u32 = 12_000;
+
+/// The whole slide at about `um_per_px`: the finest pyramid level that is
+/// not finer than it is stitched, then averaged down by a whole number.
+/// Returns the image and its downsample from level 0 (its pixels are
+/// `mpp x down` µm).
+pub fn at_resolution(src: &dyn TileSource, um_per_px: f64) -> Result<(Rgb, f64), String> {
+    let info = src.info();
+    if !matches!(info.channels, patina_core::Channels::Rgb) {
+        return Err("pixel classifiers read brightfield (RGB) slides".into());
+    }
+    let mpp = info
+        .microns_per_pixel
+        .filter(|m| *m > 0.0)
+        .ok_or("the slide has no pixel size, so it can't be read at a resolution in µm")?;
+    let want = (um_per_px / mpp).max(1.0);
+    let full = info.width() as f64;
+    let downs: Vec<f64> = info
+        .levels
+        .iter()
+        .map(|l| full / l.width.max(1) as f64)
+        .collect();
+    let level = (0..downs.len())
+        .filter(|&l| downs[l] <= want * 1.01)
+        .max_by(|&a, &b| downs[a].total_cmp(&downs[b]))
+        .unwrap_or(0);
+    let k = ((want / downs[level]).round() as u32).max(1);
+    let lv = &info.levels[level];
+    let (ow, oh) = (
+        lv.width.div_ceil(u64::from(k)),
+        lv.height.div_ceil(u64::from(k)),
+    );
+    if ow.max(oh) > u64::from(RESOLUTION_MAX) {
+        return Err(format!(
+            "at {um_per_px} µm the slide is {ow} x {oh} pixels; use a coarser resolution (at most {RESOLUTION_MAX} on a side)"
+        ));
+    }
+    let img = stitch(src, level, u64::MAX).ok_or("could not read the slide")?;
+    Ok((shrink(&img, k), downs[level] * f64::from(k)))
+}
+
+/// Average `img` down by `k` in each direction.
+pub fn shrink(img: &Rgb, k: u32) -> Rgb {
+    if k <= 1 {
+        return img.clone();
+    }
+    let (w, h, k) = (img.width as usize, img.height as usize, k as usize);
+    let (ow, oh) = (w.div_ceil(k), h.div_ceil(k));
+    let mut sum = vec![[0u32; 4]; ow * oh];
+    for y in 0..h {
+        for x in 0..w {
+            let p = &img.pixels[(y * w + x) * 3..(y * w + x) * 3 + 3];
+            let c = &mut sum[(y / k) * ow + x / k];
+            c[0] += u32::from(p[0]);
+            c[1] += u32::from(p[1]);
+            c[2] += u32::from(p[2]);
+            c[3] += 1;
+        }
+    }
+    Rgb {
+        width: ow as u32,
+        height: oh as u32,
+        pixels: sum
+            .iter()
+            .flat_map(|c| {
+                let n = c[3].max(1);
+                [(c[0] / n) as u8, (c[1] / n) as u8, (c[2] / n) as u8]
+            })
+            .collect(),
+    }
 }
 
 /// A part of an image, with `pad` pixels around it.

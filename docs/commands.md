@@ -38,6 +38,16 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `catalog.add-to-project` | Add public slides to project | yes |  |  | Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:&lt;id&gt;, and slides go into a dataset per label. The dataset's annotation layers (such as CAMELYON16's tumour contours) come too, as locked annotations credited to their maker, unless layers says otherwise. Slide images are not downloaded or changed. |
 | `catalog.add-layer` | Add annotation layers | yes |  |  | Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-&lt;dataset&gt;-&lt;layer&gt;-&lt;n&gt;; detection layers (such as IDC's nuclei on TCGA-UVM) become detections whose parent is &lt;dataset&gt;/&lt;layer&gt;. Adding a layer again replaces its shapes or detections; other annotations and detections stay. |
 
+## `classify`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `classify.dialog` | Pixel classifier… | yes |  |  | Open the pixel classifier dialog: the open slide's annotation classes to learn from, and the classifiers kept. Returns both. |
+| `classify.train` | Train pixel classifier | yes |  |  | Train a pixel classifier on the area annotations of the given classes on slides (default the open slide): a random forest on stain, texture and edge features at one resolution. Kept in the settings folder; returns its accuracy on held-back example pixels. |
+| `classify.pixels` | Apply pixel classifier | yes |  |  | Label every pixel of slides with a pixel classifier: one annotation per class (replacing the classifier's earlier ones) and each class's area in mm² as pairs under source classify. Glass is left out. |
+| `classify.list` | List pixel classifiers | yes | yes |  | The pixel classifiers kept: name, classes, resolution, accuracy, example pixels per class. |
+| `classify.delete` | Delete pixel classifier | yes |  |  | Delete a kept pixel classifier. Annotations it made stay. |
+
 ## `compare`
 
 | Command | Label | Args | Read | Notes | What it does |

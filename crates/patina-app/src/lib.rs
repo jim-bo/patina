@@ -35,6 +35,8 @@ mod objects;
 mod overview;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod phi;
+#[cfg(not(target_arch = "wasm32"))]
+mod pixels;
 mod prefs;
 mod project;
 mod project_cmds;

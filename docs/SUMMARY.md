@@ -11,6 +11,7 @@
 
 - [The slide library and projects](projects.md)
 - [Cell detection and measurements](analysis.md)
+- [Pixel classifier](pixel-classifier.md)
 - [Multiplex](multiplex.md)
 - [Comparing slides](compare.md)
 - [Explore](explore.md)
