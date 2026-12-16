@@ -274,6 +274,13 @@ Rules:
 "Owner" is the slide's owner plus certifiers. A group setting can relax the
 defaults (a clinical group working on identified data under its own approval).
 
+**`public_source`** (built 2026-12-16, C4 of the Data catalog): a slide
+streamed from a public dataset in Patina's catalog and added without a check.
+Its publisher released it, so it allows what `deidentified` allows. It is set
+only when the slide is added (never by hand, never over another state), only
+for `s3://`, `gs://` and `https://` slides, and a later check that finds
+something makes it `flagged`. See `docs/reference/catalog.md`.
+
 ### One place to enforce it
 
 - `patina_core::phi` holds `PhiState`, `PhiAction` and

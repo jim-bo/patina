@@ -357,6 +357,7 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
             }))
         }
         "add" => add_to_project(h, args, config.as_deref()),
+        "plan" => plan(h, args, config.as_deref()),
         "add-layer" => add_layer(h, args, config.as_deref()),
         "open" => {
             let url = match args["url"].as_str() {
@@ -403,6 +404,137 @@ fn dataset_name(label: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The slides of a resolved dataset that `args` chooses (`slides`,
+/// `filter`, `where`), with the entry and its lock.
+fn chosen_rows<H: CatalogHost>(
+    h: &mut H,
+    args: &Value,
+    config: Option<&std::path::Path>,
+) -> Result<(Entry, Lock, Vec<patina_catalog::LockRow>), String> {
+    let id = need(args, "id")?;
+    let q = slide_query(args);
+    let wanted: Vec<String> = args["slides"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let lock = h
+        .catalog_panel()
+        .load_lock(&id, config)
+        .cloned()
+        .ok_or_else(|| format!("{id} is not resolved yet: run catalog.resolve first"))?;
+    let entry = h
+        .catalog_panel()
+        .entries(config)
+        .iter()
+        .find(|e| e.id == id)
+        .cloned()
+        .ok_or_else(|| format!("no dataset {id} in the catalog"))?;
+    let picked: Vec<patina_catalog::LockRow> = patina_catalog::slide_rows(&entry, &lock)
+        .into_iter()
+        .filter(|r| {
+            wanted.is_empty()
+                || wanted
+                    .iter()
+                    .any(|w| *w == r.lock.slide || *w == r.lock.key)
+        })
+        .filter(|r| q.matches(r))
+        .map(|r| r.lock.clone())
+        .collect();
+    if picked.is_empty() {
+        return Err(format!("{id} has no slides that match"));
+    }
+    Ok((entry, lock, picked))
+}
+
+/// `catalog.plan`: what `catalog.add-to-project` with the same arguments
+/// would do, without doing it: the slides (streamed, nothing copied) and
+/// those that are download-only, cases and datasets, each annotation
+/// layer's files still to fetch against the free space where they go, and
+/// whether the slides are checked for PHI.
+fn plan<H: CatalogHost>(
+    h: &mut H,
+    args: &Value,
+    config: Option<&std::path::Path>,
+) -> Result<Value, String> {
+    let (entry, lock, picked) = chosen_rows(h, args, config)?;
+    let phi_check = args["phi_check"].as_bool().unwrap_or(false);
+    let (rows, skipped): (Vec<_>, Vec<_>) = picked.iter().partition(|r| r.action == "stream");
+    let cases: std::collections::BTreeSet<&str> = rows.iter().map(|r| r.case.as_str()).collect();
+    let mut datasets: std::collections::BTreeMap<String, usize> = Default::default();
+    for r in &rows {
+        let n = dataset_name(&r.dataset);
+        if !n.is_empty() {
+            *datasets.entry(n).or_default() += 1;
+        }
+    }
+    let dir = files_dir(config, &entry.id);
+    let free = {
+        let mut d = dir.as_path();
+        loop {
+            if d.exists() || d.parent().is_none() {
+                break patina_catalog::free_space(d);
+            }
+            d = d.parent().unwrap_or(d);
+        }
+    };
+    let chosen_layers = pick_layers(&entry, args)?;
+    let mut fetch_total = 0u64;
+    let layers: Vec<Value> = chosen_layers
+        .iter()
+        .map(|l| {
+            let files: Vec<patina_catalog::LockRow> = rows
+                .iter()
+                .filter_map(|r| l.row_for(&lock, &r.slide))
+                .collect();
+            let refs: Vec<&patina_catalog::LockRow> = files.iter().collect();
+            let need = patina_catalog::bytes_needed(&refs, &dir);
+            fetch_total += need;
+            json!({
+                "id": l.id,
+                "title": l.title,
+                "becomes": l.becomes,
+                "slides": files.len(),
+                "bytes": files.iter().map(|f| f.size).sum::<u64>(),
+                "bytes_to_fetch": need,
+            })
+        })
+        .collect();
+    // The same 1 GB spare `patina catalog fetch` keeps.
+    let fits = free.is_none_or(|f| fetch_total.saturating_add(1 << 30) <= f);
+    let target = match (h.project(), h.project_server_url()) {
+        (None, _) => json!({"kind": "library"}),
+        (Some(_), Some(url)) => json!({"kind": "server project", "server": url}),
+        (Some(_), None) => json!({"kind": "project on this computer"}),
+    };
+    Ok(json!({
+        "id": entry.id,
+        "title": entry.title,
+        "version": lock.version,
+        "licence": entry.licence,
+        "terms": entry.terms,
+        "target": target,
+        "slides": rows.len(),
+        "cases": cases.len(),
+        "datasets": datasets,
+        "stream_bytes": rows.iter().map(|r| r.size).sum::<u64>(),
+        "copied_bytes": 0,
+        "download_only": skipped.iter().map(|r| r.slide.as_str()).collect::<Vec<_>>(),
+        "layers": layers,
+        "fetch_bytes": fetch_total,
+        "free_bytes": free,
+        "fits": fits,
+        "phi": if phi_check {
+            json!({"check": true, "state": "flagged or no_findings, as the check finds"})
+        } else {
+            json!({"check": false, "state": patina_core::setup::PUBLIC_SOURCE})
+        },
+    }))
+}
+
 /// `catalog.add-to-project`: put a resolved dataset's streamable slides in
 /// the open project (or the library), record what the catalog says about
 /// each one as key-values on its project entry, and group them into
@@ -416,42 +548,12 @@ fn add_to_project<H: CatalogHost>(
     use patina_core::project::NewSlide;
 
     let id = need(args, "id")?;
-    let q = slide_query(args);
-    let wanted: Vec<String> = args["slides"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
     let group = args["group"].as_bool().unwrap_or(true);
-    let lock = h
-        .catalog_panel()
-        .load_lock(&id, config)
-        .cloned()
-        .ok_or_else(|| format!("{id} is not resolved yet: run catalog.resolve first"))?;
-    let entry_now = h
-        .catalog_panel()
-        .entries(config)
-        .iter()
-        .find(|e| e.id == id)
-        .cloned()
-        .ok_or_else(|| format!("no dataset {id} in the catalog"))?;
-    let picked: Vec<&patina_catalog::LockRow> = patina_catalog::slide_rows(&entry_now, &lock)
-        .into_iter()
-        .filter(|r| {
-            wanted.is_empty()
-                || wanted
-                    .iter()
-                    .any(|w| *w == r.lock.slide || *w == r.lock.key)
-        })
-        .filter(|r| q.matches(r))
-        .map(|r| r.lock)
-        .collect();
-    if picked.is_empty() {
-        return Err(format!("{id} has no slides that match"));
-    }
+    // Public data is not checked for PHI unless asked (the slides are
+    // marked public_source instead).
+    let phi_check = args["phi_check"].as_bool().unwrap_or(false);
+    let (_, lock, picked) = chosen_rows(h, args, config)?;
+    let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
     let (rows, skipped): (Vec<_>, Vec<_>) = picked.into_iter().partition(|r| r.action == "stream");
     if rows.is_empty() {
         return Err(format!(
@@ -478,6 +580,7 @@ fn add_to_project<H: CatalogHost>(
             NewSlide {
                 name: r.slide.clone(),
                 uri: r.url.clone(),
+                public_source: (!phi_check).then(|| id.clone()),
                 ..Default::default()
             },
         ))
@@ -530,10 +633,33 @@ fn add_to_project<H: CatalogHost>(
         }
         None => Vec::new(),
     };
+    // Asked to check: a server checks slides as they are added; on this
+    // computer the check runs here, one slide after another.
+    let phi = if !phi_check {
+        json!({"checked": false, "state": patina_core::setup::PUBLIC_SOURCE})
+    } else if h.project_server_url().is_some() {
+        json!({"checked": "by the server, in the background"})
+    } else {
+        let (store, p) = h.project().ok_or("no project is open")?;
+        let mut flagged = 0;
+        let mut failed = Vec::new();
+        for (sid, r) in ids.iter().zip(&rows) {
+            match crate::phi::check_and_record(store.as_ref(), &p, sid, &r.url, true) {
+                Ok((report, _)) => {
+                    if report.status == patina_phi::Status::Flagged {
+                        flagged += 1;
+                    }
+                }
+                Err(e) => failed.push(json!({"slide": r.slide, "error": e})),
+            }
+        }
+        json!({"checked": ids.len() - failed.len(), "flagged": flagged, "failed": failed})
+    };
     h.project_changed();
     Ok(json!({
         "added": ids.len(),
         "ids": ids,
+        "phi": phi,
         "layers": layers,
         "datasets": counts,
         "skipped": skipped.iter().map(|r| r.slide.as_str()).collect::<Vec<_>>(),
@@ -1102,6 +1228,19 @@ impl Extension for CatalogCommands {
         to_project["where"] = json!({"type": "string", "description": "Field terms, as for catalog.slides: organ:prostate fixative:formalin"});
         to_project["group"] = json!({"type": "boolean", "description": "Put slides in a dataset per catalog label, such as Normal and Tumor (default true)"});
         to_project["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers to add with the slides, by id from catalog.show (default: all the dataset has; [] for none)"});
+        to_project["phi_check"] = json!({"type": "boolean", "description": "Check the slides for PHI as they are added (default false: a public dataset's slides were released by their publisher, so they are marked public_source instead)"});
+        r.add(
+            Command::with_args(
+                "catalog.plan",
+                "Plan adding public slides",
+                Menu::Data,
+                obj(to_project.clone(), &["id"]),
+                |v: &mut dyn Viewer, args: &Value| v.catalog("plan", args),
+            )
+            .hidden()
+            .read_only()
+            .describe("What catalog.add-to-project with the same arguments would do, without doing it: where the slides go, how many slides, cases and datasets, their size at the source (they stream; nothing is copied), slides that are download-only and left out, each annotation layer's slides and the bytes still to fetch for it against the free disk space (fits), and whether the slides are checked for PHI (by default not: public data is marked public_source). Use it before a large load."),
+        );
         r.add(
             Command::with_args(
                 "catalog.add-to-project",
@@ -1171,6 +1310,9 @@ pub struct AddRequest {
     pub project: String,
     /// Annotation layers to add with the slides, by id.
     pub layers: Vec<String>,
+    /// Check the slides for PHI as they are added ("Scan for PHI as they
+    /// load"); off by default for public data.
+    pub phi_check: bool,
 }
 
 /// A background job the window shows: an add to a server, or a download.
@@ -1248,6 +1390,8 @@ pub struct Browse {
     /// Annotation layers unticked (`<dataset>/<layer>`); the rest come
     /// with Add.
     layers_off: std::collections::BTreeSet<String>,
+    /// "Scan for PHI as they load", off by default.
+    phi_check: bool,
 }
 
 fn gb(b: u64) -> String {
@@ -1260,6 +1404,7 @@ fn gb(b: u64) -> String {
 
 impl CatalogPanel {
     /// Start registering `rows` in a server project, in the background.
+    #[allow(clippy::too_many_arguments)]
     pub fn start_server_add(
         &mut self,
         store: std::sync::Arc<patina_remote::ServerStore>,
@@ -1270,6 +1415,7 @@ impl CatalogPanel {
         // The annotation layers to put on the slides, and the folder their
         // files are fetched into.
         (layers, files): (Vec<patina_catalog::Layer>, PathBuf),
+        phi_check: bool,
     ) {
         let job = CatalogJob::new(
             format!("Adding {} slides to {project}", rows.len()),
@@ -1290,6 +1436,7 @@ impl CatalogPanel {
                     &pid,
                     &lock,
                     &rows,
+                    phi_check,
                     &mut |done, _, _| set(&|p| p.done = done as u64),
                 )?;
                 let mut msg = format!(
@@ -2288,8 +2435,11 @@ fn action_bar(
                     .filter(|l| !panel.browse.layers_off.contains(&l.tag(&e.id)))
                     .map(|l| l.id.clone())
                     .collect(),
+                phi_check: panel.browse.phi_check,
             });
         }
+        ui.checkbox(&mut panel.browse.phi_check, "Scan for PHI as they load")
+            .on_hover_text("Off by default: a public dataset's slides were released by their publisher, so they are marked public source instead of checked. Tick to run Patina's PHI check on each slide as it is added.");
     });
     ui.label(
         egui::RichText::new(format!(

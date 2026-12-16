@@ -382,6 +382,12 @@ pub trait Viewer {
         None
     }
 
+    /// The server the open project is on; `None` for a project on this
+    /// computer (or none open).
+    fn project_server_url(&self) -> Option<String> {
+        None
+    }
+
     /// Project data changed: views reload, and new slides get their
     /// thumbnails and file details read in the background.
     fn project_changed(&mut self) {}

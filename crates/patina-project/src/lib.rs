@@ -1704,6 +1704,18 @@ impl ProjectStore for LocalStore {
             tx.commit()?;
             Ok(id)
         })?;
+        // A public dataset's slide, added without a PHI check, is marked as
+        // released by its publisher (never over a status already set).
+        if let Some(ds) = patina_core::setup::marks_public(&slide)
+            && self.phi_of(id)? == "unknown"
+        {
+            self.write_phi(
+                &[id],
+                patina_core::setup::PUBLIC_SOURCE,
+                &format!("public dataset {ds}, added without a PHI check"),
+                &actor,
+            )?;
+        }
         Ok(id.to_string())
     }
 

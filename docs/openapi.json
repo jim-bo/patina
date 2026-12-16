@@ -9378,6 +9378,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "public_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The public dataset (catalog id) a streamed slide comes from, when it\nis added without a PHI check: the store marks it `public_source`\n(see [`crate::setup::PUBLIC_SOURCE`]). Ignored for files that are not\nURLs."
           }
         }
       },
@@ -10007,6 +10014,13 @@
               "null"
             ],
             "description": "Where the key-values come from: `user` (the default), or\n`catalog:<id>` for what a public dataset's catalog says about each\nslide."
+          },
+          "phi_check": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a `catalog:<id>` source: check the slides for PHI as they are\nadded. Off by default, since a public dataset's slides were released\nby their publisher; they are marked `public_source` instead. Other\nsources are always checked as the server is set up to."
           }
         }
       },
@@ -10086,6 +10100,10 @@
           "existing": {
             "type": "boolean",
             "description": "The project already had this file; its record was reused."
+          },
+          "public_source": {
+            "type": "boolean",
+            "description": "Added from a public dataset without a PHI check: `public_source`."
           },
           "error": {
             "type": [

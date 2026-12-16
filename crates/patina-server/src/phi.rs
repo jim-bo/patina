@@ -51,7 +51,12 @@ pub const CHECKER: &str = "phi-check";
 
 /// Statuses the check may replace; `contains_phi` and `deidentified` are a
 /// person's and stay.
-const REPLACEABLE: [&str; 3] = ["unknown", "flagged", "no_findings"];
+const REPLACEABLE: [&str; 4] = [
+    "unknown",
+    "flagged",
+    "no_findings",
+    patina_core::setup::PUBLIC_SOURCE,
+];
 
 static READER: Mutex<Option<Arc<Ocrs>>> = Mutex::new(None);
 
@@ -73,6 +78,45 @@ fn reader(models: &Path) -> Option<Arc<Ocrs>> {
 }
 
 impl Server {
+    /// Mark slides added from public dataset `dataset` as `public_source`
+    /// (never over a status already set), recorded and audited as the
+    /// person who added them.
+    pub(crate) fn mark_public_source(
+        &self,
+        user: &User,
+        project: &str,
+        slides: &[String],
+        dataset: &str,
+    ) {
+        let fresh: Vec<String> = slides
+            .iter()
+            .filter(|s| self.db.phi(project, s).is_ok_and(|p| p == "unknown"))
+            .cloned()
+            .collect();
+        if fresh.is_empty() {
+            return;
+        }
+        let state = patina_core::setup::PUBLIC_SOURCE;
+        match self.db.set_phi(project, &fresh, state, &user.login) {
+            Ok(old) => {
+                for (s, was) in fresh.iter().zip(&old) {
+                    self.audit(
+                        user,
+                        "phi_set",
+                        Some(project),
+                        Some(s),
+                        serde_json::json!({
+                            "from": was,
+                            "to": state,
+                            "reason": format!("public dataset {dataset}, added without a PHI check"),
+                        }),
+                    );
+                }
+            }
+            Err(e) => log::warn!("{project}: could not mark public slides: {e}"),
+        }
+    }
+
     /// Whether slides added to a project are checked for PHI (on unless
     /// `[phi] check_on_add = false` in `server.toml`).
     pub(crate) fn check_phi_on_add(&self) -> bool {

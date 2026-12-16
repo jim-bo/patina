@@ -500,6 +500,12 @@ const TOOLS: &[Tool] = &[
             if let Some(d) = a["dataset"].as_str() {
                 body["dataset"] = json!(d);
             }
+            if let Some(s) = a["source"].as_str() {
+                body["source"] = json!(s);
+            }
+            if let Some(c) = a["phi_check"].as_bool() {
+                body["phi_check"] = json!(c);
+            }
             Ok(ApiCall::with(
                 Method::POST,
                 format!("{}/slides/register", project(a)?),
