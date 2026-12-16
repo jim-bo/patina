@@ -92,9 +92,11 @@ fn free_at(_p: &Path) -> Option<u64> {
     None
 }
 
-/// Where [`fetch`] puts `row` in `dir`.
+/// Where [`fetch`] puts `row` in `dir`: its key's file name, or for a
+/// folder row (a DICOM series, key ending in `/`) its folder name.
 pub fn destination(row: &LockRow, dir: &Path) -> Option<PathBuf> {
     row.key
+        .trim_end_matches('/')
         .rsplit('/')
         .next()
         .filter(|n| !n.is_empty() && *n != "." && *n != "..")
@@ -109,6 +111,17 @@ pub fn bytes_needed(rows: &[&LockRow], dir: &Path) -> u64 {
             let Some(dest) = destination(r, dir) else {
                 return r.size;
             };
+            if r.key.ends_with('/') {
+                let have: u64 = std::fs::read_dir(&dest)
+                    .map(|rd| {
+                        rd.flatten()
+                            .filter_map(|e| e.metadata().ok())
+                            .map(|m| m.len())
+                            .sum()
+                    })
+                    .unwrap_or(0);
+                return r.size.saturating_sub(have.min(r.size));
+            }
             if std::fs::metadata(&dest).is_ok_and(|m| m.len() == r.size) {
                 return 0;
             }
@@ -180,6 +193,9 @@ fn hash<D: Digest>(path: &Path) -> Result<String, String> {
 /// download, and check it. A file already there that checks out is kept.
 pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
     let dest = destination(row, dir).ok_or_else(|| format!("bad key {:?}", row.key))?;
+    if row.key.ends_with('/') {
+        return fetch_folder(row, &dest);
+    }
     let name = dest
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -237,6 +253,48 @@ pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
         path: dest,
         downloaded: true,
         checked,
+    })
+}
+
+/// A folder row (a DICOM series): list the folder, check its total size
+/// against the lock, and fetch each file into `dest`, checked by its MD5
+/// when S3 gives one.
+fn fetch_folder(row: &LockRow, dest: &Path) -> Result<FetchOutcome, String> {
+    let rest = row
+        .url
+        .strip_prefix("s3://")
+        .ok_or_else(|| format!("{}: only s3:// folders can be fetched", row.url))?;
+    let (bucket, prefix) = rest
+        .split_once('/')
+        .ok_or_else(|| format!("{}: no folder", row.url))?;
+    let objects = crate::list_s3(bucket, prefix)?;
+    let total: u64 = objects.iter().map(|o| o.size).sum();
+    if total != row.size {
+        return Err(format!(
+            "{}: {total} bytes at the source, the lock says {} (changed since it was listed)",
+            row.url, row.size
+        ));
+    }
+    let mut downloaded = false;
+    for o in &objects {
+        let checksum = if o.etag.len() == 32 && o.etag.chars().all(|c| c.is_ascii_hexdigit()) {
+            format!("md5:{}", o.etag.to_ascii_lowercase())
+        } else {
+            String::new()
+        };
+        let file = LockRow {
+            key: o.key.clone(),
+            url: format!("s3://{bucket}/{}", o.key),
+            size: o.size,
+            checksum,
+            ..row.clone()
+        };
+        downloaded |= fetch(&file, dest)?.downloaded;
+    }
+    Ok(FetchOutcome {
+        path: dest.to_path_buf(),
+        downloaded,
+        checked: "size+md5".into(),
     })
 }
 

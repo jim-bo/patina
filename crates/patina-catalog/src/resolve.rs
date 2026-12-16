@@ -204,6 +204,9 @@ pub fn parse_checksums(text: &str) -> HashMap<String, String> {
 /// Ask the entry's source for its files and build the lock.
 pub fn resolve(entry: &Entry) -> Result<Lock, String> {
     let s = &entry.source;
+    if s.adapter == "idc" {
+        return crate::table::resolve_table(entry);
+    }
     if s.adapter != "s3" {
         return Err(format!(
             "{}: the {} adapter is not built yet (schema 1 resolves s3 sources)",

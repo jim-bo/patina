@@ -124,6 +124,78 @@ fn decode_component(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The objects under an `s3://bucket/prefix/` URL (anonymous listing,
+/// every page), as `s3://` URLs, sorted. For DICOM series, which are a
+/// folder of files.
+pub fn list_prefix(url: &str) -> Result<Vec<String>> {
+    let rest = url
+        .strip_prefix("s3://")
+        .ok_or_else(|| err(format!("{url}: only s3:// folders can be listed")))?;
+    let (bucket, prefix) = rest
+        .split_once('/')
+        .ok_or_else(|| err(format!("{url}: no folder after the bucket")))?;
+    let base = format!("https://{bucket}.s3.amazonaws.com/");
+    let fetcher = HttpFetcher::new(&base);
+    let mut out = Vec::new();
+    let mut token: Option<String> = None;
+    loop {
+        let mut q = format!("{base}?list-type=2&prefix={}", encode_query(prefix));
+        if let Some(t) = &token {
+            q.push_str(&format!("&continuation-token={}", encode_query(t)));
+        }
+        let body = fetcher.with_retries("list", || {
+            let resp = fetcher.agent.get(&q).call().map_err(classify)?;
+            resp.into_body()
+                .read_to_string()
+                .map_err(|e| Retry::Again(e.to_string()))
+        })?;
+        for k in xml_values(&body, "Key") {
+            out.push(format!("s3://{bucket}/{k}"));
+        }
+        token = xml_values(&body, "NextContinuationToken")
+            .into_iter()
+            .next();
+        if token.is_none() {
+            break;
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn encode_query(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The text of every `<name>…</name>` in an S3 listing, unescaped.
+fn xml_values(body: &str, name: &str) -> Vec<String> {
+    let (open, close) = (format!("<{name}>"), format!("</{name}>"));
+    let mut out = Vec::new();
+    let mut rest = body;
+    while let Some(i) = rest.find(&open) {
+        let after = &rest[i + open.len()..];
+        let Some(j) = after.find(&close) else { break };
+        out.push(
+            after[..j]
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'"),
+        );
+        rest = &after[j + close.len()..];
+    }
+    out
+}
+
 /// What a source has fetched and served; for the streaming gate (bytes
 /// fetched against file size) and for tests.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -522,6 +594,10 @@ impl ByteSource for HttpSource {
 
     fn name(&self) -> &str {
         &self.name
+    }
+
+    fn side_path(&self, name: &str) -> Option<PathBuf> {
+        self.disk.as_ref().map(|(_, dir)| dir.join(name))
     }
 
     fn location(&self) -> &str {

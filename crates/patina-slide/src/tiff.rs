@@ -827,7 +827,7 @@ impl Tiff {
 /// Set the component ids of a JPEG's frame header (SOF) to 'R', 'G', 'B',
 /// which decoders read as "no colour transform", and rename them the same
 /// way in each scan header (SOS) that refers to them.
-fn mark_jpeg_rgb(data: &mut [u8]) {
+pub(crate) fn mark_jpeg_rgb(data: &mut [u8]) {
     let mut old: Option<[u8; 3]> = None;
     let mut i = 2; // after SOI
     while i + 4 <= data.len() {
@@ -905,7 +905,7 @@ fn decode_jp2k(img: &Image, raw: &[u8]) -> Result<Vec<u8>> {
 
 /// Whether a JPEG 2000 codestream applies its multiple component transform:
 /// the MCT byte of the COD marker (FF52) in the main header.
-fn codestream_mct(cs: &[u8]) -> bool {
+pub(crate) fn codestream_mct(cs: &[u8]) -> bool {
     // Skip a JP2 box wrapper to the codestream (FF4F FF51).
     let start = cs.windows(2).position(|w| w == [0xFF, 0x4F]).unwrap_or(0);
     let mut i = start + 2;
@@ -927,7 +927,7 @@ fn codestream_mct(cs: &[u8]) -> bool {
 }
 
 /// Full-range BT.601 YCbCr to RGB, in place (JPEG's conversion).
-fn ycbcr_to_rgb(px: &mut [u8]) {
+pub(crate) fn ycbcr_to_rgb(px: &mut [u8]) {
     for p in px.as_chunks_mut::<3>().0 {
         let y = f32::from(p[0]);
         let cb = f32::from(p[1]) - 128.0;

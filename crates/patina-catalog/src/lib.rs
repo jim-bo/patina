@@ -24,6 +24,7 @@ pub mod layers;
 mod lock;
 mod resolve;
 pub mod search;
+pub mod table;
 
 pub mod cli;
 
@@ -32,6 +33,7 @@ pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
 pub use search::{Facet, FacetCount, Query, facet_counts, search};
+pub use table::{SlideTable, resolve_table, table};
 
 /// The catalog format version this crate reads.
 pub const SCHEMA: u32 = 1;
@@ -41,6 +43,10 @@ const BUILTIN: &[(&str, &str)] = &[
     (
         "camelyon16.toml",
         include_str!("../../../catalog/camelyon16.toml"),
+    ),
+    (
+        "cptac-ov.toml",
+        include_str!("../../../catalog/cptac-ov.toml"),
     ),
     (
         "orion-crc.toml",
@@ -125,8 +131,9 @@ pub struct Entry {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
-    /// `s3` in schema 1. `gcs`, `https-list`, `zenodo`, `idc`, `gdc` and the
-    /// rest of the design are later steps.
+    /// `s3`, or `idc` (Imaging Data Commons DICOM series, from a slide
+    /// table). `gcs`, `https-list`, `zenodo`, `gdc` and the rest of the
+    /// design are later steps.
     pub adapter: String,
     #[serde(default)]
     pub bucket: String,
@@ -146,6 +153,13 @@ pub struct Source {
     /// source no longer has is an error, not a silent drop.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keys: Vec<String>,
+    /// For `idc`: the IDC collection id, such as `cptac_ov`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub collection: String,
+    /// The entry's slide table in `catalog/tables/` (see [`table`]); an
+    /// `idc` entry's lock is built from it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub table: String,
 }
 
 fn yes() -> bool {
@@ -267,6 +281,20 @@ impl Entry {
                 return Err(format!("{}: unknown action {:?}", self.id, r.action));
             }
         }
+        if !["s3", "gcs", "idc"].contains(&self.source.adapter.as_str()) {
+            return Err(format!(
+                "{}: unknown adapter {:?}",
+                self.id, self.source.adapter
+            ));
+        }
+        if self.source.adapter == "idc"
+            && (self.source.collection.is_empty() || self.source.table.is_empty())
+        {
+            return Err(format!(
+                "{}: an idc source needs collection and table",
+                self.id
+            ));
+        }
         let mut seen = std::collections::BTreeSet::new();
         for l in &self.layers {
             l.check(&self.id)?;
@@ -282,6 +310,7 @@ impl Entry {
         match self.source.adapter.as_str() {
             "s3" => format!("s3://{}/{}", self.source.bucket, self.source.prefix),
             "gcs" => format!("gs://{}/{}", self.source.bucket, self.source.prefix),
+            "idc" => format!("idc:{}", self.source.collection),
             a => format!("{a}:{}", self.source.prefix),
         }
     }
@@ -493,7 +522,12 @@ mod tests {
         assert!(es.iter().any(|e| e.id == "orion-crc"));
         for e in &es {
             assert_eq!(e.schema, SCHEMA);
-            assert!(!e.files.is_empty(), "{} has file rules", e.id);
+            // An idc entry's rows come from its slide table instead.
+            assert!(
+                !e.files.is_empty() || e.source.adapter == "idc",
+                "{} has file rules",
+                e.id
+            );
         }
     }
 
