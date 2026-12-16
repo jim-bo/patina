@@ -6487,6 +6487,204 @@
         }
       }
     },
+    "/api/v1/images/{i}/info": {
+      "get": {
+        "tags": [
+          "pixels"
+        ],
+        "summary": "An image's size, pyramid levels, tile size, pixel size and channels",
+        "operationId": "image_info",
+        "parameters": [
+          {
+            "name": "i",
+            "in": "path",
+            "description": "Image id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlideInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{i}/tiles/{level}/{col}/{row}": {
+      "get": {
+        "tags": [
+          "pixels"
+        ],
+        "summary": "One tile of an image, as JPEG (or PNG for multichannel images)",
+        "operationId": "image_tile",
+        "parameters": [
+          {
+            "name": "i",
+            "in": "path",
+            "description": "Image id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "path",
+            "description": "Pyramid level, 0 = full resolution",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "u-int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "col",
+            "in": "path",
+            "description": "Tile column",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "u-int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "row",
+            "in": "path",
+            "description": "Tile row",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "u-int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "c",
+            "in": "query",
+            "description": "Channels to send, as 0,3,5",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tile",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{i}/associated/{name}": {
+      "get": {
+        "tags": [
+          "pixels"
+        ],
+        "summary": "An image's associated image, such as the label or macro",
+        "operationId": "image_associated",
+        "parameters": [
+          {
+            "name": "i",
+            "in": "path",
+            "description": "Image id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Associated image name, such as label or macro",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/slides/{s}/display": {
       "get": {
         "tags": [
