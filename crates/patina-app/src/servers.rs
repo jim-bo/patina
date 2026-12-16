@@ -71,6 +71,9 @@ pub struct ServerEntry {
     pub progress: Option<crate::work_ui::Progress>,
     /// A single sign-on in progress.
     pub waiting: Option<Waiting>,
+    /// The server's terms of use, while they wait to be accepted: nothing
+    /// else on the server works until they are.
+    pub terms: Option<patina_remote::store::Terms>,
     connecting: Option<Job<Result<ServerStore, String>>>,
 }
 
@@ -87,6 +90,7 @@ impl ServerEntry {
             work: None,
             progress: None,
             waiting: None,
+            terms: None,
             connecting: None,
         }
     }
@@ -113,6 +117,11 @@ impl ServerEntry {
             "connecting": self.connecting(),
             "error": self.error,
             "projects": self.projects.len(),
+            "terms": self.terms.as_ref().map(|t| json!({
+                "version": t.version,
+                "title": t.title,
+                "text": t.markdown,
+            })),
             "waiting": match &self.waiting {
                 None => Value::Null,
                 Some(Waiting::Browser { url }) => json!({ "browser": url }),
@@ -126,23 +135,54 @@ impl ServerEntry {
     }
 
     fn refresh_projects(&mut self) {
-        if let Some(s) = &self.store {
-            match s.server_projects() {
-                Ok(p) => {
-                    self.projects = p;
-                    self.error = None;
-                }
-                Err(e) => self.error = Some(e.to_string()),
+        let Some(s) = self.store.clone() else {
+            return;
+        };
+        if self.terms.is_some() {
+            return;
+        }
+        match s.server_projects() {
+            Ok(p) => {
+                self.projects = p;
+                self.error = None;
             }
-            self.work = s.my_work().ok();
+            Err(e) => {
+                // New terms since signing in: show them rather than the
+                // refusal.
+                if let Ok(me) = s.fetch_me()
+                    && me.terms_pending().is_some()
+                {
+                    self.load_terms(&s);
+                    return;
+                }
+                self.error = Some(e.to_string());
+            }
+        }
+        self.work = s.my_work().ok();
+    }
+
+    /// Fetch the terms of use to show.
+    fn load_terms(&mut self, s: &ServerStore) {
+        match s.terms() {
+            Ok(t) => {
+                self.terms = Some(t);
+                self.projects.clear();
+                self.work = None;
+                self.error = None;
+            }
+            Err(e) => self.error = Some(e.to_string()),
         }
     }
 
     fn connected(&mut self, store: ServerStore) {
         self.name = patina_core::ProjectStore::display_name(&store).to_owned();
         self.login = store.login_name().to_owned();
-        self.store = Some(Arc::new(store));
         self.error = None;
+        self.terms = None;
+        if store.me().terms_pending().is_some() {
+            self.load_terms(&store);
+        }
+        self.store = Some(Arc::new(store));
         self.refresh_projects();
     }
 }
@@ -491,6 +531,7 @@ impl Servers {
         e.projects.clear();
         e.work = None;
         e.waiting = None;
+        e.terms = None;
         e.connecting = None;
         let url = e.url.clone();
         #[cfg(not(target_arch = "wasm32"))]
@@ -507,12 +548,37 @@ impl Servers {
         Ok(())
     }
 
+    /// Accept the server's terms of use, as shown, and carry on.
+    pub fn accept_terms(&mut self, key: &str) -> Result<(), String> {
+        let e = self
+            .find_mut(key)
+            .ok_or_else(|| format!("no server {key}"))?;
+        let (Some(s), Some(t)) = (e.store.clone(), e.terms.as_ref()) else {
+            return Err(format!("{} has no terms waiting to be accepted", e.label()));
+        };
+        if let Err(err) = s.accept_terms(&t.version) {
+            // Changed since they were shown: show the new ones.
+            e.load_terms(&s);
+            return Err(err.to_string());
+        }
+        e.terms = None;
+        e.refresh_projects();
+        Ok(())
+    }
+
     /// Re-read a server's project list.
     pub fn refresh(&mut self, key: &str) -> Result<&ServerEntry, String> {
         let e = self
             .find_mut(key)
             .ok_or_else(|| format!("no server {key}"))?;
         e.refresh_projects();
+        if let Some(t) = &e.terms {
+            return Err(format!(
+                "{} asks you to accept its {} first (server.list shows them; server.accept-terms accepts)",
+                e.label(),
+                t.title.to_lowercase()
+            ));
+        }
         if let Some(err) = &e.error {
             return Err(err.clone());
         }

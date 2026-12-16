@@ -2187,6 +2187,10 @@ impl Viewer for State {
         self.servers.sign_out(server)
     }
 
+    fn accept_terms(&mut self, server: &str) -> Result<(), String> {
+        self.servers.accept_terms(server)
+    }
+
     fn server_store(&self, server: &str) -> Result<Arc<dyn patina_core::ProjectStore>, String> {
         Ok(self.servers.store(server)?)
     }

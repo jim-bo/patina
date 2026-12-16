@@ -46,7 +46,9 @@ Every error is JSON with a stable code and a sentence:
 
 The codes are `bad_request`, `unauthorized`, `forbidden`, `not_found`,
 `conflict` (with `expected` and `actual` revisions), `unsupported`,
-`rate_limited` (with `retry_after` seconds) and `internal`.
+`rate_limited` (with `retry_after` seconds), `terms_required` (the server has
+[terms of use](site.md#terms-of-use) the caller has not accepted yet) and
+`internal`.
 
 ## What it covers
 

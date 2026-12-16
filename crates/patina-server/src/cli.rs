@@ -543,7 +543,8 @@ fn theme(a: &Args, rest: &[String]) -> Result<(), String> {
             println!(
                 "Wrote a theme to {d}. Point [site] theme_dir at it in server.toml, then edit \
                  landing.md, custom.css, the images and templates/ (delete any template you \
-                 do not change, so it keeps up with Patina's).",
+                 do not change, so it keeps up with Patina's). To ask everyone to accept terms \
+                 of use, edit terms.md and set [site.terms] version.",
                 d = dir.display()
             );
             Ok(())
@@ -596,6 +597,7 @@ fn theme_init(dir: &std::path::Path) -> Result<(), String> {
         crate::site::LANDING.as_bytes().to_vec(),
     ));
     files.push((dir.join("custom.css"), CUSTOM_CSS.as_bytes().to_vec()));
+    files.push((dir.join("terms.md"), crate::site::TERMS.as_bytes().to_vec()));
     if let Some((p, _)) = files.iter().find(|(p, _)| p.exists()) {
         return Err(format!(
             "{} already exists; choose an empty folder",

@@ -109,3 +109,12 @@ ul.thumbs a { display: flex; flex-direction: column; gap: 2px; text-decoration: 
   border: 1px solid transparent; border-radius: 8px; padding: 6px; font-size: 13px; }
 ul.thumbs .thumb { width: 100%; }
 code.copy { user-select: all; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+
+/* Terms of use: wider than the other short pages, the text scrolls. */
+body.terms-page main { max-width: 720px; }
+.terms .lead { margin: 4px 0 0; }
+.terms-text { max-height: 55vh; overflow: auto; margin: 16px 0 4px; padding: 4px 18px; font-size: 15px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.terms-text h1 { font-size: 20px; }
+.terms-text h2 { font-size: 17px; }
+.terms form.inline { display: block; margin-top: 12px; }

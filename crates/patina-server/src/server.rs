@@ -453,10 +453,39 @@ impl FromRequestParts<Arc<Server>> for Caller {
             .db
             .user_for_token(&hash)?
             .ok_or_else(|| ApiError::unauthorized("the sign-in has expired; sign in again"))?;
+        if !terms_exempt(parts.uri.path())
+            && let Some(t) = st.terms_pending(&user)?
+        {
+            return Err(ApiError::terms_required(&t.title));
+        }
         Ok(Caller {
             user,
             token_hash: hash,
         })
+    }
+}
+
+/// API calls that work before the terms of use are accepted: who is
+/// signed in, the terms themselves, and signing in and out.
+fn terms_exempt(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/v1/me" | "/api/v1/terms" | "/api/v1/terms/accept"
+    ) || path.starts_with("/api/v1/auth/")
+}
+
+impl Server {
+    /// The terms of use, when `user` has yet to accept their current
+    /// version.
+    pub fn terms_pending(&self, user: &User) -> ApiResult<Option<Arc<crate::site::Terms>>> {
+        let Some(t) = self.site.terms() else {
+            return Ok(None);
+        };
+        Ok(self
+            .db
+            .terms_accepted(user.id, &t.version)?
+            .is_none()
+            .then_some(t))
     }
 }
 
@@ -472,6 +501,18 @@ pub struct ServerInfo {
     /// Single sign-on providers, in the order to show them.
     #[serde(default)]
     pub providers: Vec<crate::oidc::ProviderInfo>,
+    /// Terms of use everyone accepts before using the server
+    /// (`GET /api/v1/terms` has the text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<TermsVersion>,
+}
+
+/// Which terms of use a server asks people to accept.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TermsVersion {
+    /// Changes whenever the terms change.
+    pub version: String,
+    pub title: String,
 }
 
 #[utoipa::path(
@@ -497,6 +538,10 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
         sign_in,
         single_user: st.cfg.single_user.is_some(),
         providers,
+        terms: st.site.terms().map(|t| TermsVersion {
+            version: t.version.clone(),
+            title: t.title.clone(),
+        }),
     })
 }
 
@@ -735,6 +780,21 @@ pub(crate) async fn session_logout(State(st): St, c: Caller) -> ApiResult<Respon
 pub(crate) struct Me {
     user: User,
     groups: Vec<Membership>,
+    /// The server's terms of use, when it has any, and whether this person
+    /// has accepted them. Until they do, other calls fail with
+    /// `terms_required`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terms: Option<TermsState>,
+}
+
+/// The terms of use and whether the caller has accepted this version.
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct TermsState {
+    version: String,
+    title: String,
+    /// When they accepted this version; absent if they have not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    accepted_at: Option<String>,
 }
 
 #[utoipa::path(
@@ -746,10 +806,86 @@ pub(crate) struct Me {
 )]
 pub(crate) async fn me(State(st): St, c: Caller) -> ApiResult<Json<Me>> {
     let groups = st.db.memberships(c.user.id)?;
+    let terms = match st.site.terms() {
+        Some(t) => Some(TermsState {
+            accepted_at: st.db.terms_accepted(c.user.id, &t.version)?,
+            version: t.version.clone(),
+            title: t.title.clone(),
+        }),
+        None => None,
+    };
     Ok(Json(Me {
         user: c.user,
         groups,
+        terms,
     }))
+}
+
+/// `GET /terms`: the terms of use.
+#[utoipa::path(
+    get,
+    path = "/api/v1/terms",
+    tag = "auth",
+    summary = "The server's terms of use (404 when it has none)",
+    responses((status = 200, body = crate::site::Terms), (status = 404, description = "No terms", body = ErrorBody)),
+    security(())
+)]
+pub(crate) async fn get_terms(State(st): St) -> ApiResult<Json<crate::site::Terms>> {
+    st.site
+        .terms()
+        .map(|t| Json((*t).clone()))
+        .ok_or_else(|| ApiError::not_found("this server has no terms of use"))
+}
+
+/// Which version of the terms is being accepted.
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct AcceptTerms {
+    /// The version shown to the person; it must still be the current one.
+    version: String,
+}
+
+/// `POST /terms/accept`: the caller accepts the terms of use.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terms/accept",
+    tag = "auth",
+    summary = "Accept the terms of use (the version must be the current one)",
+    request_body = AcceptTerms,
+    responses((status = 204, description = "Accepted"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "No terms", body = ErrorBody), (status = 409, description = "The terms changed; show the new ones", body = ErrorBody))
+)]
+pub(crate) async fn accept_terms(
+    State(st): St,
+    c: Caller,
+    Json(b): Json<AcceptTerms>,
+) -> ApiResult<StatusCode> {
+    st.accept_terms(&c.user, &b.version, "api")?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+impl Server {
+    /// Record that `user` accepted `version` of the terms, from `client`.
+    pub(crate) fn accept_terms(&self, user: &User, version: &str, client: &str) -> ApiResult<()> {
+        let t = self
+            .site
+            .terms()
+            .ok_or_else(|| ApiError::not_found("this server has no terms of use"))?;
+        if t.version != version {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "the terms of use have changed; read the new ones and accept them",
+            ));
+        }
+        let first = self.db.terms_accepted(user.id, version)?.is_none();
+        self.db.accept_terms(user.id, version)?;
+        if first {
+            self.audit_as(
+                user,
+                "terms-accept",
+                json!({ "version": version, "client": client }),
+            );
+        }
+        Ok(())
+    }
 }
 
 // ---- users and groups ----
@@ -2804,6 +2940,8 @@ pub fn api(server: Arc<Server>) -> Router {
             get(crate::sso::device_page).post(crate::sso::device_post),
         )
         .route("/api/v1/me", get(me))
+        .route("/api/v1/terms", get(get_terms))
+        .route("/api/v1/terms/accept", post(accept_terms))
         .route("/api/v1/users", get(list_users).post(create_user))
         .route("/api/v1/users/{login}", axum::routing::patch(update_user))
         .route("/api/v1/groups", get(list_groups).post(create_group))
