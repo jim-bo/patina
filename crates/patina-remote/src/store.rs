@@ -508,7 +508,8 @@ impl ServerStore {
         )
     }
 
-    /// A person's answers to a workflow step's sheet on one slide.
+    /// Answers to a workflow step's sheet on one slide; `agent` when an
+    /// agent or script asked rather than a person.
     pub fn answer_step(
         &self,
         project: &str,
@@ -516,11 +517,12 @@ impl ServerStore {
         slide: &str,
         step: &str,
         answers: Value,
+        agent: bool,
     ) -> Result<Value> {
         self.req(
             "POST",
             &format!("{}/workflows/{}/answer", Self::p(project), seg(workflow)),
-            Some(json!({ "slide": slide, "step": step, "answers": answers })),
+            Some(json!({ "slide": slide, "step": step, "answers": answers, "agent": agent })),
         )
     }
 

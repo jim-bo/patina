@@ -374,6 +374,7 @@ fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
         "list_templates",
         "get_template",
         "check_template",
+        "answer_step",
     ] {
         assert!(names.contains(&n), "{n}");
     }
@@ -699,4 +700,35 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
     for a in ["workflow_run", "slide_qc", "workflow_answer"] {
         assert!(audit.iter().any(|e| e.action == a), "{a}");
     }
+
+    // An agent cannot answer the QC check: it is a person's sign-off.
+    let e = call(
+        &t,
+        at,
+        "answer_step",
+        json!({"project": p, "workflow": wid, "slide": ids[0], "step": "review", "answers": {"verdict": "accept"}}),
+    );
+    assert_eq!(e["isError"], true, "{e}");
+    assert!(e.to_string().contains("sign-off"), "{e}");
+    // It can answer a step a template opens to agents: a cyclic run's
+    // channel check, recorded as an agent's.
+    let cy = ok(&call(
+        &t,
+        at,
+        "create_workflow",
+        json!({"project": p, "name": "Cycles", "template": "cyclic-multiplex", "reviewers": ["alice"]}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = ok(&call(
+        &t,
+        at,
+        "answer_step",
+        json!({"project": p, "workflow": cy, "slide": ids[0], "step": "channels", "answers": {"aligned": "yes"}}),
+    ))
+    .clone();
+    assert_eq!(r["record"]["agent"], true, "{r}");
+    assert_eq!(r["record"]["by"], "alice", "{r}");
+    assert_eq!(r["states"][0]["state"], "done", "{r}");
 }

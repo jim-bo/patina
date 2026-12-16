@@ -2429,7 +2429,14 @@ impl Viewer for State {
                 let slide = args["slide"].as_str().ok_or("slide is required")?;
                 let step = args["step"].as_str().ok_or("step is required")?;
                 let r = store
-                    .answer_step(&project, wf()?, slide, step, args["answers"].clone())
+                    .answer_step(
+                        &project,
+                        wf()?,
+                        slide,
+                        step,
+                        args["answers"].clone(),
+                        args["agent"].as_bool() == Some(true),
+                    )
                     .map_err(|e| e.to_string())?;
                 self.project_changed();
                 let _ = self.load_tasks(server, &project, slide);

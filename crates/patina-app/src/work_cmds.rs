@@ -245,14 +245,14 @@ impl Extension for WorkCommands {
                     &["server", "project", "workflow", "slide", "step", "answers"],
                 ),
                 |v, args| {
-                    if !v.by_person() {
-                        return Err("a person answers a workflow's checks in Patina; agents can read them with workflow.tasks".into());
-                    }
-                    v.workflow(&need(args, "server")?, &need(args, "project")?, "answer", args)
+                    // Who answers is the caller's source, never an argument.
+                    let mut args = args.clone();
+                    args["agent"] = json!(!v.by_person());
+                    v.workflow(&need(&args, "server")?, &need(&args, "project")?, "answer", &args)
                 },
             )
             .hidden()
-            .describe("A person's answers to a workflow step's sheet on one slide (the QC check: accept, rescan or exclude, with reasons). Refused when an agent or script asks."),
+            .describe("Answers to a workflow step's sheet on one slide, as workflow.tasks lists its items. An agent or script may answer the steps a template opens to agents (sign_off = \"any\": drawing ROIs, setting gates, cut-offs) and its answer is recorded as an agent's; sign-offs and reviews stay a person's and are refused."),
         );
         r.add(workflow_cmd(
             "workflow.assign",

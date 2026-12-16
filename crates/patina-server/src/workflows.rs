@@ -21,7 +21,8 @@
 //!   the slides where they are ready (slide QC, the PHI check), in a
 //!   background job;
 //! - `POST .../workflows/{w}/answer` a person's answers to a step's sheet
-//!   on one slide (not an MCP tool: a person decides);
+//!   on one slide (MCP `answer_step` for agents, on steps a template opens
+//!   to them; sign-offs and reviews are a person's);
 //! - `GET  /api/v1/workflow-templates` the templates a run can follow
 //!   ([`patina_core::workflow`]), with whether each can run yet;
 //! - `GET  /api/v1/workflow-templates/{t}` one template: its steps, its
@@ -35,7 +36,8 @@
 //! Seeing a workflow needs the right to see the project; setting one up or
 //! assigning needs the right to organise it, and an assignee must be able
 //! to annotate it (answering the decision sheet is annotating). Agents may
-//! do all of this over MCP; only a person signs a slide off.
+//! do all of this over MCP, and answer the steps a template opens to
+//! agents; only a person signs a slide off or reviews.
 
 #[allow(unused_imports)]
 use crate::error::ErrorBody;
@@ -746,15 +748,22 @@ pub(crate) struct AnswerBody {
     step: String,
     /// Item id to answer.
     answers: Value,
+    /// An agent answers, not a person (the MCP tool `answer_step` always
+    /// says so). Only steps a template opens to agents
+    /// (`sign_off = "any"`) take it; the record says an agent answered.
+    #[serde(default)]
+    agent: bool,
 }
 
-/// A person's answers to a step's sheet on one slide. Needs the right to
-/// annotate; a step with a role is answered by the run's reviewers.
+/// Answers to a step's sheet on one slide. Needs the right to annotate; a
+/// step with a role is answered by the run's reviewers. Agents may answer
+/// only steps marked `sign_off = "any"`: sign-offs and reviews are a
+/// person's.
 #[utoipa::path(
     post,
     path = "/api/v1/projects/{p}/workflows/{w}/answer",
     tag = "work",
-    summary = "A reviewer's answers to a workflow step's sheet on one slide",
+    summary = "Answers to a workflow step's sheet on one slide",
     params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
     request_body = AnswerBody,
     responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
@@ -780,8 +789,23 @@ pub(crate) async fn answer(
             c.user.login
         )));
     }
-    let rec = wft::answer_on(&t, &w, s, &b.step, &b.answers, &c.user.login, &db::now())
+    // Counts the slide answers itself are counted here, not taken on
+    // trust.
+    let mut answers = b.answers.clone();
+    wft::count_items(&h.store, &t, &w, &p_id(&h), s, &b.step, &mut answers)
+        .await
         .map_err(ApiError::bad)?;
+    let rec = wft::answer_on(
+        &t,
+        &w,
+        s,
+        &b.step,
+        &answers,
+        &c.user.login,
+        &db::now(),
+        b.agent,
+    )
+    .map_err(ApiError::bad)?;
     let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
     h.store
         .set_metadata(
@@ -796,7 +820,7 @@ pub(crate) async fn answer(
         "workflow_answer",
         Some(&p),
         Some(&s.id),
-        json!({ "workflow": w.id, "step": b.step, "answers": rec.outputs }),
+        json!({ "workflow": w.id, "step": b.step, "answers": rec.outputs, "agent": b.agent }),
     );
     let s = h
         .store

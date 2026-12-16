@@ -92,8 +92,9 @@ slides. Every change is in the audit log.
 
 Agents may set up workflows and assign cases too, over the server's MCP
 (`create_workflow`, `assign_cases`, `distribute_cases`, `workflow_status`,
-`my_work`) or through the desktop app's commands. Only a person signs a
-slide off.
+`my_work`) or through the desktop app's commands. They may also answer the
+person steps a template opens to them (see [Agents and person
+steps](#agents-and-person-steps)). Only a person signs a slide off.
 
 ## Stages
 
@@ -193,6 +194,31 @@ their result as a pair `step:<run>:<step>` under the source `workflow`.
 
 `workflow.check-template` (MCP `check_template`) checks a template's TOML
 without saving it.
+
+### Agents and person steps
+
+A `human` step's `sign_off` says who may answer it: `person` (the default)
+or `any`, which opens it to agents and scripts too. Agents answer with
+`workflow.answer` in the desktop app (over its MCP) or the server's MCP
+tool `answer_step`; the record then carries `agent: true` beside the
+account, and the task sheet shows "Done by alice (an agent)". Who answers
+comes from where the call came from, never from an argument. `review`
+steps are always a person's, and a template that marks one `any` does not
+load. Counts that the slide answers itself (`annotations` and `thresholds`
+items) are counted from the slide, on the server too, so an agent draws or
+gates first and then answers.
+
+The built-in templates open the analyst's working steps to agents and keep
+the sign-offs for people:
+
+| Template | Agents may answer | A person only |
+| --- | --- | --- |
+| PHI review | | decision sheet and sign-off, second check |
+| Slide QC | | QC check |
+| H&E tumour | | tumour region, counts |
+| ImmunoProfile mIF | ROIs, classifier training | H&E check, ROI approval (review), sign-out |
+| Cyclic multiplex | channel check, gates | verify phenotypes |
+| Debris clean-up | artefact areas, cut-offs, cycle correlation | check what was removed |
 
 ## Slide QC
 
@@ -407,7 +433,7 @@ the templates.
 | `workflow.progress` | Open the progress window for a project (returns its workflows in full); `close: true` closes it |
 | `workflow.run` | Run a run's automatic steps (on the server, or here for a library project) where they are ready (`step`, `slides` optional) |
 | `workflow.tasks` | The person steps of a project's runs on a slide, with their sheets and answers |
-| `workflow.answer` | A person's `answers` to a step's sheet on a slide (refused for agents) |
+| `workflow.answer` | `answers` to a step's sheet on a slide; agents only on steps with `sign_off = "any"`, recorded as an agent's |
 | `qc.check` | Slide QC on library slides on this computer |
 | `workflow.my-work` | Open the My work window (`close: true` closes it) |
 | `workflow.templates` | Open the Templates window, showing `template` first; returns every template's summary |
@@ -428,7 +454,7 @@ the templates.
 | `POST .../workflows/{w}/assign` | `assign_cases` | `{cases, assignee}`; at most 1000 cases per call |
 | `POST .../workflows/{w}/distribute` | `distribute_cases` | Hand out the unassigned cases, optionally among other `reviewers` |
 | `POST .../workflows/{w}/run` | `run_workflow_steps` | Run the automatic steps where they are ready (`step`, `slides` optional), as background jobs |
-| `POST .../workflows/{w}/answer` | (none) | `{slide, step, answers}`: a reviewer's answers to a step's sheet |
+| `POST .../workflows/{w}/answer` | `answer_step` | `{slide, step, answers}`: answers to a step's sheet; the MCP tool sends `agent: true`, taken only on steps with `sign_off = "any"` |
 | `GET /api/v1/workflow-templates` | `list_templates` | The templates, with `runnable` and `missing` commands |
 | `GET /api/v1/workflow-templates/{t}` | `get_template` | One template (`id` or `id@version`) in full |
 | `POST /api/v1/workflow-templates/check` | `check_template` | `{toml}`: check a template without saving it |

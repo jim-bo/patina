@@ -52,7 +52,8 @@ reviewers (distribute true shares the cases out), assign_cases to move cases, wo
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
 TOML for a new one); only templates whose steps all exist can run. run_workflow_steps runs a \
-workflow's automatic steps (slide QC, the PHI check) where they are ready. Public datasets: \
+workflow's automatic steps (slide QC, the PHI check) where they are ready; answer_step answers \
+the person steps a template opens to agents (sign_off = \"any\"), never sign-offs or reviews. Public datasets: \
 catalog_search, catalog_describe and catalog_slides find them; catalog_plan shows what a load \
 would do and catalog_load loads slides (streamed, never copied) and their annotation layers into \
 a project as a job. This is patina-server (data, no viewer); patina-desktop \
@@ -976,7 +977,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "run_workflow_steps",
         title: "Run a workflow's automatic steps",
-        description: "Run a workflow's automatic steps (slide QC's tissue and metrics, the PHI check) on the slides where they are ready, in background jobs; poll them with job_status. Leave step out for every automatic step and slides out for every slide of the run. Person steps (the QC check, the PHI decision sheet) are answered by people in Patina, not here. Needs the right to annotate.",
+        description: "Run a workflow's automatic steps (slide QC's tissue and metrics, the PHI check) on the slides where they are ready, in background jobs; poll them with job_status. Leave step out for every automatic step and slides out for every slide of the run. Person steps are answered with answer_step where the template opens them to agents; sign-offs and reviews (the QC check, the PHI decision sheet) are answered by people in Patina. Needs the right to annotate.",
         schema: || {
             props(
                 json!({
@@ -1008,9 +1009,44 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "answer_step",
+        title: "Answer a workflow step",
+        description: "Answer a workflow step's sheet on one slide, as an agent: only the steps a template opens to agents (sign_off = \"any\" in get_template, such as drawing ROIs, setting gates, debris cut-offs). answers maps item ids (from get_template's sheet items) to values; annotation counts and gated markers are counted from the slide, so draw with save_annotations first. The record says an agent answered. Sign-offs and reviews (the PHI decision sheet, the QC check, a pathologist's sign-out, approving ROIs) are a person's and are refused. Returns the slide's step states. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "workflow": { "type": "string", "description": "Workflow id, from workflow_status." },
+                    "slide": { "type": "string", "description": "Slide id (or a name unique in the project)." },
+                    "step": { "type": "string", "description": "Step id, from get_template." },
+                    "answers": { "type": "object", "description": "Item id to answer." }
+                }),
+                &["project", "workflow", "slide", "step", "answers"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!(
+                    "{}/workflows/{}/answer",
+                    project(a)?,
+                    seg(&text(a, "workflow")?)
+                ),
+                json!({
+                    "slide": text(a, "slide")?,
+                    "step": text(a, "step")?,
+                    "answers": a["answers"].clone(),
+                    // Always an agent's answer over MCP.
+                    "agent": true,
+                }),
+            ))
+        },
+    },
+    Tool {
         name: "list_templates",
         title: "Workflow templates",
-        description: "The templates a workflow can follow: id, version, name, unit (slide, case or batch), steps, and whether it can run yet (missing lists the commands Patina does not have yet). PHI review (phi-review) runs today; the others are drafts of slide QC, H&E tumour segmentation, ImmunoProfile-style mIF, cyclic multiplex and debris clean-up, each step marked with its source.",
+        description: "The templates a workflow can follow: id, version, name, unit (slide, case or batch), steps, and whether it can run yet (missing lists the commands Patina does not have yet). Built in: PHI review, slide QC, H&E tumour segmentation, ImmunoProfile-style mIF, cyclic multiplex and debris clean-up, each step marked with its source and, for person steps, sign_off (\"any\" lets an agent answer it with answer_step).",
         schema: || props(json!({}), &[]),
         read_only: true,
         to_request: |_| Ok(ApiCall::get("/api/v1/workflow-templates".to_owned())),

@@ -155,15 +155,34 @@ impl StepKind {
     }
 }
 
-/// Who may finish a human step.
+/// Who may finish a human step. Review steps are always a person's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignOff {
     /// Only a person, and finishing it is a signed sign-off.
     #[default]
     Person,
-    /// Anyone with the role, an agent included.
+    /// Anyone with the role, an agent included (over MCP); the record says
+    /// an agent answered.
     Any,
+}
+
+impl Step {
+    /// Whether an agent may answer this step: a human step marked
+    /// `sign_off = "any"`. Sign-offs and reviews stay a person's.
+    pub fn agent_may_answer(&self) -> Result<(), String> {
+        match (self.kind, self.sign_off) {
+            (StepKind::Human, SignOff::Any) => Ok(()),
+            (StepKind::Review, _) => Err(format!(
+                "{} is a review; a person approves or sends back, agents can read it",
+                self.title()
+            )),
+            _ => Err(format!(
+                "{} is a sign-off; a person answers it in Patina, agents can read it",
+                self.title()
+            )),
+        }
+    }
 }
 
 /// Where an automated step may run.
@@ -450,6 +469,12 @@ impl Template {
                         "a review step names the step it reviews",
                     )),
                 },
+            }
+            if s.kind == StepKind::Review && s.sign_off == SignOff::Any {
+                out.push(Problem::error(
+                    at,
+                    "a review is always a person's: leave sign_off out",
+                ));
             }
             if matches!(s.kind, StepKind::Human | StepKind::Review) {
                 match &s.role {
@@ -787,6 +812,7 @@ pub fn answer(
         outputs,
         note: String::new(),
         inputs: String::new(),
+        agent: false,
     })
 }
 
@@ -794,6 +820,10 @@ pub fn answer(
 /// step is not open there yet (waiting, skipped); stale and finished
 /// answers may be given again. The record carries what it was given from,
 /// so a later change makes it stale. Who may answer is the caller's rule.
+///
+/// `agent` says an agent (or a script) answers, not a person: only steps
+/// that [`Step::agent_may_answer`] take it, and the record says so.
+#[allow(clippy::too_many_arguments)]
 pub fn answer_on(
     t: &Template,
     wf: &Workflow,
@@ -802,7 +832,13 @@ pub fn answer_on(
     answers: &Value,
     by: &str,
     at: &str,
+    agent: bool,
 ) -> Result<StepRecord, String> {
+    if agent {
+        t.step(step)
+            .ok_or_else(|| format!("{} has no step {step}", t.key()))?
+            .agent_may_answer()?;
+    }
     let state = slide_states(t, wf, slide)
         .into_iter()
         .find(|(i, _)| i == step)
@@ -819,7 +855,71 @@ pub fn answer_on(
     }
     let mut rec = answer(&resolved, step, answers, by, at)?;
     rec.inputs = inputs_of(t, wf, slide, step);
+    rec.agent = agent;
     Ok(rec)
+}
+
+/// Fill in the items of a step's sheet that the slide itself answers, so
+/// nobody (person or agent) asserts them: `annotations` items get how many
+/// area annotations of the item's class the slide has, `thresholds` items
+/// the markers its gating sets.
+pub async fn count_items(
+    store: &dyn crate::project::ProjectStore,
+    t: &Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+    step: &str,
+    answers: &mut Value,
+) -> Result<(), String> {
+    let Some(items) = t.step(step).and_then(|s| s.sheet["items"].as_array()) else {
+        return Ok(());
+    };
+    let items = resolve_items(t, w, items);
+    if !answers.is_object() {
+        *answers = serde_json::json!({});
+    }
+    let p = project.to_owned();
+    for i in &items {
+        let id = i["id"].as_str().unwrap_or_default();
+        match i["type"].as_str() {
+            Some("annotations") => {
+                let class = i["class"].as_str().unwrap_or_default();
+                let saved = store
+                    .load_annotations(&p, &slide.id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let (anns, _) = crate::geojson::parse(&saved.features)?;
+                let n = anns
+                    .iter()
+                    .filter(|a| a.shape.is_area())
+                    .filter(|a| {
+                        a.class
+                            .as_deref()
+                            .is_some_and(|c| c.eq_ignore_ascii_case(class))
+                    })
+                    .count();
+                answers[id] = serde_json::json!(n);
+            }
+            Some("thresholds") => {
+                let dets = match store
+                    .load_detections(&p, &slide.id)
+                    .await
+                    .map_err(|e| e.to_string())?
+                {
+                    Some(b) => crate::Detections::decode(&b)?,
+                    None => crate::Detections::new(),
+                };
+                let gated: Vec<String> = dets
+                    .gating
+                    .map(|g| g.markers.into_iter().map(|m| m.marker).collect())
+                    .unwrap_or_default();
+                answers[id] = serde_json::json!(gated);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// The verdicts of a review step, which checks an earlier step's work.
@@ -883,6 +983,7 @@ pub fn sent_back(
         outputs: BTreeMap::new(),
         note: String::new(),
         inputs: String::new(),
+        agent: false,
     });
     back.state = TaskState::SentBack;
     back.note = format!(
@@ -1264,6 +1365,9 @@ pub struct StepRecord {
     /// the run's settings); when they change the step is stale.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub inputs: String,
+    /// An agent answered it, not a person (`by` is the account it used).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
 }
 
 /// The pair key of a step record.
@@ -1931,6 +2035,65 @@ mod tests {
     }
 
     #[test]
+    fn agents_answer_only_steps_opened_to_them() {
+        let wf = |t: &str| Workflow {
+            id: "a1".into(),
+            template: t.into(),
+            ..Workflow::phi("p")
+        };
+        // The cyclic channel check is open to agents; the record says so.
+        let t = find("cyclic-multiplex", Some(1)).unwrap();
+        let s = slide("s", &[]);
+        let w = wf("cyclic-multiplex");
+        let ans = serde_json::json!({"aligned": "yes"});
+        let r = answer_on(&t, &w, &s, "channels", &ans, "bot", "t", true).unwrap();
+        assert!(r.agent);
+        assert!(
+            serde_json::to_string(&r)
+                .unwrap()
+                .contains("\"agent\":true")
+        );
+        let r = answer_on(&t, &w, &s, "channels", &ans, "ann", "t", false).unwrap();
+        assert!(!r.agent);
+        assert!(!serde_json::to_string(&r).unwrap().contains("agent"));
+        // Sign-offs and reviews are a person's.
+        assert!(t.step("verify").unwrap().agent_may_answer().is_err());
+        let qc = find("slide-qc", Some(1)).unwrap();
+        let e = qc.step("review").unwrap().agent_may_answer().unwrap_err();
+        assert!(e.contains("sign-off"), "{e}");
+        let mif = find("mif-immunoprofile", Some(1)).unwrap();
+        for step in ["he", "approve-rois", "sign-out"] {
+            assert!(
+                mif.step(step).unwrap().agent_may_answer().is_err(),
+                "{step}"
+            );
+        }
+        for step in ["rois", "train"] {
+            assert!(mif.step(step).unwrap().agent_may_answer().is_ok(), "{step}");
+        }
+        assert!(
+            find("phi-review", Some(1))
+                .unwrap()
+                .step("decide")
+                .unwrap()
+                .agent_may_answer()
+                .is_err()
+        );
+        // A review marked open to agents does not load.
+        let mut bad = mif.clone();
+        bad.steps
+            .iter_mut()
+            .find(|s| s.id == "approve-rois")
+            .unwrap()
+            .sign_off = SignOff::Any;
+        assert!(
+            bad.check(&command_known)
+                .iter()
+                .any(|p| p.message.contains("always a person's")),
+        );
+    }
+
+    #[test]
     fn he_tumour_gates_on_tumour_area_and_accepts_the_region() {
         let t = find("he-tumour", Some(1)).unwrap();
         assert!(t.runnable(), "{:?}", t.check(&command_known));
@@ -1950,6 +2113,7 @@ mod tests {
                 outputs: serde_json::from_value(outputs).unwrap(),
                 note: String::new(),
                 inputs: String::new(),
+                agent: false,
             };
             (record_key(run, step), serde_json::to_string(&r).unwrap())
         }
@@ -2276,6 +2440,7 @@ when = "nothing here"
             outputs: BTreeMap::new(),
             note: "no tissue".into(),
             inputs: String::new(),
+            agent: false,
         };
         let s = slide(
             "s",
