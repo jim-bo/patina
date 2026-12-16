@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use patina_core::project::ProjectStore as _;
 use patina_core::{GroupRole, PermissionLevel};
 use patina_remote::{ConnectOptions, ServerStore};
 use patina_server::{Config, Server, auth};
@@ -610,6 +611,24 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
     .clone();
     assert_eq!(r["slides"], 0, "{r}");
 
+    // alice's My work lists both slides' QC checks, the sent-back one
+    // first.
+    let mine = alice.my_work().unwrap();
+    let tasks: Vec<(String, String)> = mine
+        .tasks
+        .iter()
+        .map(|t| (t.case.clone(), format!("{:?}", t.state)))
+        .collect();
+    assert_eq!(
+        tasks,
+        [
+            ("B".to_owned(), "SentBack".to_owned()),
+            ("A".to_owned(), "Ready".to_owned())
+        ],
+        "{mine:?}"
+    );
+    assert!(mine.items.is_empty());
+
     // The reviewer answers: a wrong answer is refused, then a rescan.
     let path = format!("/api/v1/projects/{p}/workflows/{wid}/answer");
     let (code, e) = post(
@@ -650,6 +669,40 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
     ))
     .clone();
     assert_eq!(s["grid"]["steps"][3]["counts"]["done"], 1, "{s}");
+    assert_eq!(alice.my_work().unwrap().tasks.len(), 1);
+
+    // Measured again with other numbers, the answer goes stale and comes
+    // back to My work.
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&ids[1]),
+        "qc",
+        &[("QC tissue mm2".to_owned(), "0.5".to_owned())],
+    ))
+    .unwrap();
+    let s = ok(&call(
+        &t,
+        at,
+        "workflow_status",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
+    assert_eq!(states(&s, "B")[3], "stale", "{s}");
+    let mine = alice.my_work().unwrap();
+    assert!(
+        mine.tasks
+            .iter()
+            .any(|t| t.case == "B" && format!("{:?}", t.state) == "Stale"),
+        "{mine:?}"
+    );
+    let (code, r) = post(
+        &t,
+        at,
+        &path,
+        json!({"slide": ids[1], "step": "review", "answers": {"verdict": "exclude"}}),
+    );
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["states"][3]["state"], "done", "{r}");
     let audit = alice.audit_log(Some(&p), 50).unwrap();
     for a in ["workflow_run", "slide_qc", "workflow_answer"] {
         assert!(audit.iter().any(|e| e.action == a), "{a}");

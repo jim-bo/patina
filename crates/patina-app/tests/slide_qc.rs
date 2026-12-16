@@ -37,12 +37,6 @@ fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
         .unwrap_or_else(|e| panic!("{id}: {e}"))
 }
 
-fn person(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
-    h.state_mut()
-        .invoke(id, &args, Source::User)
-        .unwrap_or_else(|e| panic!("{id}: {e}"))
-}
-
 fn shot(h: &mut Harness<'_, ViewerApp>, name: &str) {
     if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
         let out = std::path::PathBuf::from(out);
@@ -199,12 +193,20 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
     );
     settle(&mut h);
 
-    // alice opens the thin slide: the QC check is beside it.
-    person(
-        &mut h,
-        "work.open",
-        json!({ "server": url, "project": project, "slide": ids[1] }),
-    );
+    // My work lists both slides' QC checks, the thin one first; Open
+    // opens it with the QC check beside it.
+    let w = run(&mut h, "work.list", json!({ "refresh": true }));
+    let tasks = &w["servers"][0]["work"]["tasks"];
+    assert_eq!(tasks.as_array().map(Vec::len), Some(2), "{w}");
+    assert_eq!(tasks[0]["slide"], ids[1].as_str(), "{w}");
+    assert_eq!(tasks[0]["state"], "sent_back", "{w}");
+    settle(&mut h);
+    // The start screen lists them under Checks; the first Open is the
+    // thin slide's.
+    assert!(h.query_by_label("Checks").is_some());
+    assert!(h.query_by_label("thin.svs").is_some());
+    shot(&mut h, "slide-qc-my-work.png");
+    h.get_all_by_label("Open").next().unwrap().click();
     settle(&mut h);
     settle(&mut h);
     assert!(h.query_by_label("QC check: QC").is_some(), "no task window");
@@ -226,6 +228,29 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
         states(&mut h, &url, &project, &wid, "B"),
         ["done", "done", "failed", "done"]
     );
+    // Measured again with other numbers, the answer goes stale: the QC
+    // check says so and My work lists it again.
+    pollster::block_on(owner.set_metadata(
+        &project,
+        std::slice::from_ref(&ids[1]),
+        "qc",
+        &[("QC tissue mm2".to_owned(), "0.5".to_owned())],
+    ))
+    .unwrap();
+    let t = run(
+        &mut h,
+        "workflow.tasks",
+        json!({"server": url, "project": project}),
+    );
+    assert_eq!(t["tasks"][0]["state"], "stale", "{t}");
+    settle(&mut h);
+    assert!(
+        h.query_by_label("Measured again since alice answered: check it again.")
+            .is_some()
+    );
+    h.get_by_label("Save").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Done by alice").is_some());
     // Agents may read the task but not answer it.
     let t = run(
         &mut h,

@@ -81,8 +81,9 @@ impl Db {
         })
     }
 
-    /// Workflows with a case assigned to `login`, or whose second checks
-    /// may fall to them, oldest first.
+    /// Workflows with a case assigned to `login`, whose second checks may
+    /// fall to them, or (other than PHI review) that name them a reviewer,
+    /// oldest first.
     pub fn workflows_for(&self, login: &str) -> Result<Vec<Workflow>> {
         let all: Vec<(Workflow, bool)> = self.with(|c| {
             let mut s = c.prepare(
@@ -103,6 +104,10 @@ impl Db {
             .into_iter()
             .filter(|(w, mine)| {
                 *mine
+                    // Other workflows' unassigned cases fall to their
+                    // reviewers.
+                    || (w.template != patina_core::workflow::PHI_REVIEW
+                        && w.reviewers.iter().any(|l| l == login))
                     || (w.second_check > 0
                         && (w.second_checkers.iter().any(|l| l == login)
                             || (w.second_checkers.is_empty()
