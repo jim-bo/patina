@@ -116,6 +116,8 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
 
 #[path = "image_db.rs"]
 mod image_db;
+#[path = "public_db.rs"]
+mod public_db;
 #[path = "study_db.rs"]
 mod study_db;
 #[path = "workflow_db.rs"]
@@ -326,6 +328,7 @@ impl Db {
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
         let images_new = image_db::create(&conn).map_err(db)?;
+        public_db::create(&conn).map_err(db)?;
         conn.execute_batch(RECENT_OPENS).map_err(db)?;
         conn.execute_batch(TERMS_ACCEPTED).map_err(db)?;
         Ok(Self {
@@ -860,6 +863,8 @@ impl Db {
         self.with(|c| {
             c.execute("DELETE FROM recent_open WHERE project = ?1", [uuid])?;
             c.execute("DELETE FROM image_link WHERE project = ?1", [uuid])?;
+            c.execute("DELETE FROM project_activity WHERE project = ?1", [uuid])?;
+            c.execute("DELETE FROM annotation_usage WHERE project = ?1", [uuid])?;
             c.execute("DELETE FROM project WHERE uuid = ?1", [uuid])
         })?;
         Ok(())

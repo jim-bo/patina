@@ -87,6 +87,15 @@ pub struct Config {
     /// Read the theme's templates on every request (`--theme-dev`), so
     /// edits show on reload.
     pub theme_dev: bool,
+    /// Where slides may come from (`[slides]`).
+    pub slides: crate::limits::SlidesConfig,
+    /// What each person may store and ask for (`[limits]`).
+    pub limits: crate::limits::LimitsConfig,
+    /// `"cloudflare"`: trust `CF-Connecting-IP` on requests from this
+    /// computer (`[server] trusted_proxy`).
+    pub trusted_proxy: Option<String>,
+    /// Refuse every change but signing in and out (`[server] read_only`).
+    pub read_only: bool,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -143,6 +152,11 @@ pub struct Server {
     codes: moka::sync::Cache<String, i64>,
     /// Failed password sign-ins, per account and per address.
     throttle: crate::throttle::Throttle,
+    /// Requests per caller (`[limits.rate]`).
+    pub(crate) rate: crate::limits::RateLimiter,
+    /// Projects whose use was recorded lately, so a busy project is not
+    /// written to the database on every request.
+    touched: moka::sync::Cache<String, ()>,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
     /// The landing and sign-in pages.
@@ -205,6 +219,161 @@ impl Server {
             s.link_all_images();
         }
         Ok(s)
+    }
+
+    /// Note that someone used project `p`, at most once an hour.
+    pub(crate) fn touch(&self, project: &str) {
+        if self.touched.contains_key(project) {
+            return;
+        }
+        self.touched.insert(project.to_owned(), ());
+        if let Err(e) = self.db.touch_project(project) {
+            log::warn!("project activity: {e}");
+        }
+    }
+
+    /// When a personal project will be deleted for want of use
+    /// (`[limits] idle_days`), if it will.
+    pub(crate) fn expires_at(&self, row: &ProjectRow) -> Option<String> {
+        let idle = self.cfg.limits.idle()?;
+        if !self.db.is_personal_group(row.group.id).ok()? {
+            return None;
+        }
+        let last = self.db.last_activity(&row.uuid).ok()??;
+        let at = patina_core::time::parse_rfc3339(&last)?;
+        Some(patina_core::time::rfc3339(
+            at + i64::try_from(idle.as_secs()).ok()?,
+        ))
+    }
+
+    /// Delete personal projects unused for `[limits] idle_days`: each goes
+    /// to the server's trash, as a deleted project does, and the audit log
+    /// says why. Returns the projects deleted.
+    pub fn expire_idle_projects(&self) -> Vec<String> {
+        let Some(idle) = self.cfg.limits.idle() else {
+            return Vec::new();
+        };
+        let Some(now) = patina_core::time::now_secs() else {
+            return Vec::new();
+        };
+        let cutoff =
+            patina_core::time::rfc3339(now - i64::try_from(idle.as_secs()).unwrap_or(i64::MAX));
+        let mut gone = Vec::new();
+        for p in self.db.idle_personal_projects(&cutoff).unwrap_or_default() {
+            let Ok(Some(row)) = self.db.project(&p) else {
+                continue;
+            };
+            match self.trash_project(&row) {
+                Ok(()) => {
+                    let detail =
+                        json!({ "file": row.file, "idle_days": self.cfg.limits.idle_days });
+                    if let Err(e) =
+                        self.db
+                            .audit("patina-server", "project_expired", Some(&p), None, detail)
+                    {
+                        log::error!("audit log: {e}");
+                    }
+                    gone.push(p);
+                }
+                Err(e) => log::warn!("could not delete idle project {p}: {}", e.message),
+            }
+        }
+        gone
+    }
+
+    /// Take a project off the server: its file moves to `trash/`.
+    pub(crate) fn trash_project(&self, row: &ProjectRow) -> ApiResult<()> {
+        let p = &row.uuid;
+        self.projects.lock().expect("project map").remove(p);
+        self.touched.invalidate(p);
+        self.db.remove_project(p)?;
+        self.db.delete_project_workflows(p)?;
+        let trash = self.cfg.data_dir.join("trash");
+        std::fs::create_dir_all(&trash)?;
+        let from = self.cfg.data_dir.join(&row.file);
+        if let Some(name) = from.file_name() {
+            std::fs::rename(&from, trash.join(name))?;
+        }
+        Ok(())
+    }
+
+    /// The person's own group (`[limits] personal_groups`), made the
+    /// first time it is needed. Administrators have none: what they make
+    /// is the server's own, shared and kept.
+    pub(crate) fn ensure_personal_group(&self, user: &User) -> ApiResult<Option<Group>> {
+        if !self.cfg.limits.personal_groups || user.admin {
+            return Ok(None);
+        }
+        if let Some(g) = self.db.personal_group(user.id)? {
+            return Ok(Some(g));
+        }
+        let base = crate::limits::personal_group_name(&user.login);
+        let mut name = base.clone();
+        let mut n = 2;
+        while self.db.group_by_name(&name).is_ok() {
+            name = format!("{base}-{n}");
+            n += 1;
+        }
+        let g = self.db.create_group(
+            &name,
+            &format!("{}'s own projects", user.login),
+            PermissionLevel::Private,
+        )?;
+        self.db.set_member(g.id, user.id, GroupRole::Owner)?;
+        self.db.set_personal_group(g.id, user.id)?;
+        self.audit(
+            user,
+            "group_create",
+            None,
+            Some(&g.name),
+            json!({ "personal": true }),
+        );
+        Ok(Some(g))
+    }
+
+    /// Check the annotations `user` would own on a slide after a save
+    /// against `[limits]`. Returns their size when the server keeps count
+    /// of it, to record once the save is done.
+    pub(crate) fn check_annotation_limits(
+        &self,
+        user: &User,
+        project: &str,
+        slide: &str,
+        features: &Value,
+    ) -> ApiResult<Option<u64>> {
+        let l = &self.cfg.limits;
+        if user.admin
+            || (l.max_features_per_slide == 0
+                && l.max_vertices_per_feature == 0
+                && l.max_annotation_mb_per_user == 0)
+        {
+            return Ok(None);
+        }
+        let mine: Vec<&Value> = features["features"]
+            .as_array()
+            .map(|fs| {
+                fs.iter()
+                    .filter(|f| annotations::owner_of(f) == Some(user.login.as_str()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        crate::limits::check_annotations(l, &mine).map_err(ApiError::forbidden)?;
+        if l.max_annotation_mb_per_user == 0 {
+            return Ok(None);
+        }
+        let bytes: u64 = mine.iter().map(|f| f.to_string().len() as u64).sum();
+        let others = self
+            .db
+            .annotation_usage_except(&user.login, project, slide)?;
+        let cap = l.max_annotation_mb_per_user << 20;
+        if others + bytes > cap {
+            return Err(ApiError::forbidden(format!(
+                "This server keeps at most {} MB of annotations per person, and this save would \
+                 take you past it; delete some annotations first",
+                l.max_annotation_mb_per_user
+            )));
+        }
+        Ok(Some(bytes))
     }
 
     /// Link every project's slides to their images: once, on the first
@@ -303,6 +472,11 @@ impl Server {
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),
             throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
+            rate: crate::limits::RateLimiter::new(cfg.limits.rate.clone()),
+            touched: moka::sync::Cache::builder()
+                .max_capacity(100_000)
+                .time_to_live(std::time::Duration::from_secs(3600))
+                .build(),
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
             db,
@@ -405,6 +579,7 @@ impl Server {
             return Err(not_found());
         }
         let h = self.handle(&row)?;
+        self.touch(project);
         Ok((row, access, h))
     }
 
@@ -473,6 +648,14 @@ impl Server {
 
     /// May a member add this slide file? Admins may add anything readable.
     fn check_slide_path(&self, user: &User, uri: &str) -> ApiResult<()> {
+        // A catalog-only server takes public datasets alone, from anyone.
+        if self.cfg.slides.sources == crate::limits::SlideSources::Catalog {
+            return self
+                .cfg
+                .slides
+                .allows(uri, false)
+                .map_err(ApiError::forbidden);
+        }
         if uri == DEMO_URI || uri == DEMO_MULTIPLEX_URI || user.admin {
             return Ok(());
         }
@@ -607,6 +790,14 @@ pub struct ServerInfo {
     /// (`GET /api/v1/terms` has the text).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms: Option<TermsVersion>,
+    /// Where slides come from: `files`, or `catalog` on a server that
+    /// takes public datasets only (`[slides] sources`).
+    #[serde(default = "files")]
+    pub slide_sources: String,
+}
+
+fn files() -> String {
+    "files".into()
 }
 
 /// Which terms of use a server asks people to accept.
@@ -644,6 +835,10 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             version: t.version.clone(),
             title: t.title.clone(),
         }),
+        slide_sources: match st.cfg.slides.sources {
+            crate::limits::SlideSources::Files => "files".into(),
+            crate::limits::SlideSources::Catalog => "catalog".into(),
+        },
     })
 }
 
@@ -1307,6 +1502,10 @@ pub struct ServerProject {
     pub group: Group,
     pub owner: String,
     pub access: Access,
+    /// When a personal project will be deleted unless someone uses it
+    /// before then (`[limits] idle_days`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
 }
 
 fn server_project(st: &Server, c: &User, row: &ProjectRow) -> ApiResult<Option<ServerProject>> {
@@ -1327,6 +1526,7 @@ fn server_project(st: &Server, c: &User, row: &ProjectRow) -> ApiResult<Option<S
         group: row.group.clone(),
         owner: row.owner.clone(),
         access,
+        expires_at: st.expires_at(row),
     }))
 }
 
@@ -1378,6 +1578,13 @@ pub(crate) async fn create_project(
     if b.name.trim().is_empty() {
         return Err(ApiError::bad("a project needs a name"));
     }
+    let limit = st.cfg.limits.max_projects_per_user;
+    if limit > 0 && !c.user.admin && st.db.owned_projects(c.user.id)? >= limit {
+        return Err(ApiError::forbidden(format!(
+            "This server keeps at most {limit} projects per person; delete one to make another"
+        )));
+    }
+    let personal = st.ensure_personal_group(&c.user)?;
     let memberships = st.db.memberships(c.user.id)?;
     let group = match &b.group {
         Some(name) => {
@@ -1389,6 +1596,7 @@ pub(crate) async fn create_project(
             }
             g
         }
+        None if personal.is_some() => personal.clone().expect("checked"),
         None => match memberships.as_slice() {
             [m] => m.group.clone(),
             [] if c.user.admin => admins_group(&st, &c.user)?,
@@ -1434,7 +1642,9 @@ pub(crate) async fn create_project(
 /// only group, or, on a server with none yet (a fresh one), a private
 /// group of their own named after their login, which they own.
 fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
-    let groups = st.db.list_groups()?;
+    // Someone's personal group is never the administrator's default.
+    let mut groups = st.db.list_groups()?;
+    groups.retain(|g| !st.db.is_personal_group(g.id).unwrap_or(false));
     match groups.as_slice() {
         [g] => Ok(g.clone()),
         [] => {
@@ -1584,15 +1794,7 @@ pub(crate) async fn delete_project(
 ) -> ApiResult<StatusCode> {
     let (row, access, _) = st.visible(&c.user, &p)?;
     access.check(Action::Manage).map_err(ApiError::forbidden)?;
-    st.projects.lock().expect("project map").remove(&p);
-    st.db.remove_project(&p)?;
-    st.db.delete_project_workflows(&p)?;
-    let trash = st.cfg.data_dir.join("trash");
-    std::fs::create_dir_all(&trash)?;
-    let from = st.cfg.data_dir.join(&row.file);
-    if let Some(name) = from.file_name() {
-        std::fs::rename(&from, trash.join(name))?;
-    }
+    st.trash_project(&row)?;
     st.audit(
         &c.user,
         "project_delete",
@@ -2756,12 +2958,16 @@ pub(crate) async fn save_annotations(
         )?;
     let json_text = features.to_string();
     let n = features["features"].as_array().map_or(0, Vec::len);
+    let usage = st.check_annotation_limits(&c.user, &p, &s, &features)?;
     let revision = h
         .store
         .save_annotations(&pid, &s, features, b.base_revision)
         .await?;
     st.db
         .add_revision(&p, &s, revision, &c.user.login, n, &json_text)?;
+    if let Some(bytes) = usage {
+        st.db.set_annotation_usage(&c.user.login, &p, &s, bytes)?;
+    }
     st.audit(
         &c.user,
         "annotations_save",
@@ -3074,6 +3280,9 @@ pub(crate) async fn list_files(
     c: Caller,
     Query(q): Query<FilesQuery>,
 ) -> ApiResult<Json<Vec<FileEntry>>> {
+    if st.cfg.slides.sources == crate::limits::SlideSources::Catalog {
+        return Ok(Json(Vec::new()));
+    }
     let Some(dir) = q.dir else {
         return Ok(Json(
             st.cfg
@@ -3299,6 +3508,10 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
+        .layer(axum::middleware::from_fn_with_state(
+            server.clone(),
+            crate::limits::read_only,
+        ))
         .with_state(server)
 }
 
@@ -3312,6 +3525,19 @@ pub fn app(server: Arc<Server>) -> Router {
     let web = server.cfg.web_dir.clone();
     let site = server.clone();
     let docs = server.cfg.docs_dir.clone();
+    let server_for_layers = server.clone();
+    if server.cfg.limits.idle().is_some()
+        && let Ok(rt) = tokio::runtime::Handle::try_current()
+    {
+        let s = server.clone();
+        rt.spawn(async move {
+            loop {
+                let st = s.clone();
+                let _ = tokio::task::spawn_blocking(move || st.expire_idle_projects()).await;
+                tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            }
+        });
+    }
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
         .merge(crate::site::routes(server.clone()))
@@ -3331,8 +3557,19 @@ pub fn app(server: Arc<Server>) -> Router {
             HeaderValue::from_static(value),
         )
     };
+    let limit = server_for_layers.cfg.limits.max_request_bytes();
     router
-        .layer(axum::extract::DefaultBodyLimit::max(256 << 20))
+        .layer(axum::extract::DefaultBodyLimit::max(limit))
+        // Requests per caller, counted by the visitor's real address when
+        // the server sits behind Cloudflare.
+        .layer(axum::middleware::from_fn_with_state(
+            server_for_layers.clone(),
+            crate::limits::rate_limit,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            server_for_layers,
+            crate::limits::real_address,
+        ))
         // The browser build must not be framed by another site, and
         // nothing is sniffed into a different type.
         .layer(header("x-frame-options", "DENY"))

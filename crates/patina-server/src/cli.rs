@@ -696,6 +696,10 @@ fn server(args: Vec<String>) -> Result<(), String> {
         phi: file.phi,
         site: file.site,
         theme_dev: a.theme_dev,
+        slides: file.slides,
+        limits: file.limits,
+        trusted_proxy: file.server.trusted_proxy,
+        read_only: file.server.read_only,
     };
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);

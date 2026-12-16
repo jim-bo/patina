@@ -49,6 +49,12 @@ pub struct ServerFile {
     /// The landing and sign-in pages (`[site]`, see [`crate::site`]).
     #[serde(default)]
     pub site: crate::site::SiteConfig,
+    /// Where slides may come from (`[slides]`, see [`crate::limits`]).
+    #[serde(default)]
+    pub slides: crate::limits::SlidesConfig,
+    /// What each person may store and ask for (`[limits]`).
+    #[serde(default)]
+    pub limits: crate::limits::LimitsConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -59,6 +65,12 @@ pub struct ServerSection {
     /// to `<public_url>/api/v1/auth/oidc/callback`, which must be
     /// registered there. Without it the request's own host is used.
     pub public_url: Option<String>,
+    /// `"cloudflare"`: requests from this computer (a `cloudflared`
+    /// tunnel) carry the visitor's address in `CF-Connecting-IP`.
+    pub trusted_proxy: Option<String>,
+    /// Refuse every change but signing in and out.
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 impl ServerFile {

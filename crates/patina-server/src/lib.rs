@@ -36,6 +36,7 @@ pub mod db;
 pub mod error;
 pub mod home;
 pub mod jobs;
+pub mod limits;
 pub mod mcp;
 pub mod oidc;
 pub mod openapi;
