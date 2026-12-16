@@ -76,7 +76,8 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 | `catalog.resolve` | List the source, save the lock file, report drift since the last one |
 | `catalog.slides` | Slides of a resolved dataset, with a filter |
 | `catalog.open` | Stream a slide (`id` and `slide`, or `url`) |
-| `catalog.add-to-project` | Add a resolved dataset's slides (all, a `filter`, or named `slides`) to the open project, streamed, with catalog info and a dataset per label |
+| `catalog.add-to-project` | Add a resolved dataset's slides (all, a `filter`, or named `slides`) to the open project, streamed, with catalog info, a dataset per label and its annotation layers |
+| `catalog.add-layer` | Put a dataset's annotation layers on the project's slides from it (see below) |
 
 Resolving only reads the source's listing, so it is safe for agents.
 
@@ -88,6 +89,51 @@ image file: key-values `Catalog` (id and version), `Case`, `Label`, `Stain`,
 label (`normal` becomes **Normal**), reusing a dataset of that name if the
 project has one. Download-only slides are skipped and listed. Adding again is
 safe: the same URL is the same slide.
+
+### Annotation layers
+
+![CAMELYON16 tumor_001 streamed from S3 with its two tumour contours, locked and credited to the CAMELYON pathologists](../screenshots/camelyon16-contours.png)
+
+Some datasets come with labels their publishers (or others) made for the
+slides. An entry lists them as **annotation layers**; the dataset page shows
+each one with who made it and how many of the slides it covers, ticked, and
+**Add** brings the ticked layers with the slides (to this computer or to a
+server project). CAMELYON16's tumour contours are the first: 160 of its 399
+slides have one ASAP XML file each.
+
+Each layer file is fetched once into `<config>/catalog-files/<dataset>/`,
+checked against the lock (size, then MD5), read, and added to the slide's
+annotations as **locked** shapes with the publisher's classes mapped to
+Patina's (`Tumor`, `_0`, `_1` become **Tumor**; `_2` and `Exclusion` become
+**Exclusion**). Each shape has the id `catalog-<dataset>-<layer>-<n>`, the
+property `catalogLayer` (`camelyon16/tumour-contours`) and its maker as
+author. Adding a layer again replaces that layer's shapes and leaves every
+other annotation alone, including your own on the same slide. If the slide is
+open, the viewer picks the shapes up straight away.
+
+| Command | What it does |
+| --- | --- |
+| `catalog.add-to-project` | also takes `layers`: ids to bring (default: all the dataset has; `[]` for none) |
+| `catalog.add-layer` | Put layers (`layers`, default all) on the open project's slides from that dataset, matched by source URL, or only on named `slides` |
+| `catalog.show` | lists the layers with their coverage |
+
+A layer in the entry:
+
+```toml
+[[layers]]
+id = "tumour-contours"          # lower case, digits and -; unique in the entry
+title = "Tumour contours"
+maker = "Pathologists at Radboud UMC and UMC Utrecht"
+role = "annotation"             # the lock rows that hold it, matched to slides by slide name
+format = "asap-xml"             # asap-xml | geojson
+becomes = "annotations"         # the only kind yet (detections, overlays and tables come later)
+classes = { "Tumor" = "Tumor", "_0" = "Tumor", "_1" = "Tumor", "_2" = "Exclusion", "Exclusion" = "Exclusion" }
+licence = ""                    # when it differs from the dataset's
+description = "…"
+```
+
+Layers that live in another dataset (IDC's Pan-Cancer nuclei, TIL maps) and
+those that become detections or overlays come with the IDC adapter.
 
 Importing a whole dataset as a project with cases (patients) on your own
 computer still waits for the bulk import pipeline (Phase 12a). On a Patina
@@ -181,7 +227,7 @@ slides came from. Retired entries are never deleted.
 
 This is a narrower, checked version of the entry sketched in the design
 (which had `[layout]`, `[[sidecar]]` and `[[annotations]]` tables): those
-become rules with a role. Sidecar joins, annotation class maps, `same_as`
+become rules with a role. Annotation class maps are in `[[layers]]` (above). Sidecar joins, `same_as`
 links and query adapters (IDC, GDC, Zenodo, Hugging Face) arrive with 13c
 and 13d and will bump the schema when they do.
 
@@ -313,8 +359,12 @@ overview levels differ because wsi-rs builds them another way.
   the same pixels as the file. Offline, so it runs in CI.
 - `crates/patina-catalog`: entries, patterns, S3 listing pages, lock round
   trips and drift, size-then-checksum, the committed locks.
-- `crates/patina-app/tests/catalog.rs`: the commands and the window offline;
-  with `PATINA_NETWORK_TESTS=1` it resolves CAMELYON16 and streams a slide.
+- `crates/patina-catalog/src/layers.rs`: ASAP XML (order, closed rings,
+  dots), class mapping, ids, and merging that replaces only the layer.
+- `crates/patina-app/tests/catalog.rs`: the commands and the window offline,
+  and a layer landing on its slide (locked, classed, not doubled, your own
+  annotations kept); with `PATINA_NETWORK_TESTS=1` it resolves CAMELYON16,
+  streams a slide, and adds `tumor_001` with its real contours.
 
 ## Not built yet
 

@@ -63,3 +63,12 @@ action = "download"
 [[files]]
 match = "evaluation/reference.csv"
 role = "sidecar"
+
+[[layers]]
+id = "tumour-contours"
+title = "Tumour contours"
+maker = "Pathologists at Radboud UMC and UMC Utrecht"
+role = "annotation"
+format = "asap-xml"
+description = "Tumour regions outlined by hand on the training and test slides with metastases; exclusion regions mark areas inside a contour that are not tumour."
+classes = { "Tumor" = "Tumor", "_0" = "Tumor", "_1" = "Tumor", "_2" = "Exclusion", "Exclusion" = "Exclusion" }

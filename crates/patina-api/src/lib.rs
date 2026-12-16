@@ -390,9 +390,10 @@ pub trait Viewer {
     /// the next autosave.
     fn save_open_annotations(&mut self) {}
 
-    /// Something other than the viewer (the PHI check) changed the stored
-    /// annotations of `slide`. If it is open, its candidate boxes are taken
-    /// from the store, keeping the viewer's own unsaved edits.
+    /// Something other than the viewer (the PHI check, a catalog layer)
+    /// changed the stored annotations of `slide`. If it is open, the
+    /// check's candidate boxes and catalog layer shapes are taken from the
+    /// store, keeping the viewer's own unsaved edits.
     fn sync_open_annotations(&mut self, _slide: &str) {}
 
     /// Slides selected in the project browser, by id.

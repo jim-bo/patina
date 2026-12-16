@@ -271,6 +271,50 @@ fn stream_a_camelyon16_slide_live() {
             .unwrap()
             .save(out.join("public-datasets-window.png"))
             .unwrap();
+        run(&mut h, "catalog.browse", json!({}));
+        h.run_steps(2);
+    }
+
+    // The tumour contours come with a tumour slide, fetched from the
+    // bucket and checked against the lock.
+    let r = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({"id": "camelyon16", "slides": ["tumor_001"]}),
+    );
+    let l = &r["layers"][0];
+    assert_eq!(l["slides"], 1, "{r}");
+    assert!(l["shapes"].as_u64().unwrap() > 0, "{r}");
+    eprintln!("tumor_001: {} contour shapes", l["shapes"]);
+    run(&mut h, "project.open-slide", json!({"slide": r["ids"][0]}));
+    settle(&mut h);
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        let xml =
+            std::fs::read_to_string(config.join("catalog-files/camelyon16/tumor_001.xml")).unwrap();
+        let shapes = patina_catalog::read_asap(&xml).unwrap();
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for s in &shapes {
+            for p in s.geometry["coordinates"][0]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let (x, y) = (p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+        let pad = (x1 - x0).max(y1 - y0) * 0.1;
+        run(
+            &mut h,
+            "view.set",
+            json!({"region": [x0 - pad, y0 - pad, x1 + pad, y1 + pad]}),
+        );
+        settle(&mut h);
+        h.render()
+            .unwrap()
+            .save(out.join("camelyon16-contours.png"))
+            .unwrap();
     }
 }
 
@@ -372,6 +416,154 @@ fn catalog_slides_join_a_project_with_their_catalog_info() {
         json!({ "id": "camelyon16", "filter": "test" }),
     );
     assert!(e.contains("download-only"), "{e}");
+}
+
+/// A CAMELYON16-style ASAP file: one tumour contour, one exclusion inside
+/// it, as the real files are written.
+const ASAP: &str = r##"<?xml version="1.0"?>
+<ASAP_Annotations>
+	<Annotations>
+		<Annotation Name="_0" Type="Polygon" PartOfGroup="Tumor" Color="#F4FA58">
+			<Coordinates>
+				<Coordinate Order="0" X="1000" Y="1000" />
+				<Coordinate Order="1" X="3000" Y="1000" />
+				<Coordinate Order="2" X="3000" Y="3000" />
+				<Coordinate Order="3" X="1000" Y="3000" />
+			</Coordinates>
+		</Annotation>
+		<Annotation Name="_1" Type="Polygon" PartOfGroup="Exclusion" Color="#64FE2E">
+			<Coordinates>
+				<Coordinate Order="0" X="1500" Y="1500" />
+				<Coordinate Order="1" X="2000" Y="1500" />
+				<Coordinate Order="2" X="2000" Y="2000" />
+			</Coordinates>
+		</Annotation>
+	</Annotations>
+	<AnnotationGroups>
+		<Group Name="Tumor" PartOfGroup="None" Color="#FF0000"><Attributes /></Group>
+		<Group Name="Exclusion" PartOfGroup="None" Color="#00FF00"><Attributes /></Group>
+	</AnnotationGroups>
+</ASAP_Annotations>
+"##;
+
+/// CAMELYON16's tumour contours come with its slides: the layer file is
+/// fetched once (here: already in the cache, checked by size), read, and
+/// stored as locked, classed annotations credited to the pathologists.
+/// Adding the layer again replaces it, and annotations made by hand stay.
+#[test]
+fn camelyon16_contours_come_with_the_slides() {
+    use patina_core::project::ProjectStore;
+    let config = temp_dir("layers");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::create_dir_all(config.join("catalog-files/camelyon16")).unwrap();
+    std::fs::write(config.join("catalog-files/camelyon16/tumor_001.xml"), ASAP).unwrap();
+    let mut lock = "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-15T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\n".to_owned();
+    for (name, label) in [("normal_001", "normal"), ("tumor_001", "tumor")] {
+        lock += &format!(
+            "images/{name}.tif\ts3://camelyon-dataset/CAMELYON16/images/{name}.tif\t100\tmd5:00\t{name}\t{name}\tslide\t{label}\tH&E\tCC0-1.0\tstream\n"
+        );
+    }
+    lock += &format!(
+        "annotations/tumor_001.xml\ts3://camelyon-dataset/CAMELYON16/annotations/tumor_001.xml\t{}\t\ttumor_001\ttumor_001\tannotation\ttumor\t\tCC0-1.0\tdownload\n",
+        ASAP.len()
+    );
+    std::fs::write(
+        config.join("catalog-locks/camelyon16@2016.1.lock.tsv"),
+        lock,
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+
+    let show = run(&mut h, "catalog.show", json!({ "id": "camelyon16" }));
+    assert_eq!(show["layers"][0]["id"], "tumour-contours", "{show}");
+    assert_eq!(show["layers"][0]["slides"], 1, "{show}");
+
+    let path = config.join("c16.patina");
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path.to_string_lossy(), "name": "C16" }),
+    );
+    let r = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({ "id": "camelyon16" }),
+    );
+    assert_eq!(r["added"], 2, "{r}");
+    let l = &r["layers"][0];
+    assert_eq!(l["layer"], "tumour-contours", "{r}");
+    assert_eq!(
+        (
+            l["slides"].as_u64(),
+            l["shapes"].as_u64(),
+            l["without"].as_u64()
+        ),
+        (Some(1), Some(2), Some(1)),
+        "{r}"
+    );
+    assert_eq!(l["failed"], json!([]), "{r}");
+
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let tumour = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "tumor_001")
+        .unwrap_or_else(|| panic!("{slides}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // The project lives in the slide library's file.
+    let info = run(&mut h, "project.info", json!({}));
+    let pid = info["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{info}"))
+        .to_owned();
+    let store = patina_project::LocalStore::open(config.join("library.db"), "test").unwrap();
+    let read = |store: &patina_project::LocalStore| {
+        let set = pollster::block_on(store.load_annotations(&pid, &tumour)).unwrap();
+        patina_core::geojson::parse(&set.features).unwrap().0
+    };
+    let a = read(&store);
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[0].id, "catalog-camelyon16-tumour-contours-0");
+    assert_eq!(a[0].class.as_deref(), Some("Tumor"));
+    assert_eq!(a[1].class.as_deref(), Some("Exclusion"));
+    assert!(a.iter().all(|x| x.locked), "{a:?}");
+
+    // A note of one's own, then the layer again: no doubles, note kept.
+    let set = pollster::block_on(store.load_annotations(&pid, &tumour)).unwrap();
+    let mut features = set.features.clone();
+    features["features"].as_array_mut().unwrap().push(json!({
+        "type": "Feature", "id": "mine",
+        "geometry": {"type": "Point", "coordinates": [10.0, 10.0]},
+        "properties": {"objectType": "annotation", "name": "look here"}
+    }));
+    pollster::block_on(store.save_annotations(&pid, &tumour, features, set.revision)).unwrap();
+    let again = run(&mut h, "catalog.add-layer", json!({ "id": "camelyon16" }));
+    assert_eq!(again["slides"], 2, "{again}");
+    assert_eq!(again["layers"][0]["shapes"], 2, "{again}");
+    let a = read(&store);
+    assert_eq!(a.len(), 3, "{a:?}");
+    assert!(a.iter().any(|x| x.id == "mine"));
+
+    // Leave layers out, or ask for one the dataset lacks.
+    let none = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({ "id": "camelyon16", "layers": [] }),
+    );
+    assert_eq!(none["layers"], json!([]), "{none}");
+    let e = fails(
+        &mut h,
+        "catalog.add-layer",
+        json!({ "id": "camelyon16", "layers": ["nuclei"] }),
+    );
+    assert!(e.contains("no layer \"nuclei\""), "{e}");
 }
 
 /// The Data catalog on a TCGA study: choosing it lists its slides

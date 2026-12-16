@@ -2012,8 +2012,10 @@ impl Viewer for State {
         };
         // The check's own boxes are `phi-<n>` Candidates; everything else
         // stays as it is in the viewer, unsaved edits included.
+        // So are a catalog layer's shapes (`catalog-<dataset>-<layer>-<n>`).
         let ours = |a: &patina_core::Annotation| {
-            a.id.starts_with("phi-") && a.class.as_deref() == Some("Candidate")
+            (a.id.starts_with("phi-") && a.class.as_deref() == Some("Candidate"))
+                || a.id.starts_with("catalog-")
         };
         let clean = s.annotations.generation() == open.saved_generation;
         let old: Vec<String> = s
@@ -3189,12 +3191,19 @@ impl ViewerApp {
                     Some(Err(format!("{} is not listed yet", req.id)));
                 return;
             };
+            let layers = entry
+                .layers
+                .iter()
+                .filter(|l| req.layers.contains(&l.id))
+                .cloned()
+                .collect();
+            let files = crate::catalog::files_dir(self.state.config_dir.as_deref(), &entry.id);
             self.state
                 .catalog
-                .start_server_add(store, entry, lock, rows, project);
+                .start_server_add(store, entry, lock, rows, project, (layers, files));
             return;
         }
-        let args = serde_json::json!({"id": req.id, "slides": req.keys});
+        let args = serde_json::json!({"id": req.id, "slides": req.keys, "layers": req.layers});
         let n = req.keys.len();
         let out = self.invoke("catalog.add-to-project", &args, Source::User);
         let where_ = self
@@ -3205,8 +3214,12 @@ impl ViewerApp {
             .map_or("the slide library".to_owned(), |s| s.info.name.clone());
         self.state.catalog.browse.message = Some(out.map(|v| {
             let added = v["added"].as_u64().unwrap_or(n as u64);
+            let layers = v["layers"]
+                .as_array()
+                .map(|a| crate::catalog::layer_message(a))
+                .unwrap_or_default();
             format!(
-                "Added {added} slides to {where_}. They stream from the source; nothing was copied."
+                "Added {added} slides to {where_}{layers}. They stream from the source; nothing was copied."
             )
         }));
     }
