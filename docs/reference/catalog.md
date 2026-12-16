@@ -190,6 +190,27 @@ Importing a whole dataset as a project with cases (patients) on your own
 computer still waits for the bulk import pipeline (Phase 12a). On a Patina
 server it is one command, below.
 
+### Large loads run in the background
+
+An agent can load any amount from the catalog without asking first.
+Streamed slides cost nothing to add; annotation layers can be large (the
+TCGA-UVM nuclei are 12.7 GB). So when an agent's `catalog.add-to-project` or
+`catalog.add-layer` has more than 1 GB of layer files still to fetch, the
+layers are fetched and added in the background: the call returns at once
+with `{"background": true, "job": …}`, and while the Data catalog is closed a
+strip across the top of the window shows the job ("Adding Nuclei to 62
+tcga-uvm slides (started by an agent)"), its progress in slides, and
+**Stop**. `background: true` or `false` overrides the rule, for people too.
+
+| Command | What it does |
+| --- | --- |
+| `catalog.job` | the running job (`running`, `label`, `done`, `total`, `unit`), or the last one's `result` or `error` |
+| `catalog.stop` | stop it after the slide or file in hand; what is done stays, and adding again picks up the rest |
+
+When the job ends its outcome shows as a notice, and if the open slide got
+shapes or detections the viewer reloads them. Downloads still check the free
+space first.
+
 ## Onto a server: `patina catalog add`
 
 ```sh
