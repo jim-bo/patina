@@ -9,6 +9,7 @@ use crate::{CacheStats, Channels, MaybeSendSync, PatinaError, PixelType, Result}
 
 /// One level of a slide's resolution pyramid.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LevelInfo {
     /// Width of this level in its own pixels.
     pub width: u64,
@@ -20,6 +21,7 @@ pub struct LevelInfo {
 
 /// What a viewer needs to know about a slide before it asks for tiles.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SlideInfo {
     /// A short display name, usually the file name.
     pub name: String,

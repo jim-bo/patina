@@ -48,13 +48,21 @@ The codes are `bad_request`, `unauthorized`, `forbidden`, `not_found`,
 `conflict` (with `expected` and `actual` revisions), `unsupported`,
 `rate_limited` (with `retry_after` seconds) and `internal`.
 
-## What it covers so far
+## What it covers
 
-This first part describes the server, signing in, your home page and work
-list, users, groups, projects, slides, analysis jobs and the audit log.
-Annotations, detections, tiles, datasets, tags, metadata, PHI checks, review
-queues and studies work the same way but are not in the document yet; until
-they are, [The Patina server](server.md#the-http-api) lists them.
+Every route under `/api/v1` is described: the server, signing in, your home
+page and work list, users, groups, projects, slides, slide images (info,
+tiles, associated images), annotations and detections, datasets, tags,
+key-values, PHI status and checks, the PHI review queue, review workflows,
+reader studies, analysis jobs and the audit log.
+
+Single sign-on routes (`/api/v1/auth/oidc/...`, `/api/v1/auth/token`,
+`/api/v1/auth/device`) are browser redirects and OAuth endpoints for the apps;
+[Single sign-on](sign-in.md) describes them. Remote MCP (`POST /mcp`) is
+described in [Driving Patina from an AI agent](mcp.md).
+
+Some replies (review queues, workflows, studies) are described as plain JSON
+objects for now; their fields are listed in the pages for those features.
 
 ## For developers
 
