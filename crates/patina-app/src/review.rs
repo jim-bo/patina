@@ -461,14 +461,31 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     Ok(sheet_reply(v, &s, &built))
 }
 
-/// After a sign-off or a second look: the next undecided queue slide while
-/// a review runs, else the sheet as it stands.
-fn after_slide_done(v: &mut dyn Viewer, slide: &str, advance: bool) -> Result<Value, String> {
-    if advance && v.review().is_some() {
+/// After a sign-off, a second look or a second check: while a tag queue
+/// runs, its next undecided slide; in review mode, the sheet as it stands
+/// and whatever the mode opened next (`mode`); else the sheet. `advance`
+/// false stays on the slide; left out, the queue moves on and the mode
+/// follows its setting.
+fn after_slide_done(
+    v: &mut dyn Viewer,
+    slide: &str,
+    what: &str,
+    advance: Option<bool>,
+) -> Result<Value, String> {
+    if v.review().is_some() && advance.unwrap_or(true) {
         return go(v, None);
     }
+    // The sheet first: moving on may open another project.
     let (_, s, built) = sheet_of(v, &json!({"slide": slide}))?;
-    Ok(sheet_reply(v, &s, &built))
+    let mut out = sheet_reply(v, &s, &built);
+    if v.in_work_mode() {
+        let mut a = json!({ "slide": slide, "what": what });
+        if let Some(b) = advance {
+            a["advance"] = json!(b);
+        }
+        out["mode"] = v.work_mode("after-done", &a)?;
+    }
+    Ok(out)
 }
 
 fn sign_off(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
@@ -478,21 +495,32 @@ fn sign_off(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .as_str()
         .filter(|n| !n.trim().is_empty())
         .map(str::to_owned);
+    // A check made under older rules runs again first; the answers given
+    // so far stay.
+    if let Some(why) = patina_core::phi_rules::outdated(&s) {
+        return Err(format!(
+            "{} was {why}: check it again (Check again, or phi.check) before signing off; your answers so far are kept",
+            s.name
+        ));
+    }
     // Checked here first for a plain message; the store checks again.
     sheet::sign_off(&built, &v.actor(), v.now(), note.clone())?;
     // The store reads the boxes from saved annotations.
     v.save_open_annotations();
     let state = block_on(ctx.0.sign_off_phi(&ctx.1, &s.id, note)).map_err(e)?;
     v.project_changed();
-    v.notify(format!(
-        "Signed off: {}",
-        if state == "contains_phi" {
-            "contains PHI, needs a de-identified copy"
-        } else {
-            "de-identified as it stands"
-        }
-    ));
-    let mut out = after_slide_done(v, &s.id, args["advance"].as_bool().unwrap_or(true))?;
+    // Review mode's bar says what happened and where it went next.
+    if !v.in_work_mode() {
+        v.notify(format!(
+            "Signed off: {}",
+            if state == "contains_phi" {
+                "contains PHI, needs a de-identified copy"
+            } else {
+                "de-identified as it stands"
+            }
+        ));
+    }
+    let mut out = after_slide_done(v, &s.id, "Signed off", args["advance"].as_bool())?;
     out["phi"] = json!(state);
     Ok(out)
 }
@@ -514,11 +542,18 @@ fn second_look(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     )
     .map_err(e)?;
     v.project_changed();
-    v.notify(format!(
-        "Sent {} for a second look; its answers so far are kept",
-        s.name
-    ));
-    after_slide_done(v, &s.id, args["advance"].as_bool().unwrap_or(true))
+    if !v.in_work_mode() {
+        v.notify(format!(
+            "Sent {} for a second look; its answers so far are kept",
+            s.name
+        ));
+    }
+    after_slide_done(
+        v,
+        &s.id,
+        "Sent for a second look:",
+        args["advance"].as_bool(),
+    )
 }
 
 /// A second check of someone else's sign-off: confirm it, or send the
@@ -539,15 +574,30 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     sheet::second_check(&s, &v.actor(), v.now(), verdict, note.clone())?;
     let status = block_on(ctx.0.second_check_phi(&ctx.1, &s.id, verdict, note)).map_err(e)?;
     v.project_changed();
-    v.notify(match verdict {
-        sheet::Verdict::Confirm => format!("Second check done: {} stands as signed off", s.name),
-        sheet::Verdict::SendBack => format!("Sent {} back to its reviewer", s.name),
-    });
-    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
-    let mut out = sheet_reply(v, &s, &built);
+    if !v.in_work_mode() {
+        v.notify(match verdict {
+            sheet::Verdict::Confirm => {
+                format!("Second check done: {} stands as signed off", s.name)
+            }
+            sheet::Verdict::SendBack => format!("Sent {} back to its reviewer", s.name),
+        });
+    }
+    let what = match verdict {
+        sheet::Verdict::Confirm => "Confirmed",
+        sheet::Verdict::SendBack => "Sent back",
+    };
+    let mut out = after_slide_done(v, &s.id, what, args["advance"].as_bool())?;
     out["second_check"] = json!(verdict.id());
     out["phi"] = json!(status);
     Ok(out)
+}
+
+/// Why a streamed slide gets no de-identified copy, as the sheet and the
+/// copy command say it.
+pub fn streamed_copy_reason(name: &str) -> String {
+    format!(
+        "{name} is streamed from elsewhere, not a file here, so Patina can't write a de-identified copy of it; its copy step shows Not here and the run can finish. To make one, download the slide and add the file to the project."
+    )
 }
 
 /// Make a de-identified copy of a signed-off slide from its answers and
@@ -555,6 +605,10 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
 fn make_copy(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
     let s = slide_arg(v, &ctx, &args["slide"])?;
+    // On a server the address is the server's own; it decides there.
+    if v.project_server_url().is_none() && patina_core::project::is_streamed(&s.uri) {
+        return Err(streamed_copy_reason(&s.name));
+    }
     // Checked here first for a plain message; the store checks again.
     let features = block_on(ctx.0.load_annotations(&ctx.1, &s.id))
         .map_err(e)?
@@ -844,7 +898,7 @@ impl Extension for ReviewCommands {
                     json!({
                         "note": {"type": "string"},
                         "slide": slide_prop,
-                        "advance": {"type": "boolean", "description": "Open the next undecided queue slide afterwards (default true, while a review runs)"}
+                        "advance": {"type": "boolean", "description": "Move on afterwards: the next undecided queue slide while a tag queue runs, or in review mode the next slide that needs you (default: on, unless review mode's Move on after sign-off is off)"}
                     }),
                     &[],
                 ),
@@ -860,7 +914,7 @@ impl Extension for ReviewCommands {
                 "review.second-look",
                 "Send for a second look",
                 Menu::Tools,
-                obj(json!({"note": {"type": "string"}, "slide": slide_prop, "advance": {"type": "boolean"}}), &[]),
+                obj(json!({"note": {"type": "string"}, "slide": slide_prop, "advance": {"type": "boolean", "description": "Move on afterwards (default: the queue's or review mode's setting)"}}), &[]),
                 second_look,
             )
             .hidden()
@@ -877,7 +931,8 @@ impl Extension for ReviewCommands {
                     json!({
                         "verdict": {"type": "string", "enum": ["confirm", "send_back"]},
                         "note": {"type": "string", "description": "Why it goes back (needed to send back)"},
-                        "slide": slide_prop
+                        "slide": slide_prop,
+                        "advance": {"type": "boolean", "description": "In review mode, move on afterwards (default: its setting)"}
                     }),
                     &["verdict"],
                 ),

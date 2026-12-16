@@ -35,6 +35,14 @@ use serde::{Deserialize, Serialize};
 pub use inventory::{Format, Item, ItemValue};
 pub use rules::{Class, Rules};
 
+/// Tell `patina-core` which rules are in force, so a check made under
+/// older ones counts as stale in workflows and My work
+/// ([`patina_core::phi_rules`]). The app and the server call it once at
+/// start-up.
+pub fn register_versions() {
+    patina_core::phi_rules::set_current(&Rules::default_rules().version, ink::RULES);
+}
+
 /// Report format version; bumped when fields change meaning.
 pub const REPORT_SCHEMA: u32 = 1;
 

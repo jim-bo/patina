@@ -11980,7 +11980,8 @@
           "done",
           "skipped",
           "failed",
-          "stale"
+          "stale",
+          "not_here"
         ]
       },
       "TemplateSummary": {

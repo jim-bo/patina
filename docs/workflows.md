@@ -28,11 +28,12 @@ Then one row per case:
 | Slides | One dot per slide coloured by stage (grey: waiting for the check, blue: to review, amber: second look, green: signed off), and signed off / total |
 | Found | The PHI check's findings across the case |
 | Stage | The case's stage: the earliest of its slides that is not signed off, and the due date |
-| Continue | Opens the next slide to review (second looks first) with its decision sheet; a finished case has **Open** |
+| Continue | Opens the next slide to review (second looks first) with its decision sheet, in [review mode](review-mode.md): a bar of every case along the top, and the next slide opens after each sign-off; a finished case has **Open** |
 
-Open cases come first (second looks, then those with the most left to do);
-signed-off cases are hidden behind **Show signed-off cases**. **Refresh**
-reloads the list.
+Open cases come first (sent back and second looks, then cases already
+started, then those with the most left to do); signed-off cases are hidden
+behind **Show signed-off cases**. **Refresh** reloads the list; closing a
+project reads it again too, for the library and for the project's server.
 
 Progress is not stored separately: each slide's stage is read from the pairs
 the PHI check and the decision sheet already write (`PHI check`/`PHI report`
@@ -74,7 +75,7 @@ A project owner (anyone who may organise the project) clicks
   the decision sheet is annotating). Anyone else is refused with the reason.
 - **Due** date (optional) and **Guidance**: what reviewers should know, such
   as "Our IRB treats scanner serials as identifiers". It shows on hover in
-  My work.
+  My work and above the decision sheet of each slide in the workflow.
 - **Hand the cases out evenly now**: each unassigned case goes to the
   reviewer with the fewest slides so far, biggest cases first, as CVAT's
   "distribute among users" does.
@@ -100,7 +101,7 @@ steps](#agents-and-person-steps)). Only a person signs a slide off.
 
 | Stage | Meaning |
 | --- | --- |
-| `check` | Waiting for Patina's PHI check |
+| `check` | Waiting for Patina's PHI check, or checked under older PHI rules and waiting to be checked again (the answers given so far are kept) |
 | `review` | Checked; a person has to answer its decision sheet |
 | `second_look` | Someone was unsure and sent it for a second look |
 | `sent_back` | A second checker sent the sign-off back with a note; the reviewer changes the answers and signs off again |
@@ -426,12 +427,13 @@ the templates.
 | --- | --- |
 | `work.list` | My work for this computer (`local`) and each signed-in server (`servers`); `refresh: true` reloads first; `tasks` are the open checks from other workflows |
 | `work.open` | Open a case's slide: `project`, `slide`, and `server` for a server project |
+| `work.enter`, `work.position`, `work.next-case`, ... | Review mode: see [review-mode.md](review-mode.md#commands) |
 | `workflow.status` | A project's workflows (`server: "local"` for a library project) with totals; with `workflow`, every case, its assignee and its slides' stages, and each reviewer's share |
 | `workflow.create` | Set up a workflow: `name`, `template`, `reviewers`, `cases`, `protocol`, `due`, `distribute`; on a library project `name`, `template`, `cases`, `protocol`, `due` |
 | `workflow.assign` | Give `cases` to `assignee`, or take them back with `assignee: null` |
 | `workflow.distribute` | Hand the unassigned cases to the workflow's reviewers |
 | `workflow.progress` | Open the progress window for a project (returns its workflows in full); `close: true` closes it |
-| `workflow.run` | Run a run's automatic steps (on the server, or here for a library project) where they are ready (`step`, `slides` optional) |
+| `workflow.run` | Run a run's automatic steps (on the server, or here for a library project) where they are ready (`step`, `slides` optional). A step that is not run in bulk (the PHI review's `copy`) is refused with where it is done; with no `step`, such steps ready on some slides are listed under `elsewhere` |
 | `workflow.tasks` | The person steps of a project's runs on a slide, with their sheets and answers |
 | `workflow.answer` | `answers` to a step's sheet on a slide; agents only on steps with `sign_off = "any"`, recorded as an agent's |
 | `qc.check` | Slide QC on library slides on this computer |
@@ -464,7 +466,21 @@ Workflows are kept in the server database (`workflow` and `workflow_case`
 tables, added when the server starts); the rules live in
 `patina_core::work`, so the desktop start screen and the server agree.
 
+## Stale checks
+
+A PHI check records the rules it ran under (`PHI rules`, and the ink rules
+in its report). When Patina's rules are newer, a slide not yet signed off
+counts as `check` again and its `check` step as **Stale**: `workflow.run`
+(or **Run automatic steps**) on a server checks it again, and in the
+viewer its sheet says the check is out of date, with **Check again**, and
+holds Sign off until then. The answers given so far stay on the slide. A
+sign-off made under older rules stands.
+
 ## Shared copies
 
 A slide signed off with PHI to remove gets a de-identified copy from its
-answers: see [review.md](review.md#de-identified-copies).
+answers: see [review.md](review.md#de-identified-copies). A slide streamed
+from elsewhere (a catalog slide on GDC, say) is not a file to copy: its
+sheet says so and its `copy` step shows **Not here**, which counts as
+finished so the run can complete. Download the slide and add the file to
+make a copy.

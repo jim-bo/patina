@@ -134,6 +134,14 @@ pub const KEY_PHI_CHECK: &str = "PHI check";
 /// not shown as a column or in the pairs list.
 pub const KEY_PHI_REPORT: &str = "PHI report";
 
+/// Is a slide's address a stream from elsewhere (`https://…`, `s3://…`),
+/// not a file on the machine that keeps the project? Such a slide can be
+/// viewed and checked but not copied.
+pub fn is_streamed(uri: &str) -> bool {
+    uri.split_once("://")
+        .is_some_and(|(scheme, _)| !scheme.is_empty() && !scheme.eq_ignore_ascii_case("file"))
+}
+
 /// One metadata pair. `source` says where it came from: [`SOURCE_USER`],
 /// [`SOURCE_READER`] or `import:<file name>`. A slide has at most one value
 /// per key per source.

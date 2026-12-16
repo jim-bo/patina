@@ -104,6 +104,23 @@ impl Prefs {
             self.save();
         }
     }
+
+    /// Whether review mode opens the next slide after a sign-off; on
+    /// unless turned off.
+    pub fn review_auto_advance(&self) -> bool {
+        self.raw
+            .get("review_auto_advance")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
+    pub fn set_review_auto_advance(&mut self, on: bool) {
+        if self.review_auto_advance() != on {
+            self.raw
+                .insert("review_auto_advance".into(), Value::Bool(on));
+            self.save();
+        }
+    }
 }
 
 #[cfg(test)]

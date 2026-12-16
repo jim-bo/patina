@@ -1,0 +1,883 @@
+//! Workflow review mode: working through the cases a workflow hands a
+//! person, one after another, without leaving the slide.
+//!
+//! The reviewer enters it from My work (Continue, Check) or with
+//! `work.enter`. While it lasts a case bar stays across the top of the
+//! window: the workflow's name, one mark per case coloured by stage (the
+//! open case outlined), "case 3 of 10", counts by stage and a progress bar,
+//! the open case's slides, and a way back to My work. Clicking a case opens
+//! it in place, in another project if need be. After a sign-off, a send
+//! for a second look or a second check, the next slide that needs the
+//! person opens by itself: the case's next slide, then the next case.
+//!
+//! This module holds the mode's state and the rules for where to go next,
+//! kept apart from the viewer so they can be tested on their own, and
+//! draws the bar and the end-of-workflow summary. The viewer's side (opening
+//! slides, refreshing My work) is in `viewer/work_mode.rs`; the commands are
+//! the `work.*` ones in `work_cmds.rs`. See `docs/review-mode.md`.
+
+use egui::{Color32, RichText, Ui};
+use patina_api::{Value, json};
+use patina_core::work::{CaseRow, MyWork, Role, SlideRow, Stage, WorkItem};
+
+use crate::annotate::Edit;
+use crate::theme::tokens;
+use crate::work_ui::stage_colour;
+
+/// One case in the bar: the same case can be someone's to review and
+/// another person's to second-check, so the role is part of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaseKey {
+    pub project: String,
+    pub case: String,
+    pub role: Role,
+}
+
+impl CaseKey {
+    fn of(i: &WorkItem) -> Self {
+        Self {
+            project: i.project.clone(),
+            case: i.case.case.clone(),
+            role: i.role,
+        }
+    }
+}
+
+/// What moving on after a sign-off did, so the bar can say it and offer a
+/// way back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moved {
+    pub text: String,
+    /// The slide left behind: (project, slide id, slide name).
+    pub from: (String, String, String),
+}
+
+/// One case of the mode, as last read: `gone` once the store stopped
+/// listing it (a second check confirmed, a case taken back).
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub key: CaseKey,
+    pub item: WorkItem,
+    pub gone: bool,
+}
+
+/// The review mode while it lasts.
+#[derive(Debug, Clone)]
+pub struct ReviewMode {
+    /// The server's URL, or `None` for this computer's library.
+    pub server: Option<String>,
+    /// The workflow's id; `None` takes every case on the store (a library's
+    /// projects each have their own implicit PHI review).
+    pub workflow: Option<String>,
+    pub name: String,
+    pub protocol: String,
+    pub login: String,
+    /// The cases in the bar's order, fixed when the mode starts so marks do
+    /// not jump about as stages change; cases handed out later go last.
+    pub cases: Vec<Entry>,
+    pub moved: Option<Moved>,
+    /// What the last action said, for the bar ("Signed off … · opened …").
+    pub message: Option<String>,
+    /// The end-of-workflow summary is showing.
+    pub summary_open: bool,
+}
+
+/// Does this slide still need the person, in this role? A second look is
+/// the reviewer's too, but comes after the first pass ([`first_pass`]).
+pub fn needs_me(role: Role, s: &SlideRow) -> bool {
+    match role {
+        Role::Review => matches!(s.stage, Stage::Review | Stage::SentBack | Stage::SecondLook),
+        Role::SecondCheck => s.stage == Stage::SecondCheck,
+    }
+}
+
+/// Does the slide need the person on the first pass: everything but a
+/// second look, which waits until the rest is done.
+pub fn first_pass(role: Role, s: &SlideRow) -> bool {
+    needs_me(role, s) && s.stage != Stage::SecondLook
+}
+
+/// Is the case finished, as far as the person is concerned? Every slide
+/// signed off (or waiting only for someone else's second check).
+pub fn case_done(e: &Entry) -> bool {
+    if e.gone {
+        return true;
+    }
+    match e.key.role {
+        Role::Review => e
+            .item
+            .case
+            .slides
+            .iter()
+            .all(|s| matches!(s.stage, Stage::SignedOff | Stage::SecondCheck)),
+        Role::SecondCheck => !e
+            .item
+            .case
+            .slides
+            .iter()
+            .any(|s| s.stage == Stage::SecondCheck),
+    }
+}
+
+/// The colour a case's mark is drawn in.
+pub fn case_colour(e: &Entry) -> Color32 {
+    if case_done(e) {
+        return tokens::SUCCESS;
+    }
+    match e.key.role {
+        Role::SecondCheck => tokens::TEXT_SECONDARY,
+        Role::Review => stage_colour(e.item.case.stage),
+    }
+}
+
+/// A case's stage in words, for the bar's tooltips.
+fn case_label(e: &Entry) -> String {
+    if e.gone {
+        return "Done".into();
+    }
+    let c = &e.item.case;
+    match e.key.role {
+        Role::SecondCheck => format!(
+            "Second check for {}",
+            c.assignee.as_deref().unwrap_or("a reviewer")
+        ),
+        Role::Review if case_done(e) => "Signed off".into(),
+        Role::Review => c.stage.label().to_owned(),
+    }
+}
+
+impl ReviewMode {
+    /// A mode over `work`'s cases (those of `workflow` when given).
+    pub fn new(
+        server: Option<&str>,
+        workflow: Option<&str>,
+        work: &MyWork,
+        local_name: &str,
+    ) -> Self {
+        let items: Vec<&WorkItem> = work
+            .items
+            .iter()
+            .filter(|i| workflow.is_none_or(|w| i.workflow == w))
+            .collect();
+        let first = items.first();
+        let name = match (workflow, first) {
+            (Some(_), Some(i)) => i.workflow_name.clone(),
+            (None, _) if server.is_none() => local_name.to_owned(),
+            _ => "My work".to_owned(),
+        };
+        let protocol = match workflow {
+            Some(_) => first.map(|i| i.protocol.clone()).unwrap_or_default(),
+            None => String::new(),
+        };
+        let mut m = Self {
+            server: server.map(str::to_owned),
+            workflow: workflow.map(str::to_owned),
+            name,
+            protocol,
+            login: work.login.clone(),
+            cases: Vec::new(),
+            moved: None,
+            message: None,
+            summary_open: false,
+        };
+        // The bar's order: by project, then case, so it reads like a list
+        // and stays put; second checks after the person's own cases.
+        let mut sorted: Vec<&WorkItem> = items;
+        sorted.sort_by(|a, b| {
+            (a.role == Role::SecondCheck)
+                .cmp(&(b.role == Role::SecondCheck))
+                .then_with(|| a.project_name.cmp(&b.project_name))
+                .then_with(|| a.case.case.cmp(&b.case.case))
+        });
+        m.cases = sorted
+            .into_iter()
+            .map(|i| Entry {
+                key: CaseKey::of(i),
+                item: i.clone(),
+                gone: false,
+            })
+            .collect();
+        m
+    }
+
+    /// Take in a fresh read of My work: known cases are updated in place,
+    /// new ones go last, ones no longer listed are kept as done.
+    pub fn update(&mut self, work: &MyWork) {
+        let items: Vec<&WorkItem> = work
+            .items
+            .iter()
+            .filter(|i| self.workflow.as_deref().is_none_or(|w| i.workflow == w))
+            .collect();
+        for e in &mut self.cases {
+            match items.iter().find(|i| CaseKey::of(i) == e.key) {
+                Some(i) => {
+                    e.item = (*i).clone();
+                    e.gone = false;
+                }
+                None => e.gone = true,
+            }
+        }
+        for i in items {
+            let k = CaseKey::of(i);
+            if !self.cases.iter().any(|e| e.key == k) {
+                self.cases.push(Entry {
+                    key: k,
+                    item: i.clone(),
+                    gone: false,
+                });
+            }
+        }
+    }
+
+    /// The case holding the open slide, by its place in the bar. A case the
+    /// person reviews wins over one they second-check.
+    pub fn position(&self, project: &str, slide: &str) -> Option<usize> {
+        let has = |e: &Entry| {
+            e.key.project == project && e.item.case.slides.iter().any(|s| s.id == slide)
+        };
+        self.cases
+            .iter()
+            .position(|e| has(e) && e.key.role == Role::Review)
+            .or_else(|| self.cases.iter().position(has))
+    }
+
+    /// Where to open a case: the first slide that needs the person, else
+    /// the first slide.
+    pub fn case_target(&self, i: usize) -> Option<(String, String)> {
+        let e = self.cases.get(i)?;
+        let c: &CaseRow = &e.item.case;
+        let s = c
+            .slides
+            .iter()
+            .find(|s| first_pass(e.key.role, s))
+            .or_else(|| c.slides.iter().find(|s| needs_me(e.key.role, s)))
+            .or(c.slides.first())?;
+        Some((e.key.project.clone(), s.id.clone()))
+    }
+
+    /// The next slide that needs the person after `slide` (in `project`):
+    /// the case's later slides, then its earlier ones, then the following
+    /// cases in bar order, wrapping round; first the slides to review,
+    /// then, once none is left, the second looks. `slide` itself is never
+    /// the answer.
+    pub fn next_after(&self, project: &str, slide: &str) -> Option<(usize, String)> {
+        self.next_where(project, slide, first_pass)
+            .or_else(|| self.next_where(project, slide, needs_me))
+    }
+
+    fn next_where(
+        &self,
+        project: &str,
+        slide: &str,
+        needs_me: fn(Role, &SlideRow) -> bool,
+    ) -> Option<(usize, String)> {
+        let n = self.cases.len();
+        if n == 0 {
+            return None;
+        }
+        let here = self.position(project, slide);
+        if let Some(i) = here {
+            let e = &self.cases[i];
+            let slides = &e.item.case.slides;
+            let at = slides.iter().position(|s| s.id == slide).unwrap_or(0);
+            let k = slides.len();
+            for d in 1..k {
+                let s = &slides[(at + d) % k];
+                if needs_me(e.key.role, s) {
+                    return Some((i, s.id.clone()));
+                }
+            }
+        }
+        let start = here.map_or(0, |i| i + 1);
+        for d in 0..n {
+            let i = (start + d) % n;
+            if Some(i) == here {
+                continue;
+            }
+            let e = &self.cases[i];
+            if e.gone {
+                continue;
+            }
+            if let Some(s) = e
+                .item
+                .case
+                .slides
+                .iter()
+                .find(|s| needs_me(e.key.role, s) && s.id != slide)
+            {
+                return Some((i, s.id.clone()));
+            }
+        }
+        None
+    }
+
+    /// Nothing is left for the person: no slide needs them, second looks
+    /// included. A slide waiting for the PHI check or for someone else's
+    /// second check is not theirs to do now.
+    pub fn finished(&self) -> bool {
+        !self
+            .cases
+            .iter()
+            .any(|e| !e.gone && e.item.case.slides.iter().any(|s| needs_me(e.key.role, s)))
+    }
+
+    /// Slides per stage across the mode's cases, as the bar counts them.
+    pub fn counts(&self) -> Value {
+        let (mut review, mut sent_back, mut second_look, mut to_check) = (0, 0, 0, 0);
+        let (mut waiting, mut signed_off, mut checking) = (0, 0, 0);
+        for e in &self.cases {
+            for s in &e.item.case.slides {
+                match (e.key.role, s.stage) {
+                    (Role::SecondCheck, Stage::SecondCheck) if !e.gone => to_check += 1,
+                    (Role::SecondCheck, _) => {}
+                    (_, Stage::Review) => review += 1,
+                    (_, Stage::SentBack) => sent_back += 1,
+                    (_, Stage::SecondLook) => second_look += 1,
+                    (_, Stage::Check) => waiting += 1,
+                    (_, Stage::SecondCheck) => checking += 1,
+                    (_, Stage::SignedOff) => signed_off += 1,
+                }
+            }
+        }
+        json!({
+            "to_review": review,
+            "sent_back": sent_back,
+            "second_look": second_look,
+            "to_second_check": to_check,
+            "waiting_for_check": waiting,
+            "waiting_for_second_check": checking,
+            "signed_off": signed_off,
+        })
+    }
+
+    /// The end-of-workflow summary: what happened to the person's slides.
+    pub fn summary(&self) -> Value {
+        let mine = || {
+            self.cases
+                .iter()
+                .filter(|e| e.key.role == Role::Review)
+                .flat_map(|e| &e.item.case.slides)
+        };
+        let outcome = |o: &str| mine().filter(|s| s.outcome.as_deref() == Some(o)).count();
+        json!({
+            "workflow": self.name,
+            "cases": self.cases.iter().filter(|e| e.key.role == Role::Review).count(),
+            "slides": mine().count(),
+            "signed_off": mine().filter(|s| matches!(s.stage, Stage::SignedOff | Stage::SecondCheck)).count(),
+            "contains_phi": outcome("contains_phi"),
+            "deidentified": outcome("deidentified"),
+            "second_looks": mine().filter(|s| s.stage == Stage::SecondLook).count(),
+            "sent_back": mine().filter(|s| s.stage == Stage::SentBack).count(),
+            "waiting_for_check": mine().filter(|s| s.stage == Stage::Check).count(),
+            "second_checks": self.cases.iter().filter(|e| e.key.role == Role::SecondCheck).count(),
+            "finished": self.finished(),
+        })
+    }
+
+    /// The mode as `work.position` returns it, with the open slide.
+    pub fn to_json(&self, open: Option<(&str, &str)>, auto_advance: bool) -> Value {
+        let at = open.and_then(|(p, s)| self.position(p, s));
+        let done = self.cases.iter().filter(|e| case_done(e)).count();
+        let total = self.cases.len();
+        let cases: Vec<Value> = self
+            .cases
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                json!({
+                    "case": e.key.case,
+                    "project": e.key.project,
+                    "project_name": e.item.project_name,
+                    "role": e.key.role,
+                    "stage": if e.gone { "done" } else { e.item.case.stage.id() },
+                    "done": e.item.case.done,
+                    "total": e.item.case.total,
+                    "finished": case_done(e),
+                    "current": Some(i) == at,
+                })
+            })
+            .collect();
+        let current = at.map(|i| {
+            let e = &self.cases[i];
+            json!({
+                "index": i + 1,
+                "of": total,
+                "case": e.key.case,
+                "project": e.key.project,
+                "project_name": e.item.project_name,
+                "role": e.key.role,
+                "slides": e.item.case.slides.iter().map(|s| json!({
+                    "id": s.id,
+                    "name": s.name,
+                    "stage": s.stage,
+                    "outcome": s.outcome,
+                    "open": open.is_some_and(|(_, o)| o == s.id),
+                    "needs_me": needs_me(e.key.role, s),
+                })).collect::<Vec<_>>(),
+            })
+        });
+        json!({
+            "active": true,
+            "server": self.server,
+            "workflow": self.workflow,
+            "name": self.name,
+            "login": self.login,
+            "protocol": self.protocol,
+            "current": current,
+            "cases": cases,
+            "counts": self.counts(),
+            "cases_done": done,
+            "cases_total": total,
+            "progress": if total == 0 { 1.0 } else { done as f64 / total as f64 },
+            "finished": self.finished(),
+            "auto_advance": auto_advance,
+            "message": self.message,
+            "moved": self.moved.as_ref().map(|m| json!({
+                "text": m.text,
+                "from": {"project": m.from.0, "slide": m.from.1, "name": m.from.2},
+            })),
+        })
+    }
+}
+
+/// The case bar, along the top of the window while the mode lasts. Every
+/// control pushes a `work.*` command.
+pub fn bar(
+    ui: &mut Ui,
+    m: &ReviewMode,
+    open: Option<(&str, &str)>,
+    auto_advance: bool,
+    pending: &mut Vec<Edit>,
+) {
+    let at = open.and_then(|(p, s)| m.position(p, s));
+    let total = m.cases.len();
+    let done = m.cases.iter().filter(|e| case_done(e)).count();
+    ui.add_space(3.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(&m.name).strong().size(tokens::HEADING_SIZE));
+        match at {
+            Some(i) => {
+                let e = &m.cases[i];
+                ui.label(format!("Case {} of {total}", i + 1));
+                ui.label(RichText::new(&e.key.case).strong().color(tokens::ACCENT));
+                if m.workflow.is_none() || e.key.role == Role::SecondCheck {
+                    ui.weak(match e.key.role {
+                        Role::SecondCheck => format!("{} · second check", e.item.project_name),
+                        Role::Review => e.item.project_name.clone(),
+                    });
+                }
+            }
+            None => {
+                ui.weak(format!("{total} cases · the open slide is not one of them"));
+            }
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .button("Back to My work")
+                .on_hover_text("Leave review mode and show My work, refreshed")
+                .clicked()
+            {
+                pending.push(("work.leave", json!({})));
+            }
+            if ui
+                .button("Summary")
+                .on_hover_text("What has been signed off so far")
+                .clicked()
+            {
+                pending.push(("work.summary", json!({ "show": true })));
+            }
+            let next =
+                egui::Button::new("Next case ›").shortcut_text(shortcut(ui, egui::Key::ArrowDown));
+            if ui.add_enabled(total > 1, next).clicked() {
+                pending.push(("work.next-case", json!({})));
+            }
+            let prev =
+                egui::Button::new("‹ Previous").shortcut_text(shortcut(ui, egui::Key::ArrowUp));
+            if ui.add_enabled(total > 1, prev).clicked() {
+                pending.push(("work.previous-case", json!({})));
+            }
+            let mut on = auto_advance;
+            if ui
+                .checkbox(&mut on, "Move on after sign-off")
+                .on_hover_text(
+                    "After Sign off or Send for a second look, open the next slide that needs you",
+                )
+                .changed()
+            {
+                pending.push(("work.auto-advance", json!({ "on": on })));
+            }
+        });
+    });
+    // One mark per case, the open one outlined; the counts and progress.
+    ui.horizontal(|ui| {
+        let w = (total as f32 * 22.0).min(ui.available_width() * 0.55);
+        egui::ScrollArea::horizontal()
+            .id_salt("case-bar-marks")
+            // A click that moves a pixel must still open the case.
+            .scroll_source(egui::containers::scroll_area::ScrollSource {
+                drag: egui::containers::scroll_area::DragScroll::Never,
+                ..egui::containers::scroll_area::ScrollSource::ALL
+            })
+            .max_width(w.max(60.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for (i, e) in m.cases.iter().enumerate() {
+                        if mark(ui, e, Some(i) == at, i).clicked() {
+                            pending.push((
+                                "work.open-case",
+                                json!({ "case": e.key.case, "project": e.key.project, "role": e.key.role }),
+                            ));
+                        }
+                    }
+                });
+            });
+        ui.add_space(8.0);
+        let c = m.counts();
+        let n = |k: &str| c[k].as_u64().unwrap_or(0);
+        let chip = |ui: &mut Ui, v: u64, label: &str, colour: Color32| {
+            if v > 0 {
+                ui.label(RichText::new(format!("{v} {label}")).small().color(colour));
+            }
+        };
+        chip(ui, n("to_review") + n("sent_back"), "to review", tokens::ACCENT);
+        chip(ui, n("second_look"), "second look", tokens::WARNING);
+        chip(ui, n("to_second_check") + n("waiting_for_second_check"), "second check", tokens::TEXT_SECONDARY);
+        chip(ui, n("waiting_for_check"), "waiting for the check", tokens::TEXT_WEAK);
+        chip(ui, n("signed_off"), "signed off", tokens::SUCCESS);
+        let frac = if total == 0 { 1.0 } else { done as f32 / total as f32 };
+        ui.add(
+            egui::ProgressBar::new(frac)
+                .desired_width(ui.available_width().clamp(80.0, 220.0))
+                .text(format!("{done} of {total} cases done")),
+        );
+    });
+    // The open case's slides, and what moving on just did.
+    ui.horizontal_wrapped(|ui| {
+        // Always this tall, so the slide below does not shift as the
+        // line comes and goes.
+        ui.set_min_height(20.0);
+        if let Some(i) = at {
+            let e = &m.cases[i];
+            if e.item.case.slides.len() > 1 {
+                ui.weak("Slides:");
+                for s in &e.item.case.slides {
+                    let here = open.is_some_and(|(_, o)| o == s.id);
+                    let text = RichText::new(&s.name).small().color(stage_colour(s.stage));
+                    let r = ui
+                        .selectable_label(here, text)
+                        .on_hover_text(s.stage.label());
+                    if r.clicked() && !here {
+                        pending.push((
+                            "work.open-case",
+                            json!({ "case": e.key.case, "project": e.key.project, "role": e.key.role, "slide": s.id }),
+                        ));
+                    }
+                }
+                ui.add_space(10.0);
+            }
+        }
+        if let Some(mv) = &m.moved {
+            ui.label(RichText::new(&mv.text).small().color(tokens::SUCCESS));
+            if ui
+                .small_button(format!("Stay on {}", mv.from.2))
+                .on_hover_text("Go back to the slide you just finished")
+                .clicked()
+            {
+                pending.push(("work.stay", json!({})));
+            }
+        } else if let Some(msg) = &m.message {
+            ui.label(RichText::new(msg).small().color(tokens::TEXT_SECONDARY));
+        }
+    });
+    ui.add_space(2.0);
+}
+
+/// A case shortcut as this platform writes it (⌥↓ on a Mac).
+fn shortcut(ui: &Ui, key: egui::Key) -> String {
+    ui.ctx()
+        .format_shortcut(&egui::KeyboardShortcut::new(CASE_MODIFIERS, key))
+}
+
+/// The modifier for moving between cases and slides: Alt (Option on a
+/// Mac), as for the review queue.
+pub const CASE_MODIFIERS: egui::Modifiers = egui::Modifiers::ALT;
+
+/// One case's mark: a small square in its stage's colour, outlined when
+/// it is the open case. Labelled with the case name for screen readers
+/// and tests.
+fn mark(ui: &mut Ui, e: &Entry, current: bool, i: usize) -> egui::Response {
+    let size = egui::vec2(18.0, 18.0);
+    let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
+    let p = ui.painter_at(rect.expand(2.0));
+    let fill = case_colour(e);
+    let inner = rect.shrink(3.0);
+    if case_done(e) {
+        p.rect_filled(inner, 3.0, fill);
+    } else {
+        p.rect_filled(inner, 3.0, fill.gamma_multiply(0.35));
+        p.rect_stroke(
+            inner,
+            3.0,
+            egui::Stroke::new(1.5, fill),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if current {
+        p.rect_stroke(
+            rect,
+            4.0,
+            egui::Stroke::new(2.0, ui.visuals().strong_text_color()),
+            egui::StrokeKind::Outside,
+        );
+    }
+    let label = format!("Case {} {}: {}", i + 1, e.key.case, case_label(e));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    r.on_hover_ui(|ui| {
+        ui.strong(&e.key.case);
+        ui.label(&e.item.project_name);
+        ui.colored_label(case_colour(e), case_label(e));
+        ui.weak(format!(
+            "{} of {} slides signed off",
+            e.item.case.done, e.item.case.total
+        ));
+    })
+}
+
+/// The summary at the end (or when asked): what was signed off, sent for a
+/// second look, found to contain PHI; a way back to My work.
+pub fn summary_window(ctx: &egui::Context, m: &ReviewMode, pending: &mut Vec<Edit>) {
+    if !m.summary_open {
+        return;
+    }
+    let s = m.summary();
+    let n = |k: &str| s[k].as_u64().unwrap_or(0);
+    let finished = s["finished"].as_bool() == Some(true);
+    // Closing it is its own command; leaving the mode closes it too, so
+    // Back to My work sends only that.
+    let mut close = crate::dialog::escape(ctx);
+    let title = if finished {
+        format!("{}: all done", m.name)
+    } else {
+        format!("{}: so far", m.name)
+    };
+    crate::dialog::window(title, ctx)
+        .resizable(false)
+        .show(ctx, |ui| {
+            if finished {
+                ui.label("Nothing is left for you to review in this workflow.");
+                let waiting = n("second_looks") + n("waiting_for_check");
+                if waiting > 0 {
+                    ui.weak(format!(
+                        "{waiting} slide{} still with a second look or waiting for the PHI check.",
+                        if waiting == 1 { " is" } else { "s are" }
+                    ));
+                }
+            } else {
+                ui.weak("Some cases still need you; the bar shows which.");
+            }
+            ui.add_space(6.0);
+            egui::Grid::new("review-summary")
+                .num_columns(2)
+                .spacing([18.0, 4.0])
+                .show(ui, |ui| {
+                    let mut row = |label: &str, v: u64, colour: Color32| {
+                        ui.label(label);
+                        ui.label(RichText::new(v.to_string()).strong().color(colour));
+                        ui.end_row();
+                    };
+                    row("Cases", n("cases"), tokens::TEXT_SECONDARY);
+                    row("Slides signed off", n("signed_off"), tokens::SUCCESS);
+                    row(
+                        "  contain PHI (need a de-identified copy)",
+                        n("contains_phi"),
+                        tokens::WARNING,
+                    );
+                    row(
+                        "  de-identified as they stand",
+                        n("deidentified"),
+                        tokens::SUCCESS,
+                    );
+                    row("Sent for a second look", n("second_looks"), tokens::WARNING);
+                    if n("sent_back") > 0 {
+                        row("Sent back to you", n("sent_back"), tokens::WARNING);
+                    }
+                    if n("waiting_for_check") > 0 {
+                        row(
+                            "Waiting for the PHI check",
+                            n("waiting_for_check"),
+                            tokens::TEXT_WEAK,
+                        );
+                    }
+                    if n("second_checks") > 0 {
+                        row("Second checks", n("second_checks"), tokens::TEXT_SECONDARY);
+                    }
+                });
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(crate::theme::primary_button("Back to My work"))
+                    .clicked()
+                {
+                    pending.push(("work.leave", json!({})));
+                }
+                if ui.button("Keep looking").clicked() {
+                    close = true;
+                }
+            });
+        });
+    if close {
+        pending.push(("work.summary", json!({ "show": false })));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn row(id: &str, stage: Stage) -> SlideRow {
+        SlideRow {
+            id: id.into(),
+            name: format!("{id}.svs"),
+            stage,
+            findings: 0,
+            outcome: (stage == Stage::SignedOff).then(|| "deidentified".to_owned()),
+            note: None,
+        }
+    }
+
+    fn item(project: &str, case: &str, slides: Vec<SlideRow>, role: Role) -> WorkItem {
+        let mut counts = BTreeMap::new();
+        for s in &slides {
+            *counts.entry(s.stage).or_insert(0) += 1;
+        }
+        let done = counts.get(&Stage::SignedOff).copied().unwrap_or(0);
+        WorkItem {
+            project: project.into(),
+            project_name: project.to_uppercase(),
+            workflow: "w".into(),
+            workflow_name: "PHI review".into(),
+            due: None,
+            protocol: "Scanner serials are identifiers".into(),
+            role,
+            case: CaseRow {
+                case: case.into(),
+                assignee: Some("ann".into()),
+                second_checker: None,
+                total: slides.len(),
+                stage: slides
+                    .iter()
+                    .map(|s| s.stage)
+                    .find(|s| *s != Stage::SignedOff)
+                    .unwrap_or(Stage::SignedOff),
+                next: None,
+                findings: 0,
+                done,
+                counts,
+                slides,
+            },
+        }
+    }
+
+    fn work(items: Vec<WorkItem>) -> MyWork {
+        MyWork {
+            login: "ann".into(),
+            items,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn moves_through_the_case_then_the_next_case() {
+        let w = work(vec![
+            item("p", "B", vec![row("b1", Stage::Review)], Role::Review),
+            item(
+                "p",
+                "A",
+                vec![row("a1", Stage::Review), row("a2", Stage::Review)],
+                Role::Review,
+            ),
+            item("q", "C", vec![row("c1", Stage::SignedOff)], Role::Review),
+        ]);
+        let m = ReviewMode::new(None, Some("w"), &w, "PHI review");
+        let order: Vec<&str> = m.cases.iter().map(|e| e.key.case.as_str()).collect();
+        assert_eq!(order, ["A", "B", "C"]);
+        assert_eq!(m.protocol, "Scanner serials are identifiers");
+        assert_eq!(m.next_after("p", "a1"), Some((0, "a2".into())));
+        assert_eq!(m.next_after("p", "a2"), Some((0, "a1".into())));
+        assert_eq!(m.next_after("p", "b1"), Some((0, "a1".into())));
+        assert_eq!(m.position("q", "c1"), Some(2));
+        assert_eq!(m.case_target(2), Some(("q".into(), "c1".into())));
+        assert!(!m.finished());
+    }
+
+    #[test]
+    fn second_looks_come_after_the_first_pass() {
+        let m = ReviewMode::new(
+            None,
+            None,
+            &work(vec![
+                item("p", "A", vec![row("a1", Stage::SecondLook)], Role::Review),
+                item("p", "B", vec![row("b1", Stage::Review)], Role::Review),
+                item("p", "C", vec![row("c1", Stage::Review)], Role::Review),
+            ]),
+            "PHI review",
+        );
+        // From B: C first (to review), not A's second look.
+        assert_eq!(m.next_after("p", "b1"), Some((2, "c1".into())));
+        // Once only second looks are left, they come up.
+        let mut m2 = m.clone();
+        for e in &mut m2.cases[1..] {
+            e.item.case.slides[0].stage = Stage::SignedOff;
+        }
+        assert_eq!(m2.next_after("p", "c1"), Some((0, "a1".into())));
+    }
+
+    #[test]
+    fn sign_offs_and_second_looks_are_not_offered_again() {
+        let mut m = ReviewMode::new(
+            None,
+            None,
+            &work(vec![item(
+                "p",
+                "A",
+                vec![row("a1", Stage::Review), row("a2", Stage::Review)],
+                Role::Review,
+            )]),
+            "PHI review",
+        );
+        m.update(&work(vec![item(
+            "p",
+            "A",
+            vec![row("a1", Stage::SignedOff), row("a2", Stage::SecondLook)],
+            Role::Review,
+        )]));
+        assert_eq!(m.next_after("p", "a2"), None);
+        // A second look still counts against the case, and is left to do.
+        assert!(!case_done(&m.cases[0]));
+        assert!(!m.finished());
+        let s = m.summary();
+        assert_eq!(s["signed_off"], 1);
+        assert_eq!(s["second_looks"], 1);
+        assert_eq!(s["deidentified"], 1);
+    }
+
+    #[test]
+    fn a_second_checker_sees_their_checks_and_the_case_goes_when_done() {
+        let w = work(vec![item(
+            "p",
+            "A",
+            vec![row("a1", Stage::SecondCheck)],
+            Role::SecondCheck,
+        )]);
+        let mut m = ReviewMode::new(Some("http://s"), Some("w"), &w, "x");
+        assert_eq!(m.case_target(0), Some(("p".into(), "a1".into())));
+        assert!(!m.finished());
+        // Confirmed: the store stops listing it.
+        m.update(&work(vec![]));
+        assert!(m.cases[0].gone);
+        assert!(m.finished());
+        assert_eq!(m.next_after("p", "a1"), None);
+    }
+}

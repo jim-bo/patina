@@ -262,6 +262,19 @@ fn run(
         })
         .unwrap_or_default();
     let step = args["step"].as_str().filter(|s| !s.is_empty());
+    // A step with a command this computer does not run in bulk: say so
+    // rather than run nothing and say nothing.
+    if let Some(x) = step
+        && let Some(s) = t.steps.iter().find(|s| s.id == x)
+        && let Some(cmd) = s.command.as_deref()
+        && !RUNS_HERE.contains(&cmd)
+    {
+        return Err(format!(
+            "step {x} ({}) runs {cmd}, which is not run in bulk here: do it on each slide from its sheet. workflow.run runs {}.",
+            s.name,
+            RUNS_HERE.join(", ")
+        ));
+    }
     let mut out = Vec::new();
     let mut tried: HashSet<(String, String)> = HashSet::new();
     loop {

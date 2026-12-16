@@ -3,7 +3,7 @@
 //! a server project and handing its cases out. Agents reach the same
 //! commands over MCP. See `docs/workflows.md`.
 
-use patina_api::{Command, Extension, Menu, Registry, Value, json};
+use patina_api::{Command, Extension, Key, Menu, Registry, Value, json};
 
 pub struct WorkCommands;
 
@@ -109,6 +109,155 @@ impl Extension for WorkCommands {
             )
             .hidden()
             .describe("Open a case's slide from My work: its project, then the slide, with the PHI decision sheet beside it."),
+        );
+        // ---- review mode (crate::review_mode, docs/review-mode.md) ----
+        r.add(
+            Command::with_args(
+                "work.enter",
+                "Review mode",
+                Menu::Workflows,
+                obj(
+                    json!({
+                        "server": {"type": "string", "description": "The server's URL or name; leave out (or local) for this computer's library"},
+                        "workflow": {"type": "string", "description": "Workflow id; leave out for every case of yours on that store (the library's cases are one PHI review across its projects)"},
+                        "project": {"type": "string", "description": "Project id of the case to open first"},
+                        "case": {"type": "string", "description": "The case to open first; leave out for the first that needs you"},
+                        "role": {"type": "string", "enum": ["review", "second_check"], "description": "Which of your parts in the case, when you have both"},
+                        "slide": {"type": "string", "description": "A slide to open first"}
+                    }),
+                    &[],
+                ),
+                |v, args| v.work_mode("enter", args),
+            )
+            .hidden()
+            .describe("Enter review mode: work through the cases a workflow hands you. A case bar stays across the top with every case coloured by stage, case N of M, counts and progress; clicking a case opens it in place, even in another project. After Sign off, Send for a second look or a second check, the next slide that needs you opens (the case's next slide, then the next case) unless that is turned off. My work's Continue enters it. Returns the position as work.position does."),
+        );
+        r.add(
+            Command::with_args(
+                "work.position",
+                "Review mode position",
+                Menu::Workflows,
+                obj(
+                    json!({"refresh": {"type": "boolean", "description": "Read the cases again from the library or server first"}}),
+                    &[],
+                ),
+                |v, args| v.work_mode("position", args),
+            )
+            .read_only()
+            .hidden()
+            .describe("Where review mode stands: the workflow, the open case (index of total, its slides and their stages), every case with its stage, counts by stage, cases done, whether anything is left, whether moving on after sign-off is on, and what moving on last did. active is false outside the mode."),
+        );
+        let nav: [(&'static str, &'static str, &'static str, Key, &'static str); 4] = [
+            (
+                "work.next-case",
+                "Next case",
+                "next-case",
+                Key::ArrowDown,
+                "Open the next case in review mode's bar (wrapping), at its first slide that needs you.",
+            ),
+            (
+                "work.previous-case",
+                "Previous case",
+                "previous-case",
+                Key::ArrowUp,
+                "Open the previous case in review mode's bar (wrapping), at its first slide that needs you.",
+            ),
+            (
+                "work.next-slide",
+                "Next slide in case",
+                "next-slide",
+                Key::PageDown,
+                "Open the open case's next slide (wrapping).",
+            ),
+            (
+                "work.previous-slide",
+                "Previous slide in case",
+                "previous-slide",
+                Key::PageUp,
+                "Open the open case's previous slide (wrapping).",
+            ),
+        ];
+        for (id, label, op, key, desc) in nav {
+            r.add(
+                Command::with_args(
+                    id,
+                    label,
+                    Menu::Workflows,
+                    json!({"type": "object"}),
+                    move |v, args| v.work_mode(op, args),
+                )
+                .needs_work_mode()
+                .shortcut(crate::review_mode::CASE_MODIFIERS, key)
+                .describe(desc),
+            );
+        }
+        r.add(
+            Command::with_args(
+                "work.open-case",
+                "Open a case in review mode",
+                Menu::Workflows,
+                obj(
+                    json!({
+                        "case": {"type": "string"},
+                        "project": {"type": "string", "description": "Project id, when two projects have a case of that name"},
+                        "role": {"type": "string", "enum": ["review", "second_check"]},
+                        "slide": {"type": "string", "description": "One of the case's slides; leave out for the first that needs you"}
+                    }),
+                    &[],
+                ),
+                |v, args| v.work_mode("open-case", args),
+            )
+            .hidden()
+            .needs_work_mode()
+            .describe("Open one of review mode's cases in place, as clicking it in the case bar does: its first slide that needs you, or slide."),
+        );
+        r.add(
+            Command::with_args(
+                "work.stay",
+                "Stay on the slide just finished",
+                Menu::Workflows,
+                json!({"type": "object"}),
+                |v, args| v.work_mode("stay", args),
+            )
+            .hidden()
+            .needs_work_mode()
+            .describe("Go back to the slide review mode moved on from after a sign-off."),
+        );
+        r.add(
+            Command::with_args(
+                "work.auto-advance",
+                "Move on after sign-off",
+                Menu::Workflows,
+                obj(json!({"on": {"type": "boolean"}}), &["on"]),
+                |v, args| v.work_mode("auto-advance", args),
+            )
+            .hidden()
+            .describe("Turn moving on after a sign-off on or off (on unless turned off; kept between sessions). Off, the slide stays open after Sign off and Send for a second look."),
+        );
+        r.add(
+            Command::with_args(
+                "work.summary",
+                "Review summary",
+                Menu::Workflows,
+                obj(
+                    json!({"show": {"type": "boolean", "description": "Show (true) or close (false) the summary window"}}),
+                    &[],
+                ),
+                |v, args| v.work_mode("summary", args),
+            )
+            .needs_work_mode()
+            .describe("Review mode's summary: cases and slides, how many signed off, of those how many contain PHI and how many are de-identified as they stand, second looks, slides sent back and second checks; finished when nothing is left. It shows by itself at the end."),
+        );
+        r.add(
+            Command::with_args(
+                "work.leave",
+                "Back to My work",
+                Menu::Workflows,
+                json!({"type": "object"}),
+                |v, args| v.work_mode("leave", args),
+            )
+            .needs_work_mode()
+            .describe("Leave review mode: close the case and show My work, read again from the library and the servers. Returns My work as work.list does."),
         );
         r.add(
             Command::with_args(

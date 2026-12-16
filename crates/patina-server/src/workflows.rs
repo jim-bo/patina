@@ -637,6 +637,15 @@ pub(crate) async fn run(
     let w = workflow_of(&st, &p, &id)?;
     let t =
         wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
+    // A step the server does not run itself: say where it is done rather
+    // than start nothing and say nothing.
+    if let Some(x) = b.step.as_deref()
+        && let Some(s) = t.steps.iter().find(|s| s.id == x)
+        && let Some(cmd) = s.command.as_deref()
+        && !RUNS_HERE.contains(&cmd)
+    {
+        return Err(ApiError::bad(runs_elsewhere(&s.id, &s.name, cmd)));
+    }
     let a = st.db.assignments(&w.id)?;
     let all = slides(&h).await?;
     let mut due = wft::due_runs(&t, &w, &all, &a, b.step.as_deref(), &b.slides, &RUNS_HERE)
@@ -644,6 +653,30 @@ pub(crate) async fn run(
             wft::RunError::NoStep(m) => ApiError::bad(m),
             e @ wft::RunError::NotInRun(_) => ApiError::not_found(e.to_string()),
         })?;
+    // Steps ready on some slides that run elsewhere, to list with the jobs.
+    let every: Vec<&str> = t
+        .steps
+        .iter()
+        .filter_map(|s| s.command.as_deref())
+        .collect();
+    let elsewhere: Vec<Value> =
+        wft::due_runs(&t, &w, &all, &a, b.step.as_deref(), &b.slides, &every)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(job, _)| job != "qc" && !RUNS_HERE.contains(&job.as_str()))
+            .filter_map(|(cmd, list)| {
+                let s = t
+                    .steps
+                    .iter()
+                    .find(|s| s.command.as_deref() == Some(cmd.as_str()))?;
+                Some(json!({
+                    "step": s.id,
+                    "command": cmd,
+                    "slides": list.len(),
+                    "message": runs_elsewhere(&s.id, &s.name, &cmd),
+                }))
+            })
+            .collect();
     let qc = due.remove("qc").unwrap_or_default();
     let phi = due.remove("phi.check").unwrap_or_default();
     let mut jobs = Vec::new();
@@ -660,9 +693,24 @@ pub(crate) async fn run(
         Some(&w.id),
         json!({ "step": b.step, "qc": qc.len(), "phi_check": phi.len() }),
     );
-    Ok(Json(
-        json!({ "jobs": jobs, "slides": qc.len() + phi.len() }),
-    ))
+    let mut out = json!({ "jobs": jobs, "slides": qc.len() + phi.len() });
+    if !elsewhere.is_empty() {
+        out["elsewhere"] = json!(elsewhere);
+    }
+    Ok(Json(out))
+}
+
+/// Where a step the server does not run is done.
+fn runs_elsewhere(id: &str, name: &str, cmd: &str) -> String {
+    let here = RUNS_HERE.join(", ");
+    match cmd {
+        "review.make-copy" => format!(
+            "step {id} ({name}) is not run in bulk: a person makes each copy from the signed-off slide's decision sheet in the desktop app (Make de-identified copy, or the review.make-copy command). Slides streamed from elsewhere can't be copied; their step shows Not here. The server runs {here} itself."
+        ),
+        _ => format!(
+            "step {id} ({name}) runs {cmd} in the desktop app, not on the server; open a slide of the run there. The server runs {here} itself."
+        ),
+    }
 }
 
 impl Server {

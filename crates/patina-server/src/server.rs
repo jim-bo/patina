@@ -197,6 +197,8 @@ impl Server {
     }
 
     fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker, site: crate::site::Site) -> Self {
+        // A check made under older PHI rules counts as stale.
+        patina_phi::register_versions();
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),

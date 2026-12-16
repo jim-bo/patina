@@ -1148,6 +1148,12 @@ pub async fn make_copy(
     let s = store.get_slide(project, slide).await?;
     let features = store.load_annotations(project, slide).await?.features;
     let plan = sheet::copy_plan(&s, &features).map_err(PatinaError::Forbidden)?;
+    if patina_core::project::is_streamed(&s.uri) {
+        return Err(PatinaError::Unsupported(format!(
+            "{} is streamed from elsewhere, not a file here, so a de-identified copy can't be made of it; its copy step shows Not here and the run can finish. To make one, download the slide and add the file to the project.",
+            s.name
+        )));
+    }
     let src = PathBuf::from(&s.uri);
     if !src.is_file() {
         return Err(PatinaError::Unsupported(format!(

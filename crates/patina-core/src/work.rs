@@ -312,6 +312,11 @@ pub fn slide_stage(slide: &Slide) -> Stage {
     if review::pair(slide, review_sheet::KEY_OUTCOME).is_some() {
         return Stage::SignedOff;
     }
+    // Checked under older rules: the check runs again before anyone
+    // reviews it. Answers given so far stay on the slide.
+    if crate::phi_rules::outdated(slide).is_some() {
+        return Stage::Check;
+    }
     if review::pair(slide, review_sheet::KEY_SECOND) == Some("sent_back") {
         return Stage::SentBack;
     }
@@ -697,9 +702,13 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         (_, Stage::SecondCheck) => 5,
         (_, Stage::SignedOff) => 6,
     };
+    // A case already started stays near the top of its group, so a
+    // half-done case is not lost below untouched ones.
+    let started = |i: &WorkItem| i.case.done > 0 && i.case.done < i.case.total;
     items.sort_by(|a, b| {
         rank(a)
             .cmp(&rank(b))
+            .then_with(|| started(b).cmp(&started(a)))
             .then_with(|| a.due.is_none().cmp(&b.due.is_none()))
             .then_with(|| a.due.cmp(&b.due))
             .then_with(|| (b.case.total - b.case.done).cmp(&(a.case.total - a.case.done)))
@@ -903,6 +912,37 @@ mod tests {
         let v = serde_json::to_value(&w.items[0]).unwrap();
         assert_eq!(v["case"], "C");
         assert_eq!(v["stage"], "second_look");
+    }
+
+    #[test]
+    fn a_half_done_case_stays_above_untouched_ones() {
+        let done = |id: &str, case: &str| {
+            slide(
+                id,
+                Some(case),
+                &[checked(), (review::SOURCE, review_sheet::KEY_OUTCOME, "x")],
+            )
+        };
+        let slides = vec![
+            slide("a1", Some("A"), &[checked()]),
+            slide("a2", Some("A"), &[checked()]),
+            slide("a3", Some("A"), &[checked()]),
+            done("m1", "M"),
+            slide("m2", Some("M"), &[checked()]),
+        ];
+        let assigned: Vec<Assignment> = ["A", "M"]
+            .iter()
+            .map(|c| Assignment {
+                case: (*c).into(),
+                assignee: "ann".into(),
+                assigned_by: String::new(),
+                assigned_at: String::new(),
+            })
+            .collect();
+        let rows = case_rows(&wf(), &slides, &assigned, None);
+        let w = my_work("ann", my_items("ann", &wf(), "P", rows));
+        let order: Vec<&str> = w.items.iter().map(|i| i.case.case.as_str()).collect();
+        assert_eq!(order, ["M", "A"]);
     }
 
     #[test]
