@@ -457,7 +457,7 @@ needs = ["zzz"]
         &t,
         tok,
         "create_workflow",
-        json!({"project": p, "name": "mIF", "template": "mif-immunoprofile"}),
+        json!({"project": p, "name": "CyCIF", "template": "cyclic-multiplex"}),
     );
     assert_eq!(e["isError"], true, "{e}");
     assert!(
