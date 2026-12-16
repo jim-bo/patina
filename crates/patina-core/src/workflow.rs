@@ -617,8 +617,16 @@ pub const QC_KEYS: [(&str, &str); 6] = [
 /// items: a choice is one of its options, a checklist some of them, a
 /// number a number; items not marked optional must be answered. Returns
 /// the step record to keep (state done, the answers as outputs).
-pub fn answer(t: &Template, step: &str, answers: &Value, by: &str, at: &str) -> Result<StepRecord, String> {
-    let s = t.step(step).ok_or_else(|| format!("{} has no step {step}", t.key()))?;
+pub fn answer(
+    t: &Template,
+    step: &str,
+    answers: &Value,
+    by: &str,
+    at: &str,
+) -> Result<StepRecord, String> {
+    let s = t
+        .step(step)
+        .ok_or_else(|| format!("{} has no step {step}", t.key()))?;
     if s.kind != StepKind::Human {
         return Err(format!("step {step} is not a person's step"));
     }
@@ -661,9 +669,10 @@ pub fn answer(t: &Template, step: &str, answers: &Value, by: &str, at: &str) -> 
                 }
             }
             "checklist" => {
-                let ok = v
-                    .as_array()
-                    .is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|x| options.contains(&x))));
+                let ok = v.as_array().is_some_and(|a| {
+                    a.iter()
+                        .all(|x| x.as_str().is_some_and(|x| options.contains(&x)))
+                });
                 if !ok {
                     return Err(format!("{id} is a list of {}", options.join(", ")));
                 }
@@ -1170,7 +1179,11 @@ pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, 
             && !c.eval(&|r| lookup(t, wf, slide, &outputs, r))
         {
             if s.kind == StepKind::Gate {
-                if let Some(to) = s.on_fail.as_deref().and_then(|f| f.strip_prefix("send_back:")) {
+                if let Some(to) = s
+                    .on_fail
+                    .as_deref()
+                    .and_then(|f| f.strip_prefix("send_back:"))
+                {
                     sent_back.insert(to);
                 }
                 TaskState::Failed
@@ -1408,7 +1421,10 @@ mod tests {
     fn slide_qc_gates_on_tissue_and_a_person_decides() {
         let t = find("slide-qc", Some(1)).unwrap();
         assert!(t.runnable(), "{:?}", t.check(&command_known));
-        assert_eq!(t.setting_default("min_tissue_mm2"), Some(serde_json::json!(1.0)));
+        assert_eq!(
+            t.setting_default("min_tissue_mm2"),
+            Some(serde_json::json!(1.0))
+        );
         let wf = Workflow {
             id: "q1".into(),
             template: "slide-qc".into(),
@@ -1418,7 +1434,10 @@ mod tests {
         use TaskState::*;
         // Nothing measured yet.
         let a = slide("a", &[]);
-        assert_eq!(ids(slide_states(&t, &wf, &a)), [Ready, Waiting, Waiting, Waiting]);
+        assert_eq!(
+            ids(slide_states(&t, &wf, &a)),
+            [Ready, Waiting, Waiting, Waiting]
+        );
         // Enough tissue: the gate passes and the review is ready.
         fn metrics(mm2: &str) -> Vec<(&str, &str, &str)> {
             vec![
@@ -1430,17 +1449,38 @@ mod tests {
         assert_eq!(ids(slide_states(&t, &wf, &b)), [Done, Done, Done, Ready]);
         // Too little tissue: the gate stops it and sends it to the reviewer.
         let c = slide("c", &metrics("0.2"));
-        assert_eq!(ids(slide_states(&t, &wf, &c)), [Done, Done, Failed, SentBack]);
+        assert_eq!(
+            ids(slide_states(&t, &wf, &c)),
+            [Done, Done, Failed, SentBack]
+        );
         // The run's own limit wins over the template's default.
         let mut strict = wf.clone();
-        strict.settings.insert("min_tissue_mm2".into(), serde_json::json!(20));
+        strict
+            .settings
+            .insert("min_tissue_mm2".into(), serde_json::json!(20));
         assert_eq!(ids(slide_states(&t, &strict, &b))[2], Failed);
 
         // Answers are checked against the sheet.
         assert!(answer(&t, "review", &serde_json::json!({}), "ann", "").is_err());
-        let e = answer(&t, "review", &serde_json::json!({"verdict": "maybe"}), "ann", "").unwrap_err();
+        let e = answer(
+            &t,
+            "review",
+            &serde_json::json!({"verdict": "maybe"}),
+            "ann",
+            "",
+        )
+        .unwrap_err();
         assert!(e.contains("accept"), "{e}");
-        assert!(answer(&t, "review", &serde_json::json!({"verdict": "accept", "reasons": ["wet"]}), "ann", "").is_err());
+        assert!(
+            answer(
+                &t,
+                "review",
+                &serde_json::json!({"verdict": "accept", "reasons": ["wet"]}),
+                "ann",
+                ""
+            )
+            .is_err()
+        );
         assert!(answer(&t, "masks", &serde_json::json!({}), "ann", "").is_err());
         let r = answer(
             &t,
@@ -1475,7 +1515,11 @@ mod tests {
         }
         let phi = find(PHI_REVIEW, Some(1)).unwrap();
         assert!(phi.runnable());
-        let runnable: Vec<&str> = all.iter().filter(|t| t.runnable()).map(|t| t.id.as_str()).collect();
+        let runnable: Vec<&str> = all
+            .iter()
+            .filter(|t| t.runnable())
+            .map(|t| t.id.as_str())
+            .collect();
         assert_eq!(runnable, [PHI_REVIEW, "slide-qc"]);
         assert_eq!(phi.steps.len(), 3);
         let mif = find("mif-immunoprofile", None).unwrap();

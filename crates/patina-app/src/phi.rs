@@ -165,6 +165,48 @@ fn check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     }))
 }
 
+/// Slide QC on slide files on this computer: tissue area and outline,
+/// blur, brightness, contrast, stain and pen marks, kept with each slide.
+fn qc_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let slides = targets(v, &ctx, args)?;
+    let open = v.open_project_slide_id();
+    let mut out = Vec::new();
+    let mut sync_open = false;
+    for s in &slides {
+        if !is_local_file(&s.uri) {
+            out.push(json!({"slide": s.id, "error": "not a file on this computer; a server runs QC on its own slides (workflow.run)"}));
+            continue;
+        }
+        match patina_phi::qc::check_path(Path::new(&s.uri)) {
+            Ok(r) => {
+                if let Err(e) = block_on(patina_phi::qc::record(ctx.0.as_ref(), &ctx.1, &s.id, &r))
+                {
+                    out.push(json!({"slide": s.id, "error": e.to_string()}));
+                    continue;
+                }
+                sync_open |= open.as_deref() == Some(s.id.as_str());
+                out.push(json!({
+                    "slide": s.id,
+                    "tissue_mm2": r.tissue_mm2,
+                    "blur": r.blur,
+                    "brightness": r.brightness,
+                    "contrast": r.contrast,
+                    "stain": r.stain,
+                    "pen_marks": r.pen_marks,
+                    "tissue_parts": r.tissue.len(),
+                }));
+            }
+            Err(e) => out.push(json!({"slide": s.id, "error": e})),
+        }
+    }
+    if sync_open && let Some(o) = &open {
+        v.sync_open_annotations(o);
+    }
+    v.project_changed();
+    Ok(json!({ "slides": out }))
+}
+
 fn report(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
     let mut slides = targets(v, &ctx, args)?;
@@ -249,6 +291,18 @@ impl Extension for PhiCommands {
             .needs_project()
             .requires(Permission::Annotate)
             .describe("Check slide files on this computer for PHI: every metadata field, the file name, label and macro text and barcodes, and writing on the slide. Keeps the result with each slide (pairs under source phi), tags flagged slides needs-review and adds Candidate boxes where writing is. Returns each slide's status and finding count; excerpts stay masked. A clean result is not a certificate."),
+        );
+        r.add(
+            Command::with_args(
+                "qc.check",
+                "Slide QC",
+                Menu::Tools,
+                json!({"type": "object", "properties": slides.clone()}),
+                qc_check,
+            )
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Slide QC on slide files on this computer, from the overview: tissue area (mm²) and its outline as Tissue annotations, the share of the tissue that is blurred, brightness, contrast, mean stain colour and pen marks. Kept with each slide as pairs under source qc, which slide QC workflows read. Brightfield slides only."),
         );
         r.add(
             Command::with_args(

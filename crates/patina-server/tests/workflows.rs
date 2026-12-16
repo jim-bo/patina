@@ -399,10 +399,7 @@ fn templates_are_listed_shown_and_checked() {
         .collect();
     assert_eq!(runnable, ["phi-review", "slide-qc"]);
     let he = list.iter().find(|t| t["id"] == "he-tumour").unwrap();
-    assert!(
-        !he["missing"].as_array().unwrap().is_empty(),
-        "{he}"
-    );
+    assert!(!he["missing"].as_array().unwrap().is_empty(), "{he}");
 
     let mif = ok(&call(
         &t,
@@ -512,7 +509,12 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
     admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
     let alice = ServerStore::login(&t.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
     let at = alice.token();
-    let p = ok(&call(&t, at, "create_project", json!({"name": "QC batch", "group": "lab"})))["id"]
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "QC batch", "group": "lab"}),
+    ))["id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -520,7 +522,12 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         {"path": big.to_string_lossy(), "case": "A"},
         {"path": small.to_string_lossy(), "case": "B"},
     ]);
-    let r = call(&t, at, "register_slides", json!({"project": p, "slides": entries}));
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": entries}),
+    );
     let ids: Vec<String> = ok(&r)["slides"]
         .as_array()
         .unwrap()
@@ -559,7 +566,13 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
     let tissue = state["result"]["slides"][0]["tissue_mm2"].as_f64().unwrap();
     assert!((tissue - 8.0).abs() < 0.5, "{state}");
 
-    let s = ok(&call(&t, at, "workflow_status", json!({"project": p, "workflow": wid}))).clone();
+    let s = ok(&call(
+        &t,
+        at,
+        "workflow_status",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
     let states = |s: &Value, case: &str| -> Vec<String> {
         s["grid"]["cases"]
             .as_array()
@@ -574,17 +587,27 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
             .collect()
     };
     assert_eq!(states(&s, "A"), ["done", "done", "done", "ready"], "{s}");
-    assert_eq!(states(&s, "B"), ["done", "done", "failed", "sent_back"], "{s}");
+    assert_eq!(
+        states(&s, "B"),
+        ["done", "done", "failed", "sent_back"],
+        "{s}"
+    );
     // The tissue is outlined.
     let ann = pollster::block_on(patina_core::project::ProjectStore::load_annotations(
         &alice,
-        &p.clone().into(),
+        &p.clone(),
         &ids[0],
     ))
     .unwrap();
     assert!(ann.features.to_string().contains("\"Tissue\""));
     // Nothing left to run.
-    let r = ok(&call(&t, at, "run_workflow_steps", json!({"project": p, "workflow": wid}))).clone();
+    let r = ok(&call(
+        &t,
+        at,
+        "run_workflow_steps",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
     assert_eq!(r["slides"], 0, "{r}");
 
     // The reviewer answers: a wrong answer is refused, then a rescan.
@@ -619,7 +642,13 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         json!({"slide": ids[0], "step": "review", "answers": {"verdict": "accept"}}),
     );
     assert!(code == 403 || code == 404, "{code}");
-    let s = ok(&call(&t, at, "workflow_status", json!({"project": p, "workflow": wid}))).clone();
+    let s = ok(&call(
+        &t,
+        at,
+        "workflow_status",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
     assert_eq!(s["grid"]["steps"][3]["counts"]["done"], 1, "{s}");
     let audit = alice.audit_log(Some(&p), 50).unwrap();
     for a in ["workflow_run", "slide_qc", "workflow_answer"] {

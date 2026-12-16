@@ -2388,6 +2388,33 @@ impl Viewer for State {
                 store.assign_cases(&project, wf()?, &cases, args["assignee"].as_str())
             }
             "distribute" => store.distribute_cases(&project, wf()?),
+            "run" => {
+                let mut body = serde_json::json!({});
+                for k in ["step", "slides"] {
+                    if !args[k].is_null() {
+                        body[k] = args[k].clone();
+                    }
+                }
+                store.run_workflow(&project, wf()?, body)
+            }
+            "answer" => {
+                let slide = args["slide"].as_str().ok_or("slide is required")?;
+                let step = args["step"].as_str().ok_or("step is required")?;
+                let r = store
+                    .answer_step(&project, wf()?, slide, step, args["answers"].clone())
+                    .map_err(|e| e.to_string())?;
+                self.project_changed();
+                let _ = self.load_tasks(server, &project, slide);
+                return Ok(r);
+            }
+            "tasks" => {
+                let slide = args["slide"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .or_else(|| self.open_project_slide_id())
+                    .ok_or("no slide: open one or give slide")?;
+                return self.load_tasks(server, &project, &slide);
+            }
             "progress" => {
                 if args["close"].as_bool() == Some(true) {
                     if let Some(e) = self.servers.find_mut(server) {
@@ -4709,6 +4736,37 @@ impl ViewerApp {
         if let Some(view) = &mut st.workflow_windows.templates {
             crate::workflows_ui::templates_window(ctx, view, &mut self.pending);
         }
+        // The open server slide's workflow tasks: load them when another
+        // slide opens.
+        let open = st.project.as_ref().and_then(|p| {
+            Some((
+                p.server_url.clone()?,
+                p.id.to_string(),
+                p.open.as_ref()?.slide.to_string(),
+            ))
+        });
+        match open {
+            Some((server, project, slide))
+                if st.slide.is_some()
+                    && st.workflow_windows.tasks.slide.as_deref() != Some(slide.as_str()) =>
+            {
+                st.workflow_windows.tasks.slide = Some(slide.clone());
+                self.pending.push((
+                    "workflow.tasks",
+                    serde_json::json!({ "server": server, "project": project, "slide": slide }),
+                ));
+            }
+            Some(_) if st.slide.is_some() => {
+                crate::workflows_ui::tasks_window(
+                    ctx,
+                    &mut st.workflow_windows.tasks,
+                    &mut self.pending,
+                );
+            }
+            _ => {
+                st.workflow_windows.tasks = Default::default();
+            }
+        }
     }
 
     fn url_dialog(&mut self, ctx: &egui::Context) {
@@ -6977,6 +7035,49 @@ impl eframe::App for ViewerApp {
 }
 
 impl State {
+    /// The person steps of a server project's workflows (other than PHI
+    /// review, which has its own panel) on `slide`, shown beside it.
+    fn load_tasks(&mut self, server: &str, project: &str, slide: &str) -> Result<Value, String> {
+        let store = self.servers.store(server)?;
+        let list = store.workflows(project, None).map_err(|e| e.to_string())?;
+        let mut full = Vec::new();
+        for w in list.as_array().into_iter().flatten() {
+            if w["template"] == patina_core::workflow::PHI_REVIEW {
+                continue;
+            }
+            if let Some(id) = w["id"].as_str() {
+                full.push(
+                    store
+                        .workflows(project, Some(id))
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+        }
+        let slides = crate::loader::block_on(patina_core::ProjectStore::query_slides(
+            store.as_ref(),
+            &project.to_owned(),
+            &Default::default(),
+        ))
+        .map_err(|e| e.to_string())?;
+        let s = slides
+            .iter()
+            .find(|s| s.id == slide || s.name == slide)
+            .ok_or_else(|| format!("no slide {slide}"))?;
+        let tasks = crate::workflows_ui::Tasks::of(server, project, s, &full);
+        let out: Vec<Value> = tasks
+            .list
+            .iter()
+            .map(|t| {
+                serde_json::json!({
+                    "workflow": t.workflow, "step": t.step, "name": t.step_name,
+                    "state": t.state, "items": t.items, "answers": t.answers,
+                })
+            })
+            .collect();
+        self.workflow_windows.tasks = tasks;
+        Ok(serde_json::json!({ "slide": s.id, "tasks": out }))
+    }
+
     /// Fetch every workflow of a server project in full and show them in
     /// its progress window.
     fn load_progress(&mut self, server: &str, project: &str) -> Result<Value, String> {

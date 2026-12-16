@@ -180,7 +180,13 @@ pub fn measure(img: &Rgb, um_per_px: f64) -> QcReport {
     );
     // Blur: Laplacian variance per block of 4 × 4 work pixels that is
     // mostly tissue, on the image as read.
-    let g: Vec<f64> = img.pixels.chunks_exact(3).map(grey).collect();
+    let g: Vec<f64> = img
+        .pixels
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| grey(p))
+        .collect();
     let block = 4 * k;
     let (mut blocks, mut blurred) = (0usize, 0usize);
     for by in (1..h.saturating_sub(1)).step_by(block) {
@@ -321,7 +327,9 @@ pub async fn record(
     r: &QcReport,
 ) -> patina_core::Result<()> {
     let ids = std::slice::from_ref(slide);
-    store.set_metadata(project, ids, QC_SOURCE, &pairs(r)).await?;
+    store
+        .set_metadata(project, ids, QC_SOURCE, &pairs(r))
+        .await?;
     let saved = store.load_annotations(project, slide).await?;
     let mut all = saved.features["features"]
         .as_array()
@@ -390,6 +398,9 @@ mod tests {
         assert!((c.tissue_mm2 - want).abs() < 0.6, "{c:?}");
         let p = pairs(&r);
         assert_eq!(p[0].0, "QC tissue mm2");
-        assert_eq!(tissue_features(&r)[0]["properties"]["classification"]["name"], TISSUE_CLASS);
+        assert_eq!(
+            tissue_features(&r)[0]["properties"]["classification"]["name"],
+            TISSUE_CLASS
+        );
     }
 }

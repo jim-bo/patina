@@ -498,6 +498,32 @@ impl ServerStore {
         )
     }
 
+    /// Run a workflow's automatic steps where they are ready (`body`:
+    /// optional `step` and `slides`); returns the jobs started.
+    pub fn run_workflow(&self, project: &str, workflow: &str, body: Value) -> Result<Value> {
+        self.req(
+            "POST",
+            &format!("{}/workflows/{}/run", Self::p(project), seg(workflow)),
+            Some(body),
+        )
+    }
+
+    /// A person's answers to a workflow step's sheet on one slide.
+    pub fn answer_step(
+        &self,
+        project: &str,
+        workflow: &str,
+        slide: &str,
+        step: &str,
+        answers: Value,
+    ) -> Result<Value> {
+        self.req(
+            "POST",
+            &format!("{}/workflows/{}/answer", Self::p(project), seg(workflow)),
+            Some(json!({ "slide": slide, "step": step, "answers": answers })),
+        )
+    }
+
     /// Create a project in `group`, or the user's only group.
     pub fn create_project(
         &self,

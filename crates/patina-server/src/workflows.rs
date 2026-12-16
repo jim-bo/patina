@@ -204,6 +204,11 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
     let me = &user.login;
     let mut items = Vec::new();
     for w in st.db.workflows_for(me)? {
+        // My work lists PHI review cases by their stages; other runs'
+        // tasks show beside the slide and in the run's progress.
+        if w.template != wft::PHI_REVIEW {
+            continue;
+        }
         let Ok((_, _, h)) = st.visible(user, &w.project) else {
             continue;
         };
@@ -586,9 +591,8 @@ pub(crate) async fn distribute(
     Ok(Json(v))
 }
 
-
-#[derive(Deserialize, Default)]
-struct RunBody {
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct RunBody {
     /// One step; every automatic step when left out.
     #[serde(default)]
     step: Option<String>,
@@ -603,7 +607,16 @@ const RUNS_HERE: [&str; 3] = ["qc.tissue", "qc.metrics", "phi.check"];
 /// Run the template's automatic steps where they are ready: each slide
 /// whose step is ready (or stale) is measured in a background job. QC's
 /// two steps are one pass. Returns the jobs started.
-async fn run(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows/{w}/run",
+    tag = "work",
+    summary = "Run a workflow's automatic steps where they are ready, in background jobs",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = Option<RunBody>,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn run(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
@@ -611,10 +624,12 @@ async fn run(
 ) -> ApiResult<Json<Value>> {
     let b = body.map(|b| b.0).unwrap_or_default();
     let (_, access, h) = st.visible(&c.user, &p)?;
-    access.check(Action::Annotate).map_err(ApiError::forbidden)?;
+    access
+        .check(Action::Annotate)
+        .map_err(ApiError::forbidden)?;
     let w = workflow_of(&st, &p, &id)?;
-    let t = wft::template_of(&w)
-        .ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
+    let t =
+        wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
     let steps: Vec<&wft::Step> = t
         .steps
         .iter()
@@ -624,7 +639,10 @@ async fn run(
     if let Some(x) = &b.step
         && steps.is_empty()
     {
-        return Err(ApiError::bad(format!("{} has no automatic step {x}", t.key())));
+        return Err(ApiError::bad(format!(
+            "{} has no automatic step {x}",
+            t.key()
+        )));
     }
     let a = st.db.assignments(&w.id)?;
     let all = slides(&h).await?;
@@ -647,10 +665,7 @@ async fn run(
         }
         let states = wft::slide_states(&t, &w, s);
         for step in &steps {
-            let st_ = states
-                .iter()
-                .find(|(i, _)| *i == step.id)
-                .map(|(_, x)| *x);
+            let st_ = states.iter().find(|(i, _)| *i == step.id).map(|(_, x)| *x);
             if !matches!(st_, Some(TaskState::Ready | TaskState::Stale)) {
                 continue;
             }
@@ -658,7 +673,11 @@ async fn run(
                 continue;
             };
             let entry = (s.id.clone(), s.uri.clone());
-            let list = if cmd == "phi.check" { &mut phi } else { &mut qc };
+            let list = if cmd == "phi.check" {
+                &mut phi
+            } else {
+                &mut qc
+            };
             if !list.contains(&entry) {
                 list.push(entry);
             }
@@ -678,7 +697,9 @@ async fn run(
         Some(&w.id),
         json!({ "step": b.step, "qc": qc.len(), "phi_check": phi.len() }),
     );
-    Ok(Json(json!({ "jobs": jobs, "slides": qc.len() + phi.len() })))
+    Ok(Json(
+        json!({ "jobs": jobs, "slides": qc.len() + phi.len() }),
+    ))
 }
 
 impl Server {
@@ -758,16 +779,26 @@ impl Server {
     }
 }
 
-#[derive(Deserialize)]
-struct AnswerBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct AnswerBody {
     slide: String,
     step: String,
+    /// Item id to answer.
     answers: Value,
 }
 
 /// A person's answers to a step's sheet on one slide. Needs the right to
 /// annotate; a step with a role is answered by the run's reviewers.
-async fn answer(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows/{w}/answer",
+    tag = "work",
+    summary = "A reviewer's answers to a workflow step's sheet on one slide",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = AnswerBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn answer(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
@@ -775,8 +806,8 @@ async fn answer(
 ) -> ApiResult<Json<Value>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let w = workflow_of(&st, &p, &id)?;
-    let t = wft::template_of(&w)
-        .ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
+    let t =
+        wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
     let all = slides(&h).await?;
     let s = all
         .iter()
@@ -798,8 +829,8 @@ async fn answer(
             c.user.login
         )));
     }
-    let rec = wft::answer(&t, &b.step, &b.answers, &c.user.login, &db::now())
-        .map_err(ApiError::bad)?;
+    let rec =
+        wft::answer(&t, &b.step, &b.answers, &c.user.login, &db::now()).map_err(ApiError::bad)?;
     let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
     h.store
         .set_metadata(
@@ -827,7 +858,9 @@ async fn answer(
         .into_iter()
         .map(|(i, x)| json!({ "step": i, "state": x }))
         .collect();
-    Ok(Json(json!({ "slide": s.id, "record": rec, "states": states })))
+    Ok(Json(
+        json!({ "slide": s.id, "record": rec, "states": states }),
+    ))
 }
 
 pub(crate) fn routes() -> Router<Arc<Server>> {
