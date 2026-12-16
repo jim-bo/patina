@@ -698,7 +698,52 @@ pub fn answer(
         template: t.key(),
         outputs,
         note: String::new(),
+        inputs: String::new(),
     })
+}
+
+/// A digest of what `step` is done from on a slide: the outputs of the
+/// steps it needs (and theirs), and the run's settings. Kept in a person's
+/// step record; when it no longer matches, their answer is stale.
+pub fn inputs_of(t: &Template, wf: &Workflow, slide: &Slide, step: &str) -> String {
+    let (_, outputs) = states_and_outputs(t, wf, slide);
+    inputs_digest(t, wf, &outputs, step)
+}
+
+fn inputs_digest(
+    t: &Template,
+    wf: &Workflow,
+    outputs: &HashMap<String, Value>,
+    step: &str,
+) -> String {
+    // Every step this one needs, directly or not.
+    let mut need: Vec<&str> = Vec::new();
+    let mut todo = vec![step];
+    while let Some(s) = todo.pop() {
+        for n in t.step(s).map(|x| x.needs.as_slice()).unwrap_or_default() {
+            if !need.contains(&n.as_str()) {
+                need.push(n);
+                todo.push(n);
+            }
+        }
+    }
+    let mut keys: Vec<(&String, &Value)> = outputs
+        .iter()
+        .filter(|(k, _)| k.split_once('.').is_some_and(|(s, _)| need.contains(&s)))
+        .collect();
+    keys.sort_by(|a, b| a.0.cmp(b.0));
+    let text = serde_json::json!({
+        "outputs": keys,
+        "settings": wf.settings,
+    })
+    .to_string();
+    // FNV-1a: stable across builds and platforms.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100_0000_01b3);
+    }
+    format!("{h:016x}")
 }
 
 /// Built-in sheets.
@@ -938,6 +983,10 @@ pub struct StepRecord {
     pub outputs: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// A digest of what the step was done from (earlier steps' outputs and
+    /// the run's settings); when they change the step is stale.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub inputs: String,
 }
 
 /// The pair key of a step record.
@@ -1142,6 +1191,15 @@ fn lookup(
 /// The state of each step of `t` on one slide of run `wf`, in the
 /// template's step order, with the outputs the readers found.
 pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, TaskState)> {
+    states_and_outputs(t, wf, slide).0
+}
+
+/// [`slide_states`], with the outputs the steps' readers found.
+fn states_and_outputs(
+    t: &Template,
+    wf: &Workflow,
+    slide: &Slide,
+) -> (Vec<(String, TaskState)>, HashMap<String, Value>) {
     let mut states: HashMap<&str, TaskState> = HashMap::new();
     let mut outputs: HashMap<String, Value> = HashMap::new();
     let mut out = Vec::new();
@@ -1199,6 +1257,17 @@ pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, 
                 Some(r) => r,
             }
         };
+        // A person's answer given from other inputs is stale.
+        let st = if st == TaskState::Done
+            && s.kind == StepKind::Human
+            && let Some(r) = record(slide, &wf.id, &s.id)
+            && !r.inputs.is_empty()
+            && r.inputs != inputs_digest(t, wf, &outputs, &s.id)
+        {
+            TaskState::Stale
+        } else {
+            st
+        };
         if st == TaskState::Done
             && let Some(o) = s.sheet.get("outcome")
             && let Some(from) = o["from"].as_str()
@@ -1220,7 +1289,7 @@ pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, 
         .map(|(i, s)| (s.id.as_str(), i))
         .collect();
     out.sort_by_key(|(id, _)| pos.get(id.as_str()).copied().unwrap_or(usize::MAX));
-    out
+    (out, outputs)
 }
 
 /// What a step has done on a slide, from what it wrote. `None` when there
@@ -1286,6 +1355,90 @@ fn read_step(
         outputs.insert(format!("{}.{k}", s.id), v.clone());
     }
     Some(r.state)
+}
+
+/// A person's step on one slide, as My work lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TaskItem {
+    pub project: String,
+    pub project_name: String,
+    pub workflow: String,
+    pub workflow_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+    pub case: String,
+    pub slide: String,
+    pub slide_name: String,
+    pub step: String,
+    pub step_name: String,
+    pub state: TaskState,
+}
+
+/// The person steps of run `wf` waiting on `login`: on the cases assigned
+/// to them, and on unassigned cases when they are one of its reviewers.
+/// Ready, sent back and stale steps; sent back first.
+pub fn my_tasks(
+    login: &str,
+    t: &Template,
+    wf: &Workflow,
+    project_name: &str,
+    slides: &[Slide],
+    assignments: &[Assignment],
+) -> Vec<TaskItem> {
+    let by_id: HashMap<&str, &Slide> = slides.iter().map(|s| (s.id.as_str(), s)).collect();
+    let mut out = Vec::new();
+    for c in work::case_rows(wf, slides, assignments, None) {
+        let mine = match &c.assignee {
+            Some(a) => a == login,
+            None => wf.reviewers.iter().any(|r| r == login),
+        };
+        if !mine {
+            continue;
+        }
+        for r in &c.slides {
+            let Some(s) = by_id.get(r.id.as_str()) else {
+                continue;
+            };
+            for (step, st) in slide_states(t, wf, s) {
+                let Some(def) = t.step(&step) else { continue };
+                if def.kind != StepKind::Human
+                    || !matches!(
+                        st,
+                        TaskState::Ready | TaskState::SentBack | TaskState::Stale
+                    )
+                {
+                    continue;
+                }
+                out.push(TaskItem {
+                    project: wf.project.clone(),
+                    project_name: project_name.to_owned(),
+                    workflow: wf.id.clone(),
+                    workflow_name: wf.name.clone(),
+                    due: wf.due.clone(),
+                    case: c.case.clone(),
+                    slide: s.id.clone(),
+                    slide_name: s.name.clone(),
+                    step: step.clone(),
+                    step_name: def.title().to_owned(),
+                    state: st,
+                });
+            }
+        }
+    }
+    let rank = |s: TaskState| match s {
+        TaskState::SentBack => 0,
+        TaskState::Stale => 1,
+        _ => 2,
+    };
+    out.sort_by(|a, b| {
+        rank(a.state)
+            .cmp(&rank(b.state))
+            .then_with(|| a.due.cmp(&b.due))
+            .then_with(|| a.case.cmp(&b.case))
+            .then_with(|| a.slide_name.cmp(&b.slide_name))
+    });
+    out
 }
 
 /// One step as a run's progress shows it.
@@ -1501,6 +1654,82 @@ mod tests {
     }
 
     #[test]
+    fn answers_go_stale_and_my_tasks_list_open_steps() {
+        let t = find("slide-qc", Some(1)).unwrap();
+        let wf = Workflow {
+            id: "q1".into(),
+            template: "slide-qc".into(),
+            reviewers: vec!["ann".into()],
+            ..Workflow::phi("p")
+        };
+        let qc = |mm2: &str| -> Vec<(String, String, String)> {
+            vec![
+                (QC_SOURCE.into(), "QC tissue mm2".into(), mm2.into()),
+                (QC_SOURCE.into(), "QC blur".into(), "0.1".into()),
+            ]
+        };
+        let mk = |pairs: &[(String, String, String)]| {
+            let p: Vec<(&str, &str, &str)> = pairs
+                .iter()
+                .map(|(a, b, c)| (a.as_str(), b.as_str(), c.as_str()))
+                .collect();
+            let mut s = slide("a", &p);
+            s.metadata.push(KeyValue {
+                key: crate::setup::CASE_KEY.into(),
+                value: "C1".into(),
+                source: "user".into(),
+            });
+            s
+        };
+        let before = mk(&qc("5"));
+        let mut rec = answer(
+            &t,
+            "review",
+            &serde_json::json!({"verdict": "accept"}),
+            "ann",
+            "",
+        )
+        .unwrap();
+        rec.inputs = inputs_of(&t, &wf, &before, "review");
+        assert!(!rec.inputs.is_empty());
+        let key = record_key("q1", "review");
+        let answered = |mm2: &str| {
+            let mut p = qc(mm2);
+            p.push((
+                SOURCE.into(),
+                key.clone(),
+                serde_json::to_string(&rec).unwrap(),
+            ));
+            mk(&p)
+        };
+        // Same measurements: done. Measured again with other numbers:
+        // the answer is stale.
+        assert_eq!(slide_states(&t, &wf, &answered("5"))[3].1, TaskState::Done);
+        assert_eq!(slide_states(&t, &wf, &answered("7"))[3].1, TaskState::Stale);
+        // A change to the run's limits makes it stale too.
+        let mut strict = wf.clone();
+        strict
+            .settings
+            .insert("min_tissue_mm2".into(), serde_json::json!(2));
+        assert_eq!(
+            slide_states(&t, &strict, &answered("5"))[3].1,
+            TaskState::Stale
+        );
+
+        // My work: ann is a reviewer of the unassigned case.
+        let open = my_tasks("ann", &t, &wf, "P", std::slice::from_ref(&before), &[]);
+        assert_eq!(open.len(), 1);
+        assert_eq!(
+            (open[0].step.as_str(), open[0].state),
+            ("review", TaskState::Ready)
+        );
+        assert!(my_tasks("bob", &t, &wf, "P", &[before], &[]).is_empty());
+        let stale = my_tasks("ann", &t, &wf, "P", &[answered("7")], &[]);
+        assert_eq!(stale[0].state, TaskState::Stale);
+        assert!(my_tasks("ann", &t, &wf, "P", &[answered("5")], &[]).is_empty());
+    }
+
+    #[test]
     fn builtins_parse_and_the_runnable_ones_run() {
         let all = builtin();
         assert_eq!(all.len(), 6);
@@ -1703,6 +1932,7 @@ when = "nothing here"
             template: t2.key(),
             outputs: BTreeMap::new(),
             note: "no tissue".into(),
+            inputs: String::new(),
         };
         let s = slide(
             "s",

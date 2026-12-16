@@ -622,6 +622,10 @@ pub struct MyWork {
     pub login: String,
     pub counts: Counts,
     pub items: Vec<WorkItem>,
+    /// Person steps of other workflows (slide QC, ...) waiting on this
+    /// person, one per slide and step ([`crate::workflow::my_tasks`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<crate::workflow::TaskItem>,
 }
 
 /// The cases of `rows` assigned to `login`, as work items.
@@ -706,6 +710,7 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         login: login.to_owned(),
         counts,
         items,
+        tasks: Vec::new(),
     }
 }
 

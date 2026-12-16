@@ -10038,6 +10038,13 @@
             "items": {
               "$ref": "#/components/schemas/WorkItem"
             }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskItem"
+            },
+            "description": "Person steps of other workflows (slide QC, ...) waiting on this\nperson, one per slide and step ([`crate::workflow::my_tasks`])."
           }
         }
       },
@@ -11901,6 +11908,76 @@
             }
           }
         }
+      },
+      "TaskItem": {
+        "type": "object",
+        "description": "A person's step on one slide, as My work lists it.",
+        "required": [
+          "project",
+          "project_name",
+          "workflow",
+          "workflow_name",
+          "case",
+          "slide",
+          "slide_name",
+          "step",
+          "step_name",
+          "state"
+        ],
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          },
+          "workflow_name": {
+            "type": "string"
+          },
+          "due": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "case": {
+            "type": "string"
+          },
+          "slide": {
+            "type": "string"
+          },
+          "slide_name": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "step_name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TaskState"
+          }
+        }
+      },
+      "TaskState": {
+        "type": "string",
+        "description": "Where one step is for one slide.",
+        "enum": [
+          "waiting",
+          "ready",
+          "running",
+          "unsure",
+          "sent_back",
+          "checking",
+          "done",
+          "skipped",
+          "failed",
+          "stale"
+        ]
       },
       "TemplateSummary": {
         "type": "object",

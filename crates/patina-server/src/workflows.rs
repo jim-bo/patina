@@ -203,20 +203,25 @@ pub(crate) async fn my_work(State(st): St, c: Caller) -> ApiResult<Json<work::My
 pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResult<work::MyWork> {
     let me = &user.login;
     let mut items = Vec::new();
+    let mut tasks = Vec::new();
     for w in st.db.workflows_for(me)? {
-        // My work lists PHI review cases by their stages; other runs'
-        // tasks show beside the slide and in the run's progress.
-        if w.template != wft::PHI_REVIEW {
-            continue;
-        }
         let Ok((_, _, h)) = st.visible(user, &w.project) else {
             continue;
         };
         let name = project_name(&h).await;
-        let r = rows(st, &h, &w).await?;
-        items.extend(work::my_items(me, &w, &name, r));
+        if w.template == wft::PHI_REVIEW {
+            // PHI review cases, by their stages.
+            let r = rows(st, &h, &w).await?;
+            items.extend(work::my_items(me, &w, &name, r));
+        } else if let Some(t) = wft::template_of(&w) {
+            // Other runs: each person step waiting on me.
+            let a = st.db.assignments(&w.id)?;
+            tasks.extend(wft::my_tasks(me, &t, &w, &name, &slides(&h).await?, &a));
+        }
     }
-    Ok(work::my_work(me, items))
+    let mut out = work::my_work(me, items);
+    out.tasks = tasks;
+    Ok(out)
 }
 
 #[utoipa::path(
@@ -818,6 +823,7 @@ pub(crate) async fn answer(
         .find(|(i, _)| *i == b.step)
         .map(|(_, x)| x);
     if matches!(state, None | Some(TaskState::Waiting | TaskState::Skipped)) {
+        // Stale answers may be given again; finished slides keep theirs.
         return Err(ApiError::bad(format!(
             "step {} is not open on this slide yet",
             b.step
@@ -829,8 +835,10 @@ pub(crate) async fn answer(
             c.user.login
         )));
     }
-    let rec =
+    let mut rec =
         wft::answer(&t, &b.step, &b.answers, &c.user.login, &db::now()).map_err(ApiError::bad)?;
+    // What the answer was given from, so a change makes it stale.
+    rec.inputs = wft::inputs_of(&t, &w, s, &b.step);
     let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
     h.store
         .set_metadata(

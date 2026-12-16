@@ -69,6 +69,7 @@ fn dots(ui: &mut Ui, case: &CaseRow) {
 /// computer. Shows nothing when there is no work.
 pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edit>) {
     if work.items.is_empty() {
+        tasks(ui, work, server, pending);
         return;
     }
     ui.horizontal(|ui| {
@@ -145,6 +146,58 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
         }
     }
     ui.data_mut(|d| d.insert_temp(show_done_id, show_done));
+    tasks(ui, work, server, pending);
+}
+
+/// Checks in other workflows (slide QC, ...) waiting on this person: one
+/// row per slide and step, with Open.
+fn tasks(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edit>) {
+    if work.tasks.is_empty() {
+        return;
+    }
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Checks").size(tokens::HEADING_SIZE).strong());
+        ui.weak("slides waiting on you in other workflows");
+    });
+    ui.add_space(4.0);
+    egui::Grid::new(("my-tasks", server.unwrap_or("local")))
+        .num_columns(6)
+        .striped(true)
+        .spacing([14.0, 6.0])
+        .show(ui, |ui| {
+            for h in ["Slide", "Case", "Project", "Check", "State", ""] {
+                ui.label(RichText::new(h).small().color(tokens::TEXT_WEAK));
+            }
+            ui.end_row();
+            for t in work.tasks.iter().take(50) {
+                ui.label(&t.slide_name);
+                ui.label(&t.case);
+                ui.label(&t.project_name);
+                ui.label(format!("{} ({})", t.step_name, t.workflow_name));
+                let why = match t.state {
+                    TaskState::SentBack => "Outside the run's limits",
+                    TaskState::Stale => "Measured again since you answered",
+                    _ => "",
+                };
+                let r =
+                    ui.colored_label(crate::workflows_ui::state_colour(t.state), t.state.label());
+                if !why.is_empty() {
+                    r.on_hover_text(why);
+                }
+                if ui.button("Open").clicked() {
+                    let mut args = json!({ "project": t.project, "slide": t.slide });
+                    if let Some(s) = server {
+                        args["server"] = json!(s);
+                    }
+                    pending.push(("work.open", args));
+                }
+                ui.end_row();
+            }
+        });
+    if work.tasks.len() > 50 {
+        ui.weak(format!("and {} more", work.tasks.len() - 50));
+    }
 }
 
 fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edit>) {

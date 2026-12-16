@@ -78,10 +78,10 @@ pub fn my_work_window(
         .default_width(720.0)
         .resizable(true)
         .show(ctx, |ui| {
-            let empty = local.is_none_or(|w| w.items.is_empty())
+            let empty = local.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty())
                 && servers
                     .iter()
-                    .all(|(_, _, w)| w.is_none_or(|w| w.items.is_empty()));
+                    .all(|(_, _, w)| w.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty()));
             egui::ScrollArea::vertical()
                 .max_height(560.0)
                 .show(ui, |ui| {
@@ -92,13 +92,13 @@ pub fn my_work_window(
                          on a server.",
                         );
                     }
-                    if let Some(w) = local.filter(|w| !w.items.is_empty()) {
+                    if let Some(w) = local.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
                         ui.label(RichText::new("This computer").color(tokens::TEXT_WEAK));
                         crate::work_ui::my_work(ui, w, None, pending);
                         ui.add_space(12.0);
                     }
                     for (url, name, w) in servers {
-                        if let Some(w) = w.filter(|w| !w.items.is_empty()) {
+                        if let Some(w) = w.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
                             ui.label(RichText::new(name).color(tokens::TEXT_WEAK));
                             crate::work_ui::my_work(ui, w, Some(url), pending);
                             ui.add_space(12.0);
@@ -380,7 +380,7 @@ impl Tasks {
                 if s.kind != StepKind::Human
                     || !matches!(
                         state,
-                        TaskState::Ready | TaskState::SentBack | TaskState::Done
+                        TaskState::Ready | TaskState::SentBack | TaskState::Stale | TaskState::Done
                     )
                 {
                     continue;
@@ -435,6 +435,12 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
         }
         TaskState::Done => {
             ui.colored_label(tokens::SUCCESS, format!("Done by {}", task.by));
+        }
+        TaskState::Stale => {
+            ui.colored_label(
+                tokens::WARNING,
+                format!("Measured again since {} answered: check it again.", task.by),
+            );
         }
         _ => {}
     }

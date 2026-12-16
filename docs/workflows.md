@@ -215,8 +215,17 @@ slides the same way.
 
 ![The QC check beside a slide](screenshots/slide-qc-check.png)
 
-My work still lists PHI review cases only; QC tasks are found from the
-run's progress and beside the slide.
+Checks from runs other than PHI review are listed on My work under
+**Checks**, one row per slide and step: the slides sent back to you come
+first, then answers that went stale, then the rest. **Open** opens the
+slide with its check beside it. A case nobody is assigned to is listed
+for every reviewer of the run.
+
+An answer remembers what it was given: when it is saved, a digest of the
+earlier steps' results and the run's settings is kept with it. If a slide
+is measured again and the numbers change, the answer turns **stale**: the
+check says "Measured again since alice answered: check it again." and the
+slide is back on My work until someone saves it again.
 
 ## Workflows menu
 
@@ -228,7 +237,7 @@ the templates.
 
 | Command | What it does |
 | --- | --- |
-| `work.list` | My work for this computer (`local`) and each signed-in server (`servers`); `refresh: true` reloads first |
+| `work.list` | My work for this computer (`local`) and each signed-in server (`servers`); `refresh: true` reloads first; a server's `tasks` are its open checks from other workflows |
 | `work.open` | Open a case's slide: `project`, `slide`, and `server` for a server project |
 | `workflow.status` | A server project's workflows with totals; with `workflow`, every case, its assignee and its slides' stages, and each reviewer's share |
 | `workflow.create` | Set up a workflow: `name`, `reviewers`, `cases`, `protocol`, `due`, `distribute` |

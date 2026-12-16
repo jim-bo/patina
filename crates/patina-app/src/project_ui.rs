@@ -1878,7 +1878,7 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
     });
     ui.add_space(12.0);
     if let Some(w) = &server.work
-        && !w.items.is_empty()
+        && !(w.items.is_empty() && w.tasks.is_empty())
     {
         crate::work_ui::my_work(ui, w, Some(&server.url), pending);
         ui.add_space(16.0);
