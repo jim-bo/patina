@@ -150,6 +150,23 @@ impl Extension for ServerCommands {
             .hidden()
             .describe("Sign out of a server and forget its sign-in."),
         );
+        r.add(
+            Command::with_args(
+                "server.accept-terms",
+                "Accept a server's terms of use",
+                Menu::File,
+                obj(
+                    json!({"server": {"type": "string", "description": SERVER}}),
+                    &["server"],
+                ),
+                |v, args| {
+                    v.accept_terms(&need(args, "server")?)?;
+                    Ok(Value::Null)
+                },
+            )
+            .hidden()
+            .describe("Accept the terms of use a server asks for (server.list shows them under terms, with their text). Only on the person's say-so: it records that they agreed. Until then nothing else on that server works; to decline, sign out (server.sign-out)."),
+        );
         // The browser build talks to one server, the page's own: File >
         // Sign out leaves it from anywhere, not only the start screen.
         #[cfg(target_arch = "wasm32")]

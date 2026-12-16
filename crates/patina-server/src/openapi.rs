@@ -51,6 +51,8 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::server::session_logout,
         crate::server::new_sign_in_link,
         crate::server::me,
+        crate::server::get_terms,
+        crate::server::accept_terms,
         crate::home::home,
         crate::workflows::my_work,
         crate::server::list_users,

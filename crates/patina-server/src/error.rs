@@ -18,6 +18,8 @@ pub struct ApiError {
     /// Seconds to wait, sent as `Retry-After` (and `retry_after` in the
     /// body) on a 429.
     pub retry_after: Option<u64>,
+    /// The `error` code, when the status alone does not say it.
+    pub code: Option<&'static str>,
 }
 
 impl ApiError {
@@ -27,6 +29,7 @@ impl ApiError {
             message: message.into(),
             conflict: None,
             retry_after: None,
+            code: None,
         }
     }
 
@@ -68,7 +71,19 @@ impl ApiError {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, message.to_string())
     }
 
+    /// The server's terms of use must be accepted first
+    /// (`POST /api/v1/terms/accept`).
+    pub fn terms_required(title: &str) -> Self {
+        Self {
+            code: Some("terms_required"),
+            ..Self::forbidden(format!("accept the {} first", title.to_lowercase()))
+        }
+    }
+
     fn kind(&self) -> &'static str {
+        if let Some(c) = self.code {
+            return c;
+        }
         match self.status {
             StatusCode::BAD_REQUEST => "bad_request",
             StatusCode::UNAUTHORIZED => "unauthorized",
@@ -116,6 +131,7 @@ impl From<PatinaError> for ApiError {
                 message: msg,
                 conflict: Some((expected, actual)),
                 retry_after: None,
+                code: None,
             },
             PatinaError::Backend(_) | PatinaError::Io(_) => {
                 log::error!("{msg}");
@@ -144,8 +160,8 @@ pub type ApiResult<T> = Result<T, ApiError>;
 #[derive(serde::Serialize, utoipa::ToSchema)]
 pub struct ErrorBody {
     /// What went wrong, as a stable code: `bad_request`, `unauthorized`,
-    /// `forbidden`, `not_found`, `conflict`, `unsupported`, `rate_limited`
-    /// or `internal`.
+    /// `forbidden`, `not_found`, `conflict`, `unsupported`, `rate_limited`,
+    /// `terms_required` (accept the terms of use first) or `internal`.
     pub error: String,
     /// A sentence for people.
     pub message: String,

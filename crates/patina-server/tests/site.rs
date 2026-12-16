@@ -647,3 +647,197 @@ fn home_sections_follow_the_settings() {
     .expect("refused");
     assert!(e.to_string().contains("news"), "{e}");
 }
+
+/// A server with terms of use (`[site.terms]`) in a theme folder.
+fn with_terms(d: &std::path::Path, version: &str) -> Config {
+    let theme = d.join("theme");
+    std::fs::create_dir_all(&theme).unwrap();
+    std::fs::write(
+        theme.join("terms.md"),
+        "# Rules\n\nUse **{{ site.name }}** for approved work only. (v{{ terms.version }})\n",
+    )
+    .unwrap();
+    Config {
+        site: SiteConfig {
+            name: Some("Lab Server".into()),
+            theme_dir: Some(theme),
+            terms: patina_server::site::TermsSite {
+                version: Some(version.into()),
+                intro: Some("Please read these before you start.".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..plain(d)
+    }
+}
+
+/// A JSON call to the API with a bearer token.
+fn api(
+    method: &str,
+    url: &str,
+    token: &str,
+    body: Option<serde_json::Value>,
+) -> (u16, serde_json::Value) {
+    let a: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let req = ureq::http::Request::builder()
+        .method(method)
+        .uri(url)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json");
+    let mut resp = a
+        .run(
+            req.body(body.map(|b| b.to_string()).unwrap_or_default())
+                .unwrap(),
+        )
+        .unwrap();
+    let text = resp.body_mut().read_to_string().unwrap_or_default();
+    (
+        resp.status().as_u16(),
+        serde_json::from_str(&text).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+fn api_login(t: &T) -> String {
+    let (s, v) = api(
+        "POST",
+        &format!("{}/api/v1/auth/login", t.url),
+        "",
+        Some(serde_json::json!({ "login": "alice", "password": PASSWORD })),
+    );
+    assert_eq!(s, 200, "{v}");
+    v["token"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn terms_are_accepted_before_anything_else_through_the_api() {
+    let t = start(|d| with_terms(d, "2026-12"));
+    let token = api_login(&t);
+    let u = &t.url;
+
+    // The server says it has terms, and what they say (values filled in).
+    let (_, info) = api("GET", &format!("{u}/api/v1/server"), &token, None);
+    assert_eq!(info["terms"]["version"], "2026-12");
+    let (s, terms) = api("GET", &format!("{u}/api/v1/terms"), "", None);
+    assert_eq!(s, 200);
+    assert!(
+        terms["html"]
+            .as_str()
+            .unwrap()
+            .contains("<strong>Lab Server</strong>")
+    );
+    assert!(terms["markdown"].as_str().unwrap().contains("(v2026-12)"));
+
+    // Until they are accepted, only who-am-I and the terms work.
+    let (s, err) = api("GET", &format!("{u}/api/v1/projects"), &token, None);
+    assert_eq!(s, 403);
+    assert_eq!(err["error"], "terms_required");
+    let (s, me) = api("GET", &format!("{u}/api/v1/me"), &token, None);
+    assert_eq!(s, 200);
+    assert_eq!(me["terms"]["version"], "2026-12");
+    assert!(me["terms"].get("accepted_at").is_none());
+
+    // Accepting an older version is refused: the person has not seen these.
+    let (s, _) = api(
+        "POST",
+        &format!("{u}/api/v1/terms/accept"),
+        &token,
+        Some(serde_json::json!({ "version": "2026-01" })),
+    );
+    assert_eq!(s, 409);
+    let (s, _) = api(
+        "POST",
+        &format!("{u}/api/v1/terms/accept"),
+        &token,
+        Some(serde_json::json!({ "version": "2026-12" })),
+    );
+    assert_eq!(s, 204);
+    let (s, _) = api("GET", &format!("{u}/api/v1/projects"), &token, None);
+    assert_eq!(s, 200);
+    let (_, me) = api("GET", &format!("{u}/api/v1/me"), &token, None);
+    assert!(me["terms"]["accepted_at"].is_string());
+
+    // It is in the audit log, once.
+    let alice = t.server.db.user_by_login("alice").unwrap();
+    t.server.db.set_admin(alice.id, true, None).unwrap();
+    let (_, log) = api("GET", &format!("{u}/api/v1/audit"), &token, None);
+    let accepts: Vec<_> = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["action"] == "terms-accept")
+        .collect();
+    assert_eq!(accepts.len(), 1, "{log}");
+}
+
+#[test]
+fn the_web_asks_for_the_terms_after_sign_in() {
+    let t = start(|d| Config {
+        web_dir: with_web(d).web_dir,
+        ..with_terms(d, "1")
+    });
+    let cookie = sign_in(&t, "alice");
+
+    // Home and the viewer both send you to the terms first.
+    let home = get(&format!("{}/home", t.url), Some(&cookie));
+    assert_eq!(home.status, 303);
+    assert_eq!(home.header("location"), Some("/terms?next=%2Fhome"));
+    let app = get(&format!("{}/app/", t.url), Some(&cookie));
+    assert_eq!(app.header("location"), Some("/terms?next=%2Fapp%2F"));
+
+    let page = get(&format!("{}/terms?next=%2Fhome", t.url), Some(&cookie));
+    assert_eq!(page.status, 200);
+    assert!(
+        page.body.contains("<strong>Lab Server</strong>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("Please read these before you start."));
+    assert!(page.body.contains(">Accept</button>"));
+
+    // A post without the page's token is refused.
+    let bad = send(
+        "POST",
+        &format!("{}/terms", t.url),
+        &[("cookie", &cookie)],
+        Some("csrf=wrong&version=1&next=%2Fhome"),
+    );
+    assert_eq!(bad.status, 403);
+
+    let ok = send(
+        "POST",
+        &format!("{}/terms", t.url),
+        &[("cookie", &cookie)],
+        Some(&format!("csrf={}&version=1&next=%2Fhome", page.csrf())),
+    );
+    assert_eq!(ok.status, 303, "{}", ok.body);
+    assert_eq!(ok.header("location"), Some("/home"));
+    assert_eq!(get(&format!("{}/home", t.url), Some(&cookie)).status, 200);
+
+    // Afterwards the page shows when, with no button; the footer links it.
+    let again = get(&format!("{}/terms", t.url), Some(&cookie));
+    assert!(again.body.contains("You accepted these terms on"));
+    assert!(!again.body.contains(">Accept</button>"));
+    assert!(again.body.contains("<a href=\"/terms\">Terms of use</a>"));
+
+    // Signed out, anyone can read them.
+    let public = get(&format!("{}/terms", t.url), None);
+    assert_eq!(public.status, 200);
+    assert!(!public.body.contains(">Accept</button>"));
+}
+
+#[test]
+fn terms_need_their_file() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cfg = with_terms(d.path(), "1");
+    std::fs::remove_file(d.path().join("theme/terms.md")).unwrap();
+    cfg.data_dir = d.path().join("data");
+    let err = Server::new(cfg)
+        .err()
+        .expect("refused at start")
+        .to_string();
+    assert!(err.contains("terms.md"), "{err}");
+}

@@ -246,6 +246,93 @@
         }
       }
     },
+    "/api/v1/terms": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The server's terms of use (404 when it has none)",
+        "operationId": "get_terms",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Terms"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/terms/accept": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Accept the terms of use (the version must be the current one)",
+        "operationId": "accept_terms",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTerms"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The terms changed; show the new ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/home": {
       "get": {
         "tags": [
@@ -7756,6 +7843,19 @@
   },
   "components": {
     "schemas": {
+      "AcceptTerms": {
+        "type": "object",
+        "description": "Which version of the terms is being accepted.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The version shown to the person; it must still be the current one."
+          }
+        }
+      },
       "Access": {
         "type": "object",
         "description": "What the signed-in user may do in one project, and why not.",
@@ -8584,7 +8684,7 @@
         "properties": {
           "error": {
             "type": "string",
-            "description": "What went wrong, as a stable code: `bad_request`, `unauthorized`,\n`forbidden`, `not_found`, `conflict`, `unsupported`, `rate_limited`\nor `internal`."
+            "description": "What went wrong, as a stable code: `bad_request`, `unauthorized`,\n`forbidden`, `not_found`, `conflict`, `unsupported`, `rate_limited`,\n`terms_required` (accept the terms of use first) or `internal`."
           },
           "message": {
             "type": "string",
@@ -9093,6 +9193,17 @@
             "items": {
               "$ref": "#/components/schemas/Membership"
             }
+          },
+          "terms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TermsState",
+                "description": "The server's terms of use, when it has any, and whether this person\nhas accepted them. Until they do, other calls fail with\n`terms_required`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -10277,6 +10388,17 @@
               "$ref": "#/components/schemas/ProviderInfo"
             },
             "description": "Single sign-on providers, in the order to show them."
+          },
+          "terms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TermsVersion",
+                "description": "Terms of use everyone accepts before using the server\n(`GET /api/v1/terms` has the text)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -10953,6 +11075,72 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "Terms": {
+        "type": "object",
+        "description": "The terms of use, as loaded.",
+        "required": [
+          "version",
+          "title",
+          "markdown",
+          "html"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "The text after filling in its values, as Markdown."
+          },
+          "html": {
+            "type": "string",
+            "description": "The same as HTML."
+          }
+        }
+      },
+      "TermsState": {
+        "type": "object",
+        "description": "The terms of use and whether the caller has accepted this version.",
+        "required": [
+          "version",
+          "title"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "accepted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When they accepted this version; absent if they have not."
+          }
+        }
+      },
+      "TermsVersion": {
+        "type": "object",
+        "description": "Which terms of use a server asks people to accept.",
+        "required": [
+          "version",
+          "title"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Changes whenever the terms change."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

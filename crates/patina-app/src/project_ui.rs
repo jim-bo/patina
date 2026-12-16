@@ -1797,6 +1797,8 @@ pub fn sources(
             } else if s.connecting() {
                 ui.spinner();
                 ui.weak("Connecting…");
+            } else if let Some(t) = &s.terms {
+                ui.weak(RichText::new(format!("{} to accept", t.title)).small());
             } else if let Some(e) = &s.error {
                 ui.colored_label(crate::theme::tokens::ERROR, RichText::new(e).small());
             } else if s.store.is_some() {
@@ -1862,6 +1864,10 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         if ui.button("Sign in…").clicked() {
             pending.push(("server.sign-in", json!({ "url": server.url })));
         }
+        return;
+    }
+    if let Some(t) = &server.terms {
+        crate::terms_ui::terms(ui, server, t, pending);
         return;
     }
     ui.horizontal(|ui| {
