@@ -25,7 +25,7 @@ pub struct FetchOutcome {
     pub checked: String,
 }
 
-fn https(url: &str) -> Result<String, String> {
+pub(crate) fn https(url: &str) -> Result<String, String> {
     if let Some(rest) = url.strip_prefix("s3://") {
         let (b, k) = rest.split_once('/').ok_or("bad s3 URL")?;
         Ok(format!("https://{b}.s3.amazonaws.com/{}", encode(k)))
