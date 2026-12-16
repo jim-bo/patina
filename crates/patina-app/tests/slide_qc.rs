@@ -73,6 +73,8 @@ fn states(
 
 #[test]
 fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let files = tempfile::tempdir().unwrap();
     // 8 µm pixels: 8 mm² of tissue, and 0.3 mm² (below the 1 mm² limit).
     let big = files.path().join("big.svs");

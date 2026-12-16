@@ -106,6 +106,8 @@ fn tiny_zarr(dir: &std::path::Path, name: &str) -> String {
 
 #[test]
 fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     use patina_core::project::ProjectStore as _;
     let files = tempfile::tempdir().unwrap();
     let root = files.path().to_path_buf();
@@ -382,6 +384,8 @@ fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
 
 #[test]
 fn templates_are_listed_shown_and_checked() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let t = start(|d| Config {
         data_dir: d.to_path_buf(),
         name: "Test".into(),
@@ -478,6 +482,8 @@ fn post(t: &T, token: &str, path: &str, body: Value) -> (u16, Value) {
 
 #[test]
 fn slide_qc_runs_gates_and_a_reviewer_decides() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let files = tempfile::tempdir().unwrap();
     let root = files.path().to_path_buf();
     // 8 µm pixels: a 1.6 mm disc of tissue (8 mm²), and a speck of 0.3 mm².
