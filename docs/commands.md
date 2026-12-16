@@ -276,6 +276,12 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.reset-display` | Reset saved display settings | yes |  |  | Go back to default display settings on slides. |
 | `project.access` | Project access | yes | yes |  | What you may do in the open project (view, annotate, edit others' annotations, organise, manage) and why not. Local projects allow everything. |
 
+## `qc`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `qc.check` | Slide QC | yes |  |  | Slide QC on slide files on this computer, from the overview: tissue area (mm²) and its outline as Tissue annotations, the share of the tissue that is blurred, brightness, contrast, mean stain colour and pen marks. Kept with each slide as pairs under source qc, which slide QC workflows read. Brightfield slides only. |
+
 ## `registration`
 
 | Command | Label | Args | Read | Notes | What it does |
@@ -449,7 +455,10 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `workflow.check-template` | Check a workflow template | yes | yes |  | Check a workflow template's TOML without saving it: ok is false when it would not load (unknown steps in needs, a cycle, a bad condition, a person's step without a sheet), runnable is false while a step names a command Patina does not have yet. |
 | `workflow.status` | Workflow progress | yes | yes |  | A server project's workflows with their totals; with workflow, that one in full: each case with its assignee and its slides' stages, each reviewer's share, and grid: the template's steps with each slide's state in each step. |
 | `workflow.progress` | Review progress | yes |  |  | Open the progress window for a server project's workflows: the template's steps with how many slides are done in each, stage totals, each case with its reviewer, second checker and slides, and each reviewer's share. Returns the workflows in full. |
-| `workflow.create` | Set up a review workflow | yes |  |  | Set up a PHI review workflow on a server project: its reviewers, the cases it covers (a case is the slides sharing a Case pair), guidance and a due date; distribute hands the cases out evenly by slide count. Needs the right to organise the project. |
+| `workflow.create` | Set up a review workflow | yes |  |  | Set up a workflow on a server project (PHI review unless template names another, such as slide-qc): its reviewers, the cases it covers (a case is the slides sharing a Case pair), guidance and a due date; distribute hands the cases out evenly by slide count. Needs the right to organise the project. |
+| `workflow.run` | Run workflow steps | yes |  |  | Run a server workflow's automatic steps (slide QC, the PHI check) on the slides where they are ready, in background jobs on the server. Returns the jobs started. |
+| `workflow.tasks` | Workflow tasks on a slide | yes |  |  | The person steps of a server project's workflows on a slide (the QC check, say): each with its state, its sheet's items and the answers so far. They show beside the open slide. |
+| `workflow.answer` | Answer a workflow step | yes |  |  | A person's answers to a workflow step's sheet on one slide (the QC check: accept, rescan or exclude, with reasons). Refused when an agent or script asks. |
 | `workflow.assign` | Assign cases | yes |  |  | Give cases of a workflow to one reviewer, or take them back. Needs the right to organise the project. |
 | `workflow.distribute` | Hand out cases | yes |  |  | Hand every unassigned case of a workflow to its reviewers, evenly by slide count. Needs the right to organise the project. |
 

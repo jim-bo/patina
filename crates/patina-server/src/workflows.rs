@@ -17,6 +17,11 @@
 //!   back (`assignee: null`);
 //! - `POST .../workflows/{w}/distribute` hand every unassigned case to the
 //!   reviewers, evenly by slide count;
+//! - `POST .../workflows/{w}/run` run the template's automatic steps on
+//!   the slides where they are ready (slide QC, the PHI check), in a
+//!   background job;
+//! - `POST .../workflows/{w}/answer` a person's answers to a step's sheet
+//!   on one slide (not an MCP tool: a person decides);
 //! - `GET  /api/v1/workflow-templates` the templates a run can follow
 //!   ([`patina_core::workflow`]), with whether each can run yet;
 //! - `GET  /api/v1/workflow-templates/{t}` one template: its steps, its
@@ -43,7 +48,8 @@ use axum::{Json, Router};
 use patina_core::Action;
 use patina_core::project::{ProjectStore, Slide, SlideQuery};
 use patina_core::work::{self, Workflow};
-use patina_core::workflow::{self as wft, TemplateSummary};
+use patina_core::workflow::{self as wft, StepKind, TaskState, TemplateSummary};
+use patina_core::{JobStatus, Progress};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -198,6 +204,11 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
     let me = &user.login;
     let mut items = Vec::new();
     for w in st.db.workflows_for(me)? {
+        // My work lists PHI review cases by their stages; other runs'
+        // tasks show beside the slide and in the run's progress.
+        if w.template != wft::PHI_REVIEW {
+            continue;
+        }
         let Ok((_, _, h)) = st.visible(user, &w.project) else {
             continue;
         };
@@ -580,6 +591,278 @@ pub(crate) async fn distribute(
     Ok(Json(v))
 }
 
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct RunBody {
+    /// One step; every automatic step when left out.
+    #[serde(default)]
+    step: Option<String>,
+    /// Some slides; every slide of the run when left out.
+    #[serde(default)]
+    slides: Vec<String>,
+}
+
+/// The automatic steps a server runs itself.
+const RUNS_HERE: [&str; 3] = ["qc.tissue", "qc.metrics", "phi.check"];
+
+/// Run the template's automatic steps where they are ready: each slide
+/// whose step is ready (or stale) is measured in a background job. QC's
+/// two steps are one pass. Returns the jobs started.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows/{w}/run",
+    tag = "work",
+    summary = "Run a workflow's automatic steps where they are ready, in background jobs",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = Option<RunBody>,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn run(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, id)): UrlPath<(String, String)>,
+    body: Option<Json<RunBody>>,
+) -> ApiResult<Json<Value>> {
+    let b = body.map(|b| b.0).unwrap_or_default();
+    let (_, access, h) = st.visible(&c.user, &p)?;
+    access
+        .check(Action::Annotate)
+        .map_err(ApiError::forbidden)?;
+    let w = workflow_of(&st, &p, &id)?;
+    let t =
+        wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
+    let steps: Vec<&wft::Step> = t
+        .steps
+        .iter()
+        .filter(|s| s.kind == StepKind::Auto)
+        .filter(|s| b.step.as_deref().is_none_or(|x| x == s.id))
+        .collect();
+    if let Some(x) = &b.step
+        && steps.is_empty()
+    {
+        return Err(ApiError::bad(format!(
+            "{} has no automatic step {x}",
+            t.key()
+        )));
+    }
+    let a = st.db.assignments(&w.id)?;
+    let all = slides(&h).await?;
+    let grid = wft::run_grid(&t, &w, &all, &a);
+    let in_run: std::collections::HashSet<&str> = grid
+        .cases
+        .iter()
+        .flat_map(|c| c.slides.iter().map(|s| s.id.as_str()))
+        .collect();
+    for want in &b.slides {
+        if !in_run.contains(want.as_str()) {
+            return Err(ApiError::not_found(format!("slide {want} in this run")));
+        }
+    }
+    let mut qc = Vec::new();
+    let mut phi = Vec::new();
+    for s in all.iter().filter(|s| in_run.contains(s.id.as_str())) {
+        if !b.slides.is_empty() && !b.slides.contains(&s.id) {
+            continue;
+        }
+        let states = wft::slide_states(&t, &w, s);
+        for step in &steps {
+            let st_ = states.iter().find(|(i, _)| *i == step.id).map(|(_, x)| *x);
+            if !matches!(st_, Some(TaskState::Ready | TaskState::Stale)) {
+                continue;
+            }
+            let Some(cmd) = step.command.as_deref().filter(|c| RUNS_HERE.contains(c)) else {
+                continue;
+            };
+            let entry = (s.id.clone(), s.uri.clone());
+            let list = if cmd == "phi.check" {
+                &mut phi
+            } else {
+                &mut qc
+            };
+            if !list.contains(&entry) {
+                list.push(entry);
+            }
+        }
+    }
+    let mut jobs = Vec::new();
+    if !qc.is_empty() {
+        jobs.push(st.start_qc(&c.user, &p, qc.clone()));
+    }
+    if !phi.is_empty() {
+        jobs.push(st.start_phi_check(&c.user, &p, phi.clone()));
+    }
+    st.audit(
+        &c.user,
+        "workflow_run",
+        Some(&p),
+        Some(&w.id),
+        json!({ "step": b.step, "qc": qc.len(), "phi_check": phi.len() }),
+    );
+    Ok(Json(
+        json!({ "jobs": jobs, "slides": qc.len() + phi.len() }),
+    ))
+}
+
+impl Server {
+    /// Slide QC on slides (id, path) of a project in one background job.
+    pub(crate) fn start_qc(
+        self: &Arc<Self>,
+        user: &crate::db::User,
+        project: &str,
+        slides: Vec<(String, String)>,
+    ) -> JobStatus {
+        let spec = crate::jobs::JobSpec {
+            kind: "slide_qc".into(),
+            user: user.login.clone(),
+            project: Some(project.to_owned()),
+            slide: (slides.len() == 1).then(|| slides[0].0.clone()),
+            label: format!(
+                "Slide QC on {} slide{}",
+                slides.len(),
+                if slides.len() == 1 { "" } else { "s" }
+            ),
+            ..Default::default()
+        };
+        let (server, login, proj) = (self.clone(), user.login.clone(), project.to_owned());
+        let job = self.jobs.submit(
+            spec,
+            Box::new(move |pr: &Progress| {
+                pr.set_total(slides.len());
+                let mut out = Vec::new();
+                for (id, uri) in &slides {
+                    if pr.cancelled() {
+                        return Err(patina_core::analysis::CANCELLED.into());
+                    }
+                    pr.set_message("Measuring tissue and focus");
+                    out.push(match server.qc_one(&login, &proj, id, uri) {
+                        Ok(v) => v,
+                        Err(e) => json!({ "slide": id, "error": e }),
+                    });
+                    pr.step();
+                }
+                Ok(json!({ "measured": out.len(), "slides": out }))
+            }),
+        );
+        job.status()
+    }
+
+    fn qc_one(&self, login: &str, project: &str, slide: &str, uri: &str) -> Result<Value, String> {
+        if !patina_slide::is_stream_url(uri) && !std::path::Path::new(uri).exists() {
+            return Err("not a file on this server".into());
+        }
+        let r = patina_phi::qc::check_path(std::path::Path::new(uri))?;
+        let user = self.db.user_by_login(login).map_err(|e| e.to_string())?;
+        let (_, _, h) = self.visible(&user, project).map_err(|e| e.message)?;
+        {
+            let _guard = h.write.blocking_lock();
+            h.store.set_actor(&user.login);
+            pollster::block_on(patina_phi::qc::record(
+                &h.store,
+                &p_id(&h),
+                &slide.to_owned(),
+                &r,
+            ))
+            .map_err(|e| e.to_string())?;
+        }
+        self.audit(
+            &user,
+            "slide_qc",
+            Some(project),
+            Some(slide),
+            json!({ "tissue_mm2": r.tissue_mm2, "blur": r.blur, "pen_marks": r.pen_marks }),
+        );
+        Ok(json!({
+            "slide": slide,
+            "tissue_mm2": r.tissue_mm2,
+            "blur": r.blur,
+            "pen_marks": r.pen_marks,
+        }))
+    }
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct AnswerBody {
+    slide: String,
+    step: String,
+    /// Item id to answer.
+    answers: Value,
+}
+
+/// A person's answers to a step's sheet on one slide. Needs the right to
+/// annotate; a step with a role is answered by the run's reviewers.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows/{w}/answer",
+    tag = "work",
+    summary = "A reviewer's answers to a workflow step's sheet on one slide",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = AnswerBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn answer(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, id)): UrlPath<(String, String)>,
+    Json(b): Json<AnswerBody>,
+) -> ApiResult<Json<Value>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let w = workflow_of(&st, &p, &id)?;
+    let t =
+        wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
+    let all = slides(&h).await?;
+    let s = all
+        .iter()
+        .find(|s| s.id == b.slide || s.name == b.slide)
+        .ok_or_else(|| ApiError::not_found(format!("slide {}", b.slide)))?;
+    let state = wft::slide_states(&t, &w, s)
+        .into_iter()
+        .find(|(i, _)| *i == b.step)
+        .map(|(_, x)| x);
+    if matches!(state, None | Some(TaskState::Waiting | TaskState::Skipped)) {
+        return Err(ApiError::bad(format!(
+            "step {} is not open on this slide yet",
+            b.step
+        )));
+    }
+    if !w.reviewers.is_empty() && !w.reviewers.contains(&c.user.login) {
+        return Err(ApiError::forbidden(format!(
+            "{} is not one of this run's reviewers",
+            c.user.login
+        )));
+    }
+    let rec =
+        wft::answer(&t, &b.step, &b.answers, &c.user.login, &db::now()).map_err(ApiError::bad)?;
+    let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
+    h.store
+        .set_metadata(
+            &p_id(&h),
+            std::slice::from_ref(&s.id),
+            wft::SOURCE,
+            &[(wft::record_key(&w.id, &b.step), value)],
+        )
+        .await?;
+    st.audit(
+        &c.user,
+        "workflow_answer",
+        Some(&p),
+        Some(&s.id),
+        json!({ "workflow": w.id, "step": b.step, "answers": rec.outputs }),
+    );
+    let s = h
+        .store
+        .query_slides(&p_id(&h), &SlideQuery::default())
+        .await?
+        .into_iter()
+        .find(|x| x.id == s.id)
+        .ok_or_else(|| ApiError::not_found("slide"))?;
+    let states: Vec<Value> = wft::slide_states(&t, &w, &s)
+        .into_iter()
+        .map(|(i, x)| json!({ "step": i, "state": x }))
+        .collect();
+    Ok(Json(
+        json!({ "slide": s.id, "record": rec, "states": states }),
+    ))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     let base = "/api/v1/projects/{p}/workflows";
     Router::new()
@@ -591,6 +874,8 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         )
         .route(&format!("{base}/{{w}}/assign"), post(assign))
         .route(&format!("{base}/{{w}}/distribute"), post(distribute))
+        .route(&format!("{base}/{{w}}/run"), post(run))
+        .route(&format!("{base}/{{w}}/answer"), post(answer))
         .route("/api/v1/workflow-templates", get(list_templates))
         .route("/api/v1/workflow-templates/check", post(check_template))
         .route("/api/v1/workflow-templates/{t}", get(get_template))

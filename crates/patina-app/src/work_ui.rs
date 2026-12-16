@@ -7,6 +7,7 @@
 use egui::{Color32, RichText, Ui};
 use patina_api::json;
 use patina_core::work::{CaseRow, MyWork, Stage, Summary, WorkItem, Workflow};
+use patina_core::workflow::{RunGrid, TaskState};
 
 use crate::annotate::Edit;
 use crate::theme::tokens;
@@ -224,6 +225,8 @@ pub struct Setup {
     pub due: String,
     pub protocol: String,
     pub distribute: bool,
+    /// The template the run follows (`phi-review` by default).
+    pub template: String,
 }
 
 impl Setup {
@@ -233,6 +236,7 @@ impl Setup {
             project_name: project_name.to_owned(),
             name: "PHI review".into(),
             distribute: true,
+            template: patina_core::workflow::PHI_REVIEW.into(),
             ..Default::default()
         }
     }
@@ -253,6 +257,36 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                 .num_columns(2)
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
+                    ui.label("Workflow");
+                    let templates: Vec<_> = patina_core::workflow::builtin()
+                        .into_iter()
+                        .filter(|t| t.runnable())
+                        .collect();
+                    let current = templates
+                        .iter()
+                        .find(|t| t.id == s.template)
+                        .map_or_else(|| s.template.clone(), |t| t.name.clone());
+                    egui::ComboBox::from_id_salt("workflow-setup-template")
+                        .selected_text(current)
+                        .show_ui(ui, |ui| {
+                            for t in &templates {
+                                if ui
+                                    .selectable_label(s.template == t.id, &t.name)
+                                    .on_hover_text(&t.description)
+                                    .clicked()
+                                    && s.template != t.id
+                                {
+                                    // Name the run after its workflow unless
+                                    // someone typed a name.
+                                    let named = templates.iter().any(|x| x.name == s.name);
+                                    if named || s.name.trim().is_empty() {
+                                        s.name = t.name.clone();
+                                    }
+                                    s.template = t.id.clone();
+                                }
+                            }
+                        });
+                    ui.end_row();
                     ui.label("Name");
                     ui.text_edit_singleline(&mut s.name);
                     ui.end_row();
@@ -294,6 +328,7 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                         "name": s.name.trim(),
                         "reviewers": reviewers,
                         "distribute": s.distribute,
+                        "template": s.template,
                     });
                     if !s.due.trim().is_empty() {
                         args["due"] = json!(s.due.trim());
@@ -354,6 +389,81 @@ impl Progress {
     }
 }
 
+/// A slide is finished when no step is waiting on anything or anyone.
+fn slide_finished(s: &patina_core::workflow::GridSlide) -> bool {
+    !s.states.iter().any(|st| {
+        matches!(
+            st,
+            TaskState::Waiting
+                | TaskState::Ready
+                | TaskState::Running
+                | TaskState::Unsure
+                | TaskState::SentBack
+                | TaskState::Stale
+        )
+    })
+}
+
+/// Where a slide is: its first step still open, else done.
+fn slide_step(g: &RunGrid, s: &patina_core::workflow::GridSlide) -> Option<(String, TaskState)> {
+    s.states
+        .iter()
+        .zip(&g.steps)
+        .find(|(st, _)| !st.finished() && **st != TaskState::Failed)
+        .map(|(st, h)| (h.name.clone(), *st))
+}
+
+/// One dot per slide of a run's case, coloured by where it is.
+fn step_dots(ui: &mut Ui, g: &RunGrid, c: &patina_core::workflow::GridCase) {
+    let size = 8.0;
+    let gap = 3.0;
+    let n = c.slides.len().min(24);
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(n as f32 * (size + gap), size + 4.0),
+        egui::Sense::hover(),
+    );
+    let p = ui.painter_at(rect);
+    for (i, s) in c.slides.iter().take(n).enumerate() {
+        let st = slide_step(g, s).map_or(TaskState::Done, |(_, st)| st);
+        let centre = rect.left_center() + egui::vec2(i as f32 * (size + gap) + size / 2.0, 0.0);
+        p.circle_filled(centre, size / 2.0, crate::workflows_ui::state_colour(st));
+    }
+    resp.on_hover_ui(|ui| {
+        for s in &c.slides {
+            ui.horizontal(|ui| {
+                ui.label(&s.name);
+                match slide_step(g, s) {
+                    Some((name, st)) => {
+                        ui.colored_label(
+                            crate::workflows_ui::state_colour(st),
+                            format!("{name}: {}", st.label()),
+                        );
+                    }
+                    None => {
+                        ui.colored_label(tokens::SUCCESS, "Done");
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// A run's case as one label: the step its least advanced slide is at.
+fn case_step(g: &RunGrid, c: &patina_core::workflow::GridCase) -> (String, Color32) {
+    let open: Vec<(String, TaskState)> = c.slides.iter().filter_map(|s| slide_step(g, s)).collect();
+    match open
+        .iter()
+        .find(|(_, st)| matches!(st, TaskState::SentBack | TaskState::Unsure))
+        .or(open.first())
+    {
+        Some((name, st)) => (
+            format!("{name}: {}", st.label()),
+            crate::workflows_ui::state_colour(*st),
+        ),
+        None => ("Done".into(), tokens::SUCCESS),
+    }
+}
+
 /// A stacked bar of slides per stage.
 fn stage_bar(ui: &mut Ui, s: &Summary) {
     let w = ui.available_width().min(520.0);
@@ -388,7 +498,8 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
         a
     };
     crate::dialog::window(format!("Review progress: {}", p.name), ctx)
-        .default_width(760.0)
+        .default_width(780.0)
+        .default_height(640.0)
         .resizable(true)
         .show(ctx, |ui| {
             // The buttons first, so a long list never pushes them out of
@@ -445,32 +556,54 @@ fn workflow_progress(
             }
         }
     });
-    ui.horizontal(|ui| {
-        count(ui, s.cases, "cases", tokens::TEXT_SECONDARY);
-        count(ui, s.slides, "slides", tokens::TEXT_SECONDARY);
-        count(ui, s.done, "signed off", tokens::SUCCESS);
-        let n = |st| s.counts.get(&st).copied().unwrap_or(0);
-        count(
-            ui,
-            n(Stage::Review) + n(Stage::SecondLook) + n(Stage::SentBack),
-            "to review",
-            tokens::ACCENT,
-        );
-        count(
-            ui,
-            n(Stage::SecondCheck),
-            "to second-check",
-            tokens::TEXT_SECONDARY,
-        );
-        count(
-            ui,
-            n(Stage::Check),
-            "waiting for the PHI check",
-            tokens::TEXT_WEAK,
-        );
-        count(ui, s.unassigned, "unassigned", tokens::WARNING);
-    });
-    stage_bar(ui, s);
+    let phi = w.wf.template == patina_core::workflow::PHI_REVIEW;
+    if phi {
+        ui.horizontal(|ui| {
+            count(ui, s.cases, "cases", tokens::TEXT_SECONDARY);
+            count(ui, s.slides, "slides", tokens::TEXT_SECONDARY);
+            count(ui, s.done, "signed off", tokens::SUCCESS);
+            let n = |st| s.counts.get(&st).copied().unwrap_or(0);
+            count(
+                ui,
+                n(Stage::Review) + n(Stage::SecondLook) + n(Stage::SentBack),
+                "to review",
+                tokens::ACCENT,
+            );
+            count(
+                ui,
+                n(Stage::SecondCheck),
+                "to second-check",
+                tokens::TEXT_SECONDARY,
+            );
+            count(
+                ui,
+                n(Stage::Check),
+                "waiting for the PHI check",
+                tokens::TEXT_WEAK,
+            );
+            count(ui, s.unassigned, "unassigned", tokens::WARNING);
+        });
+        stage_bar(ui, s);
+    } else if let Some(g) = &w.grid {
+        let slides: Vec<&patina_core::workflow::GridSlide> =
+            g.cases.iter().flat_map(|c| &c.slides).collect();
+        let done = slides.iter().filter(|x| slide_finished(x)).count();
+        let to_do = slides
+            .iter()
+            .filter(|x| {
+                x.states.iter().zip(&g.steps).any(|(st, h)| {
+                    h.kind == "human" && matches!(st, TaskState::Ready | TaskState::SentBack)
+                })
+            })
+            .count();
+        ui.horizontal(|ui| {
+            count(ui, g.cases.len(), "cases", tokens::TEXT_SECONDARY);
+            count(ui, slides.len(), "slides", tokens::TEXT_SECONDARY);
+            count(ui, done, "done", tokens::SUCCESS);
+            count(ui, to_do, "for a person to check", tokens::ACCENT);
+            count(ui, s.unassigned, "unassigned", tokens::WARNING);
+        });
+    }
     if let Some(g) = &w.grid {
         ui.add_space(6.0);
         ui.label(
@@ -481,6 +614,19 @@ fn workflow_progress(
         crate::workflows_ui::step_strip(ui, g);
     }
     ui.add_space(6.0);
+    let ready_auto = w.grid.as_ref().is_some_and(|g| {
+        g.steps
+            .iter()
+            .any(|h| h.kind == "auto" && h.counts.get(&TaskState::Ready).is_some_and(|n| *n > 0))
+    });
+    if ready_auto
+        && ui
+            .button("Run automatic steps")
+            .on_hover_text("Run the steps the server does itself (slide QC, the PHI check) on the slides where they are ready")
+            .clicked()
+    {
+        pending.push(("workflow.run", args(json!({ "workflow": w.wf.id }))));
+    }
     if s.unassigned > 0
         && ui
             .button("Hand out unassigned cases")
@@ -529,13 +675,32 @@ fn workflow_progress(
                                 }
                             });
                         ui.label(c.second_checker.as_deref().unwrap_or(""));
-                        dots(ui, c);
-                        ui.label(format!("{} / {}", c.done, c.total));
-                        ui.colored_label(stage_colour(c.stage), c.stage.label());
+                        let run_case = w
+                            .grid
+                            .as_ref()
+                            .filter(|_| !phi)
+                            .and_then(|g| g.cases.iter().find(|x| x.case == c.case).map(|x| (g, x)));
+                        match run_case {
+                            Some((g, gc)) => {
+                                step_dots(ui, g, gc);
+                                let done = gc.slides.iter().filter(|x| slide_finished(x)).count();
+                                ui.label(format!("{done} / {}", gc.slides.len()));
+                                let (label, colour) = case_step(g, gc);
+                                ui.colored_label(colour, label);
+                            }
+                            None => {
+                                dots(ui, c);
+                                ui.label(format!("{} / {}", c.done, c.total));
+                                ui.colored_label(stage_colour(c.stage), c.stage.label());
+                            }
+                        }
                         ui.end_row();
                     }
                 });
         });
+    if !phi {
+        return;
+    }
     egui::CollapsingHeader::new("Reviewers")
         .id_salt(("progress-reviewers", &w.wf.id))
         .default_open(true)

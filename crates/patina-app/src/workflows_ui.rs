@@ -18,6 +18,8 @@ use crate::theme::tokens;
 pub struct Windows {
     pub my_work: bool,
     pub templates: Option<TemplatesView>,
+    /// The open server slide's tasks in workflows other than PHI review.
+    pub tasks: Tasks,
 }
 
 /// The Templates window: the built-in templates and the one shown.
@@ -323,6 +325,229 @@ pub fn step_strip(ui: &mut Ui, grid: &workflow::RunGrid) {
                     ui.small(format!("{done} / {total} done"));
                 });
             });
+        }
+    });
+}
+
+/// A person's step of a workflow on the open slide, with its sheet.
+pub struct Task {
+    pub server: String,
+    pub project: String,
+    pub workflow: String,
+    pub workflow_name: String,
+    pub slide: String,
+    pub step: String,
+    pub step_name: String,
+    pub help: String,
+    pub state: TaskState,
+    pub items: Vec<serde_json::Value>,
+    /// Answers so far, by item id.
+    pub answers: serde_json::Map<String, serde_json::Value>,
+    /// Who answered, when it is done.
+    pub by: String,
+}
+
+/// The open slide's tasks, and which slide they are for.
+#[derive(Default)]
+pub struct Tasks {
+    pub slide: Option<String>,
+    pub list: Vec<Task>,
+}
+
+impl Tasks {
+    /// The person's steps of every run on the slide that has an inline
+    /// sheet and is open (ready, sent back) or done. `full` are workflow
+    /// details as the server returns them (with `grid`).
+    pub fn of(
+        server: &str,
+        project: &str,
+        slide: &patina_core::Slide,
+        full: &[serde_json::Value],
+    ) -> Self {
+        let mut list = Vec::new();
+        for v in full {
+            let Ok(wf) = serde_json::from_value::<patina_core::work::Workflow>(v.clone()) else {
+                continue;
+            };
+            let Some(t) = workflow::template_of(&wf) else {
+                continue;
+            };
+            for (step, state) in workflow::slide_states(&t, &wf, slide) {
+                let Some(s) = t.step(&step) else { continue };
+                let Some(items) = s.sheet["items"].as_array() else {
+                    continue;
+                };
+                if s.kind != StepKind::Human
+                    || !matches!(
+                        state,
+                        TaskState::Ready | TaskState::SentBack | TaskState::Done
+                    )
+                {
+                    continue;
+                }
+                let rec = workflow::record(slide, &wf.id, &step);
+                list.push(Task {
+                    server: server.to_owned(),
+                    project: project.to_owned(),
+                    workflow: wf.id.clone(),
+                    workflow_name: wf.name.clone(),
+                    slide: slide.id.clone(),
+                    step: step.clone(),
+                    step_name: s.title().to_owned(),
+                    help: s.help.clone(),
+                    state,
+                    items: items.clone(),
+                    answers: rec
+                        .as_ref()
+                        .map(|r| r.outputs.clone().into_iter().collect())
+                        .unwrap_or_default(),
+                    by: rec.map(|r| r.by).unwrap_or_default(),
+                });
+            }
+        }
+        Self {
+            slide: Some(slide.id.clone()),
+            list,
+        }
+    }
+}
+
+/// The open slide's workflow tasks, one window each: the sheet's items
+/// and Save, which runs `workflow.answer`.
+pub fn tasks_window(ctx: &egui::Context, tasks: &mut Tasks, pending: &mut Vec<Edit>) {
+    for task in &mut tasks.list {
+        crate::dialog::window(format!("{}: {}", task.step_name, task.workflow_name), ctx)
+            .pivot(egui::Align2::RIGHT_TOP)
+            .default_pos(ctx.content_rect().right_top() + egui::vec2(-16.0, 80.0))
+            .default_width(300.0)
+            .resizable(false)
+            .show(ctx, |ui| task_sheet(ui, task, pending));
+    }
+}
+
+fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
+    match task.state {
+        TaskState::SentBack => {
+            ui.colored_label(
+                tokens::WARNING,
+                "Outside the run's limits: look at it and decide.",
+            );
+        }
+        TaskState::Done => {
+            ui.colored_label(tokens::SUCCESS, format!("Done by {}", task.by));
+        }
+        _ => {}
+    }
+    if !task.help.is_empty() {
+        ui.label(RichText::new(&task.help).color(tokens::TEXT_SECONDARY));
+    }
+    ui.add_space(4.0);
+    let mut missing = Vec::new();
+    for item in &task.items {
+        let id = item["id"].as_str().unwrap_or_default().to_owned();
+        let question = item["question"].as_str().unwrap_or(&id).to_owned();
+        let optional = item["optional"].as_bool() == Some(true);
+        let options: Vec<String> = item["options"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|o| o.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        ui.label(if optional {
+            RichText::new(format!("{question} (optional)"))
+        } else {
+            RichText::new(&question).strong()
+        });
+        let cur = task
+            .answers
+            .get(&id)
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+        match item["type"].as_str().unwrap_or_default() {
+            "choice" => {
+                ui.horizontal_wrapped(|ui| {
+                    for o in &options {
+                        if ui.radio(cur.as_str() == Some(o.as_str()), o).clicked() {
+                            task.answers.insert(id.clone(), json!(o));
+                        }
+                    }
+                });
+            }
+            "checklist" => {
+                let mut picked: Vec<String> = cur
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let before = picked.clone();
+                ui.horizontal_wrapped(|ui| {
+                    for o in &options {
+                        let mut on = picked.contains(o);
+                        if ui.checkbox(&mut on, o).changed() {
+                            if on {
+                                picked.push(o.clone());
+                            } else {
+                                picked.retain(|p| p != o);
+                            }
+                        }
+                    }
+                });
+                if picked != before {
+                    task.answers.insert(id.clone(), json!(picked));
+                }
+            }
+            "number" => {
+                let mut n = cur.as_f64().unwrap_or(0.0);
+                if ui.add(egui::DragValue::new(&mut n)).changed() {
+                    task.answers.insert(id.clone(), json!(n));
+                }
+            }
+            _ => {
+                let mut s = cur.as_str().unwrap_or_default().to_owned();
+                if ui
+                    .add(egui::TextEdit::singleline(&mut s).id_salt(("task-text", &task.step, &id)))
+                    .changed()
+                {
+                    task.answers.insert(id.clone(), json!(s));
+                }
+            }
+        }
+        let answered = match task.answers.get(&id) {
+            None | Some(serde_json::Value::Null) => false,
+            Some(serde_json::Value::String(s)) => !s.trim().is_empty(),
+            Some(serde_json::Value::Array(a)) => !a.is_empty(),
+            Some(_) => true,
+        };
+        if !optional && !answered {
+            missing.push(question);
+        }
+        ui.add_space(4.0);
+    }
+    ui.separator();
+    ui.horizontal(|ui| {
+        let r = ui.add_enabled(missing.is_empty(), egui::Button::new("Save"));
+        let r = if missing.is_empty() {
+            r
+        } else {
+            r.on_disabled_hover_text(format!("Answer first: {}", missing.join("; ")))
+        };
+        if r.clicked() {
+            pending.push((
+                "workflow.answer",
+                json!({
+                    "server": task.server,
+                    "project": task.project,
+                    "workflow": task.workflow,
+                    "slide": task.slide,
+                    "step": task.step,
+                    "answers": task.answers,
+                }),
+            ));
         }
     });
 }

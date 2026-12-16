@@ -144,7 +144,7 @@ lists the templates Patina ships with:
 | Template | Unit | Runs today |
 | --- | --- | --- |
 | `phi-review` | slide | yes |
-| `slide-qc` | slide | draft: needs `qc.tissue`, `qc.metrics` |
+| `slide-qc` | slide | yes (server projects) |
 | `he-tumour` | slide | draft: needs a pixel classifier |
 | `mif-immunoprofile` | case | draft: needs unmixing, cell classifier, report |
 | `cyclic-multiplex` | slide | draft: needs cycle registration, phenotyping |
@@ -183,6 +183,41 @@ their result as a pair `step:<run>:<step>` under the source `workflow`.
 `workflow.check-template` (MCP `check_template`) checks a template's TOML
 without saving it.
 
+## Slide QC
+
+`slide-qc@1` follows HistoQC (Janowczyk et al. 2019): measure each slide,
+stop the ones outside agreed limits, and have a person accept each slide,
+ask for a rescan or exclude it.
+
+1. **Tissue and artefact masks** and **Focus, stain and pen metrics**
+   (automatic, one pass on the overview): tissue area in mm² and its
+   outline as `Tissue` annotations, the share of the tissue that is
+   blurred, brightness, contrast, mean stain colour and pen marks. Kept as
+   pairs under the source `qc` (`QC tissue mm2`, `QC blur`, ...). The
+   thresholds are in `patina_phi::qc`; blur is judged on the low-power
+   overview, so it finds smeared or badly out-of-focus areas, not fine
+   focus.
+2. **Within limits?** (gate): at least `min_tissue_mm2` of tissue (1 mm²
+   unless the run's settings say otherwise). A slide below it is not
+   dropped: it goes to the reviewer marked *sent back*.
+3. **QC check** (the reviewer): accept, rescan or exclude, with reasons
+   and a note. Rescan and exclude stop the slide.
+
+On a server project, **Set up review…** offers the workflow to follow;
+**Progress…** shows each step's counts and **Run automatic steps** runs
+the measurements as a server job (`workflow.run`, MCP
+`run_workflow_steps`). Opening a slide shows its QC check in a window
+beside it; **Save** keeps the answers (`workflow.answer`, a person only).
+On this computer, **Tools > Slide QC** (`qc.check`) measures library
+slides the same way.
+
+![Slide QC progress](screenshots/slide-qc-progress.png)
+
+![The QC check beside a slide](screenshots/slide-qc-check.png)
+
+My work still lists PHI review cases only; QC tasks are found from the
+run's progress and beside the slide.
+
 ## Workflows menu
 
 **Workflows > My work…** opens My work in a window from anywhere, with
@@ -200,6 +235,10 @@ the templates.
 | `workflow.assign` | Give `cases` to `assignee`, or take them back with `assignee: null` |
 | `workflow.distribute` | Hand the unassigned cases to the workflow's reviewers |
 | `workflow.progress` | Open the progress window for a server project (returns its workflows in full); `close: true` closes it |
+| `workflow.run` | Run a server run's automatic steps where they are ready (`step`, `slides` optional) |
+| `workflow.tasks` | The person steps of a server project's runs on a slide, with their sheets and answers |
+| `workflow.answer` | A person's `answers` to a step's sheet on a slide (refused for agents) |
+| `qc.check` | Slide QC on library slides on this computer |
 | `workflow.my-work` | Open the My work window (`close: true` closes it) |
 | `workflow.templates` | Open the Templates window, showing `template` first; returns every template's summary |
 | `workflow.template` | One template in full: steps, run order, problems and TOML |
@@ -218,6 +257,8 @@ the templates.
 | `DELETE .../workflows/{w}` | | Remove it; the slides' answers and sign-offs stay |
 | `POST .../workflows/{w}/assign` | `assign_cases` | `{cases, assignee}`; at most 1000 cases per call |
 | `POST .../workflows/{w}/distribute` | `distribute_cases` | Hand out the unassigned cases, optionally among other `reviewers` |
+| `POST .../workflows/{w}/run` | `run_workflow_steps` | Run the automatic steps where they are ready (`step`, `slides` optional), as background jobs |
+| `POST .../workflows/{w}/answer` | (none) | `{slide, step, answers}`: a reviewer's answers to a step's sheet |
 | `GET /api/v1/workflow-templates` | `list_templates` | The templates, with `runnable` and `missing` commands |
 | `GET /api/v1/workflow-templates/{t}` | `get_template` | One template (`id` or `id@version`) in full |
 | `POST /api/v1/workflow-templates/check` | `check_template` | `{toml}`: check a template without saving it |

@@ -201,11 +201,59 @@ impl Extension for WorkCommands {
                 "cases": {"type": "array", "items": {"type": "string"}, "description": "Cases to cover; leave out for every case"},
                 "protocol": {"type": "string", "description": "What reviewers should know, shown above the decision sheet"},
                 "due": {"type": "string", "description": "Due date, YYYY-MM-DD"},
-                "distribute": {"type": "boolean", "description": "Hand the cases out among the reviewers now"}
+                "distribute": {"type": "boolean", "description": "Hand the cases out among the reviewers now"},
+                "template": {"type": "string", "description": "The workflow to follow: phi-review (default) or slide-qc; see workflow.templates"},
+                "settings": {"type": "object", "description": "Values for the template's settings, such as min_tissue_mm2"}
             }),
             &["name"],
-            "Set up a PHI review workflow on a server project: its reviewers, the cases it covers (a case is the slides sharing a Case pair), guidance and a due date; distribute hands the cases out evenly by slide count. Needs the right to organise the project.",
+            "Set up a workflow on a server project (PHI review unless template names another, such as slide-qc): its reviewers, the cases it covers (a case is the slides sharing a Case pair), guidance and a due date; distribute hands the cases out evenly by slide count. Needs the right to organise the project.",
         ));
+        r.add(workflow_cmd(
+            "workflow.run",
+            "Run workflow steps",
+            "run",
+            json!({
+                "workflow": {"type": "string", "description": WORKFLOW},
+                "step": {"type": "string", "description": "One automatic step; leave out for all"},
+                "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids; leave out for every slide of the run"}
+            }),
+            &["workflow"],
+            "Run a server workflow's automatic steps (slide QC, the PHI check) on the slides where they are ready, in background jobs on the server. Returns the jobs started.",
+        ));
+        r.add(workflow_cmd(
+            "workflow.tasks",
+            "Workflow tasks on a slide",
+            "tasks",
+            json!({"slide": {"type": "string", "description": "Slide id; the open slide when left out"}}),
+            &[],
+            "The person steps of a server project's workflows on a slide (the QC check, say): each with its state, its sheet's items and the answers so far. They show beside the open slide.",
+        ));
+        r.add(
+            Command::with_args(
+                "workflow.answer",
+                "Answer a workflow step",
+                Menu::Workflows,
+                obj(
+                    json!({
+                        "server": {"type": "string", "description": SERVER},
+                        "project": {"type": "string", "description": PROJECT},
+                        "workflow": {"type": "string", "description": WORKFLOW},
+                        "slide": {"type": "string", "description": "Slide id"},
+                        "step": {"type": "string", "description": "The step, from workflow.tasks"},
+                        "answers": {"type": "object", "description": "Item id to answer, as workflow.tasks lists the items"}
+                    }),
+                    &["server", "project", "workflow", "slide", "step", "answers"],
+                ),
+                |v, args| {
+                    if !v.by_person() {
+                        return Err("a person answers a workflow's checks in Patina; agents can read them with workflow.tasks".into());
+                    }
+                    v.workflow(&need(args, "server")?, &need(args, "project")?, "answer", args)
+                },
+            )
+            .hidden()
+            .describe("A person's answers to a workflow step's sheet on one slide (the QC check: accept, rescan or exclude, with reasons). Refused when an agent or script asks."),
+        );
         r.add(workflow_cmd(
             "workflow.assign",
             "Assign cases",

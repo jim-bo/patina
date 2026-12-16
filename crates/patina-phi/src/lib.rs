@@ -23,6 +23,7 @@ pub mod images;
 pub mod ink;
 pub mod inventory;
 pub mod models;
+pub mod qc;
 pub mod record;
 pub mod rules;
 pub mod synth;

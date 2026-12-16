@@ -397,16 +397,9 @@ fn templates_are_listed_shown_and_checked() {
         .filter(|t| t["runnable"] == true)
         .map(|t| t["id"].as_str().unwrap())
         .collect();
-    assert_eq!(runnable, ["phi-review"]);
-    let qc = list.iter().find(|t| t["id"] == "slide-qc").unwrap();
-    assert!(
-        qc["missing"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|m| m == "qc.tissue"),
-        "{qc}"
-    );
+    assert_eq!(runnable, ["phi-review", "slide-qc"]);
+    let he = list.iter().find(|t| t["id"] == "he-tumour").unwrap();
+    assert!(!he["missing"].as_array().unwrap().is_empty(), "{he}");
 
     let mif = ok(&call(
         &t,
@@ -457,7 +450,7 @@ needs = ["zzz"]
         &t,
         tok,
         "create_workflow",
-        json!({"project": p, "name": "QC", "template": "slide-qc"}),
+        json!({"project": p, "name": "mIF", "template": "mif-immunoprofile"}),
     );
     assert_eq!(e["isError"], true, "{e}");
     assert!(
@@ -467,4 +460,198 @@ needs = ["zzz"]
             .contains("can't be run yet"),
         "{e}"
     );
+}
+
+fn post(t: &T, token: &str, path: &str, body: Value) -> (u16, Value) {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let req = ureq::http::Request::builder()
+        .method("POST")
+        .uri(format!("{}{path}", t.url))
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .unwrap();
+    let mut resp = agent.run(req).unwrap();
+    let bytes = resp.body_mut().read_to_vec().unwrap();
+    (
+        resp.status().as_u16(),
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[test]
+fn slide_qc_runs_gates_and_a_reviewer_decides() {
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    // 8 µm pixels: a 1.6 mm disc of tissue (8 mm²), and a speck of 0.3 mm².
+    let big = root.join("big.svs");
+    let small = root.join("small.svs");
+    patina_phi::synth::tissue_slide(&big, 512, 200.0, true, 8.0).unwrap();
+    patina_phi::synth::tissue_slide(&small, 512, 40.0, true, 8.0).unwrap();
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+        },
+        ..Config::default()
+    });
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &ConnectOptions::default()).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "QC batch", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let entries = json!([
+        {"path": big.to_string_lossy(), "case": "A"},
+        {"path": small.to_string_lossy(), "case": "B"},
+    ]);
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": entries}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    let w = ok(&call(
+        &t,
+        at,
+        "create_workflow",
+        json!({"project": p, "name": "QC", "template": "slide-qc", "reviewers": ["alice"]}),
+    ))
+    .clone();
+    let wid = w["id"].as_str().unwrap().to_owned();
+    assert_eq!(w["grid"]["template"], "slide-qc@1", "{w}");
+
+    // An agent runs the automatic steps; one job measures both slides.
+    let r = ok(&call(
+        &t,
+        at,
+        "run_workflow_steps",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
+    assert_eq!(r["slides"], 2, "{r}");
+    let job = r["jobs"][0]["id"].as_str().unwrap().to_owned();
+    let mut state = Value::Null;
+    for _ in 0..1000 {
+        state = ok(&call(&t, at, "job_status", json!({"job": job}))).clone();
+        if state["state"] == "done" || state["state"] == "failed" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(state["state"], "done", "{state}");
+    let tissue = state["result"]["slides"][0]["tissue_mm2"].as_f64().unwrap();
+    assert!((tissue - 8.0).abs() < 0.5, "{state}");
+
+    let s = ok(&call(
+        &t,
+        at,
+        "workflow_status",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
+    let states = |s: &Value, case: &str| -> Vec<String> {
+        s["grid"]["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["case"] == case)
+            .unwrap()["slides"][0]["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(states(&s, "A"), ["done", "done", "done", "ready"], "{s}");
+    assert_eq!(
+        states(&s, "B"),
+        ["done", "done", "failed", "sent_back"],
+        "{s}"
+    );
+    // The tissue is outlined.
+    let ann = pollster::block_on(patina_core::project::ProjectStore::load_annotations(
+        &alice,
+        &p.clone(),
+        &ids[0],
+    ))
+    .unwrap();
+    assert!(ann.features.to_string().contains("\"Tissue\""));
+    // Nothing left to run.
+    let r = ok(&call(
+        &t,
+        at,
+        "run_workflow_steps",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
+    assert_eq!(r["slides"], 0, "{r}");
+
+    // The reviewer answers: a wrong answer is refused, then a rescan.
+    let path = format!("/api/v1/projects/{p}/workflows/{wid}/answer");
+    let (code, e) = post(
+        &t,
+        at,
+        &path,
+        json!({"slide": ids[1], "step": "review", "answers": {"verdict": "later"}}),
+    );
+    assert_eq!(code, 400, "{e}");
+    let (code, e) = post(
+        &t,
+        at,
+        &path,
+        json!({"slide": ids[1], "step": "masks", "answers": {}}),
+    );
+    assert_eq!(code, 400, "{e}");
+    let (code, r) = post(
+        &t,
+        at,
+        &path,
+        json!({"slide": ids[1], "step": "review", "answers": {"verdict": "rescan", "reasons": ["too little tissue"]}}),
+    );
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["states"][3]["state"], "done", "{r}");
+    // The admin is not a reviewer of this run.
+    let (code, _) = post(
+        &t,
+        admin.token(),
+        &path,
+        json!({"slide": ids[0], "step": "review", "answers": {"verdict": "accept"}}),
+    );
+    assert!(code == 403 || code == 404, "{code}");
+    let s = ok(&call(
+        &t,
+        at,
+        "workflow_status",
+        json!({"project": p, "workflow": wid}),
+    ))
+    .clone();
+    assert_eq!(s["grid"]["steps"][3]["counts"]["done"], 1, "{s}");
+    let audit = alice.audit_log(Some(&p), 50).unwrap();
+    for a in ["workflow_run", "slide_qc", "workflow_answer"] {
+        assert!(audit.iter().any(|e| e.action == a), "{a}");
+    }
 }

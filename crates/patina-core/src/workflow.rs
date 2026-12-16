@@ -64,7 +64,12 @@ const BUILTIN: [(&str, &str); 6] = [
 
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
-pub const STEP_COMMANDS: [(&str, &str); 7] = [
+pub const STEP_COMMANDS: [(&str, &str); 9] = [
+    ("qc.tissue", "Find the tissue and measure it (slide QC)"),
+    (
+        "qc.metrics",
+        "Focus, brightness, stain and pen metrics (slide QC)",
+    ),
     (
         "phi.check",
         "Check a slide for PHI (metadata, label, overview)",
@@ -319,6 +324,17 @@ impl Template {
     }
 
     /// `id@version`, as runs name their template.
+    /// A setting's default, from `[settings]` (`{ default = ... }` or a
+    /// bare value).
+    pub fn setting_default(&self, name: &str) -> Option<Value> {
+        let v = self.settings.get(name)?;
+        match v.get("default") {
+            Some(d) => Some(d.clone()),
+            None if v.is_object() => None,
+            None => Some(v.clone()),
+        }
+    }
+
     pub fn key(&self) -> String {
         format!("{}@{}", self.id, self.version)
     }
@@ -581,6 +597,108 @@ fn check_sheet(sheet: &Value) -> Result<(), String> {
         }
         _ => Err("sheet is a built-in sheet's name or a table of items".into()),
     }
+}
+
+/// The pair source slide QC writes ([`QC_KEYS`]).
+pub const QC_SOURCE: &str = "qc";
+
+/// Slide QC's pairs and the step outputs they become: the first is
+/// `qc.tissue`'s, all of them `qc.metrics`'s.
+pub const QC_KEYS: [(&str, &str); 6] = [
+    ("QC tissue mm2", "tissue_mm2"),
+    ("QC blur", "blur"),
+    ("QC brightness", "brightness"),
+    ("QC contrast", "contrast"),
+    ("QC pen marks", "pen_marks"),
+    ("QC stain", "stain"),
+];
+
+/// A person's answers to a step's inline sheet, checked against its
+/// items: a choice is one of its options, a checklist some of them, a
+/// number a number; items not marked optional must be answered. Returns
+/// the step record to keep (state done, the answers as outputs).
+pub fn answer(
+    t: &Template,
+    step: &str,
+    answers: &Value,
+    by: &str,
+    at: &str,
+) -> Result<StepRecord, String> {
+    let s = t
+        .step(step)
+        .ok_or_else(|| format!("{} has no step {step}", t.key()))?;
+    if s.kind != StepKind::Human {
+        return Err(format!("step {step} is not a person's step"));
+    }
+    let items = s.sheet["items"]
+        .as_array()
+        .ok_or_else(|| format!("step {step} has no sheet to answer here"))?;
+    let given = answers
+        .as_object()
+        .ok_or("answers map item ids to values")?;
+    for k in given.keys() {
+        if !items.iter().any(|i| i["id"] == k.as_str()) {
+            return Err(format!("the sheet has no item {k}"));
+        }
+    }
+    let mut outputs = BTreeMap::new();
+    for i in items {
+        let id = i["id"].as_str().unwrap_or_default();
+        let options: Vec<&str> = i["options"]
+            .as_array()
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let v = given.get(id).filter(|v| match v {
+            Value::Null => false,
+            Value::String(x) => !x.trim().is_empty(),
+            Value::Array(a) => !a.is_empty(),
+            _ => true,
+        });
+        let Some(v) = v else {
+            if i["optional"].as_bool() != Some(true) {
+                let q = i["question"].as_str().unwrap_or(id);
+                return Err(format!("answer {q:?} first"));
+            }
+            continue;
+        };
+        match i["type"].as_str().unwrap_or_default() {
+            "choice" => {
+                let x = v.as_str().unwrap_or_default();
+                if !options.contains(&x) {
+                    return Err(format!("{id} is one of {}", options.join(", ")));
+                }
+            }
+            "checklist" => {
+                let ok = v.as_array().is_some_and(|a| {
+                    a.iter()
+                        .all(|x| x.as_str().is_some_and(|x| options.contains(&x)))
+                });
+                if !ok {
+                    return Err(format!("{id} is a list of {}", options.join(", ")));
+                }
+            }
+            "number" => {
+                if v.as_f64().is_none() {
+                    return Err(format!("{id} is a number"));
+                }
+            }
+            "text" => {
+                if !v.is_string() {
+                    return Err(format!("{id} is text"));
+                }
+            }
+            other => return Err(format!("{other} items can't be answered here yet")),
+        }
+        outputs.insert(id.to_owned(), v.clone());
+    }
+    Ok(StepRecord {
+        state: TaskState::Done,
+        by: by.to_owned(),
+        at: at.to_owned(),
+        template: t.key(),
+        outputs,
+        note: String::new(),
+    })
 }
 
 /// Built-in sheets.
@@ -983,6 +1101,7 @@ fn operand(text: &str) -> Result<Operand, String> {
 /// What a run's rules can look up about a slide: the slide itself, its
 /// pairs, the run's settings and earlier steps' outputs.
 fn lookup(
+    t: &Template,
     wf: &Workflow,
     slide: &Slide,
     outputs: &HashMap<String, Value>,
@@ -1010,7 +1129,11 @@ fn lookup(
         "settings" => match rest {
             "second_check" => Some(serde_json::json!(wf.second_check)),
             "protocol" => Some(Value::String(wf.protocol.clone())),
-            _ => wf.settings.get(rest).cloned(),
+            _ => wf
+                .settings
+                .get(rest)
+                .cloned()
+                .or_else(|| t.setting_default(rest)),
         },
         _ => outputs.get(r).cloned(),
     }
@@ -1022,13 +1145,28 @@ pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, 
     let mut states: HashMap<&str, TaskState> = HashMap::new();
     let mut outputs: HashMap<String, Value> = HashMap::new();
     let mut out = Vec::new();
+    // Steps a failed gate sent the slide back to, and whether a person's
+    // outcome stopped the slide (a rescan, an exclusion).
+    let mut sent_back: HashSet<&str> = HashSet::new();
+    let mut stopped = false;
     for s in t.ordered() {
-        let blocked = s
-            .needs
-            .iter()
-            .any(|n| !states.get(n.as_str()).is_some_and(|st| st.finished()));
+        let back = sent_back.contains(s.id.as_str());
+        let blocked = s.needs.iter().any(|n| {
+            let st = states.get(n.as_str()).copied();
+            let to_me = st == Some(TaskState::Failed)
+                && t.step(n)
+                    .and_then(|g| g.on_fail.as_deref())
+                    .and_then(|f| f.strip_prefix("send_back:"))
+                    == Some(s.id.as_str());
+            !(to_me || st.is_some_and(|st| st.finished()))
+        });
         let read = read_step(s, wf, slide, &mut outputs);
-        let st = if blocked {
+        let st = if stopped {
+            match read {
+                Some(TaskState::Done) => TaskState::Done,
+                _ => TaskState::Skipped,
+            }
+        } else if blocked {
             // Work already done stays visible even when an earlier step
             // is not finished (a slide signed off before its PHI check
             // ran, a sent-back sheet whose check is reopened).
@@ -1038,9 +1176,16 @@ pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, 
             }
         } else if let Some(w) = &s.when
             && let Ok(c) = Condition::parse(w)
-            && !c.eval(&|r| lookup(wf, slide, &outputs, r))
+            && !c.eval(&|r| lookup(t, wf, slide, &outputs, r))
         {
             if s.kind == StepKind::Gate {
+                if let Some(to) = s
+                    .on_fail
+                    .as_deref()
+                    .and_then(|f| f.strip_prefix("send_back:"))
+                {
+                    sent_back.insert(to);
+                }
                 TaskState::Failed
             } else {
                 TaskState::Skipped
@@ -1048,8 +1193,22 @@ pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, 
         } else if s.kind == StepKind::Gate {
             TaskState::Done
         } else {
-            read.unwrap_or(TaskState::Ready)
+            match read {
+                None if back => TaskState::SentBack,
+                None => TaskState::Ready,
+                Some(r) => r,
+            }
         };
+        if st == TaskState::Done
+            && let Some(o) = s.sheet.get("outcome")
+            && let Some(from) = o["from"].as_str()
+            && let Some(v) = outputs.get(&format!("{}.{from}", s.id))
+            && o["stop_on"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|x| same(x, v)))
+        {
+            stopped = true;
+        }
         states.insert(&s.id, st);
         out.push((s.id.clone(), st));
     }
@@ -1095,6 +1254,32 @@ fn read_step(
     }
     if s.command.as_deref() == Some("review.make-copy") {
         return review::pair(slide, review_sheet::KEY_COPY_SLIDE).map(|_| TaskState::Done);
+    }
+    if let Some(c @ ("qc.tissue" | "qc.metrics")) = s.command.as_deref() {
+        let qc = |k: &str| {
+            slide
+                .metadata
+                .iter()
+                .find(|kv| kv.source == QC_SOURCE && kv.key == k)
+                .map(|kv| kv.value.clone())
+        };
+        let want = if c == "qc.tissue" {
+            &QC_KEYS[..1]
+        } else {
+            &QC_KEYS[..]
+        };
+        let mut any = false;
+        for (key, out) in want {
+            if let Some(v) = qc(key) {
+                any = true;
+                let v = v
+                    .parse::<f64>()
+                    .map(|n| serde_json::json!(n))
+                    .unwrap_or(Value::String(v));
+                outputs.insert(format!("{}.{out}", s.id), v);
+            }
+        }
+        return any.then_some(TaskState::Done);
     }
     let r = record(slide, &wf.id, &s.id)?;
     for (k, v) in &r.outputs {
@@ -1233,7 +1418,90 @@ mod tests {
     }
 
     #[test]
-    fn builtins_parse_and_only_phi_review_runs() {
+    fn slide_qc_gates_on_tissue_and_a_person_decides() {
+        let t = find("slide-qc", Some(1)).unwrap();
+        assert!(t.runnable(), "{:?}", t.check(&command_known));
+        assert_eq!(
+            t.setting_default("min_tissue_mm2"),
+            Some(serde_json::json!(1.0))
+        );
+        let wf = Workflow {
+            id: "q1".into(),
+            template: "slide-qc".into(),
+            ..Workflow::phi("p")
+        };
+        let ids = |v: Vec<(String, TaskState)>| v.into_iter().map(|(_, s)| s).collect::<Vec<_>>();
+        use TaskState::*;
+        // Nothing measured yet.
+        let a = slide("a", &[]);
+        assert_eq!(
+            ids(slide_states(&t, &wf, &a)),
+            [Ready, Waiting, Waiting, Waiting]
+        );
+        // Enough tissue: the gate passes and the review is ready.
+        fn metrics(mm2: &str) -> Vec<(&str, &str, &str)> {
+            vec![
+                (QC_SOURCE, "QC tissue mm2", mm2),
+                (QC_SOURCE, "QC blur", "0.1"),
+            ]
+        }
+        let b = slide("b", &metrics("12.5"));
+        assert_eq!(ids(slide_states(&t, &wf, &b)), [Done, Done, Done, Ready]);
+        // Too little tissue: the gate stops it and sends it to the reviewer.
+        let c = slide("c", &metrics("0.2"));
+        assert_eq!(
+            ids(slide_states(&t, &wf, &c)),
+            [Done, Done, Failed, SentBack]
+        );
+        // The run's own limit wins over the template's default.
+        let mut strict = wf.clone();
+        strict
+            .settings
+            .insert("min_tissue_mm2".into(), serde_json::json!(20));
+        assert_eq!(ids(slide_states(&t, &strict, &b))[2], Failed);
+
+        // Answers are checked against the sheet.
+        assert!(answer(&t, "review", &serde_json::json!({}), "ann", "").is_err());
+        let e = answer(
+            &t,
+            "review",
+            &serde_json::json!({"verdict": "maybe"}),
+            "ann",
+            "",
+        )
+        .unwrap_err();
+        assert!(e.contains("accept"), "{e}");
+        assert!(
+            answer(
+                &t,
+                "review",
+                &serde_json::json!({"verdict": "accept", "reasons": ["wet"]}),
+                "ann",
+                ""
+            )
+            .is_err()
+        );
+        assert!(answer(&t, "masks", &serde_json::json!({}), "ann", "").is_err());
+        let r = answer(
+            &t,
+            "review",
+            &serde_json::json!({"verdict": "rescan", "reasons": ["out of focus"], "note": ""}),
+            "ann",
+            "2026-12-16",
+        )
+        .unwrap();
+        assert_eq!(r.state, Done);
+        assert!(!r.outputs.contains_key("note"));
+        let mut pairs = metrics("0.2");
+        let rec = serde_json::to_string(&r).unwrap();
+        let key = record_key("q1", "review");
+        pairs.push((SOURCE, &key, &rec));
+        let c = slide("c", &pairs);
+        assert_eq!(ids(slide_states(&t, &wf, &c)), [Done, Done, Failed, Done]);
+    }
+
+    #[test]
+    fn builtins_parse_and_the_runnable_ones_run() {
         let all = builtin();
         assert_eq!(all.len(), 6);
         for t in &all {
@@ -1247,6 +1515,12 @@ mod tests {
         }
         let phi = find(PHI_REVIEW, Some(1)).unwrap();
         assert!(phi.runnable());
+        let runnable: Vec<&str> = all
+            .iter()
+            .filter(|t| t.runnable())
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(runnable, [PHI_REVIEW, "slide-qc"]);
         assert_eq!(phi.steps.len(), 3);
         let mif = find("mif-immunoprofile", None).unwrap();
         assert!(!mif.runnable());
