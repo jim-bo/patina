@@ -39,9 +39,15 @@ pub const SOURCE: &str = "workflow";
 
 /// The built-in templates, as shipped in `workflows/`.
 const BUILTIN: [(&str, &str); 6] = [
-    ("phi-review", include_str!("../../../workflows/phi-review.toml")),
+    (
+        "phi-review",
+        include_str!("../../../workflows/phi-review.toml"),
+    ),
     ("slide-qc", include_str!("../../../workflows/slide-qc.toml")),
-    ("he-tumour", include_str!("../../../workflows/he-tumour.toml")),
+    (
+        "he-tumour",
+        include_str!("../../../workflows/he-tumour.toml"),
+    ),
     (
         "mif-immunoprofile",
         include_str!("../../../workflows/mif-immunoprofile.toml"),
@@ -59,10 +65,16 @@ const BUILTIN: [(&str, &str); 6] = [
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
 pub const STEP_COMMANDS: [(&str, &str); 7] = [
-    ("phi.check", "Check a slide for PHI (metadata, label, overview)"),
+    (
+        "phi.check",
+        "Check a slide for PHI (metadata, label, overview)",
+    ),
     ("review.make-copy", "Make a de-identified OME-TIFF copy"),
     ("analysis.detect", "Detect cells (StarDist or Cellpose)"),
-    ("multiplex.measure", "Measure cells per channel and compartment"),
+    (
+        "multiplex.measure",
+        "Measure cells per channel and compartment",
+    ),
     ("registration.run", "Register one slide onto another"),
     ("detections.export-csv", "Export detections as CSV"),
     ("multiplex.export-counts", "Export phenotype counts"),
@@ -354,7 +366,10 @@ impl Template {
             let at = Some(s.id.as_str());
             for n in &s.needs {
                 if !ids.contains(n.as_str()) {
-                    out.push(Problem::error(at, format!("needs {n}, which is not a step")));
+                    out.push(Problem::error(
+                        at,
+                        format!("needs {n}, which is not a step"),
+                    ));
                 } else if n == &s.id {
                     out.push(Problem::error(at, "a step cannot need itself"));
                 }
@@ -390,10 +405,14 @@ impl Template {
                 }
                 StepKind::Review => match &s.reviews {
                     Some(r) if ids.contains(r.as_str()) => {}
-                    Some(r) => {
-                        out.push(Problem::error(at, format!("reviews {r}, which is not a step")))
-                    }
-                    None => out.push(Problem::error(at, "a review step names the step it reviews")),
+                    Some(r) => out.push(Problem::error(
+                        at,
+                        format!("reviews {r}, which is not a step"),
+                    )),
+                    None => out.push(Problem::error(
+                        at,
+                        "a review step names the step it reviews",
+                    )),
                 },
             }
             if matches!(s.kind, StepKind::Human | StepKind::Review) {
@@ -411,7 +430,10 @@ impl Template {
             {
                 out.push(Problem::error(
                     at,
-                    format!("review by {}, which is not one of the template's roles", p.by),
+                    format!(
+                        "review by {}, which is not one of the template's roles",
+                        p.by
+                    ),
                 ));
             }
             if let Some(w) = &s.when
@@ -420,10 +442,7 @@ impl Template {
                 out.push(Problem::error(at, format!("when: {e}")));
             }
             if !matches!(s.basis.as_str(), "" | "sourced" | "assumed" | "patina") {
-                out.push(Problem::error(
-                    at,
-                    "basis is sourced, assumed or patina",
-                ));
+                out.push(Problem::error(at, "basis is sourced, assumed or patina"));
             }
         }
         if let Some(c) = self.cycle() {
@@ -525,7 +544,10 @@ fn check_sheet(sheet: &Value) -> Result<(), String> {
             if SHEET_KINDS.contains(&k.as_str()) {
                 Ok(())
             } else {
-                Err(format!("sheet {k:?} is not a built-in sheet ({})", SHEET_KINDS.join(", ")))
+                Err(format!(
+                    "sheet {k:?} is not a built-in sheet ({})",
+                    SHEET_KINDS.join(", ")
+                ))
             }
         }
         Value::Object(o) => {
@@ -643,6 +665,51 @@ impl TemplateSummary {
     }
 }
 
+/// One template in full, as the server's template route and the
+/// `workflow.template` command show it: the template, its summary, the
+/// run order, its problems and its TOML text. `key` is `id` or
+/// `id@version`.
+pub fn detail(key: &str) -> Result<Value, String> {
+    let (name, version) = match key.split_once('@') {
+        Some((n, v)) => (
+            n,
+            Some(
+                v.parse::<u32>()
+                    .map_err(|_| format!("version {v:?} is not a number"))?,
+            ),
+        ),
+        None => (key, None),
+    };
+    let t = find(name, version).ok_or_else(|| format!("no template {key}"))?;
+    let mut v = serde_json::json!(t);
+    v["summary"] = serde_json::json!(TemplateSummary::of(&t, true));
+    v["problems"] = serde_json::json!(t.check(&command_known));
+    v["order"] = serde_json::json!(t.ordered().iter().map(|s| &s.id).collect::<Vec<_>>());
+    v["toml"] = serde_json::json!(builtin_source(&t.id).unwrap_or_default());
+    Ok(v)
+}
+
+/// Check a template's TOML text: `ok` (it loads), `runnable` (every
+/// command exists), its summary and its problems.
+pub fn check_text(text: &str) -> Value {
+    match Template::parse(text) {
+        Err(e) => serde_json::json!({
+            "ok": false,
+            "runnable": false,
+            "problems": [Problem { step: None, message: e, level: "error".into() }],
+        }),
+        Ok(t) => {
+            let problems = t.check(&command_known);
+            serde_json::json!({
+                "ok": problems.iter().all(|p| p.level != "error"),
+                "runnable": t.runnable(),
+                "summary": TemplateSummary::of(&t, false),
+                "problems": problems,
+            })
+        }
+    }
+}
+
 /// Where one step is for one slide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -716,7 +783,10 @@ impl TaskState {
 
     /// Lets the steps that need it go ahead.
     pub fn finished(self) -> bool {
-        matches!(self, TaskState::Done | TaskState::Checking | TaskState::Skipped)
+        matches!(
+            self,
+            TaskState::Done | TaskState::Checking | TaskState::Skipped
+        )
     }
 
     /// The PHI review stage a decision-sheet task stands for.
@@ -904,13 +974,20 @@ fn operand(text: &str) -> Result<Operand, String> {
     if ok {
         Ok(Operand::Ref(t.to_owned()))
     } else {
-        Err(format!("{t:?} is not a value or a reference such as step.output"))
+        Err(format!(
+            "{t:?} is not a value or a reference such as step.output"
+        ))
     }
 }
 
 /// What a run's rules can look up about a slide: the slide itself, its
 /// pairs, the run's settings and earlier steps' outputs.
-fn lookup(wf: &Workflow, slide: &Slide, outputs: &HashMap<String, Value>, r: &str) -> Option<Value> {
+fn lookup(
+    wf: &Workflow,
+    slide: &Slide,
+    outputs: &HashMap<String, Value>,
+    r: &str,
+) -> Option<Value> {
     if let Some(k) = r
         .strip_prefix("pairs[")
         .and_then(|s| s.strip_suffix(']'))
@@ -1071,7 +1148,12 @@ pub struct RunGrid {
 }
 
 /// The grid of run `wf` over the project's slides.
-pub fn run_grid(t: &Template, wf: &Workflow, slides: &[Slide], assignments: &[Assignment]) -> RunGrid {
+pub fn run_grid(
+    t: &Template,
+    wf: &Workflow,
+    slides: &[Slide],
+    assignments: &[Assignment],
+) -> RunGrid {
     let by_id: HashMap<&str, &Slide> = slides.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut steps: Vec<StepHead> = t
         .steps
@@ -1093,8 +1175,10 @@ pub fn run_grid(t: &Template, wf: &Workflow, slides: &[Slide], assignments: &[As
                 .iter()
                 .filter_map(|r| by_id.get(r.id.as_str()))
                 .map(|s| {
-                    let states: Vec<TaskState> =
-                        slide_states(t, wf, s).into_iter().map(|(_, st)| st).collect();
+                    let states: Vec<TaskState> = slide_states(t, wf, s)
+                        .into_iter()
+                        .map(|(_, st)| st)
+                        .collect();
                     for (h, st) in steps.iter_mut().zip(&states) {
                         *h.counts.entry(*st).or_insert(0) += 1;
                     }
@@ -1240,21 +1324,33 @@ when = "nothing here"
         let wf = run();
         let checked = (SOURCE_PHI, KEY_PHI_CHECK, "flagged");
         let states = |s: &Slide| -> Vec<TaskState> {
-            slide_states(&t, &wf, s).into_iter().map(|(_, x)| x).collect()
+            slide_states(&t, &wf, s)
+                .into_iter()
+                .map(|(_, x)| x)
+                .collect()
         };
         use TaskState::*;
         assert_eq!(states(&slide("a", &[])), [Ready, Waiting, Waiting]);
         assert_eq!(states(&slide("a", &[checked])), [Done, Ready, Waiting]);
-        let unsure = slide("a", &[checked, (review::SOURCE, review::KEY_DECISION, "unsure")]);
+        let unsure = slide(
+            "a",
+            &[checked, (review::SOURCE, review::KEY_DECISION, "unsure")],
+        );
         assert_eq!(states(&unsure), [Done, Unsure, Waiting]);
         let clean = slide(
             "a",
-            &[checked, (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified")],
+            &[
+                checked,
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"),
+            ],
         );
         assert_eq!(states(&clean), [Done, Done, Skipped]);
         let phi = slide(
             "a",
-            &[checked, (review::SOURCE, review_sheet::KEY_OUTCOME, "contains_phi")],
+            &[
+                checked,
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "contains_phi"),
+            ],
         );
         assert_eq!(states(&phi), [Done, Done, Ready]);
         let copied = slide(
@@ -1268,7 +1364,10 @@ when = "nothing here"
         assert_eq!(states(&copied), [Done, Done, Done]);
         let sent = slide(
             "a",
-            &[checked, (review::SOURCE, review_sheet::KEY_SECOND, "sent_back")],
+            &[
+                checked,
+                (review::SOURCE, review_sheet::KEY_SECOND, "sent_back"),
+            ],
         );
         assert_eq!(states(&sent), [Done, SentBack, Waiting]);
 

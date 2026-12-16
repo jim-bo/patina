@@ -598,6 +598,8 @@ struct State {
     /// The start screen's chosen source: `None` for this computer, else a
     /// server's URL.
     start_source: Option<String>,
+    /// The Workflows section's windows.
+    workflow_windows: crate::workflows_ui::Windows,
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
@@ -2285,6 +2287,39 @@ impl Viewer for State {
         Ok(info)
     }
 
+    fn workflow_window(
+        &mut self,
+        which: &str,
+        show: bool,
+        select: Option<&str>,
+    ) -> Result<Value, String> {
+        let w = &mut self.workflow_windows;
+        match (which, show) {
+            ("my-work", true) => {
+                w.my_work = true;
+                self.my_work(false)
+            }
+            ("my-work", false) => {
+                w.my_work = false;
+                Ok(serde_json::json!({ "closed": true }))
+            }
+            ("templates", true) => {
+                let view = crate::workflows_ui::TemplatesView::new(select)?;
+                let shown = view.list[view.selected].key();
+                w.templates = Some(view);
+                Ok(serde_json::json!({
+                    "shown": shown,
+                    "templates": crate::work_cmds::template_list(),
+                }))
+            }
+            ("templates", false) => {
+                w.templates = None;
+                Ok(serde_json::json!({ "closed": true }))
+            }
+            _ => Err(format!("no workflow window {which}")),
+        }
+    }
+
     fn workflow(
         &mut self,
         server: &str,
@@ -2889,6 +2924,7 @@ impl ViewerApp {
                 servers: crate::servers::Servers::load(options.config_dir.as_deref(), &cc.egui_ctx),
                 sign_in: None,
                 start_source: None,
+                workflow_windows: Default::default(),
                 ann_baseline: None,
                 review: None,
                 review_note: ReviewNote::default(),
@@ -4629,6 +4665,25 @@ impl ViewerApp {
                 ui.hyperlink("https://github.com/jim-bo/patina");
             });
         self.about = open;
+    }
+
+    /// My work and Templates, when open (Workflows menu).
+    fn workflow_windows(&mut self, ctx: &egui::Context) {
+        let st = &mut self.state;
+        if st.workflow_windows.my_work {
+            let local = st.library.as_ref().map(|l| &l.work);
+            let servers: Vec<(String, String, Option<&patina_core::work::MyWork>)> = st
+                .servers
+                .entries
+                .iter()
+                .filter(|e| e.store.is_some())
+                .map(|e| (e.url.clone(), e.label(), e.work.as_ref()))
+                .collect();
+            crate::workflows_ui::my_work_window(ctx, local, &servers, &mut self.pending);
+        }
+        if let Some(view) = &mut st.workflow_windows.templates {
+            crate::workflows_ui::templates_window(ctx, view, &mut self.pending);
+        }
     }
 
     fn url_dialog(&mut self, ctx: &egui::Context) {
@@ -6820,6 +6875,7 @@ impl eframe::App for ViewerApp {
             }
         }
         self.url_dialog(&ctx);
+        self.workflow_windows(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         {
             if let Some(url) = self.state.catalog.want_open.take() {

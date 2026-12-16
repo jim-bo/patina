@@ -128,7 +128,66 @@ reviewer's share. **Hand out unassigned cases** runs `workflow.distribute`.
 The window reloads after each change, or with **Reload**
 (`workflow.progress` opens it; `close: true` closes it).
 
+Above the cases, **Steps** shows the run's template one box per step (for
+PHI review: PHI check, Decision sheet, De-identified copy), each with who
+does it and a bar of its slides by state.
+
 ![Review progress window](screenshots/review-progress.png)
+
+## Templates
+
+Every workflow follows a **template**: a short TOML file in `workflows/`
+that lists its steps. PHI review is the template `phi-review@1`; workflows
+set up before templates existed follow it too. **Workflows > Templates…**
+lists the templates Patina ships with:
+
+| Template | Unit | Runs today |
+| --- | --- | --- |
+| `phi-review` | slide | yes |
+| `slide-qc` | slide | draft: needs `qc.tissue`, `qc.metrics` |
+| `he-tumour` | slide | draft: needs a pixel classifier |
+| `mif-immunoprofile` | case | draft: needs unmixing, cell classifier, report |
+| `cyclic-multiplex` | slide | draft: needs cycle registration, phenotyping |
+| `debris-cleanup` | slide | draft: needs flagged-cell removal |
+
+A template can only start a run once Patina has every command its steps
+name; the others are shown so their steps can be read and argued with.
+Each step says where it comes from: **From the paper** (a published
+workflow states it; hover for the quote), **Assumed** (Patina's reading of
+what the paper leaves out) or **Patina** (Patina's own).
+
+![Workflow templates window](screenshots/workflow-templates.png)
+
+### Steps
+
+```toml
+[[step]]
+id = "copy"
+name = "De-identified copy"
+kind = "auto"                       # auto, human, gate or review
+command = "review.make-copy"        # auto: a registry command
+needs = ["decide"]                  # done (or skipped) first
+when = "decide.outcome == 'contains_phi'"   # false skips the step
+basis = "patina"                    # sourced, assumed or patina
+```
+
+A `human` step names a `role` and a `sheet` (the PHI decision sheet, or
+items inline); a `review` step is a second look at another step
+(`reviews`) by another role; a `gate` checks a condition and stops the
+slide, or sends it back to a step, when it is false. Each slide's state in
+each step (waiting, ready, running, unsure, sent back, checking, done,
+skipped, failed, stale) is read from what the steps wrote, as stages are,
+so nothing is stored twice. Steps that are not PHI review's own write
+their result as a pair `step:<run>:<step>` under the source `workflow`.
+
+`workflow.check-template` (MCP `check_template`) checks a template's TOML
+without saving it.
+
+## Workflows menu
+
+**Workflows > My work…** opens My work in a window from anywhere, with
+this computer's cases and each signed-in server's. **Templates…** opens
+the templates.
 
 ## Commands
 
@@ -141,6 +200,10 @@ The window reloads after each change, or with **Reload**
 | `workflow.assign` | Give `cases` to `assignee`, or take them back with `assignee: null` |
 | `workflow.distribute` | Hand the unassigned cases to the workflow's reviewers |
 | `workflow.progress` | Open the progress window for a server project (returns its workflows in full); `close: true` closes it |
+| `workflow.my-work` | Open the My work window (`close: true` closes it) |
+| `workflow.templates` | Open the Templates window, showing `template` first; returns every template's summary |
+| `workflow.template` | One template in full: steps, run order, problems and TOML |
+| `workflow.check-template` | Check a template's `toml`: `ok`, `runnable`, `problems` |
 | `review.second-check` | `verdict` (`confirm` or `send_back`), `note` (needed to send back), optional `slide`; a person only |
 
 ## Server routes
@@ -149,12 +212,15 @@ The window reloads after each change, or with **Reload**
 | --- | --- | --- |
 | `GET /api/v1/my-work` | `my_work` | The caller's cases in every workflow, open ones first, with counts |
 | `GET /api/v1/projects/{p}/workflows` | `workflow_status` | The project's workflows with their totals (`summary`) |
-| `POST .../workflows` | `create_workflow` | Create one (`second_check`, `second_checkers` optional); needs the right to organise |
-| `GET .../workflows/{w}` | `workflow_status` | One workflow: `case_rows` (each case with its slides' stages and assignee) and `reviewer_rows` |
+| `POST .../workflows` | `create_workflow` | Create one (`second_check`, `second_checkers`, `template`, `settings` optional); needs the right to organise |
+| `GET .../workflows/{w}` | `workflow_status` | One workflow: `case_rows` (each case with its slides' stages and assignee), `reviewer_rows`, `template_summary` and `grid` (each step's state per slide, with counts) |
 | `PATCH .../workflows/{w}` | | Change the name, reviewers, protocol, due date or cases (`all_cases: true` covers every case again) |
 | `DELETE .../workflows/{w}` | | Remove it; the slides' answers and sign-offs stay |
 | `POST .../workflows/{w}/assign` | `assign_cases` | `{cases, assignee}`; at most 1000 cases per call |
 | `POST .../workflows/{w}/distribute` | `distribute_cases` | Hand out the unassigned cases, optionally among other `reviewers` |
+| `GET /api/v1/workflow-templates` | `list_templates` | The templates, with `runnable` and `missing` commands |
+| `GET /api/v1/workflow-templates/{t}` | `get_template` | One template (`id` or `id@version`) in full |
+| `POST /api/v1/workflow-templates/check` | `check_template` | `{toml}`: check a template without saving it |
 | `POST .../review/second-check` | (none) | `{slide, verdict, note}`: confirm a sign-off or send it back; needs the right to annotate |
 
 Workflows are kept in the server database (`workflow` and `workflow_case`

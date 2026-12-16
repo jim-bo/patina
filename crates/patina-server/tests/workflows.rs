@@ -460,5 +460,11 @@ needs = ["zzz"]
         json!({"project": p, "name": "QC", "template": "slide-qc"}),
     );
     assert_eq!(e["isError"], true, "{e}");
-    assert!(e["content"][0]["text"].as_str().unwrap().contains("can't be run yet"), "{e}");
+    assert!(
+        e["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("can't be run yet"),
+        "{e}"
+    );
 }

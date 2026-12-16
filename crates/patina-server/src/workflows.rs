@@ -43,7 +43,7 @@ use axum::{Json, Router};
 use patina_core::Action;
 use patina_core::project::{ProjectStore, Slide, SlideQuery};
 use patina_core::work::{self, Workflow};
-use patina_core::workflow::{self as wft, Problem, TemplateSummary};
+use patina_core::workflow::{self as wft, TemplateSummary};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -138,28 +138,6 @@ pub(crate) fn templates() -> Vec<TemplateSummary> {
         .collect()
 }
 
-/// One template as JSON: its steps, its TOML text and its problems.
-pub(crate) fn template_json(id: &str) -> ApiResult<Value> {
-    let (name, version) = match id.split_once('@') {
-        Some((n, v)) => (
-            n,
-            Some(
-                v.parse::<u32>()
-                    .map_err(|_| ApiError::bad(format!("version {v:?} is not a number")))?,
-            ),
-        ),
-        None => (id, None),
-    };
-    let t = wft::find(name, version)
-        .ok_or_else(|| ApiError::not_found(format!("template {id}")))?;
-    let mut v = json!(t);
-    v["summary"] = json!(TemplateSummary::of(&t, true));
-    v["problems"] = json!(t.check(&wft::command_known));
-    v["order"] = json!(t.ordered().iter().map(|s| &s.id).collect::<Vec<_>>());
-    v["toml"] = json!(wft::builtin_source(&t.id).unwrap_or_default());
-    Ok(v)
-}
-
 /// One template: its steps, TOML and problems.
 #[utoipa::path(
     get,
@@ -169,30 +147,23 @@ pub(crate) fn template_json(id: &str) -> ApiResult<Value> {
     params(("t" = String, Path, description = "Template id, optionally with @version")),
     responses((status = 200, description = "The template", body = Object), (status = 404, description = "No such template", body = ErrorBody))
 )]
-pub(crate) async fn get_template(_c: Caller, UrlPath(t): UrlPath<String>) -> ApiResult<Json<Value>> {
-    Ok(Json(template_json(&t)?))
+pub(crate) async fn get_template(
+    _c: Caller,
+    UrlPath(t): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(wft::detail(&t).map_err(|e| {
+        if e.starts_with("no template") {
+            ApiError::not_found(e)
+        } else {
+            ApiError::bad(e)
+        }
+    })?))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct CheckTemplate {
     /// The template as TOML.
     toml: String,
-}
-
-/// Check a template's TOML: problems that stop it loading or running.
-pub(crate) fn check_toml(text: &str) -> Value {
-    match wft::Template::parse(text) {
-        Err(e) => json!({ "ok": false, "problems": [Problem { step: None, message: e, level: "error".into() }] }),
-        Ok(t) => {
-            let problems = t.check(&wft::command_known);
-            json!({
-                "ok": problems.iter().all(|p| p.level != "error"),
-                "runnable": t.runnable(),
-                "summary": TemplateSummary::of(&t, false),
-                "problems": problems,
-            })
-        }
-    }
 }
 
 /// Check a template's TOML without saving it.
@@ -205,7 +176,7 @@ pub(crate) fn check_toml(text: &str) -> Value {
     responses((status = 200, description = "ok, runnable, summary and problems", body = Object))
 )]
 pub(crate) async fn check_template(_c: Caller, Json(b): Json<CheckTemplate>) -> Json<Value> {
-    Json(check_toml(&b.toml))
+    Json(wft::check_text(&b.toml))
 }
 
 /// The caller's My work: every case assigned to them in a project they can

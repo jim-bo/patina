@@ -54,6 +54,7 @@ mod viewer;
 mod wand;
 mod work_cmds;
 mod work_ui;
+mod workflows_ui;
 
 pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};
