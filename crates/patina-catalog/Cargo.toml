@@ -9,6 +9,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+patina-core.workspace = true
+patina-slide.workspace = true
+pollster.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml = "1"

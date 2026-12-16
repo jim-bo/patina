@@ -283,6 +283,44 @@ spare, as `patina catalog fetch` keeps) with the free space there. An agent
 can load any size from the catalog (no approval step); the plan is how it
 sees what that means first.
 
+## On a server: the catalog over `/mcp`
+
+A Patina server has the catalog too: the entries built into it plus any TOML
+files in `<data dir>/catalog`. An agent connected to `patina-server` finds and
+loads datasets with the same answers the desktop gives (both use
+`patina_catalog::api`):
+
+| Tool | Route | What |
+| --- | --- | --- |
+| `catalog_search` | `GET /catalog?q=` | loadable datasets that match, with facet counts |
+| `catalog_describe` | `GET /catalog/{id}` | licence, citation, files, layers and slide totals |
+| `catalog_slides` | `GET /catalog/{id}/slides?where=&filter=&limit=` | the slides with their fields, and field facets |
+| `catalog_plan` | `POST /projects/{p}/catalog/{id}/plan` | what a load would do (as `catalog.plan`) |
+| `catalog_load` | `POST /projects/{p}/catalog/{id}/load` | load slides and layers into the project, as a job |
+
+`catalog_plan` and `catalog_load` take `slides` (names or keys), `where`,
+`filter`, `layers` (ids; all when left out, none when `[]`) and `phi_check`.
+The load is a server job (`catalog_load`): `job_status` follows it and
+`cancel_job` stops it between slides. It registers the slides 25 at a time
+as `patina catalog add` does (case, a dataset per label, the catalog's
+key-values under `catalog:<id>`; slides already in the project are reused),
+then puts the layers on them with the same code as the desktop
+(`patina_catalog::layers_onto`): outlines become annotations, IDC nuclei
+become detections. The job's result counts what was added and lists each
+layer's slides and shapes; the audit log keeps it as `catalog_load`.
+
+- **Who may load**: anyone who may organise and annotate in the project,
+  not only administrators. The slide URLs come from the server's own
+  catalog, not from the caller, so they need not be under the server's
+  slide folders. `register_slides` with a URL still needs an administrator.
+- **Locks**: the first `catalog_slides`, `catalog_plan` or `catalog_load`
+  of a dataset lists its source and keeps the lock in
+  `<data dir>/catalog-locks`; later calls use that lock. Layer files go to
+  `<data dir>/catalog-files/<id>`, and the plan's `fits` is about the
+  server's disk there.
+- **PHI**: as everywhere, not checked unless `phi_check` is true; the
+  slides become `public_source`.
+
 ## Catalog entries (schema 1)
 
 One TOML file per dataset in [`catalog/`](https://github.com/jim-bo/patina/tree/main/catalog), compiled into the
@@ -577,6 +615,11 @@ overview levels differ because wsi-rs builds them another way.
   replaced not doubled, your own detections kept); with
   `PATINA_NETWORK_TESTS=1` it fetches the real series (176,866 nuclei,
   about 10 s) and with `PATINA_SCREENSHOT_DIR` saves the view above.
+- `patina-server` `tests/web.rs`: `catalog_tools_load_a_dataset_as_a_job`
+  runs search, describe, slides, plan and a load as a group member from a
+  server-side entry (offline); `catalog_load_brings_nuclei_as_detections`
+  (with `PATINA_NETWORK_TESTS=1`) loads a TCGA-UVM slide and its 176,866
+  nuclei on a server.
 
 ## Not built yet
 
@@ -601,9 +644,10 @@ overview levels differ because wsi-rs builds them another way.
   tables or GDC.
 - **TCGA clinical data**: cases carry only the patient barcode; diagnosis,
   stage and the rest are in GDC's clinical files, which need the GDC adapter.
-- **Streamed slides for non-administrators**: a server accepts URLs only
-  from administrators; letting group members add catalog URLs needs a list
-  of allowed buckets in `server.toml`.
+- **Other URLs for non-administrators**: group members load catalog
+  datasets with `catalog_load`, but `register_slides` takes a URL only from
+  an administrator; other buckets would need an allowed list in
+  `server.toml`.
 - **Quick fingerprint and pin**: the bulk import fingerprint by two range
   reads and "keep this slide offline" both come with Phase 12a.
 - **Pixel size from the catalog**: CAMELYON16 TIFFs carry none, so measured

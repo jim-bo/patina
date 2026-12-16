@@ -51,7 +51,10 @@ signing it off; only a person signs off. To hand review out to people: create_wo
 reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
-TOML for a new one); only templates whose steps all exist can run. This is patina-server (data, no viewer); patina-desktop \
+TOML for a new one); only templates whose steps all exist can run. Public datasets: \
+catalog_search, catalog_describe and catalog_slides find them; catalog_plan shows what a load \
+would do and catalog_load loads slides (streamed, never copied) and their annotation layers into \
+a project as a job. This is patina-server (data, no viewer); patina-desktop \
 (`patina --mcp`) drives a viewer window instead and has different tools.";
 
 struct McpState {
@@ -218,6 +221,40 @@ fn ds_schema() -> Value {
         }),
         &["project", "dataset", "slides"],
     )
+}
+
+fn catalog_load_schema() -> Value {
+    props(
+        json!({
+            "project": { "type": "string", "description": "Project id, from list_projects." },
+            "id": { "type": "string", "description": "Dataset id, from catalog_search." },
+            "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide names or file keys; all the dataset's when left out." },
+            "where": { "type": "string", "description": "Only slides matching these terms, as catalog_slides takes them." },
+            "filter": { "type": "string", "description": "Only slides with these words in a field." },
+            "layers": { "type": "array", "items": { "type": "string" }, "description": "Layer ids; every layer when left out, none when []." },
+            "phi_check": { "type": "boolean", "description": "Check the slides for PHI as they load (default false: public data is marked public_source)." }
+        }),
+        &["project", "id"],
+    )
+}
+
+fn catalog_call(a: &Value, verb: &str) -> Result<ApiCall, String> {
+    let mut body = json!({ "phi_check": a["phi_check"].as_bool().unwrap_or(false) });
+    for k in ["where", "filter"] {
+        if let Some(v) = a[k].as_str() {
+            body[k] = json!(v);
+        }
+    }
+    for k in ["slides", "layers"] {
+        if a[k].is_array() {
+            body[k] = strings(a, k);
+        }
+    }
+    Ok(ApiCall::with(
+        Method::POST,
+        format!("{}/catalog/{}/{verb}", project(a)?, seg(&text(a, "id")?)),
+        body,
+    ))
 }
 
 fn dataset_call(a: &Value, verb: &str) -> Result<ApiCall, String> {
@@ -606,6 +643,91 @@ const TOOLS: &[Tool] = &[
                 json!({ "slides": strings(a, "slides") }),
             ))
         },
+    },
+    Tool {
+        name: "catalog_search",
+        title: "Search the data catalog",
+        description: "Search the public datasets this server can load (slides streamed from where they are published, never copied): words, plus facet:value terms (loads, has, organ, stain, modality, licence, source, state; has:annotations finds datasets with annotation layers). Returns each dataset's summary and the facet counts. Then catalog_describe, catalog_slides, catalog_plan and catalog_load.",
+        schema: || {
+            props(
+                json!({ "query": { "type": "string", "description": "Words and facet:value terms, e.g. 'breast has:annotations licence:open'. Empty lists every dataset." } }),
+                &[],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "/api/v1/catalog?q={}",
+                seg(a["query"].as_str().unwrap_or(""))
+            )))
+        },
+    },
+    Tool {
+        name: "catalog_describe",
+        title: "Describe a catalog dataset",
+        description: "One catalog dataset: licence and terms, citation, how its files map to slides, its annotation layers (what each becomes in Patina: annotations or detections, and how many slides it covers) and, once resolved, how many slides and bytes it has.",
+        schema: || {
+            props(
+                json!({ "id": { "type": "string", "description": "Dataset id, from catalog_search." } }),
+                &["id"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "/api/v1/catalog/{}",
+                seg(&text(a, "id")?)
+            )))
+        },
+    },
+    Tool {
+        name: "catalog_slides",
+        title: "A catalog dataset's slides",
+        description: "A catalog dataset's slides with their fields (case, label, stain, organ, objective and the rest), narrowed by where terms such as 'organ:ovary -fixative:formalin objective:>=40' or filter words; the total, bytes and field facets count every match, slides lists the first limit. The first call lists the dataset's files at its source (a few seconds).",
+        schema: || {
+            props(
+                json!({
+                    "id": { "type": "string", "description": "Dataset id." },
+                    "where": { "type": "string", "description": "field:value terms; -field:value excludes; numeric fields take >, >=, <, <=." },
+                    "filter": { "type": "string", "description": "Words to find in any field." },
+                    "limit": { "type": "integer", "description": "Slides to list (default 50)." }
+                }),
+                &["id"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = Vec::new();
+            for k in ["where", "filter"] {
+                if let Some(v) = a[k].as_str().filter(|v| !v.is_empty()) {
+                    q.push(format!("{k}={}", seg(v)));
+                }
+            }
+            if let Some(n) = a["limit"].as_u64() {
+                q.push(format!("limit={n}"));
+            }
+            Ok(ApiCall::get(format!(
+                "/api/v1/catalog/{}/slides?{}",
+                seg(&text(a, "id")?),
+                q.join("&")
+            )))
+        },
+    },
+    Tool {
+        name: "catalog_plan",
+        title: "Plan a catalog load",
+        description: "What catalog_load with the same arguments would do, without doing it: slides and cases, the project datasets they go into (one per catalog label), bytes streamed (nothing is copied), download-only slides left out, each annotation layer's slides and the bytes still to fetch against the server's free space, and the PHI state the slides get (public_source unless phi_check).",
+        schema: catalog_load_schema,
+        read_only: true,
+        to_request: |a| catalog_call(a, "plan"),
+    },
+    Tool {
+        name: "catalog_load",
+        title: "Load a catalog dataset",
+        description: "Load a catalog dataset's slides (all, or those named or matching where/filter) into a project, streamed from where they are published, each with its case, a dataset per catalog label and the catalog's key-values; then put the dataset's annotation layers on them (all unless layers names some; [] for none): outlines become annotations, cell segmentations become detections. Public data is not checked for PHI unless phi_check is true; its slides are marked public_source. Any size may be loaded. Returns a job; poll job_status, cancel_job stops it between slides. Needs the right to organise and annotate.",
+        schema: catalog_load_schema,
+        read_only: false,
+        to_request: |a| catalog_call(a, "load"),
     },
     Tool {
         name: "review_status",
@@ -1054,7 +1176,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "job_status",
         title: "Job status",
-        description: "Progress of a background job (detect_cells, measure_cells, phi_check, download_models): state queued, running, cancelling, done, failed or cancelled; work done of total; seconds; result or error.",
+        description: "Progress of a background job (detect_cells, measure_cells, phi_check, catalog_load, download_models): state queued, running, cancelling, done, failed or cancelled; work done of total; seconds; result or error.",
         schema: || {
             props(
                 json!({ "job": { "type": "string", "description": "Job id, as the call that started it returned." } }),
