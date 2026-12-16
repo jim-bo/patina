@@ -6799,6 +6799,27 @@ impl eframe::App for ViewerApp {
         let catalog_open = self.state.catalog.open;
         #[cfg(target_arch = "wasm32")]
         let catalog_open = false;
+        #[cfg(not(target_arch = "wasm32"))]
+        if !catalog_open {
+            crate::catalog::job_strip(ui, &mut self.state.catalog);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((touched, detections)) = self.state.catalog.finished_layers.take() {
+            if let Some(Ok(m) | Err(m)) = self.state.catalog.browse.message.clone() {
+                self.state.notice = Some(m);
+            }
+            if let Some(open) = self.state.open_project_slide_id()
+                && touched.contains(&open)
+            {
+                self.state.sync_open_annotations(&open);
+                if detections {
+                    self.state.sync_open_detections(&open);
+                }
+            }
+            if let Some(p) = self.state.project.as_mut() {
+                p.dirty = true;
+            }
+        }
         if catalog_open {
             // The Data catalog takes the whole window until closed.
             #[cfg(not(target_arch = "wasm32"))]
