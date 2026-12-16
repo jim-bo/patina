@@ -1,0 +1,69 @@
+name: Data catalog health
+
+# Every night, check that each public dataset in catalog/ is still where its
+# entry says and still what it says: list each source afresh, compare with
+# last night's lock (drift), read the first bytes of three slides per
+# dataset, open one as Patina streams it, and count each annotation layer's
+# slides. Errors (a source gone, a slide unreadable, a layer covering
+# nothing) fail the run; drift and moved counts are warnings in the report.
+# Run by hand with `gh workflow run catalog.yml`. See
+# docs/reference/catalog.md#keeping-the-catalog-healthy.
+on:
+  schedule:
+    - cron: "41 5 * * *" # every day 05:41 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  health:
+    name: catalog health
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: Restore last night's locks
+        uses: actions/cache/restore@v4
+        with:
+          path: catalog-locks
+          key: catalog-locks-${{ github.run_id }}
+          restore-keys: catalog-locks-
+      - name: Check every dataset
+        run: |
+          cargo run --release -p patina-catalog --example catalog -- \
+            check --locks catalog-locks --report health.md --json health.json
+      - name: Keep tonight's locks
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: catalog-locks
+          key: catalog-locks-${{ github.run_id }}
+      - name: Croissant for each dataset
+        if: always()
+        run: |
+          mkdir -p croissant
+          for f in catalog-locks/*.lock.tsv; do
+            id=$(basename "$f" | cut -d@ -f1)
+            ./target/release/examples/catalog croissant "$id" --lock "$f" -o "croissant/$id.json" || true
+          done
+      - name: Publish
+        if: always()
+        run: cat health.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalog-health
+          path: |
+            health.md
+            health.json
+            catalog-locks/
+            croissant/
+          if-no-files-found: warn

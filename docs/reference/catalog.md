@@ -295,6 +295,7 @@ loads datasets with the same answers the desktop gives (both use
 | `catalog_search` | `GET /catalog?q=` | loadable datasets that match, with facet counts |
 | `catalog_describe` | `GET /catalog/{id}` | licence, citation, files, layers and slide totals |
 | `catalog_slides` | `GET /catalog/{id}/slides?where=&filter=&limit=` | the slides with their fields, and field facets |
+| | `GET /catalog/{id}/croissant` | the dataset as [Croissant](#croissant) JSON-LD |
 | `catalog_plan` | `POST /projects/{p}/catalog/{id}/plan` | what a load would do (as `catalog.plan`) |
 | `catalog_load` | `POST /projects/{p}/catalog/{id}/load` | load slides and layers into the project, as a job |
 
@@ -320,6 +321,61 @@ layer's slides and shapes; the audit log keeps it as `catalog_load`.
   server's disk there.
 - **PHI**: as everywhere, not checked unless `phi_check` is true; the
   slides become `public_source`.
+
+## Keeping the catalog healthy
+
+Publishers move, rename and remove files, so a dataset that loaded last month
+may not load today. A nightly workflow,
+[catalog.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/catalog.yml),
+runs `patina catalog check` over every entry not retired:
+
+```sh
+patina catalog check --locks catalog-locks --report health.md --json health.json
+patina catalog check tcga-uvm --probes 5 --no-open    # one dataset, no open
+```
+
+For each dataset it:
+
+1. lists the source afresh (a new lock) and compares it with the lock kept
+   from the last run in `--locks`, then keeps the new one;
+2. compares the slide count with the entry's `slides`;
+3. reads the first 16 bytes of `--probes` slides (default 3: first, middle,
+   last) and checks each file's size against the lock;
+4. opens the first slide as Patina streams it (skip with `--no-open`);
+5. counts the slides each annotation layer covers.
+
+**Errors** fail the run: a source that cannot be listed or lists no slides, a
+slide that cannot be read or has changed size, a slide that will not open, a
+layer that covers no slides, an entry with no licence. **Warnings** are for a
+person to look at: files added, removed or changed since the last run (the
+first 20 of each are listed), or a slide count that moved. The report
+(`health.md`) goes to the run's summary; the report, the JSON, the locks and
+a Croissant file per dataset are kept as the run's artifact, and the locks
+are cached for the next night's drift check.
+
+The first run, 2026-12-16 from the cloud container: all 8 datasets ok (1,504
+slides, 5.7 TB at their sources) in 19 s.
+
+## Croissant
+
+[Croissant](https://mlcommons.org/croissant/) is MLCommons' JSON-LD format
+for describing machine-learning datasets; Hugging Face, Kaggle, OpenML and
+`mlcroissant` read it. Any catalog dataset can be written as Croissant 1.0:
+
+```sh
+patina catalog croissant camelyon16 --lock camelyon16@2016.1.lock.tsv -o camelyon16.json
+```
+
+or `GET /api/v1/catalog/{id}/croissant` on a server (with its files once the
+server has resolved the dataset). Without a lock the files are described by
+the entry's rules (a `cr:FileSet` per rule, its pattern as a glob); with one,
+every slide is a `cr:FileObject` with its URL, size and MD5 (or a
+`cr:FileSet` when the source gives no checksum, as for IDC's DICOM series),
+and a `slides` record set lists each slide's case, name, label, stain and
+file. Licence, citation, version, homepage and terms come from the entry.
+Every URL is the publisher's; Patina hosts nothing. The CAMELYON16, CPTAC-OV
+and TCGA-UVM files load in `mlcroissant` 1.0 (warnings only: versions that
+are not semver and no `datePublished`).
 
 ## Catalog entries (schema 1)
 
