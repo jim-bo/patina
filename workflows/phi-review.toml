@@ -1,0 +1,51 @@
+# PHI review: check every slide for protected health information, have a
+# person answer its decision sheet and sign it off, and make a
+# de-identified copy where something has to be removed. This is the
+# workflow Patina has always run (docs/workflows.md), written as a
+# template; runs started before templates existed are runs of version 1.
+id = "phi-review"
+version = 1
+name = "PHI review"
+description = "Check every slide for PHI, have a person decide on each finding and sign the slide off, then make a de-identified copy where PHI has to be removed."
+unit = "case"
+roles = ["reviewer", "second_checker"]
+
+[settings]
+second_check = { type = "sample", default = 0, help = "0 for none, 1 for every signed-off slide, n for about one slide in n" }
+protocol = { type = "text", help = "What reviewers should know, shown above the decision sheet" }
+
+[[step]]
+id = "check"
+name = "PHI check"
+kind = "auto"
+on = "slide"
+command = "phi.check"
+outputs = ["pairs:phi", "annotations:phi-candidates"]
+basis = "patina"
+help = "Patina reads the slide's metadata, label and overview and lists anything that may identify a patient."
+
+[[step]]
+id = "decide"
+name = "Decision sheet"
+kind = "human"
+on = "slide"
+needs = ["check"]
+role = "reviewer"
+sheet = "phi-decision"
+sign_off = "person"
+review = { by = "second_checker", rate = "settings.second_check" }
+outputs = ["pairs:review"]
+basis = "patina"
+help = "Answer every item of the slide's decision sheet, then sign it off. Unsure sends it for a second look."
+
+[[step]]
+id = "copy"
+name = "De-identified copy"
+kind = "auto"
+on = "slide"
+needs = ["decide"]
+when = "decide.outcome == 'contains_phi'"
+command = "review.make-copy"
+outputs = ["image:deidentified"]
+basis = "patina"
+help = "An OME-TIFF copy without the PHI the reviewer chose to remove. The original is never changed."

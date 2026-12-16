@@ -16,7 +16,16 @@
 //! - `POST .../workflows/{w}/assign` give cases to a person, or take them
 //!   back (`assignee: null`);
 //! - `POST .../workflows/{w}/distribute` hand every unassigned case to the
-//!   reviewers, evenly by slide count.
+//!   reviewers, evenly by slide count;
+//! - `GET  /api/v1/workflow-templates` the templates a run can follow
+//!   ([`patina_core::workflow`]), with whether each can run yet;
+//! - `GET  /api/v1/workflow-templates/{t}` one template: its steps, its
+//!   TOML and what is wrong with it;
+//! - `POST /api/v1/workflow-templates/check` check a template's TOML
+//!   without saving it.
+//!
+//! A workflow's detail carries `template` (the template's summary) and
+//! `grid`: every case and slide with each step's state.
 //!
 //! Seeing a workflow needs the right to see the project; setting one up or
 //! assigning needs the right to organise it, and an assignee must be able
@@ -34,6 +43,7 @@ use axum::{Json, Router};
 use patina_core::Action;
 use patina_core::project::{ProjectStore, Slide, SlideQuery};
 use patina_core::work::{self, Workflow};
+use patina_core::workflow::{self as wft, Problem, TemplateSummary};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -96,11 +106,106 @@ fn listed(w: &Workflow, rows: &[work::CaseRow]) -> Value {
 }
 
 async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
-    let rows = rows(st, h, w).await?;
+    let a = st.db.assignments(&w.id)?;
+    let all = slides(h).await?;
+    let rows = work::case_rows(w, &all, &a, None);
     let mut v = listed(w, &rows);
     v["reviewer_rows"] = json!(work::reviewer_rows(w, &rows));
     v["case_rows"] = json!(rows);
+    if let Some(t) = wft::template_of(w) {
+        v["template_summary"] = json!(TemplateSummary::of(&t, true));
+        v["grid"] = json!(wft::run_grid(&t, w, &all, &a));
+    }
     Ok(v)
+}
+
+/// The templates a workflow can follow.
+#[utoipa::path(
+    get,
+    path = "/api/v1/workflow-templates",
+    tag = "work",
+    summary = "Workflow templates",
+    responses((status = 200, body = Vec<patina_core::workflow::TemplateSummary>), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn list_templates(_c: Caller) -> Json<Vec<TemplateSummary>> {
+    Json(templates())
+}
+
+pub(crate) fn templates() -> Vec<TemplateSummary> {
+    wft::builtin()
+        .iter()
+        .map(|t| TemplateSummary::of(t, true))
+        .collect()
+}
+
+/// One template as JSON: its steps, its TOML text and its problems.
+pub(crate) fn template_json(id: &str) -> ApiResult<Value> {
+    let (name, version) = match id.split_once('@') {
+        Some((n, v)) => (
+            n,
+            Some(
+                v.parse::<u32>()
+                    .map_err(|_| ApiError::bad(format!("version {v:?} is not a number")))?,
+            ),
+        ),
+        None => (id, None),
+    };
+    let t = wft::find(name, version)
+        .ok_or_else(|| ApiError::not_found(format!("template {id}")))?;
+    let mut v = json!(t);
+    v["summary"] = json!(TemplateSummary::of(&t, true));
+    v["problems"] = json!(t.check(&wft::command_known));
+    v["order"] = json!(t.ordered().iter().map(|s| &s.id).collect::<Vec<_>>());
+    v["toml"] = json!(wft::builtin_source(&t.id).unwrap_or_default());
+    Ok(v)
+}
+
+/// One template: its steps, TOML and problems.
+#[utoipa::path(
+    get,
+    path = "/api/v1/workflow-templates/{t}",
+    tag = "work",
+    summary = "One workflow template",
+    params(("t" = String, Path, description = "Template id, optionally with @version")),
+    responses((status = 200, description = "The template", body = Object), (status = 404, description = "No such template", body = ErrorBody))
+)]
+pub(crate) async fn get_template(_c: Caller, UrlPath(t): UrlPath<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(template_json(&t)?))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct CheckTemplate {
+    /// The template as TOML.
+    toml: String,
+}
+
+/// Check a template's TOML: problems that stop it loading or running.
+pub(crate) fn check_toml(text: &str) -> Value {
+    match wft::Template::parse(text) {
+        Err(e) => json!({ "ok": false, "problems": [Problem { step: None, message: e, level: "error".into() }] }),
+        Ok(t) => {
+            let problems = t.check(&wft::command_known);
+            json!({
+                "ok": problems.iter().all(|p| p.level != "error"),
+                "runnable": t.runnable(),
+                "summary": TemplateSummary::of(&t, false),
+                "problems": problems,
+            })
+        }
+    }
+}
+
+/// Check a template's TOML without saving it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/workflow-templates/check",
+    tag = "work",
+    summary = "Check a workflow template",
+    request_body = CheckTemplate,
+    responses((status = 200, description = "ok, runnable, summary and problems", body = Object))
+)]
+pub(crate) async fn check_template(_c: Caller, Json(b): Json<CheckTemplate>) -> Json<Value> {
+    Json(check_toml(&b.toml))
 }
 
 /// The caller's My work: every case assigned to them in a project they can
@@ -167,6 +272,13 @@ struct NewWorkflow {
     /// Hand the cases out among the reviewers straight away.
     #[serde(default)]
     distribute: bool,
+    /// The template to follow; PHI review when left out.
+    #[serde(default)]
+    template: Option<String>,
+    #[serde(default)]
+    template_version: Option<u32>,
+    #[serde(default)]
+    settings: std::collections::BTreeMap<String, Value>,
 }
 
 async fn create(
@@ -195,6 +307,9 @@ async fn create(
         second_checkers: b.second_checkers,
         created_by: c.user.login.clone(),
         created_at: db::now(),
+        template: b.template.unwrap_or_else(|| wft::PHI_REVIEW.to_owned()),
+        template_version: b.template_version.unwrap_or(1),
+        settings: b.settings,
     };
     w.normalise().map_err(ApiError::bad)?;
     check_people(&st, &row, &w.reviewers)?;
@@ -445,4 +560,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         )
         .route(&format!("{base}/{{w}}/assign"), post(assign))
         .route(&format!("{base}/{{w}}/distribute"), post(distribute))
+        .route("/api/v1/workflow-templates", get(list_templates))
+        .route("/api/v1/workflow-templates/check", post(check_template))
+        .route("/api/v1/workflow-templates/{t}", get(get_template))
 }

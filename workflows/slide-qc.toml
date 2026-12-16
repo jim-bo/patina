@@ -1,0 +1,69 @@
+# Slide QC: find the tissue and the artefacts, measure focus and stain,
+# and let a person accept the slide, ask for a rescan or exclude it.
+# After HistoQC (Janowczyk et al. 2019) and GrandQC (Weng et al. 2024).
+id = "slide-qc"
+version = 1
+name = "Slide QC"
+description = "Tissue and artefact masks with focus and stain metrics, a gate on agreed limits, then a person accepts the slide, asks for a rescan or excludes it."
+unit = "slide"
+roles = ["reviewer"]
+sources = [
+  { title = "HistoQC (Janowczyk et al., JCO Clin Cancer Inform 2019)", url = "https://doi.org/10.1200/CCI.18.00157" },
+  { title = "GrandQC (Weng et al., Nat Commun 2024)", url = "https://doi.org/10.1038/s41467-024-54769-y" },
+]
+
+[settings]
+min_tissue_mm2 = { type = "number", default = 1.0, help = "Less tissue than this stops the slide" }
+max_blur = { type = "number", default = 0.3, help = "Share of the tissue that may be out of focus" }
+
+[[step]]
+id = "masks"
+name = "Tissue and artefact masks"
+kind = "auto"
+on = "slide"
+command = "qc.tissue"
+outputs = ["annotations:tissue", "annotations:artefacts", "pairs:qc"]
+basis = "sourced"
+cite = "GrandQC: tissue and multi-class artefact segmentation"
+
+[[step]]
+id = "metrics"
+name = "Focus, stain and pen metrics"
+kind = "auto"
+on = "slide"
+needs = ["masks"]
+command = "qc.metrics"
+outputs = ["pairs:qc"]
+basis = "sourced"
+cite = "HistoQC: colour, brightness, contrast, blur and pen metrics per slide"
+
+[[step]]
+id = "gate"
+name = "Within limits?"
+kind = "gate"
+on = "slide"
+needs = ["metrics"]
+when = "metrics.tissue_mm2 >= settings.min_tissue_mm2"
+on_fail = "send_back:review"
+basis = "assumed"
+help = "Limits are the run's settings; the paper leaves them to each lab."
+
+[[step]]
+id = "review"
+name = "QC check"
+kind = "human"
+on = "slide"
+needs = ["gate"]
+role = "reviewer"
+sign_off = "any"
+basis = "sourced"
+cite = "HistoQC shows masks and metrics to a person who sets acceptable tolerances"
+help = "Look at the masks over the slide. Accept it, ask for a rescan or exclude it, with a reason."
+
+[step.sheet]
+items = [
+  { id = "verdict", type = "choice", question = "What happens to this slide?", options = ["accept", "rescan", "exclude"] },
+  { id = "reasons", type = "checklist", question = "Why?", options = ["out of focus", "fold", "bubble", "pen", "too little tissue", "stain"], optional = true },
+  { id = "note", type = "text", optional = true },
+]
+outcome = { from = "verdict", stop_on = ["rescan", "exclude"] }

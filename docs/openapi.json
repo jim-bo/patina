@@ -306,6 +306,112 @@
         }
       }
     },
+    "/api/v1/workflow-templates": {
+      "get": {
+        "tags": [
+          "work"
+        ],
+        "summary": "Workflow templates",
+        "operationId": "list_templates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflow-templates/{t}": {
+      "get": {
+        "tags": [
+          "work"
+        ],
+        "summary": "One workflow template",
+        "operationId": "get_template",
+        "parameters": [
+          {
+            "name": "t",
+            "in": "path",
+            "description": "Template id, optionally with @version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflow-templates/check": {
+      "post": {
+        "tags": [
+          "work"
+        ],
+        "summary": "Check a workflow template",
+        "operationId": "check_template",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ok, runnable, summary and problems",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -1871,6 +1977,18 @@
           }
         }
       },
+      "CheckTemplate": {
+        "type": "object",
+        "required": [
+          "toml"
+        ],
+        "properties": {
+          "toml": {
+            "type": "string",
+            "description": "The template as TOML."
+          }
+        }
+      },
       "Counts": {
         "type": "object",
         "description": "What the top of My work counts.",
@@ -2999,6 +3117,64 @@
           "second_check",
           "signed_off"
         ]
+      },
+      "TemplateSummary": {
+        "type": "object",
+        "description": "One template in a list: what it is and whether it can run.",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "description",
+          "unit",
+          "steps",
+          "human",
+          "builtin",
+          "runnable",
+          "missing"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "u-int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "human": {
+            "type": "integer",
+            "description": "Steps a person does.",
+            "minimum": 0
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "Built into Patina (as against added to a server or project)."
+          },
+          "runnable": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Commands it needs that Patina does not have yet."
+          }
+        }
       },
       "User": {
         "type": "object",

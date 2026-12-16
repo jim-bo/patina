@@ -49,7 +49,9 @@ review_import_candidates adds a detector's regions and review_export returns the
 and the Redact regions as GeoJSON. review_sheet shows what a person must answer on a slide before \
 signing it off; only a person signs off. To hand review out to people: create_workflow with \
 reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
-progress; each reviewer sees their cases on My work (my_work). This is patina-server (data, no viewer); patina-desktop \
+progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
+work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
+TOML for a new one); only templates whose steps all exist can run. This is patina-server (data, no viewer); patina-desktop \
 (`patina --mcp`) drives a viewer window instead and has different tools.";
 
 struct McpState {
@@ -712,8 +714,8 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "create_workflow",
-        title: "Set up a PHI review workflow",
-        description: "Set up a PHI review workflow on a project: who reviews (logins of people who may annotate the project), which cases it covers (every case when left out; a case is the slides sharing a Case pair, and a slide without one is a case of its own), what reviewers should know (protocol) and a due date. With distribute true the cases are handed out among the reviewers straight away, evenly by slide count. Each reviewer then sees their cases on My work. Needs the right to organise.",
+        title: "Set up a workflow",
+        description: "Set up a workflow on a project (a PHI review unless template names another runnable template from list_templates): who reviews (logins of people who may annotate the project), which cases it covers (every case when left out; a case is the slides sharing a Case pair, and a slide without one is a case of its own), what reviewers should know (protocol) and a due date. With distribute true the cases are handed out among the reviewers straight away, evenly by slide count. Each reviewer then sees their cases on My work. Needs the right to organise.",
         schema: || {
             props(
                 json!({
@@ -725,7 +727,10 @@ const TOOLS: &[Tool] = &[
                     "due": { "type": "string", "description": "Due date, YYYY-MM-DD." },
                     "second_check": { "type": "integer", "minimum": 0, "description": "Second check of signed-off slides by someone else: 0 off (default), 1 every slide, n about one slide in n." },
                     "second_checkers": { "type": "array", "items": { "type": "string" }, "description": "Who does second checks; default the other reviewers." },
-                    "distribute": { "type": "boolean", "description": "Hand the cases out among the reviewers now." }
+                    "distribute": { "type": "boolean", "description": "Hand the cases out among the reviewers now." },
+                    "template": { "type": "string", "description": "Template id from list_templates (default phi-review)." },
+                    "template_version": { "type": "integer", "minimum": 1, "description": "Template version (default 1)." },
+                    "settings": { "type": "object", "description": "Values for the template's settings." }
                 }),
                 &["project", "name"],
             )
@@ -741,6 +746,9 @@ const TOOLS: &[Tool] = &[
                 "distribute",
                 "second_check",
                 "second_checkers",
+                "template",
+                "template_version",
+                "settings",
             ] {
                 if !a[k].is_null() {
                     body[k] = a[k].clone();
@@ -756,7 +764,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "workflow_status",
         title: "Workflow progress",
-        description: "A project's review workflows with their totals; with workflow, that one in full: every case with its assignee, each slide's stage (check: waiting for the PHI check; review: a person must answer its decision sheet; second_look: someone was unsure; signed_off) and each reviewer's share.",
+        description: "A project's review workflows with their totals; with workflow, that one in full: every case with its assignee, each slide's stage (check: waiting for the PHI check; review: a person must answer its decision sheet; second_look: someone was unsure; signed_off), each reviewer's share, and grid: the template's steps with each slide's state in each (waiting, ready, running, unsure, sent_back, checking, done, skipped, failed, stale) and counts per step.",
         schema: || {
             props(
                 json!({
@@ -833,6 +841,55 @@ const TOOLS: &[Tool] = &[
                     seg(&text(a, "workflow")?)
                 ),
                 body,
+            ))
+        },
+    },
+    Tool {
+        name: "list_templates",
+        title: "Workflow templates",
+        description: "The templates a workflow can follow: id, version, name, unit (slide, case or batch), steps, and whether it can run yet (missing lists the commands Patina does not have yet). PHI review (phi-review) runs today; the others are drafts of slide QC, H&E tumour segmentation, ImmunoProfile-style mIF, cyclic multiplex and debris clean-up, each step marked with its source.",
+        schema: || props(json!({}), &[]),
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/workflow-templates".to_owned())),
+    },
+    Tool {
+        name: "get_template",
+        title: "One workflow template",
+        description: "One template in full: each step (kind auto, human, gate or review; command or sheet; who does it; what it needs; where the step comes from, with citations), the run order, problems, and the TOML text.",
+        schema: || {
+            props(
+                json!({
+                    "template": { "type": "string", "description": "Template id, optionally with @version, such as slide-qc or phi-review@1." }
+                }),
+                &["template"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "/api/v1/workflow-templates/{}",
+                seg(&text(a, "template")?)
+            )))
+        },
+    },
+    Tool {
+        name: "check_template",
+        title: "Check a workflow template",
+        description: "Check a template written in TOML (the format get_template returns) without saving it: ok is false when it would not load (unknown step ids in needs, a cycle, a bad condition, a human step without a sheet); runnable is false while a step names a command Patina does not have yet.",
+        schema: || {
+            props(
+                json!({
+                    "toml": { "type": "string", "description": "The template as TOML." }
+                }),
+                &["toml"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                "/api/v1/workflow-templates/check".to_owned(),
+                json!({ "toml": text(a, "toml")? }),
             ))
         },
     },

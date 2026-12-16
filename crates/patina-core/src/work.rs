@@ -67,13 +67,52 @@ pub struct Workflow {
     pub created_by: String,
     #[serde(default)]
     pub created_at: String,
+    /// The template this run follows ([`crate::workflow`]); runs saved
+    /// before templates existed are PHI reviews.
+    #[serde(default = "phi_template")]
+    pub template: String,
+    #[serde(default = "one")]
+    pub template_version: u32,
+    /// Values for the template's settings, beyond the ones that have
+    /// their own field (`second_check`, `protocol`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<String, serde_json::Value>,
 }
 
 fn phi_review() -> String {
     KIND_PHI_REVIEW.to_owned()
 }
 
+fn phi_template() -> String {
+    crate::workflow::PHI_REVIEW.to_owned()
+}
+
+fn one() -> u32 {
+    1
+}
+
 impl Workflow {
+    /// An unnamed PHI review run on `project` with nobody on it yet.
+    pub fn phi(project: &str) -> Self {
+        Workflow {
+            id: String::new(),
+            project: project.to_owned(),
+            kind: phi_review(),
+            name: "PHI review".into(),
+            protocol: String::new(),
+            due: None,
+            reviewers: Vec::new(),
+            cases: None,
+            second_check: 0,
+            second_checkers: Vec::new(),
+            created_by: String::new(),
+            created_at: String::new(),
+            template: phi_template(),
+            template_version: 1,
+            settings: BTreeMap::new(),
+        }
+    }
+
     /// Tidy the definition and say what is wrong with it.
     pub fn normalise(&mut self) -> Result<(), String> {
         self.name = self.name.trim().to_owned();
@@ -84,6 +123,26 @@ impl Workflow {
             return Err(format!(
                 "kind is {KIND_PHI_REVIEW} (the only workflow kind so far)"
             ));
+        }
+        self.template = self.template.trim().to_owned();
+        if self.template.is_empty() {
+            self.template = phi_template();
+        }
+        match crate::workflow::find(&self.template, Some(self.template_version)) {
+            None => {
+                return Err(format!(
+                    "no template {}@{}",
+                    self.template, self.template_version
+                ));
+            }
+            Some(t) if !t.runnable() => {
+                return Err(format!(
+                    "template {} can't be run yet: it needs {}",
+                    t.key(),
+                    t.missing().join(", ")
+                ));
+            }
+            Some(_) => {}
         }
         for r in &mut self.reviewers {
             *r = r.trim().to_owned();
@@ -661,18 +720,8 @@ pub fn local_items(
     slides: &[Slide],
 ) -> Vec<WorkItem> {
     let wf = Workflow {
-        id: String::new(),
-        project: project.to_owned(),
-        kind: KIND_PHI_REVIEW.to_owned(),
-        name: "PHI review".into(),
-        protocol: String::new(),
-        due: None,
         reviewers: vec![login.to_owned()],
-        cases: None,
-        second_check: 0,
-        second_checkers: Vec::new(),
-        created_by: String::new(),
-        created_at: String::new(),
+        ..Workflow::phi(project)
     };
     // Cases with a slide the check has seen or that is tagged for review,
     // with all their slides.
@@ -731,17 +780,9 @@ mod tests {
     fn wf() -> Workflow {
         Workflow {
             id: "w1".into(),
-            project: "p".into(),
-            kind: KIND_PHI_REVIEW.into(),
-            name: "PHI review".into(),
-            protocol: String::new(),
-            due: None,
             reviewers: vec!["ann".into(), "bob".into()],
-            cases: None,
-            second_check: 0,
-            second_checkers: Vec::new(),
             created_by: "owner".into(),
-            created_at: String::new(),
+            ..Workflow::phi("p")
         }
     }
 

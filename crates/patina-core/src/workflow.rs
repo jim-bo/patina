@@ -1,0 +1,1348 @@
+//! Configurable workflows: templates of steps that a project runs on its
+//! cases.
+//!
+//! A [`Template`] is a small TOML file (`workflows/*.toml` in the
+//! repository for the built-in ones): a list of steps, each one
+//! automated (`auto`: a registry command run as a job), done by a person
+//! (`human`: a task with a sheet), a rule that routes (`gate`) or a second
+//! look at another step (`review`). Steps say what they run on (a slide,
+//! a case or a batch), which steps they need first and when they apply.
+//!
+//! A run of a template is a [`Workflow`](crate::work::Workflow) row, as
+//! PHI review has always been. Progress is not stored: each step's
+//! [`TaskState`] on a slide is read from what the step wrote (the PHI
+//! check's pairs, the decision sheet's answers, a de-identified copy), or
+//! for steps with no reader of their own from a step record kept in the
+//! slide's pairs under source [`SOURCE`]. So a slide finished in the
+//! desktop viewer, on the server or over MCP counts the same everywhere.
+//!
+//! PHI review is the built-in template `phi-review`, version 1; the other
+//! built-in templates describe workflows whose commands are not built yet
+//! ([`Template::missing`]) and cannot be run until they are. See
+//! `docs/workflows.md`.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::project::{KEY_PHI_CHECK, KEY_PHI_REPORT, SOURCE_PHI, Slide};
+use crate::review;
+use crate::review_sheet;
+use crate::work::{self, Assignment, Stage, Workflow};
+
+/// The template every run without one is a run of.
+pub const PHI_REVIEW: &str = "phi-review";
+
+/// Pairs source of step records written by the engine.
+pub const SOURCE: &str = "workflow";
+
+/// The built-in templates, as shipped in `workflows/`.
+const BUILTIN: [(&str, &str); 6] = [
+    ("phi-review", include_str!("../../../workflows/phi-review.toml")),
+    ("slide-qc", include_str!("../../../workflows/slide-qc.toml")),
+    ("he-tumour", include_str!("../../../workflows/he-tumour.toml")),
+    (
+        "mif-immunoprofile",
+        include_str!("../../../workflows/mif-immunoprofile.toml"),
+    ),
+    (
+        "cyclic-multiplex",
+        include_str!("../../../workflows/cyclic-multiplex.toml"),
+    ),
+    (
+        "debris-cleanup",
+        include_str!("../../../workflows/debris-cleanup.toml"),
+    ),
+];
+
+/// Commands a step may run today, with what they do. A step naming any
+/// other command is a step of a workflow that cannot run yet.
+pub const STEP_COMMANDS: [(&str, &str); 7] = [
+    ("phi.check", "Check a slide for PHI (metadata, label, overview)"),
+    ("review.make-copy", "Make a de-identified OME-TIFF copy"),
+    ("analysis.detect", "Detect cells (StarDist or Cellpose)"),
+    ("multiplex.measure", "Measure cells per channel and compartment"),
+    ("registration.run", "Register one slide onto another"),
+    ("detections.export-csv", "Export detections as CSV"),
+    ("multiplex.export-counts", "Export phenotype counts"),
+];
+
+/// Is `command` one a step can run today?
+pub fn command_known(command: &str) -> bool {
+    STEP_COMMANDS.iter().any(|(c, _)| *c == command)
+}
+
+/// What a step runs on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    #[default]
+    Slide,
+    Case,
+    Batch,
+}
+
+impl Unit {
+    pub fn id(self) -> &'static str {
+        match self {
+            Unit::Slide => "slide",
+            Unit::Case => "case",
+            Unit::Batch => "batch",
+        }
+    }
+}
+
+/// What kind of work a step is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepKind {
+    /// A registry command run as a job.
+    Auto,
+    /// A task for a person, with a sheet.
+    Human,
+    /// A rule that lets a case through or stops it.
+    Gate,
+    /// Someone else looks again at another step's work.
+    Review,
+}
+
+impl StepKind {
+    pub fn id(self) -> &'static str {
+        match self {
+            StepKind::Auto => "auto",
+            StepKind::Human => "human",
+            StepKind::Gate => "gate",
+            StepKind::Review => "review",
+        }
+    }
+}
+
+/// Who may finish a human step.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignOff {
+    /// Only a person, and finishing it is a signed sign-off.
+    #[default]
+    Person,
+    /// Anyone with the role, an agent included.
+    Any,
+}
+
+/// Where an automated step may run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunsOn {
+    #[default]
+    Any,
+    Server,
+    Desktop,
+}
+
+/// When results that went stale run again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rerun {
+    #[default]
+    Auto,
+    Ask,
+    Never,
+}
+
+/// A sampled second look at a human step by someone with another role.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewPolicy {
+    /// The role that does it.
+    pub by: String,
+    /// 0, 1 or n (one in n), or `settings.<name>` for the run's setting.
+    #[serde(default)]
+    pub rate: Value,
+}
+
+/// A published source a template follows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceRef {
+    pub title: String,
+    #[serde(default)]
+    pub url: String,
+}
+
+/// One step of a template.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    pub id: String,
+    /// Shown on My work and in progress; the id when left out.
+    #[serde(default)]
+    pub name: String,
+    /// Guidance for whoever does the step.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub help: String,
+    pub kind: StepKind,
+    #[serde(default)]
+    pub on: Unit,
+    /// Steps that must be done (or skipped) first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
+    /// A condition such as `decide.outcome == 'contains_phi'`; false skips
+    /// the step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// For `auto`: the registry command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub args: Value,
+    #[serde(default)]
+    pub runs_on: RunsOn,
+    /// For `human` and `review`: the role handed the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// For `human`: a built-in sheet kind (`phi-decision`) or an inline
+    /// sheet (`items`, `outcome`).
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub sheet: Value,
+    #[serde(default)]
+    pub sign_off: SignOff,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ReviewPolicy>,
+    /// For `review`: the step looked at again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<String>,
+    /// For `gate`: `stop` (default) or `send_back:<step>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_fail: Option<String>,
+    #[serde(default)]
+    pub rerun: Rerun,
+    /// What the step writes, for later steps and staleness:
+    /// `pairs:<source>`, `annotations:<layer>`, `detections`, `image:<name>`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<String>,
+    /// Where the step comes from: `sourced` (a published workflow states
+    /// it), `assumed` (Patina's reading) or `patina` (Patina's own).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub basis: String,
+    /// What the source says, for a sourced step.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cite: String,
+}
+
+impl Step {
+    pub fn title(&self) -> &str {
+        if self.name.is_empty() {
+            &self.id
+        } else {
+            &self.name
+        }
+    }
+}
+
+/// A workflow template.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Template {
+    pub id: String,
+    pub version: u32,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// What My work lists.
+    #[serde(default)]
+    pub unit: Unit,
+    #[serde(default)]
+    pub roles: Vec<String>,
+    /// Asked for when a run is started.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<SourceRef>,
+    #[serde(rename = "step", default)]
+    pub steps: Vec<Step>,
+}
+
+/// Something wrong with a template, or a command it needs that is not
+/// built yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Problem {
+    /// The step it is about, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    pub message: String,
+    /// `error` (the template is wrong) or `missing` (it names a command
+    /// Patina does not have yet).
+    pub level: String,
+}
+
+impl Problem {
+    fn error(step: Option<&str>, message: impl Into<String>) -> Self {
+        Self {
+            step: step.map(str::to_owned),
+            message: message.into(),
+            level: "error".into(),
+        }
+    }
+
+    fn missing(step: &str, command: &str) -> Self {
+        Self {
+            step: Some(step.to_owned()),
+            message: format!("needs {command}, which Patina does not have yet"),
+            level: "missing".into(),
+        }
+    }
+}
+
+impl Template {
+    /// Read a template from TOML. Errors name the line.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut t: Template = toml::from_str(text).map_err(|e| e.to_string())?;
+        for s in &mut t.steps {
+            if s.name.trim().is_empty() {
+                s.name = s.id.clone();
+            }
+        }
+        Ok(t)
+    }
+
+    /// `id@version`, as runs name their template.
+    pub fn key(&self) -> String {
+        format!("{}@{}", self.id, self.version)
+    }
+
+    pub fn step(&self, id: &str) -> Option<&Step> {
+        self.steps.iter().find(|s| s.id == id)
+    }
+
+    /// Everything wrong with the template, then every command it needs
+    /// that is not built yet. `known` says whether a command exists.
+    pub fn check(&self, known: &dyn Fn(&str) -> bool) -> Vec<Problem> {
+        let mut out = Vec::new();
+        if !valid_id(&self.id) {
+            out.push(Problem::error(
+                None,
+                format!(
+                    "id {:?} must be lower-case letters, digits and dashes",
+                    self.id
+                ),
+            ));
+        }
+        if self.version == 0 {
+            out.push(Problem::error(None, "version starts at 1"));
+        }
+        if self.name.trim().is_empty() {
+            out.push(Problem::error(None, "a template needs a name"));
+        }
+        if self.steps.is_empty() {
+            out.push(Problem::error(None, "a template needs at least one step"));
+        }
+        let mut seen = HashSet::new();
+        for s in &self.steps {
+            if !valid_id(&s.id) {
+                out.push(Problem::error(
+                    Some(&s.id),
+                    "step ids are lower-case letters, digits and dashes",
+                ));
+            }
+            if !seen.insert(s.id.as_str()) {
+                out.push(Problem::error(Some(&s.id), "two steps have this id"));
+            }
+        }
+        let ids: HashSet<&str> = self.steps.iter().map(|s| s.id.as_str()).collect();
+        for s in &self.steps {
+            let at = Some(s.id.as_str());
+            for n in &s.needs {
+                if !ids.contains(n.as_str()) {
+                    out.push(Problem::error(at, format!("needs {n}, which is not a step")));
+                } else if n == &s.id {
+                    out.push(Problem::error(at, "a step cannot need itself"));
+                }
+            }
+            match s.kind {
+                StepKind::Auto => {
+                    if s.command.as_deref().is_none_or(str::is_empty) {
+                        out.push(Problem::error(at, "an auto step needs a command"));
+                    }
+                }
+                StepKind::Human => {
+                    if s.sheet.is_null() {
+                        out.push(Problem::error(at, "a human step needs a sheet"));
+                    } else if let Err(e) = check_sheet(&s.sheet) {
+                        out.push(Problem::error(at, e));
+                    }
+                }
+                StepKind::Gate => {
+                    if s.when.is_none() {
+                        out.push(Problem::error(at, "a gate needs a when rule"));
+                    }
+                    if let Some(f) = &s.on_fail
+                        && f != "stop"
+                    {
+                        match f.strip_prefix("send_back:") {
+                            Some(t) if ids.contains(t) => {}
+                            _ => out.push(Problem::error(
+                                at,
+                                format!("on_fail is stop or send_back:<step>, not {f:?}"),
+                            )),
+                        }
+                    }
+                }
+                StepKind::Review => match &s.reviews {
+                    Some(r) if ids.contains(r.as_str()) => {}
+                    Some(r) => {
+                        out.push(Problem::error(at, format!("reviews {r}, which is not a step")))
+                    }
+                    None => out.push(Problem::error(at, "a review step names the step it reviews")),
+                },
+            }
+            if matches!(s.kind, StepKind::Human | StepKind::Review) {
+                match &s.role {
+                    None => out.push(Problem::error(at, "a step for a person needs a role")),
+                    Some(r) if !self.roles.contains(r) => out.push(Problem::error(
+                        at,
+                        format!("role {r} is not one of the template's roles"),
+                    )),
+                    _ => {}
+                }
+            }
+            if let Some(p) = &s.review
+                && !self.roles.contains(&p.by)
+            {
+                out.push(Problem::error(
+                    at,
+                    format!("review by {}, which is not one of the template's roles", p.by),
+                ));
+            }
+            if let Some(w) = &s.when
+                && let Err(e) = Condition::parse(w)
+            {
+                out.push(Problem::error(at, format!("when: {e}")));
+            }
+            if !matches!(s.basis.as_str(), "" | "sourced" | "assumed" | "patina") {
+                out.push(Problem::error(
+                    at,
+                    "basis is sourced, assumed or patina",
+                ));
+            }
+        }
+        if let Some(c) = self.cycle() {
+            out.push(Problem::error(
+                Some(&c),
+                "the steps' needs go round in a loop",
+            ));
+        }
+        for s in &self.steps {
+            if let Some(c) = &s.command
+                && !c.is_empty()
+                && !known(c)
+            {
+                out.push(Problem::missing(&s.id, c));
+            }
+        }
+        out
+    }
+
+    /// Commands the template needs that Patina does not have yet.
+    pub fn missing(&self) -> Vec<String> {
+        let mut m: Vec<String> = self
+            .steps
+            .iter()
+            .filter_map(|s| s.command.clone())
+            .filter(|c| !command_known(c))
+            .collect();
+        m.dedup();
+        m
+    }
+
+    /// Can a run of it start? Its definition is right and every command
+    /// exists.
+    pub fn runnable(&self) -> bool {
+        self.check(&command_known).is_empty()
+    }
+
+    /// A step on a loop of needs, if any.
+    fn cycle(&self) -> Option<String> {
+        let mut state: HashMap<&str, u8> = HashMap::new();
+        fn visit<'a>(t: &'a Template, id: &'a str, state: &mut HashMap<&'a str, u8>) -> bool {
+            match state.get(id) {
+                Some(1) => return true,
+                Some(2) => return false,
+                _ => {}
+            }
+            state.insert(id, 1);
+            if let Some(s) = t.step(id) {
+                for n in &s.needs {
+                    if t.step(n).is_some() && visit(t, n, state) {
+                        return true;
+                    }
+                }
+            }
+            state.insert(id, 2);
+            false
+        }
+        self.steps
+            .iter()
+            .find(|s| visit(self, &s.id, &mut state))
+            .map(|s| s.id.clone())
+    }
+
+    /// The steps in an order where each comes after what it needs (file
+    /// order where that already holds).
+    pub fn ordered(&self) -> Vec<&Step> {
+        let mut done: HashSet<&str> = HashSet::new();
+        let mut out = Vec::new();
+        while out.len() < self.steps.len() {
+            let before = out.len();
+            for s in &self.steps {
+                if !done.contains(s.id.as_str())
+                    && s.needs.iter().all(|n| done.contains(n.as_str()))
+                {
+                    done.insert(&s.id);
+                    out.push(s);
+                }
+            }
+            if out.len() == before {
+                // A loop: the rest in file order.
+                out.extend(self.steps.iter().filter(|s| !done.contains(s.id.as_str())));
+                break;
+            }
+        }
+        out
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+fn check_sheet(sheet: &Value) -> Result<(), String> {
+    match sheet {
+        Value::String(k) => {
+            if SHEET_KINDS.contains(&k.as_str()) {
+                Ok(())
+            } else {
+                Err(format!("sheet {k:?} is not a built-in sheet ({})", SHEET_KINDS.join(", ")))
+            }
+        }
+        Value::Object(o) => {
+            let items = o
+                .get("items")
+                .and_then(Value::as_array)
+                .ok_or("an inline sheet has items")?;
+            let mut ids = HashSet::new();
+            for i in items {
+                let id = i["id"].as_str().unwrap_or("");
+                let ty = i["type"].as_str().unwrap_or("");
+                if !ITEM_TYPES.contains(&ty) {
+                    return Err(format!(
+                        "sheet item {id:?} has type {ty:?}; types are {}",
+                        ITEM_TYPES.join(", ")
+                    ));
+                }
+                if id.is_empty() {
+                    return Err(format!("a {ty} item needs an id"));
+                }
+                if !ids.insert(id) {
+                    return Err(format!("two sheet items have id {id}"));
+                }
+            }
+            if let Some(from) = o.get("outcome").and_then(|v| v["from"].as_str())
+                && !ids.contains(from)
+            {
+                return Err(format!("outcome comes from {from}, which is not an item"));
+            }
+            Ok(())
+        }
+        _ => Err("sheet is a built-in sheet's name or a table of items".into()),
+    }
+}
+
+/// Built-in sheets.
+pub const SHEET_KINDS: [&str; 1] = ["phi-decision"];
+
+/// Item types of an inline sheet.
+pub const ITEM_TYPES: [&str; 8] = [
+    "choice",
+    "checklist",
+    "number",
+    "text",
+    "annotations",
+    "accept-objects",
+    "thresholds",
+    "table",
+];
+
+/// The built-in templates.
+pub fn builtin() -> Vec<Template> {
+    BUILTIN
+        .iter()
+        .map(|(id, text)| {
+            Template::parse(text).unwrap_or_else(|e| panic!("built-in template {id}: {e}"))
+        })
+        .collect()
+}
+
+/// A built-in template's TOML source.
+pub fn builtin_source(id: &str) -> Option<&'static str> {
+    BUILTIN.iter().find(|(i, _)| *i == id).map(|(_, t)| *t)
+}
+
+/// A built-in template by id (and version, when given).
+pub fn find(id: &str, version: Option<u32>) -> Option<Template> {
+    builtin()
+        .into_iter()
+        .find(|t| t.id == id && version.is_none_or(|v| v == t.version))
+}
+
+/// The template a run follows: `phi-review@1` for every run so far.
+pub fn template_of(wf: &Workflow) -> Option<Template> {
+    find(&wf.template, Some(wf.template_version))
+}
+
+/// One template in a list: what it is and whether it can run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TemplateSummary {
+    pub id: String,
+    pub version: u32,
+    pub name: String,
+    pub description: String,
+    pub unit: String,
+    pub steps: usize,
+    /// Steps a person does.
+    pub human: usize,
+    /// Built into Patina (as against added to a server or project).
+    pub builtin: bool,
+    pub runnable: bool,
+    /// Commands it needs that Patina does not have yet.
+    pub missing: Vec<String>,
+}
+
+impl TemplateSummary {
+    pub fn of(t: &Template, builtin: bool) -> Self {
+        Self {
+            id: t.id.clone(),
+            version: t.version,
+            name: t.name.clone(),
+            description: t.description.clone(),
+            unit: t.unit.id().into(),
+            steps: t.steps.len(),
+            human: t
+                .steps
+                .iter()
+                .filter(|s| matches!(s.kind, StepKind::Human | StepKind::Review))
+                .count(),
+            builtin,
+            runnable: t.runnable(),
+            missing: t.missing(),
+        }
+    }
+}
+
+/// Where one step is for one slide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum TaskState {
+    /// A step it needs is not done yet.
+    Waiting,
+    /// Can start: queued for a job, or on someone's My work.
+    Ready,
+    /// A job is running, or a person has started.
+    Running,
+    /// Someone asked for a second look.
+    Unsure,
+    /// Sent back with a note.
+    SentBack,
+    /// Done, and waiting for a sampled second check.
+    Checking,
+    /// Finished.
+    Done,
+    /// A `when` rule was false.
+    Skipped,
+    /// A job failed, or a gate stopped the case.
+    Failed,
+    /// An input changed after it was done.
+    Stale,
+}
+
+impl TaskState {
+    pub const ALL: [TaskState; 10] = [
+        TaskState::Waiting,
+        TaskState::Ready,
+        TaskState::Running,
+        TaskState::Unsure,
+        TaskState::SentBack,
+        TaskState::Checking,
+        TaskState::Done,
+        TaskState::Skipped,
+        TaskState::Failed,
+        TaskState::Stale,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            TaskState::Waiting => "waiting",
+            TaskState::Ready => "ready",
+            TaskState::Running => "running",
+            TaskState::Unsure => "unsure",
+            TaskState::SentBack => "sent_back",
+            TaskState::Checking => "checking",
+            TaskState::Done => "done",
+            TaskState::Skipped => "skipped",
+            TaskState::Failed => "failed",
+            TaskState::Stale => "stale",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TaskState::Waiting => "Waiting",
+            TaskState::Ready => "Ready",
+            TaskState::Running => "Running",
+            TaskState::Unsure => "Unsure",
+            TaskState::SentBack => "Sent back",
+            TaskState::Checking => "Second check",
+            TaskState::Done => "Done",
+            TaskState::Skipped => "Skipped",
+            TaskState::Failed => "Stopped",
+            TaskState::Stale => "Stale",
+        }
+    }
+
+    /// Lets the steps that need it go ahead.
+    pub fn finished(self) -> bool {
+        matches!(self, TaskState::Done | TaskState::Checking | TaskState::Skipped)
+    }
+
+    /// The PHI review stage a decision-sheet task stands for.
+    pub fn of_stage(s: Stage) -> Self {
+        match s {
+            Stage::Check => TaskState::Waiting,
+            Stage::Review => TaskState::Ready,
+            Stage::SentBack => TaskState::SentBack,
+            Stage::SecondLook => TaskState::Unsure,
+            Stage::SecondCheck => TaskState::Checking,
+            Stage::SignedOff => TaskState::Done,
+        }
+    }
+}
+
+/// A step record: what a step that has no reader of its own did on a
+/// slide. Kept as the JSON value of the pair `step:<run>:<step>` under
+/// source [`SOURCE`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StepRecord {
+    pub state: TaskState,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub at: String,
+    /// `id@version` of the template.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub template: String,
+    /// What it produced that later steps' `when` rules may read.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub outputs: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+/// The pair key of a step record.
+pub fn record_key(run: &str, step: &str) -> String {
+    format!("step:{run}:{step}")
+}
+
+/// The step record on a slide, if any.
+pub fn record(slide: &Slide, run: &str, step: &str) -> Option<StepRecord> {
+    let key = record_key(run, step);
+    slide
+        .metadata
+        .iter()
+        .find(|kv| kv.source == SOURCE && kv.key == key)
+        .and_then(|kv| serde_json::from_str(&kv.value).ok())
+}
+
+/// A `when` rule: `<value> <op> <value>`, where a value is a quoted string,
+/// a number, `true`/`false`, or a reference such as `decide.outcome`,
+/// `settings.min_tissue_mm2`, `slide.name` or `pairs['Stain']`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Condition {
+    left: Operand,
+    op: Op,
+    right: Operand,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Operand {
+    Ref(String),
+    Lit(Value),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Op {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl Condition {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let ops = [
+            ("==", Op::Eq),
+            ("!=", Op::Ne),
+            ("<=", Op::Le),
+            (">=", Op::Ge),
+            ("<", Op::Lt),
+            (">", Op::Gt),
+        ];
+        // Find the operator outside quotes.
+        let mut in_q: Option<char> = None;
+        let b = text.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            let c = b[i] as char;
+            match in_q {
+                Some(q) if c == q => in_q = None,
+                Some(_) => {}
+                None if c == '\'' || c == '"' => in_q = Some(c),
+                None => {
+                    for (s, op) in ops {
+                        if text[i..].starts_with(s) {
+                            let left = operand(&text[..i])?;
+                            let right = operand(&text[i + s.len()..])?;
+                            return Ok(Self { left, op, right });
+                        }
+                    }
+                }
+            }
+            i += 1;
+        }
+        Err(format!(
+            "{text:?} is not a rule such as decide.outcome == 'contains_phi'"
+        ))
+    }
+
+    /// The rule's value, looking references up with `get`. A reference to
+    /// something not there yet compares as missing: only `!=` holds.
+    pub fn eval(&self, get: &dyn Fn(&str) -> Option<Value>) -> bool {
+        let val = |o: &Operand| match o {
+            Operand::Lit(v) => Some(v.clone()),
+            Operand::Ref(r) => get(r),
+        };
+        let (Some(l), Some(r)) = (val(&self.left), val(&self.right)) else {
+            return self.op == Op::Ne;
+        };
+        let num = |v: &Value| match v {
+            Value::Number(n) => n.as_f64(),
+            Value::String(s) => s.trim().parse().ok(),
+            _ => None,
+        };
+        match self.op {
+            Op::Eq => same(&l, &r),
+            Op::Ne => !same(&l, &r),
+            op => match (num(&l), num(&r)) {
+                (Some(a), Some(b)) => match op {
+                    Op::Lt => a < b,
+                    Op::Le => a <= b,
+                    Op::Gt => a > b,
+                    _ => a >= b,
+                },
+                _ => false,
+            },
+        }
+    }
+
+    /// The references it reads.
+    pub fn refs(&self) -> Vec<&str> {
+        [&self.left, &self.right]
+            .into_iter()
+            .filter_map(|o| match o {
+                Operand::Ref(r) => Some(r.as_str()),
+                Operand::Lit(_) => None,
+            })
+            .collect()
+    }
+}
+
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::String(x), Value::String(y)) => x == y,
+        (Value::String(s), Value::Number(n)) | (Value::Number(n), Value::String(s)) => {
+            s.trim().parse::<f64>().ok() == n.as_f64()
+        }
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        _ => a == b,
+    }
+}
+
+fn operand(text: &str) -> Result<Operand, String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Err("a rule compares two values".into());
+    }
+    let quoted = |q: char| t.len() >= 2 && t.starts_with(q) && t.ends_with(q);
+    if quoted('\'') || quoted('"') {
+        return Ok(Operand::Lit(Value::String(t[1..t.len() - 1].to_owned())));
+    }
+    if let Ok(n) = t.parse::<f64>() {
+        return Ok(Operand::Lit(serde_json::json!(n)));
+    }
+    if t == "true" || t == "false" {
+        return Ok(Operand::Lit(Value::Bool(t == "true")));
+    }
+    let ok = t.chars().all(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '[' | ']' | '\'' | '"' | ' ')
+    }) && t.contains(['.', '[']);
+    if ok {
+        Ok(Operand::Ref(t.to_owned()))
+    } else {
+        Err(format!("{t:?} is not a value or a reference such as step.output"))
+    }
+}
+
+/// What a run's rules can look up about a slide: the slide itself, its
+/// pairs, the run's settings and earlier steps' outputs.
+fn lookup(wf: &Workflow, slide: &Slide, outputs: &HashMap<String, Value>, r: &str) -> Option<Value> {
+    if let Some(k) = r
+        .strip_prefix("pairs[")
+        .and_then(|s| s.strip_suffix(']'))
+        .map(|s| s.trim_matches(['\'', '"']))
+    {
+        return slide
+            .metadata
+            .iter()
+            .find(|kv| kv.key == k)
+            .map(|kv| Value::String(kv.value.clone()));
+    }
+    let (head, rest) = r.split_once('.')?;
+    match head {
+        "slide" => match rest {
+            "name" => Some(Value::String(slide.name.clone())),
+            "id" => Some(Value::String(slide.id.clone())),
+            "case" => Some(Value::String(work::case_of(slide))),
+            _ => None,
+        },
+        "settings" => match rest {
+            "second_check" => Some(serde_json::json!(wf.second_check)),
+            "protocol" => Some(Value::String(wf.protocol.clone())),
+            _ => wf.settings.get(rest).cloned(),
+        },
+        _ => outputs.get(r).cloned(),
+    }
+}
+
+/// The state of each step of `t` on one slide of run `wf`, in the
+/// template's step order, with the outputs the readers found.
+pub fn slide_states(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<(String, TaskState)> {
+    let mut states: HashMap<&str, TaskState> = HashMap::new();
+    let mut outputs: HashMap<String, Value> = HashMap::new();
+    let mut out = Vec::new();
+    for s in t.ordered() {
+        let blocked = s
+            .needs
+            .iter()
+            .any(|n| !states.get(n.as_str()).is_some_and(|st| st.finished()));
+        let read = read_step(s, wf, slide, &mut outputs);
+        let st = if blocked {
+            // Work already done stays visible even when an earlier step
+            // is not finished (a slide signed off before its PHI check
+            // ran, a sent-back sheet whose check is reopened).
+            match read {
+                None | Some(TaskState::Ready) => TaskState::Waiting,
+                Some(other) => other,
+            }
+        } else if let Some(w) = &s.when
+            && let Ok(c) = Condition::parse(w)
+            && !c.eval(&|r| lookup(wf, slide, &outputs, r))
+        {
+            if s.kind == StepKind::Gate {
+                TaskState::Failed
+            } else {
+                TaskState::Skipped
+            }
+        } else if s.kind == StepKind::Gate {
+            TaskState::Done
+        } else {
+            read.unwrap_or(TaskState::Ready)
+        };
+        states.insert(&s.id, st);
+        out.push((s.id.clone(), st));
+    }
+    // Back in the template's own order.
+    let pos: HashMap<&str, usize> = t
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id.as_str(), i))
+        .collect();
+    out.sort_by_key(|(id, _)| pos.get(id.as_str()).copied().unwrap_or(usize::MAX));
+    out
+}
+
+/// What a step has done on a slide, from what it wrote. `None` when there
+/// is nothing yet.
+fn read_step(
+    s: &Step,
+    wf: &Workflow,
+    slide: &Slide,
+    outputs: &mut HashMap<String, Value>,
+) -> Option<TaskState> {
+    let phi = |k: &str| {
+        slide
+            .metadata
+            .iter()
+            .any(|kv| kv.source == SOURCE_PHI && kv.key == k)
+    };
+    if s.command.as_deref() == Some("phi.check") {
+        return (phi(KEY_PHI_CHECK) || phi(KEY_PHI_REPORT)).then_some(TaskState::Done);
+    }
+    if s.sheet.as_str() == Some("phi-decision") {
+        if let Some(o) = review::pair(slide, review_sheet::KEY_OUTCOME) {
+            outputs.insert(format!("{}.outcome", s.id), Value::String(o.to_owned()));
+        }
+        return match work::stage_in(wf, slide) {
+            Stage::Check | Stage::Review => {
+                let started = review::pair(slide, review_sheet::KEY_ITEMS).is_some();
+                started.then_some(TaskState::Running)
+            }
+            st => Some(TaskState::of_stage(st)),
+        };
+    }
+    if s.command.as_deref() == Some("review.make-copy") {
+        return review::pair(slide, review_sheet::KEY_COPY_SLIDE).map(|_| TaskState::Done);
+    }
+    let r = record(slide, &wf.id, &s.id)?;
+    for (k, v) in &r.outputs {
+        outputs.insert(format!("{}.{k}", s.id), v.clone());
+    }
+    Some(r.state)
+}
+
+/// One step as a run's progress shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct StepHead {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub on: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// Slides per state.
+    pub counts: BTreeMap<TaskState, usize>,
+}
+
+/// One slide's row in a run's grid.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GridSlide {
+    pub id: String,
+    pub name: String,
+    /// One per step, in the template's order.
+    pub states: Vec<TaskState>,
+}
+
+/// One case of a run's grid.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GridCase {
+    pub case: String,
+    #[serde(default)]
+    pub assignee: Option<String>,
+    pub slides: Vec<GridSlide>,
+}
+
+/// A run's progress: every case and slide against every step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RunGrid {
+    /// `id@version` of the template.
+    pub template: String,
+    pub steps: Vec<StepHead>,
+    pub cases: Vec<GridCase>,
+}
+
+/// The grid of run `wf` over the project's slides.
+pub fn run_grid(t: &Template, wf: &Workflow, slides: &[Slide], assignments: &[Assignment]) -> RunGrid {
+    let by_id: HashMap<&str, &Slide> = slides.iter().map(|s| (s.id.as_str(), s)).collect();
+    let mut steps: Vec<StepHead> = t
+        .steps
+        .iter()
+        .map(|s| StepHead {
+            id: s.id.clone(),
+            name: s.title().to_owned(),
+            kind: s.kind.id().into(),
+            on: s.on.id().into(),
+            role: s.role.clone(),
+            counts: BTreeMap::new(),
+        })
+        .collect();
+    let cases = work::case_rows(wf, slides, assignments, None)
+        .into_iter()
+        .map(|c| GridCase {
+            slides: c
+                .slides
+                .iter()
+                .filter_map(|r| by_id.get(r.id.as_str()))
+                .map(|s| {
+                    let states: Vec<TaskState> =
+                        slide_states(t, wf, s).into_iter().map(|(_, st)| st).collect();
+                    for (h, st) in steps.iter_mut().zip(&states) {
+                        *h.counts.entry(*st).or_insert(0) += 1;
+                    }
+                    GridSlide {
+                        id: s.id.clone(),
+                        name: s.name.clone(),
+                        states,
+                    }
+                })
+                .collect(),
+            case: c.case,
+            assignee: c.assignee,
+        })
+        .collect();
+    RunGrid {
+        template: t.key(),
+        steps,
+        cases,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project::KeyValue;
+
+    fn kv(source: &str, key: &str, value: &str) -> KeyValue {
+        KeyValue {
+            key: key.into(),
+            value: value.into(),
+            source: source.into(),
+        }
+    }
+
+    fn slide(id: &str, pairs: &[(&str, &str, &str)]) -> Slide {
+        Slide {
+            id: id.into(),
+            name: format!("{id}.svs"),
+            metadata: pairs.iter().map(|(s, k, v)| kv(s, k, v)).collect(),
+            ..Default::default()
+        }
+    }
+
+    fn run() -> Workflow {
+        Workflow {
+            id: "w1".into(),
+            project: "p".into(),
+            name: "PHI".into(),
+            reviewers: vec!["ann".into(), "bob".into()],
+            ..Workflow::phi("p")
+        }
+    }
+
+    #[test]
+    fn builtins_parse_and_only_phi_review_runs() {
+        let all = builtin();
+        assert_eq!(all.len(), 6);
+        for t in &all {
+            let errors: Vec<_> = t
+                .check(&command_known)
+                .into_iter()
+                .filter(|p| p.level == "error")
+                .collect();
+            assert!(errors.is_empty(), "{}: {errors:?}", t.id);
+            assert!(builtin_source(&t.id).is_some());
+        }
+        let phi = find(PHI_REVIEW, Some(1)).unwrap();
+        assert!(phi.runnable());
+        assert_eq!(phi.steps.len(), 3);
+        let mif = find("mif-immunoprofile", None).unwrap();
+        assert!(!mif.runnable());
+        assert!(mif.missing().contains(&"image.unmix".to_owned()));
+        // Every step of the published workflow says where it comes from.
+        assert!(mif.steps.iter().all(|s| !s.basis.is_empty()));
+        assert!(mif.steps.iter().filter(|s| s.basis == "sourced").count() >= 7);
+    }
+
+    #[test]
+    fn check_finds_what_is_wrong() {
+        let t = Template::parse(
+            r#"
+id = "Bad id"
+version = 1
+name = "x"
+roles = ["a"]
+[[step]]
+id = "one"
+kind = "auto"
+needs = ["two", "nope"]
+[[step]]
+id = "two"
+kind = "human"
+needs = ["one"]
+role = "b"
+sheet = { items = [{ id = "q", type = "dance" }] }
+[[step]]
+id = "g"
+kind = "gate"
+when = "nothing here"
+"#,
+        )
+        .unwrap();
+        let msgs: Vec<String> = t
+            .check(&command_known)
+            .into_iter()
+            .map(|p| p.message)
+            .collect();
+        let has = |s: &str| msgs.iter().any(|m| m.contains(s));
+        assert!(has("lower-case"), "{msgs:?}");
+        assert!(has("needs nope"));
+        assert!(has("needs a command"));
+        assert!(has("role b"));
+        assert!(has("type \"dance\""));
+        assert!(has("when:"));
+        assert!(has("loop"));
+        // Unknown keys are refused with the line.
+        let e = Template::parse("id = \"x\"\nversion = 1\nname = \"x\"\ncolour = 3\n").unwrap_err();
+        assert!(e.contains("colour") && e.contains('4'), "{e}");
+    }
+
+    #[test]
+    fn conditions_compare_strings_numbers_and_refs() {
+        let c = Condition::parse("decide.outcome == 'contains_phi'").unwrap();
+        let get = |r: &str| (r == "decide.outcome").then(|| Value::String("contains_phi".into()));
+        assert!(c.eval(&get));
+        assert!(!c.eval(&|_| None));
+        let c = Condition::parse("qc.tissue_mm2 >= settings.min").unwrap();
+        assert_eq!(c.refs(), ["qc.tissue_mm2", "settings.min"]);
+        let get = |r: &str| match r {
+            "qc.tissue_mm2" => Some(serde_json::json!("2.5")),
+            "settings.min" => Some(serde_json::json!(1.0)),
+            _ => None,
+        };
+        assert!(c.eval(&get));
+        assert!(Condition::parse("a.b != 'x == y'").unwrap().eval(&|_| None));
+        assert!(Condition::parse("nothing").is_err());
+        assert!(Condition::parse("a.b == ").is_err());
+    }
+
+    #[test]
+    fn phi_review_states_follow_the_stages() {
+        let t = find(PHI_REVIEW, None).unwrap();
+        let wf = run();
+        let checked = (SOURCE_PHI, KEY_PHI_CHECK, "flagged");
+        let states = |s: &Slide| -> Vec<TaskState> {
+            slide_states(&t, &wf, s).into_iter().map(|(_, x)| x).collect()
+        };
+        use TaskState::*;
+        assert_eq!(states(&slide("a", &[])), [Ready, Waiting, Waiting]);
+        assert_eq!(states(&slide("a", &[checked])), [Done, Ready, Waiting]);
+        let unsure = slide("a", &[checked, (review::SOURCE, review::KEY_DECISION, "unsure")]);
+        assert_eq!(states(&unsure), [Done, Unsure, Waiting]);
+        let clean = slide(
+            "a",
+            &[checked, (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified")],
+        );
+        assert_eq!(states(&clean), [Done, Done, Skipped]);
+        let phi = slide(
+            "a",
+            &[checked, (review::SOURCE, review_sheet::KEY_OUTCOME, "contains_phi")],
+        );
+        assert_eq!(states(&phi), [Done, Done, Ready]);
+        let copied = slide(
+            "a",
+            &[
+                checked,
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "contains_phi"),
+                (review::SOURCE, review_sheet::KEY_COPY_SLIDE, "deid-x"),
+            ],
+        );
+        assert_eq!(states(&copied), [Done, Done, Done]);
+        let sent = slide(
+            "a",
+            &[checked, (review::SOURCE, review_sheet::KEY_SECOND, "sent_back")],
+        );
+        assert_eq!(states(&sent), [Done, SentBack, Waiting]);
+
+        // Every PHI stage maps onto the decision step's state.
+        for (s, want) in [
+            (slide("a", &[checked]), Stage::Review),
+            (unsure, Stage::SecondLook),
+            (sent, Stage::SentBack),
+            (clean, Stage::SignedOff),
+        ] {
+            assert_eq!(work::stage_in(&wf, &s), want);
+            assert_eq!(states(&s)[1], TaskState::of_stage(want));
+        }
+        // A sampled sign-off waits for its second check, and the copy step
+        // can still go ahead.
+        let mut sampled = run();
+        sampled.second_check = 1;
+        assert_eq!(
+            slide_states(&t, &sampled, &phi)
+                .into_iter()
+                .map(|(_, x)| x)
+                .collect::<Vec<_>>(),
+            [Done, Checking, Ready]
+        );
+    }
+
+    #[test]
+    fn grid_counts_states_per_step_and_reads_step_records() {
+        let t = find(PHI_REVIEW, None).unwrap();
+        let wf = run();
+        let checked = (SOURCE_PHI, KEY_PHI_CHECK, "flagged");
+        let mut s1 = slide("s1", &[checked]);
+        s1.metadata.push(kv("user", crate::setup::CASE_KEY, "C"));
+        let mut s2 = slide("s2", &[]);
+        s2.metadata.push(kv("user", crate::setup::CASE_KEY, "C"));
+        let g = run_grid(&t, &wf, &[s1, s2], &[]);
+        assert_eq!(g.template, "phi-review@1");
+        assert_eq!(g.cases.len(), 1);
+        assert_eq!(g.cases[0].slides.len(), 2);
+        assert_eq!(g.steps[0].counts.get(&TaskState::Done), Some(&1));
+        assert_eq!(g.steps[0].counts.get(&TaskState::Ready), Some(&1));
+        let v = serde_json::to_value(&g).unwrap();
+        assert_eq!(v["cases"][0]["slides"][0]["states"][1], "ready");
+
+        // A step with no reader of its own reads its step record.
+        let mut t2 = t.clone();
+        t2.steps.push(Step {
+            id: "extra".into(),
+            name: "Extra".into(),
+            kind: StepKind::Auto,
+            command: Some("analysis.detect".into()),
+            needs: vec!["check".into()],
+            ..t.steps[0].clone()
+        });
+        let rec = StepRecord {
+            state: TaskState::Failed,
+            by: "server".into(),
+            at: String::new(),
+            template: t2.key(),
+            outputs: BTreeMap::new(),
+            note: "no tissue".into(),
+        };
+        let s = slide(
+            "s",
+            &[
+                checked,
+                (
+                    SOURCE,
+                    &record_key("w1", "extra"),
+                    &serde_json::to_string(&rec).unwrap(),
+                ),
+            ],
+        );
+        let st = slide_states(&t2, &wf, &s);
+        assert_eq!(st.last().unwrap(), &("extra".to_owned(), TaskState::Failed));
+    }
+}

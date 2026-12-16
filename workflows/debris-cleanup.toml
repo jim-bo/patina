@@ -1,0 +1,85 @@
+# Debris clean-up of multiplex single-cell data: a shortened run of
+# CyLinter's modules (Baker et al., Nat Methods 2024), most of which are
+# interactive.
+id = "debris-cleanup"
+version = 1
+name = "Debris clean-up"
+description = "Mark artefact regions, set intensity and area cut-offs on histograms while looking at the image, check cycle correlation, remove the flagged cells and check what was removed."
+unit = "slide"
+roles = ["analyst"]
+sources = [
+  { title = "CyLinter (Baker et al., Nat Methods 2024)", url = "https://doi.org/10.1038/s41592-024-02328-0" },
+]
+
+[[step]]
+id = "artefacts"
+name = "Mark artefact regions"
+kind = "human"
+on = "slide"
+role = "analyst"
+sign_off = "any"
+basis = "sourced"
+cite = "CyLinter selectROIs: tissue damage, antibody aggregates and illumination aberrations, with automated suggestions"
+
+[step.sheet]
+items = [
+  { id = "regions", type = "annotations", class = "Artefact", min = 0 },
+]
+
+[[step]]
+id = "cutoffs"
+name = "Intensity and area cut-offs"
+kind = "human"
+on = "slide"
+needs = ["artefacts"]
+role = "analyst"
+sign_off = "any"
+basis = "sourced"
+cite = "CyLinter dnaIntensity, dnaArea and pruneOutliers: cut-offs set on histograms"
+
+[step.sheet]
+items = [
+  { id = "cutoffs", type = "thresholds" },
+]
+
+[[step]]
+id = "cycles"
+name = "Cycle correlation"
+kind = "human"
+on = "slide"
+needs = ["cutoffs"]
+role = "analyst"
+sign_off = "any"
+basis = "sourced"
+cite = "CyLinter cycleCorrelation: cells lost to tissue movement between cycles"
+
+[step.sheet]
+items = [
+  { id = "cutoff", type = "thresholds" },
+]
+
+[[step]]
+id = "remove"
+name = "Remove flagged cells"
+kind = "auto"
+on = "slide"
+needs = ["cycles"]
+command = "detections.remove-flagged"
+outputs = ["detections"]
+basis = "assumed"
+
+[[step]]
+id = "check"
+name = "Check what was removed"
+kind = "human"
+on = "slide"
+needs = ["remove"]
+role = "analyst"
+sign_off = "person"
+basis = "sourced"
+cite = "CyLinter stresses visual review so real cell populations are not removed"
+
+[step.sheet]
+items = [
+  { id = "ok", type = "choice", question = "Was anything real removed?", options = ["no", "yes"] },
+]

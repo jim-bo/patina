@@ -1,0 +1,151 @@
+# ImmunoProfile mIF: the clinical workflow of Alessi et al. 2025 (JCO
+# Precision Oncology, Fig 1A and Methods). Each step's `basis` says
+# whether the paper states it (sourced) or Patina assumes it.
+id = "mif-immunoprofile"
+version = 1
+name = "ImmunoProfile mIF"
+description = "Pathologist checks the H&E, technicians pick 3 to 6 ROIs and draw the tumour border for the pathologist to approve, train a cell classifier, the slide is scored for CD8, PD-1, FOXP3 and PD-L1, and a pathologist signs out."
+unit = "case"
+roles = ["pathologist", "technician"]
+sources = [
+  { title = "Alessi et al., JCO Precis Oncol 2025 (ImmunoProfile)", url = "https://doi.org/10.1200/PO-25-00240" },
+  { title = "SITC best practices for mIHC/IF image analysis (Taube et al. 2025)", url = "https://doi.org/10.1136/jitc-2024-008875" },
+]
+
+[settings]
+panel = { type = "markers", default = ["CD8", "PD-1", "PD-L1", "FOXP3", "CK"] }
+library = { type = "spectral-library", per = "batch" }
+rois = { type = "range", default = [3, 6], help = "ROIs per whole-slide image" }
+
+[[step]]
+id = "register"
+name = "Register case"
+kind = "auto"
+on = "case"
+command = "phi.check"
+basis = "sourced"
+cite = "Consented patients and their diagnostic material are identified first (the PHI check is Patina's addition)"
+
+[[step]]
+id = "he"
+name = "H&E adequacy"
+kind = "human"
+on = "case"
+needs = ["register"]
+role = "pathologist"
+sign_off = "person"
+basis = "sourced"
+cite = "An H&E slide from the best tumour block was reviewed to ensure a minimum of 100 tumour cells"
+
+[step.sheet]
+items = [
+  { id = "cells", type = "choice", question = "At least 100 tumour cells on the H&E?", options = ["yes", "no"] },
+]
+outcome = { from = "cells", stop_on = ["no"] }
+
+[[step]]
+id = "unmix"
+name = "Unmix"
+kind = "auto"
+on = "slide"
+needs = ["he"]
+command = "image.unmix"
+args = { library = "settings.library" }
+runs_on = "server"
+outputs = ["image:unmixed"]
+basis = "assumed"
+cite = "Not named in the paper; inForm unmixes multispectral Polaris images before analysis"
+
+[[step]]
+id = "rois"
+name = "Select ROIs and draw the tumour border"
+kind = "human"
+on = "slide"
+needs = ["unmix"]
+role = "technician"
+sign_off = "any"
+basis = "sourced"
+cite = "At least three and at most six ROIs were selected per WSI on the basis of predetermined metrics; technicians demarcated the tumour border"
+
+[step.sheet]
+items = [
+  { id = "rois", type = "annotations", class = "ROI", min = 3, max = 6 },
+  { id = "border", type = "annotations", class = "Tumour", min = 1 },
+]
+
+[[step]]
+id = "approve-rois"
+name = "Approve ROIs and border"
+kind = "review"
+on = "slide"
+needs = ["rois"]
+role = "pathologist"
+reviews = "rois"
+basis = "sourced"
+cite = "Under pathologists' review and approval"
+
+[[step]]
+id = "detect"
+name = "Detect cells"
+kind = "auto"
+on = "slide"
+needs = ["approve-rois"]
+command = "analysis.detect"
+args = { region = "rois.rois" }
+outputs = ["detections"]
+basis = "assumed"
+cite = "inForm segments cells as part of its analysis"
+
+[[step]]
+id = "train"
+name = "Train the cell classifier"
+kind = "human"
+on = "case"
+needs = ["detect"]
+role = "technician"
+sign_off = "any"
+basis = "sourced"
+cite = "Technicians trained a random forest-based ML algorithm in inForm using representative cells"
+
+[step.sheet]
+items = [
+  { id = "examples", type = "annotations", class = "Training", min = 1, help = "Pick positive and negative cells for each marker" },
+]
+
+[[step]]
+id = "score"
+name = "Score"
+kind = "auto"
+on = "slide"
+needs = ["train"]
+command = "classify.cells"
+outputs = ["detections", "pairs:scores"]
+basis = "sourced"
+cite = "Densities of CD8+, PD-1+, CD8+PD-1+ and FOXP3+ cells, PD-L1 TPS and CPS"
+
+[[step]]
+id = "sign-out"
+name = "Approve and sign out"
+kind = "human"
+on = "case"
+needs = ["score"]
+role = "pathologist"
+sign_off = "person"
+basis = "sourced"
+cite = "A pathologist approved and signed out the image analysis results and the final scores"
+
+[step.sheet]
+items = [
+  { id = "right", type = "choice", question = "Are the calls and scores right?", options = ["yes", "no"] },
+]
+outcome = { from = "right", stop_on = ["no"] }
+
+[[step]]
+id = "report"
+name = "Report and archive"
+kind = "auto"
+on = "case"
+needs = ["sign-out"]
+command = "report.case"
+basis = "sourced"
+cite = "Results were reported to a clinically accessible database; images and results were retained"
