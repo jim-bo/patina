@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 /// How one channel sample is stored. Multi-byte samples are little-endian
 /// in tile planes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum PixelType {
     U8,
     U16,
@@ -56,6 +57,7 @@ impl PixelType {
 
 /// What is known about one channel.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChannelInfo {
     /// Marker or stain name, such as `DAPI` or `CD8`.
     pub name: String,
@@ -72,6 +74,7 @@ pub struct ChannelInfo {
 
 /// The channel layout of a slide.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Channels {
     /// 8-bit RGB brightfield (H&E, IHC). Tiles are RGBA or JPEG/PNG.
     #[default]
@@ -107,6 +110,7 @@ impl Channels {
 
 /// How one channel is shown: colour, intensity window, gamma, on or off.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChannelDisplay {
     pub color: [u8; 3],
     /// Intensities at or below this show black.

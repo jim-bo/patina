@@ -26,6 +26,8 @@
 //! someone else's candidate boxes needs the right to edit others'
 //! annotations), the annotation history and the audit log.
 
+#[allow(unused_imports)]
+use crate::error::ErrorBody;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -50,7 +52,7 @@ use crate::server::{Caller, Handle, Server, St, p_id, slide_url};
 pub const CANDIDATES_MAX: usize = 200;
 
 #[derive(Deserialize, Default)]
-struct TagQuery {
+pub(crate) struct TagQuery {
     tag: Option<String>,
 }
 
@@ -123,7 +125,15 @@ fn find<'a>(slides: &'a [Slide], tag: &str, slide: &str) -> ApiResult<&'a Slide>
     Ok(s)
 }
 
-async fn get_status(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/review",
+    tag = "review",
+    summary = "The PHI review queue: its slides, their order and decisions",
+    params(("p" = String, Path, description = "Project id"), ("tag" = Option<String>, Query, description = "The review tag (default phi-review)")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_status(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -134,8 +144,8 @@ async fn get_status(
     Ok(Json(status(&tag, &tagged(&h, &p, &tag).await?)))
 }
 
-#[derive(Deserialize, Default)]
-struct StartBody {
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct StartBody {
     tag: Option<String>,
     #[serde(default)]
     reshuffle: bool,
@@ -143,7 +153,16 @@ struct StartBody {
 
 /// Fix the queue order: slides with a place keep it, new ones follow by
 /// name. Starting again resumes; `reshuffle` orders every slide afresh.
-async fn start(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/start",
+    tag = "review",
+    summary = "Start (or resume) the review queue; reshuffle orders every slide afresh",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Option<StartBody>,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn start(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -183,8 +202,8 @@ async fn start(
     Ok(Json(status(&tag, &tagged(&h, &p, &tag).await?)))
 }
 
-#[derive(Deserialize)]
-struct DecideBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct DecideBody {
     slide: String,
     decision: String,
     note: Option<String>,
@@ -193,7 +212,16 @@ struct DecideBody {
 
 /// Record a decision (with who and when) on one queue slide. Deciding again
 /// replaces the earlier decision; the audit log keeps both.
-async fn decide(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/decide",
+    tag = "review",
+    summary = "Record a decision on one queue slide",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = DecideBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn decide(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -237,7 +265,15 @@ async fn decide(
 }
 
 /// The decisions as CSV and every `Redact` region on queue slides.
-async fn export(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/review/export",
+    tag = "review",
+    summary = "The queue's decisions as CSV, and every Redact region",
+    params(("p" = String, Path, description = "Project id"), ("tag" = Option<String>, Query, description = "The review tag (default phi-review)")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn export(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -260,8 +296,8 @@ async fn export(
     })))
 }
 
-#[derive(Deserialize)]
-struct CandidatesBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct CandidatesBody {
     /// Slide id or name to GeoJSON (a FeatureCollection, a Feature or a list
     /// of Features).
     slides: BTreeMap<String, Value>,
@@ -286,7 +322,16 @@ fn with_ids(mut features: Vec<Value>, stamp: &str) -> Vec<Value> {
 /// Replace queue slides' `Candidate` boxes with new ones. Boxes a reviewer
 /// reclassified are no longer candidates and stay. Each slide is saved as
 /// a new annotation revision, as `save_annotations` would.
-async fn candidates(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/candidates",
+    tag = "review",
+    summary = "Replace queue slides' Candidate boxes with new ones",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = CandidatesBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn candidates(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -371,7 +416,7 @@ async fn candidates(
 }
 
 #[derive(Deserialize)]
-struct SlideQueryArg {
+pub(crate) struct SlideQueryArg {
     slide: String,
 }
 
@@ -399,7 +444,15 @@ async fn sheet_json(h: &Handle, slide: &String) -> ApiResult<Value> {
 
 /// One slide's PHI decision sheet: every finding as a question, the
 /// answers so far and what they add up to.
-async fn get_sheet(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/review/sheet",
+    tag = "review",
+    summary = "One slide's PHI decision sheet: findings, answers so far and the outcome",
+    params(("p" = String, Path, description = "Project id"), ("slide" = String, Query, description = "Slide id")),
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_sheet(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -414,7 +467,15 @@ async fn get_sheet(
 /// its decision sheet in the viewer. Needs the right to annotate (to
 /// review), is audited, and is not an MCP tool: agents only ever see the
 /// masked excerpts.
-async fn get_values(
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/review/values",
+    tag = "review",
+    summary = "The real values of a slide's metadata fields, for its reviewer (audited)",
+    params(("p" = String, Path, description = "Project id"), ("slide" = String, Query, description = "Slide id")),
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_values(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -443,8 +504,8 @@ async fn get_values(
     Ok(Json(json!({ "slide": s.id, "values": values })))
 }
 
-#[derive(Deserialize)]
-struct AnswerBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct AnswerBody {
     slide: String,
     /// The item's key, as the sheet lists it.
     key: String,
@@ -453,7 +514,16 @@ struct AnswerBody {
 }
 
 /// Answer one item on a slide's decision sheet (or clear its answer).
-async fn answer(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/answer",
+    tag = "review",
+    summary = "Answer (or clear) one item on a decision sheet",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = AnswerBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn answer(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -490,8 +560,8 @@ async fn answer(
     Ok(Json(sheet_json(&h, &s.id).await?))
 }
 
-#[derive(Deserialize)]
-struct SignOffBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SignOffBody {
     slide: String,
     note: Option<String>,
 }
@@ -502,7 +572,16 @@ struct SignOffBody {
 /// `deidentified` (the signer certifies it as it stands). This is the only
 /// way a person sets `deidentified`; it is not an MCP tool, since agents
 /// never certify.
-async fn sign_off(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/sign-off",
+    tag = "review",
+    summary = "Sign off a slide's PHI review, which sets its PHI status",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SignOffBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn sign_off(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -538,8 +617,8 @@ async fn sign_off(
     Ok(Json(v))
 }
 
-#[derive(Deserialize)]
-struct SecondCheckBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SecondCheckBody {
     slide: String,
     /// `confirm` or `send_back`.
     verdict: String,
@@ -550,7 +629,16 @@ struct SecondCheckBody {
 /// confirm it, or send it back to the reviewer with a note (which
 /// withdraws the sign-off and returns the PHI status to `flagged`). Like
 /// sign-off, a person's step: not an MCP tool.
-async fn second_check(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/second-check",
+    tag = "review",
+    summary = "Confirm a signed-off slide, or send it back with a note",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SecondCheckBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn second_check(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
@@ -587,8 +675,8 @@ async fn second_check(
     Ok(Json(v))
 }
 
-#[derive(Deserialize)]
-struct CopyBody {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct CopyBody {
     slide: String,
 }
 
@@ -596,7 +684,16 @@ struct CopyBody {
 /// (`patina_phi::deid`), in `deidentified/<project>` under the server's
 /// data folder, and add it to the project with PHI status `deidentified`.
 /// Needs the right to organise (it adds a slide); audited as `review_copy`.
-async fn make_copy(
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/copy",
+    tag = "review",
+    summary = "Make a de-identified copy of a signed-off slide",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = CopyBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn make_copy(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
