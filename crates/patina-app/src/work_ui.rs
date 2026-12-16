@@ -280,6 +280,8 @@ pub struct Setup {
     pub distribute: bool,
     /// The template the run follows (`phi-review` by default).
     pub template: String,
+    /// The run's settings as typed, by name; blank keeps the default.
+    pub settings: std::collections::BTreeMap<String, String>,
 }
 
 impl Setup {
@@ -309,6 +311,46 @@ impl Setup {
             ..Default::default()
         }
     }
+}
+
+/// `min_tumour_mm2` as "Min tumour mm2".
+fn setting_label(name: &str) -> String {
+    let s = name.replace('_', " ");
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+fn plain(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        v => v.to_string(),
+    }
+}
+
+/// The settings typed in set up, as numbers where the template's setting
+/// is a number; blanks are left to the template's defaults.
+fn typed_settings(s: &Setup) -> serde_json::Map<String, serde_json::Value> {
+    let t = patina_core::workflow::find(&s.template, None);
+    let mut out = serde_json::Map::new();
+    for (k, v) in &s.settings {
+        let v = v.trim();
+        if v.is_empty() {
+            continue;
+        }
+        // A setting of a template chosen before is not this run's.
+        let Some(spec) = t.as_ref().and_then(|t| t.settings.get(k)) else {
+            continue;
+        };
+        let number = spec["type"] == "number";
+        let value = match v.parse::<f64>() {
+            Ok(n) if number => json!(n),
+            _ => json!(v),
+        };
+        out.insert(k.clone(), value);
+    }
+    out
 }
 
 /// Show the dialog if it is open; "Set up" runs `workflow.create`.
@@ -370,6 +412,19 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                     ui.label("Name");
                     ui.text_edit_singleline(&mut s.name);
                     ui.end_row();
+                    if let Some(t) = templates.iter().find(|t| t.id == s.template) {
+                        for (name, spec) in &t.settings {
+                            let label = setting_label(name);
+                            let hint = t.setting_default(name).map(|d| plain(&d)).unwrap_or_default();
+                            let r = ui.label(&label);
+                            if let Some(h) = spec["help"].as_str() {
+                                r.on_hover_text(h);
+                            }
+                            let v = s.settings.entry(name.clone()).or_default();
+                            ui.add(egui::TextEdit::singleline(v).hint_text(hint));
+                            ui.end_row();
+                        }
+                    }
                     if !local {
                         ui.label("Reviewers");
                         ui.add(
@@ -419,6 +474,10 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                     }
                     if !s.protocol.trim().is_empty() {
                         args["protocol"] = json!(s.protocol.trim());
+                    }
+                    let settings = typed_settings(&s);
+                    if !settings.is_empty() {
+                        args["settings"] = json!(settings);
                     }
                     pending.push(("workflow.create", args));
                     keep = false;

@@ -1,11 +1,19 @@
 # Tissue and tumour segmentation on H&E: a common pattern rather than one
-# published protocol, so every step is marked assumed.
+# published protocol, so every step is marked assumed. The tissue
+# classifier is one the lab trained (Analyze > Pixel classifier…); the run
+# names it in its settings.
 id = "he-tumour"
 version = 1
 name = "Tissue and tumour segmentation (H&E)"
-description = "Slide QC, a tissue classifier for tumour, stroma and necrosis, a person accepts or edits the tumour region, then cells are detected and measured in it."
+description = "Slide QC, a pixel classifier finds tumour, a person accepts or edits the tumour region, then cells are detected in it and a person checks the counts."
 unit = "slide"
 roles = ["pathologist"]
+
+[settings]
+classifier = { type = "text", default = "Tissue", help = "The pixel classifier to run (Analyze > Pixel classifier…)" }
+tumour_class = { type = "text", default = "Tumor", help = "The classifier's class that is tumour" }
+min_tumour_mm2 = { type = "number", default = 0.5, help = "Less tumour than this sends the slide to the region check" }
+detector = { type = "text", default = "", help = "Cell detector id; blank picks StarDist if installed, else nuclei by haematoxylin" }
 
 [[step]]
 id = "qc"
@@ -13,6 +21,7 @@ name = "Slide QC"
 kind = "auto"
 on = "slide"
 command = "qc.tissue"
+outputs = ["annotations:tissue", "pairs:qc"]
 basis = "assumed"
 
 [[step]]
@@ -22,60 +31,64 @@ kind = "auto"
 on = "slide"
 needs = ["qc"]
 command = "classify.pixels"
-args = { classes = ["Tumour", "Stroma", "Necrosis"] }
-outputs = ["annotations:tissue-classes"]
+outputs = ["annotations:tissue-classes", "pairs:classify"]
 basis = "assumed"
+help = "Runs the run's classifier; its tumour area becomes tumour_mm2."
+
+[[step]]
+id = "enough"
+name = "Enough tumour?"
+kind = "gate"
+on = "slide"
+needs = ["classify"]
+when = "classify.tumour_mm2 >= settings.min_tumour_mm2"
+on_fail = "send_back:region"
+basis = "assumed"
+help = "Too little tumour sends the slide to the region check, flagged."
 
 [[step]]
 id = "region"
 name = "Accept the tumour region"
 kind = "human"
 on = "slide"
-needs = ["classify"]
+needs = ["enough"]
 role = "pathologist"
 basis = "assumed"
-help = "Edit the tumour region the classifier drew, or accept it."
+help = "Look at the tumour the classifier drew. Edit it with the brush or eraser if it is wrong, then say whether you accepted or edited it."
 
 [step.sheet]
 items = [
-  { id = "tumour", type = "accept-objects", layer = "annotations:tissue-classes", class = "Tumour" },
+  { id = "tumour", type = "accept-objects", question = "The tumour region", options = ["accepted", "edited"], class = "settings.tumour_class" },
   { id = "adequate", type = "choice", question = "Is there enough tumour to analyse?", options = ["yes", "no"] },
+  { id = "note", type = "text", optional = true },
 ]
 outcome = { from = "adequate", stop_on = ["no"] }
 
 [[step]]
 id = "detect"
-name = "Detect cells"
+name = "Detect cells in the tumour"
 kind = "auto"
 on = "slide"
 needs = ["region"]
 command = "analysis.detect"
-args = { region = "region.tumour" }
 outputs = ["detections"]
 basis = "assumed"
-
-[[step]]
-id = "measure"
-name = "Measure"
-kind = "auto"
-on = "slide"
-needs = ["detect"]
-command = "multiplex.measure"
-outputs = ["detections"]
-basis = "assumed"
+help = "Detects nuclei and cells inside the tumour region; writes cells and cells_per_mm2."
 
 [[step]]
 id = "counts"
-name = "Review counts"
+name = "Check the counts"
 kind = "human"
 on = "slide"
-needs = ["measure"]
+needs = ["detect"]
 role = "pathologist"
 sign_off = "person"
 basis = "assumed"
+help = "Look at the cells over the tumour and the counts beside the slide."
 
 [step.sheet]
 items = [
-  { id = "counts", type = "table", source = "detections" },
   { id = "right", type = "choice", question = "Are the counts right?", options = ["yes", "no"] },
+  { id = "note", type = "text", optional = true },
 ]
+outcome = { from = "right", stop_on = ["no"] }

@@ -347,6 +347,9 @@ pub struct Task {
     pub answers: serde_json::Map<String, serde_json::Value>,
     /// Who answered, when it is done.
     pub by: String,
+    /// What the run's automatic steps before this one found on the
+    /// slide, one line each ("Classify tissue: tumour_mm2 2.1, ...").
+    pub facts: Vec<String>,
 }
 
 /// The open slide's tasks, and which slide they are for.
@@ -388,6 +391,24 @@ impl Tasks {
                     continue;
                 }
                 let rec = workflow::record(slide, &wf.id, &step);
+                let facts = t
+                    .steps
+                    .iter()
+                    .take_while(|x| x.id != step)
+                    .filter(|x| x.kind == StepKind::Auto)
+                    .filter_map(|x| {
+                        let r = workflow::record(slide, &wf.id, &x.id)?;
+                        let parts: Vec<String> = r
+                            .outputs
+                            .iter()
+                            .map(|(k, v)| match v {
+                                serde_json::Value::String(s) => format!("{k} {s}"),
+                                v => format!("{k} {v}"),
+                            })
+                            .collect();
+                        (!parts.is_empty()).then(|| format!("{}: {}", x.title(), parts.join(", ")))
+                    })
+                    .collect();
                 list.push(Task {
                     server: server.to_owned(),
                     project: project.to_owned(),
@@ -404,9 +425,18 @@ impl Tasks {
                         .map(|r| r.outputs.clone().into_iter().collect())
                         .unwrap_or_default(),
                     by: rec.map(|r| r.by).unwrap_or_default(),
+                    facts,
                 });
             }
         }
+        // A run's finished steps stay in view only until its next one
+        // opens, so windows do not pile up on each other.
+        let open: Vec<String> = list
+            .iter()
+            .filter(|t| t.state != TaskState::Done)
+            .map(|t| t.workflow.clone())
+            .collect();
+        list.retain(|t| t.state != TaskState::Done || !open.contains(&t.workflow));
         Self {
             slide: Some(slide.id.clone()),
             list,
@@ -449,6 +479,9 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
     if !task.help.is_empty() {
         ui.label(RichText::new(&task.help).color(tokens::TEXT_SECONDARY));
     }
+    for f in &task.facts {
+        ui.label(RichText::new(f).small());
+    }
     ui.add_space(4.0);
     let mut missing = Vec::new();
     for item in &task.items {
@@ -473,8 +506,13 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
             .get(&id)
             .cloned()
             .unwrap_or(serde_json::Value::Null);
+        let options = if item["type"] == "accept-objects" && options.is_empty() {
+            workflow::ACCEPT_OBJECTS.map(str::to_owned).to_vec()
+        } else {
+            options
+        };
         match item["type"].as_str().unwrap_or_default() {
-            "choice" => {
+            "choice" | "accept-objects" => {
                 ui.horizontal_wrapped(|ui| {
                     for o in &options {
                         if ui.radio(cur.as_str() == Some(o.as_str()), o).clicked() {

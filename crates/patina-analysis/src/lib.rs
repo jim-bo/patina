@@ -14,6 +14,8 @@
 //!   network on worker threads with progress and cancel, and returns
 //!   measured cells. It implements [`patina_core::Detector`], the trait
 //!   extensions implement too.
+//! * [`threshold`]: [`threshold::ThresholdDetector`], nuclei by
+//!   haematoxylin threshold, built in and needing no model.
 //! * [`cellpose`] and [`detect_cellpose`]: Cellpose's flow following and
 //!   mask step, ported from Python, and [`CellposeDetector`] for whole
 //!   cells.
@@ -37,6 +39,7 @@ pub mod model;
 pub mod net;
 pub mod stardist;
 pub mod stardist_net;
+pub mod threshold;
 
 pub use detect::StarDistDetector;
 pub use detect_cellpose::CellposeDetector;
@@ -51,14 +54,18 @@ pub fn installed_detectors() -> Vec<Arc<dyn Detector>> {
     detectors_in(&model_dirs())
 }
 
-/// A detector for each StarDist or Cellpose model card in these folders.
+/// A detector for each StarDist or Cellpose model card in these folders,
+/// then the built-in [`threshold::ThresholdDetector`], which needs no
+/// model.
 pub fn detectors_in(dirs: &[std::path::PathBuf]) -> Vec<Arc<dyn Detector>> {
-    find_models(dirs)
+    let mut list: Vec<Arc<dyn Detector>> = find_models(dirs)
         .into_iter()
         .filter_map(|c| match c.kind.as_str() {
             "stardist" => Some(Arc::new(StarDistDetector::new(c)) as Arc<dyn Detector>),
             "cellpose" => Some(Arc::new(CellposeDetector::new(c)) as Arc<dyn Detector>),
             _ => None,
         })
-        .collect()
+        .collect();
+    list.push(Arc::new(threshold::ThresholdDetector));
+    list
 }

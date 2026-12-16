@@ -24,6 +24,15 @@ computer (below). Some training data carries non-commercial licences; check
 that it suits your use. Patina records the model, its licence and its
 SHA-256 with every run, so exports say which model made them.
 
+**Nuclei by haematoxylin** (`nuclei-threshold`) needs no model and is
+always offered. It separates the haematoxylin stain by colour
+deconvolution, smooths it, and takes each connected part above a
+threshold (0.2 optical density) of 10 to 400 µm² as a nucleus, then grows
+cells 5 µm around them, at 0.5 µm per pixel. Touching nuclei are not
+split, so dense clumps count as one; use StarDist when that matters. It
+is for brightfield (H&E, H-DAB) slides, and is what the H&E tumour
+workflow uses when StarDist is not installed.
+
 ### Installing the models
 
 **Analyze > Download models…** lists the models with their size and
@@ -298,6 +307,9 @@ python3 scripts/compare-cellpose.py --models ~/patina-models --channel G --nucle
   a run, the table, classify, export and import, cancel, and detections
   saved with a project.
 - `e2e/analysis.txt` is the end-to-end script CI runs under xvfb.
+- `crates/patina-analysis/src/threshold.rs` has a unit test for the
+  model-free detector; `crates/patina-app/tests/he_tumour.rs` runs it in
+  the H&E tumour workflow.
 
 ## Not yet
 
