@@ -85,13 +85,42 @@ Every saved revision is kept (`GET .../annotations/revisions` and
 ## What is stored where
 
 The data folder holds `server.db` (users, hashed passwords, sign-in tokens,
-groups, the project index, annotation history, slide flags and the audit log)
+groups, the project index, images and their links to project slides, annotation
+history, slide flags and the audit log)
 and `projects/`, one Patina project file per project, the same SQLite format
 the desktop app writes. Slide files stay where they are; members may add
 slides only from the `--slides` folders (administrators from anywhere the
 server can read), and the server opens each one when it is added. Clients
 see a slide's URL on the server, never its path. Deleted projects move to
 `trash/`.
+
+### Images: one record per file, shared by projects
+
+The server keeps one **image** per slide file or URL in `server.db`, as
+OMERO keeps one Image however many datasets link to it. A project's slide
+stays the project's own (its name in the project, case, key-values,
+annotations, review decisions) and links to the image for everything about
+the pixels:
+
+- **One URL per file.** Clients get `/api/v1/images/{id}` as a linked
+  slide's URL, the same in every project that holds the file, so tiles are
+  fetched, cached and (on a public server) edge-cached once. The id is a hash
+  of the file's path or URL. Anyone who can see a project linking the image
+  may read it; to everyone else it does not exist. The older
+  `/api/v1/projects/{p}/slides/{s}/...` pixel routes still work.
+- **Opened once.** The image keeps the slide's info, so adding a file that
+  another project already uses needs no open; adding a 110-slide study that
+  is already on the server takes as long as writing its rows.
+- **One PHI status.** A slide's PHI status is its image's, so one check
+  serves every project. A file whose image was already checked is not checked
+  again when another project adds it. Anyone who may tighten the status in
+  one project tightens it for all; putting it back to `unknown` needs the
+  right to organise every project that uses the file (or a server
+  administrator).
+- **Upgrading.** A server from before images links every project's slides
+  on its first start, and a PHI status recorded for a project slide becomes
+  its image's; where two projects disagree, the more careful one stays
+  (`contains_phi`, then `flagged`, then `unknown`).
 
 Passwords are hashed with Argon2id. Sign-in returns a random 256-bit token;
 only its SHA-256 is stored. The audit log is append-only: the database
@@ -155,6 +184,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `POST /projects/{p}/slides/register` | add up to 200 server files (or, for administrators, streamed `s3://` / `gs://` URLs) at once, each with its case (the `Case` key-value) and key-values, into a dataset and under tags; `source` names the key-values' metadata source (`user`, or `catalog:<id>`); files already in the project are reused, failures reported per file; the registration finishes even if the client stops waiting |
 | `GET, PUT /projects/{p}/phi` | each slide's PHI status; set `flagged` or `contains_phi` (annotate), or `unknown` (organise); `no_findings`, `deidentified` and `public_source` are refused by hand |
 | `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory; multichannel tiles as `application/x-patina-channels`, `?c=0,3` for some channels) |
+| `GET /images/{i}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | the same pixels by image, the URL clients get for a linked slide; readable by anyone who can see a project that uses the image |
 | `GET, PUT .../slides/{s}/annotations`, `GET .../annotations/revisions[/{n}]` | annotations and their history |
 | `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |

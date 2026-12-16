@@ -2028,13 +2028,14 @@ pub fn short_number(v: f64) -> String {
 }
 
 /// The host of a slide URI that points at a Patina server's API, such as
-/// `http://127.0.0.1:7272/api/v1/projects/P/slides/S`; `None` otherwise.
+/// `http://127.0.0.1:7272/api/v1/projects/P/slides/S` or `.../api/v1/images/I`;
+/// `None` otherwise.
 fn server_host(uri: &str) -> Option<&str> {
     let rest = uri
         .strip_prefix("https://")
         .or_else(|| uri.strip_prefix("http://"))?;
     let (host, path) = rest.split_once('/')?;
-    path.starts_with("api/v1/projects/").then_some(host)
+    (path.starts_with("api/v1/projects/") || path.starts_with("api/v1/images/")).then_some(host)
 }
 
 #[cfg(test)]
@@ -2043,6 +2044,10 @@ mod path_tests {
     fn server_slides_show_the_host_not_the_api_url() {
         assert_eq!(
             super::server_host("http://127.0.0.1:7272/api/v1/projects/p/slides/3"),
+            Some("127.0.0.1:7272")
+        );
+        assert_eq!(
+            super::server_host("http://127.0.0.1:7272/api/v1/images/0a1b2c"),
             Some("127.0.0.1:7272")
         );
         assert_eq!(super::server_host("/Users/me/slide.svs"), None);
