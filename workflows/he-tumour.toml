@@ -71,6 +71,7 @@ kind = "auto"
 on = "slide"
 needs = ["region"]
 command = "analysis.detect"
+args = { region_class = "settings.tumour_class" }
 outputs = ["detections"]
 basis = "assumed"
 help = "Detects nuclei and cells inside the tumour region; writes cells and cells_per_mm2."

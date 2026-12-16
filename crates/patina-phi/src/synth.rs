@@ -29,7 +29,8 @@ impl Tag {
 pub struct Page {
     pub width: u32,
     pub height: u32,
-    /// RGB pixels, `width * height * 3` bytes; grey when empty.
+    /// RGB pixels, `width * height * 3` bytes; grey when empty. Exactly
+    /// `width * height` bytes make a one-channel (greyscale) page.
     pub rgb: Vec<u8>,
     pub tags: Vec<Tag>,
     /// Tile size, for a tiled page (a pyramid level); `None` for one strip.
@@ -64,7 +65,9 @@ pub fn write_tiff(path: &Path, pages: &[Page]) -> std::io::Result<()> {
     let mut out: Vec<u8> = b"II*\0\0\0\0\0".to_vec();
     let mut prev_next: usize = 4; // where to patch the next IFD's offset
     for p in pages {
-        let n = (p.width * p.height * 3) as usize;
+        let one = (p.width * p.height) as usize;
+        let spp: usize = if p.rgb.len() == one && one > 0 { 1 } else { 3 };
+        let n = one * spp;
         let pixels = if p.rgb.len() == n {
             p.rgb.clone()
         } else {
@@ -73,10 +76,11 @@ pub fn write_tiff(path: &Path, pages: &[Page]) -> std::io::Result<()> {
         let mut tags: Vec<Tag> = vec![
             Tag::Long(256, vec![p.width]),
             Tag::Long(257, vec![p.height]),
-            Tag::Short(258, vec![8, 8, 8]),
+            Tag::Short(258, vec![8; spp]),
             Tag::Short(259, vec![1]),
-            Tag::Short(262, vec![2]),
-            Tag::Short(277, vec![3]),
+            // Black is zero for a channel, RGB otherwise.
+            Tag::Short(262, vec![if spp == 1 { 1 } else { 2 }]),
+            Tag::Short(277, vec![spp as u16]),
         ];
         if let Some(ts) = p.tile {
             // Tiles, padded at the right and bottom edges.
@@ -89,14 +93,16 @@ pub fn write_tiff(path: &Path, pages: &[Page]) -> std::io::Result<()> {
                     for y in ty * ts..(ty + 1) * ts {
                         for x in tx * ts..(tx + 1) * ts {
                             if x < p.width && y < p.height {
-                                let i = ((y * p.width + x) * 3) as usize;
-                                out.extend_from_slice(&pixels[i..i + 3]);
+                                let i = (y * p.width + x) as usize * spp;
+                                out.extend_from_slice(&pixels[i..i + spp]);
+                            } else if spp == 1 {
+                                out.push(0);
                             } else {
                                 out.extend_from_slice(&[255, 255, 255]);
                             }
                         }
                     }
-                    counts.push(ts * ts * 3);
+                    counts.push(ts * ts * spp as u32);
                 }
             }
             tags.push(Tag::Long(322, vec![ts]));
@@ -180,6 +186,53 @@ pub fn aperio_description(fields: &[(&str, &str)]) -> String {
         s.push_str(v);
     }
     s
+}
+
+/// A multichannel 8-bit OME-TIFF, one tiled page per channel, named as
+/// given, with pixels of `um` µm: how fluorescence (multiplex) slides
+/// look once unmixed.
+pub fn multiplex_ome_tiff(
+    path: &Path,
+    width: u32,
+    height: u32,
+    channels: &[(&str, Vec<u8>)],
+    um: f64,
+) -> std::io::Result<()> {
+    let n = channels.len();
+    let chans: String = channels
+        .iter()
+        .enumerate()
+        .map(|(i, (name, _))| {
+            format!(r#"<Channel ID="Channel:0:{i}" Name="{name}" SamplesPerPixel="1"/>"#)
+        })
+        .collect();
+    let planes: String = (0..n)
+        .map(|i| {
+            format!(r#"<TiffData FirstC="{i}" FirstZ="0" FirstT="0" IFD="{i}" PlaneCount="1"/>"#)
+        })
+        .collect();
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06" Creator="patina-phi synth">
+<Image ID="Image:0" Name="multiplex"><Pixels ID="Pixels:0" DimensionOrder="XYCZT" Type="uint8" SizeX="{width}" SizeY="{height}" SizeC="{n}" SizeZ="1" SizeT="1" PhysicalSizeX="{um}" PhysicalSizeY="{um}">{chans}{planes}</Pixels></Image>
+</OME>"#
+    );
+    let pages: Vec<Page> = channels
+        .iter()
+        .enumerate()
+        .map(|(i, (_, px))| Page {
+            width,
+            height,
+            rgb: px.clone(),
+            tags: if i == 0 {
+                vec![Tag::Ascii(270, xml.clone())]
+            } else {
+                Vec::new()
+            },
+            tile: Some(256),
+        })
+        .collect();
+    write_tiff(path, &pages)
 }
 
 /// A minimal OME-XML document for one RGB image, with extra XML spliced

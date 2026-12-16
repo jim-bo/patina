@@ -350,6 +350,8 @@ pub struct Task {
     /// What the run's automatic steps before this one found on the
     /// slide, one line each ("Classify tissue: tumour_mm2 2.1, ...").
     pub facts: Vec<String>,
+    /// Why it came back, when a reviewer sent it back.
+    pub note: String,
 }
 
 /// The open slide's tasks, and which slide they are for.
@@ -379,15 +381,18 @@ impl Tasks {
             };
             for (step, state) in workflow::slide_states(&t, &wf, slide) {
                 let Some(s) = t.step(&step) else { continue };
-                let Some(items) = s.sheet["items"].as_array() else {
-                    continue;
+                let items = match s.kind {
+                    StepKind::Human => match s.sheet["items"].as_array() {
+                        Some(i) => workflow::resolve_items(&t, &wf, i),
+                        None => continue,
+                    },
+                    StepKind::Review => workflow::review_items(),
+                    _ => continue,
                 };
-                if s.kind != StepKind::Human
-                    || !matches!(
-                        state,
-                        TaskState::Ready | TaskState::SentBack | TaskState::Stale | TaskState::Done
-                    )
-                {
+                if !matches!(
+                    state,
+                    TaskState::Ready | TaskState::SentBack | TaskState::Stale | TaskState::Done
+                ) {
                     continue;
                 }
                 let rec = workflow::record(slide, &wf.id, &step);
@@ -419,10 +424,15 @@ impl Tasks {
                     step_name: s.title().to_owned(),
                     help: s.help.clone(),
                     state,
-                    items: items.clone(),
+                    items,
                     answers: rec
                         .as_ref()
                         .map(|r| r.outputs.clone().into_iter().collect())
+                        .unwrap_or_default(),
+                    note: rec
+                        .as_ref()
+                        .filter(|r| r.state == TaskState::SentBack)
+                        .map(|r| r.note.clone())
                         .unwrap_or_default(),
                     by: rec.map(|r| r.by).unwrap_or_default(),
                     facts,
@@ -459,6 +469,9 @@ pub fn tasks_window(ctx: &egui::Context, tasks: &mut Tasks, pending: &mut Vec<Ed
 
 fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
     match task.state {
+        TaskState::SentBack if !task.note.is_empty() => {
+            ui.colored_label(tokens::WARNING, &task.note);
+        }
         TaskState::SentBack => {
             ui.colored_label(
                 tokens::WARNING,
@@ -511,7 +524,32 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
         } else {
             options
         };
+        // Items the slide answers itself, when the sheet is saved.
+        let counted = matches!(item["type"].as_str(), Some("annotations" | "thresholds"));
         match item["type"].as_str().unwrap_or_default() {
+            "annotations" => {
+                let class = item["class"].as_str().unwrap_or("area");
+                let want = match (item["min"].as_u64(), item["max"].as_u64()) {
+                    (Some(a), Some(b)) => format!("{a} to {b}"),
+                    (Some(a), None) => format!("at least {a}"),
+                    (None, Some(b)) => format!("at most {b}"),
+                    _ => "the".to_owned(),
+                };
+                ui.label(format!("Draw {want} {class} annotations on the slide."));
+                if let Some(n) = cur.as_u64() {
+                    ui.weak(format!("{n} when last saved"));
+                }
+            }
+            "thresholds" => {
+                let markers: Vec<&str> = item["markers"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|m| m.as_str()).collect())
+                    .unwrap_or_default();
+                ui.label(format!(
+                    "Set a threshold for {} in the Gating panel.",
+                    markers.join(", ")
+                ));
+            }
             "choice" | "accept-objects" => {
                 ui.horizontal_wrapped(|ui| {
                     for o in &options {
@@ -569,7 +607,7 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
             Some(serde_json::Value::Array(a)) => !a.is_empty(),
             Some(_) => true,
         };
-        if !optional && !answered {
+        if !optional && !answered && !counted {
             missing.push(question);
         }
         ui.add_space(4.0);

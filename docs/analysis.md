@@ -24,14 +24,16 @@ computer (below). Some training data carries non-commercial licences; check
 that it suits your use. Patina records the model, its licence and its
 SHA-256 with every run, so exports say which model made them.
 
-**Nuclei by haematoxylin** (`nuclei-threshold`) needs no model and is
-always offered. It separates the haematoxylin stain by colour
-deconvolution, smooths it, and takes each connected part above a
-threshold (0.2 optical density) of 10 to 400 µm² as a nucleus, then grows
-cells 5 µm around them, at 0.5 µm per pixel. Touching nuclei are not
-split, so dense clumps count as one; use StarDist when that matters. It
-is for brightfield (H&E, H-DAB) slides, and is what the H&E tumour
-workflow uses when StarDist is not installed.
+**Nuclei by threshold** (`nuclei-threshold`) needs no model and is
+always offered. On brightfield (H&E, H-DAB) it separates the haematoxylin
+stain by colour deconvolution and takes optical density above 0.2; on
+fluorescence it reads the nuclear channel (one named DAPI, Hoechst or
+nuclear, else the first, or `channel`) above Otsu's threshold for the
+region (or `threshold`). Each connected part of 10 to 400 µm² is a
+nucleus, and cells grow 5 µm around them, at 0.5 µm per pixel. Touching
+nuclei are not split, so dense clumps count as one; use StarDist when that
+matters. The H&E tumour and ImmunoProfile workflows use it when StarDist
+is not installed.
 
 ### Installing the models
 

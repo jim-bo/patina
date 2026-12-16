@@ -1,10 +1,14 @@
 # ImmunoProfile mIF: the clinical workflow of Alessi et al. 2025 (JCO
 # Precision Oncology, Fig 1A and Methods). Each step's `basis` says
 # whether the paper states it (sourced) or Patina assumes it.
+#
+# The slides come in unmixed (inForm or Phenochart component images, or
+# any multichannel OME-TIFF); spectral unmixing inside Patina is still to
+# come, so there is no unmix step yet.
 id = "mif-immunoprofile"
 version = 1
 name = "ImmunoProfile mIF"
-description = "Pathologist checks the H&E, technicians pick 3 to 6 ROIs and draw the tumour border for the pathologist to approve, train a cell classifier, the slide is scored for CD8, PD-1, FOXP3 and PD-L1, and a pathologist signs out."
+description = "Pathologist checks the H&E, technicians pick 3 to 6 ROIs and draw the tumour border for the pathologist to approve, set the marker thresholds, the slide is scored for CD8, PD-1, FOXP3 and PD-L1 (TPS, CPS), and a pathologist signs out."
 unit = "case"
 roles = ["pathologist", "technician"]
 sources = [
@@ -13,9 +17,9 @@ sources = [
 ]
 
 [settings]
-panel = { type = "markers", default = ["CD8", "PD-1", "PD-L1", "FOXP3", "CK"] }
-library = { type = "spectral-library", per = "batch" }
-rois = { type = "range", default = [3, 6], help = "ROIs per whole-slide image" }
+panel = { type = "markers", default = ["CD8", "PD-1", "PD-L1", "FOXP3", "CK"], help = "Markers that need a threshold before scoring" }
+tumour_marker = { type = "text", default = "CK", help = "The marker that makes a cell a tumour cell (PD-L1 TPS and CPS)" }
+detector = { type = "text", default = "", help = "Cell detector id; blank picks StarDist (fluorescence) if installed, else nuclei by threshold" }
 
 [[step]]
 id = "register"
@@ -44,33 +48,22 @@ items = [
 outcome = { from = "cells", stop_on = ["no"] }
 
 [[step]]
-id = "unmix"
-name = "Unmix"
-kind = "auto"
-on = "slide"
-needs = ["he"]
-command = "image.unmix"
-args = { library = "settings.library" }
-runs_on = "server"
-outputs = ["image:unmixed"]
-basis = "assumed"
-cite = "Not named in the paper; inForm unmixes multispectral Polaris images before analysis"
-
-[[step]]
 id = "rois"
 name = "Select ROIs and draw the tumour border"
 kind = "human"
 on = "slide"
-needs = ["unmix"]
+needs = ["he"]
 role = "technician"
 sign_off = "any"
 basis = "sourced"
 cite = "At least three and at most six ROIs were selected per WSI on the basis of predetermined metrics; technicians demarcated the tumour border"
 
+help = "Draw 3 to 6 rectangles of class ROI over representative tumour, and the tumour border as an area of class Tumor."
+
 [step.sheet]
 items = [
-  { id = "rois", type = "annotations", class = "ROI", min = 3, max = 6 },
-  { id = "border", type = "annotations", class = "Tumour", min = 1 },
+  { id = "rois", type = "annotations", question = "ROIs", class = "ROI", min = 3, max = 6 },
+  { id = "border", type = "annotations", question = "Tumour border", class = "Tumor", min = 1 },
 ]
 
 [[step]]
@@ -91,25 +84,26 @@ kind = "auto"
 on = "slide"
 needs = ["approve-rois"]
 command = "analysis.detect"
-args = { region = "rois.rois" }
+args = { region_class = "ROI" }
 outputs = ["detections"]
 basis = "assumed"
-cite = "inForm segments cells as part of its analysis"
+cite = "inForm segments cells as part of its analysis; Patina detects in the ROIs and measures every channel"
 
 [[step]]
 id = "train"
-name = "Train the cell classifier"
+name = "Set the marker thresholds"
 kind = "human"
-on = "case"
+on = "slide"
 needs = ["detect"]
 role = "technician"
 sign_off = "any"
-basis = "sourced"
-cite = "Technicians trained a random forest-based ML algorithm in inForm using representative cells"
+basis = "assumed"
+cite = "The paper's technicians trained a random forest in inForm on representative cells; Patina calls each marker by a threshold set in the Gating panel instead"
+help = "Open the Gating panel and set a threshold for each marker of the panel, checking the calls on the cells."
 
 [step.sheet]
 items = [
-  { id = "examples", type = "annotations", class = "Training", min = 1, help = "Pick positive and negative cells for each marker" },
+  { id = "markers", type = "thresholds", question = "Marker thresholds", markers = "settings.panel" },
 ]
 
 [[step]]
@@ -118,8 +112,8 @@ name = "Score"
 kind = "auto"
 on = "slide"
 needs = ["train"]
-command = "classify.cells"
-outputs = ["detections", "pairs:scores"]
+command = "multiplex.score"
+outputs = ["pairs:scores"]
 basis = "sourced"
 cite = "Densities of CD8+, PD-1+, CD8+PD-1+ and FOXP3+ cells, PD-L1 TPS and CPS"
 
@@ -147,5 +141,6 @@ kind = "auto"
 on = "case"
 needs = ["sign-out"]
 command = "report.case"
+outputs = ["file:report"]
 basis = "sourced"
 cite = "Results were reported to a clinically accessible database; images and results were retained"

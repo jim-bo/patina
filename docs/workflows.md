@@ -262,7 +262,7 @@ trained ([pixel-classifier.md](pixel-classifier.md)) with a tumour class.
 5. **Detect cells in the tumour** (automatic): cells are detected inside
    the union of the slide's areas of the tumour class, edits included.
    The detector is the run's `detector` setting; blank picks StarDist's
-   H&E model when it is installed and otherwise **Nuclei by haematoxylin**
+   H&E model when it is installed and otherwise **Nuclei by threshold**
    (`nuclei-threshold`, built in, no download; see
    [analysis.md](analysis.md)). The step keeps `cells`, `region_mm2`,
    `cells_per_mm2` and `detector`.
@@ -286,6 +286,58 @@ there.
 ![The tumour region check](screenshots/he-tumour-region.png)
 
 ![Checking the counts](screenshots/he-tumour-counts.png)
+
+## ImmunoProfile mIF
+
+`mif-immunoprofile@1` follows the clinical workflow of Alessi et al. 2025
+(JCO Precision Oncology, Fig 1A). Each step says whether the paper states
+it (*sourced*) or Patina assumes it. The slides come in **already
+unmixed**: inForm or Phenochart component images, or any multichannel
+OME-TIFF with the panel's channel names. Spectral unmixing inside Patina
+is still to come, so the template has no unmix step yet.
+
+1. **Register case** (automatic): the slide's PHI check, which the library
+   runs on import.
+2. **H&E adequacy** (pathologist, for the whole case): at least 100 tumour
+   cells on the H&E? *No* stops the case.
+3. **Select ROIs and draw the tumour border** (technician): 3 to 6 areas of
+   class `ROI` and at least one of class `Tumor`. The sheet counts them
+   when it is saved and refuses too few or too many.
+4. **Approve ROIs and border** (pathologist, a *review* step): approve, or
+   send back with a note. Sent back, the technician's sheet comes back
+   with the note ("Sent back by alice: Border misses the edge") and the
+   review waits for it again.
+5. **Detect cells** (automatic): in the union of the ROIs, then every
+   channel measured in nucleus, cytoplasm, membrane and cell. StarDist's
+   fluorescence model when installed, otherwise nuclei by threshold on
+   the DAPI channel.
+6. **Set the marker thresholds** (technician): a threshold for each marker
+   of the run's `panel` setting (CD8, PD-1, PD-L1, FOXP3, CK) in the
+   Gating panel. The sheet lists the markers still missing. The paper's
+   technicians trained a random forest in inForm; Patina calls each
+   marker by its threshold instead, so this step is marked *assumed*.
+7. **Score** (automatic): in the ROIs, cells per mm² positive for each
+   marker and for CD8+PD-1+, PD-L1 TPS (the share of tumour cells, those
+   positive for `tumour_marker`, that are PD-L1+) and CPS (PD-L1+ cells
+   per 100 tumour cells, at most 100). Kept as the step's outputs and as
+   `scores` pairs (`Score pd_l1_tps`, ...).
+8. **Approve and sign out** (pathologist, for the case): the sheet lists
+   the scores; *No* stops the case.
+9. **Report and archive** (automatic, for the case): a CSV with one row
+   per slide of the case, every step's outputs and who answered each
+   person's step, written to `reports/<run>/<case>.csv` beside the slide
+   library.
+
+A step **for the case** is answered once and kept on every slide of the
+case. Library projects run every step here; on a server project the
+detection, scoring and report steps wait, and sheets with ROI or
+threshold items can't be answered there yet.
+
+![Setting up ImmunoProfile](screenshots/mif-setup.png)
+
+![ROIs sent back with a note](screenshots/mif-sent-back.png)
+
+![Signing out with the scores](screenshots/mif-sign-out.png)
 
 ## Workflows menu
 

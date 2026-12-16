@@ -7140,6 +7140,9 @@ impl State {
                 return self.load_progress(LOCAL, &project);
             }
             _ => {
+                // The runs read the open slide's annotations and gating
+                // from the library.
+                self.project_autosave(f64::INFINITY, true);
                 let tools = lw::Tools {
                     detectors: self.detectors.clone(),
                     classifiers: self.config_dir.as_deref().map(crate::pixels::folder),

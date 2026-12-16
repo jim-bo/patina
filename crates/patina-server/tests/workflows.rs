@@ -398,12 +398,15 @@ fn templates_are_listed_shown_and_checked() {
         .filter(|t| t["runnable"] == true)
         .map(|t| t["id"].as_str().unwrap())
         .collect();
-    assert_eq!(runnable, ["phi-review", "slide-qc", "he-tumour"]);
-    let mif = list
-        .iter()
-        .find(|t| t["id"] == "mif-immunoprofile")
-        .unwrap();
-    assert!(!mif["missing"].as_array().unwrap().is_empty(), "{mif}");
+    assert_eq!(
+        runnable,
+        ["phi-review", "slide-qc", "he-tumour", "mif-immunoprofile"]
+    );
+    let cyclic = list.iter().find(|t| t["id"] == "cyclic-multiplex").unwrap();
+    assert!(
+        !cyclic["missing"].as_array().unwrap().is_empty(),
+        "{cyclic}"
+    );
 
     let mif = ok(&call(
         &t,
@@ -454,7 +457,7 @@ needs = ["zzz"]
         &t,
         tok,
         "create_workflow",
-        json!({"project": p, "name": "mIF", "template": "mif-immunoprofile"}),
+        json!({"project": p, "name": "CyCIF", "template": "cyclic-multiplex"}),
     );
     assert_eq!(e["isError"], true, "{e}");
     assert!(
