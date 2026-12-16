@@ -28,6 +28,8 @@ use patina_core::{Channels, LevelInfo, PatinaError, Result, SlideInfo, Tile, Til
 
 use crate::source::ByteSource;
 
+pub mod ann;
+
 fn bad(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("DICOM: {}", msg.into()))
 }

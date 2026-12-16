@@ -26,6 +26,23 @@ const BUILTIN_TABLES: &[(&str, &str)] = &[
     ),
 ];
 
+/// Layer tables (see [`crate::layers`]): one row per slide that a layer
+/// covers, naming the folder that holds its file.
+const LAYER_TABLES: &[(&str, &str)] = &[(
+    "tcga-uvm-nuclei.tsv",
+    include_str!("../../../catalog/tables/tcga-uvm-nuclei.tsv"),
+)];
+
+/// A built-in layer table, parsed.
+pub fn layer_table(name: &str) -> Result<SlideTable, String> {
+    let text = LAYER_TABLES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| *t)
+        .ok_or_else(|| format!("no built-in layer table {name}"))?;
+    SlideTable::parse(text).map_err(|e| format!("{name}: {e}"))
+}
+
 /// Columns every table has.
 pub const REQUIRED: &[&str] = &["series", "case", "slide", "size"];
 

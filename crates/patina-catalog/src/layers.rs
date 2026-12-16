@@ -7,6 +7,13 @@
 //! into QuPath-style GeoJSON features: locked, credited to their maker,
 //! with stable ids (`catalog-<entry>-<layer>-<n>`) so adding a layer again
 //! replaces it rather than doubling it.
+//!
+//! A layer can also come from somewhere other than the dataset's own
+//! files: a *layer table* (`table = "<name>.tsv"`, kept in
+//! `catalog/tables/`) lists, per slide, the folder that holds its file. The
+//! Imaging Data Commons nuclei outlines for TCGA slides come this way, as
+//! DICOM bulk annotations (`format = "dicom-ann"`), and become detections
+//! rather than annotations: there are hundreds of thousands per slide.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,9 +32,15 @@ pub struct Layer {
     /// The lock rows that hold the layer: this role, matched to slides by
     /// slide name.
     pub role: String,
-    /// The files' format: `asap-xml` (ASAP / CAMELYON) or `geojson`.
+    /// A layer table naming each slide's file instead of the lock (see the
+    /// module notes); empty when the files are in the lock.
+    #[serde(default)]
+    pub table: String,
+    /// The files' format: `asap-xml` (ASAP / CAMELYON), `geojson`, or
+    /// `dicom-ann` (DICOM bulk annotations).
     pub format: String,
-    /// What they become in Patina: `annotations` (the only kind yet).
+    /// What they become in Patina: `annotations`, or `detections` for
+    /// `dicom-ann` layers.
     #[serde(default = "annotations")]
     pub becomes: String,
     /// The source's group or class names mapped to Patina classes; names
@@ -46,7 +59,7 @@ fn annotations() -> String {
 }
 
 /// The formats a layer may use.
-pub const FORMATS: &[&str] = &["asap-xml", "geojson"];
+pub const FORMATS: &[&str] = &["asap-xml", "geojson", "dicom-ann"];
 
 impl Layer {
     pub(crate) fn check(&self, entry: &str) -> Result<(), String> {
@@ -66,13 +79,27 @@ impl Layer {
                 FORMATS.join(", ")
             ));
         }
-        if self.becomes != "annotations" {
+        let want = if self.format == "dicom-ann" {
+            "detections"
+        } else {
+            "annotations"
+        };
+        if self.becomes != want {
             return Err(format!(
-                "{entry}/{}: layers become annotations for now, not {:?}",
-                self.id, self.becomes
+                "{entry}/{}: a {} layer becomes {want}, not {:?}",
+                self.id, self.format, self.becomes
             ));
         }
+        if !self.table.is_empty() {
+            crate::table::layer_table(&self.table)
+                .map_err(|e| format!("{entry}/{}: {e}", self.id))?;
+        }
         Ok(())
+    }
+
+    /// True when the layer's shapes become detections.
+    pub fn detections(&self) -> bool {
+        self.becomes == "detections"
     }
 
     /// The tag written on every feature (`catalogLayer`) and the id prefix.
@@ -80,24 +107,74 @@ impl Layer {
         format!("{entry}/{}", self.id)
     }
 
-    /// The layer's file for one slide.
-    pub fn row_for<'a>(&self, lock: &'a Lock, slide: &str) -> Option<&'a LockRow> {
-        lock.rows
+    /// The layer's file for one slide: a row of the lock, or one made from
+    /// the layer table.
+    pub fn row_for(&self, lock: &Lock, slide: &str) -> Option<LockRow> {
+        if self.table.is_empty() {
+            return lock
+                .rows
+                .iter()
+                .find(|r| r.role == self.role && r.slide == slide)
+                .cloned();
+        }
+        self.table_rows().into_iter().find(|r| r.slide == slide)
+    }
+
+    /// The layer table's rows as lock rows: each an IDC series folder,
+    /// fetched (not streamed) and checked by the size the table gives.
+    pub fn table_rows(&self) -> Vec<LockRow> {
+        let Ok(t) = crate::table::layer_table(&self.table) else {
+            return Vec::new();
+        };
+        t.rows
             .iter()
-            .find(|r| r.role == self.role && r.slide == slide)
+            .map(|r| {
+                let series = t.get(r, "series");
+                LockRow {
+                    key: format!("{series}/"),
+                    url: format!("s3://idc-open-data/{series}/"),
+                    size: t.get(r, "size").parse().unwrap_or(0),
+                    checksum: String::new(),
+                    case: t.get(r, "case").to_owned(),
+                    slide: t.get(r, "slide").to_owned(),
+                    role: self.role.clone(),
+                    dataset: String::new(),
+                    stain: String::new(),
+                    licence: self.licence.clone(),
+                    action: "fetch".into(),
+                }
+            })
+            .collect()
+    }
+
+    /// The layer table's value of `column` for `slide` ("" when none), such
+    /// as the size of the image the annotations were drawn on.
+    pub fn table_value(&self, slide: &str, column: &str) -> String {
+        crate::table::layer_table(&self.table)
+            .ok()
+            .and_then(|t| {
+                t.rows
+                    .iter()
+                    .find(|r| t.get(r, "slide") == slide)
+                    .map(|r| t.get(r, column).to_owned())
+            })
+            .unwrap_or_default()
     }
 
     /// How many of the lock's slides the layer covers.
     pub fn coverage(&self, lock: &Lock) -> usize {
-        let have: std::collections::BTreeSet<&str> = lock
-            .rows
-            .iter()
-            .filter(|r| r.role == self.role)
-            .map(|r| r.slide.as_str())
-            .collect();
+        let have: std::collections::BTreeSet<String> = if self.table.is_empty() {
+            lock.rows
+                .iter()
+                .filter(|r| r.role == self.role)
+                .map(|r| r.slide.clone())
+                .collect()
+        } else {
+            self.table_rows().into_iter().map(|r| r.slide).collect()
+        };
         lock.rows
             .iter()
-            .filter(|r| r.role == "slide" && have.contains(r.slide.as_str()))
+            .filter(|r| r.role == "slide" && have.contains(&r.slide))
             .count()
     }
 
@@ -354,6 +431,42 @@ mod tests {
         assert!(layer.row_for(&lock, "normal_001").is_none());
         let n = layer.coverage(&lock);
         assert!(n > 100 && n < 399, "{n}");
+    }
+
+    #[test]
+    fn tcga_uvm_nuclei_come_from_their_layer_table() {
+        let uvm = crate::builtin()
+            .into_iter()
+            .find(|e| e.id == "tcga-uvm")
+            .unwrap();
+        let layer = &uvm.layers[0];
+        assert!(layer.detections());
+        let lock = crate::Lock::parse(include_str!(
+            "../../../catalog/locks/tcga-uvm@2026-12-13.lock.tsv"
+        ))
+        .unwrap();
+        assert_eq!(layer.coverage(&lock), 62);
+        let row = layer.row_for(&lock, "TCGA-WC-A885-01Z-00-DX1").unwrap();
+        assert_eq!(
+            row.url,
+            "s3://idc-open-data/8990f561-69de-45a9-9229-2f0540213361/"
+        );
+        assert_eq!((row.size, row.action.as_str()), (49_723_062, "fetch"));
+        assert_eq!(row.licence, "CC-BY-4.0");
+        assert_eq!(layer.table_value(&row.slide, "width"), "83663");
+        // Frozen sections have no nuclei layer.
+        assert!(layer.row_for(&lock, "TCGA-WC-A885-01A-01-TS1").is_none());
+        // A layer table must exist, and dicom-ann layers become detections.
+        let mut bad = layer.clone();
+        bad.table = "nope.tsv".into();
+        assert!(
+            bad.check("x")
+                .unwrap_err()
+                .contains("no built-in layer table")
+        );
+        let mut bad = layer.clone();
+        bad.becomes = "annotations".into();
+        assert!(bad.check("x").unwrap_err().contains("becomes detections"));
     }
 
     #[test]

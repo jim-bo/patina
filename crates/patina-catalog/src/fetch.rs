@@ -258,8 +258,28 @@ pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
 
 /// A folder row (a DICOM series): list the folder, check its total size
 /// against the lock, and fetch each file into `dest`, checked by its MD5
-/// when S3 gives one.
+/// when S3 gives one. A folder fetched before (its files add up to the
+/// lock's size, none partial) is kept without asking the source again.
 fn fetch_folder(row: &LockRow, dest: &Path) -> Result<FetchOutcome, String> {
+    if let Ok(rd) = std::fs::read_dir(dest) {
+        let files: Vec<_> = rd.flatten().collect();
+        let partial = files
+            .iter()
+            .any(|e| e.file_name().to_string_lossy().ends_with(".part"));
+        let have: u64 = files
+            .iter()
+            .filter_map(|e| e.metadata().ok())
+            .filter(|m| m.is_file())
+            .map(|m| m.len())
+            .sum();
+        if !partial && have == row.size && have > 0 {
+            return Ok(FetchOutcome {
+                path: dest.to_path_buf(),
+                downloaded: false,
+                checked: "size (fetched before)".into(),
+            });
+        }
+    }
     let rest = row
         .url
         .strip_prefix("s3://")

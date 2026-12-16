@@ -185,6 +185,7 @@ pub const CONTENTS: &[&str] = &[
     "slides",
     "region-annotations",
     "cell-labels",
+    "cell-outlines",
     "slide-labels",
     "masks",
     "cell-tables",

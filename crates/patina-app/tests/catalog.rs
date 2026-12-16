@@ -730,3 +730,238 @@ fn public_datasets_window_adds_a_study() {
             .unwrap();
     }
 }
+
+/// A DICOM bulk annotations file as IDC writes the Pan-Cancer nuclei: one
+/// group of polygons with an area each. Padded with Data Set Trailing
+/// Padding to `size` bytes, so it passes the layer table's size check.
+fn nuclei_file(slide: &str, size: usize) -> Vec<u8> {
+    fn el(out: &mut Vec<u8>, g: u16, e: u16, vr: &[u8; 2], v: &[u8]) {
+        out.extend_from_slice(&g.to_le_bytes());
+        out.extend_from_slice(&e.to_le_bytes());
+        out.extend_from_slice(vr);
+        if matches!(vr, b"OB" | b"OF" | b"OL" | b"SQ") {
+            out.extend_from_slice(&[0, 0]);
+            out.extend_from_slice(&(v.len() as u32).to_le_bytes());
+        } else {
+            out.extend_from_slice(&(v.len() as u16).to_le_bytes());
+        }
+        out.extend_from_slice(v);
+    }
+    fn s(v: &str) -> Vec<u8> {
+        let mut b = v.as_bytes().to_vec();
+        if b.len() % 2 == 1 {
+            b.push(b' ');
+        }
+        b
+    }
+    fn item(body: Vec<u8>) -> Vec<u8> {
+        let mut out = vec![0xFE, 0xFF, 0x00, 0xE0];
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend(body);
+        out
+    }
+    fn code(value: &str, meaning: &str) -> Vec<u8> {
+        let mut i = Vec::new();
+        el(&mut i, 0x0008, 0x0100, b"SH", &s(value));
+        el(&mut i, 0x0008, 0x0104, b"LO", &s(meaning));
+        item(i)
+    }
+    let mut out = vec![0u8; 128];
+    out.extend_from_slice(b"DICM");
+    let mut meta = Vec::new();
+    el(&mut meta, 0x0002, 0x0010, b"UI", b"1.2.840.10008.1.2.1\0");
+    el(
+        &mut out,
+        0x0002,
+        0x0000,
+        b"UL",
+        &(meta.len() as u32).to_le_bytes(),
+    );
+    out.extend(meta);
+    el(&mut out, 0x0008, 0x0060, b"CS", &s("ANN"));
+    el(&mut out, 0x0040, 0x0512, b"LO", &s(slide));
+    el(&mut out, 0x006A, 0x0001, b"CS", &s("2D"));
+    let pts: Vec<u8> = [
+        100.0f32, 100.0, 110.0, 100.0, 105.0, 110.0, // a triangle
+        200.0, 200.0, 210.0, 200.0, 210.0, 210.0, 200.0, 210.0, // a square
+    ]
+    .iter()
+    .flat_map(|x| x.to_le_bytes())
+    .collect();
+    let idx: Vec<u8> = [1u32, 7].iter().flat_map(|x| x.to_le_bytes()).collect();
+    let area: Vec<u8> = [12.5f32, 25.0]
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    let mut g = Vec::new();
+    el(&mut g, 0x0066, 0x0016, b"OF", &pts);
+    el(&mut g, 0x0066, 0x0040, b"OL", &idx);
+    let mut vals = Vec::new();
+    el(&mut vals, 0x0066, 0x0125, b"OF", &area);
+    let mut m = Vec::new();
+    el(
+        &mut m,
+        0x0040,
+        0x08EA,
+        b"SQ",
+        &code("um2", "square micrometer"),
+    );
+    el(&mut m, 0x0040, 0xA043, b"SQ", &code("42798000", "Area"));
+    el(&mut m, 0x0066, 0x0132, b"SQ", &item(vals));
+    el(&mut g, 0x0066, 0x0121, b"SQ", &item(m));
+    el(&mut g, 0x006A, 0x0005, b"LO", &s("Nuclei"));
+    el(&mut g, 0x006A, 0x000A, b"SQ", &code("84640000", "Nucleus"));
+    el(&mut g, 0x006A, 0x000C, b"UL", &2u32.to_le_bytes());
+    el(&mut g, 0x0070, 0x0023, b"CS", &s("POLYGON"));
+    el(&mut out, 0x006A, 0x0002, b"SQ", &item(g));
+    let pad = size - out.len() - 12;
+    el(&mut out, 0xFFFC, 0xFFFC, b"OB", &vec![0u8; pad]);
+    assert_eq!(out.len(), size);
+    out
+}
+
+/// The IDC nuclei layer on a TCGA-UVM slide: adding the slide to a project
+/// fetches its annotation series (here already in the files folder) and
+/// stores the nuclei as detections with their areas, parented to the
+/// layer, beside the slide's other detections. Adding the layer again
+/// replaces them. With `PATINA_NETWORK_TESTS` the real series is fetched
+/// from IDC instead (50 MB, 176,866 nuclei).
+#[test]
+fn tcga_uvm_nuclei_come_as_detections() {
+    use patina_core::project::ProjectStore;
+    let live = std::env::var_os("PATINA_NETWORK_TESTS").is_some();
+    let slide = "TCGA-WC-A885-01Z-00-DX1";
+    let series = "8990f561-69de-45a9-9229-2f0540213361";
+    let config = temp_dir("nuclei");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog-locks/tcga-uvm@2026-12-13.lock.tsv"),
+        include_str!("../../../catalog/locks/tcga-uvm@2026-12-13.lock.tsv"),
+    )
+    .unwrap();
+    if !live {
+        let dir = config.join("catalog-files/tcga-uvm").join(series);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ann.dcm"), nuclei_file(slide, 49_723_062)).unwrap();
+    }
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let show = run(&mut h, "catalog.show", json!({ "id": "tcga-uvm" }));
+    assert_eq!(show["layers"][0]["id"], "nuclei", "{show}");
+    assert_eq!(show["layers"][0]["becomes"], "detections", "{show}");
+    assert_eq!(show["layers"][0]["slides"], 62, "{show}");
+
+    let path = config.join("uvm.patina");
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path.to_string_lossy(), "name": "UVM" }),
+    );
+    let r = run(
+        &mut h,
+        "catalog.add-to-project",
+        json!({ "id": "tcga-uvm", "slides": [slide, "TCGA-WC-A885-01A-01-TS1"] }),
+    );
+    assert_eq!(r["added"], 2, "{r}");
+    let l = &r["layers"][0];
+    assert_eq!(l["failed"], json!([]), "{r}");
+    let want = if live { 176_866 } else { 2 };
+    assert_eq!(
+        (
+            l["slides"].as_u64(),
+            l["shapes"].as_u64(),
+            l["without"].as_u64()
+        ),
+        (Some(1), Some(want), Some(1)),
+        "{r}"
+    );
+
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let sid = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"].as_str().is_some_and(|n| n.starts_with(slide)))
+        .unwrap_or_else(|| panic!("{slides}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let pid = run(&mut h, "project.info", json!({}))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let store = patina_project::LocalStore::open(config.join("library.db"), "test").unwrap();
+    let read = |store: &patina_project::LocalStore| {
+        let b = pollster::block_on(store.load_detections(&pid, &sid))
+            .unwrap()
+            .expect("detections stored");
+        patina_core::Detections::decode(&b).unwrap()
+    };
+    let d = read(&store);
+    assert_eq!(d.len() as u64, want);
+    let area = d.column_index("Nucleus: Area µm^2").expect("area column");
+    assert!(d.value(0, area) > 0.0);
+    assert_eq!(d.items()[0].parent.as_deref(), Some("tcga-uvm/nuclei"));
+    assert!(d.items()[0].nucleus.len() >= 3);
+    assert_eq!(d.runs.last().unwrap()["catalogLayer"], "tcga-uvm/nuclei");
+    if !live {
+        assert_eq!(d.value(1, area), 25.0);
+        assert_eq!(
+            d.items()[0].nucleus,
+            vec![[100.0, 100.0], [110.0, 100.0], [105.0, 110.0]]
+        );
+    }
+
+    if live && let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        // The streamed slide with its nuclei, around a nucleus mid-list.
+        let [x, y] = d.centroid(d.len() / 2);
+        let (x, y) = (f64::from(x), f64::from(y));
+        run(&mut h, "project.open-slide", json!({"slide": sid}));
+        settle(&mut h);
+        run(
+            &mut h,
+            "view.set",
+            json!({"region": [x - 400.0, y - 250.0, x + 400.0, y + 250.0]}),
+        );
+        settle(&mut h);
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("tcga-uvm-nuclei.png"))
+            .unwrap();
+    }
+
+    // A detection of one's own, then the layer again: replaced, not doubled.
+    let mut mine = d.clone();
+    mine.append(
+        &["Nucleus: Area µm^2".to_owned()],
+        vec![(
+            patina_core::Detection {
+                nucleus: vec![[0.0, 0.0], [5.0, 0.0], [0.0, 5.0]],
+                ..Default::default()
+            },
+            vec![1.0],
+        )],
+    );
+    pollster::block_on(store.save_detections(&pid, &sid, Some(mine.encode()))).unwrap();
+    let again = run(&mut h, "catalog.add-layer", json!({ "id": "tcga-uvm" }));
+    assert_eq!(again["layers"][0]["shapes"].as_u64(), Some(want), "{again}");
+    let d = read(&store);
+    assert_eq!(d.len() as u64, want + 1);
+    assert_eq!(
+        d.items().iter().filter(|x| x.parent.is_none()).count(),
+        1,
+        "own detection kept"
+    );
+    assert_eq!(
+        d.runs
+            .iter()
+            .filter(|r| r["catalogLayer"] == "tcga-uvm/nuclei")
+            .count(),
+        1
+    );
+}

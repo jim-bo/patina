@@ -635,6 +635,9 @@ fn apply_layers<H: CatalogHost>(
         && touched.contains(&open)
     {
         h.sync_open_annotations(&open);
+        if layers.iter().any(|l| l.detections()) {
+            h.sync_open_detections(&open);
+        }
     }
     Ok(out)
 }
@@ -657,11 +660,17 @@ pub(crate) fn layers_onto(
     let mut out = Vec::new();
     let mut touched = std::collections::BTreeSet::new();
     for layer in layers {
-        let todo: Vec<(&String, &patina_catalog::LockRow)> = slides
+        if layer.detections() {
+            let (summary, t) = detection_layer_onto(store, p, entry, lock, layer, slides, dir);
+            out.push(summary);
+            touched.extend(t);
+            continue;
+        }
+        let todo: Vec<(&String, patina_catalog::LockRow)> = slides
             .iter()
             .filter_map(|(sid, name)| layer.row_for(lock, name).map(|r| (sid, r)))
             .collect();
-        let rows: Vec<&patina_catalog::LockRow> = todo.iter().map(|(_, r)| *r).collect();
+        let rows: Vec<&patina_catalog::LockRow> = todo.iter().map(|(_, r)| r).collect();
         let texts = fetch_texts(&rows, dir);
         let tag = layer.tag(&entry.id);
         let (mut done, mut shapes) = (0usize, 0usize);
@@ -698,6 +707,185 @@ pub(crate) fn layers_onto(
         }));
     }
     (out, touched)
+}
+
+/// A detection layer (DICOM bulk annotations, such as IDC's nuclei) on
+/// project slides: each slide's annotation series is fetched into `dir`
+/// (checked by size and MD5), read, and its shapes replace the layer's
+/// earlier detections on the slide; the slide's other detections stay. The
+/// layer's detections carry its tag as their parent, so they can be told
+/// apart, and the slide's detection runs record where they came from.
+fn detection_layer_onto(
+    store: &dyn patina_core::project::ProjectStore,
+    p: &patina_core::project::ProjectId,
+    entry: &Entry,
+    lock: &Lock,
+    layer: &patina_catalog::Layer,
+    slides: &[(String, String)],
+    dir: &std::path::Path,
+) -> (Value, std::collections::BTreeSet<String>) {
+    let todo: Vec<(&String, patina_catalog::LockRow)> = slides
+        .iter()
+        .filter_map(|(sid, name)| layer.row_for(lock, name).map(|r| (sid, r)))
+        .collect();
+    let tag = layer.tag(&entry.id);
+    let (mut done, mut shapes) = (0usize, 0usize);
+    let mut failed = Vec::new();
+    let mut touched = std::collections::BTreeSet::new();
+    for (sid, row) in &todo {
+        match detection_layer_slide(store, p, entry, layer, &tag, sid, row, dir) {
+            Ok(n) => {
+                done += 1;
+                shapes += n;
+                touched.insert((*sid).clone());
+            }
+            Err(e) => failed.push(json!({"slide": row.slide, "error": e})),
+        }
+    }
+    (
+        json!({
+            "layer": layer.id,
+            "title": layer.title,
+            "maker": layer.maker,
+            "becomes": "detections",
+            "slides": done,
+            "shapes": shapes,
+            "without": slides.len() - todo.len(),
+            "failed": failed,
+        }),
+        touched,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn detection_layer_slide(
+    store: &dyn patina_core::project::ProjectStore,
+    p: &patina_core::project::ProjectId,
+    entry: &Entry,
+    layer: &patina_catalog::Layer,
+    tag: &str,
+    sid: &str,
+    row: &patina_catalog::LockRow,
+    dir: &std::path::Path,
+) -> Result<usize, String> {
+    use crate::loader::block_on;
+    let got = patina_catalog::fetch(row, dir)?;
+    let mut files = Vec::new();
+    dicom_files(&got.path, &mut files);
+    if files.is_empty() {
+        return Err(format!("{}: no DICOM files", got.path.display()));
+    }
+    let mut rows: Vec<(patina_core::Detection, Vec<f32>)> = Vec::new();
+    let mut columns: Vec<String> = Vec::new();
+    for f in &files {
+        let bytes = std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()))?;
+        let ann = patina_slide::read_annotations(&bytes).map_err(|e| e.to_string())?;
+        if let Some(c) = &ann.container
+            && c != &row.slide
+        {
+            return Err(format!(
+                "{} was drawn on slide {c}, not {}",
+                f.display(),
+                row.slide
+            ));
+        }
+        for g in ann.groups {
+            let prefix = match g.property.as_deref() {
+                Some(p) if !p.is_empty() => format!("{p}: "),
+                _ => String::new(),
+            };
+            let at: Vec<usize> = g
+                .measurements
+                .iter()
+                .map(|m| {
+                    let name = format!("{prefix}{} {}", m.name, ucum(&m.unit));
+                    let name = name.trim_end().to_owned();
+                    columns.iter().position(|c| *c == name).unwrap_or_else(|| {
+                        columns.push(name);
+                        columns.len() - 1
+                    })
+                })
+                .collect();
+            for (i, mut ring) in g.shapes.into_iter().enumerate() {
+                if ring.len() > 1 && ring.first() == ring.last() {
+                    ring.pop();
+                }
+                if ring.len() < 3 {
+                    continue;
+                }
+                let mut vals = vec![f32::NAN; columns.len()];
+                for (m, &c) in g.measurements.iter().zip(&at) {
+                    vals[c] = m.values.get(i).copied().unwrap_or(f32::NAN);
+                }
+                rows.push((
+                    patina_core::Detection {
+                        nucleus: ring,
+                        parent: Some(tag.to_owned()),
+                        ..Default::default()
+                    },
+                    vals,
+                ));
+            }
+        }
+    }
+    // Rows made before a later group added columns are shorter; pad them.
+    for (_, v) in &mut rows {
+        v.resize(columns.len(), f32::NAN);
+    }
+    let n = rows.len();
+    let mut dets =
+        match block_on(store.load_detections(p, &sid.to_owned())).map_err(|e| e.to_string())? {
+            Some(b) => patina_core::Detections::decode(&b)?,
+            None => patina_core::Detections::new(),
+        };
+    dets.remove_where(|d, _| d.parent.as_deref() == Some(tag));
+    dets.runs
+        .retain(|r| r["catalogLayer"].as_str() != Some(tag));
+    dets.append(&columns, rows);
+    let licence = if layer.licence.is_empty() {
+        &entry.licence
+    } else {
+        &layer.licence
+    };
+    dets.runs.push(json!({
+        "catalogLayer": tag,
+        "model": layer.title,
+        "maker": layer.maker,
+        "licence": licence,
+        "source": row.url,
+        "detections": n,
+        "time": crate::actions::now_rfc3339(),
+    }));
+    block_on(store.save_detections(p, &sid.to_owned(), Some(dets.encode())))
+        .map_err(|e| e.to_string())?;
+    Ok(n)
+}
+
+/// The `.dcm` files in a fetched series folder (and its subfolders).
+fn dicom_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            dicom_files(&p, out);
+        } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dcm")) {
+            out.push(p);
+        }
+    }
+}
+
+/// A UCUM unit as Patina's measurement names write it (`um2` is `µm^2`).
+fn ucum(unit: &str) -> String {
+    match unit {
+        "um2" => "µm^2".into(),
+        "um" => "µm".into(),
+        "mm2" => "mm^2".into(),
+        "1" | "{ratio}" => String::new(),
+        u => u.to_owned(),
+    }
 }
 
 /// `catalog.add-layer`: put a dataset's annotation layers on the slides of
@@ -773,16 +961,34 @@ pub(crate) fn layer_message(out: &[Value]) -> String {
         if n == 0 && failed == 0 {
             continue;
         }
+        let what = if l["becomes"] == "detections" {
+            "detections"
+        } else {
+            "shapes"
+        };
         m.push_str(&format!(
-            ", with {} on {n} slides ({} shapes)",
+            ", with {} on {n} slides ({} {what})",
             l["title"].as_str().unwrap_or_default(),
-            l["shapes"].as_u64().unwrap_or(0)
+            fmt_count(l["shapes"].as_u64().unwrap_or(0))
         ));
         if failed > 0 {
             m.push_str(&format!(", {failed} layer files failed"));
         }
     }
     m
+}
+
+/// 1234567 as "1,234,567".
+fn fmt_count(n: u64) -> String {
+    let d = n.to_string();
+    let mut out = String::new();
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 pub struct CatalogCommands;
@@ -922,7 +1128,7 @@ impl Extension for CatalogCommands {
             )
             .hidden()
             .requires(patina_core::Action::Annotate)
-            .describe("Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-<dataset>-<layer>-<n>. Adding a layer again replaces its shapes; other annotations stay."),
+            .describe("Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-<dataset>-<layer>-<n>; detection layers (such as IDC's nuclei on TCGA-UVM) become detections whose parent is <dataset>/<layer>. Adding a layer again replaces its shapes or detections; other annotations and detections stay."),
         );
     }
 }

@@ -1996,6 +1996,17 @@ impl Viewer for State {
         }
     }
 
+    fn sync_open_detections(&mut self, slide: &str) {
+        let open = self
+            .project
+            .as_ref()
+            .and_then(|p| p.open.as_ref())
+            .is_some_and(|o| o.slide == slide);
+        if open && self.reload_detections().is_ok() {
+            self.hidden.remove(&Layer::Detections);
+        }
+    }
+
     fn sync_open_annotations(&mut self, slide: &str) {
         let Some(p) = &mut self.project else { return };
         let Some(open) = &mut p.open else { return };
