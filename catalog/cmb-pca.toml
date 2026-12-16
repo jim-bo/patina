@@ -1,0 +1,32 @@
+# CMB-PCA (Cancer Moonshot Biobank, prostate cancer) slides as the Imaging
+# Data Commons keeps them: DICOM whole-slide images, one series folder per
+# slide in s3://idc-open-data, converted by IDC. Checked 2026-12-16: 66
+# slides from 50 patients (63 prostate, 3 lung), formalin-fixed and paraffin
+# embedded, JPEG tiles. Listed in catalog/tables/cmb-pca.tsv, made with
+# scripts/make-idc-table.py from idc-index-data 25.1.1.
+schema = 1
+id = "cmb-pca"
+version = "idc-v25"
+title = "CMB-PCA: Cancer Moonshot Biobank prostate cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_pca"
+citation = "Clunie, CMB-PCA: DICOM converted Slide Microscopy images for the Cancer Moonshot Biobank initiative Prostate Cancer collection, doi:10.5281/zenodo.13993798"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the IDC conversion (doi:10.5281/zenodo.13993798) and the Cancer Moonshot Biobank collection (doi:10.7937/25t7-6y12)."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 66
+size_bytes = 48011668900
+description = "66 FFPE slides from 50 patients of the Cancer Moonshot Biobank prostate cancer cohort (63 prostate, 3 lung), collected during standard-of-care treatment at community oncology sites. Case is the biobank patient id; the patients' radiology is in IDC too. Served by IDC as DICOM, streamed tile by tile."
+
+organs = ["prostate", "lung"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_pca"
+table = "cmb-pca.tsv"
