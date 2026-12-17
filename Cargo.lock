@@ -5506,7 +5506,7 @@ checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 
 [[package]]
 name = "patina-analysis"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "candle-core",
@@ -5528,7 +5528,7 @@ dependencies = [
 
 [[package]]
 name = "patina-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "egui",
  "patina-core",
@@ -5537,7 +5537,7 @@ dependencies = [
 
 [[package]]
 name = "patina-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "apple-native-keyring-store",
  "axum",
@@ -5587,7 +5587,7 @@ dependencies = [
 
 [[package]]
 name = "patina-catalog"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "md-5",
  "patina-core",
@@ -5606,7 +5606,7 @@ dependencies = [
 
 [[package]]
 name = "patina-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "geo",
@@ -5621,7 +5621,7 @@ dependencies = [
 
 [[package]]
 name = "patina-ext-example"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "patina-analysis",
  "patina-api",
@@ -5629,7 +5629,7 @@ dependencies = [
 
 [[package]]
 name = "patina-macos"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -5638,7 +5638,7 @@ dependencies = [
 
 [[package]]
 name = "patina-phi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "dicom-core",
@@ -5669,7 +5669,7 @@ dependencies = [
 
 [[package]]
 name = "patina-project"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "patina-core",
@@ -5682,7 +5682,7 @@ dependencies = [
 
 [[package]]
 name = "patina-register"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "patina-analysis",
@@ -5694,7 +5694,7 @@ dependencies = [
 
 [[package]]
 name = "patina-remote"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -5714,7 +5714,7 @@ dependencies = [
 
 [[package]]
 name = "patina-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
@@ -5756,7 +5756,7 @@ dependencies = [
 
 [[package]]
 name = "patina-slide"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "criterion",
@@ -5782,7 +5782,7 @@ dependencies = [
 
 [[package]]
 name = "patina-stats"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "pem"
