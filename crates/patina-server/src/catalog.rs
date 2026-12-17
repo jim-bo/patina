@@ -37,12 +37,12 @@ use crate::jobs::JobSpec;
 use crate::server::{Caller, Server, St, p_id};
 
 impl Server {
-    fn catalog_entries(&self) -> Vec<Entry> {
+    pub(crate) fn catalog_entries(&self) -> Vec<Entry> {
         let dir = self.config().data_dir.join("catalog");
         patina_catalog::all(&[dir.as_path()]).0
     }
 
-    fn catalog_entry(&self, id: &str) -> ApiResult<Entry> {
+    pub(crate) fn catalog_entry(&self, id: &str) -> ApiResult<Entry> {
         let all = self.catalog_entries();
         patina_catalog::find(&all, id)
             .cloned()

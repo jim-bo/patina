@@ -11528,6 +11528,14 @@
                 "type": "null"
               }
             ]
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "The server refuses every change (`[server] read_only`, or a\npublished read-only snapshot): clients hide editing and analysis."
+          },
+          "anonymous": {
+            "type": "boolean",
+            "description": "Nobody signs in: every request is anonymous (a published read-only\nsnapshot, `patina-server publish-static`). Clients skip sign-in."
           }
         }
       },

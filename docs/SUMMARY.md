@@ -26,6 +26,7 @@
 - [Single sign-on](sign-in.md)
 - [Front page, sign-in page and themes](site.md)
 - [Running a public server](deploy.md)
+- [A view-only site](view-only.md)
 - [Patina in the browser](web.md)
 - [Reader studies](studies.md)
 
