@@ -378,6 +378,7 @@ pub(crate) async fn candidates(
                 .await?;
             st.db
                 .add_revision(&p, &s.id, revision, &c.user.login, count, &json_text)?;
+            st.prune_revisions(&p, &s.id);
             st.audit(
                 &c.user,
                 "review_candidates",

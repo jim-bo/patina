@@ -487,6 +487,13 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
+    /// Try a server as a guest (one with `[guests]`): a new account with no
+    /// password. Returns the server as JSON.
+    fn sign_in_guest(&mut self, url: &str) -> Result<Value, String> {
+        let _ = url;
+        Err("servers are not available here".into())
+    }
+
     /// What a server offers for signing in (methods and single sign-on
     /// providers), without signing in.
     fn sign_in_methods(&mut self, url: &str) -> Result<Value, String> {

@@ -138,6 +138,7 @@ fn quotas_hold_per_person() {
             max_features_per_slide: 2,
             max_projects_per_user: 1,
             max_annotation_mb_per_user: 1,
+            max_revisions_per_slide: 2,
             ..Default::default()
         };
     });
@@ -183,6 +184,11 @@ fn quotas_hold_per_person() {
     // The administrator is not counted.
     let admin_set: AnnotationSet = b!(admin.load_annotations(&p, &s)).unwrap();
     assert_eq!(features(&admin_set), 2);
+    // The history keeps the newest two saves.
+    save(&alice, &p, &s, vec![point("a", "a")]).unwrap();
+    save(&alice, &p, &s, vec![point("b", "b")]).unwrap();
+    let kept = b!(alice.annotation_revisions(&p, &s)).unwrap();
+    assert_eq!(kept.len(), 2, "{kept:?}");
 }
 
 fn features(set: &AnnotationSet) -> usize {
@@ -427,14 +433,16 @@ fn guests_try_the_server_without_an_account() {
     assert_eq!(mine.group.name, format!("personal-{name}"));
     assert!(g.server_projects().unwrap()[0].expires_at.is_some());
 
-    // Two an hour here.
-    assert_eq!(guest(&t).status(), 200);
+    // Two an hour here; apps use ServerStore::guest.
+    let second = ServerStore::guest(&t.url, &ConnectOptions::default()).unwrap();
+    assert!(second.login_name().starts_with("guest-"));
     let r = guest(&t);
     assert_eq!(r.status(), 429);
     assert!(r.headers().contains_key("retry-after"));
 
     // Signed out, a guest can never come back: the account is closed.
     assert_eq!(t.server.close_finished_guests(), 0, "both still signed in");
+    drop(second);
     g.logout().unwrap();
     {
         let c = rusqlite::Connection::open(t.dir.path().join("server.db")).unwrap();

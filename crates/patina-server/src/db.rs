@@ -941,6 +941,19 @@ impl Db {
         Ok(())
     }
 
+    /// Keep only the newest `keep` saved versions of a slide's annotations.
+    pub fn prune_revisions(&self, project: &str, slide: &str, keep: usize) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "DELETE FROM annotation_revision WHERE project = ?1 AND slide = ?2
+                 AND revision NOT IN (SELECT revision FROM annotation_revision
+                   WHERE project = ?1 AND slide = ?2 ORDER BY revision DESC LIMIT ?3)",
+                params![project, slide, keep as i64],
+            )
+        })?;
+        Ok(())
+    }
+
     pub fn revisions(&self, project: &str, slide: &str) -> Result<Vec<RevisionInfo>> {
         self.with(|c| {
             let mut s = c.prepare(
