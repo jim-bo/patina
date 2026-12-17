@@ -15,6 +15,8 @@ name: Release
 # and tag runs restore it and recompile only what changed since. To warm it
 # right before a release, run this workflow by hand on main.
 #
+# The server bundle and its Docker image (job `server`) go with Linux.
+#
 # Platforms: tag and scheduled runs build only macOS for now (the user's call,
 # to keep releases fast). To build Linux and Windows again, set the repository
 # variable RELEASE_PLATFORMS (Settings > Secrets and variables > Actions >
@@ -138,6 +140,74 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The server bundle (patina-server, the browser build and the docs) and
+  # its Docker image, ghcr.io/<owner>/patina-server. Built with Linux: on
+  # tags when RELEASE_PLATFORMS has "linux". The image is pushed only for
+  # tags; manual and weekly runs just build it.
+  server:
+    name: server bundle and image (linux x86_64)
+    needs: version
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'linux')
+      || github.event_name != 'workflow_dispatch' && contains(vars.RELEASE_PLATFORMS || 'macos', 'linux')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TRUNK_VERSION: "0.22.2"
+      MDBOOK_VERSION: "0.5.3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-server
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install trunk and mdbook
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 3 "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
+          curl -fsSL --retry 3 "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: packaging/server/build-server.sh "${{ needs.version.outputs.version }}" dist
+      - uses: docker/setup-buildx-action@v3
+      - name: Sign in to the GitHub container registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Image names
+        id: img
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/patina-server"
+          tags="$repo:${{ needs.version.outputs.version }}"
+          if [ "${{ needs.version.outputs.prerelease }}" = "false" ]; then
+            tags="$tags,$repo:latest"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - name: Build (and for tags push) the image
+        uses: docker/build-push-action@v6
+        with:
+          context: dist/server-bundle
+          file: deploy/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.img.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-server
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   macos:
     name: macos universal (dmg)
     needs: version
@@ -172,7 +242,7 @@ jobs:
 
   publish:
     name: publish GitHub Release
-    needs: [version, linux, windows, macos]
+    needs: [version, linux, server, windows, macos]
     # Platforms left out by RELEASE_PLATFORMS are skipped, not failed, so
     # publish whatever was built as long as nothing failed.
     if: >-

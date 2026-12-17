@@ -1,0 +1,65 @@
+# server.toml for a public demo: slides from public datasets only, guests,
+# personal projects that expire, limits, behind Cloudflare Tunnel.
+# docs/deploy.md walks through it; docs/server.md explains every setting.
+# Put it in the data folder (/data in the Docker image).
+
+[server]
+public_url = "https://patina.bio"
+trusted_proxy = "cloudflare"   # take the visitor's address from CF-Connecting-IP
+read_only = false              # true while upgrading or restoring a backup
+
+[auth]
+# Passwords for administrators only; everyone else signs in through Auth0.
+disable_passwords = true
+
+[[auth.oidc]]
+id = "auth0"
+label = "Sign in"
+# Your Auth0 tenant (or its custom domain), with the trailing slash.
+issuer = "https://YOUR-TENANT.us.auth0.com/"
+client_id = "YOUR-CLIENT-ID"
+client_secret_file = "/data/auth0.secret"
+
+[guests]
+enabled = true
+per_hour = 100
+per_address_per_day = 5
+
+[slides]
+sources = "catalog"
+allowed_prefixes = [
+  "s3://camelyon-dataset/",
+  "s3://tcga-2-open/",
+  "s3://idc-open-data/",
+  "s3://lin-2023-orion-crc/",
+]
+public_tiles = true
+
+[limits]
+max_request_mb = 8
+max_features_per_slide = 20000
+max_vertices_per_feature = 5000
+max_annotation_mb_per_user = 50
+max_revisions_per_slide = 50
+max_projects_per_user = 5
+personal_groups = true
+idle_days = 14
+analysis_admins_only = true
+
+[limits.rate]
+api_per_sec = 20
+api_burst = 60
+tiles_per_sec = 200
+tiles_burst = 400
+mcp_per_minute = 60
+
+[site]
+name = "Patina"
+tagline = "Pathology slides in the browser, for people and agents"
+theme_dir = "/data/theme"
+notice = "Testing only. Do not upload or add patient data. Usage is logged."
+
+[site.terms]
+version = "2026-12"
+title = "Terms of use"
+file = "terms.md"

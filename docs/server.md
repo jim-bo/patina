@@ -129,7 +129,8 @@ refuses updates and deletes of its rows.
 ## A server open to the public
 
 A server anyone can sign in to (a demo, a teaching server) needs a few
-switches that a lab server does not. All are off unless `server.toml` turns
+switches that a lab server does not. [Running a public server](deploy.md) sets one up
+on a small VM behind Cloudflare. All are off unless `server.toml` turns
 them on; a zero means no limit.
 
 ```toml

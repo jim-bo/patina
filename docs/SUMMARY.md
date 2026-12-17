@@ -24,6 +24,7 @@
 - [The Patina server](server.md)
 - [Single sign-on](sign-in.md)
 - [Front page, sign-in page and themes](site.md)
+- [Running a public server](deploy.md)
 - [Patina in the browser](web.md)
 - [Reader studies](studies.md)
 
