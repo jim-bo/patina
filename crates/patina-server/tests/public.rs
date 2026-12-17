@@ -7,7 +7,7 @@ use std::sync::Arc;
 use patina_core::project::{AnnotationSet, NewSlide, ProjectStore};
 use patina_core::{GroupRole, PatinaError, PermissionLevel};
 use patina_remote::{ConnectOptions, ServerStore};
-use patina_server::limits::{LimitsConfig, RateConfig, SlideSources, SlidesConfig};
+use patina_server::limits::{GuestsConfig, LimitsConfig, RateConfig, SlideSources, SlidesConfig};
 use patina_server::{Config, Server, auth};
 use serde_json::{Value, json};
 
@@ -98,6 +98,7 @@ fn a_catalog_only_server_takes_public_datasets_alone() {
         c.slides = SlidesConfig {
             sources: SlideSources::Catalog,
             allowed_prefixes: vec!["s3://camelyon-dataset/".into()],
+            ..Default::default()
         };
     });
     let admin = login(&t, "admin");
@@ -284,4 +285,167 @@ fn requests_are_limited_per_caller() {
     assert!(r.headers().contains_key("retry-after"));
     // Behind Cloudflare, another visitor has a bucket of their own.
     assert_eq!(ask("203.0.113.2").status(), 200);
+}
+
+/// The first slide's image URL in `p`, as clients get it.
+fn image_of(t: &TestServer, who: &ServerStore, p: &str) -> String {
+    let body = agent()
+        .get(format!("{}/api/v1/projects/{p}/slides", t.url))
+        .header("Authorization", format!("Bearer {}", who.token()))
+        .call()
+        .unwrap()
+        .body_mut()
+        .read_to_string()
+        .unwrap();
+    let r: Value = serde_json::from_str(&body).unwrap();
+    let uri = r[0]["uri"].as_str().unwrap_or_default().to_owned();
+    let at = uri.find("/api/v1/images/").expect("an image URL");
+    uri[at..].to_owned()
+}
+
+#[test]
+fn private_images_need_a_sign_in() {
+    let t = start(|c| c.slides.public_tiles = true);
+    let admin = login(&t, "admin");
+    let p = admin.create_project("Lab", "", None).unwrap().info.id;
+    b!(admin.add_slide(
+        &p,
+        NewSlide {
+            uri: "patina:demo".into(),
+            ..Default::default()
+        }
+    ))
+    .unwrap();
+    let image = image_of(&t, &admin, &p);
+    // A file of the server's own is never public, whatever the setting.
+    let tile = format!("{}{image}/tiles/0/0/0", t.url);
+    let r = agent().get(&tile).call().unwrap();
+    assert_eq!(r.status(), 401);
+    let r = agent()
+        .get(&tile)
+        .header("Authorization", format!("Bearer {}", admin.token()))
+        .call()
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let cache = r.headers()["cache-control"].to_str().unwrap().to_owned();
+    assert!(cache.starts_with("private"), "{cache}");
+    // A token that doesn't work is refused, not taken for nobody.
+    let r = agent()
+        .get(&tile)
+        .header("Authorization", "Bearer nonsense")
+        .call()
+        .unwrap();
+    assert_eq!(r.status(), 401);
+}
+
+/// Streams one CAMELYON16 tile from the public bucket, so it runs with
+/// `PATINA_NETWORK_TESTS=1`; `SlidesConfig::is_public` is tested offline.
+#[test]
+fn public_dataset_tiles_need_no_sign_in() {
+    if std::env::var_os("PATINA_NETWORK_TESTS").is_none() {
+        eprintln!("skipped: set PATINA_NETWORK_TESTS=1 to stream a CAMELYON16 slide");
+        return;
+    }
+    let t = start(|c| {
+        c.slides = SlidesConfig {
+            sources: SlideSources::Catalog,
+            allowed_prefixes: vec!["s3://camelyon-dataset/".into()],
+            public_tiles: true,
+        };
+    });
+    let admin = login(&t, "admin");
+    let p = admin.create_project("Showcase", "", None).unwrap().info.id;
+    admin
+        .register_slides(
+            &p,
+            json!({"source": "catalog:camelyon16", "slides": [
+                {"path": "s3://camelyon-dataset/CAMELYON16/images/normal_001.tif"}
+            ]}),
+        )
+        .unwrap();
+    let image = image_of(&t, &admin, &p);
+    let r = agent()
+        .get(format!("{}{image}/tiles/9/0/0", t.url))
+        .call()
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let cache = r.headers()["cache-control"].to_str().unwrap().to_owned();
+    assert!(cache.starts_with("public"), "{cache}");
+}
+
+fn guest(t: &TestServer) -> ureq::http::Response<ureq::Body> {
+    agent()
+        .post(format!("{}/api/v1/auth/guest", t.url))
+        .header("Content-Type", "application/json")
+        .send(json!({"client": "test"}).to_string())
+        .unwrap()
+}
+
+#[test]
+fn guests_try_the_server_without_an_account() {
+    // Off unless asked.
+    let off = start(|_| {});
+    assert_eq!(guest(&off).status(), 403);
+
+    let t = start(|c| {
+        c.guests = GuestsConfig {
+            enabled: true,
+            per_hour: 2,
+            ..Default::default()
+        };
+        c.limits = LimitsConfig {
+            personal_groups: true,
+            idle_days: 14,
+            ..Default::default()
+        };
+    });
+    let info = patina_remote::server_info(&t.url, &ConnectOptions::default()).unwrap();
+    assert!(
+        info.sign_in.contains(&"guest".to_owned()),
+        "{:?}",
+        info.sign_in
+    );
+    // The sign-in page offers it.
+    let page = agent()
+        .get(format!("{}/sign-in", t.url))
+        .call()
+        .unwrap()
+        .body_mut()
+        .read_to_string()
+        .unwrap();
+    assert!(page.contains("Try it as a guest"));
+
+    let mut r = guest(&t);
+    assert_eq!(r.status(), 200);
+    let reply: Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap()).unwrap();
+    let name = reply["user"]["login"].as_str().unwrap().to_owned();
+    assert!(name.starts_with("guest-"), "{name}");
+    let token = reply["token"].as_str().unwrap().to_owned();
+    let g = ServerStore::with_token(&t.url, &token, &ConnectOptions::default()).unwrap();
+    // A guest's project is their own, and expires like anyone's.
+    let mine = g.create_project("Trying", "", None).unwrap();
+    assert_eq!(mine.group.name, format!("personal-{name}"));
+    assert!(g.server_projects().unwrap()[0].expires_at.is_some());
+
+    // Two an hour here.
+    assert_eq!(guest(&t).status(), 200);
+    let r = guest(&t);
+    assert_eq!(r.status(), 429);
+    assert!(r.headers().contains_key("retry-after"));
+
+    // Signed out, a guest can never come back: the account is closed.
+    assert_eq!(t.server.close_finished_guests(), 0, "both still signed in");
+    g.logout().unwrap();
+    {
+        let c = rusqlite::Connection::open(t.dir.path().join("server.db")).unwrap();
+        c.execute(
+            "UPDATE guest_user SET created_at = '2000-01-01T00:00:00Z'",
+            [],
+        )
+        .unwrap();
+    }
+    assert_eq!(t.server.close_finished_guests(), 1);
+    let users = login(&t, "admin").users().unwrap();
+    let closed = users.iter().find(|u| u.login == name).unwrap();
+    assert!(closed.disabled);
 }

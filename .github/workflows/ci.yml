@@ -84,9 +84,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Fails if a dependency's licence is not on the list in deny.toml.
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      # The prebuilt binary, not cargo-deny-action: that action pulls a
+      # Docker Hub image, and Docker Hub refuses busy runners (429).
+      - uses: taiki-e/install-action@v2
         with:
-          command: check licenses
+          tool: cargo-deny
+      - run: cargo deny check licenses
 
   # The browser build compiles for wasm32 without warnings. Slide files
   # (wsi-rs) are native only; the browser reads slides from its server.

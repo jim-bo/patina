@@ -698,6 +698,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         theme_dev: a.theme_dev,
         slides: file.slides,
         limits: file.limits,
+        guests: file.guests,
         trusted_proxy: file.server.trusted_proxy,
         read_only: file.server.read_only,
     };

@@ -46,6 +46,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
     paths(
         crate::server::server_info,
         crate::server::login,
+        crate::server::guest_login,
         crate::server::logout,
         crate::server::session_login,
         crate::server::session_logout,

@@ -146,6 +146,14 @@ read_only = false
 # folders, and only from these URL prefixes. Applies to administrators too.
 sources = "catalog"
 allowed_prefixes = ["s3://camelyon-dataset/", "s3://tcga-2-open/", "s3://idc-open-data/"]
+# Anyone may read the pixels of public-dataset images, without signing in,
+# and shared caches (Cloudflare) may keep them.
+public_tiles = true
+
+[guests]
+enabled = true                    # "Try it as a guest" on the sign-in page
+per_hour = 100                    # new guests an hour, from everyone
+per_address_per_day = 5           # new guests a day from one address
 
 [limits]
 max_request_mb = 8                # request bodies (default 256)
@@ -171,6 +179,23 @@ mcp_per_minute = 60
   counts as use; the project list shows `expires_at` for each personal
   project. Once an hour the server moves expired ones to the trash and
   writes `project_expired` to the audit log.
+- **Guests.** "Try it as a guest" (or `POST /api/v1/auth/guest` for apps
+  and agents, which returns a token) makes an account named `guest-…` with
+  no password and signs it in. Guests are ordinary members: the limits
+  apply, and with `personal_groups` their projects are their own and
+  expire. Once a guest's sign-ins have all ended the hourly sweep closes the
+  account, since nobody can sign in to it again. Terms of use, when the
+  server has them, are asked of guests too.
+- **Public tiles.** With `public_tiles`, an image whose PHI status is
+  `public_source` and whose URL starts with an allowed prefix is served at
+  `/api/v1/images/{id}/...` to anyone, with
+  `Cache-Control: public, max-age=86400, immutable`. Every other image
+  still needs a sign-in and gets `private`. Cloudflare caches only some file
+  extensions by default, so add a Cache Rule that makes
+  `/api/v1/images/*` eligible for cache.
+- **The notice.** `[site] notice` puts a line on every page (for a demo:
+  "Testing only. No patient data. Usage is logged."), and `[site.terms]` asks
+  everyone, guests included, to accept the full text before going on.
 - **Over a limit** a request gets 403 with the reason, or 429 with
   `Retry-After` when it comes too fast.
 - `GET /api/v1/server` reports `slide_sources` (`files` or `catalog`) so
