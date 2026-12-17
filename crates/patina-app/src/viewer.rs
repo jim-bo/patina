@@ -6291,6 +6291,7 @@ impl ViewerApp {
         let mut go_to: Option<Option<String>> = None;
         let mut up = false;
         let mut add = false;
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut catalog = false;
         crate::dialog::window("Add slides from the server", ctx)
             .default_width(460.0)
