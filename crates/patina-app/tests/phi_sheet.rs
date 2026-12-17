@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 
 fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
     Harness::builder()
-        .with_size(egui::vec2(1280.0, 900.0))
+        // Tall enough for a sheet whose answered sections stay open.
+        .with_size(egui::vec2(1280.0, 1400.0))
         .with_pixels_per_point(1.0)
         .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options.clone()))
@@ -373,6 +374,9 @@ fn sign_off_works_on_a_checked_slide_with_marks() {
         sheet["outcome"]["answered"], sheet["outcome"]["total"],
         "{sheet}"
     );
+    // Answered sections stay open, so the button may be further down.
+    h.get_by_label("Sign off").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Sign off").click();
     settle(&mut h);
     let notice = h.state().state_json();

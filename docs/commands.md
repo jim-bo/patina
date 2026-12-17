@@ -455,6 +455,17 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `work.list` | My work | yes | yes |  | My work, as the start screen shows it: the cases to review on this computer (library projects with a PHI check, with you as their reviewer) and on each signed-in server (cases assigned to you in a review workflow). Each case lists its slides' stages (check, review, second_look, signed_off), the next slide to review and the PHI findings; counts sum them up. |
 | `work.open` | Open from My work | yes |  |  | Open a case's slide from My work: its project, then the slide, with the PHI decision sheet beside it. |
+| `work.enter` | Review mode | yes |  |  | Enter review mode: work through the cases a workflow hands you. A case bar stays across the top with every case coloured by stage, case N of M, counts and progress; clicking a case opens it in place, even in another project. After Sign off, Send for a second look or a second check, the next slide that needs you opens (the case's next slide, then the next case) unless that is turned off. My work's Continue enters it. Returns the position as work.position does. |
+| `work.position` | Review mode position | yes | yes |  | Where review mode stands: the workflow, the open case (index of total, its slides and their stages), every case with its stage, counts by stage, cases done, whether anything is left, whether moving on after sign-off is on, and what moving on last did. active is false outside the mode. |
+| `work.next-case` | Next case | yes |  |  | Open the next case in review mode's bar (wrapping), at its first slide that needs you. |
+| `work.previous-case` | Previous case | yes |  |  | Open the previous case in review mode's bar (wrapping), at its first slide that needs you. |
+| `work.next-slide` | Next slide in case | yes |  |  | Open the open case's next slide (wrapping). |
+| `work.previous-slide` | Previous slide in case | yes |  |  | Open the open case's previous slide (wrapping). |
+| `work.open-case` | Open a case in review mode | yes |  |  | Open one of review mode's cases in place, as clicking it in the case bar does: its first slide that needs you, or slide. |
+| `work.stay` | Stay on the slide just finished | yes |  |  | Go back to the slide review mode moved on from after a sign-off. |
+| `work.auto-advance` | Move on after sign-off | yes |  |  | Turn moving on after a sign-off on or off (on unless turned off; kept between sessions). Off, the slide stays open after Sign off and Send for a second look. |
+| `work.summary` | Review summary | yes |  |  | Review mode's summary: cases and slides, how many signed off, of those how many contain PHI and how many are de-identified as they stand, second looks, slides sent back and second checks; finished when nothing is left. It shows by itself at the end. |
+| `work.leave` | Back to My work | yes |  |  | Leave review mode: close the case and show My work, read again from the library and the servers. Returns My work as work.list does. |
 
 ## `workflow`
 

@@ -591,6 +591,21 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
+    /// Review mode, working through the cases a workflow hands the person:
+    /// `op` is `enter`, `position`, `next-case`, `previous-case`,
+    /// `next-slide`, `previous-slide`, `open-case`, `stay`, `summary`,
+    /// `auto-advance`, `leave` (the `work.*` commands), or `after-done`,
+    /// which a sign-off, a second look or a second check calls to move on.
+    fn work_mode(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("review mode is not available here".into())
+    }
+
+    /// Is review mode on?
+    fn in_work_mode(&self) -> bool {
+        false
+    }
+
     /// Show or close one of the Workflows section's windows: `my-work` or
     /// `templates` (with `select`, the template shown first).
     fn workflow_window(
@@ -867,6 +882,8 @@ pub struct Command {
     pub needs_slide: bool,
     /// Disabled while no project is open.
     pub needs_project: bool,
+    /// Disabled outside review mode ([`Viewer::in_work_mode`]).
+    pub needs_work_mode: bool,
     /// On a server, disabled unless the user's access allows this.
     pub requires: Option<patina_core::Action>,
     /// Left out of menus (still reachable by shortcut).
@@ -896,6 +913,7 @@ impl Command {
             shortcuts: Vec::new(),
             needs_slide: false,
             needs_project: false,
+            needs_work_mode: false,
             requires: None,
             hidden: false,
             read_only: false,
@@ -955,6 +973,12 @@ impl Command {
         self
     }
 
+    /// Only in review mode.
+    pub fn needs_work_mode(mut self) -> Self {
+        self.needs_work_mode = true;
+        self
+    }
+
     /// Needs the open project, if it is on a server, to allow `action`.
     /// Local projects, and slides opened with no project, allow everything.
     pub fn requires(mut self, action: patina_core::Action) -> Self {
@@ -973,6 +997,12 @@ impl Command {
         }
         if self.needs_project && viewer.project().is_none() {
             return Some(format!("{} needs an open project", self.id));
+        }
+        if self.needs_work_mode && !viewer.in_work_mode() {
+            return Some(format!(
+                "{} works in review mode; enter it from My work (work.enter)",
+                self.id
+            ));
         }
         if let (Some(action), Some(access)) = (self.requires, viewer.project_access()) {
             return access.check(action).err();

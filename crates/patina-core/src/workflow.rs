@@ -1326,10 +1326,14 @@ pub enum TaskState {
     Failed,
     /// An input changed after it was done.
     Stale,
+    /// Can't be done where the run is kept: a de-identified copy of a
+    /// slide streamed from elsewhere, which is not a file to copy. Counts as
+    /// finished so the run can complete; the reason is shown beside it.
+    NotHere,
 }
 
 impl TaskState {
-    pub const ALL: [TaskState; 10] = [
+    pub const ALL: [TaskState; 11] = [
         TaskState::Waiting,
         TaskState::Ready,
         TaskState::Running,
@@ -1340,6 +1344,7 @@ impl TaskState {
         TaskState::Skipped,
         TaskState::Failed,
         TaskState::Stale,
+        TaskState::NotHere,
     ];
 
     pub fn id(self) -> &'static str {
@@ -1354,6 +1359,7 @@ impl TaskState {
             TaskState::Skipped => "skipped",
             TaskState::Failed => "failed",
             TaskState::Stale => "stale",
+            TaskState::NotHere => "not_here",
         }
     }
 
@@ -1369,6 +1375,7 @@ impl TaskState {
             TaskState::Skipped => "Skipped",
             TaskState::Failed => "Stopped",
             TaskState::Stale => "Stale",
+            TaskState::NotHere => "Not here",
         }
     }
 
@@ -1376,7 +1383,7 @@ impl TaskState {
     pub fn finished(self) -> bool {
         matches!(
             self,
-            TaskState::Done | TaskState::Checking | TaskState::Skipped
+            TaskState::Done | TaskState::Checking | TaskState::Skipped | TaskState::NotHere
         )
     }
 
@@ -1660,7 +1667,7 @@ fn states_and_outputs(
             // is not finished (a slide signed off before its PHI check
             // ran, a sent-back sheet whose check is reopened).
             match read {
-                None | Some(TaskState::Ready) => TaskState::Waiting,
+                None | Some(TaskState::Ready | TaskState::NotHere) => TaskState::Waiting,
                 Some(other) => other,
             }
         } else if let Some(w) = &s.when
@@ -1738,7 +1745,16 @@ fn read_step(
             .any(|kv| kv.source == SOURCE_PHI && kv.key == k)
     };
     if s.command.as_deref() == Some("phi.check") {
-        return (phi(KEY_PHI_CHECK) || phi(KEY_PHI_REPORT)).then_some(TaskState::Done);
+        if !(phi(KEY_PHI_CHECK) || phi(KEY_PHI_REPORT)) {
+            return None;
+        }
+        // Checked under older rules and not signed off yet: check again
+        // before the sheet is answered. A sign-off stands as it was made.
+        let signed = review::pair(slide, review_sheet::KEY_OUTCOME).is_some();
+        if !signed && crate::phi_rules::outdated(slide).is_some() {
+            return Some(TaskState::Stale);
+        }
+        return Some(TaskState::Done);
     }
     if s.sheet.as_str() == Some("phi-decision") {
         if let Some(o) = review::pair(slide, review_sheet::KEY_OUTCOME) {
@@ -1753,7 +1769,11 @@ fn read_step(
         };
     }
     if s.command.as_deref() == Some("review.make-copy") {
-        return review::pair(slide, review_sheet::KEY_COPY_SLIDE).map(|_| TaskState::Done);
+        if review::pair(slide, review_sheet::KEY_COPY_SLIDE).is_some() {
+            return Some(TaskState::Done);
+        }
+        // A slide streamed from elsewhere is not a file to copy.
+        return crate::project::is_streamed(&slide.uri).then_some(TaskState::NotHere);
     }
     if let Some(c @ ("qc.tissue" | "qc.metrics")) = s.command.as_deref() {
         let qc = |k: &str| {
@@ -2440,6 +2460,15 @@ when = "nothing here"
             ],
         );
         assert_eq!(states(&copied), [Done, Done, Done]);
+        // A streamed slide is not a file to copy: its copy step is Not
+        // here, which counts as finished, so the run can complete.
+        let mut streamed = phi.clone();
+        streamed.uri = "https://api.gdc.cancer.gov/data/abc".into();
+        assert_eq!(states(&streamed), [Done, Done, NotHere]);
+        assert!(NotHere.finished());
+        let mut streamed_open = slide("a", &[checked]);
+        streamed_open.uri = streamed.uri.clone();
+        assert_eq!(states(&streamed_open), [Done, Ready, Waiting]);
         let sent = slide(
             "a",
             &[
@@ -2470,6 +2499,53 @@ when = "nothing here"
                 .collect::<Vec<_>>(),
             [Done, Checking, Ready]
         );
+    }
+
+    #[test]
+    fn a_check_under_older_rules_is_stale_until_signed_off() {
+        crate::phi_rules::set_current("2026-12-15.1", "2026-12-15: x");
+        let t = find(PHI_REVIEW, None).unwrap();
+        let wf = run();
+        let old = [
+            (SOURCE_PHI, KEY_PHI_CHECK, "flagged"),
+            (SOURCE_PHI, crate::phi_rules::KEY_RULES, "2026-12-13.2"),
+            (
+                review::SOURCE,
+                review_sheet::KEY_ITEMS,
+                "{\"image:label\":\"keep\"}",
+            ),
+        ];
+        let states = |s: &Slide| -> Vec<TaskState> {
+            slide_states(&t, &wf, s)
+                .into_iter()
+                .map(|(_, x)| x)
+                .collect()
+        };
+        use TaskState::*;
+        // Started under the old rules: the check runs again first, and
+        // the sheet waits (still showing it was started).
+        assert_eq!(states(&slide("a", &old)), [Stale, Running, Waiting]);
+        assert_eq!(work::stage_in(&wf, &slide("a", &old)), Stage::Check);
+        let due = due_runs(
+            &t,
+            &wf,
+            &[slide("a", &old)],
+            &[],
+            Some("check"),
+            &[],
+            &["phi.check"],
+        )
+        .unwrap();
+        assert_eq!(due["phi.check"].len(), 1);
+        // A sign-off made under the old rules stands.
+        let mut signed = old.to_vec();
+        signed.push((review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"));
+        assert_eq!(states(&slide("a", &signed)), [Done, Done, Skipped]);
+        // Checked again under today's rules: on to the sheet.
+        let mut fresh = old.to_vec();
+        fresh[1].2 = "2026-12-15.1";
+        assert_eq!(states(&slide("a", &fresh))[0], Done);
+        assert_eq!(work::stage_in(&wf, &slide("a", &fresh)), Stage::Review);
     }
 
     #[test]

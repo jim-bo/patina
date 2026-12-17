@@ -555,6 +555,8 @@ impl Server {
     }
 
     fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker, site: crate::site::Site) -> Self {
+        // A check made under older PHI rules counts as stale.
+        patina_phi::register_versions();
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),
@@ -901,6 +903,19 @@ pub struct ServerInfo {
     /// takes public datasets only (`[slides] sources`).
     #[serde(default = "files")]
     pub slide_sources: String,
+    /// The PHI rules this server checks slides under. A desktop app judges
+    /// whether a check on this server is out of date by these, not its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phi_rules: Option<PhiRulesVersion>,
+}
+
+/// The PHI rules a server checks slides under.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PhiRulesVersion {
+    /// The field rules' version, such as `2026-12-15.1`.
+    pub rules: String,
+    /// The ink rules, starting with their date.
+    pub ink: String,
 }
 
 fn files() -> String {
@@ -944,6 +959,10 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
         terms: st.site.terms().map(|t| TermsVersion {
             version: t.version.clone(),
             title: t.title.clone(),
+        }),
+        phi_rules: patina_core::phi_rules::current().map(|c| PhiRulesVersion {
+            rules: c.rules,
+            ink: c.ink,
         }),
         slide_sources: match st.cfg.slides.sources {
             crate::limits::SlideSources::Files => "files".into(),

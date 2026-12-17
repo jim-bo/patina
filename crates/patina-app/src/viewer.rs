@@ -29,6 +29,7 @@ use crate::render::TileRenderer;
 use crate::wand::WandReader;
 
 mod compare;
+mod work_mode;
 
 /// Most tile textures kept on the GPU. 512 x 512 RGBA with mipmaps is about
 /// 1.4 MB each, so this is roughly 540 MB at worst.
@@ -632,6 +633,15 @@ struct State {
     /// The review queue being worked through, with the panel's note draft.
     review: Option<patina_api::ReviewSession>,
     review_note: ReviewNote,
+    /// Review mode, while the person works through a workflow's cases
+    /// ([`crate::review_mode`]).
+    review_mode: Option<crate::review_mode::ReviewMode>,
+    /// The right-hand panel's width last frame, so messages keep clear of
+    /// the decision sheet.
+    side_width: f32,
+    /// Counts slides opened, so the decision sheet's sections fold afresh
+    /// each time a slide opens but not while it is being answered.
+    sheet_epoch: u64,
     /// The real metadata values of the open slide's PHI findings, for the
     /// person reviewing: (slide id, location -> value). Read once per slide.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -755,7 +765,10 @@ impl State {
                 .map(|kv| kv.value.as_str())
         };
         phi(KEY_PHI_REPORT)?;
+        // In review mode every checked slide is signed off, findings or
+        // none ("de-identified as it stands").
         let wanted = self.review.is_some()
+            || self.review_mode.is_some()
             || phi(KEY_PHI_CHECK) == Some("flagged")
             || slide.tags.iter().any(|t| t == crate::review::DEFAULT_TAG)
             || patina_core::review::pair(slide, sheet::KEY_ITEMS).is_some()
@@ -789,9 +802,12 @@ impl State {
                     .collect()
             })
             .unwrap_or_default();
-        Some(sheet::build(
+        // Out of date by the rules of the store that checks the slide.
+        let rules = self.project.as_ref().and_then(|p| p.store.phi_rules());
+        Some(sheet::build_under(
             slide,
             &serde_json::json!({ "features": features }),
+            rules.as_ref(),
         ))
     }
 
@@ -938,6 +954,21 @@ impl State {
         p.refresh();
         self.refresh_library();
         self.open_project_slide(&id)
+    }
+
+    /// Save and close the project and its slide, nothing more: opening
+    /// another project does this, and review mode carries on through it.
+    fn close_project_quietly(&mut self) {
+        self.review = None;
+        self.project_autosave(f64::INFINITY, true);
+        self.refresh_library();
+        if self.project.take().is_some_and(|p| p.open.is_some()) {
+            // The slide belonged to the project; close it too.
+            self.slide = None;
+            if let Some(r) = &mut self.renderer {
+                r.clear();
+            }
+        }
     }
 
     /// Reload the library's project list for the start screen.
@@ -1852,7 +1883,7 @@ impl Viewer for State {
                 None,
             ),
         };
-        self.close_project();
+        self.close_project_quietly();
         let mut info = serde_json::json!({
             "id": session.id,
             "name": session.info.name,
@@ -1892,24 +1923,32 @@ impl Viewer for State {
     }
 
     fn set_review(&mut self, review: Option<patina_api::ReviewSession>) {
+        // A tag queue and review mode would both move on after a decision.
+        if review.is_some() {
+            self.review_mode = None;
+        }
         self.review = review;
         self.review_note = ReviewNote::default();
     }
 
+    /// Close the project as File > Close project does: review mode ends,
+    /// and My work is read again, for the library and for the project's
+    /// server, so the start screen shows where things stand.
     fn close_project(&mut self) {
-        self.review = None;
-        self.project_autosave(f64::INFINITY, true);
-        self.refresh_library();
-        if self.project.take().is_some_and(|p| p.open.is_some()) {
-            // The slide belonged to the project; close it too.
-            self.slide = None;
-            if let Some(r) = &mut self.renderer {
-                r.clear();
-            }
+        self.review_mode = None;
+        let server = self.project.as_ref().and_then(|p| p.server_url.clone());
+        self.close_project_quietly();
+        if let Some(url) = server
+            && let Err(e) = self.servers.refresh(&url)
+        {
+            log::debug!("could not refresh My work on {url}: {e}");
         }
     }
 
     fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {
+        // Errors about the slide before would sit over this one's sheet.
+        self.toasts.clear_errors();
+        self.sheet_epoch += 1;
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
         let slide = slide.to_owned();
@@ -2289,7 +2328,7 @@ impl Viewer for State {
             .or_else(|| e.projects.iter().find(|p| p.info.name == project))
             .map_or_else(|| project.to_owned(), |p| p.info.id.clone());
         let session = crate::project::open_server(e, &id)?;
-        self.close_project();
+        self.close_project_quietly();
         let info = serde_json::json!({
             "id": session.id,
             "name": session.info.name,
@@ -2301,6 +2340,14 @@ impl Viewer for State {
         self.project = Some(session);
         self.start_source = Some(e_url(server, &self.servers));
         Ok(info)
+    }
+
+    fn work_mode(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        self.work_mode_op(op, args)
+    }
+
+    fn in_work_mode(&self) -> bool {
+        self.review_mode.is_some()
     }
 
     fn my_work(&mut self, refresh: bool) -> Result<Value, String> {
@@ -2941,6 +2988,9 @@ pub type PageState = std::sync::Arc<std::sync::Mutex<String>>;
 impl ViewerApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: StartOptions) -> Self {
         crate::theme::install(&cc.egui_ctx);
+        // A PHI check made under older rules counts as stale.
+        #[cfg(not(target_arch = "wasm32"))]
+        patina_phi::register_versions();
         let renderer = cc.wgpu_render_state.as_ref().map(TileRenderer::new);
         if renderer.is_none() {
             log::error!("Patina needs the wgpu renderer; slides cannot be drawn");
@@ -3026,6 +3076,9 @@ impl ViewerApp {
                 ann_baseline: None,
                 review: None,
                 review_note: ReviewNote::default(),
+                review_mode: None,
+                side_width: 0.0,
+                sheet_epoch: 0,
                 sheet_values: Default::default(),
                 compare: compare::CompareState::default(),
                 detectors: Vec::new(),
@@ -3759,7 +3812,7 @@ impl ViewerApp {
             .slide
             .as_ref()
             .is_some_and(|s| !s.info().channels.is_rgb());
-        egui::Panel::right("side")
+        let side = egui::Panel::right("side")
             .resizable(true)
             // Channel rows need more room than brightfield controls.
             .default_size(if multi { 340.0 } else { 280.0 })
@@ -3778,6 +3831,34 @@ impl ViewerApp {
                     }
                 });
             });
+        self.state.side_width = side.response.rect.width();
+    }
+
+    /// Review mode's case bar across the top, and its summary when it is
+    /// asked for or nothing is left ([`crate::review_mode`]).
+    fn case_bar(&mut self, ui: &mut egui::Ui) {
+        let st = &self.state;
+        let Some(m) = &st.review_mode else { return };
+        let open = st
+            .project
+            .as_ref()
+            .and_then(|p| Some((p.id.clone(), p.open.as_ref()?.slide.clone())));
+        let auto = st.prefs.review_auto_advance();
+        egui::Panel::top("case-bar")
+            .frame(
+                egui::Frame::side_top_panel(ui.style())
+                    .inner_margin(egui::Margin::symmetric(10, 4)),
+            )
+            .show(ui, |ui| {
+                crate::review_mode::bar(
+                    ui,
+                    m,
+                    open.as_ref().map(|(p, s)| (p.as_str(), s.as_str())),
+                    auto,
+                    &mut self.pending,
+                );
+            });
+        crate::review_mode::summary_window(ui.ctx(), m, &mut self.pending);
     }
 
     fn adjust_section(&mut self, ui: &mut egui::Ui) {
@@ -4056,6 +4137,20 @@ impl ViewerApp {
         use patina_core::review_sheet::{Answer, Section};
         let mut run = None;
         let o = sheet.outcome();
+        // The workflow's guidance, as its owner wrote it, above the sheet.
+        if let Some((name, protocol)) = self.state.open_guidance() {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::icons::icon(crate::icons::INFO).color(ACCENT));
+                    ui.strong(format!("Guidance: {name}"));
+                });
+                ui.label(
+                    egui::RichText::new(&protocol).color(crate::theme::tokens::TEXT_SECONDARY),
+                );
+            });
+            ui.add_space(4.0);
+        }
         ui.heading("PHI review");
         if !sheet.checked {
             ui.label("This slide has not been checked for PHI yet.");
@@ -4066,6 +4161,40 @@ impl ViewerApp {
         }
         if let Some(at) = &sheet.checked_at {
             ui.weak(format!("Checked by Patina {}", short_time(at)));
+        }
+        // Checked under older rules: check again before answering. The
+        // answers given so far stay.
+        let stale = sheet.outdated.clone();
+        if let Some(why) = &stale {
+            egui::Frame::group(ui.style())
+                .stroke(egui::Stroke::new(1.0, WARNING))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                        ui.colored_label(WARNING, "Check out of date");
+                    });
+                    ui.label(format!(
+                        "This slide was {why}. Check it again before answering: the findings below may be ones the current rules no longer make. Your answers so far are kept."
+                    ));
+                    match self.state.recheck_command() {
+                        Some(cmd) => {
+                            let on_server = cmd.0 == "workflow.run";
+                            let b = ui.add(crate::theme::primary_button("Check again"));
+                            let b = if on_server {
+                                b.on_hover_text("The server checks this slide again in the background; it comes back to review when done")
+                            } else {
+                                b
+                            };
+                            if b.clicked() {
+                                run = Some(cmd);
+                            }
+                        }
+                        None => {
+                            ui.weak("Ask the project's owner to run its automatic steps (Run automatic steps in Progress…).");
+                        }
+                    }
+                });
         }
         ui.add(
             egui::ProgressBar::new(if o.total == 0 {
@@ -4229,9 +4358,11 @@ impl ViewerApp {
             }
             let active = open_n > 0;
             egui::CollapsingHeader::new(section.question())
-                // A new id when the section is finished, so it folds away
-                // then and can still be opened again.
-                .id_salt(("sheet-section", section.number(), slide.id.as_str(), active))
+                // Open when the slide is shown if anything is left to
+                // answer. Answering the last item does not fold it away:
+                // what is below would jump under the pointer. It folds the
+                // next time the slide opens.
+                .id_salt(("sheet-section", section.number(), slide.id.as_str(), self.state.sheet_epoch))
                 .default_open(active)
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -4324,6 +4455,19 @@ impl ViewerApp {
                 ui.add_space(6.0);
                 ui.colored_label(SUCCESS, "This is a de-identified copy");
                 ui.weak("Made from a signed-off slide's answers and checked again; it says nothing about the original.");
+            } else if !sent_back
+                // A server slide's address here is the server's; only a
+                // library slide's says where the file is.
+                && self.state.project.as_ref().is_some_and(|p| p.server_url.is_none())
+                && patina_core::project::is_streamed(&slide.uri)
+            {
+                ui.add_space(6.0);
+                ui.strong("Shared copy");
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::icons::icon(crate::icons::INFO).color(ACCENT));
+                    ui.colored_label(ACCENT, "Not made here");
+                });
+                ui.weak(crate::review::streamed_copy_reason(&slide.name));
             } else if !sent_back {
                 ui.add_space(6.0);
                 ui.strong("Shared copy");
@@ -4364,11 +4508,15 @@ impl ViewerApp {
         if edit.lost_focus() && note.trim() != saved.trim() {
             run = Some(("review.note", serde_json::json!({ "note": note })));
         }
-        let ready = o.answered == o.total && o.unsure == 0;
+        let ready = o.answered == o.total && o.unsure == 0 && stale.is_none();
         ui.horizontal_wrapped(|ui| {
             let b = ui
                 .add_enabled(ready, egui::Button::new("Sign off").selected(ready))
-                .on_disabled_hover_text(if o.unsure > 0 {
+                .on_disabled_hover_text(if stale.is_some() {
+                    "Check the slide again first: its check is out of date"
+                } else if o.unsure > 0 && second_look {
+                    "Some items are unsure, and the slide is with a second look"
+                } else if o.unsure > 0 {
                     "Some items are unsure: send the slide for a second look"
                 } else {
                     "Answer every item to sign off"
@@ -4423,10 +4571,17 @@ impl ViewerApp {
             if o.unsure > 0 {
                 ui.colored_label(
                     WARNING,
-                    format!(
-                        "Unsure: {}. Change those answers to sign off, or send the slide for a second look.",
-                        list(true)
-                    ),
+                    if second_look {
+                        format!(
+                            "Unsure: {}. Sent for a second look; change those answers to sign off.",
+                            list(true)
+                        )
+                    } else {
+                        format!(
+                            "Unsure: {}. Change those answers to sign off, or send the slide for a second look.",
+                            list(true)
+                        )
+                    },
                 );
             }
         }
@@ -7037,6 +7192,10 @@ impl eframe::App for ViewerApp {
         let catalog_open = self.state.catalog.open;
         #[cfg(target_arch = "wasm32")]
         let catalog_open = false;
+        if !catalog_open {
+            self.case_bar(ui);
+        }
+        self.state.side_width = 0.0;
         #[cfg(not(target_arch = "wasm32"))]
         if !catalog_open {
             crate::catalog::job_strip(ui, &mut self.state.catalog);
@@ -7166,7 +7325,9 @@ impl eframe::App for ViewerApp {
         if let Some(n) = self.state.notice.take() {
             self.state.toasts.push(n, now);
         }
-        self.state.toasts.show(&ctx, now);
+        // Clear of the right-hand panel, where the decision sheet's Note
+        // and Sign off are.
+        self.state.toasts.show(&ctx, now, self.state.side_width);
         self.state.project_autosave(now, false);
         if self
             .state

@@ -10549,6 +10549,24 @@
           "read-write"
         ]
       },
+      "PhiRulesVersion": {
+        "type": "object",
+        "description": "The PHI rules a server checks slides under.",
+        "required": [
+          "rules",
+          "ink"
+        ],
+        "properties": {
+          "rules": {
+            "type": "string",
+            "description": "The field rules' version, such as `2026-12-15.1`."
+          },
+          "ink": {
+            "type": "string",
+            "description": "The ink rules, starting with their date."
+          }
+        }
+      },
       "PhiStatus": {
         "type": "object",
         "description": "One slide's PHI status.",
@@ -11499,6 +11517,17 @@
           "slide_sources": {
             "type": "string",
             "description": "Where slides come from: `files`, or `catalog` on a server that\ntakes public datasets only (`[slides] sources`)."
+          },
+          "phi_rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhiRulesVersion",
+                "description": "The PHI rules this server checks slides under. A desktop app judges\nwhether a check on this server is out of date by these, not its own."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -11916,6 +11945,10 @@
               "null"
             ],
             "description": "Why a second checker sent it back, or their note on confirming."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Checked under older PHI rules and not signed off: the stage is\n`check`, but unlike a slide waiting for its first check it is the\nreviewer's to check again (Check again on the sheet)."
           }
         }
       },
@@ -12252,7 +12285,8 @@
           "done",
           "skipped",
           "failed",
-          "stale"
+          "stale",
+          "not_here"
         ]
       },
       "TemplateSummary": {

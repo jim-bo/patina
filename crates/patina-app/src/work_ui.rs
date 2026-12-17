@@ -12,7 +12,7 @@ use patina_core::workflow::{RunGrid, TaskState};
 use crate::annotate::Edit;
 use crate::theme::tokens;
 
-fn stage_colour(s: Stage) -> Color32 {
+pub(crate) fn stage_colour(s: Stage) -> Color32 {
     match s {
         Stage::Check => tokens::TEXT_WEAK,
         Stage::Review => tokens::ACCENT,
@@ -255,15 +255,25 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
         ui.button(label)
     };
     let b = match &case.next {
-        Some(s) => b.on_hover_text(format!("Open {} and its decision sheet", s.name)),
+        Some(s) => b.on_hover_text(format!(
+            "Open {} and its decision sheet in review mode, with every case of the workflow in a bar along the top",
+            s.name
+        )),
         None => b,
     };
     if b.clicked() {
-        let mut args = json!({ "project": item.project, "slide": slide });
+        // Review mode: the bar of cases, and moving on after sign-off.
+        let mut args = json!({
+            "project": item.project,
+            "case": case.case,
+            "role": item.role,
+            "slide": slide,
+        });
         if let Some(s) = server {
             args["server"] = json!(s);
+            args["workflow"] = json!(item.workflow);
         }
-        pending.push(("work.open", args));
+        pending.push(("work.enter", args));
     }
 }
 
@@ -652,9 +662,19 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
     } else {
         format!("Review progress: {}", p.name)
     };
-    crate::dialog::window(title, ctx)
-        .default_width(780.0)
-        .default_height(640.0)
+    // Hung below the top of the window and no taller than it: centred, a
+    // tall window reached up into the title bar, where a click on Close
+    // dragged the window instead (macOS's draggable strip).
+    let screen = ctx.content_rect();
+    let height = (screen.height() - 160.0).clamp(240.0, 640.0);
+    let mut x_open = true;
+    egui::Window::new(title)
+        .collapsible(false)
+        .open(&mut x_open)
+        .anchor(egui::Align2::CENTER_TOP, [0.0, 70.0])
+        .default_width(780.0_f32.min(screen.width() - 40.0))
+        .default_height(height)
+        .max_height(height)
         .resizable(true)
         .show(ctx, |ui| {
             // The buttons first, so a long list never pushes them out of
@@ -676,7 +696,7 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
                 ui.weak("No review set up yet. Use Set up review… to hand the cases out.");
             }
             egui::ScrollArea::vertical()
-                .max_height(560.0)
+                .max_height(height - 80.0)
                 .show(ui, |ui| {
                     for w in &p.workflows {
                         workflow_progress(ui, w, &args, pending);
@@ -684,7 +704,7 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
                     }
                 });
         });
-    if !open {
+    if !open || !x_open {
         pending.push(("workflow.progress", args(json!({ "close": true }))));
     }
 }

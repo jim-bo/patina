@@ -56,6 +56,7 @@ pub fn state_colour(s: TaskState) -> Color32 {
         TaskState::Failed => tokens::ERROR,
         TaskState::Checking => tokens::TEXT_SECONDARY,
         TaskState::Waiting | TaskState::Skipped => tokens::TEXT_WEAK,
+        TaskState::NotHere => tokens::TEXT_SECONDARY,
     }
 }
 
@@ -322,6 +323,9 @@ pub fn step_strip(ui: &mut Ui, grid: &workflow::RunGrid) {
                     resp.on_hover_ui(|ui| {
                         for (st, n) in &h.counts {
                             ui.colored_label(state_colour(*st), format!("{n} {}", st.label()));
+                            if *st == TaskState::NotHere {
+                                ui.weak("Streamed from elsewhere, not a file to copy: download the slide and add the file to make a copy");
+                            }
                         }
                     });
                     ui.small(format!("{done} / {total} done"));

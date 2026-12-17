@@ -18,6 +18,7 @@
 - [Review queues](review.md)
 - [PHI check](phi.md)
 - [My work and review workflows](workflows.md)
+- [Review mode](review-mode.md)
 
 # Server and browser
 

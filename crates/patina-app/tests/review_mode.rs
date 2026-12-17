@@ -1,0 +1,575 @@
+//! Review mode, clicked through: entering it from My work, the case bar
+//! with every case and the open one, moving on after a sign-off (and
+//! staying when that is off), switching cases from the bar across
+//! projects, next and previous case, the summary at the end, and leaving
+//! back to a refreshed My work. Then the same on a server, with a second
+//! checker. See `docs/review-mode.md`.
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use patina_app::{Source, StartOptions, ViewerApp};
+use patina_core::project::{NewSlide, ProjectStore};
+use patina_core::{GroupRole, PermissionLevel};
+use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::{Config, Server, auth};
+use serde_json::{Value, json};
+
+const DATE: &str = "field:tiff/ifd[0]/tag 270/aperio/Date";
+const LABEL: &str = "image:label";
+const PASSWORD: &str = "a good password";
+
+fn harness(config: &std::path::Path) -> Harness<'static, ViewerApp> {
+    let options = StartOptions {
+        config_dir: Some(config.to_path_buf()),
+        ..Default::default()
+    };
+    Harness::builder()
+        .with_size(egui::vec2(1280.0, 1300.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, options))
+}
+
+fn settle(h: &mut Harness<'_, ViewerApp>) {
+    for _ in 0..4000 {
+        h.step();
+        if h.state().is_settled() && !h.state().automation_busy() {
+            h.run_steps(4);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("viewer did not settle: {}", h.state().state_json());
+}
+
+fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
+    h.state_mut()
+        .invoke(id, &args, Source::Agent)
+        .unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+fn person(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
+    h.state_mut()
+        .invoke(id, &args, Source::User)
+        .unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+fn phi_report() -> Value {
+    json!({
+        "schema": 1, "status": "flagged", "checked_at": "2026-12-14T10:00:00Z",
+        "findings": [
+            {"location": "tiff/ifd[0]/tag 270/aperio/Date", "kind": "date", "severity": "high", "excerpt": "12/0*/2*"},
+            {"location": "image/label/text[0]", "kind": "label-text", "severity": "medium", "excerpt": "J. S****"}
+        ],
+        "regions": []
+    })
+}
+
+fn phi_pairs() -> Value {
+    json!({"PHI check": "flagged", "PHI findings": "2", "PHI report": phi_report().to_string()})
+}
+
+fn position(h: &mut Harness<'_, ViewerApp>) -> Value {
+    run(h, "work.position", json!({}))
+}
+
+fn open_slide(h: &Harness<'_, ViewerApp>) -> String {
+    h.state().state_json()["project"]["open_slide"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn shot(h: &mut Harness<'_, ViewerApp>, name: &str) {
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render().unwrap().save(out.join(name)).unwrap();
+    }
+}
+
+/// Answer the open slide's sheet as a person: the date field `date`, the
+/// label kept.
+fn answer(h: &mut Harness<'_, ViewerApp>, date: &str) {
+    person(h, "review.answer", json!({"key": DATE, "answer": date}));
+    person(h, "review.answer", json!({"key": LABEL, "answer": "keep"}));
+    settle(h);
+}
+
+/// A library project of synthetic slides: (case, slide file) pairs, all
+/// flagged by the PHI check. Returns slide names to ids.
+fn project(
+    h: &mut Harness<'_, ViewerApp>,
+    files: &std::path::Path,
+    name: &str,
+    slides: &[(&str, &str)],
+) -> HashMap<String, String> {
+    run(h, "project.new", json!({ "name": name }));
+    let paths: Vec<String> = slides
+        .iter()
+        .map(|(_, f)| {
+            let p = files.join(f);
+            patina_phi::synth::tissue_slide(&p, 256, 60.0, true, 8.0).unwrap();
+            p.to_string_lossy().into_owned()
+        })
+        .collect();
+    run(h, "project.add-slides", json!({ "paths": paths }));
+    settle(h);
+    let list = run(h, "project.list-slides", json!({}));
+    let ids: HashMap<String, String> = list["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["name"].as_str().unwrap().to_owned(),
+                s["id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    for (case, file) in slides {
+        let id = ids
+            .iter()
+            .find(|(n, _)| n.starts_with(file.trim_end_matches(".svs")))
+            .map(|(_, id)| id.clone())
+            .unwrap_or_else(|| panic!("no slide for {file}: {list}"));
+        run(
+            h,
+            "project.set-metadata",
+            json!({ "slides": [id], "source": "user", "pairs": {"Case": case} }),
+        );
+        run(
+            h,
+            "project.set-metadata",
+            json!({ "slides": [id], "source": "phi", "pairs": phi_pairs() }),
+        );
+    }
+    run(h, "project.close", json!({}));
+    settle(h);
+    ids.into_iter()
+        .map(|(n, id)| (n.trim_end_matches(".svs").to_owned(), id))
+        .collect()
+}
+
+#[test]
+fn review_mode_walks_the_cases_on_this_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    let mut ids = project(
+        &mut h,
+        files.path(),
+        "Alpha",
+        &[("A", "s1.svs"), ("A", "s2.svs"), ("B", "s3.svs")],
+    );
+    ids.extend(project(
+        &mut h,
+        files.path(),
+        "Beta",
+        &[("C", "s4.svs"), ("D", "s5.svs")],
+    ));
+    let id = |n: &str| ids[n].clone();
+
+    // Outside the mode the bar's commands are refused.
+    assert_eq!(position(&mut h)["active"], false);
+    let e = h
+        .state_mut()
+        .invoke("work.next-case", &json!({}), Source::Agent)
+        .unwrap_err();
+    assert!(e.contains("review mode"), "{e}");
+
+    // ---- Entering from My work: Continue on the first case (A).
+    let w = run(&mut h, "work.list", json!({}));
+    assert_eq!(w["local"]["items"].as_array().unwrap().len(), 4, "{w}");
+    assert_eq!(w["local"]["items"][0]["case"], "A", "{w}");
+    h.query_all_by_label("Continue").next().unwrap().click();
+    settle(&mut h);
+    let p = position(&mut h);
+    assert_eq!(p["active"], true, "{p}");
+    assert_eq!(p["name"], "PHI review on this computer", "{p}");
+    assert_eq!(p["current"]["case"], "A", "{p}");
+    assert_eq!(p["current"]["index"], 1, "{p}");
+    assert_eq!(p["current"]["of"], 4, "{p}");
+    assert_eq!(open_slide(&h), id("s1"));
+
+    // ---- The bar: every case, the open one, counts and progress.
+    for (i, c) in ["A", "B", "C", "D"].iter().enumerate() {
+        let label = format!("Case {} {c}: To review", i + 1);
+        assert!(h.query_by_label(&label).is_some(), "no mark {label}");
+    }
+    assert!(h.query_by_label("Case 1 of 4").is_some());
+    assert!(h.query_by_label("0 of 4 cases done").is_some());
+    assert!(h.query_by_label("Back to My work").is_some());
+    assert!(h.query_by_label("PHI review").is_some(), "the sheet shows");
+    let cur: Vec<&Value> = p["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["current"] == true)
+        .collect();
+    assert_eq!(cur.len(), 1, "{p}");
+    shot(&mut h, "review-mode.png");
+
+    // ---- Sign off moves on by default: A's other slide, then case B.
+    answer(&mut h, "strip");
+    // The sheet keeps its sections open once answered (bug 45).
+    assert!(
+        h.query_by_label("PHI: strip").is_some(),
+        "section folded away"
+    );
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s2"));
+    let p = position(&mut h);
+    let moved = p["moved"]["text"].as_str().unwrap();
+    assert!(moved.starts_with("Signed off A s1"), "{moved}");
+    assert!(moved.contains("opened s2"), "{moved}");
+    assert!(h.query_by_label_contains("Signed off A s1").is_some());
+    answer(&mut h, "keep");
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s3"));
+    let p = position(&mut h);
+    assert_eq!(p["current"]["case"], "B", "{p}");
+    assert!(
+        p["moved"]["text"].as_str().unwrap().contains("opened B s3"),
+        "{p}"
+    );
+    assert_eq!(p["cases_done"], 1, "{p}");
+    assert!(h.query_by_label("1 of 4 cases done").is_some());
+    assert!(h.query_by_label("Case 1 A: Signed off").is_some());
+    shot(&mut h, "review-mode-moved-on.png");
+
+    // Stay goes back to the slide just finished.
+    h.get_by_label_contains("Stay on s2").click();
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s2"));
+
+    // ---- Next and previous case, by shortcut and command.
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s3"), "Alt+Down opens the next case");
+    run(&mut h, "work.previous-case", json!({}));
+    settle(&mut h);
+    assert_eq!(position(&mut h)["current"]["case"], "A");
+    assert_eq!(
+        open_slide(&h),
+        id("s1"),
+        "a finished case opens at its first slide"
+    );
+    run(&mut h, "work.next-slide", json!({}));
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s2"));
+    run(&mut h, "work.next-slide", json!({}));
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s1"), "the case's slides wrap round");
+
+    // ---- Switching case from the bar, into the other project.
+    h.get_by_label("Case 3 C: To review").click();
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["name"], "Beta", "{st}");
+    assert_eq!(open_slide(&h), id("s4"));
+    assert!(h.query_by_label("Case 3 of 4").is_some());
+
+    // ---- Moving on turned off: the slide stays.
+    h.get_by_label("Move on after sign-off").click();
+    settle(&mut h);
+    assert_eq!(position(&mut h)["auto_advance"], false);
+    answer(&mut h, "keep");
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s4"), "stays when moving on is off");
+    assert!(
+        position(&mut h)["message"]
+            .as_str()
+            .unwrap()
+            .contains("moving on is off")
+    );
+    run(&mut h, "work.auto-advance", json!({ "on": true }));
+
+    // ---- A second look on D moves on to B, and is not offered again.
+    h.get_by_label("Case 4 D: To review").click();
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s5"));
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": DATE, "answer": "unsure"}),
+    );
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": LABEL, "answer": "keep"}),
+    );
+    settle(&mut h);
+    person(
+        &mut h,
+        "review.second-look",
+        json!({"note": "is that a date?"}),
+    );
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s3"));
+    // Its hint no longer offers a second look it already has (bug 45).
+    run(&mut h, "work.open-case", json!({ "case": "D" }));
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Sent for a second look; change those answers")
+            .is_some()
+    );
+    run(&mut h, "work.open-case", json!({ "case": "B" }));
+    settle(&mut h);
+
+    // ---- B signed off, the first pass is done: D's second look comes up.
+    answer(&mut h, "keep");
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    assert_eq!(
+        open_slide(&h),
+        id("s5"),
+        "second looks after the first pass"
+    );
+    assert_eq!(position(&mut h)["finished"], false);
+
+    // ---- The last sign-off: nothing is left, the summary opens.
+    answer(&mut h, "keep");
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    let p = position(&mut h);
+    assert_eq!(p["finished"], true, "{p}");
+    assert!(
+        h.query_by_label("PHI review on this computer: all done")
+            .is_some()
+    );
+    let s = run(&mut h, "work.summary", json!({}));
+    assert_eq!(s["signed_off"], 5, "{s}");
+    assert_eq!(s["contains_phi"], 1, "{s}");
+    assert_eq!(s["deidentified"], 4, "{s}");
+    assert_eq!(s["second_looks"], 0, "{s}");
+    shot(&mut h, "review-mode-summary.png");
+
+    // ---- Back to My work: the mode ends and My work is fresh.
+    h.query_all_by_label("Back to My work")
+        .last()
+        .unwrap()
+        .click();
+    settle(&mut h);
+    assert_eq!(position(&mut h)["active"], false);
+    let st = h.state().state_json();
+    assert!(st["project"].is_null(), "{st}");
+    let w = run(&mut h, "work.list", json!({}));
+    let c = &w["local"]["counts"];
+    assert_eq!(c["done"], 5, "{w}");
+    assert_eq!(c["second_look"], 0, "{w}");
+    assert!(h.query_by_label("My work").is_some());
+}
+
+#[test]
+fn review_mode_on_a_server_with_a_second_checker() {
+    // alice reviews both cases of a server workflow, every sign-off gets
+    // a second check, and bob does them.
+    let data = tempfile::tempdir().unwrap();
+    let server = Arc::new(
+        Server::new(Config {
+            data_dir: data.path().to_path_buf(),
+            name: "Lab server".into(),
+            ..Config::default()
+        })
+        .unwrap(),
+    );
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    let g = server
+        .db
+        .create_group("lab", "", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    for login in ["alice", "bob"] {
+        let u = server
+            .db
+            .create_user(login, login, Some(&hash), false)
+            .unwrap();
+        server.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+    }
+    let bg = patina_server::spawn(server).unwrap();
+    let url = bg.url.clone();
+    let owner = ServerStore::login(&url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
+    let project = owner
+        .create_project("Biopsies", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let mut slides = Vec::new();
+    for (case, uri, name) in [
+        ("C-1", "patina:demo", "Demo slide"),
+        ("C-2", "patina:demo-multiplex", "Demo multiplex"),
+    ] {
+        let id = pollster::block_on(owner.add_slide(
+            &project,
+            NewSlide {
+                name: name.into(),
+                uri: uri.into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let one = std::slice::from_ref(&id);
+        pollster::block_on(owner.set_metadata(
+            &project,
+            one,
+            "user",
+            &[("Case".to_owned(), case.to_owned())],
+        ))
+        .unwrap();
+        pollster::block_on(owner.set_metadata(
+            &project,
+            one,
+            "phi",
+            &[
+                ("PHI check".to_owned(), "flagged".to_owned()),
+                ("PHI findings".to_owned(), "2".to_owned()),
+                ("PHI report".to_owned(), phi_report().to_string()),
+            ],
+        ))
+        .unwrap();
+        slides.push(id);
+    }
+    let w = owner
+        .create_workflow(
+            &project,
+            json!({
+                "name": "IP-PHI-02", "reviewers": ["alice", "bob"], "second_check": 1,
+                "second_checkers": ["bob"],
+                "protocol": "Scanner serials count as identifiers."
+            }),
+        )
+        .unwrap();
+    let wid = w["id"].as_str().unwrap().to_owned();
+    owner
+        .assign_cases(
+            &project,
+            &wid,
+            &["C-1".to_owned(), "C-2".to_owned()],
+            Some("alice"),
+        )
+        .unwrap();
+
+    let alice_cfg = tempfile::tempdir().unwrap();
+    let bob_cfg = tempfile::tempdir().unwrap();
+    let mut alice = harness(alice_cfg.path());
+    let mut bob = harness(bob_cfg.path());
+    for (h, login) in [(&mut alice, "alice"), (&mut bob, "bob")] {
+        settle(h);
+        run(
+            h,
+            "server.sign-in",
+            json!({ "url": url, "login": login, "password": PASSWORD }),
+        );
+        settle(h);
+    }
+
+    // alice: Continue on her first case enters the workflow's mode.
+    alice.query_all_by_label("Continue").next().unwrap().click();
+    settle(&mut alice);
+    let p = position(&mut alice);
+    assert_eq!(p["name"], "IP-PHI-02", "{p}");
+    assert_eq!(p["workflow"], wid.as_str(), "{p}");
+    assert_eq!(p["server"], url.as_str(), "{p}");
+    assert_eq!(p["current"]["of"], 2, "{p}");
+    assert_eq!(p["protocol"], "Scanner serials count as identifiers.");
+    // The workflow's guidance shows above the decision sheet (bug 43).
+    assert!(alice.query_by_label("Guidance: IP-PHI-02").is_some());
+    assert!(
+        alice
+            .query_by_label("Scanner serials count as identifiers.")
+            .is_some()
+    );
+    let first = p["current"]["case"].as_str().unwrap().to_owned();
+    answer(&mut alice, "keep");
+    let sheet = run(&mut alice, "review.sheet", json!({}));
+    assert!(alice.query_by_label("Sign off").is_some(), "{sheet}");
+    alice.get_by_label("Sign off").click();
+    settle(&mut alice);
+    let sheet = run(&mut alice, "review.sheet", json!({ "slide": slides[0] }));
+    assert!(
+        !sheet["signed_off"].is_null(),
+        "not signed off: {sheet} {}",
+        alice.state().state_json()
+    );
+    let p = position(&mut alice);
+    assert_ne!(
+        p["current"]["case"],
+        first.as_str(),
+        "moved to the other case: {p}"
+    );
+    answer(&mut alice, "keep");
+    alice.get_by_label("Sign off").click();
+    settle(&mut alice);
+    let p = position(&mut alice);
+    assert_eq!(p["finished"], true, "{p}");
+    // Both wait for bob's second check, so her cases are done.
+    assert_eq!(p["cases_done"], 2, "{p}");
+    assert_eq!(p["counts"]["waiting_for_second_check"], 2, "{p}");
+
+    // File > Close project leaves the mode and reads the server's My work
+    // again: no Refresh needed (bug 44).
+    run(&mut alice, "project.close", json!({}));
+    settle(&mut alice);
+    assert_eq!(position(&mut alice)["active"], false);
+    let w = run(&mut alice, "work.list", json!({}));
+    let c = &w["servers"][0]["work"]["counts"];
+    assert_eq!(c["done"], 2, "{w}");
+    assert_eq!(c["to_review"], 0, "{w}");
+
+    // bob sees the second checks, not alice's queue.
+    run(&mut bob, "work.list", json!({ "refresh": true }));
+    settle(&mut bob);
+    bob.query_all_by_label("Check").next().unwrap().click();
+    settle(&mut bob);
+    let p = position(&mut bob);
+    assert_eq!(p["cases_total"], 2, "{p}");
+    assert!(
+        p["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["role"] == "second_check"),
+        "{p}"
+    );
+    assert_eq!(p["counts"]["to_second_check"], 2, "{p}");
+    assert!(bob.query_by_label("Confirm sign-off").is_some());
+    bob.get_by_label("Confirm sign-off").click();
+    settle(&mut bob);
+    let p = position(&mut bob);
+    assert_eq!(p["finished"], false, "{p}");
+    assert_eq!(p["counts"]["to_second_check"], 1, "{p}");
+    bob.get_by_label("Confirm sign-off").click();
+    settle(&mut bob);
+    let p = position(&mut bob);
+    assert_eq!(p["finished"], true, "{p}");
+    assert!(bob.query_by_label("IP-PHI-02: all done").is_some());
+    let s = run(&mut bob, "work.summary", json!({}));
+    assert_eq!(s["second_checks"], 2, "{s}");
+
+    // Back to My work from the bar.
+    bob.query_all_by_label("Back to My work")
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut bob);
+    assert_eq!(position(&mut bob)["active"], false);
+    let w = run(&mut bob, "work.list", json!({}));
+    assert_eq!(w["servers"][0]["work"]["counts"]["to_check"], 0, "{w}");
+    // alice's cases are signed off for good.
+    let mine = owner.my_work().unwrap();
+    assert!(
+        mine.items
+            .iter()
+            .all(|i| i.case.stage == patina_core::work::Stage::SignedOff)
+    );
+    drop(slides);
+}

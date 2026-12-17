@@ -81,7 +81,15 @@ impl Toasts {
         self.last.as_deref()
     }
 
-    pub fn show(&mut self, ctx: &egui::Context, now: f64) {
+    /// Drop the error messages: they were about what was open before
+    /// (another slide), and would sit over the next one's controls.
+    pub fn clear_errors(&mut self) {
+        self.items.retain(|t| t.kind != Kind::Error);
+    }
+
+    /// Show the messages in the bottom-right corner, `right` points in
+    /// from the edge so they keep clear of a panel there.
+    pub fn show(&mut self, ctx: &egui::Context, now: f64, right: f32) {
         self.items.retain(|t| {
             let life = match t.kind {
                 Kind::Info => INFO_SECS,
@@ -95,7 +103,7 @@ impl Toasts {
         let mut close = None;
         let mut hovered = Vec::new();
         egui::Area::new(egui::Id::unique("toasts"))
-            .anchor(Align2::RIGHT_BOTTOM, [-16.0, -44.0])
+            .anchor(Align2::RIGHT_BOTTOM, [-16.0 - right.max(0.0), -44.0])
             .order(egui::Order::Foreground)
             .interactable(true)
             .show(ctx, |ui| {
@@ -161,6 +169,16 @@ mod tests {
             Kind::Info
         );
         assert_eq!(Kind::of("StarDist: 1200 objects in 3.1 s"), Kind::Info);
+    }
+
+    #[test]
+    fn errors_go_when_asked() {
+        let mut t = Toasts::default();
+        t.push("Could not sign off".into(), 0.0);
+        t.push("Opened x".into(), 0.0);
+        t.clear_errors();
+        assert_eq!(t.items.len(), 1);
+        assert_eq!(t.items[0].text, "Opened x");
     }
 
     #[test]
