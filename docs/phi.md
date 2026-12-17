@@ -190,6 +190,11 @@ overview images are streamed for OCR. `patina phi check s3://…` does the same
 from the command line. Registering a slide again that was never checked
 (for instance after a registration was cut off) checks it.
 
+The status belongs to the slide's file, not to one project: the server keeps
+one image per file ([server.md](server.md#images-one-record-per-file-shared-by-projects)),
+so every project holding the same file shows the same status, and a file
+another project already had checked is not checked again.
+
 TCGA slides (checked 2026-12-13) come out `flagged`: GDC removed the label
 images, but each Aperio header keeps the scan date and time, the scanner and
 DSR ids, the operator's id, the image id and the original file name, which

@@ -140,7 +140,7 @@ pub(crate) async fn list_templates(_c: Caller) -> Json<Vec<TemplateSummary>> {
 }
 
 pub(crate) fn templates() -> Vec<TemplateSummary> {
-    wft::builtin()
+    wft::offered()
         .iter()
         .map(|t| TemplateSummary::of(t, true))
         .collect()
@@ -317,6 +317,12 @@ pub(crate) async fn create(
         template_version: b.template_version.unwrap_or(1),
         settings: b.settings,
     };
+    if !wft::offered_id(&w.template, wft::experimental()) {
+        return Err(ApiError::bad(format!(
+            "template {} is experimental and not offered on this server",
+            w.template
+        )));
+    }
     w.normalise().map_err(ApiError::bad)?;
     check_people(&st, &row, &w.reviewers)?;
     check_people(&st, &row, &w.second_checkers)?;
@@ -902,4 +908,17 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route("/api/v1/workflow-templates", get(list_templates))
         .route("/api/v1/workflow-templates/check", post(check_template))
         .route("/api/v1/workflow-templates/{t}", get(get_template))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_phi_review_is_listed_without_the_experimental_switch() {
+        wft::set_experimental(false);
+        let ids: Vec<String> = templates().into_iter().map(|t| t.id).collect();
+        assert_eq!(ids, [wft::PHI_REVIEW]);
+        assert!(wft::detail("slide-qc").is_err());
+    }
 }

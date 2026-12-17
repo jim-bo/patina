@@ -1149,6 +1149,54 @@ pub fn builtin() -> Vec<Template> {
         .collect()
 }
 
+/// Templates shown to people without the experimental switch: only those
+/// tested end to end on real slides. The others stay in the code (and runs
+/// already set up with one keep working) but are not offered.
+pub const RELEASED: [&str; 1] = [PHI_REVIEW];
+
+static EXPERIMENTAL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Whether untested templates are offered too: set with
+/// [`set_experimental`], or the environment variable
+/// `PATINA_EXPERIMENTAL_WORKFLOWS=1` (desktop and server).
+pub fn experimental() -> bool {
+    use std::sync::atomic::Ordering;
+    match EXPERIMENTAL.load(Ordering::Relaxed) {
+        1 => false,
+        2 => true,
+        _ => {
+            #[cfg(not(target_arch = "wasm32"))]
+            let on = std::env::var("PATINA_EXPERIMENTAL_WORKFLOWS")
+                .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes"));
+            #[cfg(target_arch = "wasm32")]
+            let on = false;
+            EXPERIMENTAL.store(if on { 2 } else { 1 }, Ordering::Relaxed);
+            on
+        }
+    }
+}
+
+/// Offer untested templates too (or stop offering them).
+pub fn set_experimental(on: bool) {
+    EXPERIMENTAL.store(if on { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a template is offered: released, or experimental is on.
+pub fn offered_id(id: &str, experimental: bool) -> bool {
+    let id = id.split('@').next().unwrap_or(id);
+    experimental || RELEASED.contains(&id)
+}
+
+/// The built-in templates people may pick: [`RELEASED`] ones, or every
+/// one when [`experimental`] is on.
+pub fn offered() -> Vec<Template> {
+    let on = experimental();
+    builtin()
+        .into_iter()
+        .filter(|t| offered_id(&t.id, on))
+        .collect()
+}
+
 /// A built-in template's TOML source.
 pub fn builtin_source(id: &str) -> Option<&'static str> {
     BUILTIN.iter().find(|(i, _)| *i == id).map(|(_, t)| *t)
@@ -1221,7 +1269,9 @@ pub fn detail(key: &str) -> Result<Value, String> {
         ),
         None => (key, None),
     };
-    let t = find(name, version).ok_or_else(|| format!("no template {key}"))?;
+    let t = find(name, version)
+        .filter(|t| offered_id(&t.id, experimental()))
+        .ok_or_else(|| format!("no template {key}"))?;
     let mut v = serde_json::json!(t);
     v["summary"] = serde_json::json!(TemplateSummary::of(&t, true));
     v["problems"] = serde_json::json!(t.check(&command_known));
@@ -2052,6 +2102,24 @@ mod tests {
         pairs.push((SOURCE, &key, &rec));
         let c = slide("c", &pairs);
         assert_eq!(ids(slide_states(&t, &wf, &c)), [Done, Done, Failed, Done]);
+    }
+
+    #[test]
+    fn only_released_templates_are_offered_by_default() {
+        assert!(offered_id("phi-review", false));
+        assert!(offered_id("phi-review@1", false));
+        for id in [
+            "slide-qc",
+            "he-tumour",
+            "mif-immunoprofile",
+            "cyclic-multiplex",
+            "debris-cleanup",
+        ] {
+            assert!(!offered_id(id, false), "{id}");
+            assert!(offered_id(id, true), "{id}");
+            // Runs set up earlier still find theirs.
+            assert!(find(id, None).is_some(), "{id}");
+        }
     }
 
     #[test]

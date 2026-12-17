@@ -412,6 +412,9 @@ impl Server {
             }
         };
 
+        // Their own group for their own projects, on a public server.
+        self.ensure_personal_group(&user).map_err(|e| e.message)?;
+
         // Groups and roles from the mapping rules.
         let grants = oidc::grants(&cfg.map, &id.groups);
         let mut wanted = Vec::new();

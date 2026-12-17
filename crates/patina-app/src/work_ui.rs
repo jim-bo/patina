@@ -298,7 +298,7 @@ impl Setup {
     /// Set up on a library project: the first workflow other than PHI
     /// review, which the library does without one.
     pub fn local(project: &str, project_name: &str) -> Self {
-        let t = patina_core::workflow::builtin()
+        let t = patina_core::workflow::offered()
             .into_iter()
             .find(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW);
         Self {
@@ -396,7 +396,7 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
                     ui.label("Workflow");
-                    let templates: Vec<_> = patina_core::workflow::builtin()
+                    let templates: Vec<_> = patina_core::workflow::offered()
                         .into_iter()
                         .filter(|t| t.runnable())
                         .filter(|t| !local || t.id != patina_core::workflow::PHI_REVIEW)

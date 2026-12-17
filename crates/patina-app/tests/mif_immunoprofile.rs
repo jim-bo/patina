@@ -160,6 +160,8 @@ fn answer(
 
 #[test]
 fn immunoprofile_runs_on_a_library_project() {
+    // Untested templates are offered only with the experimental switch.
+    patina_core::workflow::set_experimental(true);
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("case1.ome.tif");
     mif_slide(&file);

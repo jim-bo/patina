@@ -114,10 +114,15 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 "#;
 
+#[path = "image_db.rs"]
+mod image_db;
+#[path = "public_db.rs"]
+mod public_db;
 #[path = "study_db.rs"]
 mod study_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
+pub use image_db::{ImageRow, image_id};
 
 /// The slides each person opened lately, for the home page. Added
 /// without a schema bump: older servers simply have no history yet.
@@ -212,6 +217,8 @@ pub struct AuditEntry {
 /// The server database.
 pub struct Db {
     conn: Mutex<Connection>,
+    /// This start created the image tables (`image_db`).
+    images_new: bool,
 }
 
 fn role_str(r: GroupRole) -> &'static str {
@@ -320,10 +327,13 @@ impl Db {
         }
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
+        let images_new = image_db::create(&conn).map_err(db)?;
+        public_db::create(&conn).map_err(db)?;
         conn.execute_batch(RECENT_OPENS).map_err(db)?;
         conn.execute_batch(TERMS_ACCEPTED).map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
+            images_new,
         })
     }
 
@@ -852,6 +862,9 @@ impl Db {
     pub fn remove_project(&self, uuid: &str) -> Result<()> {
         self.with(|c| {
             c.execute("DELETE FROM recent_open WHERE project = ?1", [uuid])?;
+            c.execute("DELETE FROM image_link WHERE project = ?1", [uuid])?;
+            c.execute("DELETE FROM project_activity WHERE project = ?1", [uuid])?;
+            c.execute("DELETE FROM annotation_usage WHERE project = ?1", [uuid])?;
             c.execute("DELETE FROM project WHERE uuid = ?1", [uuid])
         })?;
         Ok(())
@@ -960,16 +973,20 @@ impl Db {
 
     // ---- slide flags ----
 
-    /// A slide's PHI status: `unknown` until someone sets it.
+    /// A slide's PHI status: its image's, once the slide is linked to one
+    /// (`image_db`), else what was recorded for the slide; `unknown` until
+    /// someone sets it.
     pub fn phi(&self, project: &str, slide: &str) -> Result<String> {
         Ok(self
             .with(|c| {
                 c.query_row(
-                    "SELECT phi FROM slide_flag WHERE project = ?1 AND slide = ?2",
+                    "SELECT COALESCE(
+                        (SELECT i.phi FROM image_link l JOIN image i ON i.id = l.image
+                          WHERE l.project = ?1 AND l.slide = ?2),
+                        (SELECT phi FROM slide_flag WHERE project = ?1 AND slide = ?2))",
                     params![project, slide],
-                    |r| r.get(0),
+                    |r| r.get::<_, Option<String>>(0),
                 )
-                .optional()
             })?
             .unwrap_or_else(|| "unknown".to_owned()))
     }
@@ -978,17 +995,33 @@ impl Db {
     /// row are `unknown`.
     pub fn phi_states(&self, project: &str) -> Result<std::collections::HashMap<String, PhiFlag>> {
         self.with(|c| {
+            let mut out = std::collections::HashMap::new();
             let mut st = c.prepare(
                 "SELECT slide, phi, phi_set_by, phi_set_at FROM slide_flag WHERE project = ?1",
             )?;
-            let rows = st.query_map(params![project], |r| {
-                Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
-            })?;
-            rows.collect()
+            for r in st.query_map(params![project], |r| {
+                Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
+            })? {
+                let (k, v) = r?;
+                out.insert(k, v);
+            }
+            let mut st = c.prepare(
+                "SELECT l.slide, i.phi, i.phi_set_by, i.phi_set_at
+                   FROM image_link l JOIN image i ON i.id = l.image WHERE l.project = ?1",
+            )?;
+            for r in st.query_map(params![project], |r| {
+                Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
+            })? {
+                let (k, v) = r?;
+                out.insert(k, v);
+            }
+            Ok(out)
         })
     }
 
-    /// Set slides' PHI status, returning each slide's previous state.
+    /// Set slides' PHI status, returning each slide's previous state. A
+    /// slide linked to an image sets the image's status, which every
+    /// project using that image shares.
     pub fn set_phi(
         &self,
         project: &str,
@@ -1001,6 +1034,25 @@ impl Db {
             let tx = c.transaction()?;
             let mut old = Vec::with_capacity(slides.len());
             for s in slides {
+                let image: Option<String> = tx
+                    .query_row(
+                        "SELECT image FROM image_link WHERE project = ?1 AND slide = ?2",
+                        params![project, s],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if let Some(image) = image {
+                    let prev: String =
+                        tx.query_row("SELECT phi FROM image WHERE id = ?1", [&image], |r| {
+                            r.get(0)
+                        })?;
+                    old.push(prev);
+                    tx.execute(
+                        "UPDATE image SET phi = ?2, phi_set_by = ?3, phi_set_at = ?4 WHERE id = ?1",
+                        params![image, state, by, at],
+                    )?;
+                    continue;
+                }
                 let prev: Option<String> = tx
                     .query_row(
                         "SELECT phi FROM slide_flag WHERE project = ?1 AND slide = ?2",

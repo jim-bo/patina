@@ -985,11 +985,17 @@ fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         // Workflow runs on this computer: slide QC and the like, with the
         // person at the desk as the reviewer.
         let setup_id = ui.scope_id().with(("workflow-setup", "local"));
+        // The library does PHI review without a run, so there is nothing
+        // to set up until other (experimental) templates are offered.
+        let can_set_up = patina_core::workflow::offered()
+            .iter()
+            .any(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW);
         ui.horizontal(|ui| {
-            if ui
-                .button("Set up workflow…")
-                .on_hover_text("Run a workflow, such as slide QC, on this project's slides")
-                .clicked()
+            if can_set_up
+                && ui
+                    .button("Set up workflow…")
+                    .on_hover_text("Run a workflow, such as slide QC, on this project's slides")
+                    .clicked()
             {
                 let s = crate::work_ui::Setup::local(&p.id.to_string(), &p.info.name);
                 ui.data_mut(|d| d.insert_temp(setup_id, Some(s)));
@@ -2028,13 +2034,14 @@ pub fn short_number(v: f64) -> String {
 }
 
 /// The host of a slide URI that points at a Patina server's API, such as
-/// `http://127.0.0.1:7272/api/v1/projects/P/slides/S`; `None` otherwise.
+/// `http://127.0.0.1:7272/api/v1/projects/P/slides/S` or `.../api/v1/images/I`;
+/// `None` otherwise.
 fn server_host(uri: &str) -> Option<&str> {
     let rest = uri
         .strip_prefix("https://")
         .or_else(|| uri.strip_prefix("http://"))?;
     let (host, path) = rest.split_once('/')?;
-    path.starts_with("api/v1/projects/").then_some(host)
+    (path.starts_with("api/v1/projects/") || path.starts_with("api/v1/images/")).then_some(host)
 }
 
 #[cfg(test)]
@@ -2043,6 +2050,10 @@ mod path_tests {
     fn server_slides_show_the_host_not_the_api_url() {
         assert_eq!(
             super::server_host("http://127.0.0.1:7272/api/v1/projects/p/slides/3"),
+            Some("127.0.0.1:7272")
+        );
+        assert_eq!(
+            super::server_host("http://127.0.0.1:7272/api/v1/images/0a1b2c"),
             Some("127.0.0.1:7272")
         );
         assert_eq!(super::server_host("/Users/me/slide.svs"), None);

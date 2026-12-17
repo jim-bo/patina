@@ -19,7 +19,18 @@
   </form>
     {%- endif %}
   {%- else %}
+  {%- if not sign_in.guest %}
   <p>{{ sign_in.none }}</p>
+  {%- endif %}
   {%- endfor %}
+  {%- if sign_in.guest %}
+  {%- if sign_in.methods %}<p class="or"><span>or without an account</span></p>{% endif %}
+  <form method="post" action="/sign-in/guest">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="{% if sign_in.methods %}dark{% else %}primary{% endif %}">Try it as a guest</button>
+    <p class="small muted">A guest account lasts while this browser stays signed in.</p>
+  </form>
+  {%- endif %}
   <p class="small"><a href="/device">Have a code from a Patina tool?</a></p>
 </section>

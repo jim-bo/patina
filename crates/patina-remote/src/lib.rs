@@ -56,8 +56,8 @@ pub fn is_url(s: &str) -> bool {
 }
 
 impl HttpSource {
-    /// Connect to a slide URL. A bare server URL (no `/slides/` in it) opens
-    /// the first slide the server lists.
+    /// Connect to a slide URL. A bare server URL (no `/slides/` or
+    /// `/api/v1/images/` in it) opens the first slide the server lists.
     pub fn connect(url: &str) -> Result<Self> {
         Self::connect_with(url, http::Agent::new(&ConnectOptions::default())?, None)
     }
@@ -68,7 +68,8 @@ impl HttpSource {
         let url = url.trim_end_matches('/');
         let get =
             |u: &str| -> Result<Vec<u8>> { Ok(store::call_get(&agent, u, token.as_deref())?.1) };
-        let base = if url.contains("/slides/") {
+        // A project slide (`/slides/`) or a server-wide image (`/images/`).
+        let base = if url.contains("/slides/") || url.contains("/api/v1/images/") {
             url.to_owned()
         } else {
             let list: Vec<SlideEntry> = parse_json(&get(&format!("{url}/slides"))?)?;

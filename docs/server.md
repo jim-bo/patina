@@ -85,7 +85,8 @@ Every saved revision is kept (`GET .../annotations/revisions` and
 ## What is stored where
 
 The data folder holds `server.db` (users, hashed passwords, sign-in tokens,
-groups, the project index, annotation history, slide flags and the audit log)
+groups, the project index, images and their links to project slides, annotation
+history, slide flags and the audit log)
 and `projects/`, one Patina project file per project, the same SQLite format
 the desktop app writes. Slide files stay where they are; members may add
 slides only from the `--slides` folders (administrators from anywhere the
@@ -93,9 +94,112 @@ server can read), and the server opens each one when it is added. Clients
 see a slide's URL on the server, never its path. Deleted projects move to
 `trash/`.
 
+### Images: one record per file, shared by projects
+
+The server keeps one **image** per slide file or URL in `server.db`, as
+OMERO keeps one Image however many datasets link to it. A project's slide
+stays the project's own (its name in the project, case, key-values,
+annotations, review decisions) and links to the image for everything about
+the pixels:
+
+- **One URL per file.** Clients get `/api/v1/images/{id}` as a linked
+  slide's URL, the same in every project that holds the file, so tiles are
+  fetched, cached and (on a public server) edge-cached once. The id is a hash
+  of the file's path or URL. Anyone who can see a project linking the image
+  may read it; to everyone else it does not exist. The older
+  `/api/v1/projects/{p}/slides/{s}/...` pixel routes still work.
+- **Opened once.** The image keeps the slide's info, so adding a file that
+  another project already uses needs no open; adding a 110-slide study that
+  is already on the server takes as long as writing its rows.
+- **One PHI status.** A slide's PHI status is its image's, so one check
+  serves every project. A file whose image was already checked is not checked
+  again when another project adds it. Anyone who may tighten the status in
+  one project tightens it for all; putting it back to `unknown` needs the
+  right to organise every project that uses the file (or a server
+  administrator).
+- **Upgrading.** A server from before images links every project's slides
+  on its first start, and a PHI status recorded for a project slide becomes
+  its image's; where two projects disagree, the more careful one stays
+  (`contains_phi`, then `flagged`, then `unknown`).
+
 Passwords are hashed with Argon2id. Sign-in returns a random 256-bit token;
 only its SHA-256 is stored. The audit log is append-only: the database
 refuses updates and deletes of its rows.
+
+## A server open to the public
+
+A server anyone can sign in to (a demo, a teaching server) needs a few
+switches that a lab server does not. All are off unless `server.toml` turns
+them on; a zero means no limit.
+
+```toml
+[server]
+# Behind Cloudflare Tunnel every request arrives from 127.0.0.1; take the
+# caller's address from CF-Connecting-IP instead (only from loopback).
+trusted_proxy = "cloudflare"
+# Refuse every change (503) while signing in still works: for upgrades,
+# backups or an incident.
+read_only = false
+
+[slides]
+# "catalog": slides come only from public datasets, never from server
+# folders, and only from these URL prefixes. Applies to administrators too.
+sources = "catalog"
+allowed_prefixes = ["s3://camelyon-dataset/", "s3://tcga-2-open/", "s3://idc-open-data/"]
+# Anyone may read the pixels of public-dataset images, without signing in,
+# and shared caches (Cloudflare) may keep them.
+public_tiles = true
+
+[guests]
+enabled = true                    # "Try it as a guest" on the sign-in page
+per_hour = 100                    # new guests an hour, from everyone
+per_address_per_day = 5           # new guests a day from one address
+
+[limits]
+max_request_mb = 8                # request bodies (default 256)
+max_features_per_slide = 20000
+max_vertices_per_feature = 5000
+max_annotation_mb_per_user = 50   # across all of a person's projects
+max_projects_per_user = 5         # administrators are exempt
+personal_groups = true            # each person gets a private group "personal-<login>"
+idle_days = 14                    # personal projects unused this long are deleted
+analysis_admins_only = true       # cell detection and other jobs
+
+[limits.rate]                     # per caller: token, session or address
+api_per_sec = 20
+api_burst = 60
+tiles_per_sec = 200
+tiles_burst = 400
+mcp_per_minute = 60
+```
+
+- **Personal projects.** With `personal_groups`, a project made without
+  naming a group goes to the person's own group. Administrators have none:
+  what they make is shared and kept. Opening, reading or changing a project
+  counts as use; the project list shows `expires_at` for each personal
+  project. Once an hour the server moves expired ones to the trash and
+  writes `project_expired` to the audit log.
+- **Guests.** "Try it as a guest" (or `POST /api/v1/auth/guest` for apps
+  and agents, which returns a token) makes an account named `guest-…` with
+  no password and signs it in. Guests are ordinary members: the limits
+  apply, and with `personal_groups` their projects are their own and
+  expire. Once a guest's sign-ins have all ended the hourly sweep closes the
+  account, since nobody can sign in to it again. Terms of use, when the
+  server has them, are asked of guests too.
+- **Public tiles.** With `public_tiles`, an image whose PHI status is
+  `public_source` and whose URL starts with an allowed prefix is served at
+  `/api/v1/images/{id}/...` to anyone, with
+  `Cache-Control: public, max-age=86400, immutable`. Every other image
+  still needs a sign-in and gets `private`. Cloudflare caches only some file
+  extensions by default, so add a Cache Rule that makes
+  `/api/v1/images/*` eligible for cache.
+- **The notice.** `[site] notice` puts a line on every page (for a demo:
+  "Testing only. No patient data. Usage is logged."), and `[site.terms]` asks
+  everyone, guests included, to accept the full text before going on.
+- **Over a limit** a request gets 403 with the reason, or 429 with
+  `Retry-After` when it comes too fast.
+- `GET /api/v1/server` reports `slide_sources` (`files` or `catalog`) so
+  clients can hide the server-folder browser.
 
 ## In the desktop app
 
@@ -155,6 +259,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `POST /projects/{p}/slides/register` | add up to 200 server files (or, for administrators, streamed `s3://` / `gs://` URLs) at once, each with its case (the `Case` key-value) and key-values, into a dataset and under tags; `source` names the key-values' metadata source (`user`, or `catalog:<id>`); files already in the project are reused, failures reported per file; the registration finishes even if the client stops waiting |
 | `GET, PUT /projects/{p}/phi` | each slide's PHI status; set `flagged` or `contains_phi` (annotate), or `unknown` (organise); `no_findings`, `deidentified` and `public_source` are refused by hand |
 | `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory; multichannel tiles as `application/x-patina-channels`, `?c=0,3` for some channels) |
+| `GET /images/{i}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | the same pixels by image, the URL clients get for a linked slide; readable by anyone who can see a project that uses the image |
 | `GET, PUT .../slides/{s}/annotations`, `GET .../annotations/revisions[/{n}]` | annotations and their history |
 | `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |

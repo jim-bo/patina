@@ -87,6 +87,17 @@ pub struct Config {
     /// Read the theme's templates on every request (`--theme-dev`), so
     /// edits show on reload.
     pub theme_dev: bool,
+    /// Where slides may come from (`[slides]`).
+    pub slides: crate::limits::SlidesConfig,
+    /// What each person may store and ask for (`[limits]`).
+    pub limits: crate::limits::LimitsConfig,
+    /// Trying the server without an account (`[guests]`).
+    pub guests: crate::limits::GuestsConfig,
+    /// `"cloudflare"`: trust `CF-Connecting-IP` on requests from this
+    /// computer (`[server] trusted_proxy`).
+    pub trusted_proxy: Option<String>,
+    /// Refuse every change but signing in and out (`[server] read_only`).
+    pub read_only: bool,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -143,6 +154,15 @@ pub struct Server {
     codes: moka::sync::Cache<String, i64>,
     /// Failed password sign-ins, per account and per address.
     throttle: crate::throttle::Throttle,
+    /// Requests per caller (`[limits.rate]`).
+    pub(crate) rate: crate::limits::RateLimiter,
+    /// Projects whose use was recorded lately, so a busy project is not
+    /// written to the database on every request.
+    touched: moka::sync::Cache<String, ()>,
+    /// Guests made this hour (`[guests] per_hour`).
+    guest_hour: Mutex<(i64, u32)>,
+    /// Guests made from each address in the last day.
+    guest_addresses: moka::sync::Cache<String, u32>,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
     /// The landing and sign-in pages.
@@ -184,6 +204,13 @@ pub fn slide_url(project: &str, slide: &str) -> String {
     format!("/api/v1/projects/{project}/slides/{slide}")
 }
 
+/// The URL path of a server-wide image (`crate::db` image tables);
+/// `patina-remote`'s `HttpSource` appends `/info`, `/tiles/...` and
+/// `/associated/...`, as for a project slide.
+pub fn image_url(image: &str) -> String {
+    format!("/api/v1/images/{image}")
+}
+
 impl Server {
     pub fn new(cfg: Config) -> patina_core::Result<Self> {
         let sso = crate::sso::Broker::new(&cfg.auth).map_err(PatinaError::Backend)?;
@@ -193,7 +220,327 @@ impl Server {
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
-        Ok(Self::with_db(cfg, db, sso, site))
+        let s = Self::with_db(cfg, db, sso, site);
+        if s.db.images_are_new() {
+            s.link_all_images();
+        }
+        Ok(s)
+    }
+
+    /// Note that someone used project `p`, at most once an hour.
+    pub(crate) fn touch(&self, project: &str) {
+        if self.touched.contains_key(project) {
+            return;
+        }
+        self.touched.insert(project.to_owned(), ());
+        if let Err(e) = self.db.touch_project(project) {
+            log::warn!("project activity: {e}");
+        }
+    }
+
+    /// When a personal project will be deleted for want of use
+    /// (`[limits] idle_days`), if it will.
+    pub(crate) fn expires_at(&self, row: &ProjectRow) -> Option<String> {
+        let idle = self.cfg.limits.idle()?;
+        if !self.db.is_personal_group(row.group.id).ok()? {
+            return None;
+        }
+        let last = self.db.last_activity(&row.uuid).ok()??;
+        let at = patina_core::time::parse_rfc3339(&last)?;
+        Some(patina_core::time::rfc3339(
+            at + i64::try_from(idle.as_secs()).ok()?,
+        ))
+    }
+
+    /// Delete personal projects unused for `[limits] idle_days`: each goes
+    /// to the server's trash, as a deleted project does, and the audit log
+    /// says why. Returns the projects deleted.
+    pub fn expire_idle_projects(&self) -> Vec<String> {
+        let Some(idle) = self.cfg.limits.idle() else {
+            return Vec::new();
+        };
+        let Some(now) = patina_core::time::now_secs() else {
+            return Vec::new();
+        };
+        let cutoff =
+            patina_core::time::rfc3339(now - i64::try_from(idle.as_secs()).unwrap_or(i64::MAX));
+        let mut gone = Vec::new();
+        for p in self.db.idle_personal_projects(&cutoff).unwrap_or_default() {
+            let Ok(Some(row)) = self.db.project(&p) else {
+                continue;
+            };
+            match self.trash_project(&row) {
+                Ok(()) => {
+                    let detail =
+                        json!({ "file": row.file, "idle_days": self.cfg.limits.idle_days });
+                    if let Err(e) =
+                        self.db
+                            .audit("patina-server", "project_expired", Some(&p), None, detail)
+                    {
+                        log::error!("audit log: {e}");
+                    }
+                    gone.push(p);
+                }
+                Err(e) => log::warn!("could not delete idle project {p}: {}", e.message),
+            }
+        }
+        gone
+    }
+
+    /// Make a guest account (`[guests]`): no password, a personal group
+    /// when the server gives them, limited per address and per hour.
+    pub(crate) fn new_guest(&self, peer: Option<std::net::IpAddr>) -> ApiResult<User> {
+        let g = &self.cfg.guests;
+        if !g.enabled {
+            return Err(ApiError::forbidden("This server has no guest access"));
+        }
+        if self.cfg.read_only {
+            return Err(ApiError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "This server is read-only for now; try again later",
+            ));
+        }
+        let busy = |what: &str| {
+            let mut e = ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("Too many guests {what}; try again later, or sign in"),
+            );
+            e.retry_after = Some(3600);
+            e
+        };
+        let hour = patina_core::time::now_secs().unwrap_or(0) / 3600;
+        {
+            let mut h = self.guest_hour.lock().expect("guest count");
+            if h.0 != hour {
+                *h = (hour, 0);
+            }
+            if g.per_hour > 0 && h.1 >= g.per_hour {
+                return Err(busy("this hour"));
+            }
+            h.1 += 1;
+        }
+        if let Some(ip) = peer {
+            let key = ip.to_string();
+            let n = self.guest_addresses.get(&key).unwrap_or(0);
+            if g.per_address_per_day > 0 && n >= g.per_address_per_day {
+                return Err(busy("from this address today"));
+            }
+            self.guest_addresses.insert(key, n + 1);
+        }
+        let login = format!("guest-{}", &auth::token_hash(&auth::new_token()?)[..10]);
+        let user = self
+            .db
+            .create_user(&login, "Guest", None, false)
+            .map_err(ApiError::bad)?;
+        self.db.add_guest(user.id)?;
+        self.ensure_personal_group(&user)?;
+        self.audit(&user, "guest_created", None, None, json!({}));
+        Ok(user)
+    }
+
+    /// Switch off guest accounts whose sign-ins have all ended: they have
+    /// no password, so nobody can use them again. Their projects expire
+    /// like anyone's. Returns how many.
+    pub fn close_finished_guests(&self) -> usize {
+        let Some(now) = patina_core::time::now_secs() else {
+            return 0;
+        };
+        // Give a new guest a minute to finish signing in.
+        let before = patina_core::time::rfc3339(now - 60);
+        let mut n = 0;
+        for id in self.db.finished_guests(&before).unwrap_or_default() {
+            match self.db.set_disabled(id, true) {
+                Ok(()) => n += 1,
+                Err(e) => log::warn!("could not close guest {id}: {e}"),
+            }
+        }
+        n
+    }
+
+    /// Take a project off the server: its file moves to `trash/`.
+    pub(crate) fn trash_project(&self, row: &ProjectRow) -> ApiResult<()> {
+        let p = &row.uuid;
+        self.projects.lock().expect("project map").remove(p);
+        self.touched.invalidate(p);
+        self.db.remove_project(p)?;
+        self.db.delete_project_workflows(p)?;
+        let trash = self.cfg.data_dir.join("trash");
+        std::fs::create_dir_all(&trash)?;
+        let from = self.cfg.data_dir.join(&row.file);
+        if let Some(name) = from.file_name() {
+            std::fs::rename(&from, trash.join(name))?;
+        }
+        Ok(())
+    }
+
+    /// The person's own group (`[limits] personal_groups`), made the
+    /// first time it is needed. Administrators have none: what they make
+    /// is the server's own, shared and kept.
+    pub(crate) fn ensure_personal_group(&self, user: &User) -> ApiResult<Option<Group>> {
+        if !self.cfg.limits.personal_groups || user.admin {
+            return Ok(None);
+        }
+        if let Some(g) = self.db.personal_group(user.id)? {
+            return Ok(Some(g));
+        }
+        let base = crate::limits::personal_group_name(&user.login);
+        let mut name = base.clone();
+        let mut n = 2;
+        while self.db.group_by_name(&name).is_ok() {
+            name = format!("{base}-{n}");
+            n += 1;
+        }
+        let g = self.db.create_group(
+            &name,
+            &format!("{}'s own projects", user.login),
+            PermissionLevel::Private,
+        )?;
+        self.db.set_member(g.id, user.id, GroupRole::Owner)?;
+        self.db.set_personal_group(g.id, user.id)?;
+        self.audit(
+            user,
+            "group_create",
+            None,
+            Some(&g.name),
+            json!({ "personal": true }),
+        );
+        Ok(Some(g))
+    }
+
+    /// Check the annotations `user` would own on a slide after a save
+    /// against `[limits]`. Returns their size when the server keeps count
+    /// of it, to record once the save is done.
+    pub(crate) fn check_annotation_limits(
+        &self,
+        user: &User,
+        project: &str,
+        slide: &str,
+        features: &Value,
+    ) -> ApiResult<Option<u64>> {
+        let l = &self.cfg.limits;
+        if user.admin
+            || (l.max_features_per_slide == 0
+                && l.max_vertices_per_feature == 0
+                && l.max_annotation_mb_per_user == 0)
+        {
+            return Ok(None);
+        }
+        let mine: Vec<&Value> = features["features"]
+            .as_array()
+            .map(|fs| {
+                fs.iter()
+                    .filter(|f| annotations::owner_of(f) == Some(user.login.as_str()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        crate::limits::check_annotations(l, &mine).map_err(ApiError::forbidden)?;
+        if l.max_annotation_mb_per_user == 0 {
+            return Ok(None);
+        }
+        let bytes: u64 = mine.iter().map(|f| f.to_string().len() as u64).sum();
+        let others = self
+            .db
+            .annotation_usage_except(&user.login, project, slide)?;
+        let cap = l.max_annotation_mb_per_user << 20;
+        if others + bytes > cap {
+            return Err(ApiError::forbidden(format!(
+                "This server keeps at most {} MB of annotations per person, and this save would \
+                 take you past it; delete some annotations first",
+                l.max_annotation_mb_per_user
+            )));
+        }
+        Ok(Some(bytes))
+    }
+
+    /// Link every project's slides to their images: once, on the first
+    /// start of a server that had projects before images existed.
+    fn link_all_images(&self) {
+        let Ok(rows) = self.db.projects() else { return };
+        for row in rows {
+            let linked = self.handle(&row).map_err(|e| e.message).and_then(|h| {
+                pixels::pollster_block_on(self.sync_images(&row.uuid, &h)).map_err(|e| e.message)
+            });
+            if let Err(e) = linked {
+                eprintln!(
+                    "patina-server: could not link project {} to images: {e}",
+                    row.uuid
+                );
+            }
+        }
+    }
+
+    /// Make project `p`'s image links match its slides, after anything that
+    /// adds, removes or moves slides.
+    pub(crate) async fn sync_images(&self, p: &str, h: &Handle) -> ApiResult<()> {
+        let pairs: Vec<(String, String)> = h
+            .store
+            .list_slides(&p_id(h))
+            .await?
+            .into_iter()
+            .map(|s| (s.id, s.uri))
+            .collect();
+        self.db.sync_image_links(p, &pairs)?;
+        Ok(())
+    }
+
+    /// What a slide file holds (levels, pixel size, channels): from its
+    /// image when the server has opened it before, else by opening it now
+    /// (and keeping the answer on the image).
+    pub(crate) async fn known_info(&self, uri: &str) -> Result<SlideInfo, String> {
+        if let Ok(Some(img)) = self.db.image_by_uri(uri)
+            && let Some(info) = img
+                .info
+                .as_deref()
+                .and_then(|j| serde_json::from_str(j).ok())
+        {
+            return Ok(info);
+        }
+        let u = uri.to_owned();
+        let info = tokio::task::spawn_blocking(move || open_uri(&u).map(|s| s.info().clone()))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        if let Ok(j) = serde_json::to_string(&info) {
+            let _ = self.db.set_image_info(uri, &j);
+        }
+        Ok(info)
+    }
+
+    /// The URL a client opens a project slide at: its image's, when it has
+    /// one, so every project using the same file shares one set of tile
+    /// URLs (and caches).
+    pub(crate) fn client_slide_url(
+        &self,
+        links: &HashMap<String, String>,
+        project: &str,
+        slide: &str,
+    ) -> String {
+        match links.get(slide) {
+            Some(image) => image_url(image),
+            None => slide_url(project, slide),
+        }
+    }
+
+    /// May `user` see `image`? Yes when it is linked from a project they
+    /// can see. Server administrators see every image.
+    pub(crate) fn image_visible(&self, user: &User, image: &str) -> ApiResult<db::ImageRow> {
+        let not_found = || ApiError::not_found(format!("image {image}"));
+        let row = self.db.image(image)?.ok_or_else(not_found)?;
+        if user.admin {
+            return Ok(row);
+        }
+        let mut seen = std::collections::HashSet::new();
+        for (p, _) in self.db.image_users(image)? {
+            if !seen.insert(p.clone()) {
+                continue;
+            }
+            if let Some(prow) = self.db.project(&p)?
+                && self.access(user, &prow)?.allows(Action::View)
+            {
+                return Ok(row);
+            }
+        }
+        Err(not_found())
     }
 
     fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker, site: crate::site::Site) -> Self {
@@ -203,6 +550,16 @@ impl Server {
         let s = Self {
             jobs: Arc::new(crate::jobs::Jobs::new(workers)),
             throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
+            rate: crate::limits::RateLimiter::new(cfg.limits.rate.clone()),
+            touched: moka::sync::Cache::builder()
+                .max_capacity(100_000)
+                .time_to_live(std::time::Duration::from_secs(3600))
+                .build(),
+            guest_hour: Mutex::new((0, 0)),
+            guest_addresses: moka::sync::Cache::builder()
+                .max_capacity(100_000)
+                .time_to_live(std::time::Duration::from_secs(24 * 3600))
+                .build(),
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
             db,
@@ -305,6 +662,7 @@ impl Server {
             return Err(not_found());
         }
         let h = self.handle(&row)?;
+        self.touch(project);
         Ok((row, access, h))
     }
 
@@ -373,6 +731,14 @@ impl Server {
 
     /// May a member add this slide file? Admins may add anything readable.
     fn check_slide_path(&self, user: &User, uri: &str) -> ApiResult<()> {
+        // A catalog-only server takes public datasets alone, from anyone.
+        if self.cfg.slides.sources == crate::limits::SlideSources::Catalog {
+            return self
+                .cfg
+                .slides
+                .allows(uri, false)
+                .map_err(ApiError::forbidden);
+        }
         if uri == DEMO_URI || uri == DEMO_MULTIPLEX_URI || user.admin {
             return Ok(());
         }
@@ -467,6 +833,21 @@ impl FromRequestParts<Arc<Server>> for Caller {
     }
 }
 
+/// `Option<Caller>`: nobody when the request carries no token; a token
+/// that doesn't work is still refused.
+impl axum::extract::OptionalFromRequestParts<Arc<Server>> for Caller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, st: &Arc<Server>) -> ApiResult<Option<Self>> {
+        if token_of(parts).is_none() {
+            return Ok(None);
+        }
+        <Caller as FromRequestParts<Arc<Server>>>::from_request_parts(parts, st)
+            .await
+            .map(Some)
+    }
+}
+
 /// API calls that work before the terms of use are accepted: who is
 /// signed in, the terms themselves, and signing in and out.
 fn terms_exempt(path: &str) -> bool {
@@ -497,7 +878,7 @@ impl Server {
 pub struct ServerInfo {
     pub name: String,
     pub version: String,
-    /// Sign-in methods: `password` and `oidc`.
+    /// Sign-in methods: `password`, `oidc` and `guest`.
     pub sign_in: Vec<String>,
     pub single_user: bool,
     /// Single sign-on providers, in the order to show them.
@@ -507,6 +888,10 @@ pub struct ServerInfo {
     /// (`GET /api/v1/terms` has the text).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms: Option<TermsVersion>,
+    /// Where slides come from: `files`, or `catalog` on a server that
+    /// takes public datasets only (`[slides] sources`).
+    #[serde(default = "files")]
+    pub slide_sources: String,
     /// The PHI rules this server checks slides under. A desktop app judges
     /// whether a check on this server is out of date by these, not its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -520,6 +905,10 @@ pub struct PhiRulesVersion {
     pub rules: String,
     /// The ink rules, starting with their date.
     pub ink: String,
+}
+
+fn files() -> String {
+    "files".into()
 }
 
 /// Which terms of use a server asks people to accept.
@@ -547,6 +936,9 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
     if !providers.is_empty() {
         sign_in.push("oidc".into());
     }
+    if st.cfg.guests.enabled {
+        sign_in.push("guest".into());
+    }
     Json(ServerInfo {
         name: st.cfg.name.clone(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -561,6 +953,10 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             rules: c.rules,
             ink: c.ink,
         }),
+        slide_sources: match st.cfg.slides.sources {
+            crate::limits::SlideSources::Files => "files".into(),
+            crate::limits::SlideSources::Catalog => "catalog".into(),
+        },
     })
 }
 
@@ -769,6 +1165,37 @@ pub(crate) struct SignInLink {
     code: String,
     /// The path to open, relative to the server.
     path: String,
+}
+
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct GuestLogin {
+    /// What is signing in, such as `patina-desktop`; shown in the account's
+    /// sign-ins.
+    #[serde(default)]
+    client: String,
+}
+
+/// `POST /auth/guest`: a new guest account and a token for it, on a server
+/// with `[guests]`. Apps and agents keep the token; browsers use the
+/// sign-in page's "Try it as a guest", which sets the session cookie.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/guest",
+    tag = "auth",
+    summary = "Try the server as a guest: a new account with no password, and a token",
+    request_body = GuestLogin,
+    responses((status = 200, description = "Signed in as a new guest", body = LoginReply), (status = 403, description = "No guest access here", body = ErrorBody), (status = 429, description = "Too many guests", body = ErrorBody)),
+    security(())
+)]
+pub(crate) async fn guest_login(
+    State(st): St,
+    Peer(peer): Peer,
+    body: Option<Json<GuestLogin>>,
+) -> ApiResult<Json<LoginReply>> {
+    let b = body.map(|Json(b)| b).unwrap_or_default();
+    let user = st.new_guest(peer.map(|p| p.ip()))?;
+    let token = st.new_session(&user, &format!("guest: {}", b.client))?;
+    Ok(Json(LoginReply { token, user }))
 }
 
 /// `DELETE /auth/session`: sign out in the browser.
@@ -1224,6 +1651,10 @@ pub struct ServerProject {
     pub group: Group,
     pub owner: String,
     pub access: Access,
+    /// When a personal project will be deleted unless someone uses it
+    /// before then (`[limits] idle_days`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
 }
 
 fn server_project(st: &Server, c: &User, row: &ProjectRow) -> ApiResult<Option<ServerProject>> {
@@ -1244,6 +1675,7 @@ fn server_project(st: &Server, c: &User, row: &ProjectRow) -> ApiResult<Option<S
         group: row.group.clone(),
         owner: row.owner.clone(),
         access,
+        expires_at: st.expires_at(row),
     }))
 }
 
@@ -1295,6 +1727,13 @@ pub(crate) async fn create_project(
     if b.name.trim().is_empty() {
         return Err(ApiError::bad("a project needs a name"));
     }
+    let limit = st.cfg.limits.max_projects_per_user;
+    if limit > 0 && !c.user.admin && st.db.owned_projects(c.user.id)? >= limit {
+        return Err(ApiError::forbidden(format!(
+            "This server keeps at most {limit} projects per person; delete one to make another"
+        )));
+    }
+    let personal = st.ensure_personal_group(&c.user)?;
     let memberships = st.db.memberships(c.user.id)?;
     let group = match &b.group {
         Some(name) => {
@@ -1306,6 +1745,7 @@ pub(crate) async fn create_project(
             }
             g
         }
+        None if personal.is_some() => personal.clone().expect("checked"),
         None => match memberships.as_slice() {
             [m] => m.group.clone(),
             [] if c.user.admin => admins_group(&st, &c.user)?,
@@ -1351,7 +1791,9 @@ pub(crate) async fn create_project(
 /// only group, or, on a server with none yet (a fresh one), a private
 /// group of their own named after their login, which they own.
 fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
-    let groups = st.db.list_groups()?;
+    // Someone's personal group is never the administrator's default.
+    let mut groups = st.db.list_groups()?;
+    groups.retain(|g| !st.db.is_personal_group(g.id).unwrap_or(false));
     match groups.as_slice() {
         [g] => Ok(g.clone()),
         [] => {
@@ -1501,15 +1943,7 @@ pub(crate) async fn delete_project(
 ) -> ApiResult<StatusCode> {
     let (row, access, _) = st.visible(&c.user, &p)?;
     access.check(Action::Manage).map_err(ApiError::forbidden)?;
-    st.projects.lock().expect("project map").remove(&p);
-    st.db.remove_project(&p)?;
-    st.db.delete_project_workflows(&p)?;
-    let trash = st.cfg.data_dir.join("trash");
-    std::fs::create_dir_all(&trash)?;
-    let from = st.cfg.data_dir.join(&row.file);
-    if let Some(name) = from.file_name() {
-        std::fs::rename(&from, trash.join(name))?;
-    }
+    st.trash_project(&row)?;
     st.audit(
         &c.user,
         "project_delete",
@@ -1522,9 +1956,11 @@ pub(crate) async fn delete_project(
 
 // ---- slides ----
 
-/// Point a slide at its URL on this server; the file path stays private.
-fn public_slide(project: &str, mut s: Slide) -> Slide {
-    s.uri = slide_url(project, &s.id);
+/// Point a slide at its URL on this server (its image's, when linked);
+/// the file path stays private.
+fn public_slide(st: &Server, project: &str, mut s: Slide) -> Slide {
+    let links = st.db.image_links(project).unwrap_or_default();
+    s.uri = st.client_slide_url(&links, project, &s.id);
     s
 }
 
@@ -1543,8 +1979,9 @@ pub(crate) async fn list_slides(
 ) -> ApiResult<Json<Vec<SlideRef>>> {
     let (_, _, h) = st.visible(&c.user, &p)?;
     let mut v = h.store.list_slides(&p_id(&h)).await?;
+    let links = st.db.image_links(&p)?;
     for s in &mut v {
-        s.uri = slide_url(&p, &s.id);
+        s.uri = st.client_slide_url(&links, &p, &s.id);
     }
     Ok(Json(v))
 }
@@ -1570,7 +2007,15 @@ pub(crate) async fn query_slides(
 ) -> ApiResult<Json<Vec<Slide>>> {
     let (_, _, h) = st.visible(&c.user, &p)?;
     let v = h.store.query_slides(&p_id(&h), &q).await?;
-    Ok(Json(v.into_iter().map(|s| public_slide(&p, s)).collect()))
+    let links = st.db.image_links(&p)?;
+    Ok(Json(
+        v.into_iter()
+            .map(|mut s| {
+                s.uri = st.client_slide_url(&links, &p, &s.id);
+                s
+            })
+            .collect(),
+    ))
 }
 
 #[utoipa::path(
@@ -1588,6 +2033,7 @@ pub(crate) async fn get_slide(
 ) -> ApiResult<Json<Slide>> {
     let (_, _, h) = st.visible(&c.user, &p)?;
     Ok(Json(public_slide(
+        &st,
         &p,
         h.store.get_slide(&p_id(&h), &s).await?,
     )))
@@ -1615,17 +2061,18 @@ pub(crate) async fn add_slide(
 ) -> ApiResult<Json<Created>> {
     st.check_slide_path(&c.user, &b.uri)?;
     // Open it now, so a project never holds a slide the server cannot read,
-    // and fill in what the file knows.
-    let uri = b.uri.clone();
-    let info = tokio::task::spawn_blocking(move || open_uri(&uri).map(|s| s.info().clone()))
+    // and fill in what the file knows; a file another project already uses
+    // is known from its image.
+    let info = st
+        .known_info(&b.uri)
         .await
-        .map_err(ApiError::internal)?
         .map_err(|e| ApiError::bad(format!("cannot open {}: {e}", b.uri)))?;
     if b.pixel_size.is_none() {
         b.pixel_size = info.microns_per_pixel.map(|m| [m, m]);
     }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let id = h.store.add_slide(&p_id(&h), b.clone()).await?;
+    st.sync_images(&p, &h).await?;
     st.audit(
         &c.user,
         "slide_add",
@@ -1638,7 +2085,7 @@ pub(crate) async fn add_slide(
     // PHI in the background (docs/phi.md).
     if let Some(ds) = patina_core::setup::marks_public(&b) {
         st.mark_public_source(&c.user, &p, std::slice::from_ref(&id), ds);
-    } else if st.check_phi_on_add() {
+    } else if st.check_phi_on_add() && st.db.phi(&p, &id).is_ok_and(|s| s == "unknown") {
         st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())]);
     }
     Ok(Json(Created { id }))
@@ -1668,7 +2115,7 @@ pub(crate) async fn update_slide(
         Some(&s),
         serde_json::to_value(&b).unwrap_or_default(),
     );
-    Ok(Json(public_slide(&p, out)))
+    Ok(Json(public_slide(&st, &p, out)))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -1698,6 +2145,7 @@ pub(crate) async fn remove_slides(
 ) -> ApiResult<Json<Count>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let count = h.store.remove_slides(&p_id(&h), &b.slides).await?;
+    st.sync_images(&p, &h).await?;
     st.audit(
         &c.user,
         "slide_remove",
@@ -1929,12 +2377,10 @@ pub(crate) async fn register_slides_all(
             if !from_catalog {
                 st.check_slide_path(&user, &path).map_err(|e| e.message)?;
             }
-            let uri = path.clone();
-            let info =
-                tokio::task::spawn_blocking(move || open_uri(&uri).map(|s| s.info().clone()))
-                    .await
-                    .map_err(|e| e.to_string())?
-                    .map_err(|err| format!("cannot open {path}: {err}"))?;
+            let info = st
+                .known_info(&path)
+                .await
+                .map_err(|err| format!("cannot open {path}: {err}"))?;
             Ok(NewSlide {
                 uri: path,
                 pixel_size: info.microns_per_pixel.map(|m| [m, m]),
@@ -1943,6 +2389,7 @@ pub(crate) async fn register_slides_all(
         }
     })
     .await?;
+    st.sync_images(&p, &h).await?;
     if r.dataset_created
         && let Some(d) = &r.dataset
     {
@@ -1968,17 +2415,16 @@ pub(crate) async fn register_slides_all(
     {
         st.mark_public_source(&user, &p, &public, ds);
     }
-    // New slides are checked for PHI in one background job (docs/phi.md),
-    // and so are slides already in the project that were never checked.
+    // Slides never checked are checked for PHI in one background job
+    // (docs/phi.md), new or already in the project. A file whose image
+    // another project already had checked keeps that image's status.
     let new: Vec<(String, String)> = r
         .slides
         .iter()
         .filter(|s| !s.public_source)
         .filter(|s| {
-            !s.existing
-                || s.id
-                    .as_deref()
-                    .is_some_and(|id| st.db.phi(&p, id).is_ok_and(|s| s == "unknown"))
+            s.id.as_deref()
+                .is_some_and(|id| st.db.phi(&p, id).is_ok_and(|s| s == "unknown"))
         })
         .filter_map(|s| Some((s.id.clone()?, s.path.trim().to_owned())))
         .collect();
@@ -2091,6 +2537,30 @@ pub(crate) async fn set_phi(
         .collect();
     if let Some(missing) = b.slides.iter().find(|s| !ids.contains(*s)) {
         return Err(ApiError::not_found(format!("slide {missing}")));
+    }
+    // A slide's status is its image's, shared by every project using the
+    // file. Tightening it is open to anyone who may here; putting it back
+    // to unknown needs the right to organise every project using it.
+    if state == "unknown" && !c.user.admin {
+        for s in &b.slides {
+            let Some(image) = st.db.image_of(&p, s)? else {
+                continue;
+            };
+            for (q, _) in st.db.image_users(&image)? {
+                let may = st
+                    .db
+                    .project(&q)?
+                    .map(|row| st.access(&c.user, &row))
+                    .transpose()?
+                    .is_some_and(|a| a.allows(Action::Organise));
+                if !may {
+                    return Err(ApiError::forbidden(format!(
+                        "slide {s} is also used in a project you cannot organise, \
+                         so only a server administrator can put its PHI status back to unknown"
+                    )));
+                }
+            }
+        }
     }
     let old = st.db.set_phi(&p, &b.slides, state, &c.user.login)?;
     for (s, was) in b.slides.iter().zip(&old) {
@@ -2555,6 +3025,7 @@ pub(crate) async fn relink(
     require_admin(&c.user)?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Manage).await?;
     let count = h.store.relink(&p_id(&h), &b.from, &b.to).await?;
+    st.sync_images(&p, &h).await?;
     st.sources.invalidate_all();
     st.tiles.invalidate_all();
     st.audit(
@@ -2636,12 +3107,16 @@ pub(crate) async fn save_annotations(
         )?;
     let json_text = features.to_string();
     let n = features["features"].as_array().map_or(0, Vec::len);
+    let usage = st.check_annotation_limits(&c.user, &p, &s, &features)?;
     let revision = h
         .store
         .save_annotations(&pid, &s, features, b.base_revision)
         .await?;
     st.db
         .add_revision(&p, &s, revision, &c.user.login, n, &json_text)?;
+    if let Some(bytes) = usage {
+        st.db.set_annotation_usage(&c.user.login, &p, &s, bytes)?;
+    }
     st.audit(
         &c.user,
         "annotations_save",
@@ -2709,10 +3184,36 @@ pub(crate) async fn slide_source(
 ) -> ApiResult<(String, Arc<dyn TileSource>)> {
     let (_, _, h) = st.visible(&c.user, p)?;
     let slide = h.store.get_slide(&p_id(&h), &s.to_owned()).await?;
-    let uri = slide.uri;
+    open_cached(st, slide.uri).await
+}
+
+/// An image's source, if `c` may see it.
+/// An image's file, opened, and whether its pixels are public
+/// (`[slides] public_tiles`): those need no sign-in, and shared caches may
+/// keep them. Any other image needs a caller who can see a project that
+/// uses it.
+pub(crate) async fn image_source(
+    st: &Server,
+    c: Option<&Caller>,
+    image: &str,
+) -> ApiResult<(String, Arc<dyn TileSource>, bool)> {
+    if let Some(row) = st.db.image(image)?
+        && st.cfg.slides.is_public(&row.uri, &row.phi)
+    {
+        let (uri, source) = open_cached(st, row.uri).await?;
+        return Ok((uri, source, true));
+    }
+    let c = c.ok_or_else(|| ApiError::unauthorized("sign in first"))?;
+    let row = st.image_visible(&c.user, image)?;
+    let (uri, source) = open_cached(st, row.uri).await?;
+    Ok((uri, source, false))
+}
+
+/// Open `uri` through the server's open-slide cache, which every project
+/// and image route shares, keyed by the file.
+async fn open_cached(st: &Server, uri: String) -> ApiResult<(String, Arc<dyn TileSource>)> {
     let key = uri.clone();
     let source = tokio::task::spawn_blocking({
-        let uri = uri.clone();
         let st_sources = st.sources.clone();
         move || -> ApiResult<Arc<dyn TileSource>> {
             if let Some(s) = st_sources.get(&uri) {
@@ -2784,6 +3285,27 @@ pub(crate) async fn slide_tile(
 ) -> ApiResult<Response> {
     let channels = tile_channels_query(q.c.as_deref())?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
+    tile_response(&st, uri, source, channels, level, col, row, false).await
+}
+
+/// One tile as JPEG or PNG, through the server's tile cache (keyed by the
+/// file, so every project and image route shares it).
+#[allow(clippy::too_many_arguments)]
+async fn tile_response(
+    st: &Server,
+    uri: String,
+    source: Arc<dyn TileSource>,
+    channels: Option<Vec<u32>>,
+    level: u32,
+    col: u64,
+    row: u64,
+    public: bool,
+) -> ApiResult<Response> {
+    let respond = if public {
+        pixels::image_response
+    } else {
+        pixels::private_image_response
+    };
     let uri = match &channels {
         Some(cs) => format!(
             "{uri}?c={}",
@@ -2793,7 +3315,7 @@ pub(crate) async fn slide_tile(
     };
     let key = (uri, level, col, row);
     if let Some(t) = st.tiles.get(&key) {
-        return Ok(pixels::private_image_response(t.0, t.1.clone()));
+        return Ok(respond(t.0, t.1.clone()));
     }
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
@@ -2806,7 +3328,7 @@ pub(crate) async fn slide_tile(
     .await
     .map_err(ApiError::internal)??;
     st.tiles.insert(key, Arc::new((mime, bytes.clone())));
-    Ok(pixels::private_image_response(mime, bytes))
+    Ok(respond(mime, bytes))
 }
 
 #[utoipa::path(
@@ -2823,13 +3345,85 @@ pub(crate) async fn slide_associated(
     UrlPath((p, s, name)): UrlPath<(String, String, String)>,
 ) -> ApiResult<Response> {
     let (_, source) = slide_source(&st, &c, &p, &s).await?;
+    associated_response(source, name, false).await
+}
+
+async fn associated_response(
+    source: Arc<dyn TileSource>,
+    name: String,
+    public: bool,
+) -> ApiResult<Response> {
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
         let t = pixels::pollster_block_on(source.associated(&name))?;
         pixels::encode(t, false)
     })
     .await
     .map_err(ApiError::internal)??;
-    Ok(pixels::private_image_response(mime, bytes))
+    Ok(if public {
+        pixels::image_response(mime, bytes)
+    } else {
+        pixels::private_image_response(mime, bytes)
+    })
+}
+
+// ---- images ----
+//
+// A project slide's pixels, by its image (`crate::db` image tables) rather
+// than by project: the URL clients get for a linked slide, the same for
+// every project that uses the file. Anyone who can see one of those
+// projects may read it.
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/images/{i}/info",
+    tag = "pixels",
+    summary = "An image's size, pyramid levels, tile size, pixel size and channels",
+    params(("i" = String, Path, description = "Image id")),
+    responses((status = 200, body = SlideInfo), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn image_info(
+    State(st): St,
+    c: Option<Caller>,
+    UrlPath(i): UrlPath<String>,
+) -> ApiResult<Json<SlideInfo>> {
+    let (_, source, _) = image_source(&st, c.as_ref(), &i).await?;
+    Ok(Json(source.info().clone()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/images/{i}/tiles/{level}/{col}/{row}",
+    tag = "pixels",
+    summary = "One tile of an image, as JPEG (or PNG for multichannel images)",
+    params(("i" = String, Path, description = "Image id"), ("level" = u32, Path, description = "Pyramid level, 0 = full resolution"), ("col" = u64, Path, description = "Tile column"), ("row" = u64, Path, description = "Tile row"), ("c" = Option<String>, Query, description = "Channels to send, as 0,3,5")),
+    responses((status = 200, description = "The tile", content_type = "image/jpeg"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn image_tile(
+    State(st): St,
+    c: Option<Caller>,
+    UrlPath((i, level, col, row)): UrlPath<(String, u32, u64, u64)>,
+    Query(q): Query<TileQuery>,
+) -> ApiResult<Response> {
+    let channels = tile_channels_query(q.c.as_deref())?;
+    let (uri, source, public) = image_source(&st, c.as_ref(), &i).await?;
+    tile_response(&st, uri, source, channels, level, col, row, public).await
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/images/{i}/associated/{name}",
+    tag = "pixels",
+    summary = "An image's associated image, such as the label or macro",
+    params(("i" = String, Path, description = "Image id"), ("name" = String, Path, description = "Associated image name, such as label or macro")),
+    responses((status = 200, description = "The image", content_type = "image/png"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn image_associated(
+    State(st): St,
+    c: Option<Caller>,
+    UrlPath((i, name)): UrlPath<(String, String)>,
+) -> ApiResult<Response> {
+    let (_, source, public) = image_source(&st, c.as_ref(), &i).await?;
+    associated_response(source, name, public).await
 }
 
 // ---- server files ----
@@ -2862,6 +3456,9 @@ pub(crate) async fn list_files(
     c: Caller,
     Query(q): Query<FilesQuery>,
 ) -> ApiResult<Json<Vec<FileEntry>>> {
+    if st.cfg.slides.sources == crate::limits::SlideSources::Catalog {
+        return Ok(Json(Vec::new()));
+    }
     let Some(dir) = q.dir else {
         return Ok(Json(
             st.cfg
@@ -2966,6 +3563,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/server", get(server_info))
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
+        .route("/api/v1/auth/guest", post(guest_login))
         .route(
             "/api/v1/auth/session",
             post(session_login).delete(session_logout),
@@ -3021,6 +3619,15 @@ pub fn api(server: Arc<Server>) -> Router {
             get(slide_associated),
         )
         .route(&format!("{slide}/display"), get(load_display))
+        .route("/api/v1/images/{i}/info", get(image_info))
+        .route(
+            "/api/v1/images/{i}/tiles/{level}/{col}/{row}",
+            get(image_tile),
+        )
+        .route(
+            "/api/v1/images/{i}/associated/{name}",
+            get(image_associated),
+        )
         .route(
             &format!("{slide}/thumbnail"),
             get(get_thumbnail).put(set_thumbnail),
@@ -3078,6 +3685,10 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
+        .layer(axum::middleware::from_fn_with_state(
+            server.clone(),
+            crate::limits::read_only,
+        ))
         .with_state(server)
 }
 
@@ -3091,6 +3702,23 @@ pub fn app(server: Arc<Server>) -> Router {
     let web = server.cfg.web_dir.clone();
     let site = server.clone();
     let docs = server.cfg.docs_dir.clone();
+    let server_for_layers = server.clone();
+    if (server.cfg.limits.idle().is_some() || server.cfg.guests.enabled)
+        && let Ok(rt) = tokio::runtime::Handle::try_current()
+    {
+        let s = server.clone();
+        rt.spawn(async move {
+            loop {
+                let st = s.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    st.expire_idle_projects();
+                    st.close_finished_guests();
+                })
+                .await;
+                tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            }
+        });
+    }
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
         .merge(crate::site::routes(server.clone()))
@@ -3110,8 +3738,19 @@ pub fn app(server: Arc<Server>) -> Router {
             HeaderValue::from_static(value),
         )
     };
+    let limit = server_for_layers.cfg.limits.max_request_bytes();
     router
-        .layer(axum::extract::DefaultBodyLimit::max(256 << 20))
+        .layer(axum::extract::DefaultBodyLimit::max(limit))
+        // Requests per caller, counted by the visitor's real address when
+        // the server sits behind Cloudflare.
+        .layer(axum::middleware::from_fn_with_state(
+            server_for_layers.clone(),
+            crate::limits::rate_limit,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            server_for_layers,
+            crate::limits::real_address,
+        ))
         // The browser build must not be framed by another site, and
         // nothing is sniffed into a different type.
         .layer(header("x-frame-options", "DENY"))

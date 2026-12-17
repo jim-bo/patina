@@ -10,7 +10,7 @@ pub struct WorkCommands;
 /// The built-in templates' summaries, as `workflow.templates` returns them.
 pub fn template_list() -> Value {
     json!(
-        patina_core::workflow::builtin()
+        patina_core::workflow::offered()
             .iter()
             .map(|t| patina_core::workflow::TemplateSummary::of(t, true))
             .collect::<Vec<_>>()

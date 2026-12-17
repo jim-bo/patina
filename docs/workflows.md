@@ -156,11 +156,17 @@ lists the templates Patina ships with:
 | Template | Unit | Runs today |
 | --- | --- | --- |
 | `phi-review` | slide | yes |
-| `slide-qc` | slide | yes |
-| `he-tumour` | slide | yes; classifier and detection steps on library projects only |
-| `mif-immunoprofile` | case | yes, on unmixed images; detection, scoring and report on library projects only |
-| `cyclic-multiplex` | slide | yes, on registered images; automatic steps on library projects only |
-| `debris-cleanup` | slide | yes; automatic steps on library projects only |
+| `slide-qc` | slide | experimental |
+| `he-tumour` | slide | experimental; classifier and detection steps on library projects only |
+| `mif-immunoprofile` | case | experimental, on unmixed images; detection, scoring and report on library projects only |
+| `cyclic-multiplex` | slide | experimental, on registered images; automatic steps on library projects only |
+| `debris-cleanup` | slide | experimental; automatic steps on library projects only |
+
+Only PHI review has been tested end to end on real slides, so it is the
+only template offered by default (in the desktop app, the web build and on
+servers). The others are **experimental**: start the desktop app or the
+server with `PATINA_EXPERIMENTAL_WORKFLOWS=1` to list them and set up runs
+with them. Runs already set up with one keep working either way.
 
 A template can only start a run once Patina has every command its steps
 name; a template naming one it doesn't have is shown as a draft, so its

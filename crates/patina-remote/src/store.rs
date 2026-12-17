@@ -50,6 +50,10 @@ pub struct ServerInfo {
     /// servers), by which its slides' checks are judged out of date.
     #[serde(default)]
     pub phi_rules: Option<patina_core::phi_rules::Current>,
+    /// `catalog` on a server that takes slides from public datasets only;
+    /// `files` otherwise (and on older servers).
+    #[serde(default)]
+    pub slide_sources: String,
 }
 
 /// A single sign-on provider a server offers.
@@ -134,6 +138,10 @@ pub struct ServerProject {
     pub group: Group,
     pub owner: String,
     pub access: Access,
+    /// When the server will delete this project unless someone uses it
+    /// (personal projects on a public server).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
 }
 
 /// A file or folder in the server's slide folders.
