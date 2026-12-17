@@ -19,7 +19,7 @@ use crate::project::{KEY_PHI_REPORT, SOURCE_PHI, Slide};
 pub const KEY_RULES: &str = "PHI rules";
 
 /// The rules in force: the field rules' version and the ink rules'.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Current {
     pub rules: String,
     pub ink: String,
@@ -82,7 +82,15 @@ fn phi_pair<'a>(slide: &'a Slide, key: &str) -> Option<&'a str> {
 /// 2026-12-13.2; the rules are now 2026-12-15.1`), or `None` when it is
 /// current, was never run, or its rules can't be told.
 pub fn outdated(slide: &Slide) -> Option<String> {
-    let now = current()?;
+    outdated_under(slide, current().as_ref())
+}
+
+/// [`outdated`] against the rules `now` rather than this program's own:
+/// a desktop app judges a server's slides by the rules the server checks
+/// with, since only the server can check them again. `None` (a server
+/// that does not say) counts nothing as stale.
+pub fn outdated_under(slide: &Slide, now: Option<&Current>) -> Option<String> {
+    let now = now?;
     let report: Option<serde_json::Value> =
         phi_pair(slide, KEY_PHI_REPORT).and_then(|r| serde_json::from_str(r).ok());
     let had = phi_pair(slide, KEY_RULES).map(str::to_owned).or_else(|| {
@@ -155,5 +163,25 @@ mod tests {
         assert!(outdated(&slide("2026-12-15.1", Some("2026-12-14: old"))).is_some());
         // Rules it can't read are not stale.
         assert!(outdated(&slide("unversioned", None)).is_none());
+        // Judged by a store's own rules: a server on the old rules finds
+        // its slide current; one that does not say finds nothing stale.
+        let old_rules = Current {
+            rules: "2026-12-13.2".into(),
+            ink: "2026-12-13: x".into(),
+        };
+        assert!(outdated_under(&slide("2026-12-13.2", None), Some(&old_rules)).is_none());
+        assert!(outdated_under(&slide("2026-12-13.2", None), None).is_none());
+        // The sheet says so, and sign-off is refused until it is checked again.
+        let s = slide("2026-12-13.2", None);
+        let sheet = crate::review_sheet::build(&s, &serde_json::json!({"features": []}));
+        assert!(sheet.outdated.is_some());
+        let err = crate::review_sheet::sign_off(&sheet, "ann", None, None).unwrap_err();
+        assert!(err.contains("check it again"), "{err}");
+        let sheet = crate::review_sheet::build_under(
+            &s,
+            &serde_json::json!({"features": []}),
+            Some(&old_rules),
+        );
+        assert!(sheet.outdated.is_none());
     }
 }

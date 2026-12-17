@@ -46,6 +46,10 @@ pub struct ServerInfo {
     /// Single sign-on providers (empty on older servers).
     #[serde(default)]
     pub providers: Vec<Provider>,
+    /// The PHI rules the server checks slides under (`None` on older
+    /// servers), by which its slides' checks are judged out of date.
+    #[serde(default)]
+    pub phi_rules: Option<patina_core::phi_rules::Current>,
 }
 
 /// A single sign-on provider a server offers.
@@ -208,6 +212,8 @@ pub struct ServerStore {
     token: String,
     me: Me,
     agent: Agent,
+    /// The PHI rules the server said it checks under.
+    phi_rules: Option<patina_core::phi_rules::Current>,
 }
 
 #[derive(Deserialize)]
@@ -335,6 +341,7 @@ impl ServerStore {
             token,
             me,
             agent,
+            phi_rules: info.phi_rules,
         })
     }
 
@@ -714,6 +721,10 @@ pub(crate) fn client_name() -> String {
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 impl ProjectStore for ServerStore {
+    fn phi_rules(&self) -> Option<patina_core::phi_rules::Current> {
+        self.phi_rules.clone()
+    }
+
     fn display_name(&self) -> &str {
         &self.name
     }

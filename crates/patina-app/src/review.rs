@@ -412,7 +412,9 @@ fn sheet_of(v: &dyn Viewer, args: &Value) -> Result<(Ctx, Slide, sheet::Sheet), 
     let ctx = project(v)?;
     let s = slide_arg(v, &ctx, &args["slide"])?;
     let features = features_of(v, &ctx, &s.id)?;
-    let built = sheet::build(&s, &features);
+    // Out of date by the rules of the store that checks the slide: a
+    // server's own, not this app's.
+    let built = sheet::build_under(&s, &features, ctx.0.phi_rules().as_ref());
     Ok((ctx, s, built))
 }
 
@@ -496,8 +498,8 @@ fn sign_off(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .filter(|n| !n.trim().is_empty())
         .map(str::to_owned);
     // A check made under older rules runs again first; the answers given
-    // so far stay.
-    if let Some(why) = patina_core::phi_rules::outdated(&s) {
+    // so far stay. (The store refuses too.)
+    if let Some(why) = &built.outdated {
         return Err(format!(
             "{} was {why}: check it again (Check again, or phi.check) before signing off; your answers so far are kept",
             s.name

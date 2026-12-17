@@ -957,6 +957,14 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("signing off a PHI review")
     }
 
+    /// The PHI rules this store checks slides under, which decide whether
+    /// a slide's check is out of date ([`crate::phi_rules`]). A store on
+    /// this computer uses this program's; a server's store says the
+    /// server's, or `None` when the server does not say.
+    fn phi_rules(&self) -> Option<crate::phi_rules::Current> {
+        crate::phi_rules::current()
+    }
+
     /// The real values of a slide's metadata fields by location (as the
     /// PHI check names them), for a person reviewing its decision sheet.
     /// Stores that cannot read the slide's file say so.

@@ -309,6 +309,7 @@ impl State {
 
     /// The guidance of the workflow the open slide is reviewed in, as
     /// (workflow name, protocol), from review mode or My work.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) fn open_guidance(&self) -> Option<(String, String)> {
         let i = self.open_work_item()?;
         (!i.protocol.trim().is_empty()).then_some((i.workflow_name, i.protocol))
@@ -318,6 +319,7 @@ impl State {
     /// `phi.check`; on a server, its workflow's `check` step for this slide
     /// alone (`workflow.run`), since the server checks its own slides.
     /// `None` on a server slide in no workflow of the person's.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) fn recheck_command(&self) -> Option<(&'static str, Value)> {
         let p = self.project.as_ref()?;
         let Some(server) = p.server_url.clone() else {
@@ -338,6 +340,7 @@ impl State {
     }
 
     /// The My work item (review mode's first) holding the open slide.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn open_work_item(&self) -> Option<patina_core::work::WorkItem> {
         let (project, slide) = self.open_pair()?;
         let server = self.project.as_ref()?.server_url.clone();

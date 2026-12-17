@@ -473,8 +473,19 @@ in its report). When Patina's rules are newer, a slide not yet signed off
 counts as `check` again and its `check` step as **Stale**: `workflow.run`
 (or **Run automatic steps**) on a server checks it again, and in the
 viewer its sheet says the check is out of date, with **Check again**, and
-holds Sign off until then. The answers given so far stay on the slide. A
-sign-off made under older rules stands.
+holds Sign off until then; the stores refuse the sign-off too, so the web
+client and the API can't sign it off either. The answers given so far stay
+on the slide. A sign-off made under older rules stands.
+
+"Newer" means newer than the rules of whoever checks the slide. A server
+says which rules it checks under (`phi_rules` in `GET /api/v1/server`), and
+the desktop app judges that server's slides by those, not its own, so a
+desktop app newer than the server does not hold up sign-offs that the
+server can't clear. A server that does not say counts nothing as stale.
+
+In review mode a slide to check again counts as the reviewer's: moving on
+opens it, the bar counts it as "to check again", and the mode is not
+finished while one is left.
 
 ## Shared copies
 

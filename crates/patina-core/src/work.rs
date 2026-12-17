@@ -372,6 +372,11 @@ pub struct SlideRow {
     /// Why a second checker sent it back, or their note on confirming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Checked under older PHI rules and not signed off: the stage is
+    /// `check`, but unlike a slide waiting for its first check it is the
+    /// reviewer's to check again (Check again on the sheet).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
 }
 
 /// One case of a workflow: its slides, who has it and how far it has got.
@@ -426,15 +431,19 @@ pub fn case_rows(
             list.sort_by(|a, b| a.name.cmp(&b.name));
             let slides: Vec<SlideRow> = list
                 .iter()
-                .map(|s| SlideRow {
-                    id: s.id.clone(),
-                    name: s.name.clone(),
-                    stage: stage_in(wf, s),
-                    findings: findings(s),
-                    outcome: review::pair(s, review_sheet::KEY_OUTCOME).map(str::to_owned),
-                    note: review::pair(s, review_sheet::KEY_SECOND_NOTE)
-                        .filter(|n| !n.is_empty())
-                        .map(str::to_owned),
+                .map(|s| {
+                    let stage = stage_in(wf, s);
+                    SlideRow {
+                        id: s.id.clone(),
+                        name: s.name.clone(),
+                        stage,
+                        findings: findings(s),
+                        outcome: review::pair(s, review_sheet::KEY_OUTCOME).map(str::to_owned),
+                        note: review::pair(s, review_sheet::KEY_SECOND_NOTE)
+                            .filter(|n| !n.is_empty())
+                            .map(str::to_owned),
+                        stale: stage == Stage::Check && crate::phi_rules::outdated(s).is_some(),
+                    }
                 })
                 .collect();
             let mut counts = BTreeMap::new();

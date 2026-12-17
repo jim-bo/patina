@@ -276,6 +276,11 @@ pub struct Sheet {
     /// The sign-off already recorded, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signed_off: Option<SignedOff>,
+    /// Why the PHI check is out of date (made under older rules), while
+    /// the slide is not signed off: it is checked again before sign-off
+    /// ([`crate::phi_rules`]). Answers given so far stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outdated: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -495,6 +500,17 @@ pub fn answers_pair(answers: &BTreeMap<String, Answer>) -> (String, String) {
 /// `features` is the slide's annotations as a GeoJSON FeatureCollection:
 /// `Candidate` boxes imported from an outside detector become marks too.
 pub fn build(slide: &Slide, features: &Value) -> Sheet {
+    build_under(slide, features, crate::phi_rules::current().as_ref())
+}
+
+/// [`build`], judging whether the check is out of date by the rules
+/// `rules` (those of the store that checks the slide; `None` when it does
+/// not say) rather than this program's own.
+pub fn build_under(
+    slide: &Slide,
+    features: &Value,
+    rules: Option<&crate::phi_rules::Current>,
+) -> Sheet {
     let report: Option<StoredReport> = slide
         .metadata
         .iter()
@@ -512,6 +528,7 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
             checked_at: None,
             items: Vec::new(),
             signed_off,
+            outdated: None,
         };
     };
     let mut items = Vec::new();
@@ -667,11 +684,16 @@ pub fn build(slide: &Slide, features: &Value) -> Sheet {
         });
     }
 
+    let outdated = signed_off
+        .is_none()
+        .then(|| crate::phi_rules::outdated_under(slide, rules))
+        .flatten();
     Sheet {
         checked: true,
         checked_at: report.checked_at,
         items,
         signed_off,
+        outdated,
     }
 }
 
@@ -872,6 +894,11 @@ pub fn sign_off(
 ) -> Result<(&'static str, Pairs), String> {
     if !sheet.checked {
         return Err("this slide has not been checked for PHI; check it first".into());
+    }
+    if let Some(why) = &sheet.outdated {
+        return Err(format!(
+            "this slide was {why}: check it again before signing off; the answers so far are kept"
+        ));
     }
     let o = sheet.outcome();
     if o.unsure > 0 {

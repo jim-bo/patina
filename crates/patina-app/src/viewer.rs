@@ -802,9 +802,12 @@ impl State {
                     .collect()
             })
             .unwrap_or_default();
-        Some(sheet::build(
+        // Out of date by the rules of the store that checks the slide.
+        let rules = self.project.as_ref().and_then(|p| p.store.phi_rules());
+        Some(sheet::build_under(
             slide,
             &serde_json::json!({ "features": features }),
+            rules.as_ref(),
         ))
     }
 
@@ -4146,11 +4149,7 @@ impl ViewerApp {
         }
         // Checked under older rules: check again before answering. The
         // answers given so far stay.
-        let stale = sheet
-            .signed_off
-            .is_none()
-            .then(|| patina_core::phi_rules::outdated(slide))
-            .flatten();
+        let stale = sheet.outdated.clone();
         if let Some(why) = &stale {
             egui::Frame::group(ui.style())
                 .stroke(egui::Stroke::new(1.0, WARNING))

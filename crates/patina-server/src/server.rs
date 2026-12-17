@@ -507,6 +507,19 @@ pub struct ServerInfo {
     /// (`GET /api/v1/terms` has the text).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms: Option<TermsVersion>,
+    /// The PHI rules this server checks slides under. A desktop app judges
+    /// whether a check on this server is out of date by these, not its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phi_rules: Option<PhiRulesVersion>,
+}
+
+/// The PHI rules a server checks slides under.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PhiRulesVersion {
+    /// The field rules' version, such as `2026-12-15.1`.
+    pub rules: String,
+    /// The ink rules, starting with their date.
+    pub ink: String,
 }
 
 /// Which terms of use a server asks people to accept.
@@ -543,6 +556,10 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
         terms: st.site.terms().map(|t| TermsVersion {
             version: t.version.clone(),
             title: t.title.clone(),
+        }),
+        phi_rules: patina_core::phi_rules::current().map(|c| PhiRulesVersion {
+            rules: c.rules,
+            ink: c.ink,
         }),
     })
 }

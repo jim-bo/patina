@@ -269,6 +269,19 @@ fn a_check_under_older_rules_runs_again_and_keeps_the_answers() {
     };
     assert_eq!(stage("A"), patina_core::work::Stage::Check);
     assert_eq!(stage("B"), patina_core::work::Stage::Review);
+    // The server says which rules it checks under, so a desktop app of
+    // another version judges its slides by those.
+    let rules = alice.phi_rules().expect("the server says its PHI rules");
+    assert_eq!(rules.rules, now);
+    // A stale check can't be signed off over the API either.
+    let (code, body) = post(
+        &t,
+        &at,
+        &format!("/api/v1/projects/{p}/review/sign-off"),
+        json!({"slide": ids[0]}),
+    );
+    assert_eq!(code, 400, "{body}");
+    assert!(body.to_string().contains("check it again"), "{body}");
 
     // Running the check step (naming the slide) checks A again.
     let r = ok(&call(

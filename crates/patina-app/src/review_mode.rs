@@ -83,10 +83,14 @@ pub struct ReviewMode {
 }
 
 /// Does this slide still need the person, in this role? A second look is
-/// the reviewer's too, but comes after the first pass ([`first_pass`]).
+/// the reviewer's too, but comes after the first pass ([`first_pass`]). A
+/// check made under older rules is the reviewer's to check again (Check
+/// again on the sheet); a slide waiting for its first check is not.
 pub fn needs_me(role: Role, s: &SlideRow) -> bool {
     match role {
-        Role::Review => matches!(s.stage, Stage::Review | Stage::SentBack | Stage::SecondLook),
+        Role::Review => {
+            s.stale || matches!(s.stage, Stage::Review | Stage::SentBack | Stage::SecondLook)
+        }
         Role::SecondCheck => s.stage == Stage::SecondCheck,
     }
 }
@@ -324,12 +328,13 @@ impl ReviewMode {
     /// Slides per stage across the mode's cases, as the bar counts them.
     pub fn counts(&self) -> Value {
         let (mut review, mut sent_back, mut second_look, mut to_check) = (0, 0, 0, 0);
-        let (mut waiting, mut signed_off, mut checking) = (0, 0, 0);
+        let (mut waiting, mut signed_off, mut checking, mut stale) = (0, 0, 0, 0);
         for e in &self.cases {
             for s in &e.item.case.slides {
                 match (e.key.role, s.stage) {
                     (Role::SecondCheck, Stage::SecondCheck) if !e.gone => to_check += 1,
                     (Role::SecondCheck, _) => {}
+                    (_, Stage::Check) if s.stale => stale += 1,
                     (_, Stage::Review) => review += 1,
                     (_, Stage::SentBack) => sent_back += 1,
                     (_, Stage::SecondLook) => second_look += 1,
@@ -345,6 +350,7 @@ impl ReviewMode {
             "second_look": second_look,
             "to_second_check": to_check,
             "waiting_for_check": waiting,
+            "check_again": stale,
             "waiting_for_second_check": checking,
             "signed_off": signed_off,
         })
@@ -368,7 +374,8 @@ impl ReviewMode {
             "deidentified": outcome("deidentified"),
             "second_looks": mine().filter(|s| s.stage == Stage::SecondLook).count(),
             "sent_back": mine().filter(|s| s.stage == Stage::SentBack).count(),
-            "waiting_for_check": mine().filter(|s| s.stage == Stage::Check).count(),
+            "waiting_for_check": mine().filter(|s| s.stage == Stage::Check && !s.stale).count(),
+            "check_again": mine().filter(|s| s.stale).count(),
             "second_checks": self.cases.iter().filter(|e| e.key.role == Role::SecondCheck).count(),
             "finished": self.finished(),
         })
@@ -543,6 +550,7 @@ pub fn bar(
         chip(ui, n("to_review") + n("sent_back"), "to review", tokens::ACCENT);
         chip(ui, n("second_look"), "second look", tokens::WARNING);
         chip(ui, n("to_second_check") + n("waiting_for_second_check"), "second check", tokens::TEXT_SECONDARY);
+        chip(ui, n("check_again"), "to check again", tokens::WARNING);
         chip(ui, n("waiting_for_check"), "waiting for the check", tokens::TEXT_WEAK);
         chip(ui, n("signed_off"), "signed off", tokens::SUCCESS);
         let frac = if total == 0 { 1.0 } else { done as f32 / total as f32 };
@@ -702,6 +710,13 @@ pub fn summary_window(ctx: &egui::Context, m: &ReviewMode, pending: &mut Vec<Edi
                     if n("sent_back") > 0 {
                         row("Sent back to you", n("sent_back"), tokens::WARNING);
                     }
+                    if n("check_again") > 0 {
+                        row(
+                            "To check again (older PHI rules)",
+                            n("check_again"),
+                            tokens::WARNING,
+                        );
+                    }
                     if n("waiting_for_check") > 0 {
                         row(
                             "Waiting for the PHI check",
@@ -744,6 +759,7 @@ mod tests {
             findings: 0,
             outcome: (stage == Stage::SignedOff).then(|| "deidentified".to_owned()),
             note: None,
+            stale: false,
         }
     }
 
@@ -879,5 +895,25 @@ mod tests {
         assert!(m.cases[0].gone);
         assert!(m.finished());
         assert_eq!(m.next_after("p", "a1"), None);
+    }
+
+    #[test]
+    fn a_check_out_of_date_is_not_skipped() {
+        // a2 was checked under older rules; a3 waits for its first check.
+        let mut stale = row("a2", Stage::Check);
+        stale.stale = true;
+        let w = work(vec![item(
+            "p",
+            "A",
+            vec![row("a1", Stage::Review), stale, row("a3", Stage::Check)],
+            Role::Review,
+        )]);
+        let m = ReviewMode::new(None, None, &w, "x");
+        assert_eq!(m.next_after("p", "a1"), Some((0, "a2".into())));
+        assert_eq!(m.next_after("p", "a2"), Some((0, "a1".into())));
+        assert!(!m.finished());
+        let s = m.summary();
+        assert_eq!(s["check_again"], 1);
+        assert_eq!(s["waiting_for_check"], 1);
     }
 }
