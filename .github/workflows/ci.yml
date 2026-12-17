@@ -151,11 +151,26 @@ jobs:
       - name: Test every crate but the app
         run: cargo test --profile ci --workspace --exclude patina-app
 
+  # The view-only site's Worker (deploy/cloudflare): plain Node tests
+  # against an in-memory R2 bucket, no packages.
+  worker:
+    name: view-only Worker
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: deploy/cloudflare
+
   # The one check to require on main and for auto-merge: passes when every
   # job above passed or was skipped for a docs-only change.
   ok:
     name: checks passed
-    needs: [changes, lint, licences, wasm, test]
+    needs: [changes, lint, licences, wasm, test, worker]
     if: always()
     runs-on: ubuntu-latest
     steps:

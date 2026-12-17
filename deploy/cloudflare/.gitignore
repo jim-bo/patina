@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+# Filled at deploy time (docs/view-only.md)
+public/app/
+public/docs/

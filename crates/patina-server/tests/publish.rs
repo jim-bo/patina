@@ -102,6 +102,19 @@ fn showcase(t: &TestServer, who: &ServerStore) -> (String, String) {
     (p, s)
 }
 
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            out.extend(walk(&p));
+        } else {
+            out.push(p);
+        }
+    }
+    out
+}
+
 fn manifest_at(out: &std::path::Path) -> Manifest {
     let current: Value =
         serde_json::from_slice(&std::fs::read(out.join("current.json")).unwrap()).unwrap();
@@ -134,6 +147,15 @@ fn a_snapshot_matches_the_live_server() {
     )
     .unwrap();
     assert_eq!(m, manifest_at(&out));
+    // For the Worker's tests (deploy/cloudflare): keep this snapshot.
+    if let Some(keep) = std::env::var_os("PATINA_SNAPSHOT_OUT") {
+        let keep = std::path::PathBuf::from(keep);
+        for f in walk(&out) {
+            let to = keep.join(f.strip_prefix(&out).unwrap());
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::copy(&f, to).unwrap();
+        }
+    }
     assert_eq!(m.images, vec![patina_server::db::image_id("patina:demo")]);
 
     // Everything a viewer reads about the project is there ...

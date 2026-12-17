@@ -1,0 +1,206 @@
+// The view-only Worker against an in-memory R2 bucket. Run with
+// `npm test` (Node 20 or later); no packages needed.
+//
+// With SNAPSHOT_DIR set to a `publish-static --out` folder, the
+// "a real snapshot" test serves every path in it as well.
+
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import worker, { reset } from "../src/worker.js";
+
+class Bucket {
+  constructor() {
+    this.objects = new Map();
+    this.reads = 0;
+  }
+  async get(key) {
+    this.reads++;
+    const o = this.objects.get(key);
+    if (!o) return null;
+    return {
+      body: new Blob([o.bytes]).stream(),
+      httpMetadata: o.httpMetadata,
+      text: async () => new TextDecoder().decode(o.bytes),
+    };
+  }
+  async put(key, value, opts = {}) {
+    const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
+    this.objects.set(key, { bytes, httpMetadata: opts.httpMetadata ?? {} });
+  }
+}
+
+function ctx() {
+  const waits = [];
+  return { waits, waitUntil: (p) => waits.push(p), done: () => Promise.all(waits) };
+}
+
+const IMAGE = "0123456789abcdef0123";
+const P = "/api/v1/projects/p1";
+
+async function publish(bucket, version, routes) {
+  const entries = {};
+  for (const [path, r] of Object.entries(routes)) {
+    const bytes = new TextEncoder().encode(r.body ?? "");
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    await bucket.put(`blobs/${hash}`, bytes);
+    entries[path] = { blob: `blobs/${hash}`, content_type: r.type ?? "application/json", bytes: bytes.length, ...(r.status ? { status: r.status } : {}) };
+  }
+  const m = { format: 1, version, created_at: "", patina: "0.2.0", server_name: "Demo", projects: ["p1"], images: [IMAGE], catalog: ["camelyon16"], routes: entries };
+  await bucket.put(`manifests/${version}.json`, JSON.stringify(m));
+  await bucket.put("current.json", JSON.stringify({ format: 1, version, manifest: `manifests/${version}.json` }));
+}
+
+let env;
+beforeEach(async () => {
+  reset();
+  const bucket = new Bucket();
+  env = {
+    SNAPSHOT: bucket,
+    TILES: bucket,
+    ASSETS: { fetch: async (req) => new Response(`asset ${new URL(req.url).pathname}`) },
+    TILE_ORIGIN: "",
+  };
+  await publish(bucket, "v1", {
+    "/api/v1/server": { body: JSON.stringify({ name: "Demo", read_only: true, anonymous: true }) },
+    "/api/v1/projects": { body: JSON.stringify([{ id: "p1", name: "Showcase" }]) },
+    [`${P}/slides`]: { body: "[]" },
+    [`${P}/slides/s1/detections`]: { status: 204 },
+    [`${P}/slides/s1/thumbnail`]: { body: "PNG", type: "image/png" },
+    "/api/v1/catalog": {
+      body: JSON.stringify({
+        query: "", count: 2, facets: {},
+        datasets: [
+          { id: "camelyon16", name: "CAMELYON16", description: "Lymph node sections, breast cancer metastases" },
+          { id: "tcga-chol", name: "TCGA-CHOL", description: "Cholangiocarcinoma" },
+        ],
+      }),
+    },
+  });
+});
+
+const get = (path, init) => worker.fetch(new Request(`https://patina.example${path}`, init), env, ctx());
+
+test("API paths answer from the snapshot", async () => {
+  const r = await get("/api/v1/server");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "application/json");
+  assert.equal(r.headers.get("cache-control"), "public, max-age=60");
+  assert.deepEqual(await r.json(), { name: "Demo", read_only: true, anonymous: true });
+  const thumb = await get(`${P}/slides/s1/thumbnail`);
+  assert.equal(thumb.headers.get("content-type"), "image/png");
+  assert.equal(await thumb.text(), "PNG");
+  // A trailing slash and a query don't change the answer.
+  assert.equal((await get("/api/v1/projects/?x=1")).status, 200);
+});
+
+test("a published 204 stays a 204", async () => {
+  const r = await get(`${P}/slides/s1/detections`);
+  assert.equal(r.status, 204);
+  assert.equal(await r.text(), "");
+});
+
+test("unknown paths are 404 in the server's error shape", async () => {
+  const r = await get(`${P}/slides/nope`);
+  assert.equal(r.status, 404);
+  assert.equal((await r.json()).error, "not_found");
+});
+
+test("ETags let a viewer skip unchanged answers", async () => {
+  const r = await get("/api/v1/server");
+  const etag = r.headers.get("etag");
+  assert.match(etag, /^"[0-9a-f]{64}"$/);
+  const again = await get("/api/v1/server", { headers: { "if-none-match": etag } });
+  assert.equal(again.status, 304);
+});
+
+test("nothing can be changed", async () => {
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const r = await get(`${P}/slides/s1/annotations`, { method, body: "{}" });
+    assert.equal(r.status, 405, method);
+    assert.equal(r.headers.get("allow"), "GET, HEAD");
+    assert.equal((await r.json()).error, "read_only");
+  }
+  const me = await get("/api/v1/me");
+  assert.equal(me.status, 401);
+});
+
+test("catalog search runs over the published entries", async () => {
+  const all = await (await get("/api/v1/catalog")).json();
+  assert.equal(all.count, 2);
+  const hits = await (await get("/api/v1/catalog?q=breast%20LYMPH")).json();
+  assert.equal(hits.count, 1);
+  assert.equal(hits.datasets[0].id, "camelyon16");
+  assert.equal(hits.query, "breast LYMPH");
+});
+
+test("other paths are static assets", async () => {
+  assert.equal(await (await get("/app/index.html")).text(), "asset /app/index.html");
+  assert.equal(await (await get("/")).text(), "asset /");
+});
+
+test("a new publish takes over once current.json moves", async () => {
+  await get("/api/v1/server");
+  await publish(env.SNAPSHOT, "v2", { "/api/v1/server": { body: '{"name":"Renamed"}' } });
+  // Within 30 s the old manifest still answers ...
+  assert.equal((await (await get("/api/v1/server")).json()).name, "Demo");
+  // ... and after it, the new one.
+  reset();
+  assert.equal((await (await get("/api/v1/server")).json()).name, "Renamed");
+});
+
+test("cached tiles are served; others come from the origin once", async () => {
+  const path = `/api/v1/images/${IMAGE}/tiles/3/1/2`;
+  assert.equal((await get(path)).status, 404);
+
+  await env.TILES.put(`tiles/${IMAGE}/3/1/2`, new Uint8Array([0xff, 0xd8]), { httpMetadata: { contentType: "image/jpeg" } });
+  const hit = await get(path);
+  assert.equal(hit.status, 200);
+  assert.equal(hit.headers.get("cache-control"), "public, max-age=86400, immutable");
+  assert.deepEqual(new Uint8Array(await hit.arrayBuffer()), new Uint8Array([0xff, 0xd8]));
+
+  // A miss goes to the origin, with the channels, and is kept.
+  env.TILE_ORIGIN = "https://origin.example/";
+  const asked = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } });
+  };
+  try {
+    const c = ctx();
+    const r = await worker.fetch(new Request(`https://patina.example${path}?c=0,3`), env, c);
+    await c.done();
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/png");
+    assert.deepEqual(asked, [`https://origin.example${path}?c=0,3`]);
+    const kept = env.TILES.objects.get(`tiles/${IMAGE}/3/1/2.c0,3`);
+    assert.equal(kept.httpMetadata.contentType, "image/png");
+    // Bad channel lists and images not in the snapshot never reach it.
+    assert.equal((await get(`${path}?c=x`)).status, 400);
+    assert.equal((await get(`/api/v1/images/ffffffffffffffffffff/tiles/0/0/0`)).status, 404);
+    assert.equal(asked.length, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a real snapshot", { skip: !process.env.SNAPSHOT_DIR && "set SNAPSHOT_DIR to a publish-static folder" }, async () => {
+  const dir = process.env.SNAPSHOT_DIR;
+  const bucket = new Bucket();
+  const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
+  for (const f of walk(dir)) await bucket.put(relative(dir, f), readFileSync(f));
+  env.SNAPSHOT = env.TILES = bucket;
+  const current = JSON.parse(readFileSync(join(dir, "current.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, current.manifest), "utf8"));
+  for (const [path, e] of Object.entries(m.routes)) {
+    const r = await get(path);
+    assert.equal(r.status, e.status ?? 200, path);
+    if (r.status === 200) {
+      const body = new Uint8Array(await r.arrayBuffer());
+      assert.deepEqual(body, new Uint8Array(readFileSync(join(dir, e.blob))), path);
+    }
+  }
+});

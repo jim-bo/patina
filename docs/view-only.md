@@ -60,9 +60,48 @@ slides. If a project named holds any other slide, `publish-static` stops
 before writing anything and lists the slides it refused. Slide files are
 never copied, and tiles are not part of the snapshot.
 
+## The Worker
+
+`deploy/cloudflare/` holds the Worker that serves a snapshot:
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/v1/...` | The snapshot's response for that path, with an ETag; `cache-control: public, max-age=60` |
+| `GET /api/v1/catalog?q=...` | The published catalog entries whose text holds every word of the query |
+| `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 under `tiles/`, else (when `TILE_ORIGIN` is set) from that server, then kept in R2 |
+| `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in |
+| `POST`, `PUT`, `PATCH`, `DELETE` | 405 `read_only` |
+| Anything else under `/api/` | 404 in the server's error shape |
+| Every other path | A static file from `public/` |
+
+It reads `current.json` again at most every 30 seconds, so a new publish
+is live within half a minute. Tiles are served only for images in the
+snapshot.
+
+To deploy:
+
+1. Create an R2 bucket named `patina-public` (or change the names in
+   `wrangler.jsonc`) and copy a snapshot into it.
+2. Fill `deploy/cloudflare/public/`: the web build in `app/`
+   (`packaging/server/build-server.sh` makes it), the docs site in `docs/`
+   (`mdbook build`), and edit the landing page `index.html`.
+3. Optionally set `TILE_ORIGIN` to a `patina-server` with
+   `[slides] public_tiles = true`, so tiles the cache lacks are fetched
+   once and kept. Without it only cached tiles are served.
+4. `npx wrangler deploy` from `deploy/cloudflare/`.
+5. In the Cloudflare dashboard, set a Workers spending limit and a rate
+   limiting rule on `/api/*`.
+
+`npm test` in that folder runs the Worker's tests with Node alone. With
+`SNAPSHOT_DIR` pointing at a `publish-static` folder they also serve every
+path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
+patina-server --test publish` writes one.
+
 ## Not built yet
 
-- The Worker that serves the snapshot and the tiles (V2, V4).
+- Filling the tile cache without a server: per-image tile indexes for
+  passing JPEG tiles through from the public buckets, and cache warming
+  (V4).
 - The apps reading `read_only` and `anonymous` (V3). The live server
   already reports `read_only` from `[server] read_only`.
 - Per-image tile indexes for passing JPEG tiles through from the public
