@@ -357,6 +357,17 @@ impl Server {
         n
     }
 
+    /// Drop the oldest saved annotation versions beyond
+    /// `[limits] max_revisions_per_slide`.
+    pub(crate) fn prune_revisions(&self, project: &str, slide: &str) {
+        let keep = self.cfg.limits.max_revisions_per_slide;
+        if keep > 0
+            && let Err(e) = self.db.prune_revisions(project, slide, keep)
+        {
+            log::warn!("annotation history: {e}");
+        }
+    }
+
     /// Take a project off the server: its file moves to `trash/`.
     pub(crate) fn trash_project(&self, row: &ProjectRow) -> ApiResult<()> {
         let p = &row.uuid;
@@ -3095,6 +3106,7 @@ pub(crate) async fn save_annotations(
         .await?;
     st.db
         .add_revision(&p, &s, revision, &c.user.login, n, &json_text)?;
+    st.prune_revisions(&p, &s);
     if let Some(bytes) = usage {
         st.db.set_annotation_usage(&c.user.login, &p, &s, bytes)?;
     }

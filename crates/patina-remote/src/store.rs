@@ -256,6 +256,24 @@ impl ServerStore {
         Self::connect(base, r.token, agent)
     }
 
+    /// Try a server as a guest: `POST /auth/guest` makes a new account with
+    /// no password (on a server with `[guests]`), and this signs in as it.
+    pub fn guest(url: &str, opts: &ConnectOptions) -> Result<Self> {
+        let agent = Agent::new(opts)?;
+        let base = url.trim_end_matches('/').to_owned();
+        let body = json!({ "client": client_name() });
+        let (_, bytes) = call(
+            &agent,
+            "POST",
+            &format!("{base}/api/v1/auth/guest"),
+            None,
+            Some(body.to_string().into_bytes()),
+            "application/json",
+        )?;
+        let r: LoginReply = parse(&bytes)?;
+        Self::connect(base, r.token, agent)
+    }
+
     /// Use a token from an earlier sign-in.
     pub fn with_token(url: &str, token: &str, opts: &ConnectOptions) -> Result<Self> {
         Self::connect(

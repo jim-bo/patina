@@ -1958,7 +1958,16 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
                 ui.label("");
                 ui.end_row();
                 for p in &server.projects {
-                    ui.label(&p.info.name).on_hover_text(&p.info.description);
+                    ui.vertical(|ui| {
+                        ui.label(&p.info.name).on_hover_text(&p.info.description);
+                        if let Some(at) = &p.expires_at {
+                            ui.small(expires_note(at)).on_hover_text(
+                                "A personal project on this server is deleted when \
+                                 nobody has opened it for a while. Opening it starts \
+                                 the count again.",
+                            );
+                        }
+                    });
                     ui.label(&p.group.name);
                     ui.label(p.group.level.as_str());
                     ui.label(&p.owner);
@@ -2006,8 +2015,39 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
     }
 }
 
+/// "Deleted if unused after 30 Dec" for a personal project's `expires_at`.
+pub fn expires_note(at: &str) -> String {
+    let day = at.get(..10).unwrap_or(at);
+    let shown = day
+        .split('-')
+        .collect::<Vec<_>>()
+        .get(1..3)
+        .and_then(|md| {
+            let month = md[0].parse::<usize>().ok()?;
+            const M: [&str; 12] = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ];
+            Some(format!(
+                "{} {}",
+                md[1].trim_start_matches('0'),
+                M.get(month.checked_sub(1)?)?
+            ))
+        })
+        .unwrap_or_else(|| day.to_owned());
+    format!("Deleted if unused after {shown}")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn expiry_reads_as_a_day() {
+        assert_eq!(
+            super::expires_note("2026-12-30T08:00:00Z"),
+            "Deleted if unused after 30 Dec"
+        );
+        assert_eq!(super::expires_note("soon"), "Deleted if unused after soon");
+    }
+
     #[test]
     fn long_names_keep_both_ends() {
         let w = |t: &str| t.chars().count() as f32;

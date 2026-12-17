@@ -161,6 +161,7 @@ max_features_per_slide = 20000
 max_vertices_per_feature = 5000
 max_annotation_mb_per_user = 50   # across all of a person's projects
 max_projects_per_user = 5         # administrators are exempt
+max_revisions_per_slide = 50       # older saved versions are dropped
 personal_groups = true            # each person gets a private group "personal-<login>"
 idle_days = 14                    # personal projects unused this long are deleted
 analysis_admins_only = true       # cell detection and other jobs

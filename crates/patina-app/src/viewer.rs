@@ -2198,6 +2198,21 @@ impl Viewer for State {
         crate::servers::Servers::sign_in_methods(url)
     }
 
+    fn sign_in_guest(&mut self, url: &str) -> Result<Value, String> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = url;
+            Err("use the server's sign-in page to try it as a guest".into())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let e = self.servers.sign_in_guest(url)?;
+            let j = e.to_json();
+            self.start_source = Some(e.url.clone());
+            Ok(j)
+        }
+    }
+
     fn sign_in_sso(&mut self, url: &str, provider: Option<&str>) -> Result<Value, String> {
         let ctx = self.ctx.clone();
         let r = self.servers.sign_in_sso(url, provider, &ctx)?;
@@ -4609,6 +4624,13 @@ impl ViewerApp {
                 .as_array()
                 .is_some_and(|a| a.iter().any(|x| x == "password"))
         });
+        let guests = !cfg!(target_arch = "wasm32")
+            && d.methods.as_ref().is_some_and(|m| {
+                m["sign_in"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|x| x == "guest"))
+            });
+        let mut guest = false;
         crate::dialog::window("Sign in to a server", ctx)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 120.0])
@@ -4674,6 +4696,22 @@ impl ViewerApp {
                         ui.end_row();
                     });
                 }
+                if guests {
+                    ui.add_space(6.0);
+                    ui.vertical_centered(|ui| ui.weak("or without an account"));
+                    if ui
+                        .add(
+                            egui::Button::new("Try it as a guest")
+                                .min_size(egui::vec2(ui.available_width(), 28.0)),
+                        )
+                        .on_hover_text(
+                            "A new account with no password, for as long as this sign-in lasts",
+                        )
+                        .clicked()
+                    {
+                        guest = true;
+                    }
+                }
                 if let Some(e) = &d.error {
                     ui.colored_label(crate::theme::tokens::ERROR, e);
                 }
@@ -4720,6 +4758,13 @@ impl ViewerApp {
         if device {
             let args = serde_json::json!({ "url": d.url });
             match self.invoke("server.sign-in-device", &args, Source::User) {
+                Ok(_) => return,
+                Err(e) => d.error = Some(e),
+            }
+        }
+        if guest {
+            let args = serde_json::json!({ "url": d.url });
+            match self.invoke("server.sign-in-guest", &args, Source::User) {
                 Ok(_) => return,
                 Err(e) => d.error = Some(e),
             }
@@ -6246,6 +6291,7 @@ impl ViewerApp {
         let mut go_to: Option<Option<String>> = None;
         let mut up = false;
         let mut add = false;
+        let mut catalog = false;
         crate::dialog::window("Add slides from the server", ctx)
             .default_width(460.0)
             .open(&mut open)
@@ -6263,7 +6309,18 @@ impl ViewerApp {
                 egui::ScrollArea::vertical()
                     .max_height(320.0)
                     .show(ui, |ui| {
-                        if f.entries.is_empty() && f.error.is_none() {
+                        if f.entries.is_empty() && f.error.is_none() && f.dir.is_none() {
+                            // A public server takes slides from public
+                            // datasets only, and has no folders to show.
+                            ui.label(
+                                "This server has no slide folders to add from. \
+                                 Add slides from public datasets instead.",
+                            );
+                            #[cfg(not(target_arch = "wasm32"))]
+                            if ui.button("Data catalog…").clicked() {
+                                catalog = true;
+                            }
+                        } else if f.entries.is_empty() && f.error.is_none() {
                             ui.weak("Nothing here.");
                         }
                         for e in &f.entries {
@@ -6306,6 +6363,10 @@ impl ViewerApp {
                         .clicked();
                 });
             });
+        if catalog {
+            self.invoke_ui("catalog.browse", &serde_json::json!({}));
+            return;
+        }
         if up {
             go_to = f.back.last().cloned();
         }

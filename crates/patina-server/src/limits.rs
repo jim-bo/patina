@@ -76,6 +76,9 @@ pub struct LimitsConfig {
     /// Annotations (as GeoJSON) one person may keep on the whole server,
     /// in MB.
     pub max_annotation_mb_per_user: u64,
+    /// Saved versions of a slide's annotations the history keeps; older
+    /// ones are dropped.
+    pub max_revisions_per_slide: usize,
     /// Projects one person may own. Administrators are not counted.
     pub max_projects_per_user: usize,
     /// Give everyone a private group of their own (`personal-<login>`) at

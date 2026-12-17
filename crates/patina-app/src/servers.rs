@@ -385,6 +385,23 @@ impl Servers {
         Ok(&self.entries[i])
     }
 
+    /// Sign in as a new guest (a server with `[guests]`). The browser build
+    /// uses the server's own sign-in page, which has the guest button.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sign_in_guest(&mut self, url: &str) -> Result<&ServerEntry, String> {
+        let url = normalise(url)?;
+        let store =
+            ServerStore::guest(&url, &ConnectOptions::default()).map_err(|e| e.to_string())?;
+        let login = store.login_name().to_owned();
+        let i = self.entry_index(&url, &login);
+        self.entries[i].login = login;
+        self.entries[i].connecting = None;
+        self.entries[i].waiting = None;
+        self.entries[i].connected(store);
+        self.save();
+        Ok(&self.entries[i])
+    }
+
     /// The entry for `url`, added if new.
     fn entry_index(&mut self, url: &str, login: &str) -> usize {
         match self.entries.iter().position(|e| e.url == url) {
@@ -717,6 +734,7 @@ pub fn project_json(server: &ServerEntry, p: &ServerProject) -> Value {
         "level": p.group.level,
         "owner": p.owner,
         "may": may,
+        "expires_at": p.expires_at,
     })
 }
 

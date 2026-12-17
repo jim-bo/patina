@@ -89,6 +89,20 @@ impl Extension for ServerCommands {
         );
         r.add(
             Command::with_args(
+                "server.sign-in-guest",
+                "Try a server as a guest",
+                Menu::File,
+                obj(
+                    json!({"url": {"type": "string", "description": "The server's address"}}),
+                    &["url"],
+                ),
+                |v, args| v.sign_in_guest(&need(args, "url")?),
+            )
+            .hidden()
+            .describe("Sign in to a server that offers guest access (sign_in includes \"guest\" in server.sign-in-methods) as a new guest account with no password. Guests' projects are deleted after they go unused."),
+        );
+        r.add(
+            Command::with_args(
                 "server.sign-in-methods",
                 "Sign-in methods",
                 Menu::File,
