@@ -1,0 +1,25 @@
+# Patina and a Cloudflare Tunnel on one small VM. docs/deploy.md has the
+# steps. Nothing listens on a public port: cloudflared dials out to
+# Cloudflare, which sends patina.bio's traffic back through the tunnel.
+#
+#   TUNNEL_TOKEN=... docker compose up -d
+services:
+  patina:
+    image: ghcr.io/jim-bo/patina-server:latest
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    # Only cloudflared reaches it, over the compose network.
+    expose:
+      - "7171"
+    environment:
+      RUST_LOG: info
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN from the Cloudflare dashboard}
+    depends_on:
+      - patina

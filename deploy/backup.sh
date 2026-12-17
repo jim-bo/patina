@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Nightly backup of a Patina server's data folder to Cloudflare R2 (or any
+# S3-compatible store), with consistent copies of the live databases.
+#
+#   deploy/backup.sh DATA_DIR rclone-remote:bucket/path
+#
+# Needs sqlite3 and rclone (configure the R2 remote with `rclone config`;
+# docs/deploy.md shows how). Run it from cron, for example:
+#   17 3 * * * /opt/patina/deploy/backup.sh /opt/patina/data r2:patina-backups/nightly
+# Keeps one folder per weekday, so a week of history, overwritten weekly.
+set -euo pipefail
+
+DATA=${1:?data folder}
+DEST=${2:?rclone destination, such as r2:patina-backups/nightly}
+SNAP=$(mktemp -d)
+trap 'rm -rf "$SNAP"' EXIT
+
+# SQLite's online backup gives a consistent copy while the server runs:
+# server.db and every project file.
+mkdir -p "$SNAP/projects"
+sqlite3 "$DATA/server.db" ".backup '$SNAP/server.db'"
+if [ -d "$DATA/projects" ]; then
+  for f in "$DATA"/projects/*; do
+    [ -f "$f" ] || continue
+    sqlite3 "$f" ".backup '$SNAP/projects/$(basename "$f")'"
+  done
+fi
+# Settings and the theme (small files, copied as they are). Secrets such as
+# auth0.secret are left out: keep those in a password manager.
+cp "$DATA"/server.toml "$SNAP/" 2>/dev/null || true
+[ -d "$DATA/theme" ] && cp -r "$DATA/theme" "$SNAP/"
+
+DAY=$(date -u +%a)
+rclone sync "$SNAP" "$DEST/$DAY" --s3-no-check-bucket
+echo "Backed up $DATA to $DEST/$DAY"
