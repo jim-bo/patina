@@ -77,6 +77,7 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `key NAME [ctrl\|shift\|alt\|cmd]...` | Press a key, such as `key Plus` or `key O cmd` |
 | `click X Y`, `drag X0 Y0 X1 Y1`, `scroll X Y DY` | Pointer input in window points |
 | `wait`, `sleep MS` | Wait until everything visible has loaded, or a fixed time |
+| `window W H` | Resize the window to W x H points (not with `--headless`, which uses `--size`) |
 | `screenshot OUT.png` | Wait, then save the window |
 | `state` | The view as JSON: slide, viewport, level, channels (colour, range, visibility), channel statistics, the pixel under the pointer, layers |
 | `commands` | Every registered command as JSON: id, label, description, menu, shortcuts, enabled |

@@ -174,6 +174,15 @@ try {
   await page.evaluate(() => window.patina.call("wait"));
   const state = await page.evaluate(() => window.patina.state());
   check(state.slide, `no slide open: ${JSON.stringify(state).slice(0, 300)}`);
+  // The starting view: panels collapsed, the slide whole and centred
+  // (e2e/overnight/start-view-web.mjs checks more sizes).
+  check(["AnnotationPanel", "SlidePanel", "AdjustPanel"].every((l) => state.hidden_layers.includes(l)), "side panels start open");
+  {
+    const [x0, y0, x1, y1] = state.canvas;
+    const fill = Math.max((state.width * state.zoom) / (x1 - x0), (state.height * state.zoom) / (y1 - y0));
+    check(fill > 0.9 && fill <= 1, `slide not fitted on open (${fill})`);
+    check(Math.abs(state.center[0] - state.width / 2) * state.zoom < 2 && Math.abs(state.center[1] - state.height / 2) * state.zoom < 2, "slide not centred on open");
+  }
   await page.screenshot({ path: join(out, "web-slide.png") });
   await page.waitForFunction(() => /Synthetic|demo/.test(document.getElementById("patina-state").textContent), null, { timeout: 10000 });
   const shot = await page.evaluate(() => window.patina.call("screenshot", { max_size: 512 }));

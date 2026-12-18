@@ -88,7 +88,13 @@ pub fn start() {
                 canvas,
                 eframe::WebOptions::default(),
                 Box::new(|cc| {
-                    let mut app = ViewerApp::new(cc, StartOptions::default());
+                    let mut app = ViewerApp::new(
+                        cc,
+                        StartOptions {
+                            panels_collapsed: true,
+                            ..StartOptions::default()
+                        },
+                    );
                     let tx = app.agent_channel();
                     let page = app.page_state();
                     let tools = crate::mcp::web_tools(&app.registry_snapshot());
