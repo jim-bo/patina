@@ -59,7 +59,7 @@ their SHA-256. With no names it downloads every model (Cellpose-SAM is 1.2 GB).
 LEVEL is private, read-only, read-annotate or read-write. Passwords are read
 from PATINA_PASSWORD, or from the first line of standard input.";
 
-pub const SERVE_USAGE: &str = "Usage: patina serve [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web] [--docs DIR | --no-docs] [--models DIR]
+pub const SERVE_USAGE: &str = "Usage: patina serve [--background | --stop] [--addr HOST:PORT] [--data DIR] [--slides DIR]... [--tls-cert FILE --tls-key FILE] [--web DIR | --no-web] [--docs DIR | --no-docs] [--models DIR]
 
 Runs a Patina server on this computer with a single account that owns
 everything. It listens on 127.0.0.1:7272 unless --addr says otherwise, keeps
@@ -67,7 +67,16 @@ its data in Patina's settings folder (or DIR), and writes a sign-in token to
 local-token there, which the desktop app on this computer uses. When the
 browser build is present it prints a one-time link that signs a browser in.
 Cell detection uses the models the desktop app downloaded (its data folder's
-models folder) unless --models says otherwise.";
+models folder) unless --models says otherwise.
+
+Agents (Claude Code) use the token in mcp-token there, which stays the same
+across restarts so `claude mcp add` is needed once; delete the file for a
+new one. The desktop app starts this server in the background when none is
+running.
+
+  --background   start the server as its own process, with no terminal
+                 (output in serve.log in the data folder), and return
+  --stop         stop the server running on this computer";
 
 struct Args {
     addr: Option<SocketAddr>,
@@ -86,6 +95,10 @@ struct Args {
     models: Option<PathBuf>,
     workers: usize,
     theme_dev: bool,
+    /// `patina serve --background`: start it as its own process.
+    background: bool,
+    /// `patina serve --stop`: stop the one running.
+    stop: bool,
     rest: Vec<String>,
 }
 
@@ -107,6 +120,8 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         models: None,
         workers: 1,
         theme_dev: false,
+        background: false,
+        stop: false,
         rest: Vec::new(),
     };
     let mut it = args.into_iter();
@@ -132,6 +147,8 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--no-docs" => a.no_docs = true,
             "--https-proxy" => a.https_proxy = true,
             "--theme-dev" => a.theme_dev = true,
+            "--background" => a.background = true,
+            "--stop" => a.stop = true,
             "--config" => a.config = Some(value("--config")?.into()),
             "--models" => a.models = Some(value("--models")?.into()),
             "--analysis-workers" => {
@@ -507,10 +524,16 @@ fn start(server: Server, addr: SocketAddr, tls: Option<Tls>) -> Result<(), Strin
     let router = crate::app(server.clone());
     runtime()
         .block_on(async move {
-            reload_on_hangup(server);
-            crate::run(router, addr, tls, |a| {
-                println!("Patina server on {scheme}://{a}");
-            })
+            reload_on_hangup(server.clone());
+            crate::run_until(
+                router,
+                addr,
+                tls,
+                |a| {
+                    println!("Patina server on {scheme}://{a}");
+                },
+                server.stopped(),
+            )
             .await
         })
         .map_err(|e| format!("server error: {e}"))
@@ -750,7 +773,7 @@ pub fn default_config_dir() -> Option<PathBuf> {
 }
 
 /// The local server's default address.
-pub const LOCAL_ADDR: ([u8; 4], u16) = ([127, 0, 0, 1], 7272);
+pub const LOCAL_ADDR: ([u8; 4], u16) = crate::local::ADDR;
 
 /// `patina serve ...`. Returns the process exit code.
 pub fn serve_main(args: Vec<String>) -> i32 {
@@ -807,6 +830,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         println!("{SERVE_USAGE}");
         return Ok(());
     }
+    let raw_args = args.clone();
     let a = parse(args)?;
     if !a.rest.is_empty() {
         return Err(format!("unexpected {}\n\n{SERVE_USAGE}", a.rest.join(" ")));
@@ -827,6 +851,53 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| "me".into());
     let addr = a.addr.unwrap_or_else(|| LOCAL_ADDR.into());
+    if a.stop {
+        return match crate::local::stop(&data, addr)? {
+            true => {
+                println!("Stopped the Patina server on {addr}.");
+                Ok(())
+            }
+            false => {
+                println!("No Patina server is running on {addr}.");
+                Ok(())
+            }
+        };
+    }
+    if a.background {
+        if a.tls_cert.is_some() {
+            return Err(
+                "--background serves plain HTTP on this computer; leave out --tls-cert".into(),
+            );
+        }
+        let exe = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
+        match crate::local::probe(&data, addr) {
+            crate::local::Probe::Running => println!("Patina is already running on {addr}."),
+            crate::local::Probe::Other(m) => return Err(m),
+            crate::local::Probe::Nothing => {
+                let rest: Vec<String> = raw_args
+                    .iter()
+                    .filter(|x| *x != "--background")
+                    .cloned()
+                    .collect();
+                crate::local::start_background(
+                    &exe,
+                    &data,
+                    addr,
+                    &rest,
+                    std::time::Duration::from_secs(15),
+                )?;
+                println!(
+                    "Patina is running in the background on http://{addr} (output in {}). Stop it with `patina serve --stop`.",
+                    data.join(crate::local::LOG).display()
+                );
+            }
+        }
+        println!(
+            "For agents (Claude Code): {}",
+            crate::local::mcp_command(&data, addr)
+        );
+        return Ok(());
+    }
     // Already running? Then this is how to get a new sign-in link: the
     // account has no password, and links work once for 10 minutes.
     if a.tls_cert.is_none()
@@ -857,8 +928,11 @@ fn serve(args: Vec<String>) -> Result<(), String> {
     server
         .setup_single_user(&login)
         .map_err(|e| e.to_string())?;
-    let token_file = data.join("local-token");
-    println!("Signed in as {login}. Token in {}", token_file.display());
+    let token_file = data.join(crate::local::MCP_TOKEN);
+    println!(
+        "Signed in as {login}. Agents' token in {}",
+        token_file.display()
+    );
     let scheme = if a.tls_cert.is_some() {
         "https"
     } else {

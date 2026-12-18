@@ -165,6 +165,8 @@ pub struct Server {
     guest_addresses: moka::sync::Cache<String, u32>,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
+    /// Told when `POST /server/stop` asks a `patina serve` server to stop.
+    stop: Arc<tokio::sync::Notify>,
     /// The landing and sign-in pages.
     pub site: crate::site::Site,
     /// Background analysis: cell detection, measuring, model downloads.
@@ -567,6 +569,7 @@ impl Server {
                 .time_to_live(std::time::Duration::from_secs(3600))
                 .build(),
             guest_hour: Mutex::new((0, 0)),
+            stop: Arc::new(tokio::sync::Notify::new()),
             guest_addresses: moka::sync::Cache::builder()
                 .max_capacity(100_000)
                 .time_to_live(std::time::Duration::from_secs(24 * 3600))
@@ -617,12 +620,36 @@ impl Server {
             Err(e) => return Err(e),
         };
         self.db.set_member(group.id, user.id, GroupRole::Owner)?;
+        // Agents get a token of their own, so `claude mcp add` keeps
+        // working across restarts and the app's token can change alone.
+        self.token_file(user.id, "mcp-token", "agents")?;
+        self.token_file(user.id, "local-token", "local")
+    }
+
+    /// The token in `file` in the data folder, kept while it still signs
+    /// in as `user`; otherwise a new one, written there (readable by the
+    /// user only). Delete the file for a new token.
+    fn token_file(&self, user: i64, file: &str, name: &str) -> patina_core::Result<String> {
+        let path = self.cfg.data_dir.join(file);
+        if let Ok(old) = std::fs::read_to_string(&path) {
+            let old = old.trim();
+            if !old.is_empty()
+                && let Some(u) = self.db.user_for_token(&auth::token_hash(old))?
+                && u.id == user
+            {
+                return Ok(old.to_owned());
+            }
+        }
         let token = auth::new_token()?;
-        self.db
-            .add_token(user.id, &auth::token_hash(&token), "local")?;
-        let path = self.cfg.data_dir.join("local-token");
+        self.db.add_token(user, &auth::token_hash(&token), name)?;
         patina_core::files::write_private(&path, &token)?;
         Ok(token)
+    }
+
+    /// Resolves once `POST /server/stop` has asked this server to stop.
+    pub fn stopped(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
+        let stop = self.stop.clone();
+        async move { stop.notified().await }
     }
 
     /// A one-time code that signs a browser in as `login` within ten
@@ -1177,6 +1204,31 @@ pub(crate) async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json
         path: format!("/app/#sign-in={code}"),
         code,
     }))
+}
+
+/// `POST /server/stop`: stop a `patina serve` server (one account, on this
+/// computer), as `patina serve --stop` and the desktop app's "Stop it when
+/// I quit Patina" do. Other servers refuse.
+#[utoipa::path(
+    post,
+    path = "/api/v1/server/stop",
+    tag = "server",
+    summary = "Stop this computer's `patina serve` server",
+    responses(
+        (status = 204, description = "Stopping"),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "Not a `patina serve` server, or not its account", body = ErrorBody)
+    )
+)]
+pub(crate) async fn stop_server(State(st): St, c: Caller) -> ApiResult<StatusCode> {
+    if st.cfg.single_user.as_deref() != Some(c.user.login.as_str()) {
+        return Err(ApiError::forbidden(
+            "only a `patina serve` server can be stopped this way, by its own account",
+        ));
+    }
+    st.audit(&c.user, "server-stop", None, None, json!({}));
+    st.stop.notify_one();
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// A one-time browser sign-in link.
@@ -3610,6 +3662,7 @@ pub fn api(server: Arc<Server>) -> Router {
             post(session_login).delete(session_logout),
         )
         .route("/api/v1/auth/sign-in-link", post(new_sign_in_link))
+        .route("/api/v1/server/stop", post(stop_server))
         .route(
             "/api/v1/auth/oidc/{provider}/authorize",
             get(crate::sso::authorize),

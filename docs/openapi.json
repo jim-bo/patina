@@ -270,6 +270,40 @@
         }
       }
     },
+    "/api/v1/server/stop": {
+      "post": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Stop this computer's `patina serve` server",
+        "operationId": "stop_server",
+        "responses": {
+          "204": {
+            "description": "Stopping"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a `patina serve` server, or not its account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [

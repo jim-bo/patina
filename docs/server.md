@@ -35,7 +35,29 @@ installed it.
 
 `patina serve` keeps its data in Patina's settings folder (`server/`) and
 writes a sign-in token to `server/local-token`, readable only by you, which
-the desktop app on the same computer uses instead of a password.
+the desktop app on the same computer uses instead of a password. Agents get
+a token of their own in `server/mcp-token`. Both stay the same across
+restarts, so `claude mcp add` is needed once; delete a file for a new token.
+
+### Started by the desktop app
+
+When the desktop app opens and no server answers on 127.0.0.1:7272, it
+starts `patina serve` as its own process, with no terminal (output in
+`server/serve.log`). The server keeps running after you quit Patina, so
+agents can reach your projects with no window open. Settings has two
+switches: **Start it with Patina when it is not running** (on) and **Stop it
+when I quit Patina** (off), and the `claude mcp add` line with a Copy button.
+If something else holds the port, the app says so under Sources and carries
+on without it.
+
+The app leaves the server alone when it runs `--headless`, with another
+settings folder (tests), or with `PATINA_NO_LOCAL_SERVER=1` set. From a
+terminal:
+
+```sh
+patina serve --background         # start it as its own process, and return
+patina serve --stop               # stop it
+```
 
 `patina-server --demo SLIDE...` with no `--data` still runs the Phase 1
 prototype: the named files, open to anyone at `/slides/<id>`.
@@ -253,6 +275,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `POST /auth/login`, `POST /auth/logout`, `GET /me` | sign in and out; the user and their groups |
 | `POST, DELETE /auth/session` | browser sign-in (password or one-time code) and sign-out, with an HttpOnly cookie |
 | `POST /auth/sign-in-link` | a new one-time sign-in code for the caller (`patina serve` run again uses it) |
+| `POST /server/stop` | stop a `patina serve` server; only its own account, and only on `patina serve` (`--stop` and the app's "Stop it when I quit Patina" use it) |
 | `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |

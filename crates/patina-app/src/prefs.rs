@@ -123,6 +123,42 @@ impl Prefs {
     }
 }
 
+impl Prefs {
+    /// Whether Patina starts the local server (`patina serve`) when none
+    /// is running; on unless turned off.
+    pub fn local_server_autostart(&self) -> bool {
+        self.raw
+            .get("local_server_autostart")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
+    pub fn set_local_server_autostart(&mut self, on: bool) {
+        if self.local_server_autostart() != on {
+            self.raw
+                .insert("local_server_autostart".into(), Value::Bool(on));
+            self.save();
+        }
+    }
+
+    /// Whether quitting Patina stops the local server; off unless turned
+    /// on, so agents keep working with no window open.
+    pub fn local_server_stop_on_quit(&self) -> bool {
+        self.raw
+            .get("local_server_stop_on_quit")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn set_local_server_stop_on_quit(&mut self, on: bool) {
+        if self.local_server_stop_on_quit() != on {
+            self.raw
+                .insert("local_server_stop_on_quit".into(), Value::Bool(on));
+            self.save();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
