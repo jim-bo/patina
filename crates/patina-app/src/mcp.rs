@@ -42,7 +42,13 @@ its size, pixel size (microns_per_pixel) and the visible region; open one with f
 Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view). \
 Annotations are QuPath-compatible GeoJSON: objects_get reads them with measurements, objects_add / objects_update / \
 edit_delete change them, objects_classes lists classes. Every change can be undone with edit_undo and is recorded \
-in state_action_log with source 'agent'. The person may be watching and editing too.";
+in state_action_log with source 'agent'. The person may be watching and editing too. \
+When you examine a slide, tell the person what you see in Patina itself, not only in your own chat: \
+notes_start names your session (pass agent, your name), notes_post posts narration as you go and observations, \
+findings and a closing summary, each anchored where you saw it (anchor \"view\" or {\"region\": [x0, y0, x1, y1]}); \
+post anything the person should check as kind finding, and numbers only from Patina's tools. \
+notes_focus shows where you are looking without moving their view; notes_list shows their replies and which \
+findings they accepted or rejected; notes_end closes with a summary.";
 
 /// The MCP tool name for a command id.
 pub fn tool_name(id: &str) -> String {

@@ -63,6 +63,9 @@ gives PNG, TIFF or SVG at print resolution with legend and methods text. Your op
 here too: list_viewers, then viewer_tools and viewer_call (viewer_screenshot to look, \
 open_in_viewer to show a slide); on this computer's own server start_viewer opens Patina \
 when no window is (viewer_call and open_in_viewer do too). Each change there is the person's to see and undo. \
+When you read a slide shown in a window, post what you see there with viewer_call notes_post \
+(and notes_start, notes_focus, notes_list, notes_end): your notes, findings and questions appear in the window's \
+Notes panel and as pins on the slide. \
 This is patina-server; patina-desktop (`patina --mcp`) is the fallback that drives one window \
 with no server.";
 

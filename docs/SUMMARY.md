@@ -34,6 +34,7 @@
 # AI and agents
 
 - [Driving Patina from an AI agent (MCP)](mcp.md)
+- [Agent notes](notes.md)
 
 # Reference
 

@@ -679,6 +679,25 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("detection storage")
     }
 
+    // ---- Phase 15: agent notes ----
+
+    /// The slide's agent notes, in [`crate::notes::NoteSet::encode`] form,
+    /// or `None` when there are none. Stores without notes say so, so the
+    /// app can keep them for the session and tell the person.
+    async fn load_notes(&self, _project: &ProjectId, _slide: &SlideId) -> Result<Option<String>> {
+        unsupported("agent notes")
+    }
+
+    /// Replace the slide's notes; `None` deletes them.
+    async fn save_notes(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _json: Option<String>,
+    ) -> Result<()> {
+        unsupported("agent notes")
+    }
+
     // ---- Phase 3: organising a project ----
 
     async fn update_project(
@@ -1041,6 +1060,7 @@ struct MemoryProject {
     slides: Vec<SlideRef>,
     annotations: BTreeMap<SlideId, AnnotationSet>,
     detections: BTreeMap<SlideId, Vec<u8>>,
+    notes: BTreeMap<SlideId, String>,
     registrations: BTreeMap<u64, RegistrationRecord>,
     next_registration: u64,
 }
@@ -1161,6 +1181,31 @@ impl ProjectStore for MemoryStore {
         match data {
             Some(d) => p.detections.insert(slide.clone(), d),
             None => p.detections.remove(slide),
+        };
+        Ok(())
+    }
+
+    async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {
+        let projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        Ok(p.notes.get(slide).cloned())
+    }
+
+    async fn save_notes(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        json: Option<String>,
+    ) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        match json {
+            Some(d) => p.notes.insert(slide.clone(), d),
+            None => p.notes.remove(slide),
         };
         Ok(())
     }

@@ -440,6 +440,11 @@ impl LocalStore {
                 reason TEXT NOT NULL DEFAULT '',
                 set_by TEXT NOT NULL, set_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS note_set (
+                slide_id INTEGER PRIMARY KEY REFERENCES slide(id) ON DELETE CASCADE,
+                json TEXT NOT NULL,
+                created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS workflow_run (
                 id TEXT PRIMARY KEY,
                 project TEXT NOT NULL,
@@ -1306,6 +1311,41 @@ impl ProjectStore for LocalStore {
                      VALUES (?1, ?2, ?3, ?4, ?4)
                      ON CONFLICT (slide_id) DO UPDATE SET data = ?2, updated_at = ?4",
                     params![id, d, actor, t],
+                )?,
+            };
+            Ok(())
+        })
+    }
+
+    async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
+        self.with(|c| {
+            c.query_row("SELECT json FROM note_set WHERE slide_id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+        })
+    }
+
+    async fn save_notes(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        json: Option<String>,
+    ) -> Result<()> {
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
+        let actor = self.actor();
+        let t = now();
+        self.with(|c| {
+            match json {
+                None => c.execute("DELETE FROM note_set WHERE slide_id = ?1", [id])?,
+                Some(j) => c.execute(
+                    "INSERT INTO note_set (slide_id, json, created_by, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?4)
+                     ON CONFLICT (slide_id) DO UPDATE SET json = ?2, updated_at = ?4",
+                    params![id, j, actor, t],
                 )?,
             };
             Ok(())

@@ -70,6 +70,7 @@ fn builtin_extensions() -> Vec<&'static dyn Extension> {
     list.push(&crate::multiplex::MultiplexCommands);
     list.push(&crate::compare_cmds::CompareCommands);
     list.push(&crate::explore::ExploreCommands);
+    list.push(&crate::notes::NotesCommands);
     list
 }
 

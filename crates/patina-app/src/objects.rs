@@ -472,6 +472,13 @@ pub fn register(r: &mut Registry) {
             "Show or hide annotations on the slide.",
         ),
         (
+            "view.notes",
+            "Show agent notes",
+            Layer::Notes,
+            None,
+            "Show or hide agent notes' pins and outlines and the agent's focus box on the slide.",
+        ),
+        (
             "view.fill-annotations",
             "Fill annotations",
             Layer::AnnotationFill,
@@ -1233,6 +1240,8 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.lens" => Some(Layer::Lens),
         "explore.panel" => Some(Layer::ExplorePanel),
         "view.density-maps" => Some(Layer::DensityMaps),
+        "view.notes" => Some(Layer::Notes),
+        "notes.panel" => Some(Layer::NotesPanel),
         _ => None,
     }
 }
