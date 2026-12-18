@@ -1,0 +1,10 @@
+# The view-only site's showcase: which public slides go into which project.
+# Columns: dataset id, project name, filter (a slide name, case or label;
+# one row per slide or group). `scripts/showcase.sh` registers them on a
+# scratch server and publishes the projects with `publish-static`.
+camelyon16	CAMELYON16 lymph node metastases	tumor_091
+camelyon16	CAMELYON16 lymph node metastases	normal_108
+tcga-chol	TCGA cholangiocarcinoma, lymphoma and uveal melanoma	TCGA-4G-AAZO-01Z-00-DX1
+tcga-dlbc	TCGA cholangiocarcinoma, lymphoma and uveal melanoma	TCGA-FM-8000-01Z-00-DX1
+tcga-uvm	TCGA cholangiocarcinoma, lymphoma and uveal melanoma	TCGA-VD-A8KA-01Z-00-DX1
+orion-crc	ORION colorectal cancer (H&E)	CRC33_01-he

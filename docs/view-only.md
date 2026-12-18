@@ -51,6 +51,17 @@ Every other response is byte for byte what the server answers, and a test
 compares the two, so the site keeps the server's paths, response shapes and
 image ids.
 
+### Without a computer of your own
+
+`deploy/cloudflare/showcase.tsv` lists the showcase: which public slides go
+into which project. The **Publish view-only snapshot** workflow (run it from
+the Actions tab) builds Patina, registers those slides on a scratch server
+(`deploy/cloudflare/scripts/showcase.sh`, which uses `patina catalog add`),
+runs `publish-static --tiles` and copies the result to the R2 bucket, the
+pointer last. It uses the deploy's secrets; R2's S3 keys are derived from
+the API token, so the token needs **Workers R2 Storage: Edit**. Edit the
+list and run it again to change what the site shows.
+
 ## Tiles
 
 A Patina server re-tiles every slide to its own 512-pixel grid and
