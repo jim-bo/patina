@@ -325,7 +325,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `qc.check` | Slide QC | yes |  |  | Slide QC on slide files on this computer, from the overview: tissue area (mm²) and its outline as Tissue annotations, the share of the tissue that is blurred, brightness, contrast, mean stain colour and pen marks. Kept with each slide as pairs under source qc, which slide QC workflows read. Brightfield slides only. |
+| `qc.check` | Slide QC | yes |  |  | Slide QC on slide files on this computer, from the overview: tissue area (mm²) and its outline as Tissue annotations (replacing those of an earlier QC run; the reply says how many), the share of the tissue that is blurred, brightness, contrast, mean stain colour and pen marks. Kept with each slide as pairs under source qc, which slide QC workflows read. Brightfield slides only. |
 
 ## `registration`
 

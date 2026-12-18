@@ -1179,9 +1179,19 @@ pub fn panel(
     }
     // Classes in use on the slide first.
     rows.sort_by_key(|r| on_slide.get(&r.0).copied().unwrap_or(0) == 0);
+    // Whole rows only, with the scroll bar showing when there are more:
+    // a fixed 200 points cut the last row in half (N10).
+    let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+    let fit = (200.0 / row).floor().max(1.0);
+    let more = rows.len() as f32 > fit;
     egui::ScrollArea::vertical()
         .id_salt("class-list")
-        .max_height(200.0)
+        .max_height(fit * row - ui.spacing().item_spacing.y)
+        .scroll_bar_visibility(if more {
+            egui::scroll_area::ScrollBarVisibility::AlwaysVisible
+        } else {
+            egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+        })
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for (name, color, drawable) in &rows {

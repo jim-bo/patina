@@ -614,6 +614,20 @@ impl Db {
     }
 
     /// The user a token hash belongs to, if the token is valid.
+    /// Whether a token with this hash was ever issued and not yet removed,
+    /// expired or not: tells a wrong token from an expired one.
+    pub fn token_known(&self, hash: &str) -> Result<bool> {
+        self.with(|c| {
+            Ok(
+                c.query_row("SELECT 1 FROM token WHERE hash = ?1", params![hash], |_| {
+                    Ok(())
+                })
+                .optional()?
+                .is_some(),
+            )
+        })
+    }
+
     pub fn user_for_token(&self, hash: &str) -> Result<Option<User>> {
         let t = now();
         self.with(|c| {

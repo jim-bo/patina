@@ -146,13 +146,36 @@ fn outline(part: &[usize], w: usize) -> Option<Poly> {
     let poly =
         mp.0.iter()
             .max_by(|a, b| geo::Area::unsigned_area(*a).total_cmp(&geo::Area::unsigned_area(*b)))?;
-    let ring: Poly = poly
+    let mut ring: Poly = poly
         .exterior()
         .0
         .iter()
         .map(|c| [c.x as f32 + x0 as f32, c.y as f32 + y0 as f32])
         .collect();
-    (ring.len() >= 4).then_some(ring)
+    // The ring closes on its first point; the measurements want it open.
+    if ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop();
+    }
+    (ring.len() >= 4).then(|| smooth(&ring))
+}
+
+/// Cut the corners of a pixel-edge outline: each edge's midpoint becomes
+/// a vertex, twice. The staircase of a traced mask is longer than the
+/// boundary it follows (a disc's is 4/π too long), which made round nuclei
+/// measure a circularity near 0.4 (N24); the cut outline is close to the
+/// true boundary and still holds the same pixels' centres.
+fn smooth(ring: &[[f32; 2]]) -> Poly {
+    let mut r = ring.to_vec();
+    for _ in 0..2 {
+        let n = r.len();
+        r = (0..n)
+            .map(|i| {
+                let (a, b) = (r[i], r[(i + 1) % n]);
+                [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+            })
+            .collect();
+    }
+    r
 }
 
 impl Detector for ThresholdDetector {
@@ -389,5 +412,28 @@ mod tests {
             "{c:?}"
         );
         assert!(params(&json!({"min_area_um2": 50, "max_area_um2": 10})).is_err());
+    }
+
+    /// N24: round nuclei measured a circularity of 0.37 from the pixel
+    /// staircase of their outline.
+    #[test]
+    fn round_nuclei_measure_round() {
+        for r in [4.0f32, 6.0, 10.0] {
+            let w = 40usize;
+            let part: Vec<usize> = (0..w * w)
+                .filter(|i| {
+                    let (x, y) = ((i % w) as f32 + 0.5, (i / w) as f32 + 0.5);
+                    (x - 20.0).powi(2) + (y - 20.0).powi(2) <= r * r
+                })
+                .collect();
+            let ring = outline(&part, w).unwrap();
+            let [area, _, circ, ..] = crate::measure::shape(&ring, 1.0);
+            let disc = std::f64::consts::PI * f64::from(r * r);
+            assert!(circ > 0.85, "radius {r}: circularity {circ}");
+            assert!(
+                (area / disc - 1.0).abs() < 0.15,
+                "radius {r}: area {area} vs {disc}"
+            );
+        }
     }
 }

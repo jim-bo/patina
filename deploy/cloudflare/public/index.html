@@ -60,7 +60,8 @@
   .live .tag { position: absolute; z-index: 1; font-size: 12.5px; background: rgba(18,22,26,.82); border: 1px solid #34404a; padding: 5px 10px; border-radius: 999px; color: #fff; text-decoration: none; }
   .live .tag.name { left: 12px; top: 12px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .live .tag.name::before { content: "●"; color: #5fd39b; margin-right: 6px; }
-  .live .tag.hint { right: 12px; bottom: 12px; pointer-events: none; }
+  .live .tag.hint { right: 12px; bottom: 12px; pointer-events: none; transition: background .2s, transform .2s; }
+  .live .tag.hint.flash { background: var(--accent); transform: scale(1.06); }
   .live .tag.open { left: 12px; bottom: 12px; }
 
   .shot { grid-column: 1 / -1; margin-top: 56px; position: relative; }
@@ -84,9 +85,9 @@
   .slide .chip.mif { background: #12161a; color: #e9ecef; }
   .slide .body { padding: 14px 16px 16px; flex: 1; display: flex; flex-direction: column; }
   .slide h3 { margin: 0 0 4px; font-size: 16.5px; overflow-wrap: anywhere; }
-  .slide p { margin: 0; color: var(--muted); font-size: 14px; flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .slide p { margin: 0; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
   .slide .meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .slide .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .slide .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 10px; font-size: 13px; color: var(--muted); }
   .slide .meta b { color: var(--accent); font-weight: 600; white-space: nowrap; }
   .skeleton .pic { background: linear-gradient(90deg, var(--band), var(--line), var(--band)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
   @keyframes shimmer { to { background-position: -200% 0; } }
@@ -189,7 +190,7 @@
       <p class="fine">Nothing to install, and nothing you do here is saved.</p>
     </div>
 
-    <div class="live" id="live" role="group" aria-label="A slide from a public dataset; drag to move, scroll or pinch to zoom">
+    <div class="live" id="live" role="group" aria-label="A slide from a public dataset; drag to move, Ctrl or Command and scroll, or pinch, to zoom">
       <span class="tag name" id="live-name">Public slide</span>
       <span class="tag hint" id="live-hint">Drag and zoom</span>
       <a class="tag open" id="live-open" href="#examples" hidden>Open in the viewer</a>
@@ -287,7 +288,7 @@
 </footer>
 
 <script type="module">
-import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas } from "./look/look.js";
+import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas, slideOverlay } from "./look/look.js";
 {
   const $ = (id) => document.getElementById(id);
   const enc = encodeURIComponent;
@@ -307,7 +308,20 @@ import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas } from "./look/
     return l ? `${l.width.toLocaleString("en")} × ${l.height.toLocaleString("en")} px` : "";
   }
 
-  function card(p, s, info) {
+  // A project with several slides gets one card each, so each card says
+  // which slide it is: "ORION colorectal cancer: 19-plex immunofluorescence
+  // and H&E" becomes "ORION colorectal cancer: H&E" on the H&E slide's card.
+  function title(p, rgb, many) {
+    if (!many) return p.name;
+    const at = p.name.indexOf(":");
+    const head = at > 0 ? p.name.slice(0, at) : p.name;
+    const parts = at > 0 ? p.name.slice(at + 1).split(/\s+and\s+/).map((x) => x.trim()).filter(Boolean) : [];
+    const bright = (x) => /H&E|H & E|brightfield|IHC/i.test(x);
+    const part = parts.find((x) => bright(x) === rgb);
+    return `${head}: ${part ?? (rgb ? "brightfield" : "multiplex")}`;
+  }
+
+  function card(p, s, info, many) {
     const rgb = isRgb(info);
     const a = document.createElement("a");
     a.className = "slide";
@@ -315,7 +329,7 @@ import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas } from "./look/
     a.dataset.project = p.id;
     a.dataset.slide = s.id;
     a.innerHTML = `<div class="pic"><img alt="" loading="lazy"><span class="chip${rgb ? "" : " mif"}">${rgb ? "Brightfield" : "Multiplex"}</span></div>
-      <div class="body"><h3>${text(p.name)}</h3><p>${text(p.description)}</p>
+      <div class="body"><h3>${text(title(p, rgb, many))}</h3><p>${text(p.description)}</p>
       <div class="meta"><span title="${text(size(info))}">${text(s.name)}</span><b>Open →</b></div></div>`;
     const img = a.querySelector("img");
     img.onerror = () => img.remove();
@@ -354,7 +368,9 @@ import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas } from "./look/
         return [];
       }
       const infos = await Promise.all(rows.map(({ s }) => json(`/api/v1/images/${imageId(s.uri)}/info`).catch(() => null)));
-      g.replaceChildren(...rows.map(({ p, s }, i) => card(p, s, infos[i])));
+      const per = new Map();
+      for (const { p } of rows) per.set(p.id, (per.get(p.id) ?? 0) + 1);
+      g.replaceChildren(...rows.map(({ p, s }, i) => card(p, s, infos[i], per.get(p.id) > 1)));
       return rows.map((r, i) => ({ ...r, info: infos[i] }));
     } catch (e) {
       g.innerHTML = `<p class="status">The example slides could not be loaded just now. <a href="/app/">Open the viewer</a> instead.</p>`;
@@ -368,7 +384,20 @@ import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas } from "./look/
     const pick = ok.find((r) => want && r.s.name.includes(want)) ?? ok[0];
     if (!pick) return;
     const live = $("live");
-    const viewer = new QuickLook(live, { wheel: !small.matches });
+    const hint = $("live-hint");
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    const zoomHint = `${mac ? "⌘" : "Ctrl"} + scroll to zoom`;
+    let flash = 0;
+    // Plain scrolling moves the page past the slide; zooming takes Ctrl or
+    // ⌘ (or a trackpad pinch), and a plain scroll over it says so.
+    const viewer = new QuickLook(live, {
+      wheel: small.matches ? false : "modifier",
+      onWheelHint: () => {
+        hint.classList.add("flash");
+        clearTimeout(flash);
+        flash = setTimeout(() => hint.classList.remove("flash"), 1200);
+      },
+    });
     // Keep the overlay tags above the canvas.
     live.prepend(viewer.canvas);
     $("live-name").textContent = `${pick.s.name} · ${pick.p.name}`;
@@ -376,10 +405,11 @@ import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas } from "./look/
     open.href = link(pick.p.id, pick.s.id);
     open.textContent = small.matches ? "Full screen" : "Open in the viewer";
     open.hidden = false;
-    $("live-hint").textContent = small.matches ? "Pinch to zoom" : "Drag and scroll";
+    hint.textContent = small.matches ? "Pinch to zoom" : `Drag · ${zoomHint}`;
     try {
       await viewer.open(imageId(pick.s.uri));
       await viewer.focusTissue(4).catch(() => {});
+      slideOverlay("", pick.p.id, pick.s.id).then((o) => o && viewer.setOverlay(o));
       live.style.backgroundImage = "none";
     } catch {
       viewer.destroy();

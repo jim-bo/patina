@@ -107,3 +107,44 @@ fn flagged_slides_get_pairs_the_review_tag_and_candidate_boxes() {
     // A clean check leaves the tag: a person may have added it.
     assert!(slide.tags.iter().any(|t| t == REVIEW_TAG));
 }
+
+/// N23: QC adds Tissue annotations, and now says how many it added and
+/// how many from an earlier run it replaced.
+#[test]
+fn qc_says_what_it_did_to_the_annotations() {
+    use patina_phi::qc::{QcReport, Recorded, record};
+    let store = LocalStore::library_in_memory("tester").unwrap();
+    let p = patina_project::LIBRARY_ID.to_owned();
+    let id = block_on(store.add_slide(
+        &p,
+        NewSlide {
+            name: "a.svs".into(),
+            uri: "/data/a.svs".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let square = |x: f64| vec![[x, 0.0], [x + 50.0, 0.0], [x + 50.0, 50.0], [x, 50.0]];
+    let mut r = QcReport {
+        tissue: vec![square(0.0), square(100.0), square(200.0)],
+        stain: "#d096be".into(),
+        ..Default::default()
+    };
+    let first = block_on(record(&store, &p, &id, &r)).unwrap();
+    assert_eq!(
+        first,
+        Recorded {
+            removed: 0,
+            added: 3
+        }
+    );
+    r.tissue.pop();
+    let again = block_on(record(&store, &p, &id, &r)).unwrap();
+    assert_eq!(
+        again,
+        Recorded {
+            removed: 3,
+            added: 2
+        }
+    );
+}

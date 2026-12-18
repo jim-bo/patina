@@ -5039,10 +5039,13 @@ impl ViewerApp {
                             ui.horizontal_wrapped(|ui| {
                                 ui.strong(item.number(sheet));
                                 ui.label(&item.title).on_hover_text(&item.details);
-                                let real = item
-                                    .key
-                                    .strip_prefix("field:")
-                                    .and_then(|l| values.get(l));
+                                let found: Vec<&str> = item
+                                    .locations()
+                                    .iter()
+                                    .filter_map(|l| values.get(*l).map(String::as_str))
+                                    .collect();
+                                let joined = found.join(" · ");
+                                let real = (!found.is_empty()).then_some(&joined);
                                 match (real, &item.excerpt) {
                                     (Some(v), _) => {
                                         let short: String = v.chars().take(160).collect();

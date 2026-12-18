@@ -186,3 +186,17 @@ fn real_models_load_when_present() {
         centres.len()
     );
 }
+
+/// N48: a fluorescence model asked to run on an RGB slide is refused
+/// before any job starts, by `fits` on the slide's channels.
+#[test]
+fn a_model_says_up_front_which_slides_it_reads() {
+    let det = StarDistDetector::new(card());
+    let (src, _) = slide();
+    assert!(
+        det.fits(&patina_core::TileSource::info(&src).channels)
+            .is_ok()
+    );
+    let e = det.fits(&patina_core::Channels::Rgb).unwrap_err();
+    assert!(e.contains("this slide is RGB"), "{e}");
+}

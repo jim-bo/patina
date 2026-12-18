@@ -34,6 +34,9 @@ pub struct CatalogPanel {
     errors: Vec<String>,
     selected: Option<String>,
     locks: Vec<Lock>,
+    /// Ids whose lock in `locks` is the one shipped with Patina: a lock
+    /// saved in the config folder still wins over it.
+    shipped: Vec<String>,
     filter: String,
     job: Option<(String, Receiver<Result<Lock, String>>)>,
     status: String,
@@ -93,13 +96,14 @@ impl CatalogPanel {
     }
 
     fn keep(&mut self, lock: Lock) {
+        self.shipped.retain(|id| *id != lock.catalog);
         self.locks.retain(|l| l.catalog != lock.catalog);
         self.locks.push(lock);
     }
 
     /// The lock for `id`: this session's, else the last one saved.
     fn load_lock(&mut self, id: &str, config: Option<&std::path::Path>) -> Option<&Lock> {
-        if self.lock(id).is_none()
+        if (self.lock(id).is_none() || self.shipped.iter().any(|s| s == id))
             && let Some(dir) = config.map(locks_dir)
             && let Ok(rd) = std::fs::read_dir(&dir)
         {
@@ -119,6 +123,17 @@ impl CatalogPanel {
             {
                 self.keep(lock);
             }
+        }
+        // A fresh install: the lock that ships with Patina (N35).
+        if self.lock(id).is_none()
+            && let Some(lock) = self
+                .entries(config)
+                .iter()
+                .find(|e| e.id == id)
+                .and_then(patina_catalog::builtin_lock)
+        {
+            self.keep(lock);
+            self.shipped.push(id.to_owned());
         }
         self.lock(id)
     }

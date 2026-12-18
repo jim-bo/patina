@@ -888,10 +888,15 @@ impl FromRequestParts<Arc<Server>> for Caller {
             check_csrf(parts)?;
         }
         let hash = auth::token_hash(token);
-        let user = st
-            .db
-            .user_for_token(&hash)?
-            .ok_or_else(|| ApiError::unauthorized("the sign-in has expired; sign in again"))?;
+        let Some(user) = st.db.user_for_token(&hash)? else {
+            // A token the server never issued is a typo or a token for
+            // another server, not an expired sign-in (N41).
+            return Err(ApiError::unauthorized(if st.db.token_known(&hash)? {
+                "the sign-in has expired; sign in again"
+            } else {
+                "invalid token: this server did not issue it (check the token, or the server address)"
+            }));
+        };
         if !terms_exempt(parts.uri.path())
             && let Some(t) = st.terms_pending(&user)?
         {

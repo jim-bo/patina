@@ -74,7 +74,28 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
         }
         return Ok(Arc::new(ome));
     }
-    Ok(Arc::new(WsiSlide::open(path)?))
+    WsiSlide::open(path)
+        .map(|w| Arc::new(w) as Arc<dyn TileSource>)
+        .map_err(|e| damaged(path, e))
+}
+
+/// A TIFF-based file the reader gave up on is damaged or cut short, not
+/// of an unknown format (N21: a truncated SVS said "unsupported format").
+fn damaged(path: &Path, e: PatinaError) -> PatinaError {
+    use std::io::Read;
+    let mut head = [0u8; 4];
+    let tiff = std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && matches!(&head, b"II*\0" | b"MM\0*" | b"II+\0" | b"MM\0+");
+    if !tiff {
+        return e;
+    }
+    let size = std::fs::metadata(path).map_or(0, |m| m.len());
+    PatinaError::Backend(format!(
+        "{}: a TIFF-based slide that can't be read; the file may be damaged or truncated ({size} bytes). Copy it again from its source.",
+        path.display()
+    ))
 }
 
 /// Stream a slide from a URL (`s3://`, `gs://` or `https://`) without

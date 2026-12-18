@@ -118,24 +118,12 @@ impl StarDistDetector {
     pub fn params(&self, source: &dyn TileSource, params: &Value) -> Result<Params, String> {
         let info = source.info();
         let card = &self.card;
+        fits_input(card, &info.channels)?;
         let channel = match card.input {
-            InputKind::Rgb => {
-                if !info.channels.is_rgb() {
-                    return Err(format!(
-                        "{} reads brightfield RGB slides; this slide has {} channels. Use a \
-                         fluorescence model with a nuclear channel.",
-                        card.title,
-                        info.channels.count()
-                    ));
-                }
-                None
-            }
+            InputKind::Rgb => None,
             InputKind::Nuclear => {
                 let Channels::Multi { channels, .. } = &info.channels else {
-                    return Err(format!(
-                        "{} reads one nuclear channel of a fluorescence slide; this slide is RGB",
-                        card.title
-                    ));
+                    unreachable!("fits_input checked");
                 };
                 let names: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
                 Some(match &params["channel"] {
@@ -196,7 +184,29 @@ struct Found {
     values: Vec<f32>,
 }
 
+/// Whether a model reading `card.input` can read a slide with `channels`.
+fn fits_input(card: &ModelCard, channels: &Channels) -> Result<(), String> {
+    match (card.input, channels) {
+        (InputKind::Rgb, Channels::Multi { .. }) => Err(format!(
+            "{} reads brightfield RGB slides; this slide has {} channels. Use a \
+             fluorescence model with a nuclear channel.",
+            card.title,
+            channels.count()
+        )),
+        (InputKind::Nuclear, Channels::Rgb) => Err(format!(
+            "{} reads one nuclear channel of a fluorescence slide; this slide is RGB \
+             (brightfield). Use an H&E model.",
+            card.title
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl Detector for StarDistDetector {
+    fn fits(&self, channels: &Channels) -> Result<(), String> {
+        fits_input(&self.card, channels)
+    }
+
     fn id(&self) -> &str {
         &self.id
     }

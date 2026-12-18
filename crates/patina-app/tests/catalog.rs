@@ -106,10 +106,17 @@ fn catalog_commands_offline() {
     let c16 = run(&mut h, "catalog.show", json!({"id": "camelyon16"}));
     assert_eq!(c16["licence"], "CC0-1.0");
     assert_eq!(c16["source"], "s3://camelyon-dataset/CAMELYON16/");
-    assert!(c16["lock"].is_null(), "not resolved yet");
+    assert_eq!(c16["lock"]["slides"], 399, "the shipped lock: {c16}");
 
-    let e = fails(&mut h, "catalog.slides", json!({"id": "camelyon16"}));
-    assert!(e.contains("not resolved"), "{e}");
+    // N35: a fresh install uses the lock shipped with Patina.
+    let shipped = run(&mut h, "catalog.slides", json!({"id": "camelyon16"}));
+    assert_eq!(shipped["total"], 399, "{shipped}");
+    let plan = run(
+        &mut h,
+        "catalog.plan",
+        json!({"id": "camelyon16", "slides": ["normal_001"]}),
+    );
+    assert_eq!(plan["slides"], 1, "{plan}");
     let e = fails(&mut h, "catalog.resolve", json!({"id": "our-bucket"}));
     assert!(e.contains("sign-in"), "{e}");
     let e = fails(&mut h, "catalog.open", json!({"url": "/etc/hosts"}));

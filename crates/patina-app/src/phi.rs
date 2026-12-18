@@ -180,11 +180,14 @@ fn qc_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         }
         match patina_phi::qc::check_path(Path::new(&s.uri)) {
             Ok(r) => {
-                if let Err(e) = block_on(patina_phi::qc::record(ctx.0.as_ref(), &ctx.1, &s.id, &r))
+                let rec = match block_on(patina_phi::qc::record(ctx.0.as_ref(), &ctx.1, &s.id, &r))
                 {
-                    out.push(json!({"slide": s.id, "error": e.to_string()}));
-                    continue;
-                }
+                    Ok(rec) => rec,
+                    Err(e) => {
+                        out.push(json!({"slide": s.id, "error": e.to_string()}));
+                        continue;
+                    }
+                };
                 sync_open |= open.as_deref() == Some(s.id.as_str());
                 out.push(json!({
                     "slide": s.id,
@@ -195,6 +198,20 @@ fn qc_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
                     "stain": r.stain,
                     "pen_marks": r.pen_marks,
                     "tissue_parts": r.tissue.len(),
+                    // What it did to the slide's annotations (N23).
+                    "annotations": {
+                        "added": rec.added,
+                        "removed": rec.removed,
+                        "note": format!(
+                            "added {} Tissue annotation(s) outlining the tissue{}",
+                            rec.added,
+                            if rec.removed > 0 {
+                                format!(", replacing {} from an earlier QC run", rec.removed)
+                            } else {
+                                String::new()
+                            }
+                        ),
+                    },
                 }));
             }
             Err(e) => out.push(json!({"slide": s.id, "error": e})),
@@ -317,7 +334,7 @@ impl Extension for PhiCommands {
             )
             .needs_project()
             .requires(Permission::Annotate)
-            .describe("Slide QC on slide files on this computer, from the overview: tissue area (mm²) and its outline as Tissue annotations, the share of the tissue that is blurred, brightness, contrast, mean stain colour and pen marks. Kept with each slide as pairs under source qc, which slide QC workflows read. Brightfield slides only."),
+            .describe("Slide QC on slide files on this computer, from the overview: tissue area (mm²) and its outline as Tissue annotations (replacing those of an earlier QC run; the reply says how many), the share of the tissue that is blurred, brightness, contrast, mean stain colour and pen marks. Kept with each slide as pairs under source qc, which slide QC workflows read. Brightfield slides only."),
         );
         r.add(
             Command::with_args(

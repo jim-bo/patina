@@ -357,7 +357,10 @@ fn register(r: &mut Registry) {
                     .collect();
                 Ok(json!({
                     "count": d.len(),
-                    "cells": d.items().iter().filter(|x| x.is_cell()).count(),
+                    // Every detection is one cell, as Explore counts them; some also
+                    // carry a cell outline around the nucleus (N64).
+                    "cells": d.len(),
+                    "cell_outlines": d.items().iter().filter(|x| x.is_cell()).count(),
                     "classes": d.class_counts(),
                     "measurements": cols,
                     "runs": d.runs,
@@ -667,6 +670,9 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         })?,
     };
     det.available()?;
+    if let Some(info) = v.slide_info() {
+        det.fits(&info.channels)?;
+    }
     let region = region_arg(v, args)?;
     let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
     if on_server {
@@ -680,14 +686,26 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
     v.start_detection(det, region, params)
 }
 
-/// The first available detector that suits the slide: one whose id says
-/// `fluo` for multichannel slides, else one that does not.
+/// The detector to use when none is named: the fast ones first (N63:
+/// Cellpose-SAM took 21 s for a small region on CPU). StarDist for the
+/// slide's kind, then nuclei by threshold, then any other available one
+/// that suits the slide (an id saying `fluo` for multichannel slides).
 pub fn pick_detector(detectors: &[Arc<dyn Detector>], multi: bool) -> Option<Arc<dyn Detector>> {
     let ok: Vec<&Arc<dyn Detector>> = detectors.iter().filter(|d| d.available().is_ok()).collect();
-    ok.iter()
-        .find(|d| d.id().contains("fluo") == multi)
-        .or(ok.first())
-        .map(|d| (*d).clone())
+    let rank = |d: &Arc<dyn Detector>| {
+        let id = d.id();
+        let suits = id.contains("fluo") == multi;
+        if id.starts_with("stardist") && suits {
+            0
+        } else if id == "nuclei-threshold" {
+            1
+        } else if suits {
+            2
+        } else {
+            3
+        }
+    };
+    ok.into_iter().min_by_key(|d| rank(d)).cloned()
 }
 
 fn table(v: &mut dyn Viewer, args: &Value) -> CommandResult {
@@ -1636,4 +1654,54 @@ pub fn region_name(v: &dyn Viewer) -> Result<String, String> {
         _ => "area",
     };
     Ok(a.name.clone().unwrap_or_else(|| format!("selected {what}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fake(&'static str);
+    impl Detector for Fake {
+        fn id(&self) -> &str {
+            self.0
+        }
+        fn label(&self) -> &str {
+            self.0
+        }
+        fn detect(
+            &self,
+            _: &dyn patina_api::TileSource,
+            _: &patina_api::Region,
+            _: &Value,
+            _: &Progress,
+        ) -> Result<patina_api::DetectorOutput, String> {
+            Err("fake".into())
+        }
+    }
+
+    /// N63: with no detector named, H&E got Cellpose-SAM (21 s for a small
+    /// region). The fast ones come first.
+    #[test]
+    fn the_default_detector_is_a_fast_one() {
+        let list = |ids: &[&'static str]| -> Vec<Arc<dyn Detector>> {
+            ids.iter()
+                .map(|i| Arc::new(Fake(i)) as Arc<dyn Detector>)
+                .collect()
+        };
+        let pick =
+            |ids: &[&'static str], multi| pick_detector(&list(ids), multi).unwrap().id().to_owned();
+        let all = [
+            "cellpose-sam",
+            "stardist-fluo",
+            "nuclei-threshold",
+            "stardist-he",
+        ];
+        assert_eq!(pick(&all, false), "stardist-he");
+        assert_eq!(pick(&all, true), "stardist-fluo");
+        assert_eq!(
+            pick(&["cellpose-sam", "nuclei-threshold"], false),
+            "nuclei-threshold"
+        );
+        assert_eq!(pick(&["cellpose-sam"], false), "cellpose-sam");
+    }
 }
