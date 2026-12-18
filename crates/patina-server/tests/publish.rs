@@ -147,15 +147,6 @@ fn a_snapshot_matches_the_live_server() {
     )
     .unwrap();
     assert_eq!(m, manifest_at(&out));
-    // For the Worker's tests (deploy/cloudflare): keep this snapshot.
-    if let Some(keep) = std::env::var_os("PATINA_SNAPSHOT_OUT") {
-        let keep = std::path::PathBuf::from(keep);
-        for f in walk(&out) {
-            let to = keep.join(f.strip_prefix(&out).unwrap());
-            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-            std::fs::copy(&f, to).unwrap();
-        }
-    }
     assert_eq!(m.images, vec![patina_server::db::image_id("patina:demo")]);
 
     // Everything a viewer reads about the project is there ...
@@ -437,4 +428,70 @@ fn slide_queries_work_on_a_read_only_server() {
     let all: Vec<patina_core::project::Slide> = serde_json::from_slice(&all).unwrap();
     assert_eq!(all.len(), post.len());
     assert_eq!(all[0].id, post[0].id);
+}
+
+#[test]
+fn tiles_are_rendered_ahead_for_the_site() {
+    let t = start();
+    let admin = login(&t);
+    let (p, _) = showcase(&t, &admin);
+    // A multichannel image, whose tiles the viewer asks for by channel.
+    b!(admin.add_slide(
+        &p,
+        NewSlide {
+            uri: "patina:demo-multiplex".into(),
+            ..Default::default()
+        }
+    ))
+    .unwrap();
+    let out = t.dir.path().join("site");
+    let opts = |version: &str, max: u64| Options {
+        out: out.clone(),
+        projects: vec![p.clone()],
+        version: Some(version.into()),
+        tiles: true,
+        tile_levels: Some(2),
+        max_tiles: max,
+        jobs: 2,
+        ..Default::default()
+    };
+    // Too many tiles for the limit: nothing is published.
+    let e = publish::publish(t.server.clone(), &opts("v0", 1)).unwrap_err();
+    assert!(e.contains("--max-tiles 1"), "{e}");
+    assert!(!out.join("current.json").exists());
+
+    let m = publish::publish(t.server.clone(), &opts("v1", 0)).unwrap();
+    // For the Worker's tests (deploy/cloudflare): keep this snapshot.
+    if let Some(keep) = std::env::var_os("PATINA_SNAPSHOT_OUT") {
+        let keep = std::path::PathBuf::from(keep);
+        for f in walk(&out) {
+            let to = keep.join(f.strip_prefix(&out).unwrap());
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::copy(&f, to).unwrap();
+        }
+    }
+    let demo = patina_server::db::image_id("patina:demo");
+    assert_eq!(m.tiles.len(), 1, "only the RGB image: {:?}", m.tiles);
+    let set = &m.tiles[&demo];
+    assert_eq!(set.levels.len(), 2);
+    let files = walk(&out.join("tiles"));
+    assert_eq!(files.len() as u64, set.count);
+    // Each is what the server answers at that address.
+    let level = set.levels[0];
+    let path = format!("/api/v1/images/{demo}/tiles/{level}/0/0");
+    let (status, live) = get(&t, &admin, &path);
+    assert_eq!(status, 200);
+    assert_eq!(
+        live,
+        std::fs::read(out.join(format!("tiles/{demo}/{level}/0/0"))).unwrap()
+    );
+    assert_eq!(&live[..2], &[0xff, 0xd8], "a JPEG");
+
+    // A later run keeps the tiles it finds.
+    let before = std::fs::metadata(&files[0]).unwrap().modified().unwrap();
+    publish::publish(t.server.clone(), &opts("v2", 0)).unwrap();
+    assert_eq!(
+        std::fs::metadata(&files[0]).unwrap().modified().unwrap(),
+        before
+    );
 }

@@ -51,6 +51,30 @@ Every other response is byte for byte what the server answers, and a test
 compares the two, so the site keeps the server's paths, response shapes and
 image ids.
 
+## Tiles
+
+A Patina server re-tiles every slide to its own 512-pixel grid and
+re-encodes each tile as JPEG, whatever the file stores (an SVS has 240 or
+256-pixel tiles), so the site cannot pass a file's own tiles through: they
+would not match the addresses the viewer asks for. Instead, `--tiles`
+renders them ahead, with the same code the server uses, so each is byte
+for byte what the server would answer:
+
+```sh
+patina-server --data DIR publish-static --out site/ --project 3f2c... \
+    --tiles --tile-levels 6
+```
+
+They go to `site/tiles/<image>/<level>/<col>/<row>`, which is where the
+Worker looks. `--tile-levels N` renders only the N coarsest levels (enough
+to look around a slide; deeper zooms then come from `TILE_ORIGIN`, or not
+at all). `--max-tiles` (200,000 by default) stops a run that would render
+more, before it starts; a whole CAMELYON16 slide is about 100,000 tiles
+and 3 to 5 GB. Tiles already in the folder are kept, so an interrupted run
+picks up where it stopped and later publishes reuse them. Multichannel
+images are left out: the viewer asks for their channels a few at a time,
+so those tiles need a server behind `TILE_ORIGIN`.
+
 ## What may be published
 
 Only images that cannot hold patient data: slides streamed from a public
@@ -115,9 +139,9 @@ patina-server --test publish` writes one.
 
 ## Not built yet
 
-- Filling the tile cache without a server: per-image tile indexes for
-  passing JPEG tiles through from the public buckets, and cache warming
-  (V4).
+- A small tile server for `TILE_ORIGIN` that sleeps when idle (a
+  Cloudflare Container), for multichannel slides and zoom levels not
+  rendered ahead (V5).
 - Per-image tile indexes for passing JPEG tiles through from the public
   buckets (V4).
 - Splitting very large detection sets into spatial chunks.

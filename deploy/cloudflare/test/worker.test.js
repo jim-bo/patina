@@ -24,6 +24,7 @@ class Bucket {
       body: new Blob([o.bytes]).stream(),
       httpMetadata: o.httpMetadata,
       text: async () => new TextDecoder().decode(o.bytes),
+      arrayBuffer: async () => o.bytes.slice().buffer,
     };
   }
   async put(key, value, opts = {}) {
@@ -155,9 +156,11 @@ test("cached tiles are served; others come from the origin once", async () => {
   const path = `/api/v1/images/${IMAGE}/tiles/3/1/2`;
   assert.equal((await get(path)).status, 404);
 
-  await env.TILES.put(`tiles/${IMAGE}/3/1/2`, new Uint8Array([0xff, 0xd8]), { httpMetadata: { contentType: "image/jpeg" } });
+  // As rclone uploads a rendered tile: no content type, so it is sniffed.
+  await env.TILES.put(`tiles/${IMAGE}/3/1/2`, new Uint8Array([0xff, 0xd8]));
   const hit = await get(path);
   assert.equal(hit.status, 200);
+  assert.equal(hit.headers.get("content-type"), "image/jpeg");
   assert.equal(hit.headers.get("cache-control"), "public, max-age=86400, immutable");
   assert.deepEqual(new Uint8Array(await hit.arrayBuffer()), new Uint8Array([0xff, 0xd8]));
 
@@ -202,5 +205,14 @@ test("a real snapshot", { skip: !process.env.SNAPSHOT_DIR && "set SNAPSHOT_DIR t
       const body = new Uint8Array(await r.arrayBuffer());
       assert.deepEqual(body, new Uint8Array(readFileSync(join(dir, e.blob))), path);
     }
+  }
+  // Rendered tiles, as rclone would upload them (no content type).
+  for (const [image, set] of Object.entries(m.tiles ?? {})) {
+    const level = set.levels[0];
+    const r = await get(`/api/v1/images/${image}/tiles/${level}/0/0`);
+    assert.equal(r.status, 200, image);
+    assert.equal(r.headers.get("content-type"), "image/jpeg");
+    const want = readFileSync(join(dir, `tiles/${image}/${level}/0/0`));
+    assert.deepEqual(new Uint8Array(await r.arrayBuffer()), new Uint8Array(want));
   }
 });

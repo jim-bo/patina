@@ -88,6 +88,15 @@ async function catalogSearch(env, m, q, request) {
   return json(200, { ...all, query: q, count: datasets.length, datasets }, { "cache-control": API_CACHE });
 }
 
+/** A tile's type: as stored, else from its first bytes (`rclone sync`
+ * uploads publish-static's rendered tiles with no content type). */
+function tileType(stored, bytes) {
+  if (stored && stored !== "application/octet-stream") return stored;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return "image/png";
+  return "application/octet-stream";
+}
+
 function tileKey(image, level, col, row, channels) {
   return `tiles/${image}/${level}/${col}/${row}${channels ? `.c${channels}` : ""}`;
 }
@@ -100,9 +109,10 @@ async function tile(request, env, ctx, m, match, url) {
   const key = tileKey(image, level, col, row, channels);
   const hit = await env.TILES.get(key);
   if (hit) {
-    return new Response(request.method === "HEAD" ? null : hit.body, {
+    const bytes = new Uint8Array(await hit.arrayBuffer());
+    return new Response(request.method === "HEAD" ? null : bytes, {
       headers: {
-        "content-type": hit.httpMetadata?.contentType ?? "image/jpeg",
+        "content-type": tileType(hit.httpMetadata?.contentType, bytes),
         "cache-control": TILE_CACHE,
       },
     });
