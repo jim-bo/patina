@@ -335,9 +335,7 @@ fn read_geojson(text: &str) -> Result<Vec<LayerShape>, String> {
         .filter(|f| f["geometry"].is_object())
         .map(|f| LayerShape {
             name: f["properties"]["name"].as_str().map(str::to_owned),
-            group: f["properties"]["classification"]["name"]
-                .as_str()
-                .map(str::to_owned),
+            group: patina_core::geojson::class_name(&f["properties"]["classification"]),
             geometry: f["geometry"].clone(),
         })
         .collect())
