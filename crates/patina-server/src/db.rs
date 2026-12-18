@@ -114,6 +114,8 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 "#;
 
+#[path = "figure_db.rs"]
+mod figure_db;
 #[path = "image_db.rs"]
 mod image_db;
 #[path = "public_db.rs"]
@@ -122,6 +124,7 @@ mod public_db;
 mod study_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
+pub use figure_db::FigureRow;
 pub use image_db::{ImageRow, image_id};
 
 /// The slides each person opened lately, for the home page. Added
@@ -327,6 +330,7 @@ impl Db {
         }
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
+        figure_db::create(&conn).map_err(db)?;
         let images_new = image_db::create(&conn).map_err(db)?;
         public_db::create(&conn).map_err(db)?;
         conn.execute_batch(RECENT_OPENS).map_err(db)?;

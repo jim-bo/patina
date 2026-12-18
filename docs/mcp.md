@@ -79,7 +79,7 @@ connected can tell them apart:
 |---|---|---|
 | Started by | `patina --mcp` (stdio) or `patina --mcp-http` (HTTP on localhost) | `patina serve` or `patina-server`, at `POST /mcp` (HTTP) |
 | Acts on | the app on this computer: its window, open slide and open project (local or on a server) | every project the signed-in user may see on that server, with no viewer |
-| Tools | every registry command ([commands.md](commands.md)), plus `screenshot` and `wait` | about 40 data tools ([web.md](web.md#remote-mcp-on-the-server)) |
+| Tools | every registry command ([commands.md](commands.md)), plus `screenshot` and `wait` | about 65 data tools ([web.md](web.md#remote-mcp-on-the-server)) |
 
 Register both under these names:
 
@@ -115,6 +115,7 @@ a PHI status per slide that an agent may tighten but never clear.
 | PHI status | `phi_status`, `phi_set` | `phi_status`, `set_phi` |
 | Review queue | the `needs-review` tag and `review_*` | the `needs-review` tag and `review_*` ([review.md](review.md#on-a-patina-server)) |
 | Hand review out to people | `workflow_*` on a server project, `work_list` | `create_workflow`, `assign_cases`, `distribute_cases`, `workflow_status`, `my_work` ([workflows.md](workflows.md)) |
+| Multipanel figures | `figure_*` from the viewer's views, saved in the settings folder | `create_figure`, `add_figure_panel`, `get_figure`, `preview_figure`, `export_figure` and more, kept in the project ([figures.md](figures.md#on-a-server-patina-server)) |
 
 Only the server has: `audit_log` and `annotation_revisions` (history),
 `list_server_files` (browsing the server's slide folders), `list_jobs` and

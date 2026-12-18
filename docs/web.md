@@ -127,7 +127,11 @@ working through a review queue `review_status`, `review_start`,
 ([review.md](review.md#on-a-patina-server)); and for analysis
 on the server `list_detectors`, `list_models`, `download_models`
 (administrators), `detect_cells`, `measure_cells`, `job_status`, `list_jobs`,
-`cancel_job` and `detections_summary`. Each call is replayed as a
+`cancel_job` and `detections_summary`; and for multipanel figures kept in the
+project `list_figures`, `create_figure`, `get_figure`, `set_figure`,
+`add_figure_panel`, `update_figure_panel`, `remove_figure_panel`,
+`preview_figure` (an image), `export_figure` and `delete_figure`
+([figures.md](figures.md#on-a-server-patina-server)). Each call is replayed as a
 request to the server's own `/api/v1` routes with the caller's credentials,
 so an agent can see and change exactly what its user can: the same group
 levels, the same per-owner annotation rules, the same "not found" for

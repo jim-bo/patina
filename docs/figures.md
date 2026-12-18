@@ -120,10 +120,50 @@ run figure.export {"path": "figure-1.svg"}
 
 All the `figure.*` commands are in the [command reference](commands.md).
 
+## On a server (`patina-server`)
+
+Figures can also live in a server project, built by an agent over the
+server's `/mcp` (Claude Desktop with `patina-server` connected, say) with no
+viewer at all. The panels are project slides, named by id, so a figure shows
+only slides of its own project, and only to people who may see the project.
+
+| Tool | What it does |
+|---|---|
+| `list_figures` | The project's figures |
+| `create_figure` | Start one, at a preset width (`single`, `one-half`, `one-half-wide`, `double`, `a4`, `letter`) or `width_mm`, with `columns`, `dpi` and letter style |
+| `add_figure_panel` | A region of a slide (`slide`, `region`; the whole slide when left out), with the slide's saved display settings and, for multiplex slides, the `channels` to show; or a magnified inset with `inset_of` and `region` |
+| `update_figure_panel` | Caption, scale bar, inset colour, region, channels, position (`to`, `by`), marks (`mark`, `clear_marks`) |
+| `remove_figure_panel`, `set_figure`, `delete_figure` | As named |
+| `get_figure` | Panels with letters and placement, the [checks](#checks), a draft legend and methods text, and the revision |
+| `preview_figure` | A small PNG (96 dpi), optionally as seen with a colour-vision deficiency |
+| `export_figure` | PNG (as an image), TIFF or SVG (as an embedded file) at print resolution, with the checks after rendering, the legend and the methods text |
+
+A prompt such as "In the tonsil project, make Figure 2 at double-column
+width: the H&E overview of slide 1, an inset on the germinal centre, and the
+multiplex slide with DAPI and PanCK; then show me the issues and export it
+as TIFF" is enough; the agent finds regions with `slide_info` and `get_tile`.
+
+The same figures are routes under `/api/v1/projects/{p}/figures` (see the
+[API reference](api.md)); people download an export from
+`.../figures/{f}/export?format=tiff`, and `format=json` returns what an
+export records beside the file. The rules:
+
+- Seeing figures needs the right to see the project; making one needs the
+  right to annotate it; changing or deleting someone else's figure needs the
+  right to edit other people's annotations.
+- Every change can name the revision it was made from (`base_revision`); a
+  newer one on the server is a conflict, never an overwrite.
+- Exports are at most 60 megapixels (183 x 240 mm at 600 dpi fits).
+- Creating, exporting and deleting a figure go in the audit log; a deleted
+  figure's definition is kept there.
+
+The desktop app and the server share the editing code (`patina_figure::edit`),
+so both take the same arguments and refuse the same mistakes. Server figures
+do not yet open in the desktop app's Figure mode.
+
 ## Not yet
 
-- Figure tools on the server's `/mcp` (`patina-server`) and figures kept in
-  server projects.
+- Opening a server project's figures in the desktop app's Figure mode.
 - PDF export (SVG converts to PDF in any vector editor).
 - Per-panel channel subsets for a "single channels in greyscale beside the
   merge" layout in one step; today, add the panel once per channel with the

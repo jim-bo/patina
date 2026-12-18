@@ -24,6 +24,7 @@
 pub mod check;
 pub mod color;
 pub mod draw;
+pub mod edit;
 pub mod export;
 pub mod layout;
 pub mod legend;

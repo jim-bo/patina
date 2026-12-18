@@ -375,6 +375,7 @@ impl Server {
         self.touched.invalidate(p);
         self.db.remove_project(p)?;
         self.db.delete_project_workflows(p)?;
+        self.db.delete_project_figures(p)?;
         let trash = self.cfg.data_dir.join("trash");
         std::fs::create_dir_all(&trash)?;
         let from = self.cfg.data_dir.join(&row.file);
@@ -3252,7 +3253,10 @@ pub(crate) async fn image_source(
 
 /// Open `uri` through the server's open-slide cache, which every project
 /// and image route shares, keyed by the file.
-async fn open_cached(st: &Server, uri: String) -> ApiResult<(String, Arc<dyn TileSource>)> {
+pub(crate) async fn open_cached(
+    st: &Server,
+    uri: String,
+) -> ApiResult<(String, Arc<dyn TileSource>)> {
     let key = uri.clone();
     let source = tokio::task::spawn_blocking({
         let st_sources = st.sources.clone();
@@ -3729,6 +3733,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
+        .merge(crate::figures::routes())
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
             crate::limits::read_only,

@@ -56,7 +56,10 @@ workflow's automatic steps (slide QC, the PHI check) where they are ready; answe
 the person steps a template opens to agents (sign_off = \"any\"), never sign-offs or reviews. Public datasets: \
 catalog_search, catalog_describe and catalog_slides find them; catalog_plan shows what a load \
 would do and catalog_load loads slides (streamed, never copied) and their annotation layers into \
-a project as a job. This is patina-server (data, no viewer); patina-desktop \
+a project as a job. Figures: create_figure starts a multipanel figure at a journal's width, \
+add_figure_panel adds slide regions (inset_of for magnified insets), get_figure lists the issues \
+found against figure guidance and a draft legend, preview_figure shows it and export_figure \
+gives PNG, TIFF or SVG at print resolution with legend and methods text. This is patina-server (data, no viewer); patina-desktop \
 (`patina --mcp`) drives a viewer window instead and has different tools.";
 
 struct McpState {
@@ -102,6 +105,10 @@ struct ApiCall {
     body: Option<Value>,
     /// The reply is an image, returned as image content.
     image: bool,
+    /// The reply is JSON carrying a file (`file_base64`, `mime`): the file
+    /// goes back as image content (PNG) or an embedded resource, and the
+    /// rest as text.
+    file: bool,
 }
 
 impl ApiCall {
@@ -111,6 +118,7 @@ impl ApiCall {
             path,
             body: None,
             image: false,
+            file: false,
         }
     }
 
@@ -120,6 +128,7 @@ impl ApiCall {
             path,
             body: Some(body),
             image: false,
+            file: false,
         }
     }
 }
@@ -269,6 +278,96 @@ fn dataset_call(a: &Value, verb: &str) -> Result<ApiCall, String> {
         ),
         json!({ "slides": strings(a, "slides") }),
     ))
+}
+
+fn figure(args: &Value) -> Result<String, String> {
+    Ok(format!(
+        "{}/figures/{}",
+        project(args)?,
+        seg(&text(args, "figure")?)
+    ))
+}
+
+/// The arguments, less those that went into the path.
+fn rest(args: &Value, path_keys: &[&str]) -> Value {
+    let mut b = args.clone();
+    if let Some(o) = b.as_object_mut() {
+        for k in path_keys {
+            o.remove(*k);
+        }
+    }
+    if b.is_null() { json!({}) } else { b }
+}
+
+fn render_query(a: &Value, keys: &[&str]) -> String {
+    let mut q = Vec::new();
+    for k in keys {
+        match &a[*k] {
+            Value::String(s) if !s.is_empty() => q.push(format!("{k}={}", seg(s))),
+            Value::Number(n) => q.push(format!("{k}={n}")),
+            _ => {}
+        }
+    }
+    q.join("&")
+}
+
+/// Page settings, shared by create_figure and set_figure.
+fn page_props() -> serde_json::Map<String, Value> {
+    let ids: Vec<&str> = patina_figure::PRESETS.iter().map(|p| p.id).collect();
+    let v = json!({
+        "name": { "type": "string", "description": "The figure's name, e.g. Figure 2." },
+        "preset": { "type": "string", "enum": ids, "description": "A journal page width: single 89 mm, one-half 120, one-half-wide 136, double 183 (default), a4 170, letter 165." },
+        "width_mm": { "type": "number", "minimum": 20, "maximum": 500 },
+        "columns": { "type": "integer", "minimum": 1, "maximum": 8, "description": "Most panels in a row (default 2). Rows are justified: panels in a row share a height." },
+        "gutter_mm": { "type": "number", "minimum": 0, "maximum": 20 },
+        "dpi": { "type": "number", "minimum": 72, "maximum": 1200, "description": "Export resolution (default 300)." },
+        "font_pt": { "type": "number", "description": "Scale bar and caption text size (default 7)." },
+        "letter_pt": { "type": "number", "description": "Panel letter size (default 8)." },
+        "letters": { "type": "string", "enum": ["lower", "upper", "none"] }
+    });
+    match v {
+        Value::Object(m) => m,
+        _ => unreachable!(),
+    }
+}
+
+fn figure_ref_props() -> serde_json::Map<String, Value> {
+    match json!({
+        "project": { "type": "string", "description": "Project id, from list_projects." },
+        "figure": { "type": "string", "description": "Figure id, from list_figures or create_figure." },
+        "base_revision": { "type": "integer", "minimum": 0, "description": "The figure revision you read; a newer one on the server is a conflict. Optional." }
+    }) {
+        Value::Object(m) => m,
+        _ => unreachable!(),
+    }
+}
+
+fn with_props(base: serde_json::Map<String, Value>, more: Value, required: &[&str]) -> Value {
+    let mut m = base;
+    if let Value::Object(o) = more {
+        m.extend(o);
+    }
+    props(Value::Object(m), required)
+}
+
+fn panel_props() -> Value {
+    json!({
+        "panel": { "type": "string", "description": "Panel letter (a, b) or id (p1)." },
+        "caption": { "type": "string", "description": "What the panel shows, for the legend: stain or markers and tissue." },
+        "show_caption": { "type": "boolean", "description": "Also print the caption on the panel." },
+        "channel_key": { "type": "boolean", "description": "Show the colour key of a multichannel panel (default true)." },
+        "group": { "type": "string", "description": "Panels compared with each other share a group; their display settings should match." },
+        "scale_bar": { "type": "boolean" },
+        "scale_bar_um": { "type": "number", "description": "Scale bar length in µm; a round length is chosen when left out." },
+        "scale_bar_position": { "type": "string", "enum": ["bottom-right", "bottom-left", "top-right", "top-left"] },
+        "color": { "type": "string", "description": "Inset frame colour: #rrggbb, black, white, yellow, cyan or magenta." },
+        "region": { "type": "array", "items": { "type": "number" }, "description": "[x, y, width, height] in level-0 slide pixels." },
+        "channels": { "type": "array", "items": { "type": ["string", "integer"] }, "description": "Multichannel slides: the channels to show, by name or index." },
+        "to": { "type": "integer", "minimum": 1, "description": "Move the panel to this position (from 1)." },
+        "by": { "type": "integer", "description": "Move the panel by this many places (-1 earlier, 1 later)." },
+        "mark": { "type": "object", "description": "Add a mark, in level-0 pixels: {arrow: [x0, y0, x1, y1]} pointing at x1, y1; {box: [x, y, w, h]}; or {text, at: [x, y]}; optional color." },
+        "clear_marks": { "type": "boolean" }
+    })
 }
 
 const TOOLS: &[Tool] = &[
@@ -1313,6 +1412,192 @@ const TOOLS: &[Tool] = &[
         to_request: |a| Ok(ApiCall::get(format!("{}/detections/summary", slide(a)?))),
     },
     Tool {
+        name: "list_figures",
+        title: "List figures",
+        description: "The project's multipanel figures: id, name, owner, revision and number of panels.",
+        schema: p_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/figures", project(a)?))),
+    },
+    Tool {
+        name: "create_figure",
+        title: "Start a figure",
+        description: "Start a multipanel figure in a project, at a journal's page width. Then add_figure_panel for each slide region, insets with inset_of, and preview_figure to look at it. Returns the figure.",
+        schema: || {
+            let mut m = page_props();
+            m.insert(
+                "project".into(),
+                json!({ "type": "string", "description": "Project id, from list_projects." }),
+            );
+            props(Value::Object(m), &["project"])
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/figures", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "get_figure",
+        title: "Read a figure",
+        description: "A figure: each panel with its letter, slide, region and place on the page, the issues found against figure guidance (missing scale bars or captions, enlarged panels, red-green channel pairs, text too small), a draft legend and methods text, and the revision to pass back.",
+        schema: || with_props(figure_ref_props(), json!({}), &["project", "figure"]),
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(figure(a)?)),
+    },
+    Tool {
+        name: "set_figure",
+        title: "Figure page settings",
+        description: "Change a figure's name, page width (preset or width_mm), panels per row, gutter, export dpi, text sizes or letter style.",
+        schema: || {
+            with_props(
+                figure_ref_props(),
+                Value::Object(page_props()),
+                &["project", "figure"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::PATCH,
+                figure(a)?,
+                rest(a, &["project", "figure"]),
+            ))
+        },
+    },
+    Tool {
+        name: "add_figure_panel",
+        title: "Add a figure panel",
+        description: "Add a panel: a region of a project slide (the whole slide when region is left out), shown with the slide's saved display settings; or, with inset_of, a magnified inset of part of a panel, which draws a box on that panel. Every panel gets a scale bar from the slide's pixel size. Pick regions with slide_info and get_tile.",
+        schema: || {
+            with_props(
+                figure_ref_props(),
+                json!({
+                    "slide": { "type": "string", "description": "Slide id, from list_slides. Not used for an inset." },
+                    "inset_of": { "type": "string", "description": "Make an inset of this panel (letter or id); region is then required and must lie inside it." },
+                    "region": { "type": "array", "items": { "type": "number" }, "description": "[x, y, width, height] in level-0 slide pixels." },
+                    "caption": { "type": "string", "description": "What the panel shows, for the legend." },
+                    "group": { "type": "string" },
+                    "channels": { "type": "array", "items": { "type": ["string", "integer"] }, "description": "Multichannel slides: the channels to show, by name or index; the saved ones when left out." },
+                    "color": { "type": "string", "description": "Inset frame colour (default yellow on brightfield)." }
+                }),
+                &["project", "figure"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/panels", figure(a)?),
+                rest(a, &["project", "figure"]),
+            ))
+        },
+    },
+    Tool {
+        name: "update_figure_panel",
+        title: "Change a figure panel",
+        description: "Change a panel's caption, scale bar, inset colour, region or channels, move it (to or by), or add a mark (arrow, box or text) or clear its marks.",
+        schema: || {
+            with_props(
+                figure_ref_props(),
+                panel_props(),
+                &["project", "figure", "panel"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::PATCH,
+                format!("{}/panels/{}", figure(a)?, seg(&text(a, "panel")?)),
+                rest(a, &["project", "figure", "panel"]),
+            ))
+        },
+    },
+    Tool {
+        name: "remove_figure_panel",
+        title: "Remove a figure panel",
+        description: "Remove a panel; its insets become plain panels.",
+        schema: || {
+            with_props(
+                figure_ref_props(),
+                json!({ "panel": { "type": "string", "description": "Panel letter or id." } }),
+                &["project", "figure", "panel"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall {
+                method: Method::DELETE,
+                ..ApiCall::get(format!("{}/panels/{}", figure(a)?, seg(&text(a, "panel")?)))
+            })
+        },
+    },
+    Tool {
+        name: "preview_figure",
+        title: "Look at a figure",
+        description: "The figure as a small PNG (96 dpi unless dpi is given, at most 150), optionally as seen with a colour-vision deficiency (simulate: protanopia, deuteranopia, tritanopia, greyscale).",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "figure": { "type": "string" },
+                    "dpi": { "type": "number", "minimum": 20, "maximum": 150 },
+                    "simulate": { "type": "string", "enum": ["protanopia", "deuteranopia", "tritanopia", "greyscale"] }
+                }),
+                &["project", "figure"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let q = render_query(a, &["dpi", "simulate"]);
+            Ok(ApiCall {
+                image: true,
+                ..ApiCall::get(format!("{}/preview?{q}", figure(a)?))
+            })
+        },
+    },
+    Tool {
+        name: "export_figure",
+        title: "Export a figure",
+        description: "The figure at print resolution (the figure's dpi unless given) as PNG (returned as an image), TIFF or SVG (returned as an embedded file), with the issues found after rendering, the legend and the methods text (regions, pixel sizes, display settings). People can download the same file from the export route.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "figure": { "type": "string" },
+                    "format": { "type": "string", "enum": ["png", "tiff", "svg"] },
+                    "dpi": { "type": "number", "minimum": 72, "maximum": 1200 },
+                    "simulate": { "type": "string", "enum": ["protanopia", "deuteranopia", "tritanopia", "greyscale"] }
+                }),
+                &["project", "figure"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let q = render_query(a, &["format", "dpi", "simulate"]);
+            Ok(ApiCall {
+                file: true,
+                ..ApiCall::get(format!("{}/export?embed=true&{q}", figure(a)?))
+            })
+        },
+    },
+    Tool {
+        name: "delete_figure",
+        title: "Delete a figure",
+        description: "Delete a figure (its definition is kept in the audit log). Deleting someone else's figure needs the right to edit others' annotations.",
+        schema: || with_props(figure_ref_props(), json!({}), &["project", "figure"]),
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall {
+                method: Method::DELETE,
+                ..ApiCall::get(figure(a)?)
+            })
+        },
+    },
+    Tool {
         name: "audit_log",
         title: "Audit log",
         description: "Recent entries of the audit log, newest first, for one project (needs its owner, a group owner or an administrator) or, for administrators, the whole server.",
@@ -1351,7 +1636,7 @@ pub fn tool_list() -> Vec<Value> {
                 "inputSchema": (t.schema)(),
                 "annotations": {
                     "readOnlyHint": t.read_only,
-                    "destructiveHint": false,
+                    "destructiveHint": t.name.starts_with("delete_"),
                     "openWorldHint": false,
                 },
             })
@@ -1563,7 +1848,29 @@ async fn call_tool(
     if bytes.is_empty() {
         return json!({ "content": [{ "type": "text", "text": "done" }] });
     }
-    let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let mut v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    if call.file
+        && let Some(data) = v
+            .as_object_mut()
+            .and_then(|o| o.remove("file_base64"))
+            .and_then(|d| d.as_str().map(str::to_owned))
+    {
+        let mime = v["mime"].as_str().unwrap_or("application/octet-stream");
+        let file = if mime == "image/png" {
+            json!({ "type": "image", "data": data, "mimeType": mime })
+        } else {
+            let name = v["file"].as_str().unwrap_or("figure");
+            json!({ "type": "resource", "resource": {
+                "uri": format!("patina-figure:///{}", seg(name)),
+                "mimeType": mime,
+                "blob": data,
+            } })
+        };
+        return json!({
+            "content": [{ "type": "text", "text": v.to_string() }, file],
+            "structuredContent": v,
+        });
+    }
     let mut out = json!({ "content": [{ "type": "text", "text": v.to_string() }] });
     if v.is_object() {
         out["structuredContent"] = v;
