@@ -235,6 +235,24 @@ fn gates_phenotypes_counts_and_exports() {
         )
         .contains("CD20")
     );
+    // N11, N12: a mistyped rule or a phenotype with no markers is refused,
+    // not a phenotype that claims every cell.
+    let e = fails(
+        &mut h,
+        "multiplex.set-phenotype",
+        json!({"name": "CD8 T", "rule": "CD3+ CD8+"}),
+    );
+    assert!(e.contains("unknown argument rule"), "{e}");
+    let e = fails(&mut h, "multiplex.set-phenotype", json!({"name": "Empty"}));
+    assert!(e.contains("at least one marker"), "{e}");
+    // N47: a value of the wrong type, and N13: arguments to a command that
+    // takes none.
+    let e = fails(&mut h, "view.set", json!({"zoom": "big"}));
+    assert!(e.contains("zoom must be number"), "{e}");
+    let e = fails(&mut h, "project.new", json!({"nmae": "x"}));
+    assert!(e.contains("did you mean name?"), "{e}");
+    let e = fails(&mut h, "project.new", json!({}));
+    assert!(e.contains("name is required"), "{e}");
     assert!(
         fails(&mut h, "multiplex.remove-gate", json!({"marker": "CD8"})).contains("Cytotoxic T")
     );

@@ -1935,6 +1935,10 @@ async fn call_tool(
     let Some(tool) = TOOLS.iter().find(|t| t.name == name) else {
         return tool_error(format!("unknown tool {name}"));
     };
+    // A mistyped or unknown argument is an error, not ignored (N47).
+    if let Err(e) = patina_core::args::check(&(tool.schema)(), args) {
+        return tool_error(e);
+    }
     let call = match (tool.to_request)(args) {
         Ok(c) => c,
         Err(e) => return tool_error(e),

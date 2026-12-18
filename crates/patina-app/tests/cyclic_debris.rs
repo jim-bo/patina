@@ -324,10 +324,15 @@ fn answer(
     step: &str,
     a: Value,
 ) -> Result<Value, String> {
-    // An "agent": false argument does not make an agent a person.
-    h.state_mut().invoke(
-        "workflow.answer",
-        &json!({"server": "local", "project": "CyCIF lab", "workflow": wid, "slide": "cycif.ome.tif", "step": step, "answers": a, "agent": false}),
-        who,
-    )
+    let args = json!({"server": "local", "project": "CyCIF lab", "workflow": wid, "slide": "cycif.ome.tif", "step": step, "answers": a});
+    // An "agent": false argument cannot make an agent a person: it is not
+    // an argument at all, and is refused.
+    let mut posing = args.clone();
+    posing["agent"] = json!(false);
+    let e = h
+        .state_mut()
+        .invoke("workflow.answer", &posing, who)
+        .unwrap_err();
+    assert!(e.contains("unknown argument agent"), "{e}");
+    h.state_mut().invoke("workflow.answer", &args, who)
 }
