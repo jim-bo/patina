@@ -33,6 +33,86 @@ pub fn export(set: &Annotations) -> Value {
     to_feature_collection(set.all(), set.classes())
 }
 
+/// What [`merge`] did.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Merged {
+    /// Features added or changed elsewhere and taken in.
+    pub theirs: usize,
+    /// Features changed (or deleted) both here and elsewhere; ours won.
+    pub both: usize,
+}
+
+/// Three-way merge of feature lists by feature `id`: `base` is what was
+/// last loaded or saved here, `mine` what is here now, `theirs` what the
+/// store has now (saved by someone else since). Changes on either side are
+/// kept; where both sides changed the same feature, ours wins and is
+/// counted. Features without an id are kept from both sides.
+pub fn merge(base: &[Value], mine: &[Value], theirs: &[Value]) -> (Vec<Value>, Merged) {
+    let id = |f: &Value| f["id"].as_str().map(str::to_owned);
+    let index = |v: &[Value]| -> std::collections::HashMap<String, Value> {
+        v.iter().filter_map(|f| Some((id(f)?, f.clone()))).collect()
+    };
+    let (b, m) = (index(base), index(mine));
+    let mut report = Merged::default();
+    let mut out: Vec<Value> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    // Theirs, in their order, with our edits applied.
+    for f in theirs {
+        let Some(k) = id(f) else {
+            out.push(f.clone());
+            continue;
+        };
+        seen.insert(k.clone());
+        let theirs_changed = b.get(&k) != Some(f);
+        match (b.get(&k), m.get(&k)) {
+            // Deleted here: gone, unless they changed it too.
+            (Some(_), None) => {
+                if theirs_changed {
+                    report.both += 1;
+                }
+            }
+            (Some(base_f), Some(mine_f)) if mine_f != base_f => {
+                if theirs_changed {
+                    report.both += 1;
+                }
+                out.push(mine_f.clone());
+            }
+            (_, Some(mine_f)) if !b.contains_key(&k) && mine_f != f => {
+                // Made on both sides with the same id: keep ours.
+                report.both += 1;
+                out.push(mine_f.clone());
+            }
+            _ => {
+                if theirs_changed {
+                    report.theirs += 1;
+                }
+                out.push(f.clone());
+            }
+        }
+    }
+    // Ours that they do not have: new here, or deleted there.
+    for f in mine {
+        match id(f) {
+            Some(k) if seen.contains(&k) => {}
+            Some(k) => match b.get(&k) {
+                // Deleted there; kept if we changed it, else gone.
+                Some(base_f) if base_f == f => {}
+                Some(_) => {
+                    report.both += 1;
+                    out.push(f.clone());
+                }
+                None => out.push(f.clone()),
+            },
+            None => {
+                if !base.contains(f) {
+                    out.push(f.clone());
+                }
+            }
+        }
+    }
+    (out, report)
+}
+
 /// One annotation as a GeoJSON `Feature`.
 pub fn to_feature(a: &Annotation, classes: &[PathClass]) -> Value {
     let mut props = Map::new();
@@ -290,6 +370,24 @@ pub fn parse(v: &Value) -> Result<(Vec<Annotation>, Vec<PathClass>), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn merge_keeps_both_sides_changes() {
+        let f = |id: &str, v: i64| json!({"type": "Feature", "id": id, "properties": {"v": v}});
+        let base = vec![f("a", 1), f("b", 1), f("c", 1), f("d", 1)];
+        // Here: a changed, b deleted, e added.
+        let mine = vec![f("a", 2), f("c", 1), f("d", 1), f("e", 1)];
+        // There: c changed, d deleted, x added.
+        let theirs = vec![f("a", 1), f("b", 1), f("c", 3), f("x", 1)];
+        let (out, r) = merge(&base, &mine, &theirs);
+        assert_eq!(out, vec![f("a", 2), f("c", 3), f("x", 1), f("e", 1)]);
+        assert_eq!(r, Merged { theirs: 2, both: 0 });
+        // Both changed a: ours wins and it is counted.
+        let theirs = vec![f("a", 5), f("b", 1), f("c", 1), f("d", 1)];
+        let (out, r) = merge(&base, &mine, &theirs);
+        assert_eq!(out[0], f("a", 2));
+        assert_eq!(r.both, 1);
+    }
     use super::*;
 
     /// Shaped like a QuPath v0.5 export.
