@@ -304,6 +304,207 @@
         }
       }
     },
+    "/api/v1/viewers": {
+      "get": {
+        "tags": [
+          "viewers"
+        ],
+        "summary": "Your connected Patina windows and browser tabs",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "{\"viewers\": [...]}"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/viewers/connect": {
+      "get": {
+        "tags": [
+          "viewers"
+        ],
+        "summary": "Join the viewer relay: a WebSocket that lets the user's agents drive this window",
+        "operationId": "connect",
+        "responses": {
+          "101": {
+            "description": "Switching to the WebSocket"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest, another site's page, or too many viewers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/viewers/{v}": {
+      "get": {
+        "tags": [
+          "viewers"
+        ],
+        "summary": "One of your viewers and the tools it offers (\"-\" for your only one)",
+        "operationId": "get_one",
+        "parameters": [
+          {
+            "name": "v",
+            "in": "path",
+            "description": "Viewer id from GET /viewers, or - for your only one",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The viewer, with tools"
+          },
+          "404": {
+            "description": "No such viewer of yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/viewers/call": {
+      "post": {
+        "tags": [
+          "viewers"
+        ],
+        "summary": "Run one tool in one of your viewers; the reply is the tool's MCP result",
+        "operationId": "call",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The MCP result (content, isError)"
+          },
+          "404": {
+            "description": "No such viewer or tool",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Several viewers: say which",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The viewer disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The viewer did not answer in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/viewers/open": {
+      "post": {
+        "tags": [
+          "viewers"
+        ],
+        "summary": "Open one of this server's slides in your viewer, optionally at a region",
+        "operationId": "open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The last step's MCP result"
+          },
+          "404": {
+            "description": "No viewer, or no such project or slide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Several viewers: say which",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -9898,6 +10099,25 @@
           }
         }
       },
+      "CallBody": {
+        "type": "object",
+        "required": [
+          "tool"
+        ],
+        "properties": {
+          "viewer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Viewer id; may be left out when one viewer is connected."
+          },
+          "tool": {
+            "type": "string"
+          },
+          "arguments": {}
+        }
+      },
       "CandidatesBody": {
         "type": "object",
         "required": [
@@ -11390,6 +11610,38 @@
           "contains",
           "exists"
         ]
+      },
+      "OpenBody": {
+        "type": "object",
+        "required": [
+          "project",
+          "slide"
+        ],
+        "properties": {
+          "viewer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project": {
+            "type": "string"
+          },
+          "slide": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`[x0, y0, x1, y1]` in level-0 slide pixels."
+          }
+        }
       },
       "PermissionLevel": {
         "type": "string",
@@ -13536,6 +13788,10 @@
     {
       "name": "audit",
       "description": "The audit log"
+    },
+    {
+      "name": "viewers",
+      "description": "The viewer relay: your open windows, driven by your agents"
     }
   ]
 }

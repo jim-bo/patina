@@ -52,6 +52,11 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::server::session_logout,
         crate::server::new_sign_in_link,
         crate::server::stop_server,
+        crate::viewers::list,
+        crate::viewers::connect,
+        crate::viewers::get_one,
+        crate::viewers::call,
+        crate::viewers::open,
         crate::server::me,
         crate::server::get_terms,
         crate::server::accept_terms,
@@ -208,6 +213,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         (name = "studies", description = "Reader studies"),
         (name = "figures", description = "Multipanel figures from project slides"),
         (name = "audit", description = "The audit log"),
+        (name = "viewers", description = "The viewer relay: your open windows, driven by your agents"),
     )
 )]
 pub struct ApiDoc;

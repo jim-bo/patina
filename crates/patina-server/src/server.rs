@@ -167,6 +167,8 @@ pub struct Server {
     pub(crate) sso: crate::sso::Broker,
     /// Told when `POST /server/stop` asks a `patina serve` server to stop.
     stop: Arc<tokio::sync::Notify>,
+    /// Open windows and tabs that the user's agents can drive.
+    pub viewers: crate::viewers::Viewers,
     /// The landing and sign-in pages.
     pub site: crate::site::Site,
     /// Background analysis: cell detection, measuring, model downloads.
@@ -571,6 +573,7 @@ impl Server {
                 .build(),
             guest_hour: Mutex::new((0, 0)),
             stop: Arc::new(tokio::sync::Notify::new()),
+            viewers: Default::default(),
             guest_addresses: moka::sync::Cache::builder()
                 .max_capacity(100_000)
                 .time_to_live(std::time::Duration::from_secs(24 * 3600))
@@ -809,6 +812,13 @@ pub(crate) type St = State<Arc<Server>>;
 pub struct Caller {
     pub user: User,
     token_hash: String,
+}
+
+impl Caller {
+    /// The hash of the token or session the request came with.
+    pub(crate) fn token_hash(&self) -> &str {
+        &self.token_hash
+    }
 }
 
 /// The request's token, and whether it came from the session cookie.
@@ -3667,6 +3677,11 @@ pub fn api(server: Arc<Server>) -> Router {
         )
         .route("/api/v1/auth/sign-in-link", post(new_sign_in_link))
         .route("/api/v1/server/stop", post(stop_server))
+        .route("/api/v1/viewers", get(crate::viewers::list))
+        .route("/api/v1/viewers/connect", get(crate::viewers::connect))
+        .route("/api/v1/viewers/call", post(crate::viewers::call))
+        .route("/api/v1/viewers/open", post(crate::viewers::open))
+        .route("/api/v1/viewers/{v}", get(crate::viewers::get_one))
         .route(
             "/api/v1/auth/oidc/{provider}/authorize",
             get(crate::sso::authorize),
