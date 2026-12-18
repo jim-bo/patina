@@ -399,6 +399,7 @@ pub(crate) async fn start_analysis(
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
             let det = st.detector(id)?;
             det.available().map_err(ApiError::bad)?;
+            det.fits(&info.channels).map_err(ApiError::bad)?;
             let (w, h_) = (info.width() as f64, info.height() as f64);
             let region = if let Some(r) = body.get("region").filter(|r| !r.is_null()) {
                 let mut r: Region = serde_json::from_value(r.clone())

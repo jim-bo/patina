@@ -670,6 +670,9 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         })?,
     };
     det.available()?;
+    if let Some(info) = v.slide_info() {
+        det.fits(&info.channels)?;
+    }
     let region = region_arg(v, args)?;
     let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
     if on_server {
