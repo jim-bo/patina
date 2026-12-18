@@ -1721,11 +1721,11 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "viewer_screenshot",
         title: "Viewer screenshot",
-        description: "See your open window's slide canvas as an image, with annotations drawn, once its tiles have loaded. With region [x0, y0, x1, y1] (level-0 slide pixels) it shows that region and puts the view back.",
+        description: "See your open window's slide canvas as an image, with annotations drawn, once its tiles have loaded. With region [x, y, width, height] (level-0 slide pixels, as in the figure tools) it shows that region and puts the view back.",
         schema: || {
             viewer_schema(
                 json!({
-                    "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+                    "region": region_xywh(),
                     "max_size": {"type": "integer", "description": "Longest edge in pixels (default 1024)."}
                 }),
                 &[],
@@ -1734,10 +1734,11 @@ const TOOLS: &[Tool] = &[
         read_only: true,
         to_request: |a| {
             let mut args = json!({});
-            for k in ["region", "max_size"] {
-                if let Some(v) = a.get(k) {
-                    args[k] = v.clone();
-                }
+            if let Some(v) = a.get("max_size") {
+                args["max_size"] = v.clone();
+            }
+            if let Some(r) = corners(a)? {
+                args["region"] = r;
             }
             Ok(ApiCall::relay(
                 "/api/v1/viewers/call",
@@ -1748,13 +1749,13 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "open_in_viewer",
         title: "Open in viewer",
-        description: "Open one of this server's slides (project and slide ids from list_projects and list_slides) in your open window, at region [x0, y0, x1, y1] if given, so the person sees what you found.",
+        description: "Open one of this server's slides (project and slide ids from list_projects and list_slides) in your open window, showing region [x, y, width, height] if given (level-0 slide pixels, as in the figure tools), so the person sees what you found.",
         schema: || {
             viewer_schema(
                 json!({
                     "project": { "type": "string", "description": "Project id, from list_projects." },
                     "slide": { "type": "string", "description": "Slide id, from list_slides." },
-                    "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}
+                    "region": region_xywh()
                 }),
                 &["project", "slide"],
             )
@@ -1763,11 +1764,37 @@ const TOOLS: &[Tool] = &[
         to_request: |a| {
             Ok(ApiCall::relay(
                 "/api/v1/viewers/open",
-                json!({ "viewer": viewer_arg(a), "project": text(a, "project")?, "slide": text(a, "slide")?, "region": a.get("region").cloned() }),
+                json!({ "viewer": viewer_arg(a), "project": text(a, "project")?, "slide": text(a, "slide")?, "region": corners(a)? }),
             ))
         },
     },
 ];
+
+/// A region as every server tool takes it (N53): `[x, y, width, height]`.
+fn region_xywh() -> Value {
+    json!({"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
+           "description": "[x, y, width, height] in level-0 slide pixels."})
+}
+
+/// `region` (`[x, y, width, height]`) as the window's `[x0, y0, x1, y1]`.
+fn corners(a: &Value) -> Result<Option<Value>, String> {
+    let Some(r) = a.get("region").filter(|r| !r.is_null()) else {
+        return Ok(None);
+    };
+    let v: Vec<f64> = r
+        .as_array()
+        .map(|v| v.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    let [x, y, w, h] = v[..] else {
+        return Err("region must be [x, y, width, height]".into());
+    };
+    if w <= 0.0 || h <= 0.0 {
+        return Err(format!(
+            "region is [x, y, width, height]; width {w} and height {h} must be above 0"
+        ));
+    }
+    Ok(Some(json!([x, y, x + w, y + h])))
+}
 
 /// The tool list for `tools/list`.
 pub fn tool_list() -> Vec<Value> {
