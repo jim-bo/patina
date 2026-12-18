@@ -270,6 +270,19 @@ fn lone_slides_go_into_the_library_and_projects_live_there() {
     // same slide, with its annotation.
     let created = run(&mut h, "project.new", json!({ "name": "Study" }));
     assert_eq!(created["library"], true, "{created}");
+    // N18: an agent adds a folder by naming it (no picker), into a dataset.
+    let e = h
+        .state_mut()
+        .invoke("project.add-folder", &json!({}), Source::Agent)
+        .unwrap_err();
+    assert!(e.contains("path is required"), "{e}");
+    let added = run(
+        &mut h,
+        "project.add-folder",
+        json!({ "path": dir, "dataset": "Batch 1" }),
+    );
+    assert_eq!(added["added"], 1, "{added}");
+    // Adding it again by path is the same slide.
     let added = run(&mut h, "project.add-slides", json!({ "paths": [dir] }));
     assert_eq!(added["added"], 1, "{added}");
     let listed = run(&mut h, "project.list-slides", json!({}));
