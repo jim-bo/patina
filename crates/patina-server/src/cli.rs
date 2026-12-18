@@ -23,6 +23,8 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR publish-static --out DIR --project ID...
                                                    write a read-only snapshot for a
                                                    view-only site (publish-static --help)
+  patina-server [--addr HOST:PORT] tiles-only     serve public images' tiles only, with
+                                                   no database (behind a view-only site)
   patina-server openapi                            print the API's OpenAPI document
   patina-server theme init DIR                     write the built-in theme out to edit
   patina-server [--data DIR | --config FILE] theme check
@@ -654,6 +656,9 @@ fn server(args: Vec<String>) -> Result<(), String> {
         return Ok(());
     }
     let addr = a.addr.unwrap_or_else(|| ([127, 0, 0, 1], 7171).into());
+    if a.rest.first().map(String::as_str) == Some("tiles-only") {
+        return crate::tiles_only::main(addr);
+    }
     let Some(data) = a.data.clone() else {
         // The Phase 1 prototype: slide files, open to anyone.
         let slides = open_slides(&a, &a.rest)?;
