@@ -224,6 +224,16 @@ sorts locations into three classes. The first rule that matches wins.
 | `phi` | A finding whenever it holds a value: patient fields, accession and barcode fields, dates and times, operators, scanner serial numbers |
 | `check` | The value detectors decide |
 
+A `phi` rule's `kind` says what the field holds (`date`, `person`,
+`device`, `identifier`, `uid`). DICOM UIDs are kind `uid`, low severity:
+they name no one, but they tie the file to the source system's records.
+
+On the decision sheet, fields of one kind in one format are one question:
+an Aperio header's Date and Time are one item ("Date and Time"), its
+ScanScope ID and DSR ID another, and the answer covers every field in the
+item. A TCGA slide asks four questions about its header instead of eight.
+Unclassified and unreadable fields stay one question each.
+
 **A text field no rule knows is a finding** (`unclassified`, low severity).
 A field nobody has looked at blocks a clean result instead of passing, as in
 Kitware's ImageDePHI. Numbers no rule knows go to the detectors.
@@ -274,7 +284,7 @@ by a rule, not by narrowing a detector.
   "file": { "size": 177552579, "modified": "…", "head_sha256": "…" },
   "counts": { "items": 140, "safe": 120, "checked": 18, "unclassified": 0, "images": 2 },
   "findings": [
-    { "location": "tiff/ifd[0]/tag 270/aperio/Filename", "kind": "aperio-field",
+    { "location": "tiff/ifd[0]/tag 270/aperio/Filename", "kind": "identifier",
       "severity": "high", "excerpt": "S**-0***4", "rule": "tiff/**/aperio/{Filename,…}", "repeats": 2 }
   ]
 }
@@ -285,7 +295,9 @@ by a rule, not by narrowing a detector.
   holds a value from the slide, and leaves out the file's path, because a
   file name can itself be PHI.
 - `repeats` counts the same finding in other pages, instances or sequence
-  items.
+  items. A DICOM field counts once however many instances hold it, even
+  when each holds its own value (every instance has its own UIDs and
+  times).
 - `status` is `flagged` when there is any finding, else `no_findings`.
 - The fingerprint lets a later check notice that the file changed.
 

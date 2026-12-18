@@ -241,6 +241,11 @@ pub struct Item {
     pub value: Option<String>,
     /// Where the check found it, and with which rule: shown on request.
     pub details: String,
+    /// Other fields this one question covers (`field:` items only): the
+    /// same kind of finding in the same format, such as an Aperio
+    /// description's Date and Time. The answer applies to all of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
     /// The box on the slide, for marks: the annotation's id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub annotation: Option<String>,
@@ -251,6 +256,17 @@ pub struct Item {
 }
 
 impl Item {
+    /// The inventory locations a `field:` item answers for: its own, then
+    /// those it groups ([`Item::also`]). Empty for other items.
+    pub fn locations(&self) -> Vec<&str> {
+        match self.key.strip_prefix("field:") {
+            Some(loc) => std::iter::once(loc)
+                .chain(self.also.iter().map(String::as_str))
+                .collect(),
+            None => Vec::new(),
+        }
+    }
+
     /// "4.2": its section's number and its place in the section.
     pub fn number(&self, sheet: &Sheet) -> String {
         let n = sheet
@@ -335,7 +351,11 @@ impl Sheet {
                 .count()
         };
         let mut parts = Vec::new();
-        let fields = count(Section::Metadata, Answer::Strip);
+        let fields: usize = self
+            .section(Section::Metadata)
+            .filter(|i| i.answer == Some(Answer::Strip))
+            .map(|i| 1 + i.also.len())
+            .sum();
         if fields > 0 {
             parts.push(format!("strip {}", plural(fields, "metadata field")));
         }
@@ -408,8 +428,13 @@ impl Sheet {
     /// names it) to its text. Agents never get a revealed sheet.
     pub fn reveal(&mut self, values: &BTreeMap<String, String>) {
         for i in &mut self.items {
-            if let Some(loc) = i.key.strip_prefix("field:") {
-                i.value = values.get(loc).cloned();
+            let found: Vec<String> = i
+                .locations()
+                .iter()
+                .filter_map(|l| values.get(*l).cloned())
+                .collect();
+            if !found.is_empty() {
+                i.value = Some(found.join(" · "));
             }
         }
     }
@@ -582,27 +607,56 @@ pub fn build_under(
                 .map(|f| format!("{} ({})", f.location, f.kind))
                 .collect::<Vec<_>>()
                 .join("; "),
+            also: Vec::new(),
             annotation: None,
             choices,
         });
     }
 
-    // Metadata: every other finding, one item per field.
+    // Metadata: one item per kind of finding in each format (an Aperio
+    // description's Date and Time are one question, its scanner fields
+    // another), so a slide that is all scanner header asks a handful of
+    // questions rather than one per field. Fields no rule knows, or that
+    // could not be read, each stay a question of their own.
+    let mut groups: BTreeMap<(String, String), usize> = BTreeMap::new();
     for f in report
         .findings
         .iter()
         .filter(|f| !f.location.starts_with("image/"))
     {
         let key = format!("field:{}", f.location);
-        if items.iter().any(|i: &Item| i.key == key) {
+        if items
+            .iter()
+            .any(|i: &Item| i.key == key || i.also.contains(&f.location))
+        {
             continue;
         }
+        let format = f.location.split('/').next().unwrap_or_default().to_owned();
+        let group = (format, f.kind.clone());
+        let alone = matches!(f.kind.as_str(), "unclassified" | "unreadable");
         let mut details = f.location.clone();
         if let Some(r) = &f.rule {
             details += &format!(" · rule {r}");
         }
         if let Some(n) = f.repeats.filter(|&n| n > 1) {
             details += &format!(" · in {n} places");
+        }
+        if !alone && let Some(&at) = groups.get(&group) {
+            let item = &mut items[at];
+            item.also.push(f.location.clone());
+            let titles: Vec<String> = item.locations().iter().map(|l| field_title(l)).collect();
+            item.title = join_and(&titles);
+            if let Some(x) = &f.excerpt {
+                item.excerpt = Some(match item.excerpt.take() {
+                    Some(had) => format!("{had} · {x}"),
+                    None => x.clone(),
+                });
+            }
+            item.details += &format!("; {details}");
+            continue;
+        }
+        if !alone {
+            groups.insert(group, items.len());
         }
         items.push(Item {
             value: None,
@@ -616,6 +670,7 @@ pub fn build_under(
             },
             excerpt: f.excerpt.clone(),
             details,
+            also: Vec::new(),
             annotation: None,
             choices: vec![Answer::Strip, Answer::Keep, Answer::Unsure],
         });
@@ -656,6 +711,7 @@ pub fn build_under(
             reason: reason.to_owned(),
             excerpt: (!r.excerpt.is_empty() && r.kind == "text").then(|| r.excerpt.clone()),
             details: format!("Patina PHI check, box {id}"),
+            also: Vec::new(),
             annotation: Some(id),
             choices: mark_choices(),
         });
@@ -679,6 +735,7 @@ pub fn build_under(
             reason: "An outside detector marked this area for review.".to_owned(),
             excerpt: (!name.is_empty()).then(|| name.to_owned()),
             details: format!("Imported Candidate box {id}"),
+            also: Vec::new(),
             annotation: Some(id),
             choices: mark_choices(),
         });
@@ -1121,7 +1178,17 @@ pub fn copy_plan(slide: &Slide, features: &Value) -> Result<CopyPlan, String> {
         ));
     }
     let mut plan = CopyPlan::default();
-    for (k, a) in answers(slide) {
+    // A field question that covers several fields answers for each.
+    let sheet = build(slide, features);
+    let mut given = answers(slide);
+    for item in &sheet.items {
+        if let Some(a) = given.get(&item.key).copied() {
+            for loc in item.also.iter() {
+                given.entry(format!("field:{loc}")).or_insert(a);
+            }
+        }
+    }
+    for (k, a) in given {
         if let Some(loc) = k.strip_prefix("field:") {
             match a {
                 Answer::Keep => plan.keep.push(loc.to_owned()),
@@ -1300,6 +1367,90 @@ mod tests {
         assert!(pairs.contains(&(review::KEY_DECISION.into(), "text".into())));
         assert!(pairs.contains(&(KEY_COPY.into(), "needed".into())));
         assert_eq!(redacted_marks(&s), ["phi-0"]);
+    }
+
+    /// N5: a TCGA slide's Aperio header gave eight questions, one per
+    /// field. Fields of one kind are now one question, and its answer
+    /// covers each field in the copy plan.
+    #[test]
+    fn fields_of_one_kind_are_one_question() {
+        let at = |k: &str| format!("tiff/ifd[0]/tag 270/aperio/{k}");
+        let f = |k: &str, kind: &str, x: &str| json!({"location": at(k), "kind": kind, "severity": "high", "excerpt": x, "repeats": 2});
+        let r = json!({"findings": [
+            f("Date", "date", "1*/2*/0*"),
+            f("Time", "date", "0*:5*:1*"),
+            f("ScanScope ID", "device", "SS1***"),
+            f("DSR ID", "device", "AP1***"),
+            f("User", "person", "b4*******"),
+            f("Filename", "identifier", "6***"),
+            f("ImageID", "identifier", "6***"),
+            f("Title", "aperio-field", "TCGA-**"),
+            {"location": at("Rack"), "kind": "unclassified", "severity": "low", "excerpt": "1*"},
+            {"location": at("Slot"), "kind": "unclassified", "severity": "low", "excerpt": "2*"},
+        ]});
+        let sheet = build(&slide(r.clone(), &[]), &json!({}));
+        let titles: Vec<&str> = sheet.items.iter().map(|i| i.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Date and Time",
+                "ScanScope ID and DSR ID",
+                "User",
+                "Filename and ImageID",
+                "Title",
+                "Rack",
+                "Slot"
+            ]
+        );
+        let dates = &sheet.items[0];
+        assert_eq!(dates.key, format!("field:{}", at("Date")));
+        assert_eq!(dates.also, [at("Time")]);
+        assert_eq!(dates.excerpt.as_deref(), Some("1*/2*/0* · 0*:5*:1*"));
+
+        let mut values = BTreeMap::new();
+        values.insert(at("Date"), "12/29/09".to_owned());
+        values.insert(at("Time"), "09:59:15".to_owned());
+        let mut shown = sheet.clone();
+        shown.reveal(&values);
+        assert_eq!(shown.items[0].value.as_deref(), Some("12/29/09 · 09:59:15"));
+
+        // Strip the dates and the scanner, keep the rest.
+        let date_key = format!("field:{}", at("Date"));
+        let scanner_key = format!("field:{}", at("ScanScope ID"));
+        let mut answers: Vec<(&str, &str)> = sheet
+            .items
+            .iter()
+            .map(|i| (i.key.as_str(), "keep"))
+            .collect();
+        for a in &mut answers {
+            if a.0 == date_key || a.0 == scanner_key {
+                a.1 = "strip";
+            }
+        }
+        let mut s = slide(r, &answers);
+        let sheet = build(&s, &json!({}));
+        let o = sheet.outcome();
+        assert_eq!(o.total, 7);
+        assert_eq!(
+            o.summary,
+            "Contains PHI. A de-identified copy will strip 4 metadata fields."
+        );
+        let (_, pairs) = sign_off(&sheet, "alex", None, None).unwrap();
+        for (key, value) in pairs {
+            s.metadata.push(KeyValue {
+                key,
+                value,
+                source: review::SOURCE.into(),
+            });
+        }
+        let plan = copy_plan(&s, &json!({})).unwrap();
+        let mut strip = plan.strip.clone();
+        strip.sort();
+        assert_eq!(
+            strip,
+            [at("DSR ID"), at("Date"), at("ScanScope ID"), at("Time")]
+        );
+        assert!(plan.keep.contains(&at("ImageID")));
     }
 
     #[test]
