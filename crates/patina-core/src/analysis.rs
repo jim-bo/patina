@@ -312,6 +312,12 @@ pub trait Detector: Send + Sync {
     fn available(&self) -> Result<(), String> {
         Ok(())
     }
+    /// `Err` with a reason when it cannot read a slide with these
+    /// channels (a fluorescence model on an RGB slide), so a request is
+    /// refused before a job starts (N48).
+    fn fits(&self, _channels: &crate::Channels) -> Result<(), String> {
+        Ok(())
+    }
     /// Find objects in `region` of `source`.
     fn detect(
         &self,
