@@ -152,6 +152,17 @@ fn run_check(
         let started = std::time::Instant::now();
         let r = crate::check_with(s, opts);
         let took = started.elapsed();
+        // Not a slide at all (N4): say so plainly and fail as a usage
+        // error, rather than report the file as flagged with its own
+        // path masked. The report still says flagged for anyone storing it.
+        if r.format == "other" && !json {
+            eprintln!(
+                "{}: not a slide the PHI check can read (TIFF/SVS/NDPI, DICOM, MRXS, OME-Zarr or VMS)",
+                s.display()
+            );
+            code = 2;
+            continue;
+        }
         if let Some(dir) = out {
             let name = s
                 .file_name()
@@ -195,7 +206,9 @@ fn run_check(
                 );
             }
         }
-        if r.status == crate::Status::Flagged && code == 0 {
+        if r.format == "other" {
+            code = 2;
+        } else if r.status == crate::Status::Flagged && code == 0 {
             code = 1;
         }
     }
@@ -274,4 +287,22 @@ fn run_images(slides: &[PathBuf], out: Option<&std::path::Path>) -> i32 {
         }
     }
     code
+}
+
+#[cfg(test)]
+mod tests {
+    /// N4: a file that is not a slide is a usage error (exit 2), not a
+    /// flagged slide (exit 1).
+    #[test]
+    fn a_non_slide_is_an_error() {
+        let d = tempfile::tempdir().unwrap();
+        let script = d.path().join("run.sh");
+        std::fs::write(&script, "#!/bin/sh\necho hi\n").unwrap();
+        let args =
+            |p: &std::path::Path| vec!["check".into(), "--no-ocr".into(), p.display().to_string()];
+        assert_eq!(super::main(args(&script)), 2);
+        let tif = d.path().join("plain.tif");
+        crate::synth::write_tiff(&tif, &[crate::synth::Page::grey(8, 8, vec![])]).unwrap();
+        assert_eq!(super::main(args(&tif)), 0);
+    }
 }
