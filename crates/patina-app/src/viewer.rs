@@ -2107,6 +2107,7 @@ impl Viewer for State {
         p.refresh();
         // My work counts the library projects' cases: keep it current
         // (bug 44, N28).
+        #[cfg(not(target_arch = "wasm32"))]
         if !p.is_remote()
             && let Some(l) = &mut self.library
         {
