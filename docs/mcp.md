@@ -93,6 +93,10 @@ join, as `start_viewer` does. Only the desktop app's own server does this
 own), and only for its own account; `PATINA_NO_APP_LAUNCH=1` turns it off.
 Any other server answers that you should open Patina yourself.
 
+For PHI work and open data in separate Claude Code configurations, run two
+Patina profiles (`PATINA_CONFIG_DIR`), each with its own server, port and
+windows; see [server.md](server.md#two-profiles-side-by-side).
+
 The desktop app joins this computer's server on its own (see
 [server.md](server.md#started-by-the-desktop-app)); a server on another
 computer only once you tick it under Settings > Agents, and there without
