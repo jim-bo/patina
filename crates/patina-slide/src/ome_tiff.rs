@@ -818,6 +818,26 @@ fn aperio_mpp(desc: &str) -> Option<f64> {
         .filter(|m| (0.01..=100.0).contains(m))
 }
 
+/// Microns per pixel from a Philips TIFF's XML description (CAMELYON16's
+/// Radboud slides): the first `DICOM_PIXEL_SPACING`, in millimetres, as
+/// OpenSlide reads it. These files carry no TIFF resolution tags, so a
+/// streamed slide otherwise had no pixel size (N34).
+fn philips_mpp(desc: &str) -> Option<f64> {
+    if !desc.contains("DPUfsImport") {
+        return None;
+    }
+    let at = desc.find("Name=\"DICOM_PIXEL_SPACING\"")?;
+    let rest = &desc[at..];
+    let value = &rest[rest.find('>')? + 1..rest.find("</Attribute>")?];
+    value
+        .replace("&quot;", "\"")
+        .split('"')
+        .filter_map(|t| t.trim().parse::<f64>().ok())
+        .next()
+        .map(|mm| mm * 1000.0)
+        .filter(|m| (0.01..=100.0).contains(m))
+}
+
 /// A plain pyramidal TIFF as an [`OmeImage`], with the main-chain IFDs of
 /// its levels (offset, downsample) and its associated images.
 #[allow(clippy::type_complexity)]
@@ -902,7 +922,7 @@ fn plain_pyramid(
             tiff.description(ifds[0])
                 .ok()
                 .flatten()
-                .and_then(|d| aperio_mpp(&d))
+                .and_then(|d| aperio_mpp(&d).or_else(|| philips_mpp(&d)))
         }),
     };
     Ok((ome, associated, Some(chain)))
@@ -1109,6 +1129,16 @@ mod tests {
             Some(0.499)
         );
         assert_eq!(aperio_mpp("ImageJ=1.5|MPP = 0.5"), None);
+        // A Philips TIFF (CAMELYON16 tumor_001): spacing in mm, quoted.
+        let philips = r#"<?xml version="1.0" encoding="UTF-8" ?>
+<DataObject ObjectType="DPUfsImport">
+	<Attribute Name="DICOM_MANUFACTURER" Group="0x0008" Element="0x0070" PMSVR="IString">3D Histech</Attribute>
+	<Attribute Name="DICOM_PIXEL_SPACING" Group="0x0028" Element="0x0030" PMSVR="IDoubleArray">&quot;0.000243094&quot; &quot;0.000243094&quot;</Attribute>
+	<Attribute Name="DICOM_PIXEL_SPACING" Group="0x0028" Element="0x0030" PMSVR="IDoubleArray">&quot;0.000243902&quot; &quot;0.000243902&quot;</Attribute>
+</DataObject>"#;
+        let m = philips_mpp(philips).unwrap();
+        assert!((m - 0.243094).abs() < 1e-9, "{m}");
+        assert_eq!(philips_mpp("Aperio Image Library|MPP = 0.5"), None);
     }
 
     #[test]
