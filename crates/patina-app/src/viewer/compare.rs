@@ -874,6 +874,7 @@ impl State {
                         "feature_error": reg.feature_error,
                         "checks": reg.checks,
                         "check_um_per_px": reg.check_um_per_px,
+                        "resolution": reg.resolution,
                         "error": reg.error,
                         "error_unit": reg.error_unit,
                         "correlation_before": reg.correlation_before,
@@ -905,12 +906,27 @@ impl State {
                             "notes": reg.notes,
                             "seconds": seconds,
                         });
+                        // A self-check, not a validation: never finer
+                        // than it can measure (N31). No word the toasts
+                        // read as an error.
+                        let unit = if um { "µm" } else { "px" };
+                        let estimate = if reg.error <= reg.resolution * 1.001 {
+                            format!(
+                                "off by at most {:.2} {unit}, the finest this check can measure",
+                                reg.resolution
+                            )
+                        } else {
+                            format!(
+                                "off by about {:.2} {unit} (median; 90% within {:.2})",
+                                reg.error, reg.error_p90
+                            )
+                        };
                         self.notice = Some(format!(
-                            "Registered {} onto {}: expected accuracy ±{:.2} {} (median)",
+                            "Registered {} onto {}: {estimate}, by a self-check on {} tissue patches \
+                             (not ground truth; place landmarks to validate)",
                             self.slide_name(&j.moving),
                             self.slide_name(&j.fixed),
-                            reg.error,
-                            reg.error_unit
+                            reg.checks
                         ));
                     }
                     Err(e) => {

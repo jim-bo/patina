@@ -98,6 +98,25 @@ fn non_rigid_recovers_a_bump() {
     );
     assert!(fit::median(&en) < 1.5, "median {} um", fit::median(&en));
     assert!(reg.correlation_after > rigid.correlation_after);
+    // N31: the reported error is never finer than the check can measure,
+    // nor than the slide's pixels, and the similarity fit, which cannot
+    // follow the bump, says so.
+    for r in [&rigid, &reg] {
+        assert!(r.resolution >= MPP, "{r:?}");
+        assert!(r.error >= r.resolution && r.error_p90 >= r.error, "{r:?}");
+    }
+    assert!(
+        rigid.error >= fit::median(&er) / 3.0 && rigid.error_p90 >= fit::median(&er),
+        "rigid reported {} (p90 {}) um, true median {} um",
+        rigid.error,
+        rigid.error_p90,
+        fit::median(&er)
+    );
+    assert!(
+        reg.notes.iter().any(|n| n.contains("optimistic")),
+        "{:?}",
+        reg.notes
+    );
 }
 
 #[test]

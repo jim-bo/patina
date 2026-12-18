@@ -9,7 +9,8 @@ mod common;
 
 use patina_register::{Method, Options, fit, register};
 
-fn run(region: &str, fixed: &str, moving: &str, method: Method) -> Option<(Vec<f64>, f64)> {
+fn run(region: &str, fixed: &str, moving: &str, method: Method) -> Option<(Vec<f64>, (f64, f64))> {
+    // (true errors at the landmarks in µm, the error the registration reported)
     let dir = common::orion_dir()?.join(region);
     let f = patina_slide::open(dir.join(fixed)).unwrap();
     let m = patina_slide::open(dir.join(moving)).unwrap();
@@ -44,27 +45,61 @@ fn run(region: &str, fixed: &str, moving: &str, method: Method) -> Option<(Vec<f
             .collect::<Vec<f64>>()
     };
     eprintln!(
-        "{region} {fixed} <- {moving} ({}): median {:.2} um, p90 {:.2} um, max {:.2} um, {:.1} s",
+        "{region} {fixed} <- {moving} ({}): reported {:.3} (p90 {:.3}) {} checks {} floor {:.2}; true median {:.2} um, p90 {:.2} um, max {:.2} um, {:.1} s",
         method.name(),
+        reg.error,
+        reg.error_p90,
+        reg.error_unit,
+        reg.checks,
+        reg.resolution,
         fit::median(&errors),
         fit::quantile(&errors, 0.9),
         errors.iter().copied().fold(0.0, f64::max),
         reg.seconds
     );
-    Some((errors, um))
+    Some((errors, (reg.error, reg.error_p90)))
 }
 
 fn check(region: &str, fixed: &str, moving: &str, method: Method, median_um: f64, p90_um: f64) {
-    let Some((e, _)) = run(region, fixed, moving, method) else {
+    let Some((e, reported)) = run(region, fixed, moving, method) else {
         eprintln!("Orion registration pairs not found; skipping (set PATINA_REGISTRATION_DATA)");
         return;
     };
+    honest(&e, reported);
     assert!(fit::median(&e) < median_um, "median {} um", fit::median(&e));
     assert!(
         fit::quantile(&e, 0.9) < p90_um,
         "p90 {} um",
         fit::quantile(&e, 0.9)
     );
+}
+
+/// The error a registration reports is not far below the true one (N31:
+/// it once said 0.006 µm on 0.325 µm pixels): its median within a factor
+/// of three of the true median, and its p90 no better than that median.
+fn honest(truth: &[f64], (median, p90): (f64, f64)) {
+    let t = fit::median(truth);
+    assert!(
+        median >= t / 3.0 && p90 >= t,
+        "reported {median:.3} (p90 {p90:.3}) um, true median {t:.3} um"
+    );
+}
+
+/// A similarity fit cannot follow the synthetic non-rigid warp; it must
+/// not claim it did. No accuracy target, only an honest report.
+#[test]
+fn similarity_on_a_warped_pair_says_how_far_off_it_is() {
+    for region in ["orion-crc01-tile", "orion-crc01-whole"] {
+        let Some((e, reported)) = run(
+            region,
+            "he.ome.tif",
+            "he-warped.ome.tif",
+            Method::Similarity,
+        ) else {
+            return;
+        };
+        honest(&e, reported);
+    }
 }
 
 #[test]

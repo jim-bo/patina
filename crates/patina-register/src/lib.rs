@@ -122,14 +122,20 @@ pub struct Registration {
     /// the matching resolution, so an upper bound on whole slides.
     pub rigid_error: f64,
     pub feature_error: f64,
-    /// Expected error: median and 90th percentile of the remaining shift in
-    /// tissue patches checked at near-cell resolution ([`validate`]); the
-    /// feature distances when too few patches could be checked.
+    /// Estimated error: median and 90th percentile of the remaining shift
+    /// in tissue patches checked at near-cell resolution ([`validate`]),
+    /// never below `resolution`; the feature distances when too few
+    /// patches could be checked. A self-check, not a validation against
+    /// ground truth.
     pub error: f64,
     pub error_p90: f64,
     /// Patches checked for `error`, and their resolution in µm per pixel.
     pub checks: usize,
     pub check_um_per_px: f64,
+    /// The finest error the check can measure (in `error_unit`): `error`
+    /// and `error_p90` are never below it, and at it mean "at most this".
+    #[serde(default)]
+    pub resolution: f64,
     pub error_unit: String,
     /// Correlation of the processed fixed and aligned moving images inside
     /// the tissue, before and after alignment (1 is a perfect match).
@@ -343,17 +349,48 @@ pub fn register(
         um_per_px: (processed_um / 12.0).max(0.25),
         ..Default::default()
     };
-    let points: Vec<Vec2> = spread(&inlier_pairs, 24)
+    // At every fixed-slide feature, not only the matches the fit kept:
+    // RANSAC inliers are by definition where the fit is good, so checking
+    // only there overstates accuracy (N31).
+    let at_features: Vec<(Vec2, Vec2)> = kf
+        .iter()
+        .map(|k| {
+            let p = lift(k.pos, f.downsample);
+            (p, p)
+        })
+        .collect();
+    let points: Vec<Vec2> = spread(&at_features, 24)
         .iter()
         .map(|p| Vec2::new(p.fixed[0], p.fixed[1]))
         .collect();
     let checks = validate::measure(fixed, moving, &transform, &points, &vopts)?;
     let check_errors: Vec<f64> = checks.iter().map(|c| c.error).collect();
+    // The check cannot see a shift finer than one of its own pixels (or
+    // the slides'): below that, sub-pixel peaks are noise, not accuracy.
+    // (In fixed-slide pixels when the slides have no pixel size.)
+    let resolution = match unit_scale {
+        Some(_) => vopts
+            .um_per_px
+            .max(fixed.info().microns_per_pixel.unwrap_or(0.0))
+            .max(moving.info().microns_per_pixel.unwrap_or(0.0)),
+        None => vopts.um_per_px.max(1.0),
+    };
     let (error, error_p90) = if check_errors.len() >= 5 {
-        (
-            fit::median(&check_errors),
-            fit::quantile(&check_errors, 0.9),
-        )
+        let mut p90 = fit::quantile(&check_errors, 0.9).max(resolution);
+        // Patches the check could not match may be off by more than it
+        // searches: with many of them, the tail is at least that far.
+        if check_errors.len() * 3 < points.len() * 2 {
+            let reach = vopts.search as f64 * resolution;
+            notes.push(format!(
+                "only {} of {} tissue patches could be matched; the others may be off by more \
+                 than the check searches ({reach:.1} {}), so the error may be larger",
+                check_errors.len(),
+                points.len(),
+                if unit_scale.is_some() { "µm" } else { "px" }
+            ));
+            p90 = p90.max(reach);
+        }
+        (fit::median(&check_errors).max(resolution), p90)
     } else {
         notes.push(format!(
             "only {} tissue patches could be checked at {:.2} µm/px; the error shown is the \
@@ -363,6 +400,13 @@ pub fn register(
         ));
         (fit::median(&final_err), fit::quantile(&final_err, 0.9))
     };
+    if opts.method == Method::NonRigid {
+        notes.push(
+            "the non-rigid field was fitted to the same tissue detail the check compares, so \
+             the estimate is optimistic; check it against landmarks you place"
+                .into(),
+        );
+    }
 
     Ok(Registration {
         method: opts.method,
@@ -375,6 +419,7 @@ pub fn register(
         error_p90,
         checks: check_errors.len(),
         check_um_per_px: vopts.um_per_px,
+        resolution,
         error_unit: if unit_scale.is_some() { "um" } else { "px" }.into(),
         correlation_before,
         correlation_after,
