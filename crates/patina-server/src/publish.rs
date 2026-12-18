@@ -70,8 +70,9 @@ Options:
                      (default 200000; 0 for no limit)
   --jobs N           tiles rendered at once (default: the number of cores)
 
-Multichannel (multiplex) images are left out of --tiles: the viewer asks
-for their channels a few at a time, so their tiles come from a server.";
+Multichannel (multiplex) images are rendered as view tiles, one file per
+channel (the browser fetches channels one by one), and only their 5
+coarsest levels at most: deeper tiles come from a tile server.";
 
 /// What to publish.
 #[derive(Debug, Clone, Default)]
@@ -91,6 +92,10 @@ pub struct Options {
     /// Tiles rendered at once (0: one per core).
     pub jobs: usize,
 }
+
+/// Levels of a multichannel image rendered at most: each holds a file per
+/// channel, so deep levels multiply fast.
+pub const MULTICHANNEL_LEVELS: usize = 5;
 
 /// The default `--max-tiles`.
 pub const MAX_TILES: u64 = 200_000;
@@ -533,21 +538,23 @@ async fn render_tiles(
     images: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, TileSet>, String> {
     // Plan first, so a run that is too big stops before any work.
-    let mut plan: Vec<(String, u32, u64, u64)> = Vec::new();
+    // (image, level, across, down, channels): channels holds one entry per
+    // file of each tile, a channel number for multichannel images.
+    let mut plan: Vec<(String, u32, u64, u64, Vec<Option<u32>>)> = Vec::new();
     let mut sets = BTreeMap::new();
     for image in images {
         let info: patina_core::SlideInfo =
             serde_json::from_value(p.json(&format!("/api/v1/images/{image}/info")).await?)
                 .map_err(|e| format!("image {image}: {e}"))?;
-        if !info.channels.is_rgb() {
-            println!(
-                "Tiles: leaving out {image} ({}), a multichannel image",
-                info.name
-            );
-            continue;
-        }
         let n = info.levels.len();
-        let first = n - opts.tile_levels.unwrap_or(n).min(n);
+        let (levels, channels) = match &info.channels {
+            patina_core::Channels::Rgb => (opts.tile_levels.unwrap_or(n), vec![None]),
+            patina_core::Channels::Multi { channels, .. } => (
+                opts.tile_levels.unwrap_or(n).min(MULTICHANNEL_LEVELS),
+                (0..channels.len() as u32).map(Some).collect(),
+            ),
+        };
+        let first = n - levels.min(n);
         let ts = u64::from(info.tile_size.max(1));
         let mut set = TileSet {
             levels: Vec::new(),
@@ -556,8 +563,8 @@ async fn render_tiles(
         for (level, l) in info.levels.iter().enumerate().skip(first) {
             let (across, down) = (l.width.div_ceil(ts), l.height.div_ceil(ts));
             set.levels.push(level as u32);
-            set.count += across * down;
-            plan.push((image.clone(), level as u32, across, down));
+            set.count += across * down * channels.len() as u64;
+            plan.push((image.clone(), level as u32, across, down, channels.clone()));
         }
         sets.insert(image.clone(), set);
     }
@@ -577,50 +584,59 @@ async fn render_tiles(
     let mut set = tokio::task::JoinSet::new();
     let mut done = 0u64;
     let mut rendered = 0u64;
-    for (image, level, across, down) in plan {
+    for (image, level, across, down, channels) in plan {
         for row in 0..down {
             for col in 0..across {
-                let rel = format!("tiles/{image}/{level}/{col}/{row}");
-                let file = p.out.join(&rel);
-                if file.exists() {
-                    done += 1;
-                    continue;
-                }
-                let permit = limit
-                    .clone()
-                    .acquire_owned()
-                    .await
-                    .map_err(|e| e.to_string())?;
-                let router = p.router.clone();
-                let token = p.token.clone();
-                let path = format!("/api/v1/images/{image}/tiles/{level}/{col}/{row}");
-                set.spawn(async move {
-                    let _permit = permit;
-                    let req = Request::get(&path)
-                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                        .body(Body::empty())
-                        .map_err(|e| e.to_string())?;
-                    let res = router
-                        .oneshot(req)
-                        .await
-                        .map_err(|e| format!("{path}: {e}"))?;
-                    let status = res.status();
-                    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
-                        .await
-                        .map_err(|e| format!("{path}: {e}"))?;
-                    if status != StatusCode::OK {
-                        return Err(format!(
-                            "{path}: {status} {}",
-                            String::from_utf8_lossy(&body)
-                        ));
+                for channel in &channels {
+                    // As the view-only Worker names them in R2.
+                    let (rel, query) = match channel {
+                        None => (format!("tiles/{image}/{level}/{col}/{row}"), String::new()),
+                        Some(c) => (
+                            format!("tiles/{image}/{level}/{col}/{row}.c{c}.view"),
+                            format!("?c={c}&enc=view"),
+                        ),
+                    };
+                    let file = p.out.join(&rel);
+                    if file.exists() {
+                        done += 1;
+                        continue;
                     }
-                    write_atomic(&file, &body)
-                });
-                // Collect as we go, so errors stop the run early.
-                while set.len() >= jobs * 2 {
-                    if let Some(r) = set.join_next().await {
-                        r.map_err(|e| e.to_string())??;
-                        rendered += 1;
+                    let permit = limit
+                        .clone()
+                        .acquire_owned()
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let router = p.router.clone();
+                    let token = p.token.clone();
+                    let path = format!("/api/v1/images/{image}/tiles/{level}/{col}/{row}{query}");
+                    set.spawn(async move {
+                        let _permit = permit;
+                        let req = Request::get(&path)
+                            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                            .body(Body::empty())
+                            .map_err(|e| e.to_string())?;
+                        let res = router
+                            .oneshot(req)
+                            .await
+                            .map_err(|e| format!("{path}: {e}"))?;
+                        let status = res.status();
+                        let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+                            .await
+                            .map_err(|e| format!("{path}: {e}"))?;
+                        if status != StatusCode::OK {
+                            return Err(format!(
+                                "{path}: {status} {}",
+                                String::from_utf8_lossy(&body)
+                            ));
+                        }
+                        write_atomic(&file, &body)
+                    });
+                    // Collect as we go, so errors stop the run early.
+                    while set.len() >= jobs * 2 {
+                        if let Some(r) = set.join_next().await {
+                            r.map_err(|e| e.to_string())??;
+                            rendered += 1;
+                        }
                     }
                 }
             }

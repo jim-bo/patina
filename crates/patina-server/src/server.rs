@@ -3426,7 +3426,21 @@ pub(crate) struct TileQuery {
     /// Channels to send, as `0,3,5`, for multichannel slides; all when
     /// left out. A viewer shows a few of many channels at a time.
     #[serde(default)]
-    c: Option<String>,
+    pub(crate) c: Option<String>,
+    /// `view`: multichannel tiles as view tiles (8-bit JPEG per channel,
+    /// `application/x-patina-view`) rather than raw planes.
+    #[serde(default)]
+    enc: Option<String>,
+}
+
+impl TileQuery {
+    pub(crate) fn view(&self) -> Result<bool, ApiError> {
+        match self.enc.as_deref() {
+            None | Some("") | Some("raw") => Ok(false),
+            Some("view") => Ok(true),
+            Some(e) => Err(ApiError::bad(format!("enc takes raw or view, not {e:?}"))),
+        }
+    }
 }
 
 /// The channel list of a tile request, checked and in a canonical form.
@@ -3449,7 +3463,7 @@ pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, A
     path = "/api/v1/projects/{p}/slides/{s}/tiles/{level}/{col}/{row}",
     tag = "pixels",
     summary = "One tile of the slide, as JPEG or PNG",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("level" = u32, Path, description = "Pyramid level (0 is full resolution)"), ("col" = u64, Path, description = "Tile column"), ("row" = u64, Path, description = "Tile row"), ("c" = Option<String>, Query, description = "Channels to send, as 0,3,5 (multichannel slides); all when left out")),
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("level" = u32, Path, description = "Pyramid level (0 is full resolution)"), ("col" = u64, Path, description = "Tile column"), ("row" = u64, Path, description = "Tile row"), ("c" = Option<String>, Query, description = "Channels to send, as 0,3,5 (multichannel slides); all when left out"), ("enc" = Option<String>, Query, description = "raw (default) or view: multichannel tiles as 8-bit JPEG per channel (application/x-patina-view)")),
     responses((status = 200, description = "The tile image", content_type = "image/jpeg"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn slide_tile(
@@ -3459,8 +3473,9 @@ pub(crate) async fn slide_tile(
     Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
     let channels = tile_channels_query(q.c.as_deref())?;
+    let view = q.view()?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
-    tile_response(&st, uri, source, channels, level, col, row, false).await
+    tile_response(&st, uri, source, channels, view, level, col, row, false).await
 }
 
 /// One tile as JPEG or PNG, through the server's tile cache (keyed by the
@@ -3471,6 +3486,7 @@ async fn tile_response(
     uri: String,
     source: Arc<dyn TileSource>,
     channels: Option<Vec<u32>>,
+    view: bool,
     level: u32,
     col: u64,
     row: u64,
@@ -3481,29 +3497,41 @@ async fn tile_response(
     } else {
         pixels::private_image_response
     };
-    let uri = match &channels {
-        Some(cs) => format!(
-            "{uri}?c={}",
-            cs.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
-        ),
-        None => uri,
-    };
-    let key = (uri, level, col, row);
+    let key = (
+        tile_cache_uri(&uri, channels.as_deref(), view),
+        level,
+        col,
+        row,
+    );
     if let Some(t) = st.tiles.get(&key) {
         return Ok(respond(t.0, t.1.clone()));
     }
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
-        let t = match &channels {
-            Some(cs) => pixels::pollster_block_on(source.tile_channels(tk, cs))?,
-            None => pixels::pollster_block_on(source.tile(tk))?,
-        };
-        pixels::encode(t, true)
+        pixels::read_tile(&source, &uri, tk, channels.as_deref(), view)
     })
     .await
     .map_err(ApiError::internal)??;
     st.tiles.insert(key, Arc::new((mime, bytes.clone())));
     Ok(respond(mime, bytes))
+}
+
+/// The tile caches' key for a tile of `uri`: with the channels and
+/// encoding asked for.
+pub(crate) fn tile_cache_uri(uri: &str, channels: Option<&[u32]>, view: bool) -> String {
+    let mut key = uri.to_owned();
+    if let Some(cs) = channels {
+        key.push_str("?c=");
+        key.push_str(&cs.iter().map(u32::to_string).collect::<Vec<_>>().join(","));
+    }
+    if view {
+        key.push_str(if channels.is_some() {
+            "&enc=view"
+        } else {
+            "?enc=view"
+        });
+    }
+    key
 }
 
 #[utoipa::path(
@@ -3570,7 +3598,7 @@ pub(crate) async fn image_info(
     path = "/api/v1/images/{i}/tiles/{level}/{col}/{row}",
     tag = "pixels",
     summary = "One tile of an image, as JPEG (or PNG for multichannel images)",
-    params(("i" = String, Path, description = "Image id"), ("level" = u32, Path, description = "Pyramid level, 0 = full resolution"), ("col" = u64, Path, description = "Tile column"), ("row" = u64, Path, description = "Tile row"), ("c" = Option<String>, Query, description = "Channels to send, as 0,3,5")),
+    params(("i" = String, Path, description = "Image id"), ("level" = u32, Path, description = "Pyramid level, 0 = full resolution"), ("col" = u64, Path, description = "Tile column"), ("row" = u64, Path, description = "Tile row"), ("c" = Option<String>, Query, description = "Channels to send, as 0,3,5"), ("enc" = Option<String>, Query, description = "raw (default) or view: multichannel tiles as 8-bit JPEG per channel (application/x-patina-view)")),
     responses((status = 200, description = "The tile", content_type = "image/jpeg"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn image_tile(
@@ -3580,8 +3608,9 @@ pub(crate) async fn image_tile(
     Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
     let channels = tile_channels_query(q.c.as_deref())?;
+    let view = q.view()?;
     let (uri, source, public) = image_source(&st, c.as_ref(), &i).await?;
-    tile_response(&st, uri, source, channels, level, col, row, public).await
+    tile_response(&st, uri, source, channels, view, level, col, row, public).await
 }
 
 #[utoipa::path(

@@ -132,8 +132,11 @@ at all). `--max-tiles` (200,000 by default) stops a run that would render
 more, before it starts; a whole CAMELYON16 slide is about 100,000 tiles
 and 3 to 5 GB. Tiles already in the folder are kept, so an interrupted run
 picks up where it stopped and later publishes reuse them. Multichannel
-images are left out: the viewer asks for their channels a few at a time,
-so those tiles need a server behind `TILE_ORIGIN`.
+images are rendered as view tiles (see [web.md](web.md)), one file per
+channel named `<row>.c<channel>.view`, and only their 5 coarsest levels at
+most, since each level holds a file per channel; deeper zooms come from
+the tile server. The Worker keeps view tiles apart from raw ones in R2 and
+in the edge cache (the `enc=view` query is part of the key).
 
 ## The tile server
 

@@ -7520,6 +7520,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "enc",
+            "in": "query",
+            "description": "raw (default) or view: multichannel tiles as 8-bit JPEG per channel (application/x-patina-view)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7753,6 +7762,15 @@
             "name": "c",
             "in": "query",
             "description": "Channels to send, as 0,3,5",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "enc",
+            "in": "query",
+            "description": "raw (default) or view: multichannel tiles as 8-bit JPEG per channel (application/x-patina-view)",
             "required": false,
             "schema": {
               "type": "string"

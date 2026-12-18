@@ -107,11 +107,14 @@ function tileType(stored, bytes) {
   if (stored && stored !== "application/octet-stream") return stored;
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return "image/png";
+  const magic = String.fromCharCode(...bytes.subarray(0, 4));
+  if (magic === "PCV1") return "application/x-patina-view";
+  if (magic === "PCH1") return "application/x-patina-channels";
   return "application/octet-stream";
 }
 
-function tileKey(image, level, col, row, channels) {
-  return `tiles/${image}/${level}/${col}/${row}${channels ? `.c${channels}` : ""}`;
+function tileKey(image, level, col, row, channels, enc) {
+  return `tiles/${image}/${level}/${col}/${row}${channels ? `.c${channels}` : ""}${enc ? `.${enc}` : ""}`;
 }
 
 async function tile(request, env, ctx, m, match, url) {
@@ -119,7 +122,12 @@ async function tile(request, env, ctx, m, match, url) {
   if (!m.images.has(image)) return error(404, "not_found", `image ${image}`);
   const channels = url.searchParams.get("c") || "";
   if (channels && !CHANNELS.test(channels)) return error(400, "bad_request", "c takes channel numbers, as 0,3,5");
-  const key = tileKey(image, level, col, row, channels);
+  // enc=view: multichannel tiles as 8-bit JPEG per channel (a tenth of the
+  // raw planes); cached apart from raw tiles.
+  let enc = url.searchParams.get("enc") || "";
+  if (enc === "raw") enc = "";
+  if (enc && enc !== "view") return error(400, "bad_request", "enc takes raw or view");
+  const key = tileKey(image, level, col, row, channels, enc);
   const hit = await env.TILES.get(key);
   if (hit) {
     const bytes = new Uint8Array(await hit.arrayBuffer());
@@ -130,7 +138,10 @@ async function tile(request, env, ctx, m, match, url) {
       },
     });
   }
-  const q = channels ? `?c=${channels}` : "";
+  const params = new URLSearchParams();
+  if (channels) params.set("c", channels);
+  if (enc) params.set("enc", enc);
+  const q = params.size ? `?${params.toString().replaceAll("%2C", ",")}` : "";
   const uri = m.manifest.image_uris?.[image];
   // The tile server has no database: it is told the image's slide URI.
   const headers = uri ? { "x-patina-uri": uri } : {};

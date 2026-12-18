@@ -916,6 +916,63 @@ fn multichannel_tiles_send_only_the_channels_asked_for() {
     let bad = send("GET", &format!("{base}/tiles/4/0/0?c=0,x"), &h, None);
     assert_eq!(bad.status, 400);
 
+    // View tiles: 8-bit JPEG per channel, close to the raw values and
+    // much smaller.
+    let view = send(
+        "GET",
+        &format!("{base}/tiles/4/0/0?c=0,2&enc=view"),
+        &h,
+        None,
+    );
+    assert_eq!(view.status, 200);
+    assert_eq!(
+        view.header("content-type"),
+        Some(patina_core::wire::VIEW_MIME)
+    );
+    let v = patina_core::wire::ViewTile::decode(&view.body).unwrap();
+    assert_eq!(
+        v.channels.iter().map(|c| c.index).collect::<Vec<_>>(),
+        [0, 2]
+    );
+    assert!(
+        view.body.len() * 3 < some.body.len(),
+        "{} vs {}",
+        view.body.len(),
+        some.body.len()
+    );
+    let back = v
+        .to_tile(|j| Ok(image::load_from_memory(j).unwrap().into_luma8().into_raw()))
+        .unwrap();
+    let (
+        TileData::Channels {
+            planes: got,
+            pixel_type,
+            ..
+        },
+        TileData::Channels { planes: raw, .. },
+    ) = (
+        back.data,
+        patina_core::wire::decode_channels(&some.body).unwrap().data,
+    )
+    else {
+        panic!()
+    };
+    for (g, r) in got.iter().zip(&raw) {
+        let (mut err, mut n) = (0f64, 0f64);
+        for i in 0..g.len() / pixel_type.bytes() {
+            err += f64::from((pixel_type.sample(g, i) - pixel_type.sample(r, i)).abs());
+            n += 1.0;
+        }
+        let top = f64::from(v.channels[0].scale.top.max(v.channels[1].scale.top));
+        assert!(err / n < top * 0.02, "mean error {} of {top}", err / n);
+    }
+    // Every request for the image agrees on each channel's scale.
+    let one = send("GET", &format!("{base}/tiles/3/0/0?c=2&enc=view"), &h, None);
+    let one = patina_core::wire::ViewTile::decode(&one.body).unwrap();
+    assert_eq!(one.channels[0].scale, v.channels[1].scale);
+    let bad = send("GET", &format!("{base}/tiles/4/0/0?c=0&enc=webp"), &h, None);
+    assert_eq!(bad.status, 400);
+
     // The client asks for the same (the browser build's tile URLs too,
     // which e2e/web.mjs covers).
     let source = admin.open_slide(&base).unwrap();

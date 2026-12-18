@@ -141,6 +141,106 @@ pub(crate) fn encode(tile: Tile, jpeg: bool) -> Result<(&'static str, Vec<u8>), 
     }
 }
 
+/// JPEG quality for view tiles' channels (see [`patina_core::wire::ViewTile`]).
+pub const VIEW_JPEG_QUALITY: u8 = 90;
+
+/// Read one tile for the wire: RGB tiles as JPEG, multichannel tiles as raw
+/// planes, or, with `view`, as view tiles (8-bit JPEG per channel, a tenth
+/// of the size or less). Blocks: call it off the async workers.
+pub(crate) fn read_tile(
+    source: &Arc<dyn TileSource>,
+    uri: &str,
+    key: TileKey,
+    channels: Option<&[u32]>,
+    view: bool,
+) -> Result<(&'static str, Vec<u8>), ApiError> {
+    let t = match channels {
+        Some(cs) => pollster_block_on(source.tile_channels(key, cs))?,
+        None => pollster_block_on(source.tile(key))?,
+    };
+    if view && matches!(t.data, TileData::Channels { .. }) {
+        let scales = view_scales(source, uri)?;
+        let v = patina_core::wire::ViewTile::from_tile(
+            &t,
+            |c| {
+                scales.get(c as usize).copied().unwrap_or_else(|| {
+                    patina_core::wire::view_scale(patina_core::PixelType::U16, 32_767.5)
+                })
+            },
+            grey_jpeg,
+        )?;
+        return Ok((patina_core::wire::VIEW_MIME, v.encode()));
+    }
+    encode(t, true)
+}
+
+/// Each channel's view-tile scale for an image, worked out once from its
+/// coarsest level and kept by URI.
+pub(crate) fn view_scales(
+    source: &Arc<dyn TileSource>,
+    uri: &str,
+) -> Result<Arc<Vec<patina_core::wire::ViewScale>>, ApiError> {
+    use std::sync::OnceLock;
+    type Scales = Arc<Vec<patina_core::wire::ViewScale>>;
+    static CACHE: OnceLock<moka::sync::Cache<String, Scales>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| moka::sync::Cache::builder().max_capacity(256).build());
+    if let Some(s) = cache.get(uri) {
+        return Ok(s);
+    }
+    let info = source.info();
+    let patina_core::Channels::Multi {
+        pixel_type,
+        channels,
+    } = &info.channels
+    else {
+        return Ok(Arc::new(Vec::new()));
+    };
+    let all: Vec<u32> = (0..channels.len() as u32).collect();
+    let level = info.levels.len().saturating_sub(1) as u32;
+    let l = info
+        .levels
+        .last()
+        .ok_or_else(|| ApiError::internal("image has no levels"))?;
+    let ts = u64::from(info.tile_size.max(1));
+    let mut max = vec![0f32; all.len()];
+    for row in 0..l.height.div_ceil(ts) {
+        for col in 0..l.width.div_ceil(ts) {
+            let t = pollster_block_on(source.tile_channels(TileKey::new(level, col, row), &all))?;
+            if let TileData::Channels {
+                pixel_type: pt,
+                channels: got,
+                planes,
+            } = &t.data
+            {
+                for (&c, plane) in got.iter().zip(planes) {
+                    let m = (0..plane.len() / pt.bytes())
+                        .map(|i| pt.sample(plane, i))
+                        .fold(0f32, f32::max);
+                    if let Some(slot) = max.get_mut(c as usize) {
+                        *slot = slot.max(m);
+                    }
+                }
+            }
+        }
+    }
+    let scales: Scales = Arc::new(
+        max.iter()
+            .map(|&m| patina_core::wire::view_scale(*pixel_type, m))
+            .collect(),
+    );
+    cache.insert(uri.to_owned(), scales.clone());
+    Ok(scales)
+}
+
+/// 8-bit greyscale codes as a JPEG.
+fn grey_jpeg(codes: &[u8], width: u32, height: u32) -> patina_core::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, VIEW_JPEG_QUALITY)
+        .encode(codes, width, height, image::ExtendedColorType::L8)
+        .map_err(|e| patina_core::PatinaError::Backend(e.to_string()))?;
+    Ok(out)
+}
+
 pub(crate) fn image_response(mime: &'static str, bytes: Vec<u8>) -> Response {
     // Tiles of a slide never change.
     cached_image(mime, bytes, "public, max-age=86400, immutable")

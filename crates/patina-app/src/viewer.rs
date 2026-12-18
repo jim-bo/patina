@@ -1976,6 +1976,7 @@ impl State {
             "selected_channel": self.selected_channel,
             "channel_stats": stats,
             "tiles_read": s.loader.tiles_read(),
+            "tiles_loading": s.loader.busy(),
             "gpu_blends": self.renderer.as_ref().map(|r| r.blends()),
             "gpu_channel_bytes": self.renderer.as_ref().map(|r| r.raw_bytes()),
             "cursor": cursor,
