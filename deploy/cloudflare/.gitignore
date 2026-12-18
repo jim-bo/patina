@@ -3,3 +3,4 @@ node_modules/
 # Filled at deploy time (docs/view-only.md)
 public/app/
 public/docs/
+wrangler.generated.json
