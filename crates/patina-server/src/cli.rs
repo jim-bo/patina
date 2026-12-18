@@ -76,6 +76,10 @@ across restarts so `claude mcp add` is needed once; delete the file for a
 new one. The desktop app starts this server in the background when none is
 running.
 
+With PATINA_CONFIG_DIR set to another settings folder (a second profile),
+the server keeps its data there and listens on a port of its own (7274-7299,
+kept in server/port), so two profiles' servers run side by side.
+
   --background   start the server as its own process, with no terminal
                  (output in serve.log in the data folder), and return
   --stop         stop the server running on this computer";
@@ -759,22 +763,13 @@ fn server(args: Vec<String>) -> Result<(), String> {
     start(server, addr, tls(&a)?)
 }
 
-/// Patina's settings folder, as the desktop app finds it.
+/// Patina's settings folder, as the desktop app finds it:
+/// `PATINA_CONFIG_DIR`, or the platform's usual place.
 pub fn default_config_dir() -> Option<PathBuf> {
     if let Some(d) = std::env::var_os("PATINA_CONFIG_DIR") {
         return Some(PathBuf::from(d));
     }
-    if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Patina"))
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join("Library/Application Support/Patina"))
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .map(|c| c.join("patina"))
-    }
+    crate::local::platform_config_dir()
 }
 
 /// The local server's default address.
@@ -856,7 +851,12 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         })
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| "me".into());
-    let addr = a.addr.unwrap_or_else(|| LOCAL_ADDR.into());
+    // The settings folder's server: 7272, or a profile's own port. A
+    // --data folder keeps 7272 unless --addr says otherwise.
+    let addr = a.addr.unwrap_or_else(|| match a.data {
+        None => crate::local::addr_for(&data),
+        Some(_) => LOCAL_ADDR.into(),
+    });
     if a.stop {
         return match crate::local::stop(&data, addr)? {
             true => {

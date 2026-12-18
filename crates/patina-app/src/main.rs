@@ -195,8 +195,12 @@ fn main() -> eframe::Result {
         }
     }
 
+    let title = match patina_app::profile_name() {
+        Some(p) => format!("Patina ({p})"),
+        None => "Patina".into(),
+    };
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Patina")
+        .with_title(title)
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([720.0, 480.0])
         .with_drag_and_drop(true);

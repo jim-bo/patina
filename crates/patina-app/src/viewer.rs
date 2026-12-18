@@ -7126,13 +7126,13 @@ fn local_server_settings(
     }
     if let Some(e) = servers.entries.iter().find(|e| e.local) {
         match (&e.store, &e.error) {
-            (Some(_), _) => ui.label(format!("Running on {}.", crate::servers::LOCAL_URL)),
+            (Some(_), _) => ui.label(format!("Running on {}.", e.url)),
             (None, Some(err)) => ui.colored_label(ui.visuals().warn_fg_color, err.as_str()),
             (None, None) => ui.label("Starting…"),
         };
     }
     ui.label("To use it from Claude Code, run this once in a terminal:");
-    let cmd = patina_server::local::mcp_command(&data, patina_server::local::ADDR.into());
+    let cmd = patina_server::local::mcp_command(&data, patina_server::local::addr_for(&data));
     ui.horizontal(|ui| {
         ui.add(egui::Label::new(egui::RichText::new(&cmd).monospace().small()).wrap());
         if ui.button("Copy").clicked() {
@@ -7490,6 +7490,17 @@ impl ViewerApp {
     /// A small note in the bar while agents may drive this window; a
     /// click opens Settings.
     fn agent_badge(&mut self, ui: &mut egui::Ui) {
+        if let Some(p) = profile_name() {
+            ui.label(
+                egui::RichText::new(format!("Profile: {p}"))
+                    .small()
+                    .strong(),
+            )
+            .on_hover_text(
+                "Patina is using another settings folder (PATINA_CONFIG_DIR): its own \
+                     projects, server and agents.",
+            );
+        }
         let connected: Vec<String> = self
             .relays
             .iter()
@@ -7523,10 +7534,26 @@ fn window_name() -> String {
         .ok()
         .filter(|h| !h.is_empty())
         .map(|h| h.trim_end_matches(".local").to_owned());
-    match host {
+    let name = match host {
         Some(h) => format!("Patina on {h}"),
         None => "Patina on this computer".into(),
+    };
+    match profile_name() {
+        Some(p) => format!("{name} ({p})"),
+        None => name,
     }
+}
+
+/// The settings folder's name when Patina runs with another one than
+/// usual (`PATINA_CONFIG_DIR`), such as `Patina-open`: a second profile
+/// with its own projects, server and agents.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn profile_name() -> Option<String> {
+    let dir = std::path::PathBuf::from(std::env::var_os("PATINA_CONFIG_DIR")?);
+    if Some(&dir) == patina_server::local::platform_config_dir().as_ref() {
+        return None;
+    }
+    dir.file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
 fn to_erect(r: Rect) -> ERect {
@@ -7544,7 +7571,7 @@ impl eframe::App for ViewerApp {
         if !self.headless
             && self.state.prefs.local_server_stop_on_quit()
             && let Some(data) = local_server_dir(self.state.config_dir.as_deref())
-            && let Err(e) = patina_server::local::stop(&data, patina_server::local::ADDR.into())
+            && let Err(e) = patina_server::local::stop(&data, patina_server::local::addr_for(&data))
         {
             log::warn!("could not stop this computer's server: {e}");
         }

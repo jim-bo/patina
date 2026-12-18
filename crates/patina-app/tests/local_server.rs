@@ -82,6 +82,43 @@ fn server_session(data: &Path) -> Option<u32> {
     None
 }
 
+/// Two profiles (`PATINA_CONFIG_DIR`) each run their own server, on their
+/// own port, and `patina serve --stop` finds each one again.
+#[test]
+fn two_profiles_run_side_by_side() {
+    let exe = Path::new(env!("CARGO_BIN_EXE_patina"));
+    let root = tempfile::tempdir().unwrap();
+    let run = |profile: &str, arg: &str| {
+        let out = std::process::Command::new(exe)
+            .args(["serve", arg])
+            .env("PATINA_CONFIG_DIR", root.path().join(profile))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    run("A", "--background");
+    run("B", "--background");
+    let data = |p: &str| root.path().join(p).join("server");
+    let (a, b) = (local::addr_for(&data("A")), local::addr_for(&data("B")));
+    assert_ne!(a, b);
+    assert_eq!(local::probe(&data("A"), a), Probe::Running);
+    assert_eq!(local::probe(&data("B"), b), Probe::Running);
+    // Each profile's line for Claude Code names its own port and token.
+    let line = local::mcp_command(&data("B"), b);
+    assert!(
+        line.contains(&format!("{b}/mcp")) && line.contains("B/server"),
+        "{line}"
+    );
+    assert!(run("A", "--stop").contains("Stopped"));
+    assert!(run("B", "--stop").contains("Stopped"));
+    assert_eq!(local::probe(&data("B"), b), Probe::Nothing);
+}
+
 #[test]
 fn two_starts_at_once_leave_one_server() {
     let exe = Path::new(env!("CARGO_BIN_EXE_patina"));
