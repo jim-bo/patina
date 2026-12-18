@@ -254,6 +254,21 @@ fn set(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     }
     let ctx = project(v)?;
     let ids: Vec<String> = targets(v, &ctx, args)?.into_iter().map(|s| s.id).collect();
+    // Agents only tighten: a person's contains_phi stays.
+    let states = block_on(ctx.0.phi_states(&ctx.1)).map_err(|e| e.to_string())?;
+    let looser: Vec<&str> = states
+        .iter()
+        .filter(|s| ids.contains(&s.slide) && setup::phi_loosens(&s.phi, &state))
+        .map(|s| s.slide.as_str())
+        .collect();
+    if let Some(first) = looser.first() {
+        if !v.by_person() {
+            setup::phi_by_agent_from(first, "contains_phi", &state)?;
+        }
+        if let Some(a) = v.project_access() {
+            a.check(setup::phi_by_hand("unknown")?)?;
+        }
+    }
     let reason = args["reason"].as_str().unwrap_or("");
     let n = block_on(ctx.0.set_phi(&ctx.1, &ids, &state, reason)).map_err(|e| e.to_string())?;
     v.project_changed();

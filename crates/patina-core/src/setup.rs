@@ -100,6 +100,27 @@ pub fn phi_by_hand(state: &str) -> std::result::Result<Action, String> {
     }
 }
 
+/// Whether moving a slide's PHI status from `from` to `to` loosens a
+/// person's decision: `contains_phi` (a person confirmed PHI) back to
+/// `flagged` (only suspected). Agents may never do it; a person needs the
+/// same right as for `unknown`.
+pub fn phi_loosens(from: &str, to: &str) -> bool {
+    from == "contains_phi" && to == "flagged"
+}
+
+/// Why an agent may not move a slide's status from `from` to `to`, if it
+/// may not: agents only tighten.
+pub fn phi_by_agent_from(slide: &str, from: &str, to: &str) -> std::result::Result<(), String> {
+    if phi_loosens(from, to) {
+        Err(format!(
+            "slide {slide} is marked contains_phi by a person; an agent may only tighten a PHI status, \
+             so it cannot be moved back to {to}"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 /// Whether an agent (or a script) may set `state`, and why not.
 pub fn phi_by_agent(state: &str) -> std::result::Result<(), String> {
     if PHI_BY_AGENT.contains(&state) {

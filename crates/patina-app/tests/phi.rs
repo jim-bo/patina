@@ -195,6 +195,26 @@ fn an_agent_registers_a_local_study_and_reads_its_phi_status() {
             "{state}: {err}"
         );
     }
+    // N26: nor loosen a person's contains_phi back to flagged.
+    let err = h
+        .state_mut()
+        .invoke(
+            "phi.set",
+            &json!({ "slides": [id], "state": "flagged" }),
+            Source::Agent,
+        )
+        .unwrap_err();
+    assert!(err.contains("only tighten"), "{err}");
+    let st = run(&mut h, "phi.status", json!({ "state": "contains_phi" }));
+    assert_eq!(st["slides"].as_array().unwrap().len(), 1, "{st}");
+    // A person may.
+    h.state_mut()
+        .invoke(
+            "phi.set",
+            &json!({ "slides": [id], "state": "flagged" }),
+            Source::User,
+        )
+        .unwrap();
     // A person may send it back to be checked again.
     h.state_mut()
         .invoke(

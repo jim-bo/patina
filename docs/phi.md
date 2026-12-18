@@ -162,7 +162,8 @@ does: `flagged` or `no_findings`, recorded as set by `phi-check`, keeping a
 person's `contains_phi` or `deidentified`. Nobody sets `no_findings` by
 hand, `deidentified` comes only from a person's sign-off of the decision
 sheet, and an agent or script may only tighten a status
-(`flagged`, `contains_phi`); these rules are in `patina_core::setup` and
+(`flagged`, `contains_phi`), so it cannot move a person's `contains_phi`
+back to `flagged`; these rules are in `patina_core::setup` and
 are the same on a server. The status goes with the slide when a project is
 saved as a file.
 
