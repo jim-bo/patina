@@ -1,0 +1,92 @@
+# Publish the view-only site's snapshot (docs/view-only.md) to R2, with no
+# computer of your own: build Patina, register the slides listed in
+# deploy/cloudflare/showcase.tsv on a scratch server (streamed from their
+# publishers; slide files are never copied), run `publish-static` with tiles
+# rendered ahead, and copy the result to the bucket. Run it by hand from the
+# Actions tab; "Deploy view-only site" deploys the Worker that serves it.
+#
+# Needs the same secrets as the deploy: CLOUDFLARE_API_TOKEN (with Workers
+# R2 Storage: Edit) and CLOUDFLARE_ACCOUNT_ID. The upload uses R2's S3 API
+# with keys derived from the token (key id = the token's id, secret = the
+# SHA-256 of the token), as Cloudflare documents.
+name: Publish view-only snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      bucket:
+        description: R2 bucket to publish to
+        default: patina-public
+      tile_levels:
+        description: Render this many of the coarsest zoom levels ahead (deeper ones need the tile server)
+        default: "6"
+      site_url:
+        description: The site's address, to check it after publishing (optional)
+        default: ""
+
+concurrency:
+  group: view-only-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: view-only-publish
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Patina
+        run: cargo build --release --locked -p patina-server -p patina-app
+      - name: Make the snapshot
+        env:
+          PATINA_SERVER: ${{ github.workspace }}/target/release/patina-server
+          PATINA: ${{ github.workspace }}/target/release/patina
+          LEVELS: ${{ inputs.tile_levels }}
+        run: deploy/cloudflare/scripts/showcase.sh "$RUNNER_TEMP/site" --tiles --tile-levels "$LEVELS"
+      - name: Check the snapshot with the Worker's tests
+        working-directory: deploy/cloudflare
+        env:
+          SNAPSHOT_DIR: ${{ runner.temp }}/site
+        run: npm test
+      - name: Copy it to R2
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: ${{ inputs.bucket }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          id=""
+          for path in "accounts/$ACCOUNT/tokens/verify" "user/tokens/verify"; do
+            id="$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/$path" | jq -r '.result.id // empty')" || id=""
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::could not read the API token's id"; exit 1; }
+          export AWS_ACCESS_KEY_ID="$id"
+          AWS_SECRET_ACCESS_KEY="$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1)"
+          export AWS_SECRET_ACCESS_KEY
+          r2="https://$ACCOUNT.r2.cloudflarestorage.com"
+          site="$RUNNER_TEMP/site"
+          # Everything but the pointer first, so the new version is complete
+          # before it goes live; existing blobs and tiles are not sent again.
+          aws s3 sync "$site/" "s3://$BUCKET/" --endpoint-url "$r2" --size-only --exclude current.json --no-progress
+          aws s3 cp "$site/current.json" "s3://$BUCKET/current.json" --endpoint-url "$r2" --content-type application/json
+          echo "Published $(jq -r .version "$site/current.json") to $BUCKET" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the live site
+        if: inputs.site_url != ''
+        env:
+          SITE: ${{ inputs.site_url }}
+        run: |
+          sleep 35  # the Worker reads current.json again every 30 s
+          curl -fsS "$SITE/api/v1/server" | jq -e '.read_only and .anonymous'
+          curl -fsS "$SITE/api/v1/projects" | jq -r '.[].name'
+          # The coarsest level rendered ahead, served from R2.
+          tile="$(cd "$RUNNER_TEMP/site" && find tiles -type f | sort -t/ -k3,3nr | head -1)"
+          curl -fsS -o /dev/null -w "tile %{http_code} %{content_type}\n" "$SITE/api/v1/images/$(echo "${tile#tiles/}" | sed 's#/#/tiles/#')"
+          for p in / /app/ /docs/; do curl -fsS -o /dev/null -w "$p %{http_code}\n" "$SITE$p"; done
