@@ -192,8 +192,16 @@ fn read_annotate_gate() {
         with(fs.clone(), feature("b1", 99.0)),
         r2
     )));
-    // Each may move their own.
-    let r3 = b!(bob.save_annotations(&p, &s, with(fs.clone(), feature("b1", 7.0)), r2)).unwrap();
+    // Each may move their own. An agent driving bob's window says so, and
+    // the revision records it (N62).
+    let r3 = b!(bob.save_annotations_via(
+        &p,
+        &s,
+        with(fs.clone(), feature("b1", 7.0)),
+        r2,
+        Some("agent")
+    ))
+    .unwrap();
     // A stale save is a conflict, not a silent overwrite.
     assert!(matches!(
         b!(alice.save_annotations(&p, &s, with(fs.clone(), feature("a1", 1.0)), r2)),
@@ -212,6 +220,8 @@ fn read_annotate_gate() {
         vec![r3, r2, r1]
     );
     assert_eq!(revs[1].saved_by, "bob");
+    assert_eq!(revs[0].via.as_deref(), Some("agent"));
+    assert_eq!(revs[1].via, None);
     let first = b!(bob.annotations_at(&p, &s, r1)).unwrap();
     assert_eq!(features(&first).len(), 1);
 

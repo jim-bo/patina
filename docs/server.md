@@ -127,7 +127,10 @@ stored one by feature `id`:
 - a save based on an older revision is a conflict, never a silent overwrite.
 
 Every saved revision is kept (`GET .../annotations/revisions` and
-`.../revisions/{n}`), so any earlier state can be read back.
+`.../revisions/{n}`), so any earlier state can be read back. Each lists
+who saved it and, when automation made the changes on their behalf (an
+agent driving their window over the viewer relay, or the server's own
+MCP tools), `via: "agent"` (or `"script"`).
 
 ### Working on the same slide at once (live sync)
 

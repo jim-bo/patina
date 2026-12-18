@@ -901,3 +901,44 @@ fn detections_from_a_newer_run_elsewhere_replace_these() {
     h.run_steps(2);
     assert_eq!(h.state().state_json()["detections"], 2);
 }
+
+/// N62: changes an agent makes in a window are saved as the person, but
+/// the server's revision history says an agent made them.
+#[test]
+fn agent_edits_are_recorded_as_an_agents() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    run(
+        &mut h,
+        "objects.add",
+        json!({ "rectangle": [500, 500, 200, 100], "name": "the agent's" }),
+    );
+    run(&mut h, "project.close", json!({}));
+    let revs =
+        pollster::block_on(lab.alice.annotation_revisions(&lab.project, &lab.slide)).unwrap();
+    assert_eq!(revs[0].saved_by, "bob", "{revs:?}");
+    assert_eq!(revs[0].via.as_deref(), Some("agent"), "{revs:?}");
+
+    // bob's own change is his alone.
+    run(
+        &mut h,
+        "server.open-project",
+        json!({ "server": lab.server.url, "project": "Biopsies" }),
+    );
+    settle(&mut h);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    h.state_mut()
+        .invoke(
+            "objects.add",
+            &json!({ "rectangle": [800, 500, 100, 100], "name": "bob's" }),
+            Source::User,
+        )
+        .unwrap();
+    run(&mut h, "project.close", json!({}));
+    let revs =
+        pollster::block_on(lab.alice.annotation_revisions(&lab.project, &lab.slide)).unwrap();
+    assert_eq!(revs[0].via, None, "{revs:?}");
+}

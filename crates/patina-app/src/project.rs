@@ -1118,11 +1118,15 @@ pub fn note_changed(c: Changed) {
 }
 
 /// The notes about this slide since the last look, newest last. Notes
-/// about other slides are dropped: those are read when they open.
+/// about other slides stay for whichever window shows them, up to the
+/// newest 64.
 pub fn take_changed(project: &str, slide: &str) -> Vec<Changed> {
     let mut v = CHANGED.lock().expect("changed");
-    std::mem::take(&mut *v)
+    let (mine, rest): (Vec<Changed>, Vec<Changed>) = std::mem::take(&mut *v)
         .into_iter()
-        .filter(|c| c.project == project && c.slide == slide)
-        .collect()
+        .partition(|c| c.project == project && c.slide == slide);
+    *v = rest;
+    let extra = v.len().saturating_sub(64);
+    v.drain(..extra);
+    mine
 }
