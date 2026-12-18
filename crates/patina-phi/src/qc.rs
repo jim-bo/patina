@@ -55,7 +55,7 @@ pub const TISSUE_CLASS: &str = "Tissue";
 const TISSUE_COLOR: &str = "#3fb950";
 
 /// What slide QC measured.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct QcReport {
     pub tissue_mm2: f64,
     /// Tissue over the whole slide.
@@ -320,12 +320,21 @@ pub fn is_qc_feature(f: &Value) -> bool {
 
 /// Keep `r` with `slide`: the pairs, and the tissue outlines in place of
 /// an earlier run's.
+/// What [`record`] changed on the slide's annotations.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Recorded {
+    /// Tissue annotations from an earlier QC run, taken away.
+    pub removed: usize,
+    /// Tissue annotations added, one per piece of tissue.
+    pub added: usize,
+}
+
 pub async fn record(
     store: &dyn ProjectStore,
     project: &ProjectId,
     slide: &SlideId,
     r: &QcReport,
-) -> patina_core::Result<()> {
+) -> patina_core::Result<Recorded> {
     let ids = std::slice::from_ref(slide);
     store
         .set_metadata(project, ids, QC_SOURCE, &pairs(r))
@@ -335,8 +344,12 @@ pub async fn record(
         .as_array()
         .cloned()
         .unwrap_or_default();
+    let before = all.len();
     all.retain(|f| !is_qc_feature(f));
-    all.extend(tissue_features(r));
+    let removed = before - all.len();
+    let tissue = tissue_features(r);
+    let added = tissue.len();
+    all.extend(tissue);
     store
         .save_annotations(
             project,
@@ -345,7 +358,7 @@ pub async fn record(
             saved.revision,
         )
         .await?;
-    Ok(())
+    Ok(Recorded { removed, added })
 }
 
 #[cfg(test)]

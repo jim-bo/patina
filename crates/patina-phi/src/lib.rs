@@ -113,11 +113,21 @@ fn group_key(location: &str) -> String {
         regex::Regex::new(r"(ifd|sub|exif|gps|interop|file|text|writing|barcode|ink)\[\d+\]|/\d+/")
             .expect("group regex")
     });
-    RE.replace_all(location, |c: &regex::Captures| match c.get(1) {
-        Some(k) => format!("{}[*]", k.as_str()),
-        None => "/*/".to_owned(),
-    })
-    .into_owned()
+    let key = RE
+        .replace_all(location, |c: &regex::Captures| match c.get(1) {
+            Some(k) => format!("{}[*]", k.as_str()),
+            None => "/*/".to_owned(),
+        })
+        .into_owned();
+    // A VMS names each tile file (`ImageFile(1,0)`); the same date in
+    // each tile's name is one finding (N6).
+    static TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^(ini/.*)\(\d+(?:,\d+)*\)$").expect("tile regex")
+    });
+    match TILE.captures(&key) {
+        Some(c) => c[1].to_owned(),
+        None => key,
+    }
 }
 
 /// Enough about the file to notice that it changed since the check. The
@@ -615,6 +625,36 @@ mod tests {
             location: loc.into(),
             value: ItemValue::Text(v.into()),
         }
+    }
+
+    /// N6: a VMS names each of its tile files, and each name carries the
+    /// scan date: found once, not once per tile.
+    #[test]
+    fn a_vms_tile_list_is_one_finding() {
+        let rules = Rules::default_rules();
+        let mut items = vec![item(
+            "ini/[Virtual Microscope Specimen]/ImageFile",
+            "CMU-1-40x - 2010-01-12 13.24.05.jpg",
+        )];
+        for x in 0..4 {
+            for y in 0..3 {
+                items.push(item(
+                    &format!("ini/[Virtual Microscope Specimen]/ImageFile({x},{y})"),
+                    &format!("CMU-1-40x - 2010-01-12 13.24.05({x},{y}).jpg"),
+                ));
+            }
+        }
+        let (f, _) = evaluate(&items, &rules);
+        // The date and the time in the name, once each for all 13 files.
+        assert_eq!(f.len(), 2, "{f:?}");
+        assert!(
+            f.iter().all(|f| f.kind == "date" && f.repeats == 13),
+            "{f:?}"
+        );
+        assert_eq!(
+            group_key("dicom/file[0]/(0010,0020)"),
+            "dicom/file[*]/(0010,0020)"
+        );
     }
 
     #[test]
