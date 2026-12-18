@@ -32,6 +32,11 @@
   .message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #333; }
   .message[hidden], [hidden] { display: none !important; }
   .zoom { z-index: 1; }
+  .layers { position: absolute; z-index: 1; right: 12px; top: 12px; max-width: calc(100% - 24px); text-align: right; }
+  .layers button { border: 1px solid var(--line); background: rgba(18,22,26,.85); color: var(--ink); border-radius: 999px; padding: 5px 11px; font: 13px/1.3 var(--font); text-align: left; }
+  .layers button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+  .layers small { display: block; color: var(--muted); font-size: 11.5px; }
+  .stage:has(.layers:not([hidden])) .channels { max-width: calc(100% - 190px); }
   .message img { max-width: 100%; max-height: 60vh; border-radius: 8px; margin: 0 auto 14px; }
   .stage.dark .message { color: var(--ink); }
   footer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(18,22,26,.96); border-top: 1px solid var(--line); display: grid; gap: 8px; }
@@ -51,6 +56,7 @@
   <div class="stage" id="stage">
     <div class="overlay bar" id="bar" hidden><span></span><i></i></div>
     <div class="overlay channels" id="channels" hidden></div>
+    <div class="layers" id="layers" hidden><button type="button" id="layers-toggle" aria-pressed="true"></button></div>
     <div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">−</button></div>
     <div class="message" id="message">Loading…</div>
   </div>
@@ -64,7 +70,7 @@
   </footer>
 </div>
 <script type="module">
-import { QuickLook, imageId, isRgb, scaleBar } from "./look.js";
+import { QuickLook, imageId, isRgb, scaleBar, slideOverlay } from "./look.js";
 {
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
@@ -108,7 +114,10 @@ import { QuickLook, imageId, isRgb, scaleBar } from "./look.js";
       const info = await json(`/api/v1/images/${img}/info`);
       mpp = s.pixel_size ? (s.pixel_size[0] + s.pixel_size[1]) / 2 : info.microns_per_pixel ?? null;
       stage.classList.toggle("dark", !isRgb(info));
+      viewer.setOverlay(null);
+      $("layers").hidden = true;
       await viewer.open(img);
+      showOverlay(project.id, s.id);
       const look = viewer.look;
       $("channels").hidden = !look;
       $("channels").innerHTML = look
@@ -119,6 +128,31 @@ import { QuickLook, imageId, isRgb, scaleBar } from "./look.js";
       message(`<div>This slide could not be shown here (${text(e.message)}).</div>`);
     }
   }
+
+  // Annotations and a picture of where the cells are, drawn over the
+  // slide, with one button to hide them.
+  async function showOverlay(p, s) {
+    const o = await slideOverlay("", p, s);
+    if (!o || slides[index]?.id !== s) return;
+    viewer.setOverlay(o);
+    const parts = [];
+    const n = (k) => k.toLocaleString("en");
+    if (o.features.length) parts.push(`${n(o.features.length)} annotation${o.features.length === 1 ? "" : "s"}`);
+    let note = "";
+    if (o.density) {
+      parts.push(`${n(o.density.count)} cells`);
+      note = "<small>Cells shown as a density map</small>";
+    }
+    $("layers-toggle").innerHTML = `${text(parts.join(" · "))}${note}`;
+    $("layers-toggle").setAttribute("aria-pressed", String(viewer.showOverlay));
+    $("layers").hidden = false;
+  }
+
+  $("layers-toggle").onclick = () => {
+    viewer.showOverlay = !viewer.showOverlay;
+    $("layers-toggle").setAttribute("aria-pressed", String(viewer.showOverlay));
+    viewer.draw();
+  };
 
   async function start() {
     const [p, s] = location.hash.slice(1).split("/").map(decodeURIComponent);
