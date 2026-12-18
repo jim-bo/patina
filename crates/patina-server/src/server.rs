@@ -907,6 +907,14 @@ pub struct ServerInfo {
     /// whether a check on this server is out of date by these, not its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phi_rules: Option<PhiRulesVersion>,
+    /// The server refuses every change (`[server] read_only`, or a
+    /// published read-only snapshot): clients hide editing and analysis.
+    #[serde(default)]
+    pub read_only: bool,
+    /// Nobody signs in: every request is anonymous (a published read-only
+    /// snapshot, `patina-server publish-static`). Clients skip sign-in.
+    #[serde(default)]
+    pub anonymous: bool,
 }
 
 /// The PHI rules a server checks slides under.
@@ -968,6 +976,8 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             crate::limits::SlideSources::Files => "files".into(),
             crate::limits::SlideSources::Catalog => "catalog".into(),
         },
+        read_only: st.cfg.read_only,
+        anonymous: false,
     })
 }
 

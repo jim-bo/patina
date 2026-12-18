@@ -20,6 +20,9 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR group list
   patina-server --data DIR models list
   patina-server --data DIR models download [NAME...]
+  patina-server --data DIR publish-static --out DIR --project ID...
+                                                   write a read-only snapshot for a
+                                                   view-only site (publish-static --help)
   patina-server openapi                            print the API's OpenAPI document
   patina-server theme init DIR                     write the built-in theme out to edit
   patina-server [--data DIR | --config FILE] theme check
@@ -635,7 +638,11 @@ pub fn server_main(args: Vec<String>) -> i32 {
 
 fn server(args: Vec<String>) -> Result<(), String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{SERVER_USAGE}");
+        if args.iter().any(|a| a == "publish-static") {
+            println!("{}", crate::publish::USAGE);
+        } else {
+            println!("{SERVER_USAGE}");
+        }
         return Ok(());
     }
     let a = parse(args)?;
@@ -669,6 +676,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
             &a.rest[1..],
         );
     }
+    let publishing = a.rest.first().map(String::as_str) == Some("publish-static");
     let mut file = settings(&a, &data)?;
     // One name for the server: `--name` and `[site] name` default to
     // each other, so the pages and the apps agree unless both are set.
@@ -685,7 +693,11 @@ fn server(args: Vec<String>) -> Result<(), String> {
         name,
         slide_roots: a.slides_roots.clone(),
         single_user: None,
-        open_slides: open_slides(&a, &a.rest)?,
+        open_slides: if publishing {
+            Slides::default()
+        } else {
+            open_slides(&a, &a.rest)?
+        },
         web_dir: web_dir(&a)?,
         docs_dir: docs_dir(&a)?,
         sessions: sessions(&a),
@@ -706,6 +718,9 @@ fn server(args: Vec<String>) -> Result<(), String> {
         println!("Single sign-on: {} ({})", p.id, p.issuer);
     }
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
+    if publishing {
+        return crate::publish::main(Arc::new(server), &a.rest[1..]);
+    }
     log_models(&server);
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
         eprintln!(
