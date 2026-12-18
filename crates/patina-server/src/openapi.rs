@@ -94,6 +94,8 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::analysis::start_analysis,
         crate::analysis::detections_summary,
         crate::phi::check,
+        crate::phi::triage,
+        crate::phi::certificate,
         crate::catalog::search,
         crate::catalog::show,
         crate::catalog::slides,

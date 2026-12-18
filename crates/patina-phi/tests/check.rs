@@ -412,3 +412,46 @@ fn rules_load_by_name_or_file() {
     );
     assert!(Rules::load("/no/such/rules.toml").is_err());
 }
+
+#[test]
+fn a_changed_file_is_noticed_since_its_check() {
+    let d = dir();
+    let path = d.path().join("s.tif");
+    write_tiff(
+        &path,
+        &[Page::grey(64, 64, vec![Tag::Ascii(285, "a".into())])],
+    )
+    .unwrap();
+    let r = check(&path, &Rules::default_rules());
+    let stored = serde_json::to_value(&r).unwrap();
+    assert!(r.file.tail_sha256.is_some());
+    assert_eq!(patina_phi::file_changed(&path, &stored), None);
+    // Same size, a different last byte: the tail says so.
+    let mut bytes = std::fs::read(&path).unwrap();
+    let n = bytes.len();
+    bytes[n - 1] ^= 0xff;
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(patina_phi::file_changed(&path, &stored).is_some());
+    // A report with no fingerprint is never "changed".
+    let mut old = stored.clone();
+    old.as_object_mut().unwrap().remove("file");
+    assert_eq!(patina_phi::file_changed(&path, &old), None);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(
+        patina_phi::file_changed(&path, &stored).as_deref(),
+        Some("the file is gone")
+    );
+
+    // A Zarr whose metadata changed with the same sizes.
+    let z = d.path().join("z.ome.zarr");
+    converted_zarr(&z);
+    let stored = serde_json::to_value(check(&z, &Rules::default_rules())).unwrap();
+    assert_eq!(patina_phi::file_changed(&z, &stored), None);
+    let attrs = z.join(".zattrs");
+    let t = std::fs::read_to_string(&attrs).unwrap().replace("3}", "4}");
+    std::fs::write(&attrs, t).unwrap();
+    assert_eq!(
+        patina_phi::file_changed(&z, &stored).as_deref(),
+        Some("its metadata changed")
+    );
+}

@@ -1,0 +1,575 @@
+//! Triage and certification of a PHI review over many cases, from what is
+//! already stored on each slide: its PHI check report (source `phi`) and
+//! its review pairs (source `review`). Nothing here reads a file.
+//!
+//! **Triage** ([`triage`]) sorts every slide into one bucket, riskiest
+//! first, so an agent or a person knows where to look:
+//!
+//! | Bucket | Meaning |
+//! | --- | --- |
+//! | `not_checked` | No PHI check yet |
+//! | `writing` | The check saw possible writing or read text on the slide itself |
+//! | `leak` | Metadata, the file name or an associated image (label, macro, thumbnail) was flagged: in a submission that a de-identification pipeline made, something it should have removed |
+//! | `marks` | Only pen marks on the slide: one quick look each |
+//! | `clean` | The check found nothing: sign off together |
+//! | `signed_off` | Signed off by a person |
+//!
+//! A slide with both writing and a leak is `writing`. The report also groups
+//! the leaks by kind and field across every slide (`leaks`), so a fault in
+//! the pipeline shows once, with how many slides it touched, rather than on
+//! every slide.
+//!
+//! **Certification** ([`certificate`]) lists every slide with what makes
+//! its status checkable: the file's fingerprint as checked, the rules and
+//! time of the check, the findings, the PHI status, who signed it off and
+//! when, any second check and any de-identified copy. It says whether the
+//! whole set is complete (every slide signed off). Values are the masked
+//! ones the report keeps; real values never leave the slide's file.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::project::{KEY_PHI_REPORT, SOURCE_PHI, Slide};
+use crate::review::{self, KEY_AT, KEY_BY};
+use crate::review_sheet::{KEY_OUTCOME, KEY_SECOND, KEY_SECOND_AT, KEY_SECOND_BY};
+
+/// A slide's triage bucket, riskiest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bucket {
+    NotChecked,
+    Writing,
+    Leak,
+    Marks,
+    Clean,
+    SignedOff,
+}
+
+impl Bucket {
+    pub const ALL: [Bucket; 6] = [
+        Bucket::NotChecked,
+        Bucket::Writing,
+        Bucket::Leak,
+        Bucket::Marks,
+        Bucket::Clean,
+        Bucket::SignedOff,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Bucket::NotChecked => "not_checked",
+            Bucket::Writing => "writing",
+            Bucket::Leak => "leak",
+            Bucket::Marks => "marks",
+            Bucket::Clean => "clean",
+            Bucket::SignedOff => "signed_off",
+        }
+    }
+}
+
+/// One finding as the stored report keeps it.
+#[derive(Debug, Clone)]
+struct Found {
+    location: String,
+    kind: String,
+    severity: String,
+}
+
+/// The stored report's findings, or `None` when the slide was never checked.
+fn findings(slide: &Slide) -> Option<(Value, Vec<Found>)> {
+    let report: Value = slide
+        .metadata
+        .iter()
+        .find(|kv| kv.source == SOURCE_PHI && kv.key == KEY_PHI_REPORT)
+        .and_then(|kv| serde_json::from_str(&kv.value).ok())?;
+    let list = report["findings"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|f| Found {
+                    location: f["location"].as_str().unwrap_or_default().to_owned(),
+                    kind: f["kind"].as_str().unwrap_or_default().to_owned(),
+                    severity: f["severity"].as_str().unwrap_or_default().to_owned(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some((report, list))
+}
+
+/// A finding on the slide itself (the overview pass): writing or a mark.
+fn on_slide(f: &Found) -> bool {
+    f.location.starts_with("image/overview/")
+}
+
+fn is_mark(f: &Found) -> bool {
+    f.location.starts_with("image/overview/ink")
+}
+
+/// A location with its indexes taken out (`tiff/ifd[2]/tag 306` becomes
+/// `tiff/ifd[]/tag 306`), so the same field on different pages and slides
+/// counts once.
+pub fn field_of(location: &str) -> String {
+    let mut out = String::with_capacity(location.len());
+    let mut in_index = false;
+    for c in location.chars() {
+        match c {
+            '[' => {
+                in_index = true;
+                out.push('[');
+            }
+            ']' => {
+                in_index = false;
+                out.push(']');
+            }
+            _ if in_index => {}
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The bucket a slide is in.
+pub fn bucket(slide: &Slide) -> Bucket {
+    if review::pair(slide, KEY_OUTCOME).is_some() {
+        return Bucket::SignedOff;
+    }
+    let Some((_, found)) = findings(slide) else {
+        return Bucket::NotChecked;
+    };
+    if found.iter().any(|f| on_slide(f) && !is_mark(f)) {
+        Bucket::Writing
+    } else if found.iter().any(|f| !on_slide(f)) {
+        Bucket::Leak
+    } else if !found.is_empty() {
+        Bucket::Marks
+    } else {
+        Bucket::Clean
+    }
+}
+
+/// Sort a project's slides into buckets, by case, with the leaks grouped
+/// by field. `phi` gives each slide's PHI status by id (slides not in it
+/// are left without one). At most `examples` slide names are listed per
+/// leak.
+pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize) -> Value {
+    let mut counts: BTreeMap<Bucket, usize> = Bucket::ALL.iter().map(|b| (*b, 0)).collect();
+    let mut cases: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    let mut case_bucket: BTreeMap<String, Bucket> = BTreeMap::new();
+    // (kind, field) -> (slides, example names)
+    let mut leaks: BTreeMap<(String, String), (usize, Vec<String>)> = BTreeMap::new();
+    for s in slides {
+        let b = bucket(s);
+        *counts.entry(b).or_default() += 1;
+        let found = findings(s).map(|(_, f)| f).unwrap_or_default();
+        if b != Bucket::SignedOff {
+            let mut seen = std::collections::BTreeSet::new();
+            for f in found.iter().filter(|f| !on_slide(f)) {
+                let k = (f.kind.clone(), field_of(&f.location));
+                if seen.insert(k.clone()) {
+                    let e = leaks.entry(k).or_default();
+                    e.0 += 1;
+                    if e.1.len() < examples {
+                        e.1.push(s.name.clone());
+                    }
+                }
+            }
+        }
+        let case = crate::work::case_of(s);
+        let worst = case_bucket.entry(case.clone()).or_insert(b);
+        if b < *worst {
+            *worst = b;
+        }
+        let mut kinds: Vec<&str> = found.iter().map(|f| f.kind.as_str()).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        let high = found.iter().filter(|f| f.severity == "high").count();
+        let mut row = json!({
+            "id": s.id,
+            "name": s.name,
+            "bucket": b.id(),
+            "findings": found.len(),
+            "high": high,
+            "kinds": kinds,
+        });
+        if let Some(p) = phi.get(&s.id) {
+            row["phi"] = json!(p);
+        }
+        cases.entry(case).or_default().push(row);
+    }
+    let mut case_list: Vec<(Bucket, String, Vec<Value>)> = cases
+        .into_iter()
+        .map(|(c, rows)| (case_bucket[&c], c, rows))
+        .collect();
+    // Riskiest cases first, then by name.
+    case_list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    let mut case_counts: BTreeMap<Bucket, usize> = Bucket::ALL.iter().map(|b| (*b, 0)).collect();
+    for (b, _, _) in &case_list {
+        *case_counts.entry(*b).or_default() += 1;
+    }
+    let mut leak_list: Vec<Value> = leaks
+        .into_iter()
+        .map(|((kind, field), (n, ex))| json!({ "kind": kind, "field": field, "slides": n, "examples": ex }))
+        .collect();
+    leak_list.sort_by(|a, b| b["slides"].as_u64().cmp(&a["slides"].as_u64()));
+    let as_map = |m: &BTreeMap<Bucket, usize>| -> Value {
+        Value::Object(
+            m.iter()
+                .map(|(b, n)| (b.id().to_owned(), json!(n)))
+                .collect(),
+        )
+    };
+    json!({
+        "slides": slides.len(),
+        "cases": case_list.len(),
+        "buckets": as_map(&counts),
+        "case_buckets": as_map(&case_counts),
+        "leaks": leak_list,
+        "by_case": case_list
+            .into_iter()
+            .map(|(b, c, rows)| json!({ "case": c, "bucket": b.id(), "slides": rows }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+/// Columns of the certificate's CSV, in order.
+pub const CERTIFICATE_COLUMNS: [&str; 18] = [
+    "case",
+    "slide_id",
+    "name",
+    "file_size",
+    "file_head_sha256",
+    "checked_at",
+    "rules",
+    "findings",
+    "phi",
+    "outcome",
+    "signed_by",
+    "signed_at",
+    "second_check",
+    "second_by",
+    "second_at",
+    "copy_slide",
+    "is_copy",
+    "file_changed",
+];
+
+/// Every slide with what makes its PHI status checkable, and whether the
+/// set is complete (every slide signed off, none still needing a copy
+/// without one). `phi` is each slide's PHI status by id.
+pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
+    let mut rows = Vec::with_capacity(slides.len());
+    let (mut signed, mut copies_missing) = (0, 0);
+    for s in slides {
+        let report = findings(s);
+        let file = report.as_ref().map(|(r, _)| r["file"].clone());
+        let outcome = review::pair(s, KEY_OUTCOME).unwrap_or_default();
+        let copy_slide = review::pair(s, crate::review_sheet::KEY_COPY_SLIDE).unwrap_or_default();
+        if !outcome.is_empty() {
+            signed += 1;
+            if outcome == "contains_phi" && copy_slide.is_empty() {
+                copies_missing += 1;
+            }
+        }
+        let p = |k: &str| review::pair(s, k).unwrap_or_default().to_owned();
+        let row = json!({
+            "case": crate::work::case_of(s),
+            "slide_id": s.id,
+            "name": s.name,
+            "file_size": file.as_ref().and_then(|f| f["size"].as_u64()),
+            "file_head_sha256": file.as_ref().and_then(|f| f["head_sha256"].as_str().map(str::to_owned)),
+            "checked_at": report.as_ref().and_then(|(r, _)| r["checked_at"].as_str().map(str::to_owned)),
+            "rules": report
+                .as_ref()
+                .and_then(|(r, _)| r["rules_version"].as_str().map(str::to_owned))
+                .or_else(|| {
+                    s.metadata
+                        .iter()
+                        .find(|kv| kv.source == SOURCE_PHI && kv.key == crate::phi_rules::KEY_RULES)
+                        .map(|kv| kv.value.clone())
+                }),
+            "findings": report.as_ref().map(|(_, f)| f.len()),
+            "phi": phi.get(&s.id).cloned().unwrap_or_else(|| "unknown".into()),
+            "outcome": outcome,
+            "signed_by": if outcome.is_empty() { String::new() } else { p(KEY_BY) },
+            "signed_at": if outcome.is_empty() { String::new() } else { p(KEY_AT) },
+            "second_check": p(KEY_SECOND),
+            "second_by": p(KEY_SECOND_BY),
+            "second_at": p(KEY_SECOND_AT),
+            "copy_slide": copy_slide,
+            "is_copy": !p("review.copy_profile").is_empty(),
+            // Filled in by whoever can read the files (`mark_changed`).
+            "file_changed": Value::Null,
+        });
+        rows.push(row);
+    }
+    rows.sort_by(|a, b| {
+        (a["case"].as_str(), a["name"].as_str()).cmp(&(b["case"].as_str(), b["name"].as_str()))
+    });
+    json!({
+        "slides": slides.len(),
+        "signed_off": signed,
+        "not_signed_off": slides.len() - signed,
+        "copies_missing": copies_missing,
+        "complete": signed == slides.len() && copies_missing == 0 && !slides.is_empty(),
+        "rows": rows,
+    })
+}
+
+/// Record, on a certificate, which slides' files changed since their
+/// check (slide id to reason): such a set is not complete until they are
+/// checked and signed off again.
+pub fn mark_changed(cert: &mut Value, changed: &BTreeMap<String, String>) {
+    let mut n = 0;
+    if let Some(rows) = cert["rows"].as_array_mut() {
+        for r in rows {
+            let id = r["slide_id"].as_str().unwrap_or_default().to_owned();
+            match changed.get(&id) {
+                Some(why) => {
+                    r["file_changed"] = json!(why);
+                    n += 1;
+                }
+                None => r["file_changed"] = json!(""),
+            }
+        }
+    }
+    cert["verified"] = json!(true);
+    cert["files_changed"] = json!(n);
+    if n > 0 {
+        cert["complete"] = json!(false);
+    }
+}
+
+/// The certificate's rows as CSV text, with [`CERTIFICATE_COLUMNS`].
+pub fn certificate_csv(cert: &Value) -> String {
+    let mut out = CERTIFICATE_COLUMNS.join(",");
+    out.push('\n');
+    for r in cert["rows"].as_array().into_iter().flatten() {
+        let cells: Vec<String> = CERTIFICATE_COLUMNS
+            .iter()
+            .map(|c| {
+                let v = match &r[*c] {
+                    Value::Null => String::new(),
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                csv_cell(&v)
+            })
+            .collect();
+        out.push_str(&cells.join(","));
+        out.push('\n');
+    }
+    out
+}
+
+fn csv_cell(v: &str) -> String {
+    // A leading = + - @ would be a formula in a spreadsheet.
+    let v = if v.starts_with(['=', '+', '-', '@']) {
+        format!("'{v}")
+    } else {
+        v.to_owned()
+    };
+    if v.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", v.replace('"', "\"\""))
+    } else {
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project::KeyValue;
+
+    fn slide(id: &str, case: &str, report: Option<Value>, review: &[(&str, &str)]) -> Slide {
+        let mut s = Slide {
+            id: id.into(),
+            name: format!("{id}.ome.zarr"),
+            ..Default::default()
+        };
+        s.metadata.push(KeyValue {
+            key: crate::setup::CASE_KEY.into(),
+            value: case.into(),
+            source: String::new(),
+        });
+        if let Some(r) = report {
+            s.metadata.push(KeyValue {
+                key: KEY_PHI_REPORT.into(),
+                value: r.to_string(),
+                source: SOURCE_PHI.into(),
+            });
+        }
+        for (k, v) in review {
+            s.metadata.push(KeyValue {
+                key: (*k).into(),
+                value: (*v).into(),
+                source: review::SOURCE.into(),
+            });
+        }
+        s
+    }
+
+    fn report(findings: &[(&str, &str, &str)]) -> Value {
+        json!({
+            "checked_at": "2026-12-18T10:00:00Z",
+            "rules_version": "2026-12-15.1+site:submission-2026-12-18.1",
+            "file": {"size": 1234, "head_sha256": "ab12"},
+            "findings": findings.iter().map(|(l, k, s)| json!({"location": l, "kind": k, "severity": s})).collect::<Vec<_>>(),
+        })
+    }
+
+    fn set() -> Vec<Slide> {
+        vec![
+            slide(
+                "he1",
+                "C1",
+                Some(report(&[("image/label/present", "label-image", "medium")])),
+                &[],
+            ),
+            slide("mif1", "C1", Some(report(&[])), &[]),
+            slide(
+                "he2",
+                "C2",
+                Some(report(&[("image/overview/ink[0]", "pen-mark", "low")])),
+                &[],
+            ),
+            slide(
+                "he3",
+                "C3",
+                Some(report(&[
+                    ("image/overview/writing[0]", "possible-writing", "medium"),
+                    ("image/label/present", "label-image", "medium"),
+                ])),
+                &[],
+            ),
+            slide("mif3", "C3", None, &[]),
+            slide(
+                "he4",
+                "C4",
+                Some(report(&[])),
+                &[
+                    (KEY_OUTCOME, "deidentified"),
+                    (KEY_BY, "alex"),
+                    (KEY_AT, "2026-12-18T11:00:00Z"),
+                ],
+            ),
+            slide(
+                "he5",
+                "C5",
+                Some(report(&[
+                    ("tiff/ifd[0]/tag 306", "date", "high"),
+                    ("tiff/ifd[1]/tag 306", "date", "high"),
+                ])),
+                &[],
+            ),
+        ]
+    }
+
+    #[test]
+    fn slides_fall_in_the_riskiest_bucket() {
+        let s = set();
+        let b: Vec<Bucket> = s.iter().map(bucket).collect();
+        assert_eq!(
+            b,
+            [
+                Bucket::Leak,
+                Bucket::Clean,
+                Bucket::Marks,
+                Bucket::Writing,
+                Bucket::NotChecked,
+                Bucket::SignedOff,
+                Bucket::Leak
+            ]
+        );
+    }
+
+    #[test]
+    fn triage_groups_cases_and_leaks() {
+        let t = triage(&set(), &BTreeMap::new(), 5);
+        assert_eq!(t["buckets"]["leak"], 2);
+        assert_eq!(t["buckets"]["clean"], 1);
+        // C3 has a slide not checked: the riskiest case comes first.
+        assert_eq!(t["by_case"][0]["case"], "C3");
+        assert_eq!(t["by_case"][0]["bucket"], "not_checked");
+        assert_eq!(t["case_buckets"]["signed_off"], 1);
+        // The label left in two slides is one leak; the date field on two
+        // pages of one slide counts that slide once.
+        let leaks = t["leaks"].as_array().unwrap();
+        let label = leaks.iter().find(|l| l["kind"] == "label-image").unwrap();
+        assert_eq!(label["slides"], 2);
+        assert_eq!(label["field"], "image/label/present");
+        let date = leaks.iter().find(|l| l["kind"] == "date").unwrap();
+        assert_eq!(
+            (date["slides"].as_u64(), date["field"].as_str()),
+            (Some(1), Some("tiff/ifd[]/tag 306"))
+        );
+    }
+
+    #[test]
+    fn the_certificate_lists_each_slide_and_says_when_it_is_complete() {
+        let phi = BTreeMap::from([("he4".to_owned(), "deidentified".to_owned())]);
+        let c = certificate(&set(), &phi);
+        assert_eq!(c["slides"], 7);
+        assert_eq!(c["signed_off"], 1);
+        assert_eq!(c["complete"], false);
+        let he4 = c["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["slide_id"] == "he4")
+            .unwrap();
+        assert_eq!(he4["signed_by"], "alex");
+        assert_eq!(he4["phi"], "deidentified");
+        assert_eq!(he4["file_head_sha256"], "ab12");
+        assert_eq!(he4["rules"], "2026-12-15.1+site:submission-2026-12-18.1");
+        let csv = certificate_csv(&c);
+        assert!(csv.starts_with("case,slide_id,name,"));
+        assert_eq!(csv.lines().count(), 8);
+
+        let done = vec![slide(
+            "a",
+            "C",
+            Some(report(&[])),
+            &[(KEY_OUTCOME, "deidentified")],
+        )];
+        let mut c = certificate(&done, &BTreeMap::new());
+        assert_eq!(c["complete"], true);
+        mark_changed(
+            &mut c,
+            &BTreeMap::from([("a".to_owned(), "its size changed".to_owned())]),
+        );
+        assert_eq!(
+            (c["complete"].as_bool(), c["files_changed"].as_u64()),
+            (Some(false), Some(1))
+        );
+        assert!(certificate_csv(&c).contains("its size changed"));
+
+        let done = vec![slide(
+            "a",
+            "C",
+            Some(report(&[])),
+            &[(KEY_OUTCOME, "deidentified")],
+        )];
+        assert_eq!(certificate(&done, &BTreeMap::new())["complete"], true);
+        let needs_copy = vec![slide(
+            "a",
+            "C",
+            Some(report(&[])),
+            &[(KEY_OUTCOME, "contains_phi")],
+        )];
+        let c = certificate(&needs_copy, &BTreeMap::new());
+        assert_eq!(
+            (c["complete"].as_bool(), c["copies_missing"].as_u64()),
+            (Some(false), Some(1))
+        );
+    }
+
+    #[test]
+    fn csv_cells_are_quoted_and_never_formulas() {
+        assert_eq!(csv_cell("a,b"), "\"a,b\"");
+        assert_eq!(csv_cell("=SUM(A1)"), "'=SUM(A1)");
+        assert_eq!(csv_cell("plain"), "plain");
+    }
+}

@@ -747,4 +747,70 @@ fn agents_suggest_and_a_person_signs_off_clean_slides_together() {
         json!({"project": p, "slide": ids[0], "suggestions": []}),
     );
     assert_eq!(r["isError"], true, "{r}");
+
+    // Triage and the certificate over MCP.
+    let tri = ok(&call(&t, at, "phi_triage", json!({"project": p}))).clone();
+    assert_eq!(tri["buckets"]["signed_off"], 2, "{tri}");
+    assert_eq!(tri["buckets"]["marks"], 1, "{tri}");
+    assert_eq!(tri["by_case"][0]["bucket"], "marks", "{tri}");
+    let cert = ok(&call(
+        &t,
+        at,
+        "phi_certificate",
+        json!({"project": p, "format": "csv"}),
+    ))
+    .clone();
+    assert_eq!(cert["signed_off"], 2, "{cert}");
+    assert_eq!(cert["complete"], false, "{cert}");
+    assert_eq!(cert["made_by"], "alice");
+    let csv = cert["csv"].as_str().unwrap();
+    assert_eq!(csv.lines().count(), 4, "{csv}");
+    assert!(csv.contains(",deidentified,deidentified,alice,"), "{csv}");
+    let log = call(&t, at, "audit_log", json!({"project": p}));
+    assert!(log.to_string().contains("phi_certificate"), "{log}");
+
+    // A file changed after it was checked: the certificate, verifying,
+    // says so, and the set is not complete.
+    let report_of = |id: &str| {
+        let s = pollster::block_on(ProjectStore::get_slide(&alice, &p, &id.to_owned())).unwrap();
+        s.metadata
+            .iter()
+            .find(|kv| kv.key == "PHI report")
+            .map(|kv| kv.value.clone())
+            .unwrap()
+    };
+    let real = patina_phi::fingerprint(std::path::Path::new(&paths[1]));
+    let mut r1: Value = serde_json::from_str(&report_of(&ids[1])).unwrap();
+    r1["file"] = serde_json::to_value(&real).unwrap();
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&ids[1]),
+        "phi",
+        &[("PHI report".to_owned(), r1.to_string())],
+    ))
+    .unwrap();
+    let cert = ok(&call(
+        &t,
+        at,
+        "phi_certificate",
+        json!({"project": p, "verify": true}),
+    ))
+    .clone();
+    assert_eq!(cert["files_changed"], 0, "{cert}");
+    std::fs::write(std::path::Path::new(&paths[1]).join(".zattrs"), b"{}").unwrap();
+    let cert = ok(&call(
+        &t,
+        at,
+        "phi_certificate",
+        json!({"project": p, "verify": true}),
+    ))
+    .clone();
+    assert_eq!(cert["files_changed"], 1, "{cert}");
+    let row = cert["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["slide_id"] == ids[1].as_str())
+        .unwrap();
+    assert_eq!(row["file_changed"], "its size changed", "{row}");
 }

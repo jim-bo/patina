@@ -30,6 +30,7 @@ pub mod markers;
 pub mod metadata_csv;
 pub mod multiplex;
 pub mod phi_rules;
+pub mod phi_triage;
 pub mod pixel_classifier;
 pub mod project;
 pub mod review;

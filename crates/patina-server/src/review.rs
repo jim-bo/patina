@@ -567,6 +567,16 @@ pub(crate) async fn answer(
     Ok(Json(sheet_json(&h, &s.id).await?))
 }
 
+/// Why a slide's file changed since its PHI check, read off the thread
+/// that serves requests: a folder's fingerprint walks its files.
+pub(crate) async fn file_changed(s: &Slide) -> Option<String> {
+    let s = s.clone();
+    tokio::task::spawn_blocking(move || patina_phi::changed_since_check(&s))
+        .await
+        .ok()
+        .flatten()
+}
+
 #[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct SuggestItem {
     /// The item's key, as the sheet lists it.
@@ -696,8 +706,13 @@ pub(crate) async fn sign_off_clean(
             }
         };
         let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
-        if !sheet::clean(&built) {
-            let why = sheet::not_clean_reason(&built);
+        let changed = if sheet::clean(&built) {
+            file_changed(&s).await
+        } else {
+            None
+        };
+        if !sheet::clean(&built) || changed.is_some() {
+            let why = changed.unwrap_or_else(|| sheet::not_clean_reason(&built).to_owned());
             skipped.push(json!({ "slide": s.id, "name": s.name, "why": why }));
             continue;
         }
@@ -765,6 +780,9 @@ pub(crate) async fn sign_off(
     let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
     let (state, pairs) = sheet::sign_off(&built, &c.user.login, Some(db::now()), b.note.clone())
         .map_err(ApiError::bad)?;
+    if let Some(why) = file_changed(&s).await {
+        return Err(ApiError::bad(why));
+    }
     h.store
         .set_metadata(&p_id(&h), std::slice::from_ref(&s.id), SOURCE, &pairs)
         .await?;

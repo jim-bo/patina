@@ -271,6 +271,41 @@ label and a thumbnail of the tissue identify no one; a submission should
 have none of them at all, so each one is a sign the pipeline let something
 through.
 
+### Triage and the certificate
+
+Over many cases, two read-only views come from what is stored on each
+slide (no file is read):
+
+- **Triage** (`GET /api/v1/projects/{p}/phi/triage`, MCP `phi_triage`)
+  puts every slide in one bucket, riskiest first: `not_checked`; `writing`
+  (possible writing or text on the slide itself); `leak` (a metadata
+  field, the file name, or a label, macro or thumbnail flagged, which in a
+  pipeline's output means something it should have removed); `marks` (only
+  pen marks); `clean` (nothing found); `signed_off`. Cases are listed with
+  their worst bucket. **Leaks** are grouped by kind and field across all
+  slides (`tiff/ifd[]/tag 306` counts once however many pages and slides
+  carry it), with how many slides each touched and example names, so a
+  fault in the pipeline shows once. An agent uses it to plan: tag slides
+  by bucket, suggest answers ([review.md](review.md#suggested-answers-and-slides-with-nothing-found)),
+  and report the leaks. A person signs the clean slides off together from
+  My work.
+- **Certificate** (`GET .../phi/certificate`, MCP `phi_certificate`)
+  lists every slide with its case, the file's fingerprint as checked, when
+  and under which rules it was checked, its findings, PHI status, who
+  signed it off and when, any second check and any de-identified copy, and
+  says whether the set is `complete`: every slide signed off and every
+  slide that needs a copy has one. `format=csv` adds the rows as CSV.
+  `verify=true` fingerprints every file again and marks the ones that
+  changed since their check (`file_changed`), which makes the set
+  incomplete. Each call is audited as `phi_certificate`.
+
+A report's fingerprint is the file's size, a SHA-256 of its first and its
+last MiB (TIFF tags are often at the end), or, for a folder such as an
+OME-Zarr, a SHA-256 of every file's name and size and one of its attribute
+files' contents. **Signing off is refused when the file changed since its
+check** (on a server and on this computer): check it again first. The
+modification time is not compared, since copying a file changes it.
+
 The overview ink pass runs on brightfield (RGB) slides only. A
 fluorescence slide (multiplex, OME-Zarr or OME-TIFF with named channels)
 gets no ink pass: marker ink does not show in fluorescence, and its

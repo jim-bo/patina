@@ -42,7 +42,9 @@ poll job_status, then read detections_summary. To set up a study: create_project
 with list_server_files, then register_slides with each slide's case, a dataset and tags (the tag \
 needs-review queues slides for review). Registered slides are checked for PHI in a \
 background job (phi_check runs it again); phi_status shows each slide's PHI status and set_phi can \
-flag slides but never clear them. To work through a review queue: review_start, then for each slide \
+flag slides but never clear them. For a large review, phi_triage sorts slides into buckets by case \
+and groups pipeline leaks by field; phi_certificate lists each slide's check and sign-off and says \
+whether the set is complete. To work through a review queue: review_start, then for each slide \
 in review_status look at it with get_tile (and its Candidate boxes with get_annotations), record \
 review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
 review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
@@ -774,6 +776,58 @@ const TOOLS: &[Tool] = &[
                 format!("{}/phi/check", project(a)?),
                 json!({ "slides": strings(a, "slides") }),
             ))
+        },
+    },
+    Tool {
+        name: "phi_triage",
+        title: "PHI triage",
+        description: "Sort a project's slides into PHI triage buckets from their stored checks, riskiest first: not_checked, writing (possible writing or text on the slide itself), leak (a metadata field, the file name or a label, macro or thumbnail flagged: in files a de-identification pipeline made, something it should have removed), marks (only pen marks), clean (nothing found: a person signs these off together from My work) and signed_off. Returns counts per bucket (slides and cases), every case with its worst bucket and its slides (bucket, findings, kinds, PHI status), and leaks grouped by kind and field across all slides with how many slides each touched and example names, so a pipeline fault shows once. Masked values only. Use it to plan a review: tag slides by bucket (tag_slides), suggest answers on marks and leaks (suggest_answers), and report the leaks to whoever runs the pipeline.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "examples": { "type": "integer", "description": "Example slide names per leak (default 5, at most 50)." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut path = format!("{}/phi/triage", project(a)?);
+            if let Some(n) = a["examples"].as_u64() {
+                path += &format!("?examples={n}");
+            }
+            Ok(ApiCall::get(path))
+        },
+    },
+    Tool {
+        name: "phi_certificate",
+        title: "PHI certificate",
+        description: "A project's PHI certificate: every slide with its case, the file's fingerprint (size and SHA-256 of its start) as checked, when and under which rules it was checked, how many findings, its PHI status, who signed it off and when, any second check and any de-identified copy; and whether the set is complete (every slide signed off and every slide needing a copy has one). format csv adds the rows as CSV text; verify true fingerprints every file again and marks those changed since their check (file_changed), which makes the set incomplete until they are checked and signed off again. Read only; each call is in the audit log.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "format": { "type": "string", "enum": ["json", "csv"], "description": "csv adds the rows as CSV text (default json)." },
+                    "verify": { "type": "boolean", "description": "Fingerprint every file again (slower: reads the start and end of each file)." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = Vec::new();
+            if a["format"].as_str() == Some("csv") {
+                q.push("format=csv");
+            }
+            if a["verify"].as_bool() == Some(true) {
+                q.push("verify=true");
+            }
+            let mut path = format!("{}/phi/certificate", project(a)?);
+            if !q.is_empty() {
+                path += &format!("?{}", q.join("&"));
+            }
+            Ok(ApiCall::get(path))
         },
     },
     Tool {
