@@ -42,15 +42,21 @@ fn colour_of(hex: Option<&str>) -> Color32 {
 
 /// The browser: tree, grid and details.
 pub fn browser(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    // Long names and paths (a TCGA barcode, an s3:// URL) must not widen
+    // the side panels over the grid (N43): each keeps to a share of the
+    // window and cuts what doesn't fit.
+    let max = (ui.available_width() * 0.3).max(240.0);
     egui::Panel::left("project-tree")
         .resizable(true)
         .default_size(210.0)
+        .max_size(max)
         .show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| tree(ui, p, pending));
         });
     egui::Panel::right("project-details")
         .resizable(true)
         .default_size(300.0)
+        .max_size(max)
         .show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| details(ui, p, pending));
         });
@@ -1083,7 +1089,7 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                         ui.label(RichText::new(format!("On the server ({host})")).small())
                             .on_hover_text("The server keeps the file's path private.");
                     } else {
-                        ui.label(RichText::new(&s.uri).small())
+                        ui.add(egui::Label::new(RichText::new(&s.uri).small()).truncate())
                             .on_hover_text(&s.uri);
                     }
                     if let Some(e) = p.unreadable.get(&s.id) {

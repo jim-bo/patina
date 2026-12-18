@@ -489,3 +489,41 @@ fn brushing_in_plots_selects_cells_everywhere() {
     settle(&mut h);
     snapshot(&mut h, "explore-panel");
 }
+
+/// N14: panels for detections are put away on a slide without any, so
+/// they don't eat its canvas, and come back with the next detections.
+#[test]
+fn detection_panels_make_way_on_a_slide_without_cells() {
+    let hidden =
+        |h: &mut Harness<'_, ViewerApp>| h.state().state_json()["hidden_layers"].to_string();
+    // Open (toggle) a panel unless it is open already.
+    let open = |h: &mut Harness<'_, ViewerApp>, cmd: &str, layer: &str| {
+        if hidden(h).contains(layer) {
+            run(h, cmd, json!({}));
+        }
+        h.run_steps(2);
+        assert!(!hidden(h).contains(layer), "{layer}");
+    };
+    let mut h = harness();
+    assert!(cells(&mut h) > 0);
+    open(&mut h, "explore.panel", "ExplorePanel");
+    open(&mut h, "view.measurements", "MeasurementPanel");
+
+    run(&mut h, "file.demo", json!({}));
+    settle(&mut h);
+    let st = hidden(&mut h);
+    for l in ["ExplorePanel", "MeasurementPanel", "GatingPanel"] {
+        assert!(st.contains(l), "{l} still open: {st}");
+    }
+    // Opened again by the person, it stays open.
+    open(&mut h, "explore.panel", "ExplorePanel");
+    h.run_steps(4);
+    assert!(!hidden(&mut h).contains("ExplorePanel"));
+
+    // Back on a slide with cells, the table returns.
+    run(&mut h, "file.demo-multiplex", json!({}));
+    settle(&mut h);
+    assert!(cells(&mut h) > 0);
+    h.run_steps(2);
+    assert!(!hidden(&mut h).contains("MeasurementPanel"));
+}

@@ -644,6 +644,9 @@ struct State {
     renderer: Option<TileRenderer>,
     adjust: DisplayAdjust,
     hidden: HashSet<Layer>,
+    /// Detection panels the person had open that a slide without
+    /// detections put away; they come back with the next detections (N14).
+    put_away: Vec<Layer>,
     /// Detection sources and classes switched off in the layer list.
     det_filter: analysis::DetectionFilter,
     /// The layer list's detection counts, by detections generation: a
@@ -1038,6 +1041,32 @@ impl State {
         self.lens.reset();
         self.selected_channel = 0;
         self.readout = None;
+        self.fit_detection_panels(true);
+    }
+
+    /// Put away the detection panels (table, Explore, gating) on a slide
+    /// they don't apply to, so they don't eat the canvas; bring back the
+    /// ones the person had open once the slide has detections (N14).
+    /// Only puts away when `put_away` (on opening a slide), so a panel the
+    /// person opens again stays open.
+    fn fit_detection_panels(&mut self, put_away: bool) {
+        let Some(s) = &self.slide else { return };
+        let has = !s.detections.is_empty() || self.analysis.is_some();
+        let multiplex = !s.info().channels.is_rgb();
+        for l in [
+            Layer::MeasurementPanel,
+            Layer::ExplorePanel,
+            Layer::GatingPanel,
+        ] {
+            let applies = has && (l != Layer::GatingPanel || multiplex);
+            if put_away && !applies && !self.hidden.contains(&l) {
+                self.hidden.insert(l);
+                self.put_away.push(l);
+            } else if applies && let Some(i) = self.put_away.iter().position(|k| *k == l) {
+                self.put_away.remove(i);
+                self.hidden.remove(&l);
+            }
+        }
     }
 
     /// Open a slide file or, for `http(s)://` targets, a server slide.
@@ -2420,6 +2449,7 @@ impl Viewer for State {
         }
         let generation = s.annotations.generation();
         let saved_detections = s.detections.generation();
+        self.fit_detection_panels(true);
         let restored = display.is_some();
         self.apply_display(display);
         let saved_display = self.display_settings();
@@ -3544,6 +3574,7 @@ impl ViewerApp {
                 renderer,
                 adjust: options.adjust.unwrap_or_default().clamped(),
                 hidden,
+                put_away: Vec::new(),
                 det_filter: Default::default(),
                 det_summary: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
@@ -4422,6 +4453,8 @@ impl ViewerApp {
             .resizable(true)
             // Channel rows need more room than brightfield controls.
             .default_size(if multi { 340.0 } else { 280.0 })
+            // A long slide name or path must not take the canvas (N43).
+            .max_size((ui.available_width() * 0.5).max(360.0))
             .show(ui, |ui| {
                 // Review mode needs its section, so it keeps the panel open.
                 if !reviewing {
@@ -8344,6 +8377,9 @@ impl eframe::App for ViewerApp {
         // and Sign off are.
         self.state.toasts.show(&ctx, now, self.state.side_width);
         self.state.project_autosave(now, false);
+        if !self.state.put_away.is_empty() {
+            self.state.fit_detection_panels(false);
+        }
         self.state.sync_annotations(now);
         if self
             .state

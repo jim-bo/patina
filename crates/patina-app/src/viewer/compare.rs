@@ -166,6 +166,9 @@ pub(super) struct CompareState {
     hover: Option<(usize, Vec2)>,
     /// Screen rect of each pane last frame.
     pub rects: Vec<ERect>,
+    /// Panels folded away to make room for more than one pane, opened
+    /// again when the layout goes back to one.
+    pub folded: Vec<Layer>,
 }
 
 impl CompareState {
@@ -503,6 +506,31 @@ fn paint_overlay(
 }
 
 impl State {
+    /// Side panels squeeze every pane, so with more than one pane they
+    /// fold to their rails; back to one pane, the ones folded here come
+    /// back (N33).
+    fn make_room_for_panes(&mut self) {
+        if self.compare.pane_count() > 1 {
+            for l in [
+                Layer::SlidePanel,
+                Layer::AdjustPanel,
+                Layer::AnnotationPanel,
+                Layer::MeasurementPanel,
+                Layer::ExplorePanel,
+                Layer::GatingPanel,
+            ] {
+                if self.layer_visible(l) {
+                    self.set_layer_visible(l, false);
+                    self.compare.folded.push(l);
+                }
+            }
+        } else {
+            for l in std::mem::take(&mut self.compare.folded) {
+                self.set_layer_visible(l, true);
+            }
+        }
+    }
+
     /// Map a point on pane `from`'s slide to pane `to`'s, by the link mode.
     pub(super) fn link_map(&self, from: usize, to: usize, p: Vec2) -> Option<Vec2> {
         let (fi, ti) = (self.pane_info(from)?, self.pane_info(to)?);
@@ -1044,6 +1072,7 @@ impl State {
                 self.compare.cols = cols;
                 self.compare.panes.resize_with(rows * cols - 1, || None);
                 self.compare.last.clear();
+                self.make_room_for_panes();
                 Ok(self.compare_json())
             }
             "open" => {
@@ -1062,6 +1091,7 @@ impl State {
                     self.compare.rows = need.div_ceil(4);
                     let n = self.compare.pane_count();
                     self.compare.panes.resize_with(n - 1, || None);
+                    self.make_room_for_panes();
                 }
                 let id = self.resolve_slide(target)?;
                 let slide = self.load_slide(&id)?;
