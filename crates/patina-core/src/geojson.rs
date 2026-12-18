@@ -77,7 +77,7 @@ pub fn merge(base: &[Value], mine: &[Value], theirs: &[Value]) -> (Vec<Value>, M
                 }
                 out.push(mine_f.clone());
             }
-            (_, Some(mine_f)) if b.get(&k).is_none() && mine_f != f => {
+            (_, Some(mine_f)) if !b.contains_key(&k) && mine_f != f => {
                 // Made on both sides with the same id: keep ours.
                 report.both += 1;
                 out.push(mine_f.clone());
