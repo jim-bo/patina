@@ -399,6 +399,99 @@
     { capture: true },
   );
 
+  // ---- the viewer relay ----
+  //
+  // With "Let AI agents drive this tab" on (Settings), the tab joins the
+  // server's viewer relay: a WebSocket to /api/v1/viewers/connect, signed
+  // in with the session cookie, so an agent using the server's MCP
+  // (patina-server), signed in as the same person, can call this tab's
+  // tools. Calls run through patina.call, as WebMCP's do. The viewer asks
+  // with a "patina-relay" event and hears back through
+  // patina_relay_status.
+
+  let relaySock = null;
+  let relayWanted = false;
+  let relayBackoff = 1000;
+
+  function relayStatus(s) {
+    try {
+      bindings?.patina_relay_status(s);
+    } catch {
+      // Still starting.
+    }
+  }
+
+  function relayConnect() {
+    if (!relayWanted || relaySock) return;
+    const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+    relayStatus("connecting");
+    const ws = new WebSocket(`${scheme}${location.host}/api/v1/viewers/connect`);
+    relaySock = ws;
+    ws.onopen = () => {
+      const tools = patina.tools().map(({ name, title, description, inputSchema, annotations }) => ({
+        name,
+        title,
+        description,
+        inputSchema,
+        annotations,
+      }));
+      ws.send(
+        JSON.stringify({
+          type: "hello",
+          name: `Patina in a browser tab (${document.title || location.host})`,
+          kind: "web",
+          version: "",
+          server: location.origin,
+          tools,
+        }),
+      );
+    };
+    ws.onmessage = async (ev) => {
+      let m;
+      try {
+        m = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (m.type === "welcome") {
+        relayBackoff = 1000;
+        relayStatus(`connected ${m.id}`);
+      } else if (m.type === "call") {
+        relayStatus(`busy ${Date.now()}`);
+        let result;
+        try {
+          result = await call(m.tool, m.arguments || {});
+        } catch (e) {
+          result = { content: [{ type: "text", text: String(e?.message || e) }], isError: true };
+        }
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "result", id: m.id, result }));
+      }
+    };
+    ws.onclose = (ev) => {
+      if (relaySock !== ws) return;
+      relaySock = null;
+      if (relayWanted) {
+        relayStatus(`retrying ${ev.reason || "the connection closed"}`);
+        setTimeout(relayConnect, relayBackoff);
+        relayBackoff = Math.min(relayBackoff * 2, 30000);
+      } else {
+        relayStatus("off");
+      }
+    };
+  }
+
+  addEventListener("patina-relay", (e) => {
+    relayWanted = !!e.detail?.on;
+    if (relayWanted) {
+      relayConnect();
+    } else if (relaySock) {
+      const s = relaySock;
+      relaySock = null;
+      s.close();
+      relayStatus("off");
+    }
+  });
+
   // ---- start ----
 
   async function connect(b) {

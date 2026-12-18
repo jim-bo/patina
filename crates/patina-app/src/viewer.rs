@@ -3619,7 +3619,6 @@ impl ViewerApp {
                 if toggle_browser {
                     self.invoke_ui("project.browser", &Value::Object(Default::default()));
                 }
-                #[cfg(not(target_arch = "wasm32"))]
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.agent_badge(ui);
                 });
@@ -3732,7 +3731,6 @@ impl ViewerApp {
                         self.pending.extend(edits);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        #[cfg(not(target_arch = "wasm32"))]
                         self.agent_badge(ui);
                         let st = &self.state;
                         if let Some(p) = st.project.as_ref()
@@ -3801,6 +3799,8 @@ impl ViewerApp {
                 if self.agent_tx.is_some() {
                     relay_settings(ui, prefs, &self.state.servers, &self.relays);
                 }
+                #[cfg(target_arch = "wasm32")]
+                tab_relay_settings(ui);
             });
         if overview != prefs.overview_visible() {
             self.pending
@@ -7139,6 +7139,68 @@ fn local_server_settings(
             ui.ctx().copy_text(cmd.clone());
         }
     });
+}
+
+/// Settings in the browser: whether agents may drive this tab. Off until
+/// ticked, for this tab only.
+#[cfg(target_arch = "wasm32")]
+fn tab_relay_settings(ui: &mut egui::Ui) {
+    ui.separator();
+    ui.strong("Agents");
+    let status = crate::web::relay_status();
+    let mut on = status != "off";
+    if ui
+        .checkbox(&mut on, "Let AI agents drive this tab")
+        .on_hover_text(
+            "An agent connected to this server's MCP (patina-server), signed in as you, can then \
+             move the view, take screenshots, annotate and build figures in this tab. Each change can be undone.",
+        )
+        .changed()
+    {
+        crate::web::set_relay(on);
+    }
+    if on {
+        let shown = match status.split_once(' ') {
+            Some(("retrying", why)) => format!("not connected: {why}"),
+            _ if status.starts_with("connected") || status.starts_with("busy") => {
+                "connected".into()
+            }
+            _ => "connecting…".into(),
+        };
+        ui.weak(shown);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl ViewerApp {
+    /// "Agents connected" in the bar while this tab is in the relay.
+    fn agent_badge(&mut self, ui: &mut egui::Ui) {
+        let status = crate::web::relay_status();
+        let busy = status
+            .strip_prefix("busy ")
+            .and_then(|t| t.parse::<f64>().ok())
+            .is_some_and(|t| js_sys::Date::now() - t < 5000.0);
+        let text = if busy {
+            "Agent working…"
+        } else if status.starts_with("connected") || status.starts_with("busy") {
+            "Agents connected"
+        } else {
+            return;
+        };
+        if busy {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        if ui
+            .add(egui::Button::new(egui::RichText::new(text).small()).frame(false))
+            .on_hover_text(
+                "AI agents using this server's MCP can drive this tab. Settings turns this off.",
+            )
+            .clicked()
+        {
+            self.settings = true;
+        }
+    }
 }
 
 /// Settings: which servers' agents may drive this window.
