@@ -588,6 +588,9 @@ fn register(r: &mut Registry) {
             }, "required": ["name"]}),
             |v, args| {
                 let name = args["name"].as_str().ok_or("name is required")?.trim().to_owned();
+                if name.is_empty() {
+                    return Err("name is required".into());
+                }
                 let mut g = gating(v);
                 let old = g.phenotypes.iter().find(|p| p.name == name).cloned();
                 let color = match args["color"].as_array() {
@@ -624,6 +627,14 @@ fn register(r: &mut Registry) {
                     negative: list("negative", old.as_ref().map(|o| &o.negative)),
                     parent,
                 };
+                // A phenotype with no markers and no parent would claim
+                // every cell (N12).
+                if p.positive.is_empty() && p.negative.is_empty() && p.parent.is_none() {
+                    return Err(format!(
+                        "{name} needs at least one marker: give positive or negative (for example \
+                         positive [\"CD3\", \"CD8\"]), or a parent"
+                    ));
+                }
                 if let Some(new) = args["rename"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
                     for q in &mut g.phenotypes {
                         if q.parent.as_deref() == Some(name.as_str()) {

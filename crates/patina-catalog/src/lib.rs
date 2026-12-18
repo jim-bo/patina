@@ -290,7 +290,9 @@ impl Entry {
         }
         for r in &self.files {
             Pattern::compile(&r.pattern).map_err(|e| format!("{}: {e}", self.id))?;
-            if !["slide", "annotation", "mask", "sidecar", "other"].contains(&r.role.as_str()) {
+            if !["slide", "annotation", "mask", "sidecar", "cells", "other"]
+                .contains(&r.role.as_str())
+            {
                 return Err(format!("{}: unknown role {:?}", self.id, r.role));
             }
             if !["", "stream", "download"].contains(&r.action.as_str()) {

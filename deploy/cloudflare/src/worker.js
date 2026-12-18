@@ -70,9 +70,20 @@ async function blob(env, entry, request) {
   if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
   const obj = await env.SNAPSHOT.get(entry.blob);
   if (!obj) return error(500, "internal", `snapshot file ${entry.blob} is missing`);
-  return new Response(request.method === "HEAD" ? null : obj.body, {
+  // Cloudflare compresses text on its own but not binary blobs (detection
+  // sets reach 100 MB); gzip those here for browsers that take it.
+  const zip =
+    entry.content_type === "application/octet-stream" &&
+    (entry.bytes ?? 0) > 1024 &&
+    /\bgzip\b/.test(request.headers.get("accept-encoding") ?? "");
+  if (zip) headers["content-encoding"] = "gzip";
+  headers.vary = "accept-encoding";
+  const body = request.method === "HEAD" ? null : zip ? obj.body.pipeThrough(new CompressionStream("gzip")) : obj.body;
+  return new Response(body, {
     status: entry.status ?? 200,
     headers: { "content-type": entry.content_type, ...headers },
+    // Already compressed: the runtime must not do it again.
+    encodeBody: zip ? "manual" : "automatic",
   });
 }
 

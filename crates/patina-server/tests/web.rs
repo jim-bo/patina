@@ -620,6 +620,17 @@ fn remote_mcp_sets_up_a_study() {
     ));
     assert!(e.contains("smaller batches"), "{e}");
 
+    // N47: a mistyped or unknown argument is an error, not ignored.
+    let e = err(&call(
+        &t,
+        at,
+        "tag_slides",
+        json!({"project": p, "slides": [s1], "add": ["x"], "bogus": true}),
+    ));
+    assert!(e.contains("unknown argument bogus"), "{e}");
+    let e = err(&call(&t, at, "list_slides", json!({"projet": p})));
+    assert!(e.contains("did you mean project?"), "{e}");
+
     // bob may annotate but not organise: he cannot register slides...
     let e = err(&call(
         &t,

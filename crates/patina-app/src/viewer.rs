@@ -53,6 +53,10 @@ pub struct StartOptions {
     pub adjust: Option<DisplayAdjust>,
     /// Hide the side panel on start.
     pub no_panel: bool,
+    /// Start with both side panels collapsed to their rails, so a slide
+    /// opens on the whole canvas. The desktop app and the browser set it;
+    /// the default (off) keeps the panels open, as tests expect.
+    pub panels_collapsed: bool,
     /// Save a screenshot here once every visible tile has loaded, then quit.
     /// Used by CI and for documentation.
     pub screenshot: Option<std::path::PathBuf>,
@@ -209,6 +213,11 @@ struct OpenSlide {
     loader: TileLoader,
     failed: HashSet<TileKey>,
     viewport: Option<Viewport>,
+    /// The canvas and view of the automatic fit when the slide opened.
+    /// While the view is still exactly that fit, a canvas that changes size
+    /// (panels settling or toggled, the window resized) fits again, so the
+    /// slide stays whole and centred until the person moves it.
+    auto_fit: Option<(Rect, Viewport)>,
     first_error: Option<String>,
     overview_job: Option<Job<Result<Decoded, String>>>,
     overview: Option<TextureHandle>,
@@ -272,6 +281,7 @@ impl OpenSlide {
             readout_job: None,
             failed: HashSet::new(),
             viewport: None,
+            auto_fit: None,
             first_error: None,
             overview_job: Some(overview_job),
             overview: None,
@@ -645,6 +655,8 @@ struct State {
     /// The right-hand panel's width last frame, so messages keep clear of
     /// the decision sheet.
     side_width: f32,
+    /// Where the overview map sat on the canvas last frame, if shown.
+    overview_screen: Option<Rect>,
     /// Counts slides opened, so the decision sheet's sections fold afresh
     /// each time a slide opens but not while it is being answered.
     sheet_epoch: u64,
@@ -1550,6 +1562,7 @@ impl State {
                 [r.min.x, r.min.y, r.max.x, r.max.y]
             }),
             "canvas": [self.screen.min.x, self.screen.min.y, self.screen.max.x, self.screen.max.y],
+            "overview_rect": self.overview_screen.map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]),
             "adjust": [self.adjust.brightness, self.adjust.contrast, self.adjust.gamma],
             "channels": channels,
             "selected_channel": self.selected_channel,
@@ -1717,6 +1730,12 @@ impl Viewer for State {
 
     fn zoom_to_fit(&mut self) {
         self.with_viewport(|vp, info, screen, _| *vp = Viewport::fit(info, screen));
+        // Fitted on purpose: stay fitted while the canvas changes size,
+        // until the view is moved.
+        let screen = self.screen;
+        if let Some(s) = &mut self.slide {
+            s.auto_fit = s.viewport.map(|vp| (screen, vp));
+        }
     }
 
     fn zoom_to_native(&mut self) {
@@ -3111,7 +3130,7 @@ impl ViewerApp {
         if !prefs.overview_visible() {
             hidden.insert(Layer::Overview);
         }
-        if options.no_panel || options.headless {
+        if options.no_panel || options.headless || options.panels_collapsed {
             hidden.insert(Layer::SlidePanel);
             hidden.insert(Layer::AdjustPanel);
             hidden.insert(Layer::AnnotationPanel);
@@ -3178,6 +3197,7 @@ impl ViewerApp {
                 review_note: ReviewNote::default(),
                 review_mode: None,
                 side_width: 0.0,
+                overview_screen: None,
                 sheet_epoch: 0,
                 sheet_values: Default::default(),
                 compare: compare::CompareState::default(),
@@ -3929,9 +3949,18 @@ impl ViewerApp {
         let show_slide = self.state.layer_visible(Layer::SlidePanel);
         let show_adjust = self.state.layer_visible(Layer::AdjustPanel);
         let reviewing = self.state.review.is_some() || self.state.sheet_wanted();
-        if self.state.slide.is_none() || !(show_slide || show_adjust || reviewing) {
+        if self.state.slide.is_none() {
             return;
         }
+        if !(show_slide || show_adjust || reviewing) {
+            // Collapsed: a slim rail keeps the way back in sight.
+            if !self.options.headless && panel_rail(ui, "side-rail", PanelSide::Right) {
+                self.state.set_layer_visible(Layer::AdjustPanel, true);
+                self.state.set_layer_visible(Layer::SlidePanel, true);
+            }
+            return;
+        }
+        let mut collapse = false;
         let multi = self
             .state
             .slide
@@ -3942,6 +3971,10 @@ impl ViewerApp {
             // Channel rows need more room than brightfield controls.
             .default_size(if multi { 340.0 } else { 280.0 })
             .show(ui, |ui| {
+                // Review mode needs its section, so it keeps the panel open.
+                if !reviewing {
+                    collapse = collapse_button(ui, PanelSide::Right);
+                }
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     if reviewing {
                         self.review_section(ui);
@@ -3957,6 +3990,10 @@ impl ViewerApp {
                 });
             });
         self.state.side_width = side.response.rect.width();
+        if collapse {
+            self.state.set_layer_visible(Layer::AdjustPanel, false);
+            self.state.set_layer_visible(Layer::SlidePanel, false);
+        }
     }
 
     /// Review mode's case bar across the top, and its summary when it is
@@ -5278,13 +5315,30 @@ impl ViewerApp {
         }
 
         let info = s.info().clone();
+        let mut fresh = false;
         let mut vp = *s.viewport.get_or_insert_with(|| {
             let mut v = Viewport::fit(&info, screen);
             if let Some(z) = self.options.zoom.take() {
                 v.zoom *= z;
+            } else {
+                fresh = true;
             }
             v
         });
+        if fresh {
+            s.auto_fit = Some((screen, vp));
+        }
+        // Still the opening fit, on a canvas of another size: fit again.
+        // Any other view (panned, zoomed, set by a command) ends it.
+        match s.auto_fit {
+            Some((_, fit)) if vp != fit => s.auto_fit = None,
+            Some((r, _)) if r != screen => {
+                vp = Viewport::fit(&info, screen);
+                vp.clamp_to_slide(&info);
+                s.auto_fit = Some((screen, vp));
+            }
+            _ => {}
+        }
 
         // The overview takes clicks before the canvas does.
         let overview_rect = s
@@ -5295,6 +5349,7 @@ impl ViewerApp {
                 let bar = !st.hidden.contains(&Layer::ScaleBar) && info.microns_per_pixel.is_some();
                 overview_rect(screen_e, t.size_vec2(), st.prefs.overview_corner(), bar)
             });
+        st.overview_screen = overview_rect.map(to_rect);
         let mut overview_dragging = false;
         if let Some(r) = overview_rect {
             let resp = ui
@@ -5461,6 +5516,9 @@ impl ViewerApp {
         }
         vp.clamp_to_slide(&info);
         s.viewport = Some(vp);
+        if fresh && let Some(a) = &mut s.auto_fit {
+            a.1 = vp;
+        }
 
         // Draw from the coarsest level down to the target level, so coarse
         // tiles show underneath while sharper ones load.
@@ -5880,20 +5938,29 @@ impl ViewerApp {
     /// The annotation panel on the left, as in QuPath's analysis pane.
     fn annotation_panel(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
+        let Some(s) = &st.slide else { return };
         if st.hidden.contains(&Layer::AnnotationPanel) {
+            // Collapsed: a slim rail keeps the way back in sight.
+            if !self.options.headless && panel_rail(ui, "annotations-rail", PanelSide::Left) {
+                st.set_layer_visible(Layer::AnnotationPanel, true);
+            }
             return;
         }
-        let Some(s) = &st.slide else { return };
         let mpp = s.info().microns_per_pixel;
+        let mut collapse = false;
         egui::Panel::left("annotations")
             .resizable(true)
             .default_size(240.0)
             .min_size(180.0)
             .max_size(420.0)
             .show(ui, |ui| {
+                collapse = collapse_button(ui, PanelSide::Left);
                 let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp);
                 self.pending.extend(edits);
             });
+        if collapse {
+            st.set_layer_visible(Layer::AnnotationPanel, false);
+        }
     }
 
     /// The multiplex gating panel, on the right.
@@ -6366,6 +6433,13 @@ impl ViewerApp {
                 return Ok(serde_json::Value::Array(list));
             }
             Cmd::Quit => {}
+            Cmd::Window(w, h) => {
+                if self.options.headless {
+                    return Err("a headless run has no window; use --size".to_owned());
+                }
+                st.ctx
+                    .send_viewport_cmd(egui::ViewportCommand::InnerSize(EVec2::new(*w, *h)));
+            }
             Cmd::Wait
             | Cmd::Sleep(_)
             | Cmd::Screenshot(_)
@@ -7283,7 +7357,11 @@ fn overview_rect(
 ) -> ERect {
     use crate::prefs::Corner;
     const MARGIN: f32 = 12.0;
-    let s = 220.0 / image.x.max(image.y).max(1.0);
+    // At most 220 points along its long side, and never more than a
+    // quarter of a narrow or short canvas, so it cannot hide the slide.
+    let s = (220.0 / image.x.max(image.y).max(1.0))
+        .min(0.25 * screen.width() / image.x.max(1.0))
+        .min(0.25 * screen.height() / image.y.max(1.0));
     let size = image * s;
     let x = match corner {
         Corner::TopLeft | Corner::BottomLeft => screen.min.x + MARGIN,
@@ -7648,6 +7726,7 @@ impl eframe::App for ViewerApp {
             self.case_bar(ui);
         }
         self.state.side_width = 0.0;
+        self.state.overview_screen = None;
         #[cfg(not(target_arch = "wasm32"))]
         if !catalog_open {
             crate::catalog::job_strip(ui, &mut self.state.catalog);
@@ -7970,3 +8049,88 @@ mod tests {
         assert_eq!(scale_bar_length(0.004, 120.0).1, "200 nm");
     }
 }
+
+/// Which edge of the window a side panel sits on.
+#[derive(Clone, Copy, PartialEq)]
+enum PanelSide {
+    Left,
+    Right,
+}
+
+impl PanelSide {
+    fn what(self) -> &'static str {
+        match self {
+            PanelSide::Left => "annotations and classes",
+            PanelSide::Right => "display and slide details",
+        }
+    }
+}
+
+/// The slim strip a collapsed side panel leaves at the edge of the canvas,
+/// with a button that opens it again. True when the button was clicked.
+fn panel_rail(ui: &mut egui::Ui, id: &'static str, side: PanelSide) -> bool {
+    let panel = match side {
+        PanelSide::Left => egui::Panel::left(id),
+        PanelSide::Right => egui::Panel::right(id),
+    };
+    let icon = match side {
+        PanelSide::Left => crate::icons::CARET_DOUBLE_RIGHT,
+        PanelSide::Right => crate::icons::CARET_DOUBLE_LEFT,
+    };
+    let mut open = false;
+    panel
+        .resizable(false)
+        .exact_size(RAIL_WIDTH)
+        .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(2, 6)))
+        .show(ui, |ui| {
+            // The whole rail is the button, so it is easy to hit.
+            let rect = ui.max_rect();
+            let resp = ui
+                .interact(rect, ui.scope_id().with("rail"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(format!("Show the {} panel", side.what()));
+            if resp.hovered() {
+                ui.painter().rect_filled(
+                    rect.expand(2.0),
+                    0.0,
+                    ui.visuals().widgets.hovered.weak_bg_fill,
+                );
+            }
+            ui.vertical_centered(|ui| {
+                let b = ui
+                    .add(
+                        egui::Button::new(crate::icons::icon(icon))
+                            .min_size(EVec2::new(RAIL_WIDTH - 4.0, 26.0)),
+                    )
+                    .on_hover_text(format!("Show the {} panel", side.what()));
+                open = b.clicked();
+            });
+            open |= resp.clicked();
+        });
+    open
+}
+
+/// The button at the top of an open side panel that collapses it. True
+/// when it was clicked.
+fn collapse_button(ui: &mut egui::Ui, side: PanelSide) -> bool {
+    let (layout, icon) = match side {
+        PanelSide::Left => (
+            egui::Layout::right_to_left(egui::Align::Center),
+            crate::icons::CARET_DOUBLE_LEFT,
+        ),
+        PanelSide::Right => (
+            egui::Layout::left_to_right(egui::Align::Center),
+            crate::icons::CARET_DOUBLE_RIGHT,
+        ),
+    };
+    let row = EVec2::new(ui.available_width(), 24.0);
+    ui.allocate_ui_with_layout(row, layout, |ui| {
+        ui.add(egui::Button::new(crate::icons::icon(icon)).min_size(EVec2::new(26.0, 22.0)))
+            .on_hover_text(format!("Hide the {} panel", side.what()))
+            .clicked()
+    })
+    .inner
+}
+
+/// How wide a collapsed side panel's rail is, in points.
+const RAIL_WIDTH: f32 = 24.0;

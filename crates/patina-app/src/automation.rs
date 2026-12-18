@@ -65,6 +65,8 @@ pub enum Cmd {
     Scroll(f32, f32, f32),
     Wait,
     Sleep(f64),
+    /// Resize the window's inner area to this many points (not headless).
+    Window(f32, f32),
     Screenshot(std::path::PathBuf),
     /// The canvas as a base64 PNG, optionally after fitting a slide region
     /// (`[x0, y0, x1, y1]`, level-0 pixels); the view is restored after.
@@ -226,6 +228,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         ),
         "wait" => Cmd::Wait,
         "sleep" => Cmd::Sleep(num(w.next(), "milliseconds")?),
+        "window" => Cmd::Window(num(w.next(), "width")?, num(w.next(), "height")?),
         "screenshot" if !rest.is_empty() => Cmd::Screenshot(rest.into()),
         "capture" => {
             let n: Vec<f64> = w

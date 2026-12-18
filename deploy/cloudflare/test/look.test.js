@@ -60,3 +60,22 @@ test("the tissue centre ignores glass", () => {
   assert.deepEqual(tissueCentre(px, w, h), [7, 1.5]);
   assert.equal(tissueCentre(new Uint8ClampedArray(w * h * 4).fill(245), w, h), null);
 });
+
+test("multiplex tiles decode, and channels are picked by name", async () => {
+  const { decodeChannels, pickChannels, channelRange, composite } = await import("../public/look/look.js");
+  // PCH1, u16, 2 x 1 pixels, 2 channels (3 and 7).
+  const head = [0x50, 0x43, 0x48, 0x31, 1, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 7, 0, 0, 0];
+  const planes = [10, 0, 0xe8, 0x03, 0, 0, 255, 0]; // [10, 1000] and [0, 255], little-endian
+  const tile = decodeChannels(new Uint8Array([...head, ...planes]).buffer);
+  assert.deepEqual([tile.width, tile.height, tile.channels], [2, 1, [3, 7]]);
+  assert.deepEqual([...tile.planes[0]], [10, 1000]);
+  assert.throws(() => decodeChannels(new Uint8Array([...head, 1]).buffer), /length/);
+
+  const picks = pickChannels(["AF1", "01_Hoechst", "CD31", "05_CD45_Argo555L", "11_CD45RO", "19_Pan-CK"]);
+  assert.deepEqual(picks.map((p) => p.index), [1, 5, 3, 2]);
+  assert.deepEqual(pickChannels(["a", "b", "c", "d"]).map((p) => p.index), [0, 1, 2]);
+
+  assert.deepEqual(channelRange(Uint16Array.from([0, 0, 5, 6, 7, 8]), 0, 0.999), [5, 8]);
+  const rgba = composite(tile, [{ index: 3, color: [0, 0, 200] }, { index: 7, color: [100, 0, 0] }], [[10, 1000], [0, 255]]);
+  assert.deepEqual([...rgba], [0, 0, 0, 255, 100, 0, 200, 255]);
+});

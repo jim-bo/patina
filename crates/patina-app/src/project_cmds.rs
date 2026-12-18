@@ -235,6 +235,11 @@ impl Extension for ProjectCommands {
                         })
                     });
                     let Some(name) = name else {
+                        // An agent gets an error, not a dialog in the
+                        // person's window (N13).
+                        if !v.by_person() {
+                            return Err("name is required".into());
+                        }
                         v.request_project_dialog("new");
                         return Ok(Value::Null);
                     };
