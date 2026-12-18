@@ -79,7 +79,13 @@ pub struct ServerSection {
 impl ServerFile {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+        let f: Self = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        // A PHI rules file that is missing or wrong stops the server
+        // rather than every check failing later.
+        f.phi
+            .load_rules()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(f)
     }
 }
 

@@ -1,0 +1,36 @@
+# Patina PHI check: rules for certifying a de-identified submission.
+#
+# Use these when files have already been through a de-identification
+# pipeline and the check is there to prove it worked: `patina phi check
+# --rules submission`, or `[phi] rules = "submission"` in server.toml.
+# They go in front of the default rules (rules/default.toml), so
+# everything the defaults find is still found. On top of that, any
+# associated image left in the file is a finding, whether or not anything
+# could be read on it: a stripped file should have no label, no macro or
+# overview, no thumbnail and no other picture beside the slide itself.
+# Each one found is a sign that the pipeline let something through.
+
+version = "submission-2026-12-18.1"
+
+# A label or macro that was read stays a finding as an image, beside the
+# text or barcodes found on it.
+[[rule]]
+match = "image/label/present"
+class = "phi"
+kind = "label-image"
+severity = "medium"
+[[rule]]
+match = "image/macro/present"
+class = "phi"
+kind = "macro-image"
+severity = "medium"
+[[rule]]
+match = "image/thumbnail{,/present}"
+class = "phi"
+kind = "thumbnail-image"
+severity = "medium"
+[[rule]]
+match = "image/*/present"
+class = "phi"
+kind = "extra-image"
+severity = "medium"

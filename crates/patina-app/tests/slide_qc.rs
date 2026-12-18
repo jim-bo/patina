@@ -90,6 +90,7 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
             slide_roots: vec![files.path().to_path_buf()],
             phi: patina_server::phi::PhiConfig {
                 check_on_add: false,
+                ..Default::default()
             },
             ..Config::default()
         })

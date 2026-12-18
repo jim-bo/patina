@@ -45,7 +45,7 @@ file itself:
 | DICOM WSI | Every attribute of every instance in the folder, inside sequences too, without the pixel data |
 | MRXS | `Slidedat.ini` in the slide's folder |
 | Hamamatsu VMS and VMU | The key=value file |
-| OME-Zarr | Every `.zattrs`, `zarr.json`, `.zarray`, `.zgroup` and bioformats2raw's `OME/METADATA.ome.xml` |
+| OME-Zarr | Every `.zattrs`, `zarr.json`, `.zarray`, `.zgroup` and bioformats2raw's `OME/METADATA.ome.xml`, in every series group. A bioformats2raw layout's other series (`1/`, `2/`, ...) are the file's associated images, named from the OME-XML: `label`, `macro` (a macro or overview), `thumbnail`, or `series-N` |
 | Images | The label, macro and other non-pyramid images: barcodes, and text when the OCR models are installed (next section) |
 
 Each value gets a location such as `tiff/ifd[0]/tag 270/aperio/Filename`,
@@ -211,6 +211,10 @@ the default rules treat as possible identifiers.
   with no names, which fetches every model).
 - `[phi] check_on_add = false` in `server.toml` turns off the check on add.
   `phi_check` still works.
+- `[phi] rules = "submission"` in `server.toml` runs every check under the
+  [submission rules](#certifying-a-de-identified-submission); a path there
+  names a site rules file instead. The server refuses to start if the file
+  is missing or does not parse.
 - Every check is in the audit log as `phi_check`.
 
 ## Rules
@@ -250,6 +254,27 @@ regex = 'QX\d{2}-\d{5}'
 
 `match` is a glob over the location, case-insensitive: `*` stays inside one
 segment, `**` crosses segments, `{a,b}` gives alternatives.
+
+### Certifying a de-identified submission
+
+When files have already been through a de-identification pipeline, the
+check is there to prove the pipeline worked. `--rules submission` (or
+`[phi] rules = "submission"` on a server) adds
+[`rules/submission.toml`](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/rules/submission.toml)
+in front of the defaults. Everything the defaults find is still found, and
+**any associated image left in the file is a finding**, even when nothing
+can be read on it: a label (`image/label/present`, `label-image`), a macro
+or overview (`macro-image`), a thumbnail (`thumbnail-image`) and any other
+picture beside the slide (`extra-image`). With the default rules a label
+read as blank passes and a thumbnail is never a finding, because a blank
+label and a thumbnail of the tissue identify no one; a submission should
+have none of them at all, so each one is a sign the pipeline let something
+through.
+
+The overview ink pass runs on brightfield (RGB) slides only. A
+fluorescence slide (multiplex, OME-Zarr or OME-TIFF with named channels)
+gets no ink pass: marker ink does not show in fluorescence, and its
+serial-section H&E is where pen marks are looked for.
 
 ## Detectors
 

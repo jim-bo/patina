@@ -116,6 +116,7 @@ fn a_person_answers_the_sheet_and_signs_off() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });
@@ -353,6 +354,7 @@ fn the_server_makes_a_deidentified_copy() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });
@@ -463,4 +465,139 @@ fn the_server_makes_a_deidentified_copy() {
             .contains("review_copy"),
         "{r}"
     );
+}
+
+/// A server set up for a de-identified submission (`[phi] rules =
+/// "submission"`): a converted OME-Zarr whose pipeline forgot the label is
+/// flagged with the label as a finding, and the same file without it
+/// passes.
+#[test]
+fn submission_rules_flag_a_label_left_in_a_converted_zarr() {
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let leaky = root.join("case-1-he.ome.zarr");
+    let clean = root.join("case-2-he.ome.zarr");
+    for (dir, with_label) in [(&leaky, true), (&clean, false)] {
+        let write = |rel: &str, bytes: &[u8]| {
+            let p = dir.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, bytes).unwrap();
+        };
+        write(".zgroup", br#"{"zarr_format": 2}"#);
+        write(".zattrs", br#"{"bioformats2raw.layout": 3}"#);
+        write(
+            "OME/METADATA.ome.xml",
+            br#"<?xml version="1.0"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="slide"/><Image ID="Image:1" Name="label image"/></OME>"#,
+        );
+        let series: &[&str] = if with_label { &["0", "1"] } else { &["0"] };
+        for s in series {
+            let attrs = json!({"multiscales": [{"version": "0.4",
+                "axes": [{"name": "c", "type": "channel"}, {"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+                "datasets": [{"path": "0"}]}],
+                "omero": {"rdefs": {"model": "color"}, "channels": [{"label": "R"}, {"label": "G"}, {"label": "B"}]}});
+            write(&format!("{s}/.zattrs"), attrs.to_string().as_bytes());
+            write(&format!("{s}/.zgroup"), br#"{"zarr_format": 2}"#);
+            let arr = json!({"zarr_format": 2, "shape": [3, 32, 32], "chunks": [3, 32, 32],
+                "dtype": "|u1", "compressor": null, "fill_value": 0, "order": "C",
+                "filters": null, "dimension_separator": "/"});
+            write(&format!("{s}/0/.zarray"), arr.to_string().as_bytes());
+            write(&format!("{s}/0/0/0/0"), &vec![240u8; 3 * 32 * 32]);
+        }
+    }
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+            rules: "submission".into(),
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "Sub", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": [
+            {"path": leaky.to_string_lossy(), "case": "case-1"},
+            {"path": clean.to_string_lossy(), "case": "case-2"}
+        ]}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    let job = ok(&call(&t, at, "phi_check", json!({"project": p})))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut result = Value::Null;
+    for _ in 0..600 {
+        let r = call(&t, at, "job_status", json!({"job": job}));
+        if r["structuredContent"]["state"] == "done" {
+            result = r["structuredContent"]["result"].clone();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let status = |id: &str| {
+        result["slides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["slide"] == id)
+            .unwrap_or_else(|| panic!("{result}"))["status"]
+            .clone()
+    };
+    assert_eq!(status(&ids[0]), "flagged", "{result}");
+    assert_eq!(status(&ids[1]), "no_findings", "{result}");
+    let sheet = ok(&call(
+        &t,
+        at,
+        "review_sheet",
+        json!({"project": p, "slide": ids[0]}),
+    ))
+    .clone();
+    let label = sheet["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["key"] == "image:label")
+        .unwrap_or_else(|| panic!("{sheet}"));
+    assert!(
+        label["details"].as_str().unwrap().contains("label-image"),
+        "{label}"
+    );
+}
+
+#[test]
+fn a_missing_rules_file_stops_the_server() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("server.toml");
+    std::fs::write(&f, "[phi]\nrules = \"/no/such/rules.toml\"\n").unwrap();
+    let e = patina_server::oidc::ServerFile::load(&f).unwrap_err();
+    assert!(e.contains("[phi] rules"), "{e}");
+    std::fs::write(&f, "[phi]\nrules = \"submission\"\n").unwrap();
+    patina_server::oidc::ServerFile::load(&f).unwrap();
 }

@@ -145,6 +145,7 @@ fn an_agent_builds_and_exports_a_figure_from_project_slides() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });

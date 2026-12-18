@@ -329,8 +329,14 @@ fn read_images(
             add(&name, "text", n, f, 1.0, items);
         }
         // Read: the image itself is no longer a finding; what was on it is.
+        // That it is still in the file is kept as its own item, which the
+        // default rules pass and the submission rules flag.
         let loc = format!("image/{name}");
         items.retain(|i| i.location != loc);
+        items.push(Item {
+            location: format!("{loc}/present"),
+            value: ItemValue::Image,
+        });
     }
     let mut specks = Vec::new();
     if opts.overview
@@ -415,7 +421,7 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
         let rule = rules.classify(&item.location);
         let class = rule.map(|r| r.class);
         let rule_name = rule.map(|r| r.glob.clone());
-        if matches!(item.value, ItemValue::Image) {
+        if matches!(item.value, ItemValue::Image) && !item.location.ends_with("/present") {
             counts.images += 1;
         }
         let numeric = matches!(item.value, ItemValue::Number(_));

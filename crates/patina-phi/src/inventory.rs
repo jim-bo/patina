@@ -627,8 +627,14 @@ fn zarr(path: &Path) -> Result<Vec<Item>, String> {
                 .map(|r| r.to_string_lossy().replace('\\', "/"))
                 .unwrap_or(name.clone());
             if p.is_dir() {
-                // Chunk folders are numbers; skip them.
-                if depth < 6 && !name.chars().all(|c| c.is_ascii_digit()) && name != "c" {
+                // Chunk folders are numbers; skip them. A numbered folder
+                // with attribute files is a group or an array (a
+                // bioformats2raw series, a pyramid level), so it is read.
+                let numbered = name.chars().all(|c| c.is_ascii_digit());
+                let node = [".zattrs", "zarr.json", ".zgroup", ".zarray"]
+                    .iter()
+                    .any(|f| p.join(f).is_file());
+                if depth < 6 && name != "c" && (!numbered || node) {
                     stack.push((p, depth + 1));
                 }
             } else if matches!(
@@ -652,6 +658,16 @@ fn zarr(path: &Path) -> Result<Vec<Item>, String> {
     }
     if files == 0 {
         return Err(format!("{}: no Zarr attribute files", path.display()));
+    }
+    // A bioformats2raw layout keeps the label, macro and thumbnail as
+    // series beside the slide; the reader names them.
+    if let Ok(src) = patina_slide::open(path) {
+        for name in &src.info().associated {
+            out.push(Item {
+                location: format!("image/{name}"),
+                value: ItemValue::Image,
+            });
+        }
     }
     Ok(out)
 }

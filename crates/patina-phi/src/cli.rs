@@ -20,7 +20,10 @@ const USAGE: &str = "Usage: patina phi check [options] SLIDE...
               source, pinned and checked; needed to read label text
 
   --rules FILE   a site rules file (TOML, like rules/default.toml); its rules
-                 come before the defaults and its [[pattern]]s are added
+                 come before the defaults and its [[pattern]]s are added.
+                 `--rules submission` names the shipped rules for files a
+                 de-identification pipeline made: any label, macro,
+                 thumbnail or other image left in them is a finding
   --json         print the reports as JSON, one per line
   --out DIR      also write each report to DIR/<slide name>.phi.json
   --overview     also look for writing on the slide itself (slower)
@@ -69,10 +72,7 @@ pub fn main(args: Vec<String>) -> i32 {
         }
     }
     let rules = match rules_file {
-        Some(f) => match std::fs::read_to_string(&f)
-            .map_err(|e| format!("{f}: {e}"))
-            .and_then(|t| Rules::with_site(&t))
-        {
+        Some(f) => match Rules::load(&f) {
             Ok(r) => r,
             Err(err) => {
                 eprintln!("{err}");

@@ -91,6 +91,11 @@ kind = "image-text"
 [[rule]]
 match = "image/thumbnail"
 class = "safe"
+# An image that was read stays in the file: its text and barcodes are the
+# findings, not the image (rules/submission.toml makes it one).
+[[rule]]
+match = "image/*/present"
+class = "safe"
 [[rule]]
 match = "image/label"
 class = "phi"

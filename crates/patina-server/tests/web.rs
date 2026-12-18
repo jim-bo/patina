@@ -527,6 +527,7 @@ fn remote_mcp_sets_up_a_study() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..plain(d)
     });

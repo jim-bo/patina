@@ -34,11 +34,26 @@ use crate::server::{Caller, Server, St, p_id};
 pub struct PhiConfig {
     /// Check every slide added to a project (default true).
     pub check_on_add: bool,
+    /// The rules the check runs under: empty for Patina's defaults,
+    /// `submission` for files a de-identification pipeline made (any label,
+    /// macro, thumbnail or other image left in them is a finding), or the
+    /// path of a site rules file, which goes in front of the defaults.
+    pub rules: String,
 }
 
 impl Default for PhiConfig {
     fn default() -> Self {
-        Self { check_on_add: true }
+        Self {
+            check_on_add: true,
+            rules: String::new(),
+        }
+    }
+}
+
+impl PhiConfig {
+    /// The rules this config names.
+    pub fn load_rules(&self) -> Result<Rules, String> {
+        Rules::load(&self.rules).map_err(|e| format!("[phi] rules: {e}"))
     }
 }
 
@@ -178,7 +193,7 @@ impl Server {
         if !patina_slide::is_stream_url(uri) && !Path::new(uri).exists() {
             return Err("not a file on this server".into());
         }
-        let rules = Rules::default_rules();
+        let rules = self.config().phi.load_rules()?;
         let reader = reader(&self.models_dir());
         let report = patina_phi::check_with(
             Path::new(uri),

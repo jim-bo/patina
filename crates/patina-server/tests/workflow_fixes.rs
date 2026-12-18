@@ -102,6 +102,7 @@ fn setup(files: &std::path::Path) -> (T, ServerStore, String, String, Vec<String
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });
