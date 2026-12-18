@@ -1,0 +1,33 @@
+demo-multiplex
+wait
+run objects.add {"rectangle": [20000, 15000, 4000, 3000], "class": "Region*", "name": "Detect here"}
+run analysis.detect {"detector": "tiny-stardist"}
+wait
+run multiplex.measure
+wait
+run multiplex.set-gate {"marker": "CD8", "threshold": 2000}
+run multiplex.set-phenotype {"name": "CD8 T", "rule": "CD3+ CD8+"}
+run multiplex.set-phenotype {"name": "Empty"}
+run view.set {"zoom": "big"}
+run project.new {"nmae": "x"}
+key Escape
+run project.open {"path": "Overnight project"}
+run phi.set {"slides": ["22"], "state": "contains_phi", "reason": "recheck"}
+run phi.set {"slides": ["22"], "state": "flagged", "reason": "recheck loosen"}
+run review.make-copy {"slide": "18"}
+run phi.report {"slide": "21"}
+open test-data/registration/orion-crc01-tile/he.ome.tif
+wait
+run compare.layout-1x2
+run compare.open {"slide": "test-data/registration/orion-crc01-tile/he-warped.ome.tif", "pane": 1}
+wait
+run registration.run {"method": "similarity"}
+sleep 3000
+run registration.status
+run registration.run-non-rigid
+sleep 6000
+run registration.status
+run compare.layout-1x1
+open test-data/corpus/olympus-vsi/OS-1.vsi
+wait
+state

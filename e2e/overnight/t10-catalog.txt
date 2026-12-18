@@ -1,0 +1,24 @@
+run catalog.resolve {"id": "camelyon16"}
+run catalog.resolve {"id": "tcga-uvm"}
+run catalog.resolve {"id": "cptac-ov"}
+run catalog.search {"query": "prostate"}
+run catalog.show {"id": "cmb-pca"}
+run catalog.slides {"id": "camelyon16", "limit": 3}
+run project.open {"path": "Overnight project"}
+run catalog.plan {"id": "camelyon16", "slides": ["normal_001", "tumor_001"]}
+run catalog.add-to-project {"id": "camelyon16", "slides": ["normal_001", "tumor_001"]}
+sleep 3000
+run catalog.job
+run catalog.add-to-project {"id": "cptac-ov", "filter": "C3L", "slides": []}
+run catalog.plan {"id": "tcga-uvm", "where": "kind=DX", "filter": "TCGA-V4-A9E5"}
+sleep 5000
+run catalog.job
+run project.list-slides {"limit": 50}
+run catalog.open {"id": "camelyon16", "slide": "tumor_001"}
+wait
+state
+screenshot test-data/overnight/shots/70-camelyon-stream.png
+run catalog.add-layer {"id": "camelyon16", "layers": ["tumour-contours"], "slides": ["tumor_001"]}
+sleep 3000
+run catalog.job
+run objects.get

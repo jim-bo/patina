@@ -1,0 +1,42 @@
+open test-data/corpus/large-cycif-002-cycle-01/exemplar-002-cycle-01.ome.tiff
+wait
+state
+screenshot test-data/overnight/shots/20-cycif-open.png
+channel 1 off
+channel-color 2 ff00ff
+channel-range 0 500 20000
+range auto
+wait
+screenshot test-data/overnight/shots/21-cycif-adjusted.png
+run image.hide-all-channels
+run image.show-all-channels
+pixel 3000 3000
+run view.lens
+wait
+screenshot test-data/overnight/shots/22-lens.png
+run lens.state
+run view.lens
+run objects.add {"rectangle": [2000, 2000, 3000, 3000], "class": "Region*", "name": "mx region"}
+run analysis.detectors
+run analysis.detect {"detector": "tiny-stardist"}
+wait
+run analysis.status
+run detections.summary
+run multiplex.measure
+wait
+run multiplex.counts
+run multiplex.set-gate {"marker": "Hoechst", "threshold": 1000}
+run multiplex.counts
+run multiplex.set-phenotype {"name": "Bright", "rule": "Hoechst+"}
+run multiplex.counts
+run multiplex.export-positivity {"path": "test-data/overnight/positivity.csv"}
+wait
+screenshot test-data/overnight/shots/23-mx-detect.png
+demo-multiplex
+wait
+state
+screenshot test-data/overnight/shots/24-demo-mx.png
+open test-data/big-50ch.ome.zarr
+wait
+state
+screenshot test-data/overnight/shots/25-50ch.png

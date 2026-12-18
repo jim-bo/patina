@@ -1,0 +1,35 @@
+run project.new {"name": "Overnight project"}
+run project.add-folder {"path": "test-data/overnight/bulk"}
+wait
+run project.info
+run project.list-slides
+run project.add-slides {"paths": ["test-data/corpus/large-aperio-cmu1/CMU-1.svs"]}
+run project.import-csv {"path": "e2e/overnight/meta.csv", "dry_run": true}
+run project.import-csv {"path": "e2e/overnight/meta.csv"}
+run project.create-dataset {"name": "Brightfield", "slides": ["CMU-1.svs", "OS-2.ndpi"]}
+run project.tag {"slides": ["CMU-1.svs"], "add": ["keep"]}
+run project.filter {"filter": {"metadata": [{"key": "age", "op": ">", "value": "50"}]}}
+run project.list-slides
+run project.filter {}
+run project.open-slide {"slide": "CMU-1.svs"}
+wait
+run objects.add {"rectangle": [10000, 10000, 3000, 2000], "class": "Tumor", "name": "persist me"}
+adjust 0.1 1.2 1
+run project.copy-display
+run project.paste-display {"dataset": "Brightfield"}
+run project.export {"path": "test-data/overnight/overnight.patina"}
+run project.close
+run project.open {"path": "Overnight project"}
+run project.open-slide {"slide": "CMU-1.svs"}
+wait
+run objects.get
+state
+run project.browser
+wait
+screenshot test-data/overnight/shots/40-project-browser.png
+run project.remove-slides {"slides": ["broken.svs"]}
+run project.trash
+run project.recent
+run project.datasets
+run project.delete-dataset {"dataset": "Brightfield"}
+run project.info

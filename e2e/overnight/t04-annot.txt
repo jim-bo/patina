@@ -1,0 +1,35 @@
+open test-data/corpus/large-aperio-cmu1/CMU-1.svs
+wait
+run tools.rectangle
+drag 600 400 750 500
+run tools.ellipse
+drag 800 400 900 480
+run tools.polygon
+click 600 600
+click 700 650
+click 650 720
+key Enter
+run tools.line
+drag 600 800 800 820
+run tools.points
+click 900 700
+click 920 720
+run tools.move
+run objects.get
+key Z cmd
+state
+key Z cmd shift
+state
+run objects.select {"ids": []}
+run objects.full-image
+run objects.wand {"x": 25000, "y": 15000, "radius": 300}
+run objects.add {"ellipse": [10000, 10000, 4000, 4000], "class": "Tumor", "name": "e1"}
+run objects.add {"rectangle": [11000, 11000, 4000, 4000], "class": "Tumor", "name": "r1"}
+run objects.get {"bbox": [9000, 9000, 16000, 16000]}
+wait
+screenshot test-data/overnight/shots/30-annot.png
+run file.export-annotations {"path": "test-data/overnight/annots.geojson"}
+run edit.select-all
+run edit.delete
+run file.import-annotations {"path": "test-data/overnight/annots.geojson"}
+state
