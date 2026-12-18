@@ -180,6 +180,12 @@ up as tools with no extra work. [commands.md](commands.md) lists every
 built-in command; a test regenerates it from the registry, so it stays
 current.
 
+Arguments are checked against that schema before a command runs, on the
+desktop and on a server alike: an argument the schema does not name, or a
+value of the wrong JSON type, is an error that lists the arguments the
+tool takes (with a "did you mean" for a near miss), never silently
+ignored. A command that takes no arguments refuses any.
+
 | Tool | What it does |
 | --- | --- |
 | `state_get` | Slide name, size, pixel size, levels, viewport centre and zoom, the visible slide region, channels, hidden layers, tool, selection, undo and redo labels |

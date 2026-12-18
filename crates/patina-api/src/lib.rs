@@ -1041,6 +1041,11 @@ impl Command {
         if let Some(why) = self.disabled_reason(viewer) {
             return Err(why);
         }
+        // A mistyped or unknown argument is an error, not ignored.
+        match &self.params {
+            Some(schema) => patina_core::args::check(schema, args)?,
+            None => patina_core::args::none(args)?,
+        }
         match &self.action {
             Action::Plain(f) => {
                 f(viewer);
