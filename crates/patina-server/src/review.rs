@@ -377,7 +377,7 @@ pub(crate) async fn candidates(
                 .save_annotations(&pid, &s.id, features, saved.revision)
                 .await?;
             st.db
-                .add_revision(&p, &s.id, revision, &c.user.login, count, &json_text)?;
+                .add_revision(&p, &s.id, revision, &c.user.login, None, count, &json_text)?;
             st.prune_revisions(&p, &s.id);
             st.audit(
                 &c.user,

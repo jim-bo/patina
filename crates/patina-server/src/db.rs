@@ -14,7 +14,7 @@ use patina_core::{GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo}
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = r#"
 CREATE TABLE meta (
@@ -84,6 +84,7 @@ CREATE TABLE annotation_revision (
     saved_at TEXT NOT NULL,
     features INTEGER NOT NULL,
     geojson TEXT NOT NULL,
+    via TEXT,
     PRIMARY KEY (project, slide, revision)
 );
 -- Room for per-slide policy flags. `phi` is recorded but not yet enforced:
@@ -323,6 +324,15 @@ impl Db {
                      ALTER TABLE member ADD COLUMN managed_by TEXT;
                      ALTER TABLE user ADD COLUMN admin_managed_by TEXT;
                      UPDATE meta SET value = '3' WHERE key = 'schema_version';
+                     COMMIT;",
+                )
+                .map_err(db)?;
+            }
+            if v < 4 {
+                conn.execute_batch(
+                    "BEGIN;
+                     ALTER TABLE annotation_revision ADD COLUMN via TEXT;
+                     UPDATE meta SET value = '4' WHERE key = 'schema_version';
                      COMMIT;",
                 )
                 .map_err(db)?;
@@ -917,20 +927,22 @@ impl Db {
 
     // ---- annotation history ----
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_revision(
         &self,
         project: &str,
         slide: &str,
         revision: u64,
         saved_by: &str,
+        via: Option<&str>,
         features: usize,
         geojson: &str,
     ) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "INSERT OR REPLACE INTO annotation_revision
-                 (project, slide, revision, saved_by, saved_at, features, geojson)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                 (project, slide, revision, saved_by, saved_at, features, geojson, via)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     project,
                     slide,
@@ -938,7 +950,8 @@ impl Db {
                     saved_by,
                     now(),
                     features as i64,
-                    geojson
+                    geojson,
+                    via
                 ],
             )
         })?;
@@ -961,7 +974,7 @@ impl Db {
     pub fn revisions(&self, project: &str, slide: &str) -> Result<Vec<RevisionInfo>> {
         self.with(|c| {
             let mut s = c.prepare(
-                "SELECT revision, saved_by, saved_at, features FROM annotation_revision
+                "SELECT revision, saved_by, saved_at, features, via FROM annotation_revision
                  WHERE project = ?1 AND slide = ?2 ORDER BY revision DESC",
             )?;
             s.query_map(params![project, slide], |r| {
@@ -970,6 +983,7 @@ impl Db {
                     saved_by: r.get(1)?,
                     saved_at: r.get(2)?,
                     features: r.get::<_, i64>(3)? as usize,
+                    via: r.get(4)?,
                 })
             })?
             .collect()

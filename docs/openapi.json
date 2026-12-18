@@ -12450,6 +12450,13 @@
             "type": "integer",
             "description": "How many features the revision holds.",
             "minimum": 0
+          },
+          "via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the changes in it were made by automation on the saver's\nbehalf: `agent` (MCP, the viewer relay) or `script` (N62)."
           }
         }
       },
@@ -12492,6 +12499,13 @@
             "type": "integer",
             "format": "u-int64",
             "minimum": 0
+          },
+          "via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`agent` or `script` when automation made the changes on the\ncaller's behalf (a window driven over the viewer relay); recorded\nwith the revision."
           }
         }
       },

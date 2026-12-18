@@ -259,13 +259,15 @@ fn schema_1_databases_are_upgraded() {
         db.create_user("u", "U", None, false).unwrap();
     }
     // Make it look like a schema 1 database: no idle_secs column (schema
-    // 2), and no single sign-on management columns (schema 3).
+    // 2), no single sign-on management columns (schema 3), and no `via`
+    // on annotation revisions (schema 4).
     {
         let c = rusqlite::Connection::open(dir.path().join("server.db")).unwrap();
         c.execute_batch(
             "ALTER TABLE token DROP COLUMN idle_secs;
              ALTER TABLE member DROP COLUMN managed_by;
              ALTER TABLE user DROP COLUMN admin_managed_by;
+             ALTER TABLE annotation_revision DROP COLUMN via;
              UPDATE meta SET value = '1' WHERE key = 'schema_version';",
         )
         .unwrap();
@@ -275,6 +277,12 @@ fn schema_1_databases_are_upgraded() {
     db.add_session(u.id, "h", "", None, Some(60)).unwrap();
     assert!(db.user_for_token("h").unwrap().is_some());
     assert_eq!(db.admin_managed_by(u.id).unwrap(), None);
+    db.add_revision("p", "s", 1, "u", Some("agent"), 0, "{}")
+        .unwrap();
+    assert_eq!(
+        db.revisions("p", "s").unwrap()[0].via.as_deref(),
+        Some("agent")
+    );
 }
 
 #[test]

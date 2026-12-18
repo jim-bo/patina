@@ -206,6 +206,7 @@ fn merge_and_save(
     open: &mut crate::project::OpenEntry,
     annotations: &mut patina_core::Annotations,
     mine: &Value,
+    via: Option<&str>,
 ) -> Result<String, String> {
     use patina_core::geojson;
     let e = |e: patina_core::PatinaError| e.to_string();
@@ -216,11 +217,12 @@ fn merge_and_save(
     let theirs = feature_list(&geojson::to_feature_collection(&their_anns, &their_classes));
     let (merged, report) = geojson::merge(&open.saved_features, &feature_list(mine), &theirs);
     let fc = serde_json::json!({"type": "FeatureCollection", "features": merged});
-    let rev = crate::loader::block_on(store.save_annotations(
+    let rev = crate::loader::block_on(store.save_annotations_via(
         project,
         &open.slide,
         fc.clone(),
         stored.revision,
+        via,
     ))
     .map_err(e)?;
     let (anns, classes) = geojson::parse(&fc)?;
@@ -688,6 +690,10 @@ struct State {
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+    /// Automation (`agent` or `script`) changed the open slide's
+    /// annotations since the last save; the next save says so, and the
+    /// server records it with the revision (N62).
+    ann_via: Option<&'static str>,
     /// Phase 7: more panes, links, registrations, overlay and lens.
     compare: compare::CompareState,
     /// The compartment measurement running in the background.
@@ -1198,13 +1204,15 @@ impl State {
         let mut merged_note = None;
         if generation != open.saved_generation {
             let features = patina_core::geojson::export(&s.annotations);
-            match crate::loader::block_on(p.store.save_annotations(
+            match crate::loader::block_on(p.store.save_annotations_via(
                 &p.id,
                 &open.slide,
                 features.clone(),
                 open.revision,
+                self.ann_via,
             )) {
                 Ok(rev) => {
+                    self.ann_via = None;
                     open.revision = rev;
                     open.saved_generation = generation;
                     open.saved_features = feature_list(&features);
@@ -1220,8 +1228,10 @@ impl State {
                         open,
                         &mut s.annotations,
                         &features,
+                        self.ann_via,
                     ) {
                         Ok(note) => {
+                            self.ann_via = None;
                             p.dirty = true;
                             merged_note = Some(note);
                         }
@@ -2158,6 +2168,7 @@ impl Viewer for State {
                 );
             }
         }
+        self.ann_via = None;
         if let Some(p) = &mut self.project {
             p.open = Some(crate::project::OpenEntry {
                 slide: slide.clone(),
@@ -3295,6 +3306,7 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 figures: Default::default(),
                 ann_baseline: None,
+                ann_via: None,
                 review: None,
                 review_note: ReviewNote::default(),
                 review_mode: None,
@@ -3533,8 +3545,26 @@ impl ViewerApp {
         if let Some(p) = &self.state.project {
             p.set_actor(&self.state.actor());
         }
+        // Which slide and annotation state this command found, to tell an
+        // edit from opening a slide.
+        let seen = |st: &State| {
+            st.slide.as_ref().map(|s| {
+                (
+                    Arc::as_ptr(&s.source) as *const () as usize,
+                    s.annotations.generation(),
+                )
+            })
+        };
+        let before = seen(&self.state);
         let result = c.call(&mut self.state, args);
         self.state.actor = Source::User;
+        if source != Source::User
+            && let (Some((a, g0)), Some((b, g1))) = (before, seen(&self.state))
+            && a == b
+            && g0 != g1
+        {
+            self.state.ann_via = Some(source.name());
+        }
         if !c.read_only {
             let time = actions::now_rfc3339();
             self.state.log.push(source, id, args, &result, time);

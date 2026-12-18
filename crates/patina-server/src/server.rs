@@ -3187,6 +3187,11 @@ pub(crate) async fn load_annotations(
 pub(crate) struct SaveAnnotations {
     features: Value,
     base_revision: u64,
+    /// `agent` or `script` when automation made the changes on the
+    /// caller's behalf (a window driven over the viewer relay); recorded
+    /// with the revision.
+    #[serde(default)]
+    via: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
@@ -3207,8 +3212,19 @@ pub(crate) async fn save_annotations(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
     Json(b): Json<SaveAnnotations>,
 ) -> ApiResult<Json<Saved>> {
+    // The server's own MCP marks its calls; a window says so in the body.
+    let via = match b.via.as_deref() {
+        Some(v @ ("agent" | "script")) => Some(v),
+        Some(other) => {
+            return Err(ApiError::bad(format!(
+                "via must be agent or script, not {other}"
+            )));
+        }
+        None => headers.contains_key(AGENT_HEADER).then_some("agent"),
+    };
     // Seeing the project is enough to get this far; each feature is then
     // checked against its owner.
     let (h, _g, access) = st.writable(&c.user, &p, Action::View).await?;
@@ -3239,7 +3255,7 @@ pub(crate) async fn save_annotations(
         .save_annotations(&pid, &s, features, b.base_revision)
         .await?;
     st.db
-        .add_revision(&p, &s, revision, &c.user.login, n, &json_text)?;
+        .add_revision(&p, &s, revision, &c.user.login, via, n, &json_text)?;
     st.prune_revisions(&p, &s);
     if let Some(bytes) = usage {
         st.db.set_annotation_usage(&c.user.login, &p, &s, bytes)?;
@@ -3254,6 +3270,7 @@ pub(crate) async fn save_annotations(
             "added": changes.added,
             "changed": changes.changed,
             "deleted": changes.deleted,
+            "via": via,
         }),
     );
     Ok(Json(Saved { revision }))

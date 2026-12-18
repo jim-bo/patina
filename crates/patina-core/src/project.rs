@@ -598,6 +598,10 @@ pub struct RevisionInfo {
     pub saved_at: String,
     /// How many features the revision holds.
     pub features: usize,
+    /// Set when the changes in it were made by automation on the saver's
+    /// behalf: `agent` (MCP, the viewer relay) or `script` (N62).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 fn unsupported<T>(what: &str) -> Result<T> {
@@ -636,6 +640,22 @@ pub trait ProjectStore: MaybeSendSync {
         features: serde_json::Value,
         base_revision: u64,
     ) -> Result<u64>;
+
+    /// [`ProjectStore::save_annotations`], saying the changes were made by
+    /// automation (`agent` or `script`) on the signed-in person's behalf,
+    /// for stores that keep a revision history. Others ignore `via`.
+    async fn save_annotations_via(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        features: serde_json::Value,
+        base_revision: u64,
+        via: Option<&str>,
+    ) -> Result<u64> {
+        let _ = via;
+        self.save_annotations(project, slide, features, base_revision)
+            .await
+    }
 
     // ---- Phase 4: detections ----
 

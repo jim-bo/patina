@@ -858,6 +858,22 @@ impl ProjectStore for ServerStore {
         Ok(r.revision)
     }
 
+    async fn save_annotations_via(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        features: Value,
+        base_revision: u64,
+        via: Option<&str>,
+    ) -> Result<u64> {
+        let r: Saved = self.req(
+            "PUT",
+            &format!("{}/annotations", Self::s(project, slide)),
+            Some(json!({ "features": features, "base_revision": base_revision, "via": via })),
+        )?;
+        Ok(r.revision)
+    }
+
     async fn update_project(
         &self,
         project: &ProjectId,
