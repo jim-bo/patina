@@ -186,6 +186,35 @@ polygons, rectangles and ellipses, single or double precision coordinates,
 and per-annotation measurements. 3D (slide coordinate) annotations are
 refused.
 
+### Per-cell tables (Orion CRC)
+
+A dataset's own single-cell table can be a layer too: `format =
+"cell-table"` reads the CSV MCMICRO's quantification writes (`CellID`, a
+mean intensity column per marker, `X_centroid`, `Y_centroid`, `Area`,
+`MajorAxisLength`, `MinorAxisLength`, `Eccentricity`, `Solidity`,
+`Extent`, `Orientation`), one row per cell, in the image's level-0 pixels.
+The table holds no outlines, so each cell is drawn as the ellipse its axes
+and orientation describe (scikit-image's orientation: radians between the
+row axis and the major axis). Cells become detections, with each marker as
+`Cell: <marker> mean` (the names multiplex gating uses) plus `Cell: Area
+px^2`, `Cell: Eccentricity` and `Cell: Solidity`. Orion CRC's tables have
+role `cells` (`markers.csv` stays a `sidecar`), matched to the Orion image
+by slide name:
+
+```toml
+[[layers]]
+id = "cells"
+title = "Cells (MCMICRO single-cell table)"
+maker = "Lin, Chen, Campton et al. 2023 (...)"
+role = "cells"
+format = "cell-table"
+becomes = "detections"
+```
+
+CRC33_01's table (223 MB) gives 443,514 cells; reading it takes a few
+seconds. The ellipses line up with the Hoechst nuclei (checked on CRC33_01,
+2026-12-18).
+
 Importing a whole dataset as a project with cases (patients) on your own
 computer still waits for the bulk import pipeline (Phase 12a). On a Patina
 server it is one command, below.
@@ -417,7 +446,7 @@ keys = []                       # the files, when the bucket is too big to list 
 
 [[files]]                       # first matching rule wins; unmatched files are left out
 match = "images/{label:normal|tumor|test}_{n:\\d+}.tif"
-role = "slide"                  # slide | annotation | mask | sidecar | other
+role = "slide"                  # slide | annotation | mask | sidecar | cells | other
 case = "{label}_{n}"
 slide = "{label}_{n}"
 dataset = "{label}"

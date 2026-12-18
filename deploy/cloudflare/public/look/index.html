@@ -26,6 +26,9 @@
   .bar i { display: block; height: 3px; background: #111; margin-top: 3px; }
   .zoom { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; }
   .zoom button, .nav button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: rgba(18,22,26,.85); color: var(--ink); font: 22px/1 var(--font); }
+  .channels { left: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 24px); }
+  .channels span { background: rgba(0,0,0,.6); color: #fff; padding: 2px 8px; border-radius: 999px; }
+  .channels b { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
   .message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #333; }
   .message[hidden], [hidden] { display: none !important; }
   .zoom { z-index: 1; }
@@ -47,6 +50,7 @@
   </header>
   <div class="stage" id="stage">
     <div class="overlay bar" id="bar" hidden><span></span><i></i></div>
+    <div class="overlay channels" id="channels" hidden></div>
     <div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">−</button></div>
     <div class="message" id="message">Loading…</div>
   </div>
@@ -99,20 +103,17 @@ import { QuickLook, imageId, isRgb, scaleBar } from "./look.js";
     $("full").href = `/app/#project=${enc(project.id)}&slide=${enc(s.id)}`;
     document.title = `${s.name} · Patina quick look`;
     const img = imageId(s.uri);
-    const thumb = `/api/v1/projects/${enc(project.id)}/slides/${enc(s.id)}/thumbnail`;
     message("Loading…");
     try {
       const info = await json(`/api/v1/images/${img}/info`);
       mpp = s.pixel_size ? (s.pixel_size[0] + s.pixel_size[1]) / 2 : info.microns_per_pixel ?? null;
-      if (!isRgb(info)) {
-        stage.classList.add("dark");
-        viewer.info = null;
-        viewer.draw();
-        message(`<div><img src="${thumb}" alt="">A multiplex slide. Its channels need the full viewer on a computer.</div>`);
-        return;
-      }
-      stage.classList.remove("dark");
+      stage.classList.toggle("dark", !isRgb(info));
       await viewer.open(img);
+      const look = viewer.look;
+      $("channels").hidden = !look;
+      $("channels").innerHTML = look
+        ? look.picks.map((p, k) => `<span><b style="background:rgb(${p.color.join(",")})"></b>${text(look.names[k])}</span>`).join("")
+        : "";
       message(null);
     } catch (e) {
       message(`<div>This slide could not be shown here (${text(e.message)}).</div>`);

@@ -41,11 +41,10 @@ jobs:
         with:
           node-version: 22
       - name: Build Patina
-        run: cargo build --release --locked -p patina-server -p patina-app
+        run: cargo build --release --locked -p patina-server
       - name: Make the snapshot
         env:
           PATINA_SERVER: ${{ github.workspace }}/target/release/patina-server
-          PATINA: ${{ github.workspace }}/target/release/patina
           LEVELS: ${{ inputs.tile_levels }}
         run: deploy/cloudflare/scripts/showcase.sh "$RUNNER_TEMP/site" --tiles --tile-levels "$LEVELS"
       - name: Check the snapshot with the Worker's tests
