@@ -290,3 +290,62 @@ fn cursor_readout_shows_channel_values() {
     assert_eq!(st["cursor"]["values"].as_array().unwrap().len(), 3);
     assert!(h.query_all_by_label_contains("RGB ").count() >= 1);
 }
+
+/// Whether the slide is whole, fitted along its limiting side and centred
+/// in the canvas, from `state_json`.
+fn assert_fitted(st: &serde_json::Value) {
+    let c: Vec<f64> = serde_json::from_value(st["canvas"].clone()).unwrap();
+    let (cw, ch) = (c[2] - c[0], c[3] - c[1]);
+    let (w, h, z) = (
+        st["width"].as_f64().unwrap(),
+        st["height"].as_f64().unwrap(),
+        st["zoom"].as_f64().unwrap(),
+    );
+    let center: Vec<f64> = serde_json::from_value(st["center"].clone()).unwrap();
+    assert!((center[0] - w / 2.0).abs() * z < 1.0, "not centred: {st}");
+    assert!((center[1] - h / 2.0).abs() * z < 1.0, "not centred: {st}");
+    let fill = (w * z / cw).max(h * z / ch);
+    assert!((0.9..=1.0).contains(&fill), "not fitted ({fill}): {st}");
+}
+
+#[test]
+fn a_slide_opens_on_the_whole_canvas_with_panels_collapsed() {
+    let mut h = harness(StartOptions {
+        panels_collapsed: true,
+        ..demo()
+    });
+    settle(&mut h);
+    let st = h.state().state_json();
+    let hidden = st["hidden_layers"].to_string();
+    for p in ["AnnotationPanel", "SlidePanel", "AdjustPanel"] {
+        assert!(hidden.contains(p), "{p} starts open: {hidden}");
+    }
+    let c: Vec<f32> = serde_json::from_value(st["canvas"].clone()).unwrap();
+    // Only the two slim rails are taken from the width.
+    assert!(c[2] - c[0] >= SIZE.x - 60.0, "canvas {c:?}");
+    assert_fitted(&st);
+
+    // The right rail opens the display and slide panels; the untouched
+    // slide fits the smaller canvas again.
+    let at = egui::pos2(c[2] + 10.0, c[1] + 200.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    }
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert!(
+        !st["hidden_layers"].to_string().contains("AdjustPanel"),
+        "{st}"
+    );
+    let c2: Vec<f32> = serde_json::from_value(st["canvas"].clone()).unwrap();
+    assert!(c2[2] < c[2] - 100.0, "the panel did not open: {c2:?}");
+    assert_fitted(&st);
+}

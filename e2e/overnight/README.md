@@ -93,6 +93,32 @@ To check registration against the ground truth after `t09`:
     python3 e2e/overnight/tre.py test-data/overnight/reg.json \
         test-data/registration/orion-crc01-tile/landmarks.csv
 
+### Starting view when a slide opens
+
+What a person sees first, checked at four window sizes (1280x800,
+1024x768, 1600x1000 and a tall narrow window) in both the desktop app and
+the browser:
+
+- both side panels start collapsed to their slim rails, each with a button
+  that opens it again, so the canvas has almost the whole window;
+- the whole slide is on screen, fitted along its limiting side and centred
+  in the canvas that is actually visible;
+- the overview map sits inside the canvas, in its corner, and stays small;
+- resizing the window before touching the view fits the slide again, and a
+  view the person zoomed or panned is left alone.
+
+With `app.sh` running (any slides as arguments, else the demo plus CMU-1 and
+OS-2 from the corpus):
+
+    python3 e2e/overnight/start_view.py
+
+For the browser (starts its own throwaway server; needs `trunk build` first):
+
+    node e2e/overnight/start-view-web.mjs target/release/patina crates/patina-app/dist
+
+Screenshots go to `test-data/overnight/shots/start-view-*.png`; look at them
+as well as the pass/fail lines.
+
 ## 5. Server, browser and the two MCPs
 
     zsh e2e/overnight/server.sh                       # terminal 1: build web, start server on 7290
@@ -122,6 +148,7 @@ covered; they need a desktop signed in to the test server.
 | `drive.py` | Sends automation lines to `--automation-port`, prints replies |
 | `mcp.py` | Minimal MCP-over-HTTP client for both servers |
 | `tre.py` | Registration error against ground-truth landmarks |
+| `start_view.py`, `start-view-web.mjs` | The starting view on slide open, desktop and browser |
 | `app.sh`, `server.sh` | Start the isolated app and server |
 | `cli.sh`, `server-mcp.sh`, `figures-relay.sh`, `desktop-mcp.sh`, `e2e-bench.sh` | Area runs, each logging to `test-data/overnight/logs/` |
 | `t*.txt` | Automation scripts for the desktop app |

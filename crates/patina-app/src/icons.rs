@@ -24,6 +24,8 @@ pub const TEXT_AA: &str = "\u{e6ee}";
 pub const INFO: &str = "\u{e2ce}";
 pub const WARNING: &str = "\u{e4e0}";
 pub const CHECK: &str = "\u{e182}";
+pub const CARET_DOUBLE_LEFT: &str = "\u{e128}";
+pub const CARET_DOUBLE_RIGHT: &str = "\u{e12a}";
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(FAMILY.into()))
