@@ -492,6 +492,7 @@ async fn publish_routes(
                 p.copy(&format!("{sb}/{part}"), false).await?;
             }
             p.copy(&format!("{sb}/thumbnail"), true).await?;
+            density_preview(p, &sb).await?;
         }
     }
 
@@ -523,6 +524,68 @@ async fn publish_routes(
         )?;
     }
     Ok(())
+}
+
+/// Cells across the long side of a detection density preview.
+const DENSITY_CELLS: f64 = 200.0;
+
+/// A small picture of where a slide's detections are, for the phone quick
+/// look, which cannot load a whole detections file (ORION's is ~100 MB):
+/// `{slide}/detections/density` holds counts on a grid of `cell` level-0
+/// pixels, `cols` across, row by row, and the total and classes. Left out
+/// when the slide has no detections.
+async fn density_preview(p: &mut Publisher<'_>, slide: &str) -> Result<(), String> {
+    let (status, _, body) = p.fetch(&format!("{slide}/detections")).await?;
+    if status != StatusCode::OK || body.is_empty() {
+        return Ok(());
+    }
+    let dets = patina_core::detection::Detections::decode(&body)?;
+    if dets.is_empty() {
+        return Ok(());
+    }
+    let info = p.json(&format!("{slide}/info")).await?;
+    let (mut w, mut h) = (
+        info["levels"][0]["width"].as_f64().unwrap_or(0.0),
+        info["levels"][0]["height"].as_f64().unwrap_or(0.0),
+    );
+    if w <= 0.0 || h <= 0.0 {
+        for i in 0..dets.len() {
+            let b = dets.bounds(i);
+            w = w.max(f64::from(b[2]));
+            h = h.max(f64::from(b[3]));
+        }
+    }
+    let v = density_json(&dets, w, h);
+    p.put_json(&format!("{slide}/detections/density"), &v)
+}
+
+fn density_json(dets: &patina_core::detection::Detections, w: f64, h: f64) -> Value {
+    let cell = (w.max(h) / DENSITY_CELLS).ceil().max(1.0);
+    let cols = (w / cell).ceil().max(1.0) as usize;
+    let rows = (h / cell).ceil().max(1.0) as usize;
+    let mut counts = vec![0u32; cols * rows];
+    for i in 0..dets.len() {
+        let [x, y] = dets.centroid(i);
+        let c = (f64::from(x) / cell).floor();
+        let r = (f64::from(y) / cell).floor();
+        if c < 0.0 || r < 0.0 || c >= cols as f64 || r >= rows as f64 {
+            continue;
+        }
+        counts[r as usize * cols + c as usize] += 1;
+    }
+    let classes: Vec<Value> = dets
+        .class_counts()
+        .into_iter()
+        .map(|(name, n)| json!([name, n]))
+        .collect();
+    json!({
+        "count": dets.len(),
+        "cell": cell,
+        "cols": cols,
+        "rows": rows,
+        "counts": counts,
+        "classes": classes,
+    })
 }
 
 /// Render every tile of the RGB images (or of their coarsest levels)
@@ -687,4 +750,54 @@ pub fn main(server: Arc<Server>, args: &[String]) -> Result<(), String> {
         o.out.display()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use patina_core::detection::{Detection, Detections};
+
+    fn square(x: f32, y: f32) -> Vec<[f32; 2]> {
+        vec![
+            [x - 1.0, y - 1.0],
+            [x + 1.0, y - 1.0],
+            [x + 1.0, y + 1.0],
+            [x - 1.0, y + 1.0],
+        ]
+    }
+
+    #[test]
+    fn density_counts_cells_on_a_grid() {
+        let mut d = Detections::new();
+        let rows = [(10.0, 10.0, "T"), (15.0, 12.0, "T"), (390.0, 190.0, "")]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (x, y, c))| {
+                let det = Detection {
+                    id: i as u64,
+                    nucleus: square(x, y),
+                    class: (!c.is_empty()).then(|| c.to_owned()),
+                    ..Default::default()
+                };
+                (det, vec![])
+            })
+            .collect();
+        d.append(&[], rows);
+        let v = density_json(&d, 400.0, 200.0);
+        assert_eq!(v["cell"], 2.0);
+        assert_eq!(v["cols"], 200);
+        assert_eq!(v["rows"], 100);
+        assert_eq!(v["count"], 3);
+        let counts: Vec<u64> = v["counts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_u64().unwrap())
+            .collect();
+        assert_eq!(counts.iter().sum::<u64>(), 3);
+        assert_eq!(counts[5 * 200 + 5], 1);
+        assert_eq!(counts[6 * 200 + 7], 1);
+        assert_eq!(counts[95 * 200 + 195], 1);
+        assert_eq!(v["classes"], json!([["", 1], ["T", 2]]));
+    }
 }

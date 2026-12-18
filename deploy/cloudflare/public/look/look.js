@@ -197,17 +197,119 @@ export function channelCanvas(buf, look) {
 
 const MAX_LOADS = 6;
 
+const DENSITY_ON_LIGHT = [20, 70, 200];
+const DENSITY_ON_DARK = [255, 210, 60];
+
+/** Detection density: each grid square tinted by how many cells it holds,
+ * on a square-root scale so sparse areas still show. */
+function paintDensity(ctx, d, view, scale, rgb) {
+  if (!d.max) d.max = Math.max(1, ...d.counts);
+  const c0 = Math.max(0, Math.floor(view.x / d.cell));
+  const r0 = Math.max(0, Math.floor(view.y / d.cell));
+  const c1 = Math.min(d.cols - 1, Math.floor((view.x + view.w) / d.cell));
+  const r1 = Math.min(d.rows - 1, Math.floor((view.y + view.h) / d.cell));
+  // Squares a hair larger than the grid hide hairline seams.
+  const pad = 0.6 / scale;
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const n = d.counts[r * d.cols + c];
+      if (!n) continue;
+      const a = 0.08 + 0.42 * Math.sqrt(n / d.max);
+      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)})`;
+      ctx.fillRect(c * d.cell, r * d.cell, d.cell + pad, d.cell + pad);
+    }
+  }
+}
+
+/** A feature's colour: its class's, else red as in the full viewer. */
+function featureColor(f) {
+  const c = f.properties?.classification?.color ?? f.properties?.color;
+  return Array.isArray(c) && c.length >= 3 ? c : [220, 40, 40];
+}
+
+/** Annotation outlines in slide coordinates (the context is already
+ * scaled), with a light fill for areas. */
+function paintFeatures(ctx, features, scale, dpr) {
+  const line = 2 / scale;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const ring = (pts) => {
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  };
+  for (const f of features) {
+    const g = f.geometry;
+    if (!g) continue;
+    const [r, gr, b] = featureColor(f);
+    ctx.strokeStyle = `rgb(${r},${gr},${b})`;
+    ctx.fillStyle = `rgba(${r},${gr},${b},0.15)`;
+    ctx.lineWidth = line;
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    for (const poly of polys) {
+      ctx.beginPath();
+      for (const rg of poly) {
+        ring(rg);
+        ctx.closePath();
+      }
+      ctx.fill("evenodd");
+      ctx.stroke();
+    }
+    const lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    for (const l of lines) {
+      ctx.beginPath();
+      ring(l);
+      ctx.stroke();
+    }
+    const points = g.type === "Point" ? [g.coordinates] : g.type === "MultiPoint" ? g.coordinates : [];
+    if (points.length) {
+      ctx.fillStyle = `rgb(${r},${gr},${b})`;
+      ctx.beginPath();
+      for (const [x, y] of points) {
+        ctx.moveTo(x + 4 / scale, y);
+        ctx.arc(x, y, 4 / scale, 0, 2 * Math.PI);
+      }
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 1.2 / scale;
+      ctx.stroke();
+    }
+  }
+}
+
+/** What the quick look can draw over a slide: its annotations and, where
+ * the site has one, the density preview of its detections. Missing parts
+ * are left out, never an error. */
+export async function slideOverlay(base, project, slide) {
+  const enc = encodeURIComponent;
+  const at = `${base}/api/v1/projects/${enc(project)}/slides/${enc(slide)}`;
+  const get = (path) =>
+    fetch(path)
+      .then((r) => (r.ok && r.status !== 204 ? r.json() : null))
+      .catch(() => null);
+  const [ann, density] = await Promise.all([get(`${at}/annotations`), get(`${at}/detections/density`)]);
+  // The annotations answer is {revision, features: FeatureCollection}.
+  const fc = ann?.features?.features ?? ann?.features ?? [];
+  const features = Array.isArray(fc) ? fc.filter((f) => f?.properties?.objectType !== "detection") : [];
+  if (!features.length && !density?.count) return null;
+  return { features, density: density?.count ? density : null };
+}
+
 export class QuickLook {
   /**
    * @param {HTMLElement} host  element to fill; it gets a canvas
    * @param {object} opts  { base: API origin ("" for this site), wheel:
-   *   zoom with the mouse wheel (default true), onReady(info) }
+   *   true to zoom with the mouse wheel (the default), "modifier" to zoom
+   *   only with Ctrl or ⌘ held (or a trackpad pinch) and leave plain
+   *   scrolling to the page, false never; onWheelHint() is called when a
+   *   plain scroll passes the slide by in "modifier" mode; onReady(info) }
    */
   constructor(host, opts = {}) {
     this.host = host;
     this.base = opts.base ?? "";
     this.wheel = opts.wheel ?? true;
     this.onReady = opts.onReady;
+    this.onWheelHint = opts.onWheelHint;
+    this.overlay = null;
+    this.showOverlay = true;
     this.canvas = document.createElement("canvas");
     this.canvas.className = "ql-canvas";
     this.canvas.setAttribute("aria-label", "Slide; drag to move, pinch or scroll to zoom");
@@ -335,8 +437,22 @@ export class QuickLook {
   clamp() {
     if (!this.info || !this.scale) return;
     const l = this.info.levels[0];
-    this.cx = Math.min(l.width, Math.max(0, this.cx));
-    this.cy = Math.min(l.height, Math.max(0, this.cy));
+    // Along an axis where the whole slide fits, keep it centred; along one
+    // where it does not, stop at its edges rather than show empty space.
+    const axis = (c, size, view) => {
+      const half = view / 2 / this.scale;
+      return size <= 2 * half ? size / 2 : Math.min(size - half, Math.max(half, c));
+    };
+    this.cx = axis(this.cx, l.width, this.w);
+    this.cy = axis(this.cy, l.height, this.h);
+  }
+
+  /** Draw annotations (GeoJSON features with QuPath-style
+   * `classification.color`) and a detection density grid (`density`, as
+   * publish-static writes it) over the slide; null for none. */
+  setOverlay(overlay) {
+    this.overlay = overlay;
+    this.draw();
   }
 
   bind() {
@@ -379,6 +495,11 @@ export class QuickLook {
       "wheel",
       (e) => {
         if (!this.wheel) return;
+        // Browsers send a trackpad pinch as a wheel event with ctrlKey.
+        if (this.wheel === "modifier" && !e.ctrlKey && !e.metaKey) {
+          this.onWheelHint?.();
+          return;
+        }
         e.preventDefault();
         this.zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY);
       },
@@ -490,6 +611,13 @@ export class QuickLook {
         // A hair of overlap hides seams between tiles.
         ctx.drawImage(t.img, Math.floor(x), Math.floor(y), Math.ceil(t.img.width * s) + 1, Math.ceil(t.img.height * s) + 1);
       }
+    }
+    if (this.overlay && this.showOverlay) {
+      ctx.save();
+      ctx.setTransform(this.scale * dpr, 0, 0, this.scale * dpr, -view.x * this.scale * dpr, -view.y * this.scale * dpr);
+      if (this.overlay.density) paintDensity(ctx, this.overlay.density, view, this.scale, this.look ? DENSITY_ON_DARK : DENSITY_ON_LIGHT);
+      if (this.overlay.features?.length) paintFeatures(ctx, this.overlay.features, this.scale, dpr);
+      ctx.restore();
     }
     this.onPaint?.(view);
   }
