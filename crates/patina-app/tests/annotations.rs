@@ -9,7 +9,7 @@ use egui::{Key, Modifiers, Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use patina_app::{AutomationCmd as Cmd, StartOptions, ViewerApp};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const SIZE: egui::Vec2 = egui::vec2(1024.0, 640.0);
 
@@ -511,4 +511,75 @@ fn selection_mode_selects_inside_the_shape() {
         p + egui::vec2(20.0, 20.0),
     );
     assert_eq!(count(&h), 4);
+}
+
+/// N61 and N16: changes that leave locked annotations alone say so, and a
+/// shape off the slide is refused.
+#[test]
+fn locked_and_off_slide_changes_say_why() {
+    let mut h = harness();
+    let run = |h: &mut Harness<'_, ViewerApp>, c: &str, a: Value| {
+        h.state_mut().invoke(c, &a, patina_app::Source::Agent)
+    };
+    let off = run(
+        &mut h,
+        "objects.add",
+        json!({"rectangle": [99999999, 99999999, 10, 10]}),
+    );
+    assert!(off.unwrap_err().contains("outside the slide"));
+    let a = run(
+        &mut h,
+        "objects.add",
+        json!({"rectangle": [100, 100, 50, 50]}),
+    )
+    .unwrap();
+    let b = run(
+        &mut h,
+        "objects.add",
+        json!({"rectangle": [300, 100, 50, 50]}),
+    )
+    .unwrap();
+    let (a, b) = (
+        a["id"].as_str().unwrap().to_owned(),
+        b["id"].as_str().unwrap().to_owned(),
+    );
+    run(&mut h, "objects.lock", json!({"ids": [a]})).unwrap();
+
+    // Only locked ones named: an error, as objects.update gives.
+    let e = run(
+        &mut h,
+        "objects.translate",
+        json!({"ids": [a], "dx": 5, "dy": 0}),
+    )
+    .unwrap_err();
+    assert!(e.contains("locked"), "{e}");
+    let e = run(&mut h, "edit.delete", json!({"ids": [a]})).unwrap_err();
+    assert!(e.contains("locked"), "{e}");
+    run(&mut h, "edit.select-all", json!({})).unwrap();
+    run(&mut h, "objects.lock", json!({})).unwrap();
+    let e = run(&mut h, "objects.simplify", json!({})).unwrap_err();
+    assert!(e.contains("locked"), "{e}");
+    run(&mut h, "objects.unlock", json!({"ids": [b]})).unwrap();
+
+    // Some locked: done for the rest, and the locked ones are named.
+    let r = run(
+        &mut h,
+        "objects.translate",
+        json!({"ids": [a, b], "dx": 5, "dy": 0}),
+    )
+    .unwrap();
+    assert_eq!(r["moved"], 1);
+    assert_eq!(r["locked"], json!([a]));
+    let r = run(
+        &mut h,
+        "objects.translate",
+        json!({"ids": ["nope"], "dx": 5, "dy": 0}),
+    );
+    assert!(r.unwrap_err().contains("no annotation nope"));
+    let r = run(&mut h, "edit.delete", json!({"ids": [a, b]})).unwrap();
+    assert_eq!(
+        (r["deleted"].as_u64(), &r["locked"]),
+        (Some(1), &json!([a]))
+    );
+    assert_eq!(count(&h), 1);
 }
