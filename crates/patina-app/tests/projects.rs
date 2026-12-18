@@ -490,3 +490,53 @@ fn create_dataset_reports_the_slides_it_was_given() {
     let empty = run(&mut h, "project.create-dataset", json!({ "name": "Empty" }));
     assert_eq!(empty["slide_count"], 0, "{empty}");
 }
+
+/// N43: a very long slide path (an s3:// URL, a TCGA barcode) is cut to
+/// fit; the details panel keeps to its share of the window.
+#[test]
+fn long_paths_do_not_widen_the_details_panel() {
+    let dir = temp_dir("long-path");
+    let path = dir.join("long.patina").to_string_lossy().into_owned();
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path, "name": "Long" }),
+    );
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo"] }),
+    );
+    let long = format!(
+        "s3://tcga-2-open/{}/",
+        "TCGA-V4-A9EE-01Z-00-DX1.".repeat(12)
+    );
+    run(
+        &mut h,
+        "project.relink",
+        json!({ "from": "patina:", "to": long }),
+    );
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({ "slides": ["1"], "pairs": { "Source": long } }),
+    );
+    run(
+        &mut h,
+        "project.update-slide",
+        json!({ "slide": "1", "name": "TCGA-V4-A9EE-01Z-00-DX1.".repeat(6) }),
+    );
+    settle(&mut h);
+    run(&mut h, "project.select", json!({ "slides": ["1"] }));
+    settle(&mut h);
+    let heading = h.get_by_label("Slide").rect();
+    assert!(
+        heading.min.x > SIZE.x * 0.6,
+        "the details panel starts at {} of {}",
+        heading.min.x,
+        SIZE.x
+    );
+    std::fs::remove_dir_all(dir).ok();
+}

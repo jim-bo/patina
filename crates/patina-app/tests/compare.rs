@@ -269,3 +269,26 @@ fn landmarks_auto_registration_overlay_and_lens() {
         2
     );
 }
+
+/// N33: side panels fold away while there is more than one pane, and the
+/// ones folded come back with one pane.
+#[test]
+fn side_panels_make_room_for_panes() {
+    let dir = temp_dir("compare-room");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    two_panes(&mut h, &dir);
+    let hidden =
+        |h: &mut Harness<'_, ViewerApp>| h.state().state_json()["hidden_layers"].to_string();
+    // The person opens the slide panel beside two panes: theirs to do.
+    if hidden(&mut h).contains("SlidePanel") {
+        run(&mut h, "view.slide-panel", json!({}));
+    }
+    assert!(!hidden(&mut h).contains("SlidePanel"));
+    // Back to one pane, then two again: the layout folds it.
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 2}));
+    assert!(hidden(&mut h).contains("SlidePanel"), "{}", hidden(&mut h));
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
+    assert!(!hidden(&mut h).contains("SlidePanel"), "{}", hidden(&mut h));
+}
