@@ -51,6 +51,15 @@ Every other response is byte for byte what the server answers, and a test
 compares the two, so the site keeps the server's paths, response shapes and
 image ids.
 
+### On your own domain
+
+The **Deploy view-only site** workflow serves the site on `view.patina.bio`
+as well as its `workers.dev` address (the `domain` input; empty for
+`workers.dev` only). Cloudflare creates the DNS record itself, so the zone
+must be in the same account, the hostname must have no CNAME already, and
+the API token needs **Zone: Read**, **Workers Routes: Edit** and
+**DNS: Edit** on that zone. The demo server keeps `patina.bio` itself.
+
 ### Without a computer of your own
 
 `deploy/cloudflare/showcase.tsv` lists the showcase: which public slides go

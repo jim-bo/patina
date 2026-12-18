@@ -3,7 +3,8 @@
 # tile server container. Run it by hand from the Actions tab.
 #
 # Needs repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts, Workers
-# R2 Storage, Containers: Edit) and CLOUDFLARE_ACCOUNT_ID. The snapshot
+# R2 Storage, Containers: Edit; for a custom domain also Zone: Workers
+# Routes and DNS: Edit and Zone: Read on that zone) and CLOUDFLARE_ACCOUNT_ID. The snapshot
 # itself is published separately (`patina-server publish-static`, then
 # copied to the bucket); this deploys the code that serves it.
 name: Deploy view-only site
@@ -14,6 +15,9 @@ on:
       bucket:
         description: R2 bucket holding the snapshot
         default: patina-public
+      domain:
+        description: Also serve the site on this hostname (a Custom Domain in the same account; empty for workers.dev only)
+        default: view.patina.bio
       tile_server:
         description: Deploy the tile server container (needs a published ghcr.io/jim-bo/patina-server image)
         type: boolean
@@ -61,6 +65,7 @@ jobs:
         working-directory: deploy/cloudflare
         run: |
           node scripts/config.mjs --bucket "${{ inputs.bucket }}" \
+            ${{ inputs.domain && format('--domain {0}', inputs.domain) || '' }} \
             ${{ inputs.tile_server && ' ' || '--no-tiles' }}
       - name: Deploy
         working-directory: deploy/cloudflare
