@@ -189,7 +189,26 @@ async fn panel_source(
         };
         let mut shown = match saved {
             Some(d) if d.channels.len() == names.len() => d.channels,
-            _ => ChannelDisplay::defaults(&info.channels),
+            _ => {
+                // Nothing saved: range each channel as the viewer does on
+                // opening (Auto), not over the whole pixel type, which
+                // leaves 16-bit channels nearly black (N51).
+                let mut d = ChannelDisplay::defaults(&info.channels);
+                if let Channels::Multi { pixel_type, .. } = &info.channels
+                    && let Ok(stats) = patina_core::histogram::channel_stats(src.as_ref()).await
+                {
+                    // A flat channel keeps the full range: Auto would
+                    // squeeze it to one value and show it black.
+                    for (c, s) in d.iter_mut().zip(&stats).filter(|(_, s)| s.max > s.min) {
+                        c.apply_preset(
+                            patina_core::histogram::RangePreset::Auto,
+                            *pixel_type,
+                            Some(s),
+                        );
+                    }
+                }
+                d
+            }
         };
         show_only(&names, &mut shown, channels)?;
         Display::Channels {
@@ -549,6 +568,10 @@ pub(crate) struct RenderQuery {
     /// Return JSON: the export's record with the file as base64.
     #[serde(default)]
     embed: Option<bool>,
+    /// With format=json: also encode as this format and give its size in
+    /// `bytes`, without sending the file (the MCP's download link).
+    #[serde(default)]
+    size_of: Option<String>,
 }
 
 /// Render a figure the caller may see.
@@ -659,6 +682,19 @@ pub(crate) async fn export(
     let file = format!("{}.{}", slug(&fig.name), format.extension());
     let mut record = edit::sidecar(&fig, &r, format, simulate, Some(file.clone()));
     if record_only {
+        if let Some(f) = &q.size_of {
+            let f = Format::parse(f).map_err(ApiError::bad)?;
+            if f == Format::Svg && q.simulate.is_some() {
+                return Err(ApiError::bad(
+                    "colour-blindness previews are PNG or TIFF only",
+                ));
+            }
+            record["format"] = json!(f.extension());
+            let bytes = patina_figure::export::encode(&r, f).map_err(ApiError::internal)?;
+            record["file"] = json!(format!("{}.{}", slug(&fig.name), f.extension()));
+            record["mime"] = json!(mime(f));
+            record["bytes"] = json!(bytes.len());
+        }
         return Ok(Json(record).into_response());
     }
     let bytes = patina_figure::export::encode(&r, format).map_err(ApiError::internal)?;

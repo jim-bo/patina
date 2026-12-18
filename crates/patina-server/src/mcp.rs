@@ -115,6 +115,9 @@ struct ApiCall {
     file: bool,
     /// The reply is already an MCP result (a viewer's), returned as is.
     passthrough: bool,
+    /// A path to download the file this call describes; the reply gets it
+    /// as `download`, an absolute URL (N52).
+    link: Option<String>,
 }
 
 impl ApiCall {
@@ -126,6 +129,7 @@ impl ApiCall {
             image: false,
             file: false,
             passthrough: false,
+            link: None,
         }
     }
 
@@ -137,6 +141,7 @@ impl ApiCall {
             image: false,
             file: false,
             passthrough: false,
+            link: None,
         }
     }
 
@@ -1592,7 +1597,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "export_figure",
         title: "Export a figure",
-        description: "The figure at print resolution (the figure's dpi unless given) as PNG (returned as an image), TIFF or SVG (returned as an embedded file), with the issues found after rendering, the legend and the methods text (regions, pixel sizes, display settings). People can download the same file from the export route.",
+        description: "Render the figure at print resolution (the figure's dpi unless given) as PNG, TIFF or SVG. Returns the issues found after rendering, the legend, the methods text (regions, pixel sizes, display settings), the file's size and a download link (signed-in GET; send the same Authorization header). Print-resolution files are megabytes, so the file itself comes back only with inline: true, and only up to 5 MB; use preview_figure to look at it.",
         schema: || {
             props(
                 json!({
@@ -1600,7 +1605,8 @@ const TOOLS: &[Tool] = &[
                     "figure": { "type": "string" },
                     "format": { "type": "string", "enum": ["png", "tiff", "svg"] },
                     "dpi": { "type": "number", "minimum": 72, "maximum": 1200 },
-                    "simulate": { "type": "string", "enum": ["protanopia", "deuteranopia", "tritanopia", "greyscale"] }
+                    "simulate": { "type": "string", "enum": ["protanopia", "deuteranopia", "tritanopia", "greyscale"] },
+                    "inline": { "type": "boolean", "description": "Also return the file itself (at most 5 MB). Default false: a download link only." }
                 }),
                 &["project", "figure"],
             )
@@ -1608,9 +1614,23 @@ const TOOLS: &[Tool] = &[
         read_only: true,
         to_request: |a| {
             let q = render_query(a, &["format", "dpi", "simulate"]);
+            let link = Some(format!("{}/export?{q}", figure(a)?));
+            if a["inline"].as_bool() == Some(true) {
+                return Ok(ApiCall {
+                    file: true,
+                    link,
+                    ..ApiCall::get(format!("{}/export?embed=true&{q}", figure(a)?))
+                });
+            }
+            // Rendered to measure it, but only the record comes back.
+            let mut q2 = render_query(a, &["dpi", "simulate"]);
+            q2.push_str(&format!(
+                "&format=json&size_of={}",
+                a["format"].as_str().unwrap_or("png")
+            ));
             Ok(ApiCall {
-                file: true,
-                ..ApiCall::get(format!("{}/export?embed=true&{q}", figure(a)?))
+                link,
+                ..ApiCall::get(format!("{}/export?{q2}", figure(a)?))
             })
         },
     },
@@ -1770,6 +1790,9 @@ const TOOLS: &[Tool] = &[
     },
 ];
 
+/// Largest file a tool returns inline.
+const INLINE_MAX_BYTES: usize = 5 << 20;
+
 /// A region as every server tool takes it (N53): `[x, y, width, height]`.
 fn region_xywh() -> Value {
     json!({"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
@@ -1867,7 +1890,8 @@ async fn handle(State(m): State<Arc<McpState>>, req: Request) -> Response {
             .into_response();
         }
     };
-    let creds = Credentials::from(&parts);
+    let mut creds = Credentials::from(&parts);
+    creds.origin = crate::home::origin(&m.server, &parts.headers);
     let answer = match msg {
         Value::Array(batch) => {
             let mut out = Vec::new();
@@ -1891,6 +1915,8 @@ async fn handle(State(m): State<Arc<McpState>>, req: Request) -> Response {
 struct Credentials {
     authorization: Option<header::HeaderValue>,
     cookie: Option<header::HeaderValue>,
+    /// This server as the caller reached it, for download links.
+    origin: String,
 }
 
 impl From<&axum::http::request::Parts> for Credentials {
@@ -1898,6 +1924,7 @@ impl From<&axum::http::request::Parts> for Credentials {
         Self {
             authorization: p.headers.get(header::AUTHORIZATION).cloned(),
             cookie: p.headers.get(header::COOKIE).cloned(),
+            origin: String::new(),
         }
     }
 }
@@ -2030,6 +2057,26 @@ async fn call_tool(
         return json!({ "content": [{ "type": "text", "text": "done" }] });
     }
     let mut v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    if let (Some(link), Some(o)) = (&call.link, v.as_object_mut()) {
+        o.insert("download".into(), format!("{}{link}", creds.origin).into());
+    }
+    // Print files are big; a reply of tens of megabytes swamps an agent.
+    if call.file
+        && v["file_base64"]
+            .as_str()
+            .is_some_and(|d| d.len() > INLINE_MAX_BYTES / 3 * 4)
+        && let Some(o) = v.as_object_mut()
+    {
+        o.remove("file_base64");
+        o.insert(
+            "note".into(),
+            format!(
+                "the file is over {} MB, so it is not returned inline; download it from `download`",
+                INLINE_MAX_BYTES >> 20
+            )
+            .into(),
+        );
+    }
     if call.file
         && let Some(data) = v
             .as_object_mut()
