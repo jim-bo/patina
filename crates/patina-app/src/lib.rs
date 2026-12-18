@@ -72,6 +72,9 @@ pub use builtin::Builtins;
 #[cfg(target_os = "macos")]
 pub use macos::install_open_files_handler;
 pub use project::default_config_dir;
+/// Live sync notes, as the viewer relay hands them over (for tests).
+#[doc(hidden)]
+pub use project::{Changed, note_changed, take_changed};
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 mod headless;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
