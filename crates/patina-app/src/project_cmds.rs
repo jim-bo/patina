@@ -132,6 +132,64 @@ fn slides_schema() -> Value {
     json!({"type": "array", "items": {"type": "string"}, "description": SLIDES})
 }
 
+fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let paths = str_list(&args["paths"]);
+    if paths.is_empty() {
+        v.request_project_dialog("add-slides");
+        return Ok(Value::Null);
+    }
+    if v.project().is_none() {
+        // Nothing open: slides go into the library.
+        v.open_library()?;
+    }
+    let ctx = project(v)?;
+    let (store, p) = &ctx;
+    // A server project's paths are on the server, which
+    // checks them; local ones are expanded here.
+    let files = if v.project_access().is_some() {
+        paths
+    } else {
+        expand_slide_paths(&paths)
+    };
+    if files.is_empty() {
+        return Err("no slide files found there".into());
+    }
+    let mut ids = Vec::new();
+    for f in &files {
+        let name = std::path::Path::new(f)
+            .file_name()
+            .map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned());
+        let name = match f.as_str() {
+            crate::project::DEMO_URI => "Demo slide".into(),
+            crate::project::DEMO_MULTIPLEX_URI => "Demo multiplex".into(),
+            _ => name,
+        };
+        ids.push(
+            block_on(store.add_slide(
+                p,
+                NewSlide {
+                    name,
+                    uri: f.clone(),
+                    ..Default::default()
+                },
+            ))
+            .map_err(e)?,
+        );
+    }
+    if let Some(d) = opt_str(args, "dataset").filter(|d| !d.is_empty()) {
+        let id = match dataset(&ctx, &json!(d)) {
+            Ok(id) => id,
+            Err(_) => block_on(store.create_dataset(p, &d, "")).map_err(e)?.id,
+        };
+        block_on(store.link_slides(p, &id, &ids)).map_err(e)?;
+    }
+    let tags = str_list(&args["tags"]);
+    if !tags.is_empty() {
+        block_on(store.tag_slides(p, &ids, &tags, &[])).map_err(e)?;
+    }
+    changed(v, json!({ "added": ids.len(), "ids": ids }))
+}
+
 fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
@@ -322,63 +380,7 @@ impl Extension for ProjectCommands {
                     }),
                     &[],
                 ),
-                |v, args| {
-                    let paths = str_list(&args["paths"]);
-                    if paths.is_empty() {
-                        v.request_project_dialog("add-slides");
-                        return Ok(Value::Null);
-                    }
-                    if v.project().is_none() {
-                        // Nothing open: slides go into the library.
-                        v.open_library()?;
-                    }
-                    let ctx = project(v)?;
-                    let (store, p) = &ctx;
-                    // A server project's paths are on the server, which
-                    // checks them; local ones are expanded here.
-                    let files = if v.project_access().is_some() {
-                        paths
-                    } else {
-                        expand_slide_paths(&paths)
-                    };
-                    if files.is_empty() {
-                        return Err("no slide files found there".into());
-                    }
-                    let mut ids = Vec::new();
-                    for f in &files {
-                        let name = std::path::Path::new(f)
-                            .file_name()
-                            .map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned());
-                        let name = match f.as_str() {
-                            crate::project::DEMO_URI => "Demo slide".into(),
-                            crate::project::DEMO_MULTIPLEX_URI => "Demo multiplex".into(),
-                            _ => name,
-                        };
-                        ids.push(
-                            block_on(store.add_slide(
-                                p,
-                                NewSlide {
-                                    name,
-                                    uri: f.clone(),
-                                    ..Default::default()
-                                },
-                            ))
-                            .map_err(e)?,
-                        );
-                    }
-                    if let Some(d) = opt_str(args, "dataset").filter(|d| !d.is_empty()) {
-                        let id = match dataset(&ctx, &json!(d)) {
-                            Ok(id) => id,
-                            Err(_) => block_on(store.create_dataset(p, &d, "")).map_err(e)?.id,
-                        };
-                        block_on(store.link_slides(p, &id, &ids)).map_err(e)?;
-                    }
-                    let tags = str_list(&args["tags"]);
-                    if !tags.is_empty() {
-                        block_on(store.tag_slides(p, &ids, &tags, &[])).map_err(e)?;
-                    }
-                    changed(v, json!({ "added": ids.len(), "ids": ids }))
-                },
+                add_slides,
             )
             .requires(Permission::Organise)
             .describe("Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide."),
@@ -400,11 +402,38 @@ impl Extension for ProjectCommands {
             .describe("Add slide files to the open project as a study's slides, each with its case (kept as the 'Case' key-value) and optional key-values, and put them all in a dataset (by id or name; created if missing) and under tags. Each file is opened first; a file already in the project is reused, not added twice, so a retry is safe. One bad file does not stop the rest: the reply lists each file's slide id or error. At most 200 files per call; a larger study is imported by a person. Tag slides 'needs-review' to queue them for review. New local slides are checked for PHI in the background (phi.status shows the result)."),
         );
         r.add(
-            Command::new("project.add-folder", "Add folder of slides…", Menu::File, |v| {
-                v.request_project_dialog("add-folder")
-            })
+            Command::with_args(
+                "project.add-folder",
+                "Add folder of slides…",
+                Menu::File,
+                obj(
+                    json!({
+                        "path": {"type": "string", "description": "The folder; without it a person picks one"},
+                        "dataset": {"type": "string", "description": "Dataset id or name to put the slides in; created if it does not exist"},
+                        "tags": {"type": "array", "items": {"type": "string"}}
+                    }),
+                    &[],
+                ),
+                |v, args| {
+                    let Some(path) = opt_str(args, "path") else {
+                        // An agent names the folder; only a person gets
+                        // the picker (N18).
+                        if !v.by_person() {
+                            return Err("path is required: the folder to add".into());
+                        }
+                        v.request_project_dialog("add-folder");
+                        return Ok(Value::Null);
+                    };
+                    let mut a = args.clone();
+                    a["paths"] = json!([path]);
+                    if let Some(o) = a.as_object_mut() {
+                        o.remove("path");
+                    }
+                    add_slides(v, &a)
+                },
+            )
             .requires(Permission::Organise)
-            .describe("Pick a folder and add every slide in it and its subfolders, or the folder itself if it is an OME-Zarr image."),
+            .describe("Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Without a path, a person picks the folder."),
         );
         r.add(
             Command::with_args(
