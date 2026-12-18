@@ -132,7 +132,11 @@ fn a_person_clicks_through_the_decision_sheet() {
         );
     }
     for real in ["2026:12:01 10:30:00", "SS7788", "MRN 4455667"] {
-        assert!(h.query_by_label(real).is_some(), "{real} not shown");
+        // A question covering several fields of one kind shows each value.
+        assert!(
+            h.query_by_label_contains(real).is_some(),
+            "{real} not shown"
+        );
         assert!(!sheet.to_string().contains(real), "agent sees {real}");
     }
     assert!(h.query_by_label_contains("saved as you click").is_some());

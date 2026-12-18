@@ -201,6 +201,7 @@ impl Layer {
         } else {
             &self.licence
         };
+        let mut seen: std::collections::BTreeMap<String, usize> = Default::default();
         let features: Vec<Value> = shapes
             .into_iter()
             .enumerate()
@@ -221,8 +222,21 @@ impl Layer {
                         ),
                     },
                 });
-                if let Some(n) = &s.name {
-                    props["name"] = n.clone().into();
+                // ASAP numbers its shapes "Annotation 0", "Annotation 1":
+                // name them by class instead ("Tumor 1"), counted per class
+                // (N66). A name of the source's own stays.
+                let generic = s.name.as_deref().is_none_or(|n| {
+                    n.strip_prefix("Annotation ")
+                        .is_some_and(|d| d.chars().all(|c| c.is_ascii_digit()))
+                });
+                match (&s.name, &class) {
+                    (_, Some(c)) if generic => {
+                        let k = seen.entry(c.clone()).or_insert(0);
+                        *k += 1;
+                        props["name"] = format!("{c} {k}").into();
+                    }
+                    (Some(n), _) => props["name"] = n.clone().into(),
+                    _ => {}
                 }
                 if let Some(c) = class {
                     props["classification"] = json!({"name": c, "color": class_color(&c)});
@@ -244,7 +258,9 @@ fn class_color(name: &str) -> [u8; 3] {
     match name {
         "Tumor" => [200, 0, 0],
         "Stroma" => [150, 200, 150],
-        "Necrosis" => [50, 50, 50],
+        // Dark grey vanished against H&E (N66); teal stands out on pink
+        // and purple.
+        "Necrosis" => [0, 180, 180],
         "Exclusion" => [0, 120, 200],
         _ => [255, 200, 0],
     }
@@ -526,6 +542,9 @@ mod tests {
         assert_eq!(f[0]["id"], "catalog-camelyon16-tumour-contours-0");
         assert_eq!(f[0]["properties"]["classification"]["name"], "Tumor");
         assert_eq!(f[1]["properties"]["classification"]["name"], "Exclusion");
+        // Named by class, not "Annotation 0" (N66).
+        assert_eq!(f[0]["properties"]["name"], "Tumor 1");
+        assert_eq!(f[1]["properties"]["name"], "Exclusion 1");
         assert_eq!(f[0]["properties"]["isLocked"], true);
         assert_eq!(
             f[0]["properties"]["catalogLayer"],

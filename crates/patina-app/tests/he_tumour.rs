@@ -147,8 +147,17 @@ fn he_tumour_workflow_runs_on_a_library_project() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("he.svs");
     let nuclei = he_slide(&file);
+    // A data folder of the test's own, so models installed on this
+    // computer (StarDist in the user's data folder) are not used (N8).
+    let config = dir.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("settings.json"),
+        serde_json::json!({ "data_dir": dir.path().join("data") }).to_string(),
+    )
+    .unwrap();
     let options = StartOptions {
-        config_dir: Some(dir.path().join("config")),
+        config_dir: Some(config),
         ..Default::default()
     };
     let mut h = harness(options);

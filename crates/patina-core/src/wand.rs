@@ -136,7 +136,55 @@ pub fn mask(patch: &Patch, seed: (usize, usize), radius: f64, sensitivity: f64) 
             visit(x, y + 1);
         }
     }
+    // Nuclei inside a tissue region differ in colour from it and came back
+    // as holes, ~25 to a region (N66). Holes up to 2% of the circle are
+    // filled; larger ones (a lumen, a gap in the tissue) stay.
+    fill_small_holes(&mut out, w, h, std::f64::consts::PI * r2 * 0.02);
     out
+}
+
+/// Set the unset parts of `mask` that do not touch its edge and hold at
+/// most `max` pixels.
+fn fill_small_holes(mask: &mut [bool], w: usize, h: usize, max: f64) {
+    let mut seen = vec![false; w * h];
+    for start in 0..w * h {
+        if mask[start] || seen[start] {
+            continue;
+        }
+        let mut part = vec![start];
+        let mut edge = false;
+        seen[start] = true;
+        let mut k = 0;
+        while k < part.len() {
+            let i = part[k];
+            k += 1;
+            let (x, y) = (i % w, i / w);
+            edge |= x == 0 || y == 0 || x + 1 == w || y + 1 == h;
+            let mut go = |j: usize| {
+                if !mask[j] && !seen[j] {
+                    seen[j] = true;
+                    part.push(j);
+                }
+            };
+            if x > 0 {
+                go(i - 1);
+            }
+            if x + 1 < w {
+                go(i + 1);
+            }
+            if y > 0 {
+                go(i - w);
+            }
+            if y + 1 < h {
+                go(i + w);
+            }
+        }
+        if !edge && part.len() as f64 <= max {
+            for i in part {
+                mask[i] = true;
+            }
+        }
+    }
 }
 
 /// A mask as polygons in pixel units (pixel `(x, y)` covers the unit square
@@ -255,6 +303,33 @@ mod tests {
             }
         }
         Patch::new(w, h, rgb)
+    }
+
+    /// N66: nuclei in a tissue region came back as holes in it. Small
+    /// holes are filled; a big one stays.
+    #[test]
+    fn nuclei_inside_do_not_leave_holes() {
+        let (w, h) = (120usize, 120usize);
+        let mut rgb = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+                let nucleus = ((fx % 20.0) - 10.0).hypot((fy % 20.0) - 10.0) <= 3.0;
+                let lumen = (fx - 60.0).hypot(fy - 60.0) <= 15.0;
+                rgb.extend(if lumen {
+                    [250, 250, 250]
+                } else if nucleus {
+                    [60, 30, 110]
+                } else {
+                    [220, 150, 200]
+                });
+            }
+        }
+        let p = Patch::new(w, h, rgb);
+        let m = mask(&p, (35, 30), 55.0, DEFAULT_SENSITIVITY);
+        let polys = mask_to_polygons(&m, w, h);
+        let holes: usize = polys.0.iter().map(|p| p.interiors().len()).sum();
+        assert_eq!(holes, 1, "only the lumen stays a hole");
     }
 
     #[test]

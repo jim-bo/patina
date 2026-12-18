@@ -43,6 +43,12 @@ impl Kind {
     }
 }
 
+/// A message about a step still under way.
+fn is_progress(text: &str) -> bool {
+    let t = text.trim_end();
+    t.ends_with('…') || t.ends_with("...") || t.ends_with(": starting")
+}
+
 #[derive(Debug, Clone)]
 struct Toast {
     text: String,
@@ -63,6 +69,10 @@ impl Toasts {
     pub fn push(&mut self, text: String, now: f64) {
         // The same message again restarts its timer rather than stacking.
         self.items.retain(|t| t.text != text);
+        // A step under way ("Measuring cell compartments…", "Detect:
+        // starting") is over once any later message comes: it would
+        // otherwise sit over the result for its whole life (N15).
+        self.items.retain(|t| !is_progress(&t.text));
         self.items.push(Toast {
             kind: Kind::of(&text),
             text: text.clone(),
@@ -158,6 +168,21 @@ impl Toasts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// N15: "starting" and "Measuring…" stayed up after the work was done.
+    #[test]
+    fn progress_messages_give_way_to_what_follows() {
+        let mut t = Toasts::default();
+        t.push("Cell detection: starting".into(), 0.0);
+        t.push("Cell detection: 120 objects in 1.2 s".into(), 1.0);
+        t.push("Measuring cell compartments…".into(), 2.0);
+        t.push("Measured 120 cells".into(), 3.0);
+        let texts: Vec<&str> = t.items.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Cell detection: 120 objects in 1.2 s", "Measured 120 cells"]
+        );
+    }
 
     #[test]
     fn errors_are_told_apart_from_news() {
