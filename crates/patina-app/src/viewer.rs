@@ -222,6 +222,9 @@ struct OpenSlide {
     detections: Detections,
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
+    /// What the slide was opened from (a file path, URL or demo URI), when
+    /// known; figure panels keep it so they can read the slide again.
+    uri: Option<String>,
 }
 
 /// An embedding computing on a worker thread.
@@ -275,6 +278,7 @@ impl OpenSlide {
             rgb_hist: None,
             assoc_job: Some(assoc_job),
             associated: Vec::new(),
+            uri: None,
         }
     }
 
@@ -603,6 +607,8 @@ struct State {
     workflow_windows: crate::workflows_ui::Windows,
     #[cfg(not(target_arch = "wasm32"))]
     pixel_dialog: Option<crate::pixels::Dialog>,
+    #[cfg(not(target_arch = "wasm32"))]
+    figures: crate::figure::Figures,
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
@@ -921,8 +927,18 @@ impl State {
             }
         }
         match crate::project::open_uri(target) {
-            Ok(source) => self.open_source(source),
+            Ok(source) => {
+                self.open_source(source);
+                self.set_slide_uri(target);
+            }
             Err(e) => self.notice = Some(format!("Could not open {target}: {e}")),
+        }
+    }
+
+    /// Note what the open slide was opened from.
+    fn set_slide_uri(&mut self, uri: &str) {
+        if let Some(s) = &mut self.slide {
+            s.uri = Some(uri.to_owned());
         }
     }
 
@@ -1639,6 +1655,27 @@ impl crate::pixels::PixelHost for State {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+impl crate::figure::FigureHost for State {
+    fn figures(&mut self) -> &mut crate::figure::Figures {
+        &mut self.figures
+    }
+
+    fn figures_ref(&self) -> &crate::figure::Figures {
+        &self.figures
+    }
+
+    fn figure_dir(&self) -> Option<std::path::PathBuf> {
+        self.config_dir.as_deref().map(crate::figure::folder)
+    }
+
+    fn open_slide_source(&self) -> Option<(Option<String>, Arc<dyn TileSource>)> {
+        self.slide
+            .as_ref()
+            .map(|s| (s.uri.clone(), s.source.clone()))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl crate::catalog::CatalogHost for State {
     fn catalog_panel(&mut self) -> &mut crate::catalog::CatalogPanel {
         &mut self.catalog
@@ -1720,10 +1757,12 @@ impl Viewer for State {
 
     fn open_demo(&mut self) {
         self.open_source(Arc::new(SyntheticSource::demo()));
+        self.set_slide_uri(crate::project::DEMO_URI);
     }
 
     fn open_demo_multiplex(&mut self) {
         self.open_source(Arc::new(SyntheticSource::demo_multiplex()));
+        self.set_slide_uri(crate::project::DEMO_MULTIPLEX_URI);
     }
 
     fn request_open_file(&mut self) {
@@ -1967,6 +2006,7 @@ impl Viewer for State {
         };
         self.open_source(source);
         let s = self.slide.as_mut().expect("just opened");
+        s.uri = Some(record.uri.clone());
         s.apply_record(&record);
         let features = &saved.features;
         if features["features"]
@@ -2220,6 +2260,11 @@ impl Viewer for State {
     #[cfg(not(target_arch = "wasm32"))]
     fn pixel_classifier(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::pixels::run(self, op, args)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn figure(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        crate::figure::run(self, op, args)
     }
 
     fn servers(&self) -> Value {
@@ -3073,6 +3118,8 @@ impl ViewerApp {
                 workflow_windows: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                figures: Default::default(),
                 ann_baseline: None,
                 review: None,
                 review_note: ReviewNote::default(),
@@ -4978,6 +5025,8 @@ impl ViewerApp {
         }
         #[cfg(not(target_arch = "wasm32"))]
         crate::pixels::dialog(ctx, &mut st.pixel_dialog, &mut self.pending);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::figure::window(ctx, &mut st.figures, &mut self.pending);
         // The open slide's workflow tasks, on a server or in a library
         // project with runs: load them when another slide opens.
         let open = st.project.as_ref().and_then(|p| {

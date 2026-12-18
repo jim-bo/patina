@@ -122,6 +122,27 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `explore.panel` | Explore panel |  |  |  | Show or hide the Explore panel: the cell selection, populations, linked plots, embeddings and density maps. |
 | `explore.state` | Explore state | yes | yes |  | What the Explore panel shows: selection size, populations, embeddings, open plots and density layers. |
 
+## `figure`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `figure.mode` | Figure mode… | yes |  |  | Open Figure mode: the multipanel figure being built, its preview, and checks against figure guidance. Starts an empty figure if there is none. Returns the figure. |
+| `figure.add` | Add view to figure | yes |  |  | Add the open slide's view (or a region of it) as a new panel, with the current brightness/contrast or channel settings. Starts a figure if none is open. Returns the figure with its panels, issues and draft legend. |
+| `figure.inset` | Add inset from selection | yes |  |  | Add a magnified panel of a region inside another panel (by default the last panel of the open slide). A box in the inset's colour marks the region on the parent, and the inset gets a frame in the same colour. |
+| `figure.new` | New figure | yes |  |  | Start a new, empty figure (the current one stays saved). Defaults: double column (183 mm), 2 panels a row, 300 dpi, 7 pt text, 8 pt letters. |
+| `figure.set` | Figure settings | yes |  |  | Change the figure's page width, columns, gutter, resolution, text sizes or letter style. |
+| `figure.panel` | Change figure panel | yes |  |  | Change one panel: caption, group, scale bar, inset colour, region, or take its region and display settings from the open view. |
+| `figure.remove` | Remove figure panel | yes |  |  | Remove a panel. Its insets stay as plain panels. |
+| `figure.move` | Move figure panel | yes |  |  | Move a panel; letters follow the new order. |
+| `figure.mark` | Mark figure panel | yes |  |  | Point at a feature on a panel with an arrow, a box or a short label, in slide coordinates. Keep marks to the key features. |
+| `figure.export` | Export figure… | yes |  |  | Render the figure from the original slides and write it, plus a .json sidecar with the figure, each panel's resolution, the checks, and draft legend and methods text. Returns the same. |
+| `figure.show` | Show figure | yes | yes |  | The figure: settings, panels with their letters, slides, regions and placement in mm, issues, draft legend and methods. |
+| `figure.check` | Check figure | yes | yes |  | Check the figure against published figure guidance (Jambor et al. 2021; QUAREP-LiMi checklists): scale bars, insets, colour-blind safe colours, matching display settings for compared panels, resolution, text size. |
+| `figure.render` | Render figure preview | yes | yes |  | Render the figure as a base64 PNG to look at, optionally as a colour-blind reader sees it. |
+| `figure.preview` | Preview figure colour vision | yes | yes |  | Show the Figure mode preview as a reader with this colour vision sees it. |
+| `figure.list` | List figures | yes | yes |  | The figures kept on this computer. |
+| `figure.open` | Open figure | yes |  |  | Open a kept figure, or the figure behind an exported file's sidecar, to change or export it again. |
+
 ## `file`
 
 | Command | Label | Args | Read | Notes | What it does |

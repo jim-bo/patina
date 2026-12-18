@@ -1,0 +1,27 @@
+[package]
+name = "patina-figure"
+description = "Multipanel figures from slide regions for Patina: layout at journal sizes, scale bars, insets, labels, checks against published figure guidance, and PNG, TIFF and SVG export."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Antialiased rectangles, lines and arrows on the figure raster.
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+# Text: glyph outlines from the font egui already ships (Ubuntu Light).
+ab_glyph = "0.2"
+epaint_default_fonts = "0.37"
+# PNG with its resolution (pHYs) and TIFF with XResolution/YResolution, so
+# the file opens at its print size in layout programs.
+png = "0.18"
+tiff = { version = "0.11", default-features = false }
+base64 = "0.22"
+
+[lints]
+workspace = true

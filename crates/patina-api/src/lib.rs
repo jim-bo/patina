@@ -648,6 +648,13 @@ pub trait Viewer {
         Err("pixel classifiers are not available here".into())
     }
 
+    /// Run a Figure mode operation (`mode`, `add`, `inset`, `export`, ...;
+    /// see the `figure.*` commands).
+    fn figure(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("figures are not available here".into())
+    }
+
     // ---- Phase 4: analysis ----
 
     /// The open slide's detections; `None` with no slide open.

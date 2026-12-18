@@ -5561,6 +5561,7 @@ dependencies = [
  "patina-catalog",
  "patina-core",
  "patina-ext-example",
+ "patina-figure",
  "patina-macos",
  "patina-phi",
  "patina-project",
@@ -5568,12 +5569,14 @@ dependencies = [
  "patina-remote",
  "patina-server",
  "patina-slide",
+ "png",
  "pollster",
  "pulldown-cmark",
  "rfd",
  "serde",
  "serde_json",
  "tempfile",
+ "tiff",
  "tokio",
  "ureq",
  "wasm-bindgen",
@@ -5625,6 +5628,21 @@ version = "0.2.0"
 dependencies = [
  "patina-analysis",
  "patina-api",
+]
+
+[[package]]
+name = "patina-figure"
+version = "0.2.0"
+dependencies = [
+ "ab_glyph",
+ "base64 0.22.1",
+ "epaint_default_fonts",
+ "patina-core",
+ "png",
+ "serde",
+ "serde_json",
+ "tiff",
+ "tiny-skia",
 ]
 
 [[package]]

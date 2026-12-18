@@ -65,6 +65,8 @@ fn builtin_extensions() -> Vec<&'static dyn Extension> {
     list.push(&crate::analysis::AnalysisCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::pixels::PixelCommands);
+    #[cfg(not(target_arch = "wasm32"))]
+    list.push(&crate::figure::FigureCommands);
     list.push(&crate::multiplex::MultiplexCommands);
     list.push(&crate::compare_cmds::CompareCommands);
     list.push(&crate::explore::ExploreCommands);

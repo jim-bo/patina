@@ -15,6 +15,7 @@
 - [Multiplex](multiplex.md)
 - [Comparing slides](compare.md)
 - [Explore](explore.md)
+- [Figure mode](figures.md)
 - [Review queues](review.md)
 - [PHI check](phi.md)
 - [My work and review workflows](workflows.md)
@@ -79,3 +80,4 @@
 - [Bulk import](reference/bulk-import.md)
 - [Public datasets](reference/public-datasets.md)
 - [Public dataset catalog](reference/catalog.md)
+- [Good pathology figures](reference/figure-guidance.md)
