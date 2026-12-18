@@ -5749,6 +5749,7 @@ dependencies = [
  "patina-analysis",
  "patina-catalog",
  "patina-core",
+ "patina-figure",
  "patina-phi",
  "patina-project",
  "patina-remote",

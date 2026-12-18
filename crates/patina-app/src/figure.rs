@@ -16,8 +16,7 @@ use patina_core::TileSource;
 use patina_figure::export::Format;
 use patina_figure::render::Options;
 use patina_figure::{
-    Corner, Deficiency, Display, Figure, Issue, Letters, Mark, Panel, PixelReader, Pixels,
-    SlideRef, check, legend, preset,
+    Deficiency, Display, Figure, Issue, Letters, PixelReader, Pixels, SlideRef, check, edit, legend,
 };
 use serde_json::{Value, json};
 
@@ -154,51 +153,12 @@ fn figure<H: FigureHost + ?Sized>(h: &mut H) -> Result<&mut Figure, String> {
         .ok_or_else(|| "no figure: start one with figure.new or figure.add".to_owned())
 }
 
-/// Issues found without reading pixels, plus enlarged panels.
 fn issues(fig: &Figure) -> Vec<Issue> {
     check::check(fig)
 }
 
 fn summary(fig: &Figure) -> Value {
-    let lay = patina_figure::layout(fig);
-    let panels: Vec<Value> = fig
-        .panels
-        .iter()
-        .enumerate()
-        .zip(&lay.panels)
-        .map(|((i, p), placed)| {
-            json!({
-                "id": p.id,
-                "letter": fig.letter(i),
-                "slide": p.slide.name,
-                "slide_id": p.slide.id,
-                "region": p.region,
-                "caption": p.caption,
-                "inset_of": p.inset_of,
-                "group": p.group,
-                "scale_bar": p.scale_bar.show,
-                "kind": if p.display.is_rgb() { "brightfield" } else { "channels" },
-                "channels": p.display.visible().iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
-                "marks": p.marks.len(),
-                "placed_mm": [placed.x, placed.y, placed.w, placed.h],
-            })
-        })
-        .collect();
-    let iss = issues(fig);
-    json!({
-        "name": fig.name,
-        "width_mm": lay.width_mm,
-        "height_mm": (lay.height_mm * 100.0).round() / 100.0,
-        "columns": fig.columns,
-        "gutter_mm": fig.gutter_mm,
-        "dpi": fig.dpi,
-        "font_pt": fig.font_pt,
-        "letter_pt": fig.letter_pt,
-        "letters": fig.letters,
-        "panels": panels,
-        "issues": iss,
-        "legend": legend::legend(fig, None),
-    })
+    edit::summary(fig)
 }
 
 /// Save the figure where the host keeps figures (a no-op without one).
@@ -259,54 +219,8 @@ fn refresh_preview<H: FigureHost + ?Sized>(h: &mut H) {
 
 // ---------------------------------------------------------------- args
 
-fn color_arg(v: &Value) -> Result<Option<[u8; 3]>, String> {
-    let Some(s) = v.as_str() else {
-        return Ok(None);
-    };
-    let s = s.trim().trim_start_matches('#');
-    let named = match s {
-        "black" => Some([0, 0, 0]),
-        "white" => Some([255, 255, 255]),
-        "yellow" => Some([255, 221, 0]),
-        "cyan" => Some([0, 220, 255]),
-        "magenta" => Some([255, 0, 255]),
-        _ => None,
-    };
-    if named.is_some() {
-        return Ok(named);
-    }
-    if s.len() != 6 {
-        return Err(format!(
-            "colour is #rrggbb or black, white, yellow, cyan, magenta, not {s}"
-        ));
-    }
-    let p = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| e.to_string());
-    Ok(Some([p(0)?, p(2)?, p(4)?]))
-}
-
-fn rect_arg(v: &Value, what: &str) -> Result<Option<[f64; 4]>, String> {
-    let Some(a) = v.as_array() else {
-        return Ok(None);
-    };
-    let n: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
-    if n.len() != 4 || n[2] <= 0.0 || n[3] <= 0.0 {
-        return Err(format!(
-            "{what} is [x, y, width, height] in level-0 pixels, width and height above 0"
-        ));
-    }
-    Ok(Some([n[0], n[1], n[2], n[3]]))
-}
-
 fn panel_index<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<usize, String> {
-    let fig = figure(h)?;
-    match args["panel"].as_str() {
-        Some(k) => fig.find(k).ok_or_else(|| format!("no panel {k}")),
-        None => fig
-            .panels
-            .len()
-            .checked_sub(1)
-            .ok_or_else(|| "the figure has no panels".into()),
-    }
+    edit::panel_index(figure(h)?, args)
 }
 
 // ---------------------------------------------------------------- ops
@@ -377,22 +291,17 @@ fn ensure_figure<H: FigureHost + ?Sized>(h: &mut H) {
 
 fn add<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     let (slide, view, display) = current_view(h)?;
-    let region = rect_arg(&args["region"], "region")?.unwrap_or(view);
+    let region = edit::rect_arg(&args["region"], "region")?.unwrap_or(view);
     ensure_figure(h);
     let fig = figure(h)?;
-    let mut p = Panel::new(fig.next_id(), slide, region, display);
-    p.caption = args["caption"].as_str().unwrap_or("").to_owned();
-    p.group = args["group"]
-        .as_str()
-        .filter(|g| !g.is_empty())
-        .map(str::to_owned);
+    let p = edit::new_panel(fig, slide, region, display, args);
     fig.panels.push(p);
     changed(h)
 }
 
 fn inset<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     // The region: given, or the selected annotation's bounds.
-    let region = match rect_arg(&args["region"], "region")? {
+    let region = match edit::rect_arg(&args["region"], "region")? {
         Some(r) => r,
         None => {
             let a = h
@@ -414,71 +323,13 @@ fn inset<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
             })
             .ok_or("no panel of the open slide to put an inset on; add the overview first")?,
     };
-    let base = fig.panels[parent].clone();
-    let mut p = Panel::new(
-        fig.next_id(),
-        base.slide.clone(),
-        region,
-        base.display.clone(),
-    );
-    p.inset_of = Some(base.id.clone());
-    p.caption = args["caption"].as_str().unwrap_or("").to_owned();
-    p.color = color_arg(&args["color"])?;
-    p.group = base.group.clone();
-    // Right after its parent and any insets it already has.
-    let mut at = parent + 1;
-    while at < fig.panels.len() && fig.panels[at].inset_of.as_deref() == Some(base.id.as_str()) {
-        at += 1;
-    }
-    fig.panels.insert(at, p);
+    edit::add_inset(fig, parent, region, args)?;
     changed(h)
 }
 
 fn set<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     ensure_figure(h);
-    let fig = figure(h)?;
-    if let Some(n) = args["name"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        fig.name = n.to_owned();
-    }
-    if let Some(p) = args["preset"].as_str() {
-        fig.width_mm = preset(p)
-            .ok_or_else(|| {
-                let ids: Vec<&str> = patina_figure::PRESETS.iter().map(|p| p.id).collect();
-                format!("preset is one of {}", ids.join(", "))
-            })?
-            .width_mm;
-    }
-    if let Some(w) = args["width_mm"].as_f64() {
-        if !(20.0..=500.0).contains(&w) {
-            return Err("width_mm is between 20 and 500".into());
-        }
-        fig.width_mm = w;
-    }
-    if let Some(c) = args["columns"].as_u64() {
-        fig.columns = c.clamp(1, 8) as u32;
-    }
-    if let Some(g) = args["gutter_mm"].as_f64() {
-        fig.gutter_mm = g.clamp(0.0, 20.0);
-    }
-    if let Some(d) = args["dpi"].as_f64() {
-        if !(72.0..=1200.0).contains(&d) {
-            return Err("dpi is between 72 and 1200".into());
-        }
-        fig.dpi = d;
-    }
-    if let Some(p) = args["font_pt"].as_f64() {
-        fig.font_pt = p.clamp(4.0, 24.0);
-    }
-    if let Some(p) = args["letter_pt"].as_f64() {
-        fig.letter_pt = p.clamp(4.0, 36.0);
-    }
-    if let Some(l) = args["letters"].as_str() {
-        fig.letters = Letters::parse(l)?;
-    }
+    edit::set(figure(h)?, args)?;
     changed(h)
 }
 
@@ -491,42 +342,18 @@ fn panel<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
     };
     let fig = figure(h)?;
     let letter = fig.letter(i);
-    let p = &mut fig.panels[i];
-    if let Some(c) = args["caption"].as_str() {
-        p.caption = c.to_owned();
+    if let Some((slide, _, _)) = &view
+        && slide.uri != fig.panels[i].slide.uri
+    {
+        return Err(format!(
+            "panel {letter} is of {}, not the open slide",
+            fig.panels[i].slide.name
+        ));
     }
-    if let Some(b) = args["show_caption"].as_bool() {
-        p.show_caption = b;
-    }
-    if let Some(b) = args["channel_key"].as_bool() {
-        p.channel_key = b;
-    }
-    if let Some(g) = args.get("group") {
-        p.group = g.as_str().filter(|g| !g.is_empty()).map(str::to_owned);
-    }
-    if let Some(b) = args["scale_bar"].as_bool() {
-        p.scale_bar.show = b;
-    }
-    if let Some(v) = args.get("scale_bar_um") {
-        p.scale_bar.length_um = v.as_f64().filter(|l| *l > 0.0);
-    }
-    if let Some(s) = args["scale_bar_position"].as_str() {
-        p.scale_bar.position = Corner::parse(s)?;
-    }
-    if args.get("color").is_some() {
-        p.color = color_arg(&args["color"])?;
-    }
-    if let Some(r) = rect_arg(&args["region"], "region")? {
-        p.region = r;
-    }
-    if let Some((slide, region, display)) = view {
-        if slide.uri != p.slide.uri {
-            return Err(format!(
-                "panel {letter} is of {}, not the open slide",
-                p.slide.name
-            ));
-        }
-        if rect_arg(&args["region"], "region")?.is_none() {
+    edit::edit_panel(fig, i, args)?;
+    if let Some((_, region, display)) = view {
+        let p = &mut fig.panels[i];
+        if edit::rect_arg(&args["region"], "region")?.is_none() {
             p.region = region;
         }
         p.display = display;
@@ -536,77 +363,19 @@ fn panel<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
 
 fn remove<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     let i = panel_index(h, args)?;
-    let fig = figure(h)?;
-    let gone = fig.panels.remove(i);
-    // Its insets become plain panels.
-    for p in &mut fig.panels {
-        if p.inset_of.as_deref() == Some(gone.id.as_str()) {
-            p.inset_of = None;
-        }
-    }
+    edit::remove(figure(h)?, i)?;
     changed(h)
 }
 
 fn move_panel<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     let i = panel_index(h, args)?;
-    let fig = figure(h)?;
-    let n = fig.panels.len();
-    let to = match (args["to"].as_u64(), args["by"].as_i64()) {
-        (Some(t), _) => (t.max(1) as usize - 1).min(n - 1),
-        (None, Some(b)) => (i as i64 + b).clamp(0, n as i64 - 1) as usize,
-        _ => return Err("pass to (a position from 1) or by (-1 earlier, 1 later)".into()),
-    };
-    let p = fig.panels.remove(i);
-    fig.panels.insert(to, p);
+    edit::move_panel(figure(h)?, i, args)?;
     changed(h)
 }
 
 fn mark<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     let i = panel_index(h, args)?;
-    let color = color_arg(&args["color"])?;
-    let fig = figure(h)?;
-    let p = &mut fig.panels[i];
-    if args["clear"].as_bool() == Some(true) {
-        p.marks.clear();
-        return changed(h);
-    }
-    let default = if p.display.is_rgb() {
-        [0, 0, 0]
-    } else {
-        [255, 255, 255]
-    };
-    let color = color.unwrap_or(default);
-    let m = if let Some(a) = args["arrow"].as_array() {
-        let n: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
-        if n.len() != 4 {
-            return Err("arrow is [x0, y0, x1, y1] in level-0 pixels, pointing at x1, y1".into());
-        }
-        Mark::Arrow {
-            from: [n[0], n[1]],
-            to: [n[2], n[3]],
-            color,
-        }
-    } else if let Some(r) = rect_arg(&args["box"], "box")? {
-        Mark::Box { rect: r, color }
-    } else if let Some(t) = args["text"].as_str() {
-        let at: Vec<f64> = args["at"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_f64)
-            .collect();
-        if at.len() != 2 {
-            return Err("text needs at: [x, y] in level-0 pixels".into());
-        }
-        Mark::Text {
-            at: [at[0], at[1]],
-            text: t.to_owned(),
-            color,
-        }
-    } else {
-        return Err("pass arrow, box or text (with at), or clear".into());
-    };
-    p.marks.push(m);
+    edit::mark(figure(h)?, i, args)?;
     changed(h)
 }
 
@@ -617,10 +386,7 @@ fn export<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Stri
         None => Format::of_path(&path)
             .ok_or("give the file a .png, .tif or .svg extension, or pass format")?,
     };
-    let simulate = args["simulate"]
-        .as_str()
-        .map(Deficiency::parse)
-        .transpose()?;
+    let simulate = edit::simulate_arg(&args["simulate"])?;
     let fig = h.figures_ref().figure.clone().ok_or("no figure")?;
     if fig.panels.is_empty() {
         return Err("the figure has no panels".into());
@@ -636,25 +402,14 @@ fn export<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Stri
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut iss = issues(&fig);
-    iss.extend(check::check_rendered(&fig, &r));
-    let leg = legend::legend(&fig, Some(&r));
-    let methods = legend::methods(&fig, Some(&r));
-    // The figure, how each panel came out, and the text: enough to make
-    // the figure again and to audit it.
+    let side = edit::sidecar(
+        &fig,
+        &r,
+        format,
+        simulate,
+        path.file_name().map(|n| n.to_string_lossy().into_owned()),
+    );
     let sidecar = path.with_extension(format!("{}.json", format.extension()));
-    let side = json!({
-        "figure": fig,
-        "file": path.file_name().map(|n| n.to_string_lossy().into_owned()),
-        "width_px": r.width,
-        "height_px": r.height,
-        "dpi": r.dpi,
-        "simulate": simulate.map(Deficiency::name),
-        "panels": r.info,
-        "issues": iss,
-        "legend": leg,
-        "methods": methods,
-    });
     std::fs::write(
         &sidecar,
         serde_json::to_string_pretty(&side).map_err(|e| e.to_string())?,
@@ -671,29 +426,20 @@ fn export<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Stri
     );
     h.figures().status = Some((true, msg.clone()));
     h.notify(msg);
-    Ok(json!({
-        "path": path.display().to_string(),
-        "sidecar": sidecar.display().to_string(),
-        "format": format.extension(),
-        "width_px": r.width,
-        "height_px": r.height,
-        "width_mm": r.layout.width_mm,
-        "height_mm": (r.layout.height_mm * 100.0).round() / 100.0,
-        "dpi": r.dpi,
-        "panels": r.info,
-        "issues": iss,
-        "legend": leg,
-        "methods": methods,
-    }))
+    let mut out = side;
+    if let Some(o) = out.as_object_mut() {
+        o.remove("figure");
+        o.remove("file");
+    }
+    out["path"] = json!(path.display().to_string());
+    out["sidecar"] = json!(sidecar.display().to_string());
+    Ok(out)
 }
 
 fn render_cmd<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     let fig = h.figures_ref().figure.clone().ok_or("no figure")?;
     let dpi = args["dpi"].as_f64().unwrap_or(96.0).clamp(20.0, 300.0);
-    let simulate = args["simulate"]
-        .as_str()
-        .map(Deficiency::parse)
-        .transpose()?;
+    let simulate = edit::simulate_arg(&args["simulate"])?;
     let r = render_with(
         h,
         &fig,
@@ -744,12 +490,7 @@ fn open_saved<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, 
         std::fs::read_to_string(&path).map_err(|_| format!("no figure {key} (figure.list)"))?;
     // A figure file, or an export's sidecar.
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{key}: {e}"))?;
-    let fig: Figure = serde_json::from_value(if v.get("figure").is_some() {
-        v["figure"].clone()
-    } else {
-        v
-    })
-    .map_err(|e| format!("{key}: {e}"))?;
+    let fig = edit::parse(v).map_err(|e| format!("{key}: {e}"))?;
     h.figures().figure = Some(fig);
     h.figures().open = true;
     changed(h)

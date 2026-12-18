@@ -34,6 +34,7 @@ pub mod catalog;
 pub mod cli;
 pub mod db;
 pub mod error;
+pub mod figures;
 pub mod home;
 pub mod jobs;
 pub mod limits;

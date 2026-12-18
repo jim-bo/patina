@@ -16,6 +16,8 @@ patina-analysis.workspace = true
 # Phase 10a: the PHI check on slides added to server projects.
 patina-phi.workspace = true
 patina-catalog.workspace = true
+# Multipanel figures from project slides, built over /mcp.
+patina-figure.workspace = true
 pollster.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "form"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
