@@ -183,6 +183,32 @@ pub fn conflicts(set: &Annotations) -> usize {
         .count()
 }
 
+/// The class a feature's `classification` names. QuPath 0.4+ writes a
+/// derived class ("Tumor: Positive") as `names: ["Tumor", "Positive"]`,
+/// a plain one as `name`; older files may hold a bare string (N57).
+pub fn class_name(classification: &Value) -> Option<String> {
+    let names: Vec<&str> = classification["names"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    if !names.is_empty() {
+        return Some(names.join(": "));
+    }
+    classification["name"]
+        .as_str()
+        .or_else(|| classification.as_str())
+        .map(str::to_owned)
+}
+
+/// A `classification` as QuPath writes it: a derived class by its parts.
+pub fn class_json(name: &str, color: [u8; 3]) -> Value {
+    if name.contains(": ") {
+        json!({ "names": name.split(": ").collect::<Vec<_>>(), "color": color })
+    } else {
+        json!({ "name": name, "color": color })
+    }
+}
+
 /// One annotation as a GeoJSON `Feature`.
 pub fn to_feature(a: &Annotation, classes: &[PathClass]) -> Value {
     let mut props = Map::new();
@@ -195,10 +221,7 @@ pub fn to_feature(a: &Annotation, classes: &[PathClass]) -> Value {
             .iter()
             .find(|k| &k.name == c)
             .map_or(crate::annotation::UNCLASSIFIED_COLOR, |k| k.color);
-        props.insert(
-            "classification".into(),
-            json!({ "name": c, "color": color }),
-        );
+        props.insert("classification".into(), class_json(c, color));
     }
     if let Some(c) = a.color {
         props.insert("color".into(), json!(c));
@@ -377,7 +400,7 @@ pub fn from_feature(f: &Value) -> Result<(Annotation, Option<PathClass>), String
         match k.as_str() {
             "name" => a.name = v.as_str().map(str::to_owned),
             "classification" => {
-                let name = v["name"].as_str().or_else(|| v.as_str()).map(str::to_owned);
+                let name = class_name(&v);
                 if let Some(n) = name {
                     let col = color(&v["color"])
                         .or_else(|| color(&v["colorRGB"]))
@@ -440,6 +463,24 @@ pub fn parse(v: &Value) -> Result<(Vec<Annotation>, Vec<PathClass>), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn derived_classes_keep_their_names() {
+        let fc = json!({"type": "FeatureCollection", "features": [{
+            "type": "Feature", "id": "a",
+            "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 0]]]},
+            "properties": {"objectType": "annotation",
+                "classification": {"names": ["Tumor", "Positive"], "color": [200, 0, 0]}}
+        }]});
+        let (anns, classes) = parse(&fc).unwrap();
+        assert_eq!(anns[0].class.as_deref(), Some("Tumor: Positive"));
+        assert_eq!(classes[0].color, [200, 0, 0]);
+        let out = to_feature_collection(&anns, &classes);
+        assert_eq!(
+            out["features"][0]["properties"]["classification"]["names"],
+            json!(["Tumor", "Positive"])
+        );
+    }
 
     #[test]
     fn merge_keeps_both_sides_changes() {

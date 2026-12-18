@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use egui::{Color32, Pos2, Rect as ERect, Stroke};
+use egui::{Color32, Pos2, Rect as ERect};
 use patina_api::{
     Command, CommandResult, Detections, Detector, DetectorOutput, Key, Layer, Menu, Modifiers,
     PathClass, Progress, Region, Registry, Shape, Value, Viewer, json,
@@ -22,9 +22,9 @@ use crate::loader::Job;
 use crate::objects::write_file;
 
 pub(crate) const SELECTED: Color32 = Color32::from_rgb(255, 255, 0);
-/// Above this many detections on screen, draw centroids rather than
-/// outlines, so panning stays smooth when zoomed out.
-const MAX_OUTLINES: usize = 25_000;
+/// Above this many detections on screen, draw a density map rather than
+/// outlines, so panning stays smooth when zoomed out (in the browser too).
+const MAX_OUTLINES: usize = 10_000;
 
 // ---- the background run ----
 
@@ -734,9 +734,94 @@ fn to_screen(vp: &Viewport, screen: Rect, p: [f32; 2]) -> Pos2 {
     Pos2::new(s.x as f32, s.y as f32)
 }
 
+/// Which detections are drawn: sources (catalog layers, by the tag their
+/// detections carry as parent; "" for everything else) and classes (""
+/// for unclassified) the user switched off.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DetectionFilter {
+    pub hidden_sources: std::collections::BTreeSet<String>,
+    pub hidden_classes: std::collections::BTreeSet<String>,
+}
+
+impl DetectionFilter {
+    pub fn is_empty(&self) -> bool {
+        self.hidden_sources.is_empty() && self.hidden_classes.is_empty()
+    }
+
+    /// Whether detection `i` is drawn.
+    pub fn shows(&self, dets: &Detections, sources: &[String], i: usize) -> bool {
+        if self.is_empty() {
+            return true;
+        }
+        let d = &dets.items()[i];
+        let class = d.class.as_deref().unwrap_or("");
+        if self.hidden_classes.contains(class) {
+            return false;
+        }
+        let source = d
+            .parent
+            .as_deref()
+            .filter(|p| sources.iter().any(|s| s == p))
+            .unwrap_or("");
+        !self.hidden_sources.contains(source)
+    }
+}
+
+/// The catalog layers a slide's detections came from: each run's
+/// `catalogLayer` tag, which its detections carry as their parent.
+pub fn detection_sources(dets: &Detections) -> Vec<String> {
+    let mut out: Vec<String> = dets
+        .runs
+        .iter()
+        .filter_map(|r| r["catalogLayer"].as_str().map(str::to_owned))
+        .collect();
+    out.dedup();
+    out
+}
+
+/// The slide's detections by source, for the layer list: (source tag, or
+/// "" for the rest; a title; how many).
+pub fn detection_layers(dets: &Detections) -> Vec<(String, String, usize)> {
+    let sources = detection_sources(dets);
+    let mut counts = vec![0usize; sources.len() + 1];
+    for d in dets.items() {
+        let at = d
+            .parent
+            .as_deref()
+            .and_then(|p| sources.iter().position(|s| s == p))
+            .unwrap_or(sources.len());
+        counts[at] += 1;
+    }
+    let mut out: Vec<(String, String, usize)> = sources
+        .iter()
+        .enumerate()
+        .map(|(k, tag)| {
+            let title = dets
+                .runs
+                .iter()
+                .find(|r| r["catalogLayer"].as_str() == Some(tag))
+                .and_then(|r| r["model"].as_str())
+                .unwrap_or(tag)
+                .to_owned();
+            (tag.clone(), title, counts[k])
+        })
+        .collect();
+    if counts[sources.len()] > 0 {
+        let title = if sources.is_empty() {
+            "Detections"
+        } else {
+            "Other detections"
+        };
+        out.push((String::new(), title.to_owned(), counts[sources.len()]));
+    }
+    out
+}
+
 /// Draw the detections on screen: cell outlines in the class colour,
-/// nuclei fainter, the selected one in yellow. Zoomed far out, centroids
-/// only.
+/// nuclei fainter, the selected one in yellow. With too many on screen to
+/// outline smoothly, a density map instead: small squares shaded by how
+/// many cells fall in each, in their colour.
+#[allow(clippy::too_many_arguments)]
 pub fn paint(
     painter: &egui::Painter,
     dets: &Detections,
@@ -745,17 +830,23 @@ pub fn paint(
     screen: Rect,
     fill: bool,
     opacity: f32,
+    filter: &DetectionFilter,
 ) {
     if dets.is_empty() {
         return;
     }
     let vis = vp.visible_slide_rect(screen);
-    let idx = dets.in_rect([
+    let rect = [
         vis.min.x as f32,
         vis.min.y as f32,
         vis.max.x as f32,
         vis.max.y as f32,
-    ]);
+    ];
+    let mut idx = dets.in_rect(rect);
+    if !filter.is_empty() {
+        let sources = detection_sources(dets);
+        idx.retain(|&i| filter.shows(dets, &sources, i));
+    }
     let alpha = |c: [u8; 3], a: f32| {
         Color32::from_rgba_unmultiplied(c[0], c[1], c[2], (a * opacity * 255.0) as u8)
     };
@@ -768,31 +859,13 @@ pub fn paint(
     // plain detection selection always was.
     let fade = if cells.count() > 1 { 0.35 } else { 1.0 };
     if idx.len() > MAX_OUTLINES || scale < 0.02 {
-        let mut mesh = egui::Mesh::default();
-        let mut top = egui::Mesh::default();
-        for &i in idx.iter().step_by((idx.len() / 200_000).max(1)) {
-            let p = to_screen(vp, screen, dets.centroid(i));
-            if cells.contains(i) {
-                top.add_colored_rect(ERect::from_center_size(p, egui::vec2(2.5, 2.5)), SELECTED);
-            } else {
-                let c = det_color(dets, classes, dets.items()[i].class.as_deref());
-                mesh.add_colored_rect(
-                    ERect::from_center_size(p, egui::vec2(1.5, 1.5)),
-                    alpha(c, 0.9 * fade),
-                );
-            }
-        }
-        // Selected cells the stride skipped still show.
-        if !cells.is_empty() && idx.len() > 200_000 {
+        paint_density(painter, dets, classes, vp, screen, &idx, fade, opacity);
+        // Selected cells on top.
+        if !cells.is_empty() {
+            let mut top = egui::Mesh::default();
             for i in cells.iter() {
                 let c = dets.centroid(i);
-                let r = [
-                    vis.min.x as f32,
-                    vis.min.y as f32,
-                    vis.max.x as f32,
-                    vis.max.y as f32,
-                ];
-                if c[0] >= r[0] && c[0] <= r[2] && c[1] >= r[1] && c[1] <= r[3] {
+                if c[0] >= rect[0] && c[0] <= rect[2] && c[1] >= rect[1] && c[1] <= rect[3] {
                     let p = to_screen(vp, screen, c);
                     top.add_colored_rect(
                         ERect::from_center_size(p, egui::vec2(2.5, 2.5)),
@@ -800,12 +873,16 @@ pub fn paint(
                     );
                 }
             }
+            painter.add(top);
         }
-        painter.add(mesh);
-        painter.add(top);
         return;
     }
     let selected = dets.selected();
+    // Every outline goes into one mesh of thin quads: far cheaper than a
+    // path per cell, which egui would tessellate with feathering.
+    let mut lines = egui::Mesh::default();
+    let mut fills = egui::Mesh::default();
+    let mut top = egui::Mesh::default();
     for &i in &idx {
         let d = &dets.items()[i];
         let c = det_color(dets, classes, d.class.as_deref());
@@ -817,25 +894,22 @@ pub fn paint(
             // Outlines are star-shaped about the nucleus centroid, so a fan
             // from it fills them exactly.
             let ring = line(d.outline());
-            let mut mesh = egui::Mesh::default();
             let col = alpha(c, 0.3);
-            mesh.colored_vertex(to_screen(vp, screen, dets.centroid(i)), col);
+            let base = fills.vertices.len() as u32;
+            fills.colored_vertex(to_screen(vp, screen, dets.centroid(i)), col);
             for p in &ring {
-                mesh.colored_vertex(*p, col);
+                fills.colored_vertex(*p, col);
             }
             let n = ring.len() as u32;
             for k in 0..n {
-                mesh.add_triangle(0, 1 + k, 1 + (k + 1) % n);
+                fills.add_triangle(base, base + 1 + k, base + 1 + (k + 1) % n);
             }
-            painter.add(mesh);
         }
         let width = if is_sel { 2.0 } else { 1.0 };
+        let target = if is_sel { &mut top } else { &mut lines };
         if d.is_cell() {
             let col = if is_sel { SELECTED } else { alpha(c, 0.9) };
-            painter.add(egui::Shape::closed_line(
-                line(&d.cell),
-                Stroke::new(width, col),
-            ));
+            ring_quads(target, &line(&d.cell), width, col);
         }
         let ncol = if is_sel {
             SELECTED
@@ -844,11 +918,106 @@ pub fn paint(
         } else {
             alpha(c, 0.9)
         };
-        painter.add(egui::Shape::closed_line(
-            line(&d.nucleus),
-            Stroke::new(width, ncol),
-        ));
+        ring_quads(target, &line(&d.nucleus), width, ncol);
     }
+    painter.add(fills);
+    painter.add(lines);
+    painter.add(top);
+}
+
+/// A closed ring as quads `width` points wide, added to `mesh`.
+fn ring_quads(mesh: &mut egui::Mesh, ring: &[Pos2], width: f32, col: Color32) {
+    let n = ring.len();
+    if n < 2 {
+        return;
+    }
+    let h = width / 2.0;
+    for k in 0..n {
+        let (a, b) = (ring[k], ring[(k + 1) % n]);
+        let d = b - a;
+        let len = d.length();
+        if len < 1e-3 {
+            continue;
+        }
+        let nrm = egui::vec2(-d.y, d.x) / len * h;
+        let base = mesh.vertices.len() as u32;
+        // Run the quad a half width past each end so corners close.
+        let ext = d / len * h;
+        mesh.colored_vertex(a - ext + nrm, col);
+        mesh.colored_vertex(a - ext - nrm, col);
+        mesh.colored_vertex(b + ext - nrm, col);
+        mesh.colored_vertex(b + ext + nrm, col);
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base, base + 2, base + 3);
+    }
+}
+
+/// Size of a density square, in points.
+const DENSITY_CELL: f32 = 6.0;
+
+/// Too many detections to outline: count them into squares of the
+/// screen and shade each by its count, in the mean colour of its cells.
+#[allow(clippy::too_many_arguments)]
+fn paint_density(
+    painter: &egui::Painter,
+    dets: &Detections,
+    classes: &[PathClass],
+    vp: &Viewport,
+    screen: Rect,
+    idx: &[usize],
+    fade: f32,
+    opacity: f32,
+) {
+    let (x0, y0) = (screen.min.x as f32, screen.min.y as f32);
+    let cols = ((screen.width() as f32 / DENSITY_CELL).ceil() as usize).max(1);
+    let rows = ((screen.height() as f32 / DENSITY_CELL).ceil() as usize).max(1);
+    let mut count = vec![0u32; cols * rows];
+    let mut rgb = vec![[0u32; 3]; cols * rows];
+    // Class colours, looked up once per class rather than per cell.
+    let mut colors: std::collections::HashMap<Option<&str>, [u8; 3]> = Default::default();
+    for &i in idx {
+        let p = to_screen(vp, screen, dets.centroid(i));
+        let (cx, cy) = ((p.x - x0) / DENSITY_CELL, (p.y - y0) / DENSITY_CELL);
+        if cx < 0.0 || cy < 0.0 {
+            continue;
+        }
+        let (cx, cy) = (cx as usize, cy as usize);
+        if cx >= cols || cy >= rows {
+            continue;
+        }
+        let class = dets.items()[i].class.as_deref();
+        let c = *colors
+            .entry(class)
+            .or_insert_with(|| det_color(dets, classes, class));
+        let at = cy * cols + cx;
+        count[at] += 1;
+        for k in 0..3 {
+            rgb[at][k] += u32::from(c[k]);
+        }
+    }
+    let max = count.iter().copied().max().unwrap_or(0);
+    if max == 0 {
+        return;
+    }
+    let mut mesh = egui::Mesh::default();
+    for (at, &n) in count.iter().enumerate() {
+        if n == 0 {
+            continue;
+        }
+        let c = rgb[at].map(|v| (v / n) as u8);
+        // Square root, so sparse areas still show against dense ones.
+        let a = (0.1 + 0.45 * (n as f32 / max as f32).sqrt()) * fade * opacity;
+        let (cx, cy) = ((at % cols) as f32, (at / cols) as f32);
+        let r = ERect::from_min_size(
+            egui::pos2(x0 + cx * DENSITY_CELL, y0 + cy * DENSITY_CELL),
+            egui::vec2(DENSITY_CELL, DENSITY_CELL),
+        );
+        mesh.add_colored_rect(
+            r,
+            Color32::from_rgba_unmultiplied(c[0], c[1], c[2], (a * 255.0) as u8),
+        );
+    }
+    painter.add(mesh);
 }
 
 // ---- measurement table ----

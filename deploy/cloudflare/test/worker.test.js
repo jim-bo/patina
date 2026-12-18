@@ -115,6 +115,13 @@ test("large binary blobs are gzipped for browsers that take it", async () => {
   assert.equal(await plain.text(), want);
 });
 
+test("a published project has no workflows; others are not found", async () => {
+  const r = await get(`${P}/workflows`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), []);
+  assert.equal((await get("/api/v1/projects/nope/workflows")).status, 404);
+});
+
 test("unknown paths are 404 in the server's error shape", async () => {
   const r = await get(`${P}/slides/nope`);
   assert.equal(r.status, 404);

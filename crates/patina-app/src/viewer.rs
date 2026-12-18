@@ -630,6 +630,9 @@ fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
         .map_or_else(|| server.to_owned(), |e| e.url.clone())
 }
 
+/// Detections summed up for the layer list: by source, and by class.
+type DetSummary = (Vec<(String, String, usize)>, Vec<(String, [u8; 3], usize)>);
+
 struct State {
     ctx: egui::Context,
     /// When the open project slide's changes were last saved (egui time),
@@ -639,6 +642,11 @@ struct State {
     renderer: Option<TileRenderer>,
     adjust: DisplayAdjust,
     hidden: HashSet<Layer>,
+    /// Detection sources and classes switched off in the layer list.
+    det_filter: analysis::DetectionFilter,
+    /// The layer list's detection counts, by detections generation: a
+    /// slide can hold hundreds of thousands, too many to count per frame.
+    det_summary: Option<((u64, usize), DetSummary)>,
     /// Last canvas rect in points, and the display scale.
     screen: Rect,
     ppp: f64,
@@ -1416,6 +1424,16 @@ impl State {
         let mut merged_note = None;
         let mut offline = None;
         let mut replaced_note = None;
+        // Where the user may not annotate (a read-only group, a view-only
+        // site) there is nothing to save: the annotation guard already put
+        // back any change, so what moved is only selection and the like.
+        if generation != open.saved_generation && !p.access.allows(patina_core::Action::Annotate) {
+            open.saved_generation = generation;
+            if !display_changed && det_generation == open.saved_detections {
+                open.dirty_since = None;
+                return;
+            }
+        }
         if generation != open.saved_generation {
             let features = patina_core::geojson::export(&s.annotations);
             match crate::loader::block_on(p.store.save_annotations(
@@ -3515,6 +3533,8 @@ impl ViewerApp {
                 renderer,
                 adjust: options.adjust.unwrap_or_default().clamped(),
                 hidden,
+                det_filter: Default::default(),
+                det_summary: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
                 ppp: 1.0,
                 frame: 0,
@@ -6016,6 +6036,7 @@ impl ViewerApp {
             fill: !st.hidden.contains(&Layer::AnnotationFill),
             names: !st.hidden.contains(&Layer::AnnotationNames),
             labels,
+            hidden_classes: st.det_filter.hidden_classes.clone(),
         };
         if !st.hidden.contains(&Layer::Detections) {
             analysis::paint(
@@ -6026,6 +6047,7 @@ impl ViewerApp {
                 screen,
                 !st.hidden.contains(&Layer::DetectionFill),
                 st.draw.opacity,
+                &st.det_filter,
             );
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
@@ -6357,7 +6379,37 @@ impl ViewerApp {
             .max_size(420.0)
             .show(ui, |ui| {
                 collapse = collapse_button(ui, PanelSide::Left);
-                let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp);
+                let generation = (s.detections.generation(), s.detections.len());
+                if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
+                    let det_classes = s
+                        .detections
+                        .class_counts()
+                        .into_iter()
+                        .filter(|(_, n)| *n > 0)
+                        .map(|(c, n)| {
+                            let color = analysis::det_color(
+                                &s.detections,
+                                s.annotations.classes(),
+                                (!c.is_empty()).then_some(c.as_str()),
+                            );
+                            (c, color, n)
+                        })
+                        .collect();
+                    let layers = analysis::detection_layers(&s.detections);
+                    st.det_summary = Some((generation, (layers, det_classes)));
+                }
+                let (detections, det_classes) = st
+                    .det_summary
+                    .as_ref()
+                    .map(|d| d.1.clone())
+                    .unwrap_or_default();
+                let mut layers = annotate::LayerList {
+                    hidden: &mut st.hidden,
+                    filter: &mut st.det_filter,
+                    detections,
+                    det_classes,
+                };
+                let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp, &mut layers);
                 self.pending.extend(edits);
             });
         if collapse {
