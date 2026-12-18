@@ -70,6 +70,27 @@ same tools are on `window.patina` and registered with WebMCP, and a Patina
 server answers MCP at `/mcp` for agents that work on its projects without a
 viewer, with the signed-in user's permissions (compared below).
 
+## Driving your open windows through patina-server
+
+`patina-server` can drive the Patina windows you have open, so one MCP
+covers data and the viewer. Each window opens a WebSocket to the server
+(`/api/v1/viewers/connect`), signed in as you, and offers the same tools as
+`patina-desktop`. The server keeps the list in memory only.
+
+| Tool | What it does |
+| --- | --- |
+| `list_viewers` | your connected windows and tabs: id, name, kind, what is open |
+| `viewer_tools` | the tools one viewer offers, with their schemas |
+| `viewer_call` | run one of them (`view_set`, `objects_add`, figure commands, ...) and return its result, images included |
+| `viewer_screenshot` | look at the window's canvas, or a region of the slide |
+| `open_in_viewer` | open one of the server's slides in the window, at a region if given |
+
+`viewer` may be left out when one window is connected. Only the user who
+connected a window sees or drives it: not administrators, and guests cannot
+connect one. A call waits up to 120 seconds; a window runs at most 4 at once
+and each one lands in its undo history and action log as `agent`. A browser
+page must come from the server itself to connect.
+
 ## patina-desktop and patina-server
 
 Patina has two MCP servers, and they name themselves so an agent with both

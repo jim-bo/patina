@@ -59,8 +59,11 @@ would do and catalog_load loads slides (streamed, never copied) and their annota
 a project as a job. Figures: create_figure starts a multipanel figure at a journal's width, \
 add_figure_panel adds slide regions (inset_of for magnified insets), get_figure lists the issues \
 found against figure guidance and a draft legend, preview_figure shows it and export_figure \
-gives PNG, TIFF or SVG at print resolution with legend and methods text. This is patina-server (data, no viewer); patina-desktop \
-(`patina --mcp`) drives a viewer window instead and has different tools.";
+gives PNG, TIFF or SVG at print resolution with legend and methods text. Your open Patina windows (and browser tabs that allow it) can be driven from \
+here too: list_viewers, then viewer_tools and viewer_call (viewer_screenshot to look, \
+open_in_viewer to show a slide). Each change there is the person's to see and undo. \
+This is patina-server; patina-desktop (`patina --mcp`) is the fallback that drives one window \
+with no server.";
 
 struct McpState {
     server: Arc<Server>,
@@ -109,6 +112,8 @@ struct ApiCall {
     /// goes back as image content (PNG) or an embedded resource, and the
     /// rest as text.
     file: bool,
+    /// The reply is already an MCP result (a viewer's), returned as is.
+    passthrough: bool,
 }
 
 impl ApiCall {
@@ -119,6 +124,7 @@ impl ApiCall {
             body: None,
             image: false,
             file: false,
+            passthrough: false,
         }
     }
 
@@ -129,8 +135,31 @@ impl ApiCall {
             body: Some(body),
             image: false,
             file: false,
+            passthrough: false,
         }
     }
+
+    /// A viewer call: its MCP result comes back as is.
+    fn relay(path: &str, body: Value) -> Self {
+        Self {
+            passthrough: true,
+            ..Self::with(Method::POST, path.into(), body)
+        }
+    }
+}
+
+fn viewer_arg(a: &Value) -> Value {
+    a.get("viewer").cloned().unwrap_or(Value::Null)
+}
+
+fn viewer_schema(extra: Value, required: &[&str]) -> Value {
+    let mut p = json!({
+        "viewer": { "type": "string", "description": "Viewer id from list_viewers; leave out when one is connected." }
+    });
+    if let (Some(p), Some(e)) = (p.as_object_mut(), extra.as_object()) {
+        p.extend(e.clone());
+    }
+    props(p, required)
 }
 
 /// Percent-encode one path or query segment.
@@ -1622,6 +1651,98 @@ const TOOLS: &[Tool] = &[
             Ok(ApiCall::get(format!("/api/v1/audit?{}", q.join("&"))))
         },
     },
+    Tool {
+        name: "list_viewers",
+        title: "List viewers",
+        description: "Your open Patina windows and browser tabs that agents may drive: id, name, kind (desktop or web) and what is open. Use viewer_tools for what one offers and viewer_call to drive it.",
+        schema: empty_schema,
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/viewers".into())),
+    },
+    Tool {
+        name: "viewer_tools",
+        title: "Viewer tools",
+        description: "The tools one viewer offers (navigation, screenshots, annotations, channels, figures and more), with their argument schemas, for viewer_call.",
+        schema: || viewer_schema(json!({}), &[]),
+        read_only: true,
+        to_request: |a| {
+            let v = a["viewer"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("-");
+            Ok(ApiCall::get(format!("/api/v1/viewers/{}", seg(v))))
+        },
+    },
+    Tool {
+        name: "viewer_call",
+        title: "Drive a viewer",
+        description: "Run one of a viewer's tools (see viewer_tools), such as view_set, objects_add or figure commands, in your open window. It runs as an agent's change: the person sees it, can undo it, and it is in the action log.",
+        schema: || {
+            viewer_schema(
+                json!({
+                    "tool": { "type": "string", "description": "The viewer tool's name, such as view_set." },
+                    "arguments": { "type": "object", "description": "The tool's arguments." }
+                }),
+                &["tool"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::relay(
+                "/api/v1/viewers/call",
+                json!({ "viewer": viewer_arg(a), "tool": text(a, "tool")?, "arguments": a.get("arguments").cloned().unwrap_or(json!({})) }),
+            ))
+        },
+    },
+    Tool {
+        name: "viewer_screenshot",
+        title: "Viewer screenshot",
+        description: "See your open window's slide canvas as an image, with annotations drawn, once its tiles have loaded. With region [x0, y0, x1, y1] (level-0 slide pixels) it shows that region and puts the view back.",
+        schema: || {
+            viewer_schema(
+                json!({
+                    "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+                    "max_size": {"type": "integer", "description": "Longest edge in pixels (default 1024)."}
+                }),
+                &[],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut args = json!({});
+            for k in ["region", "max_size"] {
+                if let Some(v) = a.get(k) {
+                    args[k] = v.clone();
+                }
+            }
+            Ok(ApiCall::relay(
+                "/api/v1/viewers/call",
+                json!({ "viewer": viewer_arg(a), "tool": "screenshot", "arguments": args }),
+            ))
+        },
+    },
+    Tool {
+        name: "open_in_viewer",
+        title: "Open in viewer",
+        description: "Open one of this server's slides (project and slide ids from list_projects and list_slides) in your open window, at region [x0, y0, x1, y1] if given, so the person sees what you found.",
+        schema: || {
+            viewer_schema(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slide": { "type": "string", "description": "Slide id, from list_slides." },
+                    "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::relay(
+                "/api/v1/viewers/open",
+                json!({ "viewer": viewer_arg(a), "project": text(a, "project")?, "slide": text(a, "slide")?, "region": a.get("region").cloned() }),
+            ))
+        },
+    },
 ];
 
 /// The tool list for `tools/list`.
@@ -1836,10 +1957,14 @@ async fn call_tool(
             str::to_owned,
         );
         let mut out = tool_error(msg);
-        if status == StatusCode::CONFLICT {
+        if status == StatusCode::CONFLICT && !call.passthrough {
             out["structuredContent"] = v;
         }
         return out;
+    }
+    if call.passthrough {
+        return serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| tool_error("the viewer sent a result that is not JSON"));
     }
     if call.image {
         let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
