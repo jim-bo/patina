@@ -108,9 +108,6 @@ pub fn automation_failed() -> bool {
     AUTOMATION_FAILED.load(Ordering::Relaxed)
 }
 
-/// `--mcp-http`: the token in `<config dir>/mcp-token` (made on first use,
-/// readable only by this user), the server, and the line that adds it to Claude Code.
-#[cfg(not(target_arch = "wasm32"))]
 /// The strings in a JSON list (others are left out).
 fn str_list(v: &Value) -> Vec<String> {
     v.as_array()
@@ -122,6 +119,9 @@ fn str_list(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// `--mcp-http`: the token in `<config dir>/mcp-token` (made on first use,
+/// readable only by this user), the server, and the line that adds it to Claude Code.
+#[cfg(not(target_arch = "wasm32"))]
 fn start_mcp_http(
     addr: std::net::SocketAddr,
     config_dir: Option<&std::path::Path>,
