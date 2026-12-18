@@ -88,10 +88,12 @@ pub async fn run_until(
     stop: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
     let shutdown = async move {
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            () = stop => {}
-        }
+        let why = tokio::select! {
+            _ = tokio::signal::ctrl_c() => "Ctrl-C (SIGINT)",
+            () = terminated() => "SIGTERM",
+            () = stop => "a stop request",
+        };
+        log::info!("stopping: {why}");
     };
     match tls {
         None => {
@@ -186,4 +188,15 @@ pub fn spawn(server: std::sync::Arc<Server>) -> std::io::Result<Background> {
         server,
         _rt: rt,
     })
+}
+
+/// Resolves on `SIGTERM` (never elsewhere), so a stop is logged.
+async fn terminated() {
+    #[cfg(unix)]
+    if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        term.recv().await;
+        return;
+    }
+    std::future::pending::<()>().await;
 }

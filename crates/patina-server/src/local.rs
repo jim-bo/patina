@@ -191,14 +191,18 @@ fn last_lines(log: &Path) -> String {
     format!("From {}: {}", log.display(), lines.join(" / "))
 }
 
-/// Run apart from this process: a terminal's Ctrl-C, or the app quitting,
-/// does not stop the server.
+/// Set on a server started by [`start_background`]: it calls [`own_session`]
+/// first thing.
+pub const DETACHED_ENV: &str = "PATINA_SERVE_DETACHED";
+
+/// Run apart from this process: a terminal's Ctrl-C, the app quitting, or
+/// the terminal that started the app closing, does not stop the server.
+/// On unix the child starts its own session ([`own_session`]), which also
+/// takes it out of this process group; a new process group alone would
+/// leave it in the terminal's session.
 fn detach(cmd: &mut Command) {
     #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+    cmd.env(DETACHED_ENV, "1");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -206,5 +210,16 @@ fn detach(cmd: &mut Command) {
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    }
+}
+
+/// In a server started by [`start_background`], leave the starting
+/// terminal's session (`setsid`), so closing that terminal can't stop it.
+pub fn own_session() {
+    #[cfg(unix)]
+    if std::env::var_os(DETACHED_ENV).is_some()
+        && let Err(e) = rustix::process::setsid()
+    {
+        eprintln!("could not leave the starting terminal's session: {e}");
     }
 }
