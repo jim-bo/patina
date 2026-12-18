@@ -84,7 +84,8 @@
   .slide .chip.mif { background: #12161a; color: #e9ecef; }
   .slide .body { padding: 14px 16px 16px; flex: 1; display: flex; flex-direction: column; }
   .slide h3 { margin: 0 0 4px; font-size: 16.5px; overflow-wrap: anywhere; }
-  .slide p { margin: 0; color: var(--muted); font-size: 14px; flex: 1; }
+  .slide p { margin: 0; color: var(--muted); font-size: 14px; flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .slide .meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slide .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--muted); }
   .slide .meta b { color: var(--accent); font-weight: 600; white-space: nowrap; }
   .skeleton .pic { background: linear-gradient(90deg, var(--band), var(--line), var(--band)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
@@ -286,7 +287,7 @@
 </footer>
 
 <script type="module">
-import { QuickLook, imageId, isRgb } from "./look/look.js";
+import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas } from "./look/look.js";
 {
   const $ = (id) => document.getElementById(id);
   const enc = encodeURIComponent;
@@ -308,21 +309,34 @@ import { QuickLook, imageId, isRgb } from "./look/look.js";
 
   function card(p, s, info) {
     const rgb = isRgb(info);
-    const notes = Object.entries(s.annotation_counts ?? {}).reduce((n, [, v]) => n + v, 0);
     const a = document.createElement("a");
     a.className = "slide";
     a.href = link(p.id, s.id);
     a.dataset.project = p.id;
     a.dataset.slide = s.id;
     a.innerHTML = `<div class="pic"><img alt="" loading="lazy"><span class="chip${rgb ? "" : " mif"}">${rgb ? "Brightfield" : "Multiplex"}</span></div>
-      <div class="body"><h3>${text(s.name)}</h3><p>${text(p.name)}</p>
-      <div class="meta"><span>${notes ? `${notes.toLocaleString("en")} annotations` : text(size(info))}</span><b>Open →</b></div></div>`;
+      <div class="body"><h3>${text(p.name)}</h3><p>${text(p.description)}</p>
+      <div class="meta"><span title="${text(size(info))}">${text(s.name)}</span><b>Open →</b></div></div>`;
     const img = a.querySelector("img");
-    const coarsest = info?.levels ? `/api/v1/images/${imageId(s.uri)}/tiles/${info.levels.length - 1}/0/0` : null;
     img.onerror = () => img.remove();
+    const image = imageId(s.uri);
+    if (!info?.levels || !image) {
+      img.src = `/api/v1/projects/${enc(p.id)}/slides/${enc(s.id)}/thumbnail`;
+      return a;
+    }
     // The coarsest level is one small tile, already on the site for a
-    // brightfield slide; the slide's own thumbnail otherwise.
-    img.src = rgb && coarsest ? coarsest : `/api/v1/projects/${enc(p.id)}/slides/${enc(s.id)}/thumbnail`;
+    // brightfield slide; a multiplex one is drawn from its channels.
+    const coarsest = `/api/v1/images/${image}/tiles/${info.levels.length - 1}/0/0`;
+    if (rgb) img.src = coarsest;
+    else {
+      multiplexLook("", image, info)
+        .then(async (look) => {
+          const r = await fetch(coarsest + look.query);
+          if (!r.ok) throw new Error(String(r.status));
+          img.src = channelCanvas(await r.arrayBuffer(), look).toDataURL("image/jpeg", 0.85);
+        })
+        .catch(() => img.remove());
+    }
     return a;
   }
 

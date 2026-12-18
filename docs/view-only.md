@@ -69,25 +69,45 @@ hostname of its own, such as `demo.patina.bio`.
 seen Patina. It shows one of the published slides live at the top (the
 `patina:hero` meta tag names it; else the first brightfield slide), then a
 gallery of every published slide, read from `/api/v1/projects` when the
-page loads, so a new snapshot changes it with no edit. A card opens its
+page loads, so a new snapshot changes it with no edit. Each card is titled
+with its project's name and description (what the example shows), and a
+multiplex slide's picture is drawn from its channels. A card opens its
 slide in the web viewer with the viewer's own address,
 `/app/#project=ID&slide=ID` (see [the browser build](web.md)).
 
 Phones, and small tablets, get the quick look instead
 (`public/look/`, `/look/#PROJECT/SLIDE`): a small pan-and-zoom viewer with
-no dependencies, for brightfield slides, with buttons for the project's
-other slides. It reads the same tiles as the web viewer and draws a coarser
-level where a finer tile is not on the site. The web viewer itself is not
+no dependencies, with buttons for the project's other slides. It reads the
+same tiles as the web viewer and draws a coarser level where a finer tile
+is not on the site. A multiplex slide shows up to four channels, picked by
+name (nuclei blue, then epithelium green, immune cells magenta and
+stroma or vessels orange), each scaled between levels read from its
+coarsest tile; the channel tiles come from the tile server. The web viewer itself is not
 built for phone screens yet.
 
 ### Without a computer of your own
 
 `deploy/cloudflare/showcase.tsv` lists the showcase: which public slides go
 into which project. The **Publish view-only snapshot** workflow (run it from
-the Actions tab) builds Patina, registers those slides on a scratch server
-(`deploy/cloudflare/scripts/showcase.sh`, which uses `patina catalog add`),
-runs `publish-static --tiles` and copies the result to the R2 bucket, the
-pointer last. It uses the deploy's secrets; R2's S3 keys are derived from
+the Actions tab) builds Patina, loads those slides on a scratch server from
+the data catalog, with the dataset's annotation layers
+(`deploy/cloudflare/scripts/showcase.sh` and `showcase.mjs`, over the
+server's REST API), runs `publish-static --tiles` and copies the result to
+the R2 bucket, the pointer last.
+
+Each row of `showcase.tsv` names a dataset, a project, a filter (a slide
+name or case) and, optionally, which annotation layers to add (blank for
+all, `none`, or layer ids), a GeoJSON file of annotations to add to the
+row's slides (`tour/normal_108.geojson` is the annotation tour: one of
+each drawing tool, labelled as a demonstration), and the project's
+description. Multiplex slides are saved with the quick look's four
+channels as their display, so the web viewer opens them the same way
+rather than with every channel on.
+
+Detection layers are large (the ORION cell table is 443,514 cells, about
+99 MB as Patina stores them), and the web viewer reads a slide's
+detections whole when it opens the slide; the Worker sends them gzipped
+(about 73 MB for ORION) to browsers that accept it. It uses the deploy's secrets; R2's S3 keys are derived from
 the API token, so the token needs **Workers R2 Storage: Edit**. Edit the
 list and run it again to change what the site shows.
 

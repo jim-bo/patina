@@ -60,6 +60,15 @@ action = "download"
 
 [[files]]
 match = "{case}/{name}.csv"
-role = "sidecar"
+role = "cells"
 case = "{case}"
 slide = "{case}-orion"
+
+[[layers]]
+id = "cells"
+title = "Cells (MCMICRO single-cell table)"
+maker = "Lin, Chen, Campton et al. 2023 (Laboratory of Systems Pharmacology, Harvard Medical School)"
+role = "cells"
+format = "cell-table"
+becomes = "detections"
+description = "Every cell the authors segmented on the Orion image, with its mean intensity in each of the 19 channels: drawn as the ellipse its axes describe (the table holds no outlines)."

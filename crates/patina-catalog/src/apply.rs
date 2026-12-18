@@ -206,10 +206,53 @@ fn detection_layer_slide(
     dir: &std::path::Path,
 ) -> Result<usize, String> {
     let got = crate::fetch(row, dir)?;
+    let (columns, rows) = if layer.format == "cell-table" {
+        let f =
+            std::fs::File::open(&got.path).map_err(|e| format!("{}: {e}", got.path.display()))?;
+        crate::layers::read_cell_table(std::io::BufReader::new(f), tag)?
+    } else {
+        dicom_detections(&got.path, row, tag)?
+    };
+    let n = rows.len();
+    let mut dets = match pollster::block_on(store.load_detections(p, &sid.to_owned()))
+        .map_err(|e| e.to_string())?
+    {
+        Some(b) => patina_core::Detections::decode(&b)?,
+        None => patina_core::Detections::new(),
+    };
+    dets.remove_where(|d, _| d.parent.as_deref() == Some(tag));
+    dets.runs
+        .retain(|r| r["catalogLayer"].as_str() != Some(tag));
+    dets.append(&columns, rows);
+    let licence = if layer.licence.is_empty() {
+        &entry.licence
+    } else {
+        &layer.licence
+    };
+    dets.runs.push(json!({
+        "catalogLayer": tag,
+        "model": layer.title,
+        "maker": layer.maker,
+        "licence": licence,
+        "source": row.url,
+        "detections": n,
+        "time": crate::resolve::now_rfc3339(),
+    }));
+    pollster::block_on(store.save_detections(p, &sid.to_owned(), Some(dets.encode())))
+        .map_err(|e| e.to_string())?;
+    Ok(n)
+}
+
+/// The shapes of a fetched DICOM bulk annotation series, as detections.
+fn dicom_detections(
+    path: &std::path::Path,
+    row: &crate::LockRow,
+    tag: &str,
+) -> Result<crate::layers::DetectionRows, String> {
     let mut files = Vec::new();
-    dicom_files(&got.path, &mut files);
+    dicom_files(path, &mut files);
     if files.is_empty() {
-        return Err(format!("{}: no DICOM files", got.path.display()));
+        return Err(format!("{}: no DICOM files", path.display()));
     }
     let mut rows: Vec<(patina_core::Detection, Vec<f32>)> = Vec::new();
     let mut columns: Vec<String> = Vec::new();
@@ -268,34 +311,7 @@ fn detection_layer_slide(
     for (_, v) in &mut rows {
         v.resize(columns.len(), f32::NAN);
     }
-    let n = rows.len();
-    let mut dets = match pollster::block_on(store.load_detections(p, &sid.to_owned()))
-        .map_err(|e| e.to_string())?
-    {
-        Some(b) => patina_core::Detections::decode(&b)?,
-        None => patina_core::Detections::new(),
-    };
-    dets.remove_where(|d, _| d.parent.as_deref() == Some(tag));
-    dets.runs
-        .retain(|r| r["catalogLayer"].as_str() != Some(tag));
-    dets.append(&columns, rows);
-    let licence = if layer.licence.is_empty() {
-        &entry.licence
-    } else {
-        &layer.licence
-    };
-    dets.runs.push(json!({
-        "catalogLayer": tag,
-        "model": layer.title,
-        "maker": layer.maker,
-        "licence": licence,
-        "source": row.url,
-        "detections": n,
-        "time": crate::resolve::now_rfc3339(),
-    }));
-    pollster::block_on(store.save_detections(p, &sid.to_owned(), Some(dets.encode())))
-        .map_err(|e| e.to_string())?;
-    Ok(n)
+    Ok((columns, rows))
 }
 
 /// The `.dcm` files in a fetched series folder (and its subfolders).

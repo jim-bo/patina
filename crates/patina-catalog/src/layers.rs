@@ -14,6 +14,14 @@
 //! Imaging Data Commons nuclei outlines for TCGA slides come this way, as
 //! DICOM bulk annotations (`format = "dicom-ann"`), and become detections
 //! rather than annotations: there are hundreds of thousands per slide.
+//!
+//! A per-cell table (`format = "cell-table"`, role `cells`) becomes
+//! detections too: one row per cell in the layout MCMICRO's quantification
+//! writes (`CellID`, a mean intensity column per marker, `X_centroid`,
+//! `Y_centroid`, `Area`, `MajorAxisLength`, `MinorAxisLength`,
+//! `Eccentricity`, `Solidity`, `Extent`, `Orientation`), as Orion CRC
+//! publishes it. Each cell is drawn as the ellipse its axes describe, and
+//! its markers become `Cell: <marker> mean` columns for gating.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -36,11 +44,12 @@ pub struct Layer {
     /// module notes); empty when the files are in the lock.
     #[serde(default)]
     pub table: String,
-    /// The files' format: `asap-xml` (ASAP / CAMELYON), `geojson`, or
-    /// `dicom-ann` (DICOM bulk annotations).
+    /// The files' format: `asap-xml` (ASAP / CAMELYON), `geojson`,
+    /// `dicom-ann` (DICOM bulk annotations) or `cell-table` (an MCMICRO
+    /// per-cell CSV).
     pub format: String,
     /// What they become in Patina: `annotations`, or `detections` for
-    /// `dicom-ann` layers.
+    /// `dicom-ann` and `cell-table` layers.
     #[serde(default = "annotations")]
     pub becomes: String,
     /// The source's group or class names mapped to Patina classes; names
@@ -59,7 +68,7 @@ fn annotations() -> String {
 }
 
 /// The formats a layer may use.
-pub const FORMATS: &[&str] = &["asap-xml", "geojson", "dicom-ann"];
+pub const FORMATS: &[&str] = &["asap-xml", "geojson", "dicom-ann", "cell-table"];
 
 impl Layer {
     pub(crate) fn check(&self, entry: &str) -> Result<(), String> {
@@ -79,7 +88,7 @@ impl Layer {
                 FORMATS.join(", ")
             ));
         }
-        let want = if self.format == "dicom-ann" {
+        let want = if matches!(self.format.as_str(), "dicom-ann" | "cell-table") {
             "detections"
         } else {
             "annotations"
@@ -334,6 +343,108 @@ fn read_geojson(text: &str) -> Result<Vec<LayerShape>, String> {
         .collect())
 }
 
+/// Detections read from a layer file: the measurement columns, and each
+/// detection with its values in that order.
+pub type DetectionRows = (Vec<String>, Vec<(patina_core::Detection, Vec<f32>)>);
+
+/// A per-cell table as MCMICRO writes it (see the module notes), read as
+/// detections: each cell the ellipse its centroid, axes and orientation
+/// describe (`Orientation` is scikit-image's: radians between the row axis
+/// and the major axis), with `parent` as its parent. Marker columns (those
+/// between `CellID` and `X_centroid`) become `Cell: <marker> mean`; `Area`,
+/// `Eccentricity` and `Solidity` are kept. Returns the columns and rows.
+pub fn read_cell_table(text: impl std::io::BufRead, parent: &str) -> Result<DetectionRows, String> {
+    let mut lines = text.lines();
+    let header = lines
+        .next()
+        .ok_or("the cell table is empty")?
+        .map_err(|e| e.to_string())?;
+    let names: Vec<&str> = header.trim_end_matches('\r').split(',').collect();
+    let at = |n: &str| names.iter().position(|h| *h == n);
+    let need = |n: &str| at(n).ok_or_else(|| format!("the cell table has no {n} column"));
+    let (x, y) = (need("X_centroid")?, need("Y_centroid")?);
+    let (major, minor, angle) = (
+        need("MajorAxisLength")?,
+        need("MinorAxisLength")?,
+        need("Orientation")?,
+    );
+    let first = at("CellID").map_or(0, |i| i + 1);
+    let mut columns: Vec<String> = Vec::new();
+    let mut take: Vec<usize> = Vec::new();
+    for (i, n) in names.iter().enumerate().take(x).skip(first) {
+        columns.push(format!("Cell: {n} mean"));
+        take.push(i);
+    }
+    for (n, col) in [
+        ("Area", "Cell: Area px^2"),
+        ("Eccentricity", "Cell: Eccentricity"),
+        ("Solidity", "Cell: Solidity"),
+    ] {
+        if let Some(i) = at(n) {
+            columns.push(col.to_owned());
+            take.push(i);
+        }
+    }
+    let mut rows = Vec::new();
+    let mut cells: Vec<f64> = Vec::with_capacity(names.len());
+    for (k, line) in lines.enumerate() {
+        let line = line.map_err(|e| e.to_string())?;
+        let line = line.trim_end_matches('\r');
+        if line.is_empty() {
+            continue;
+        }
+        cells.clear();
+        for v in line.split(',') {
+            cells.push(v.trim().parse::<f64>().unwrap_or(f64::NAN));
+        }
+        if cells.len() != names.len() {
+            return Err(format!(
+                "cell table line {}: {} values, not {}",
+                k + 2,
+                cells.len(),
+                names.len()
+            ));
+        }
+        let (cx, cy) = (cells[x], cells[y]);
+        if !cx.is_finite() || !cy.is_finite() {
+            continue;
+        }
+        let a = (cells[major] / 2.0).max(0.5);
+        let b = (cells[minor] / 2.0).max(0.5);
+        let t = if cells[angle].is_finite() {
+            cells[angle]
+        } else {
+            0.0
+        };
+        // The major axis runs along (sin t, cos t) in (x, y); the minor
+        // across it.
+        let (s, c) = t.sin_cos();
+        let ring: patina_core::Ring = (0..ELLIPSE_POINTS)
+            .map(|i| {
+                let u = std::f64::consts::TAU * i as f64 / ELLIPSE_POINTS as f64;
+                let (su, cu) = u.sin_cos();
+                [
+                    (cx + a * cu * s + b * su * c) as f32,
+                    (cy + a * cu * c - b * su * s) as f32,
+                ]
+            })
+            .collect();
+        let vals = take.iter().map(|&i| cells[i] as f32).collect();
+        rows.push((
+            patina_core::Detection {
+                nucleus: ring,
+                parent: Some(parent.to_owned()),
+                ..Default::default()
+            },
+            vals,
+        ));
+    }
+    Ok((columns, rows))
+}
+
+/// Points on each cell's ellipse: round at any zoom, small to keep.
+const ELLIPSE_POINTS: usize = 12;
+
 /// Replace a layer's features in a slide's stored annotations: those with
 /// the layer's tag go, the new ones are appended. Other annotations stay.
 pub fn merge(stored: &Value, tag: &str, new: &Value) -> Value {
@@ -484,5 +595,42 @@ mod tests {
             .map(|f| f["id"].as_str().unwrap())
             .collect();
         assert_eq!(ids, ["mine", "new"]);
+    }
+
+    #[test]
+    fn reads_an_mcmicro_cell_table_as_ellipses() {
+        let csv = "CellID,DAPI,CD3,X_centroid,Y_centroid,Area,MajorAxisLength,MinorAxisLength,Eccentricity,Solidity,Extent,Orientation\r\n\
+                   1,100.5,7,50,60,30,20,10,0.86,0.9,0.7,0\r\n\
+                   2,90,8,10,10,12,8,8,0,1,0.8,1.5707963267948966\n";
+        let (cols, rows) = read_cell_table(csv.as_bytes(), "orion-crc/cells").unwrap();
+        assert_eq!(
+            cols,
+            [
+                "Cell: DAPI mean",
+                "Cell: CD3 mean",
+                "Cell: Area px^2",
+                "Cell: Eccentricity",
+                "Cell: Solidity"
+            ]
+        );
+        assert_eq!(rows.len(), 2);
+        let (d, v) = &rows[0];
+        assert_eq!(v, &vec![100.5, 7.0, 30.0, 0.86, 0.9]);
+        assert_eq!(d.parent.as_deref(), Some("orion-crc/cells"));
+        assert_eq!(d.nucleus.len(), ELLIPSE_POINTS);
+        // Orientation 0: the major axis (20 long) runs along the rows (y).
+        let ys: Vec<f32> = d.nucleus.iter().map(|p| p[1]).collect();
+        let xs: Vec<f32> = d.nucleus.iter().map(|p| p[0]).collect();
+        let span = |v: &[f32]| {
+            v.iter().cloned().fold(f32::MIN, f32::max) - v.iter().cloned().fold(f32::MAX, f32::min)
+        };
+        assert!((span(&ys) - 20.0).abs() < 0.01, "{ys:?}");
+        assert!((span(&xs) - 10.0).abs() < 0.5, "{xs:?}");
+    }
+
+    #[test]
+    fn a_cell_table_needs_its_centroids() {
+        let e = read_cell_table("CellID,DAPI\n1,2\n".as_bytes(), "t").unwrap_err();
+        assert!(e.contains("X_centroid"), "{e}");
     }
 }

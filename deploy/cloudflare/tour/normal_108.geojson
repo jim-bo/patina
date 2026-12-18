@@ -1,0 +1,878 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "tour-1",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       9960,
+       17240
+      ],
+      [
+       10760,
+       15960
+      ],
+      [
+       12200,
+       13720
+      ],
+      [
+       13320,
+       11160
+      ],
+      [
+       16200,
+       9720
+      ],
+      [
+       20200,
+       8120
+      ],
+      [
+       25000,
+       7960
+      ],
+      [
+       26920,
+       7960
+      ],
+      [
+       30600,
+       8920
+      ],
+      [
+       33800,
+       10680
+      ],
+      [
+       34600,
+       14200
+      ],
+      [
+       35240,
+       18200
+      ],
+      [
+       36200,
+       20600
+      ],
+      [
+       36200,
+       23000
+      ],
+      [
+       34600,
+       24600
+      ],
+      [
+       31880,
+       25720
+      ],
+      [
+       29800,
+       26120
+      ],
+      [
+       28440,
+       25400
+      ],
+      [
+       27960,
+       23800
+      ],
+      [
+       26920,
+       22760
+      ],
+      [
+       25960,
+       21800
+      ],
+      [
+       25000,
+       22360
+      ],
+      [
+       22280,
+       22040
+      ],
+      [
+       20520,
+       22040
+      ],
+      [
+       18600,
+       21720
+      ],
+      [
+       14280,
+       22040
+      ],
+      [
+       11400,
+       20600
+      ],
+      [
+       10120,
+       18840
+      ],
+      [
+       9960,
+       17240
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Lymph node",
+    "isLocked": true,
+    "classification": {
+     "name": "Tissue",
+     "color": [
+      120,
+      90,
+      200
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Polygon tool: the whole node, traced by clicking around its edge. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis."
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tour-2",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       26120,
+       15320
+      ],
+      [
+       29800,
+       14520
+      ],
+      [
+       33960,
+       15960
+      ],
+      [
+       34600,
+       19480
+      ],
+      [
+       32680,
+       21400
+      ],
+      [
+       29800,
+       21400
+      ],
+      [
+       26600,
+       20120
+      ],
+      [
+       26120,
+       15320
+      ]
+     ],
+     [
+      [
+       30280,
+       17240
+      ],
+      [
+       31400,
+       17080
+      ],
+      [
+       31720,
+       18040
+      ],
+      [
+       30760,
+       18520
+      ],
+      [
+       30120,
+       18040
+      ],
+      [
+       30280,
+       17240
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Medulla",
+    "isLocked": true,
+    "classification": {
+     "name": "Region",
+     "color": [
+      0,
+      150,
+      136
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Brush tool with subtract: an area with a hole cut out. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis."
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tour-3",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       21960,
+       14840
+      ],
+      [
+       21955,
+       14913
+      ],
+      [
+       21938,
+       14985
+      ],
+      [
+       21911,
+       15054
+      ],
+      [
+       21874,
+       15120
+      ],
+      [
+       21828,
+       15181
+      ],
+      [
+       21773,
+       15236
+      ],
+      [
+       21710,
+       15284
+      ],
+      [
+       21640,
+       15325
+      ],
+      [
+       21565,
+       15357
+      ],
+      [
+       21486,
+       15381
+      ],
+      [
+       21404,
+       15395
+      ],
+      [
+       21320,
+       15400
+      ],
+      [
+       21236,
+       15395
+      ],
+      [
+       21154,
+       15381
+      ],
+      [
+       21075,
+       15357
+      ],
+      [
+       21000,
+       15325
+      ],
+      [
+       20930,
+       15284
+      ],
+      [
+       20867,
+       15236
+      ],
+      [
+       20812,
+       15181
+      ],
+      [
+       20766,
+       15120
+      ],
+      [
+       20729,
+       15054
+      ],
+      [
+       20702,
+       14985
+      ],
+      [
+       20685,
+       14913
+      ],
+      [
+       20680,
+       14840
+      ],
+      [
+       20685,
+       14767
+      ],
+      [
+       20702,
+       14695
+      ],
+      [
+       20729,
+       14626
+      ],
+      [
+       20766,
+       14560
+      ],
+      [
+       20812,
+       14499
+      ],
+      [
+       20867,
+       14444
+      ],
+      [
+       20930,
+       14396
+      ],
+      [
+       21000,
+       14355
+      ],
+      [
+       21075,
+       14323
+      ],
+      [
+       21154,
+       14299
+      ],
+      [
+       21236,
+       14285
+      ],
+      [
+       21320,
+       14280
+      ],
+      [
+       21404,
+       14285
+      ],
+      [
+       21486,
+       14299
+      ],
+      [
+       21565,
+       14323
+      ],
+      [
+       21640,
+       14355
+      ],
+      [
+       21710,
+       14396
+      ],
+      [
+       21773,
+       14444
+      ],
+      [
+       21828,
+       14499
+      ],
+      [
+       21874,
+       14560
+      ],
+      [
+       21911,
+       14626
+      ],
+      [
+       21938,
+       14695
+      ],
+      [
+       21955,
+       14767
+      ],
+      [
+       21960,
+       14840
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Germinal centre",
+    "isLocked": true,
+    "classification": {
+     "name": "Follicle",
+     "color": [
+      230,
+      160,
+      0
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Ellipse tool. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis.",
+     "shape": "ellipse",
+     "box": [
+      20680,
+      14280,
+      1280,
+      1120
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tour-4",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       19960,
+       17480
+      ],
+      [
+       19955,
+       17543
+      ],
+      [
+       19941,
+       17604
+      ],
+      [
+       19917,
+       17664
+      ],
+      [
+       19885,
+       17720
+      ],
+      [
+       19844,
+       17772
+      ],
+      [
+       19796,
+       17819
+      ],
+      [
+       19741,
+       17861
+      ],
+      [
+       19680,
+       17896
+      ],
+      [
+       19614,
+       17923
+      ],
+      [
+       19545,
+       17944
+      ],
+      [
+       19473,
+       17956
+      ],
+      [
+       19400,
+       17960
+      ],
+      [
+       19327,
+       17956
+      ],
+      [
+       19255,
+       17944
+      ],
+      [
+       19186,
+       17923
+      ],
+      [
+       19120,
+       17896
+      ],
+      [
+       19059,
+       17861
+      ],
+      [
+       19004,
+       17819
+      ],
+      [
+       18956,
+       17772
+      ],
+      [
+       18915,
+       17720
+      ],
+      [
+       18883,
+       17664
+      ],
+      [
+       18859,
+       17604
+      ],
+      [
+       18845,
+       17543
+      ],
+      [
+       18840,
+       17480
+      ],
+      [
+       18845,
+       17417
+      ],
+      [
+       18859,
+       17356
+      ],
+      [
+       18883,
+       17296
+      ],
+      [
+       18915,
+       17240
+      ],
+      [
+       18956,
+       17188
+      ],
+      [
+       19004,
+       17141
+      ],
+      [
+       19059,
+       17099
+      ],
+      [
+       19120,
+       17064
+      ],
+      [
+       19186,
+       17037
+      ],
+      [
+       19255,
+       17016
+      ],
+      [
+       19327,
+       17004
+      ],
+      [
+       19400,
+       17000
+      ],
+      [
+       19473,
+       17004
+      ],
+      [
+       19545,
+       17016
+      ],
+      [
+       19614,
+       17037
+      ],
+      [
+       19680,
+       17064
+      ],
+      [
+       19741,
+       17099
+      ],
+      [
+       19796,
+       17141
+      ],
+      [
+       19844,
+       17188
+      ],
+      [
+       19885,
+       17240
+      ],
+      [
+       19917,
+       17296
+      ],
+      [
+       19941,
+       17356
+      ],
+      [
+       19955,
+       17417
+      ],
+      [
+       19960,
+       17480
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Germinal centre",
+    "isLocked": true,
+    "classification": {
+     "name": "Follicle",
+     "color": [
+      230,
+      160,
+      0
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Ellipse tool. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis.",
+     "shape": "ellipse",
+     "box": [
+      18840,
+      17000,
+      1120,
+      960
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tour-5",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       13800,
+       12280
+      ],
+      [
+       17000,
+       12280
+      ],
+      [
+       17000,
+       14680
+      ],
+      [
+       13800,
+       14680
+      ],
+      [
+       13800,
+       12280
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Region of interest",
+    "isLocked": true,
+    "classification": {
+     "name": "ROI",
+     "color": [
+      0,
+      120,
+      200
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Rectangle tool: a box to count or measure in. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis.",
+     "shape": "rectangle",
+     "box": [
+      13800,
+      12280,
+      3200,
+      2400
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tour-6",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      23400,
+      21080
+     ],
+     [
+      23400,
+      22392
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Tear width",
+    "isLocked": true,
+    "classification": {
+     "name": "Measurement",
+     "color": [
+      255,
+      255,
+      255
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Line tool: shows its length in micrometres. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis."
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tour-7",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      13320,
+      11160
+     ],
+     [
+      16200,
+      9800
+     ],
+     [
+      20200,
+      8152
+     ],
+     [
+      25000,
+      7928
+     ],
+     [
+      26920,
+      7960
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Capsule",
+    "isLocked": true,
+    "classification": {
+     "name": "Boundary",
+     "color": [
+      200,
+      0,
+      120
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Polyline tool: an open path. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis."
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tour-8",
+   "geometry": {
+    "type": "MultiPoint",
+    "coordinates": [
+     [
+      21800,
+      11320
+     ],
+     [
+      20760,
+      14648
+     ],
+     [
+      29320,
+      21160
+     ],
+     [
+      30680,
+      16600
+     ],
+     [
+      25960,
+      21720
+     ]
+    ]
+   },
+   "properties": {
+    "objectType": "annotation",
+    "name": "Vessels",
+    "isLocked": true,
+    "classification": {
+     "name": "Vessel",
+     "color": [
+      200,
+      0,
+      0
+     ]
+    },
+    "patina": {
+     "author": "Patina tour",
+     "description": "Points tool: one mark per object, counted. Demonstration annotation for the Patina tour: drawn to show the tool, not a diagnosis."
+    }
+   }
+  }
+ ]
+}

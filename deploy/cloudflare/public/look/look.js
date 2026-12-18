@@ -5,6 +5,12 @@
 // Level 0 is full resolution. Tiles that are not on the site (404) are
 // drawn from a coarser level instead, so a snapshot with only its coarsest
 // levels rendered still works. The full viewer is /app/.
+//
+// Multiplex slides come as raw intensity planes
+// (application/x-patina-channels, see crates/patina-core/src/wire.rs). The
+// quick look asks for up to four channels (nuclei blue, then epithelium,
+// immune cells and stroma, picked by name), scales each between levels
+// found in the coarsest tile, and adds their colours.
 
 /** The image id in a slide record's `uri` (`/api/v1/images/<id>`). */
 export function imageId(uri) {
@@ -79,6 +85,116 @@ export function tissueCentre(rgba, w, h) {
   return n ? [sx / n, sy / n] : null;
 }
 
+/** A multichannel tile from its wire form: `PCH1`, a pixel type byte (0 u8,
+ * 1 u16, 2 u32, 3 f32), width, height and channel count (u32 LE), the
+ * channel indices, then the planes. */
+export function decodeChannels(buf) {
+  const v = new DataView(buf);
+  const magic = String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3));
+  if (buf.byteLength < 17 || magic !== "PCH1") throw new Error("not a channel tile");
+  const type = v.getUint8(4);
+  const [w, h, n] = [v.getUint32(5, true), v.getUint32(9, true), v.getUint32(13, true)];
+  const channels = [];
+  let at = 17;
+  for (let i = 0; i < n; i++, at += 4) channels.push(v.getUint32(at, true));
+  const bytes = [1, 2, 4, 4][type];
+  const Kind = [Uint8Array, Uint16Array, Uint32Array, Float32Array][type];
+  if (!Kind) throw new Error("unknown pixel type");
+  const size = w * h * bytes;
+  if (buf.byteLength !== at + size * n) throw new Error("wrong length");
+  // Copy each plane so it is aligned for its typed array.
+  const planes = channels.map((_, i) => new Kind(buf.slice(at + i * size, at + (i + 1) * size)));
+  return { width: w, height: h, channels, planes };
+}
+
+const MARKERS = [
+  [/hoechst|dapi|dna|nucl/i, [40, 110, 255]],
+  [/pan-?ck|keratin|e-?cad/i, [40, 230, 90]],
+  [/cd45(?!ro)|ptprc/i, [255, 40, 200]],
+  [/sma|actin|cd31|vim/i, [255, 150, 30]],
+];
+
+/** Up to four channels to show and their colours: a nuclear stain, then
+ * epithelium, immune cells and stroma when the names say which; the first
+ * channels otherwise. */
+export function pickChannels(names) {
+  const out = [];
+  for (const [re, color] of MARKERS) {
+    const i = names.findIndex((n, k) => re.test(n) && !out.some((o) => o.index === k));
+    if (i >= 0) out.push({ index: i, color });
+  }
+  for (let i = 0; out.length < Math.min(3, names.length); i++) {
+    if (!out.some((o) => o.index === i)) out.push({ index: i, color: MARKERS[out.length][1] });
+  }
+  return out;
+}
+
+/** The levels at the `lo` and `hi` fractions of a plane's values (zeros,
+ * the padding outside the image, left out). */
+export function channelRange(plane, lo = 0.5, hi = 0.998) {
+  const v = Float64Array.from(plane).filter((x) => x > 0).sort();
+  if (!v.length) return [0, 1];
+  const at = (f) => v[Math.min(v.length - 1, Math.floor(f * v.length))];
+  const a = at(lo);
+  return [a, Math.max(a + 1e-6, at(hi))];
+}
+
+/** RGBA pixels from a decoded tile: each picked channel scaled to its
+ * range and added in its colour. */
+export function composite(tile, picks, ranges) {
+  const n = tile.width * tile.height;
+  const sum = new Float32Array(n * 3);
+  picks.forEach((p, k) => {
+    const at = tile.channels.indexOf(p.index);
+    if (at < 0) return;
+    const plane = tile.planes[at];
+    const [a, b] = ranges[k];
+    const span = b - a;
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(1, Math.max(0, (plane[i] - a) / span));
+      if (!t) continue;
+      sum[i * 3] += t * p.color[0];
+      sum[i * 3 + 1] += t * p.color[1];
+      sum[i * 3 + 2] += t * p.color[2];
+    }
+  });
+  const rgba = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    rgba[i * 4] = sum[i * 3];
+    rgba[i * 4 + 1] = sum[i * 3 + 1];
+    rgba[i * 4 + 2] = sum[i * 3 + 2];
+    rgba[i * 4 + 3] = 255;
+  }
+  return rgba;
+}
+
+/** A multiplex image's look: the picked channels, the tile query that asks
+ * for them, and their ranges from the coarsest tile. */
+export async function multiplexLook(base, image, info, headers = {}) {
+  const names = (info.channels?.Multi?.channels ?? []).map((c) => c.name ?? "");
+  const picks = pickChannels(names);
+  const query = `?c=${picks.map((p) => p.index).join(",")}`;
+  const level = info.levels.length - 1;
+  const res = await fetch(`${base}/api/v1/images/${image}/tiles/${level}/0/0${query}`, { headers });
+  if (!res.ok) throw new Error(`channel tile: ${res.status}`);
+  const tile = decodeChannels(await res.arrayBuffer());
+  const ranges = picks.map((p) => {
+    const at = tile.channels.indexOf(p.index);
+    return at < 0 ? [0, 1] : channelRange(tile.planes[at]);
+  });
+  return { picks, query, ranges, names: picks.map((p) => names[p.index]) };
+}
+
+/** A canvas showing a channel tile in a look. */
+export function channelCanvas(buf, look) {
+  const tile = decodeChannels(buf);
+  const c = document.createElement("canvas");
+  c.width = tile.width;
+  c.height = tile.height;
+  c.getContext("2d").putImageData(new ImageData(composite(tile, look.picks, look.ranges), tile.width, tile.height), 0, 0);
+  return c;
+}
+
 const MAX_LOADS = 6;
 
 export class QuickLook {
@@ -115,6 +231,7 @@ export class QuickLook {
     const res = await fetch(`${this.base}/api/v1/images/${image}/info`);
     if (!res.ok) throw new Error(`image info: ${res.status}`);
     const info = await res.json();
+    this.look = isRgb(info) ? null : await multiplexLook(this.base, image, info);
     this.image = image;
     this.info = info;
     this.queue = [];
@@ -162,13 +279,23 @@ export class QuickLook {
     const level = info.levels.length - 1;
     const l = info.levels[level];
     if (l.width > info.tile_size || l.height > info.tile_size) return;
-    const img = new Image();
-    img.src = `${this.base}/api/v1/images/${this.image}/tiles/${level}/0/0`;
-    await img.decode();
+    const url = `${this.base}/api/v1/images/${this.image}/tiles/${level}/0/0`;
+    let img;
+    if (this.look) {
+      img = channelCanvas(await (await fetch(url + this.look.query)).arrayBuffer(), this.look);
+    } else {
+      img = new Image();
+      img.src = url;
+      await img.decode();
+    }
     const c = document.createElement("canvas");
     c.width = img.width;
     c.height = img.height;
     const g = c.getContext("2d", { willReadFrequently: true });
+    if (this.look) {
+      // Fluorescence: tissue is bright on black; flip it to read like glass.
+      g.filter = "invert(1)";
+    }
     g.drawImage(img, 0, 0);
     const px = g.getImageData(0, 0, c.width, c.height).data;
     const at = tissueCentre(px, c.width, c.height);
@@ -303,22 +430,29 @@ export class QuickLook {
       const t = this.queue.pop();
       if (t.image !== this.image) continue;
       this.loading++;
+      const url = `${this.base}/api/v1/images/${t.image}/tiles/${t.level}/${t.col}/${t.row}`;
+      const done = (img) => {
+        if (img) {
+          t.img = img;
+          t.ok = true;
+        } else t.failed = true;
+        this.loading--;
+        this.draw();
+        this.pump();
+      };
+      if (this.look) {
+        const look = this.look;
+        fetch(url + look.query)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+          .then((b) => done(channelCanvas(b, look)))
+          .catch(() => done(null));
+        continue;
+      }
       const img = new Image();
       img.decoding = "async";
-      img.onload = () => {
-        t.img = img;
-        t.ok = true;
-        this.loading--;
-        this.draw();
-        this.pump();
-      };
-      img.onerror = () => {
-        t.failed = true;
-        this.loading--;
-        this.draw();
-        this.pump();
-      };
-      img.src = `${this.base}/api/v1/images/${t.image}/tiles/${t.level}/${t.col}/${t.row}`;
+      img.onload = () => done(img);
+      img.onerror = () => done(null);
+      img.src = url;
     }
     if (this.tiles.size > 1500) {
       for (const [k, t] of this.tiles) {

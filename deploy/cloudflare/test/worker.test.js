@@ -69,6 +69,7 @@ beforeEach(async () => {
     "/api/v1/projects": { body: JSON.stringify([{ id: "p1", name: "Showcase" }]) },
     [`${P}/slides`]: { body: "[]" },
     [`${P}/slides/s1/detections`]: { status: 204 },
+    [`${P}/slides/s2/detections`]: { body: "cells ".repeat(1000), type: "application/octet-stream" },
     [`${P}/slides/s1/thumbnail`]: { body: "PNG", type: "image/png" },
     "/api/v1/catalog": {
       body: JSON.stringify({
@@ -101,6 +102,17 @@ test("a published 204 stays a 204", async () => {
   const r = await get(`${P}/slides/s1/detections`);
   assert.equal(r.status, 204);
   assert.equal(await r.text(), "");
+});
+
+test("large binary blobs are gzipped for browsers that take it", async () => {
+  const want = "cells ".repeat(1000);
+  const zipped = await get(`${P}/slides/s2/detections`, { headers: { "accept-encoding": "gzip, deflate, br" } });
+  assert.equal(zipped.headers.get("content-encoding"), "gzip");
+  const back = await new Response(zipped.body.pipeThrough(new DecompressionStream("gzip"))).text();
+  assert.equal(back, want);
+  const plain = await get(`${P}/slides/s2/detections`);
+  assert.equal(plain.headers.get("content-encoding"), null);
+  assert.equal(await plain.text(), want);
 });
 
 test("unknown paths are 404 in the server's error shape", async () => {
