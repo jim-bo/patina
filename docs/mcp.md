@@ -91,7 +91,11 @@ claude mcp add --transport http patina-server http://127.0.0.1:7272/mcp \
     --header "Authorization: Bearer $(cat "$TOKEN_FILE")"
 ```
 
-`patina serve` prints the second line with its own address and token file.
+`patina serve` prints the second line with its own address and token file
+(`server/mcp-token` in Patina's settings folder, which stays the same across
+restarts). The desktop app starts that server when none is running, and
+Settings shows the line with a Copy button; see
+[server.md](server.md#started-by-the-desktop-app).
 
 Only the desktop has the viewer and the analysis that works on what you
 see: navigation and screenshots, drawing and editing annotations, channel

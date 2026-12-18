@@ -517,9 +517,23 @@ fn single_user_server() {
         })
         .unwrap(),
     );
+    let token = server.setup_single_user("me").unwrap();
+    let mcp = std::fs::read_to_string(dir.path().join("mcp-token")).unwrap();
+    assert_ne!(token, mcp, "agents get a token of their own");
+    // A restart keeps the account and both tokens, so `claude mcp add`
+    // is needed once.
+    assert_eq!(server.setup_single_user("me").unwrap(), token);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("mcp-token")).unwrap(),
+        mcp
+    );
+    // Deleting the file gives a new token.
+    std::fs::remove_file(dir.path().join("mcp-token")).unwrap();
     server.setup_single_user("me").unwrap();
-    // A restart keeps the account and makes a new token.
-    server.setup_single_user("me").unwrap();
+    assert_ne!(
+        std::fs::read_to_string(dir.path().join("mcp-token")).unwrap(),
+        mcp
+    );
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))

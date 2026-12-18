@@ -3002,6 +3002,33 @@ fn sanitise(mut d: ChannelDisplay) -> ChannelDisplay {
     d
 }
 
+/// Whether to start `patina serve` when no server answers on this
+/// computer: for a window (not `--headless`) using the real settings
+/// folder (tests use their own), unless turned off in Settings or with
+/// `PATINA_NO_LOCAL_SERVER`.
+fn start_local_server(options: &StartOptions, prefs: &crate::prefs::Prefs) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (options, prefs);
+        false
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        !options.headless
+            && std::env::var_os("PATINA_NO_LOCAL_SERVER").is_none()
+            && prefs.local_server_autostart()
+            && local_server_dir(options.config_dir.as_deref()).is_some()
+    }
+}
+
+/// The local server's data folder, when `config_dir` is Patina's real
+/// settings folder.
+#[cfg(not(target_arch = "wasm32"))]
+fn local_server_dir(config_dir: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    let dir = config_dir?;
+    (Some(dir) == crate::default_config_dir().as_deref()).then(|| dir.join("server"))
+}
+
 pub struct ViewerApp {
     registry: Registry,
     state: State,
@@ -3119,7 +3146,11 @@ impl ViewerApp {
                 library: None,
                 new_project: None,
                 config_dir: options.config_dir.clone(),
-                servers: crate::servers::Servers::load(options.config_dir.as_deref(), &cc.egui_ctx),
+                servers: crate::servers::Servers::load(
+                    options.config_dir.as_deref(),
+                    &cc.egui_ctx,
+                    start_local_server(&options, &prefs),
+                ),
                 sign_in: None,
                 start_source: None,
                 workflow_windows: Default::default(),
@@ -3721,6 +3752,13 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 ui.strong("Overview");
                 ui.checkbox(&mut overview, "Show the overview of the whole slide");
+                #[cfg(not(target_arch = "wasm32"))]
+                local_server_settings(
+                    ui,
+                    prefs,
+                    &self.state.servers,
+                    self.state.config_dir.as_deref(),
+                );
                 ui.add_enabled_ui(overview, |ui| {
                     egui::ComboBox::from_label("Corner")
                         .selected_text(corner.label())
@@ -7017,6 +7055,59 @@ fn last_wheel_source(events: &[egui::Event]) -> Option<egui::MouseWheelSource> {
 
 /// A magnification for the status bar: whole numbers from 10×, one
 /// decimal below.
+/// Settings: the local server (`patina serve`) and how to add it to
+/// Claude Code.
+#[cfg(not(target_arch = "wasm32"))]
+fn local_server_settings(
+    ui: &mut egui::Ui,
+    prefs: &mut crate::prefs::Prefs,
+    servers: &crate::servers::Servers,
+    config_dir: Option<&std::path::Path>,
+) {
+    let Some(data) = local_server_dir(config_dir) else {
+        return;
+    };
+    ui.separator();
+    ui.strong("This computer's server");
+    ui.label(
+        "Patina runs a server on this computer, so AI agents such as Claude use one \
+         connection (patina-server) for your projects and your open windows.",
+    );
+    let mut autostart = prefs.local_server_autostart();
+    if ui
+        .checkbox(
+            &mut autostart,
+            "Start it with Patina when it is not running",
+        )
+        .changed()
+    {
+        prefs.set_local_server_autostart(autostart);
+    }
+    let mut stop = prefs.local_server_stop_on_quit();
+    if ui
+        .checkbox(&mut stop, "Stop it when I quit Patina")
+        .on_hover_text("Left running, agents can reach your projects with no window open.")
+        .changed()
+    {
+        prefs.set_local_server_stop_on_quit(stop);
+    }
+    if let Some(e) = servers.entries.iter().find(|e| e.local) {
+        match (&e.store, &e.error) {
+            (Some(_), _) => ui.label(format!("Running on {}.", crate::servers::LOCAL_URL)),
+            (None, Some(err)) => ui.colored_label(ui.visuals().warn_fg_color, err.as_str()),
+            (None, None) => ui.label("Starting…"),
+        };
+    }
+    ui.label("To use it from Claude Code, run this once in a terminal:");
+    let cmd = patina_server::local::mcp_command(&data, patina_server::local::ADDR.into());
+    ui.horizontal(|ui| {
+        ui.add(egui::Label::new(egui::RichText::new(&cmd).monospace().small()).wrap());
+        if ui.button("Copy").clicked() {
+            ui.ctx().copy_text(cmd.clone());
+        }
+    });
+}
+
 fn format_mag(m: f64) -> String {
     if m >= 9.95 {
         format!("{m:.0}")
@@ -7204,6 +7295,14 @@ impl eframe::App for ViewerApp {
     /// Save the open project slide before the window closes.
     fn on_exit(&mut self) {
         self.state.project_autosave(f64::INFINITY, true);
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.headless
+            && self.state.prefs.local_server_stop_on_quit()
+            && let Some(data) = local_server_dir(self.state.config_dir.as_deref())
+            && let Err(e) = patina_server::local::stop(&data, patina_server::local::ADDR.into())
+        {
+            log::warn!("could not stop this computer's server: {e}");
+        }
     }
 
     /// Feed injected automation input to egui, one batch per frame. The

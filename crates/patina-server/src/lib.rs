@@ -38,6 +38,7 @@ pub mod figures;
 pub mod home;
 pub mod jobs;
 pub mod limits;
+pub mod local;
 pub mod mcp;
 pub mod oidc;
 pub mod openapi;
@@ -74,6 +75,23 @@ pub async fn run(
     tls: Option<Tls>,
     ready: impl FnOnce(SocketAddr),
 ) -> std::io::Result<()> {
+    run_until(router, addr, tls, ready, std::future::pending()).await
+}
+
+/// [`run`], stopping also when `stop` resolves (`POST /server/stop`).
+pub async fn run_until(
+    router: axum::Router,
+    addr: SocketAddr,
+    tls: Option<Tls>,
+    ready: impl FnOnce(SocketAddr),
+    stop: impl std::future::Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    let shutdown = async move {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            () = stop => {}
+        }
+    };
     match tls {
         None => {
             let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -82,9 +100,7 @@ pub async fn run(
                 listener,
                 router.into_make_service_with_connect_info::<SocketAddr>(),
             )
-            .with_graceful_shutdown(async {
-                let _ = tokio::signal::ctrl_c().await;
-            })
+            .with_graceful_shutdown(shutdown)
             .await
         }
         Some(t) => {
@@ -95,7 +111,7 @@ pub async fn run(
             let handle = axum_server::Handle::new();
             let h = handle.clone();
             tokio::spawn(async move {
-                let _ = tokio::signal::ctrl_c().await;
+                shutdown.await;
                 h.graceful_shutdown(Some(std::time::Duration::from_secs(5)));
             });
             axum_server::from_tcp_rustls(listener, config)

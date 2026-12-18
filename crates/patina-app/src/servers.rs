@@ -207,14 +207,16 @@ pub struct Servers {
 impl Servers {
     /// The saved servers, and `patina serve`'s if it has a token file;
     /// each connects in the background.
-    pub fn load(dir: Option<&Path>, ctx: &egui::Context) -> Self {
+    /// With `start_local`, `patina serve` is started in the background
+    /// first when no server answers on [`LOCAL_URL`].
+    pub fn load(dir: Option<&Path>, ctx: &egui::Context, start_local: bool) -> Self {
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = dir;
+            let _ = (dir, start_local);
             Self::browser(ctx)
         }
         #[cfg(not(target_arch = "wasm32"))]
-        Self::load_saved(dir, ctx)
+        Self::load_saved(dir, ctx, start_local)
     }
 
     /// The browser build has one server, the one the page came from, and
@@ -257,7 +259,7 @@ impl Servers {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn load_saved(dir: Option<&Path>, ctx: &egui::Context) -> Self {
+    fn load_saved(dir: Option<&Path>, ctx: &egui::Context, start_local: bool) -> Self {
         let keychain = dir.is_some() && dir.map(Path::to_path_buf) == crate::default_config_dir();
         let mut s = Self {
             entries: Vec::new(),
@@ -270,12 +272,22 @@ impl Servers {
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
         let local_dir = dir.join("server");
-        if local_dir.join("local-token").is_file() {
+        if start_local || local_dir.join("local-token").is_file() {
             let d = local_dir.clone();
             let mut e = ServerEntry::new(LOCAL_URL.into(), String::new());
             e.name = "This computer's server".into();
             e.local = true;
             e.connecting = Some(Job::spawn(ctx, move || {
+                if start_local {
+                    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+                    if patina_server::local::ensure_running(
+                        &exe,
+                        &d,
+                        patina_server::local::ADDR.into(),
+                    )? {
+                        log::info!("started this computer's Patina server on {LOCAL_URL}");
+                    }
+                }
                 ServerStore::local(LOCAL_URL, &d).map_err(|e| e.to_string())
             }));
             s.entries.push(e);
