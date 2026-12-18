@@ -3021,6 +3021,14 @@ fn start_local_server(options: &StartOptions, prefs: &crate::prefs::Prefs) -> bo
     }
 }
 
+/// Whether this window may join servers' viewer relays: a window, not
+/// `--headless`, and not driven by `--automation-port` (which has the
+/// command queue to itself).
+#[cfg(not(target_arch = "wasm32"))]
+fn relay_wanted(options: &StartOptions) -> bool {
+    !options.headless && options.automation_port.is_none()
+}
+
 /// The local server's data folder, when `config_dir` is Patina's real
 /// settings folder.
 #[cfg(not(target_arch = "wasm32"))]
@@ -3057,6 +3065,13 @@ pub struct ViewerApp {
     /// Where the browser build's page reads what is open and which commands
     /// can run, as JSON; see [`ViewerApp::page_state`].
     page: Option<PageState>,
+    /// Sends agents' commands to this window's queue: the viewer relay
+    /// uses it (see [`crate::relay`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    agent_tx: Option<AgentSender>,
+    /// This window in Patina servers' viewer relays.
+    #[cfg(not(target_arch = "wasm32"))]
+    relays: crate::relay::Relays,
 }
 
 /// What a web page around the viewer shows: the open project, slide and
@@ -3210,6 +3225,10 @@ impl ViewerApp {
             #[cfg(target_os = "macos")]
             menu_actions: Vec::new(),
             page: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_tx: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            relays: Default::default(),
         };
         #[cfg(target_os = "macos")]
         if options.mac_native && !options.headless {
@@ -3241,9 +3260,13 @@ impl ViewerApp {
             app.auto.rx = Some(spawn_automation_server(port, cc.egui_ctx.clone()));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if options.mcp || options.mcp_http.is_some() {
-            // stdio and HTTP clients share one queue to the UI thread.
+        if options.mcp || options.mcp_http.is_some() || relay_wanted(&options) {
+            // stdio and HTTP clients, and the viewer relay, share one
+            // queue to the UI thread.
             let (tx, rx) = std::sync::mpsc::channel::<AutoJob>();
+            if relay_wanted(&options) {
+                app.agent_tx = Some(tx.clone());
+            }
             let ctx = cc.egui_ctx.clone();
             let caller = move || {
                 let (tx, ctx) = (tx.clone(), ctx.clone());
@@ -3596,6 +3619,10 @@ impl ViewerApp {
                 if toggle_browser {
                     self.invoke_ui("project.browser", &Value::Object(Default::default()));
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.agent_badge(ui);
+                });
             });
         });
     }
@@ -3705,6 +3732,8 @@ impl ViewerApp {
                         self.pending.extend(edits);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        #[cfg(not(target_arch = "wasm32"))]
+                        self.agent_badge(ui);
                         let st = &self.state;
                         if let Some(p) = st.project.as_ref()
                             && st.slide.is_some()
@@ -3752,13 +3781,6 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 ui.strong("Overview");
                 ui.checkbox(&mut overview, "Show the overview of the whole slide");
-                #[cfg(not(target_arch = "wasm32"))]
-                local_server_settings(
-                    ui,
-                    prefs,
-                    &self.state.servers,
-                    self.state.config_dir.as_deref(),
-                );
                 ui.add_enabled_ui(overview, |ui| {
                     egui::ComboBox::from_label("Corner")
                         .selected_text(corner.label())
@@ -3768,6 +3790,17 @@ impl ViewerApp {
                             }
                         });
                 });
+                #[cfg(not(target_arch = "wasm32"))]
+                local_server_settings(
+                    ui,
+                    prefs,
+                    &self.state.servers,
+                    self.state.config_dir.as_deref(),
+                );
+                #[cfg(not(target_arch = "wasm32"))]
+                if self.agent_tx.is_some() {
+                    relay_settings(ui, prefs, &self.state.servers, &self.relays);
+                }
             });
         if overview != prefs.overview_visible() {
             self.pending
@@ -7108,6 +7141,68 @@ fn local_server_settings(
     });
 }
 
+/// Settings: which servers' agents may drive this window.
+#[cfg(not(target_arch = "wasm32"))]
+fn relay_settings(
+    ui: &mut egui::Ui,
+    prefs: &mut crate::prefs::Prefs,
+    servers: &crate::servers::Servers,
+    relays: &crate::relay::Relays,
+) {
+    ui.separator();
+    ui.strong("Agents");
+    let mut on = prefs.relay_enabled();
+    if ui
+        .checkbox(&mut on, "Let AI agents drive this window through Patina servers")
+        .on_hover_text(
+            "An agent connected to a server's MCP (patina-server), signed in as you, can then \
+             move the view, take screenshots, annotate and build figures here. Each change can be undone.",
+        )
+        .changed()
+    {
+        prefs.set_relay_enabled(on);
+    }
+    if !on {
+        return;
+    }
+    for e in &servers.entries {
+        let name = if e.name.is_empty() { &e.url } else { &e.name };
+        let (saved, files_saved) = prefs.relay_server(&e.url);
+        let mut server_on = saved.unwrap_or(e.local);
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut server_on, name.as_str()).changed() {
+                prefs.set_relay_server(&e.url, server_on, files_saved);
+            }
+            if server_on && !e.local {
+                let mut files = files_saved;
+                if ui
+                    .checkbox(&mut files, "with access to this computer's files")
+                    .on_hover_text("Lets agents on that server open files by path and export here.")
+                    .changed()
+                {
+                    prefs.set_relay_server(&e.url, true, files);
+                }
+            }
+            let status = relays
+                .iter()
+                .find(|r| r.target.url == e.url)
+                .map(|r| r.status());
+            match status {
+                Some(crate::relay::Status::Connected(_)) => {
+                    ui.weak("connected");
+                }
+                Some(crate::relay::Status::Retrying(err)) => {
+                    ui.weak("not connected").on_hover_text(err);
+                }
+                Some(crate::relay::Status::Connecting) => {
+                    ui.weak("connecting…");
+                }
+                None => {}
+            }
+        });
+    }
+}
+
 fn format_mag(m: f64) -> String {
     if m >= 9.95 {
         format!("{m:.0}")
@@ -7284,6 +7379,94 @@ fn to_rect(r: ERect) -> Rect {
     Rect::from_min_max(to_vec(r.min), to_vec(r.max))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl ViewerApp {
+    /// Keep this window in the relay of each connected server it may
+    /// join: this computer's server unless turned off, others only once
+    /// allowed in Settings.
+    fn sync_relays(&mut self, ctx: &egui::Context) {
+        let Some(agent) = &self.agent_tx else { return };
+        let prefs = &self.state.prefs;
+        let mut wanted = Vec::new();
+        if prefs.relay_enabled() {
+            for e in &self.state.servers.entries {
+                let Some(store) = &e.store else { continue };
+                let (saved, files) = prefs.relay_server(&e.url);
+                let (on, files) = if e.local {
+                    (saved.unwrap_or(true), true)
+                } else {
+                    (saved.unwrap_or(false), files)
+                };
+                if on {
+                    wanted.push(crate::relay::Target {
+                        url: e.url.clone(),
+                        token: store.token().to_owned(),
+                        files,
+                        name: window_name(),
+                    });
+                }
+            }
+        }
+        let registry = &self.registry;
+        self.relays.sync(
+            wanted,
+            || {
+                registry
+                    .commands()
+                    .iter()
+                    .map(patina_api::Command::describe_json)
+                    .collect()
+            },
+            agent,
+            ctx,
+        );
+        if self.relays.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+    }
+
+    /// A small note in the bar while agents may drive this window; a
+    /// click opens Settings.
+    fn agent_badge(&mut self, ui: &mut egui::Ui) {
+        let connected: Vec<String> = self
+            .relays
+            .iter()
+            .filter(|r| matches!(r.status(), crate::relay::Status::Connected(_)))
+            .map(|r| r.target.url.clone())
+            .collect();
+        if connected.is_empty() {
+            return;
+        }
+        let text = if self.relays.busy() {
+            "Agent working…"
+        } else {
+            "Agents connected"
+        };
+        let r = ui
+            .add(egui::Button::new(egui::RichText::new(text).small()).frame(false))
+            .on_hover_text(format!(
+                "AI agents using these servers' MCP can drive this window: {}. Each change can be undone. Settings turns this off.",
+                connected.join(", ")
+            ));
+        if r.clicked() {
+            self.settings = true;
+        }
+    }
+}
+
+/// The name servers list this window under.
+#[cfg(not(target_arch = "wasm32"))]
+fn window_name() -> String {
+    let host = std::env::var("HOSTNAME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .map(|h| h.trim_end_matches(".local").to_owned());
+    match host {
+        Some(h) => format!("Patina on {h}"),
+        None => "Patina on this computer".into(),
+    }
+}
+
 fn to_erect(r: Rect) -> ERect {
     ERect::from_min_max(
         Pos2::new(r.min.x as f32, r.min.y as f32),
@@ -7350,6 +7533,8 @@ impl eframe::App for ViewerApp {
             self.state.servers.poll();
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.sync_relays(&ctx);
         if let Some(p) = &mut self.state.project {
             let annotated = p.poll(&ctx);
             if p.browser || self.state.slide.is_none() {

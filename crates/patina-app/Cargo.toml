@@ -58,6 +58,12 @@ patina-server.workspace = true
 # axum/tokio stack as the server's /mcp (already built for patina-server).
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
 tokio = { version = "1", features = ["rt", "net"] }
+# The viewer relay: this window joins a server's relay over a WebSocket, so
+# agents using the server's MCP can drive it. TLS through rustls with ring
+# and the operating system's certificates, as patina-remote does.
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
 patina-project.workspace = true
 patina-analysis.workspace = true
 # Figure mode: multipanel figures, checks and export.

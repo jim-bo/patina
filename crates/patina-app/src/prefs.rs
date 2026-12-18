@@ -152,6 +152,47 @@ impl Prefs {
             .unwrap_or(false)
     }
 
+    /// Whether agents may drive this window through servers' relays; on
+    /// unless turned off.
+    pub fn relay_enabled(&self) -> bool {
+        self.raw
+            .get("relay_enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
+    pub fn set_relay_enabled(&mut self, on: bool) {
+        if self.relay_enabled() != on {
+            self.raw.insert("relay_enabled".into(), Value::Bool(on));
+            self.save();
+        }
+    }
+
+    /// For one server: whether this window joins its relay (`None` when
+    /// never chosen) and whether agents there may reach this computer's
+    /// files.
+    pub fn relay_server(&self, url: &str) -> (Option<bool>, bool) {
+        let s = self.raw.get("relay_servers").and_then(|v| v.get(url));
+        (
+            s.and_then(|s| s.get("on")).and_then(Value::as_bool),
+            s.and_then(|s| s.get("files"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        )
+    }
+
+    pub fn set_relay_server(&mut self, url: &str, on: bool, files: bool) {
+        let all = self
+            .raw
+            .entry("relay_servers")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !all.is_object() {
+            *all = Value::Object(Map::new());
+        }
+        all[url] = serde_json::json!({ "on": on, "files": files });
+        self.save();
+    }
+
     pub fn set_local_server_stop_on_quit(&mut self, on: bool) {
         if self.local_server_stop_on_quit() != on {
             self.raw
