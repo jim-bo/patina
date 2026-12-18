@@ -81,7 +81,7 @@ pub enum Severity {
 pub struct Finding {
     /// Where, as an inventory location.
     pub location: String,
-    /// What it is: a rule's kind (`date`, `label-image`, `aperio-field`), a
+    /// What it is: a rule's kind (`date`, `label-image`, `uid`), a
     /// detector's (`accession`, `mrn`, `site:<name>`), or `unclassified`.
     pub kind: String,
     pub severity: Severity,
@@ -399,9 +399,13 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
     let mut push = |f: Finding| {
         let key = group_key(&f.location);
         if let Some(o) = out.iter_mut().find(|o| {
-            // Everything read on one image is one finding; elsewhere the
-            // same value in another page or instance is.
-            let same_value = o.excerpt == f.excerpt || f.location.starts_with("image/");
+            // Everything read on one image is one finding, and so is a
+            // DICOM field in every instance (each holds its own UIDs and
+            // times, and a reviewer answers for the field, not the file);
+            // elsewhere the same value in another page is.
+            let same_value = o.excerpt == f.excerpt
+                || f.location.starts_with("image/")
+                || f.location.starts_with("dicom/");
             o.kind == f.kind && same_value && group_key(&o.location) == key
         }) {
             if o.location != f.location {
@@ -636,7 +640,7 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("tiff/ifd[0]/tag 270/aperio/Filename", "aperio-field"),
+                ("tiff/ifd[0]/tag 270/aperio/Filename", "identifier"),
                 ("name", "accession"),
                 ("image/label", "label-image"),
                 ("tiff/ifd[0]/tag 270/aperio/Mystery", "unclassified"),

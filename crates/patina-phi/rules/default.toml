@@ -22,7 +22,7 @@
 # Sources for the per-format fields: wsi-anon (EMPAIA, MIT) and Bauer et al.
 # 2023 (PMC10185865), ImageDePHI's rule sets, and DICOM PS3.15 Annex E.
 
-version = "2026-12-15.1"
+version = "2026-12-18.1"
 
 # ---------------------------------------------------------------- names
 
@@ -201,8 +201,26 @@ class = "check"
 # ---------------------------------------------------------------- Aperio SVS
 # ImageDescription: `Aperio Image Library ...|Key = Value|...`.
 
+# Split by what they hold, so the decision sheet asks once about the scan
+# date and time, once about the scanner, and so on.
 [[rule]]
-match = "tiff/**/aperio/{Filename,Date,Time,User,ImageID,Barcode,SlideID,Title,Patient*,Accession*,Case*,Specimen*,Block*,Label*,Rack,Slot,DSR ID,ScanScope ID,Scanner*Serial*,Hostname,Host Name,Operator*,Technician*,Description}"
+match = "tiff/**/aperio/{Date,Time}"
+class = "phi"
+kind = "date"
+[[rule]]
+match = "tiff/**/aperio/{User,Operator*,Technician*}"
+class = "phi"
+kind = "person"
+[[rule]]
+match = "tiff/**/aperio/{Rack,Slot,DSR ID,ScanScope ID,Scanner*Serial*,Hostname,Host Name}"
+class = "phi"
+kind = "device"
+[[rule]]
+match = "tiff/**/aperio/{Filename,ImageID,Barcode,SlideID,Patient*,Accession*,Case*,Specimen*,Block*,Label*}"
+class = "phi"
+kind = "identifier"
+[[rule]]
+match = "tiff/**/aperio/{Title,Description}"
 class = "phi"
 kind = "aperio-field"
 [[rule]]
@@ -347,6 +365,29 @@ class = "safe"
 # attributes a WSI carries. Locations are `dicom/file[i]/(gggg,eeee)`, and
 # sequences add `/item/(gggg,eeee)`.
 
+# UIDs first: they name no one and nobody reads them, but they tie the
+# file to the source system's records, so they are findings of their own
+# kind, low severity, and one per field however many instances hold one.
+[[rule]]
+match = "dicom/**(0002,0003)"
+class = "phi"
+kind = "uid"
+severity = "low"
+[[rule]]
+match = "dicom/**(0008,{0014,0017,0018,0019,1155,1195})"
+class = "phi"
+kind = "uid"
+severity = "low"
+[[rule]]
+match = "dicom/**(0020,{000D,000E,0052,0200,9161,9164})"
+class = "phi"
+kind = "uid"
+severity = "low"
+[[rule]]
+match = "dicom/**(0040,{0554,A124,DB0C,DB0D})"
+class = "phi"
+kind = "uid"
+severity = "low"
 [[rule]]
 match = "dicom/**({0010,0038,4008},*)"           # patient, visit, results
 class = "phi"
