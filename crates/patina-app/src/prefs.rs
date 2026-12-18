@@ -123,6 +123,8 @@ impl Prefs {
     }
 }
 
+/// The local server: desktop only.
+#[cfg(not(target_arch = "wasm32"))]
 impl Prefs {
     /// Whether Patina starts the local server (`patina serve`) when none
     /// is running; on unless turned off.
