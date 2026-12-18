@@ -82,8 +82,8 @@ covers data and the viewer. Each window opens a WebSocket to the server
 | `list_viewers` | your connected windows and tabs: id, name, kind, what is open |
 | `viewer_tools` | the tools one viewer offers, with their schemas |
 | `viewer_call` | run one of them (`view_set`, `objects_add`, figure commands, ...) and return its result, images included |
-| `viewer_screenshot` | look at the window's canvas, or a region of the slide |
-| `open_in_viewer` | open one of the server's slides in the window, at a region if given |
+| `viewer_screenshot` | look at the window's canvas, or a region of the slide (`[x, y, width, height]`) |
+| `open_in_viewer` | open one of the server's slides in the window, at a region (`[x, y, width, height]`) if given |
 | `start_viewer` | open Patina on this computer when no window is connected, and wait for it to join |
 
 When no window is open, `viewer_call` and `open_in_viewer` (with no

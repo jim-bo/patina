@@ -295,7 +295,7 @@ fn several_viewers_need_an_id_and_open_in_viewer_shows_a_slide() {
         &t,
         &alice,
         "open_in_viewer",
-        json!({"viewer": b.id, "project": "p1", "slide": "s1", "region": [0, 0, 100, 50]}),
+        json!({"viewer": b.id, "project": "p1", "slide": "s1", "region": [30500, 8000, 2000, 1500]}),
     );
     assert_eq!(text(&r), "ran view_set", "{r}");
     assert!(a.calls().is_empty());
@@ -309,10 +309,21 @@ fn several_viewers_need_an_id_and_open_in_viewer_shows_a_slide() {
             ("project_open_slide".into(), json!({"slide": "s1"})),
             (
                 "view_set".into(),
-                json!({"region": [0.0, 0.0, 100.0, 50.0]})
+                // [x, y, w, h] as the figure tools take it (N53), sent to
+                // the window as its corners.
+                json!({"region": [30500.0, 8000.0, 32500.0, 9500.0]})
             ),
         ]
     );
+    // A region read as corners is caught, not shown somewhere else.
+    let r = mcp(
+        &t,
+        &alice,
+        "open_in_viewer",
+        json!({"viewer": b.id, "project": "p1", "slide": "s1", "region": [30500, 8000, 2000, -10]}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("width"), "{r}");
     a.close();
     b.close();
 }
