@@ -660,8 +660,35 @@ fn remote_mcp_sets_up_a_study() {
     assert_eq!(flagged["phi"], "flagged");
     assert_eq!(flagged["set_by"], "bob");
 
-    // The API refuses clearing states too, and `unknown` needs organise.
+    // N26: a person's contains_phi is not loosened back to flagged by an
+    // agent (MCP), nor by hand without the right to organise.
+    ok(&call(
+        &t,
+        bt,
+        "set_phi",
+        json!({"project": p, "slides": [s3], "state": "contains_phi", "reason": "confirmed"}),
+    ));
+    let e = err(&call(
+        &t,
+        at,
+        "set_phi",
+        json!({"project": p, "slides": [s3], "state": "flagged"}),
+    ));
+    assert!(e.contains("only tighten"), "{e}");
+    assert_eq!(phi_states(&t, at, &p)[&s3]["phi"], "contains_phi");
     let url = format!("{}/api/v1/projects/{p}/phi", t.url);
+    for (who, want) in [(bt, 403), (at, 200)] {
+        let auth = format!("Bearer {who}");
+        let r = send(
+            "PUT",
+            &url,
+            &[("authorization", &auth), ("x-patina-csrf", "1")],
+            Some(json!({"slides": [s3], "state": "flagged"})),
+        );
+        assert_eq!(r.status, want, "{}", String::from_utf8_lossy(&r.body));
+    }
+
+    // The API refuses clearing states too, and `unknown` needs organise.
     for (who, state, want) in [
         (at, "deidentified", 403),
         (bt, "unknown", 403),

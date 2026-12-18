@@ -134,6 +134,11 @@ pub const PLAIN_COOKIE: &str = "patina_session";
 /// that site's CORS consent, which this server never gives.
 pub const CSRF_HEADER: &str = "x-patina-csrf";
 
+/// Set by the server's MCP endpoint on the calls it makes for an agent, so
+/// routes can hold agents to rules people are not held to (agents only
+/// tighten a PHI status). A client that sets it only limits itself.
+pub const AGENT_HEADER: &str = "x-patina-agent";
+
 pub(crate) struct Handle {
     pub(crate) store: LocalStore,
     /// Writes take this, so the store's actor is the caller's for the
@@ -2617,10 +2622,11 @@ pub(crate) async fn set_phi(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
+    headers: axum::http::HeaderMap,
     Json(b): Json<SetPhi>,
 ) -> ApiResult<Json<Count>> {
     let state = b.state.trim();
-    let need = patina_core::setup::phi_by_hand(state).map_err(|m| {
+    let mut need = patina_core::setup::phi_by_hand(state).map_err(|m| {
         if PHI_STATES.contains(&state) {
             ApiError::forbidden(m)
         } else {
@@ -2630,7 +2636,24 @@ pub(crate) async fn set_phi(
     if b.slides.is_empty() {
         return Err(ApiError::bad("no slides"));
     }
+    // contains_phi back to flagged loosens a person's decision: it needs
+    // the same right as unknown, and an agent may not do it at all.
+    let looser = b.slides.iter().find(|s| {
+        st.db
+            .phi(&p, s)
+            .is_ok_and(|from| patina_core::setup::phi_loosens(&from, state))
+    });
+    if looser.is_some() {
+        need = Action::Organise;
+    }
     let (h, _g, _) = st.writable(&c.user, &p, need).await?;
+    if let Some(s) = looser
+        && headers.contains_key(AGENT_HEADER)
+    {
+        return Err(ApiError::forbidden(
+            patina_core::setup::phi_by_agent_from(s, "contains_phi", state).unwrap_err(),
+        ));
+    }
     let ids: std::collections::HashSet<String> = h
         .store
         .list_slides(&p_id(&h))

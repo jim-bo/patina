@@ -161,7 +161,8 @@ the pixels:
 - **One PHI status.** A slide's PHI status is its image's, so one check
   serves every project. A file whose image was already checked is not checked
   again when another project adds it. Anyone who may tighten the status in
-  one project tightens it for all; putting it back to `unknown` needs the
+  one project tightens it for all; putting it back to `unknown`, or a
+  `contains_phi` back to `flagged` (never by an agent), needs the
   right to organise every project that uses the file (or a server
   administrator).
 - **Upgrading.** A server from before images links every project's slides
