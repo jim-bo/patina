@@ -102,6 +102,19 @@ fn showcase(t: &TestServer, who: &ServerStore) -> (String, String) {
     (p, s)
 }
 
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            out.extend(walk(&p));
+        } else {
+            out.push(p);
+        }
+    }
+    out
+}
+
 fn manifest_at(out: &std::path::Path) -> Manifest {
     let current: Value =
         serde_json::from_slice(&std::fs::read(out.join("current.json")).unwrap()).unwrap();
@@ -134,6 +147,15 @@ fn a_snapshot_matches_the_live_server() {
     )
     .unwrap();
     assert_eq!(m, manifest_at(&out));
+    // For the Worker's tests (deploy/cloudflare): keep this snapshot.
+    if let Some(keep) = std::env::var_os("PATINA_SNAPSHOT_OUT") {
+        let keep = std::path::PathBuf::from(keep);
+        for f in walk(&out) {
+            let to = keep.join(f.strip_prefix(&out).unwrap());
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::copy(&f, to).unwrap();
+        }
+    }
     assert_eq!(m.images, vec![patina_server::db::image_id("patina:demo")]);
 
     // Everything a viewer reads about the project is there ...
@@ -145,6 +167,7 @@ fn a_snapshot_matches_the_live_server() {
         base.clone(),
         format!("{base}/access"),
         format!("{base}/slides"),
+        format!("{base}/slides/query"),
         format!("{base}/datasets"),
         format!("{base}/tags"),
         format!("{base}/phi"),
@@ -289,4 +312,129 @@ fn which_images_count_as_public() {
         &[]
     ));
     assert!(publish::publishable("patina:demo", "unknown", &[]));
+}
+
+/// A stand-in for the Worker (deploy/cloudflare): answers GETs from a
+/// snapshot folder, refuses everything else.
+fn serve_snapshot(rt: &tokio::runtime::Runtime, out: std::path::PathBuf) -> String {
+    use axum::http::{Method, StatusCode, Uri, header};
+    use axum::response::IntoResponse;
+    let m = manifest_at(&out);
+    let handler = move |method: Method, uri: Uri| {
+        let m = m.clone();
+        let out = out.clone();
+        async move {
+            if method != Method::GET {
+                return (StatusCode::METHOD_NOT_ALLOWED, "read only").into_response();
+            }
+            let path = uri.path().trim_end_matches('/');
+            match m.routes.get(path) {
+                Some(e) => {
+                    let status = StatusCode::from_u16(e.status.unwrap_or(200)).unwrap();
+                    let body = std::fs::read(out.join(&e.blob)).unwrap();
+                    (
+                        status,
+                        [(header::CONTENT_TYPE, e.content_type.clone())],
+                        body,
+                    )
+                        .into_response()
+                }
+                None if path == "/api/v1/me" => StatusCode::UNAUTHORIZED.into_response(),
+                None => StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+    };
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = axum::Router::new().fallback(handler);
+    rt.spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}")
+}
+
+#[test]
+fn the_apps_open_a_snapshot_without_signing_in() {
+    let t = start();
+    let admin = login(&t);
+    let (p, s) = showcase(&t, &admin);
+    // A second slide, tagged, to find by query.
+    let s2 = b!(admin.add_slide(
+        &p,
+        NewSlide {
+            uri: "patina:demo-multiplex".into(),
+            name: "second".into(),
+            ..Default::default()
+        }
+    ))
+    .unwrap();
+    b!(admin.tag_slides(&p, std::slice::from_ref(&s2), &["tumour".into()], &[])).unwrap();
+    let out = t.dir.path().join("site");
+    publish::publish(
+        t.server.clone(),
+        &Options {
+            out: out.clone(),
+            projects: vec![p.clone()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let site = serve_snapshot(&t._rt, out);
+
+    // A server that wants a sign-in is not opened anonymously ...
+    assert!(ServerStore::anonymous(&t.url, &ConnectOptions::default()).is_err());
+    // ... a snapshot is.
+    let info = patina_remote::server_info(&site, &ConnectOptions::default()).unwrap();
+    assert!(info.anonymous && info.read_only);
+    let visitor = ServerStore::anonymous(&site, &ConnectOptions::default()).unwrap();
+    assert!(visitor.is_anonymous() && visitor.read_only());
+    assert_eq!(visitor.me().user.display_name, "Visitor");
+
+    let projects = visitor.server_projects().unwrap();
+    assert_eq!(projects.len(), 1);
+    assert!(!projects[0].access.allows(patina_core::Action::Annotate));
+    assert!(projects[0].access.allows(patina_core::Action::View));
+    let pid = projects[0].info.id.clone();
+    assert_eq!(b!(visitor.list_slides(&pid)).unwrap().len(), 2);
+    let set = b!(visitor.load_annotations(&pid, &s)).unwrap();
+    assert_eq!(set.features["features"].as_array().unwrap().len(), 1);
+
+    // Queries are answered on this side, from every slide's record.
+    let q = patina_core::project::SlideQuery {
+        filter: patina_core::project::SlideFilter {
+            tags: vec!["tumour".into()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let found = b!(visitor.query_slides(&pid, &q)).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, s2);
+    // The image opens at the site, with no token.
+    let src = visitor.open_slide(&found[0].uri).unwrap();
+    assert!(src.info().width() > 0);
+    // Changes are refused.
+    assert!(
+        b!(visitor.save_annotations(
+            &pid,
+            &s,
+            json!({"type": "FeatureCollection", "features": []}),
+            1
+        ))
+        .is_err()
+    );
+}
+
+#[test]
+fn slide_queries_work_on_a_read_only_server() {
+    let t = start();
+    let admin = login(&t);
+    let (p, _) = showcase(&t, &admin);
+    // GET .../slides/query is the query with no filter.
+    let (status, all) = get(&t, &admin, &format!("/api/v1/projects/{p}/slides/query"));
+    assert_eq!(status, 200);
+    let post = b!(admin.query_slides(&p, &Default::default())).unwrap();
+    let all: Vec<patina_core::project::Slide> = serde_json::from_slice(&all).unwrap();
+    assert_eq!(all.len(), post.len());
+    assert_eq!(all[0].id, post[0].id);
 }

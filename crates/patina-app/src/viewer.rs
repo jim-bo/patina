@@ -2237,6 +2237,13 @@ impl Viewer for State {
         crate::servers::Servers::sign_in_methods(url)
     }
 
+    fn open_view_only(&mut self, url: &str) -> Result<Value, String> {
+        let e = self.servers.open_view_only(url)?;
+        let j = e.to_json();
+        self.start_source = Some(e.url.clone());
+        Ok(j)
+    }
+
     fn sign_in_guest(&mut self, url: &str) -> Result<Value, String> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -4785,7 +4792,14 @@ impl ViewerApp {
                     .as_array()
                     .is_some_and(|a| a.iter().any(|x| x == "guest"))
             });
+        let view_only = d
+            .methods
+            .as_ref()
+            .is_some_and(|m| m["anonymous"].as_bool() == Some(true));
+        // A view-only site has nothing to sign in with.
+        let passwords = passwords && !view_only;
         let mut guest = false;
+        let mut look = false;
         crate::dialog::window("Sign in to a server", ctx)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 120.0])
@@ -4851,6 +4865,15 @@ impl ViewerApp {
                         ui.end_row();
                     });
                 }
+                if view_only {
+                    ui.add_space(6.0);
+                    ui.weak("This site is view-only: anyone may look, nobody signs in.");
+                    let b = crate::theme::primary_button("Open")
+                        .min_size(egui::vec2(ui.available_width(), 28.0));
+                    if ui.add(b).clicked() {
+                        look = true;
+                    }
+                }
                 if guests {
                     ui.add_space(6.0);
                     ui.vertical_centered(|ui| ui.weak("or without an account"));
@@ -4913,6 +4936,13 @@ impl ViewerApp {
         if device {
             let args = serde_json::json!({ "url": d.url });
             match self.invoke("server.sign-in-device", &args, Source::User) {
+                Ok(_) => return,
+                Err(e) => d.error = Some(e),
+            }
+        }
+        if look {
+            let args = serde_json::json!({ "url": d.url });
+            match self.invoke("server.open-view-only", &args, Source::User) {
                 Ok(_) => return,
                 Err(e) => d.error = Some(e),
             }

@@ -1,0 +1,28 @@
+// The view-only Patina site (docs/view-only.md). Deploy with
+// `npx wrangler deploy` from this folder after filling public/ (see the
+// docs) and creating the bucket.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "patina-view-only",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./public/",
+    "binding": "ASSETS",
+    // The API is the Worker's; everything else is a file.
+    "run_worker_first": ["/api/*", "/mcp"]
+  },
+  "r2_buckets": [
+    // publish-static output: current.json, manifests/, blobs/
+    { "binding": "SNAPSHOT", "bucket_name": "patina-public" },
+    // Cached tiles, under tiles/. The same bucket is fine.
+    { "binding": "TILES", "bucket_name": "patina-public" }
+  ],
+  "vars": {
+    // A patina-server with [slides] public_tiles = true that the Worker
+    // asks for tiles it has not cached yet. Leave empty to serve cached
+    // tiles only.
+    "TILE_ORIGIN": ""
+  },
+  "observability": { "enabled": true }
+}

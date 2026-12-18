@@ -1,0 +1,170 @@
+// The view-only Patina site on Cloudflare (docs/view-only.md).
+//
+// It answers the web viewer's /api/v1 GETs from a snapshot that
+// `patina-server publish-static` wrote to R2, and serves the viewer, the
+// landing page and the docs as static assets. Nothing here writes, except
+// the tile cache: tiles found at TILE_ORIGIN are kept in R2 so each one is
+// fetched once.
+//
+// Bindings (wrangler.jsonc):
+//   SNAPSHOT     R2 bucket holding current.json, manifests/ and blobs/
+//   TILES        R2 bucket for cached tiles (may be the same bucket)
+//   ASSETS       static assets: /app/ (the web build), /, /docs/
+//   TILE_ORIGIN  optional: a patina-server with [slides] public_tiles on,
+//                asked for tiles the cache does not have yet
+
+const FORMAT = 1;
+const MANIFEST_TTL_MS = 30_000;
+const API_CACHE = "public, max-age=60";
+const TILE_CACHE = "public, max-age=86400, immutable";
+
+const IMAGE_TILE = /^\/api\/v1\/images\/([0-9a-f]{20})\/tiles\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})$/;
+const CHANNELS = /^\d{1,4}(,\d{1,4}){0,63}$/;
+
+// The manifest in use, kept between requests on one isolate.
+let loaded = null; // { version, manifest, images: Set, checkedAt }
+
+/** For tests: forget the manifest. */
+export function reset() {
+  loaded = null;
+}
+
+function json(status, body, headers = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
+}
+
+function error(status, kind, message, headers = {}) {
+  return json(status, { error: kind, message }, headers);
+}
+
+async function readJson(bucket, key) {
+  const obj = await bucket.get(key);
+  return obj ? JSON.parse(await obj.text()) : null;
+}
+
+/** The live manifest: current.json is read again at most every 30 s. */
+async function manifest(env, now = Date.now()) {
+  if (loaded && now - loaded.checkedAt < MANIFEST_TTL_MS) return loaded;
+  const current = await readJson(env.SNAPSHOT, "current.json");
+  if (!current) throw new Error("no current.json in the snapshot bucket");
+  if (current.format !== FORMAT) throw new Error(`snapshot format ${current.format} is not ${FORMAT}`);
+  if (loaded && loaded.version === current.version) {
+    loaded.checkedAt = now;
+    return loaded;
+  }
+  const m = await readJson(env.SNAPSHOT, current.manifest);
+  if (!m) throw new Error(`${current.manifest} is missing`);
+  loaded = { version: m.version, manifest: m, images: new Set(m.images), checkedAt: now };
+  return loaded;
+}
+
+async function blob(env, entry, request) {
+  const etag = `"${entry.blob.slice(entry.blob.lastIndexOf("/") + 1)}"`;
+  const headers = { "cache-control": API_CACHE, etag };
+  if (entry.status === 204) return new Response(null, { status: 204, headers });
+  if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
+  const obj = await env.SNAPSHOT.get(entry.blob);
+  if (!obj) return error(500, "internal", `snapshot file ${entry.blob} is missing`);
+  return new Response(request.method === "HEAD" ? null : obj.body, {
+    status: entry.status ?? 200,
+    headers: { "content-type": entry.content_type, ...headers },
+  });
+}
+
+/** `/api/v1/catalog?q=...`: the published entries whose text holds every word. */
+async function catalogSearch(env, m, q, request) {
+  const entry = m.manifest.routes["/api/v1/catalog"];
+  if (!entry) return error(404, "not_found", "this site shows no catalog");
+  if (!q.trim()) return blob(env, entry, request);
+  const all = JSON.parse(await (await env.SNAPSHOT.get(entry.blob)).text());
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const datasets = (all.datasets ?? []).filter((d) => {
+    const text = JSON.stringify(d).toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  return json(200, { ...all, query: q, count: datasets.length, datasets }, { "cache-control": API_CACHE });
+}
+
+function tileKey(image, level, col, row, channels) {
+  return `tiles/${image}/${level}/${col}/${row}${channels ? `.c${channels}` : ""}`;
+}
+
+async function tile(request, env, ctx, m, match, url) {
+  const [, image, level, col, row] = match;
+  if (!m.images.has(image)) return error(404, "not_found", `image ${image}`);
+  const channels = url.searchParams.get("c") || "";
+  if (channels && !CHANNELS.test(channels)) return error(400, "bad_request", "c takes channel numbers, as 0,3,5");
+  const key = tileKey(image, level, col, row, channels);
+  const hit = await env.TILES.get(key);
+  if (hit) {
+    return new Response(request.method === "HEAD" ? null : hit.body, {
+      headers: {
+        "content-type": hit.httpMetadata?.contentType ?? "image/jpeg",
+        "cache-control": TILE_CACHE,
+      },
+    });
+  }
+  if (!env.TILE_ORIGIN) return error(404, "not_found", "this tile is not cached yet");
+  const origin = env.TILE_ORIGIN.replace(/\/$/, "");
+  const q = channels ? `?c=${channels}` : "";
+  const res = await fetch(`${origin}${url.pathname}${q}`);
+  if (res.status !== 200) {
+    return error(res.status === 404 ? 404 : 502, res.status === 404 ? "not_found" : "internal", `tile origin answered ${res.status}`);
+  }
+  const type = res.headers.get("content-type") ?? "image/jpeg";
+  const bytes = await res.arrayBuffer();
+  ctx.waitUntil(env.TILES.put(key, bytes, { httpMetadata: { contentType: type } }));
+  return new Response(request.method === "HEAD" ? null : bytes, {
+    headers: { "content-type": type, "cache-control": TILE_CACHE },
+  });
+}
+
+async function api(request, env, ctx) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return error(405, "read_only", "This site is view-only: you can look, but not change anything", {
+      allow: "GET, HEAD",
+    });
+  }
+  if (path === "/api/v1/me" || path === "/api/v1/terms") {
+    return error(401, "unauthorized", "This site is view-only; nobody signs in");
+  }
+  const m = await manifest(env);
+  const t = path.match(IMAGE_TILE);
+  if (t) {
+    // Tiles go through the data centre's cache first; a hit there costs
+    // no R2 read.
+    const edge = typeof caches !== "undefined" && request.method === "GET" ? caches.default : null;
+    const cached = edge && (await edge.match(request));
+    if (cached) return cached;
+    const res = await tile(request, env, ctx, m, t, url);
+    if (edge && res.status === 200) ctx.waitUntil(edge.put(request, res.clone()));
+    return res;
+  }
+  if (path === "/api/v1/catalog") return catalogSearch(env, m, url.searchParams.get("q") ?? "", request);
+  const routes = m.manifest.routes;
+  // A path published with its query wins; otherwise the query is ignored
+  // (a snapshot holds one answer per path).
+  const entry = (url.search && routes[path + url.search]) || routes[path];
+  if (!entry) return error(404, "not_found", `${path} is not on this site`);
+  return blob(env, entry, request);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/api/")) {
+      try {
+        return await api(request, env, ctx);
+      } catch (e) {
+        return error(500, "internal", String(e?.message ?? e));
+      }
+    }
+    if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
+    return env.ASSETS.fetch(request);
+  },
+};

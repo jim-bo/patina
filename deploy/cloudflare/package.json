@@ -1,0 +1,10 @@
+{
+  "name": "patina-view-only",
+  "private": true,
+  "type": "module",
+  "description": "The view-only Patina site on Cloudflare Workers (docs/view-only.md)",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "deploy": "wrangler deploy"
+  }
+}

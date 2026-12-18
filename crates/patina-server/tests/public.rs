@@ -262,6 +262,14 @@ fn a_read_only_server_refuses_changes() {
     let admin = login(&t, "admin");
     assert!(admin.create_project("Anything", "", None).is_err());
     assert!(admin.server_projects().unwrap().is_empty());
+    // Finding slides is a POST, but it changes nothing.
+    let r = agent()
+        .post(format!("{}/api/v1/projects/nope/slides/query", t.url))
+        .header("Authorization", format!("Bearer {}", admin.token()))
+        .header("Content-Type", "application/json")
+        .send("{}")
+        .unwrap();
+    assert_eq!(r.status(), 404);
 }
 
 #[test]
