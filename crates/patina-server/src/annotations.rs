@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use patina_core::{Access, Action};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn features(v: &Value) -> &[Value] {
     v["features"].as_array().map_or(&[], Vec::as_slice)
@@ -22,6 +22,17 @@ fn id_of(f: &Value) -> Option<&str> {
         .as_str()
         .or_else(|| f["properties"]["id"].as_str())
         .filter(|s| !s.is_empty())
+}
+
+/// An id for a feature that came without one: a hash of its geometry and
+/// properties.
+fn content_id(f: &Value) -> String {
+    use sha2::Digest;
+    let body =
+        json!({"geometry": canonical(&f["geometry"]), "properties": canonical(&f["properties"])});
+    let digest = sha2::Sha256::digest(body.to_string().as_bytes());
+    let hex: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
+    format!("a-{hex}")
 }
 
 fn patina_field<'a>(f: &'a Value, key: &str) -> Option<&'a str> {
@@ -131,9 +142,20 @@ pub fn check_save(
         if !f["properties"].is_object() {
             f["properties"] = Value::Object(Default::default());
         }
-        let Some(id) = id_of(f).map(str::to_owned) else {
-            return Err("every annotation needs an id".into());
-        };
+        // Older QuPath exports have no ids (N65): give each one made from
+        // its geometry and properties, so saving the same file again
+        // names the same annotations rather than adding them twice.
+        if id_of(f).is_none() {
+            let mut id = content_id(f);
+            let base = id.clone();
+            let mut n = 1;
+            while seen.contains(&id) {
+                n += 1;
+                id = format!("{base}-{n}");
+            }
+            f["id"] = Value::String(id);
+        }
+        let id = id_of(f).expect("set above").to_owned();
         if !seen.insert(id.clone()) {
             return Err(format!("two annotations share the id {id}"));
         }
@@ -205,7 +227,6 @@ mod tests {
         assert!(!same(&moved, &stored));
     }
     use patina_core::{GroupRole, PermissionLevel};
-    use serde_json::json;
 
     fn access(user: &str, level: PermissionLevel) -> Access {
         Access {
@@ -232,6 +253,29 @@ mod tests {
 
     fn fc(fs: Vec<Value>) -> Value {
         json!({"type": "FeatureCollection", "features": fs})
+    }
+
+    /// N65: features with no id (older QuPath exports) refused the whole
+    /// save. They get ids from their content, the same on every save.
+    #[test]
+    fn features_without_ids_get_stable_ones() {
+        let a = access("bob", PermissionLevel::ReadAnnotate);
+        let bare = |x: f64| {
+            json!({"type": "Feature",
+                   "geometry": {"type": "Point", "coordinates": [x, 0.0]},
+                   "properties": {"objectType": "annotation"}})
+        };
+        let sent = fc(vec![bare(1.0), bare(2.0), bare(2.0)]);
+        let (stored, ch) = check_save(&a, &fc(vec![]), sent.clone(), "t").unwrap();
+        assert_eq!(ch.added, 3);
+        let ids: Vec<&str> = features(&stored).iter().filter_map(id_of).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids[0].starts_with("a-") && ids[1] != ids[2], "{ids:?}");
+        // Saving the same file again changes nothing.
+        let (again, ch) = check_save(&a, &stored, sent, "t2").unwrap();
+        assert_eq!(ch, Changes::default());
+        let ids2: Vec<&str> = features(&again).iter().filter_map(id_of).collect();
+        assert_eq!(ids, ids2);
     }
 
     #[test]

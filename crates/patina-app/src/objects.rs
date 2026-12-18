@@ -18,6 +18,76 @@ fn need_annotations(v: &mut dyn Viewer) -> Result<&mut patina_api::Annotations, 
         .ok_or_else(|| "no slide open".to_owned())
 }
 
+/// The ids among `ids` that are locked, and those that name nothing.
+fn locked_and_missing(set: &patina_api::Annotations, ids: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut locked = Vec::new();
+    let mut missing = Vec::new();
+    for id in ids {
+        match set.get(id) {
+            Some(a) if a.locked => locked.push(id.clone()),
+            Some(_) => {}
+            None => missing.push(id.clone()),
+        }
+    }
+    (locked, missing)
+}
+
+/// The reply of a change that skips locked annotations (N61): an error
+/// when the request named nothing it could change, else the count with
+/// what was left alone and why.
+fn locked_reply(
+    count_key: &str,
+    n: usize,
+    locked: Vec<String>,
+    missing: Vec<String>,
+) -> Result<Value, String> {
+    if n == 0 && !locked.is_empty() {
+        return Err(format!(
+            "{} locked; unlock first (objects.unlock)",
+            if locked.len() == 1 {
+                format!("annotation {} is", locked[0])
+            } else {
+                format!("annotations {} are", locked.join(", "))
+            }
+        ));
+    }
+    if n == 0 && !missing.is_empty() {
+        return Err(format!("no annotation {}", missing.join(", ")));
+    }
+    let mut out = json!({ count_key: n });
+    if !locked.is_empty() {
+        out["locked"] = json!(locked);
+    }
+    if !missing.is_empty() {
+        out["missing"] = json!(missing);
+    }
+    Ok(out)
+}
+
+/// Refuse a shape that lies wholly off the slide (N16): an agent's typo
+/// or swapped units would otherwise add something nobody can see.
+fn off_slide(v: &dyn Viewer, shape: &patina_core::annotation::Shape) -> Result<(), String> {
+    let Some(l) = v.slide_info().and_then(|i| i.levels.first()) else {
+        return Ok(());
+    };
+    let (w, h) = (l.width as f64, l.height as f64);
+    let [x0, y0, x1, y1] = shape.bounds();
+    if x1 < 0.0 || y1 < 0.0 || x0 > w || y0 > h {
+        return Err(format!(
+            "the shape ({x0:.0}, {y0:.0} to {x1:.0}, {y1:.0}) lies outside the slide, which is {w:.0} x {h:.0} pixels"
+        ));
+    }
+    Ok(())
+}
+
+/// The selected annotations that are locked.
+fn selected_locked(set: &patina_api::Annotations) -> Vec<String> {
+    set.selected()
+        .filter(|a| a.locked)
+        .map(|a| a.id.clone())
+        .collect()
+}
+
 fn ids_arg(args: &Value, v: &dyn Viewer) -> Vec<String> {
     match args.get("ids").and_then(Value::as_array) {
         Some(a) => a
@@ -325,11 +395,13 @@ pub fn register(r: &mut Registry) {
                 let ids = ids_arg(args, v);
                 let force = args["force"].as_bool().unwrap_or(false);
                 let set = need_annotations(v)?;
+                let (locked, missing) = locked_and_missing(set, &ids);
+                let locked = if force { Vec::new() } else { locked };
                 let n = set.remove(&ids, force);
-                if n < ids.len() && !force {
-                    v.notify(format!("{} locked annotation(s) not deleted", ids.len() - n));
+                if !locked.is_empty() && n > 0 {
+                    v.notify(format!("{} locked annotation(s) not deleted", locked.len()));
                 }
-                Ok(json!({ "deleted": n }))
+                locked_reply("deleted", n, locked, missing)
             },
         )
         .shortcut(none, Key::Delete)
@@ -568,6 +640,7 @@ pub fn register(r: &mut Registry) {
             ),
             |v, args| {
                 let shape = shape_arg(args)?;
+                off_slide(v, &shape)?;
                 let (author, created) = (v.actor(), v.now());
                 let set = need_annotations(v)?;
                 let mut a = Annotation::new(String::new(), shape);
@@ -607,6 +680,9 @@ pub fn register(r: &mut Registry) {
                 } else {
                     None
                 };
+                if let Some(s) = &shape {
+                    off_slide(v, s)?;
+                }
                 let set = need_annotations(v)?;
                 let old = set.get(&id).ok_or_else(|| format!("no annotation {id}"))?;
                 if old.locked && shape.is_some() && args["locked"].as_bool() != Some(false) {
@@ -886,12 +962,16 @@ pub fn register(r: &mut Registry) {
                 let dx = args["dx"].as_f64().ok_or("dx is required")?;
                 let dy = args["dy"].as_f64().ok_or("dy is required")?;
                 let set = need_annotations(v)?;
-                set.change("Move", |items, _| {
-                    for a in items.iter_mut().filter(|a| ids.contains(&a.id) && !a.locked) {
-                        a.shape.translate(dx, dy);
-                    }
-                });
-                Ok(Value::Null)
+                let (locked, missing) = locked_and_missing(set, &ids);
+                let n = ids.len() - locked.len() - missing.len();
+                if n > 0 {
+                    set.change("Move", |items, _| {
+                        for a in items.iter_mut().filter(|a| ids.contains(&a.id) && !a.locked) {
+                            a.shape.translate(dx, dy);
+                        }
+                    });
+                }
+                locked_reply("moved", n, locked, missing)
             },
         )
         .hidden()
@@ -936,8 +1016,10 @@ pub fn register(r: &mut Registry) {
             Menu::Objects,
             json!({"type": "object"}),
             |v, _| {
-                let n = need_annotations(v)?.fill_holes_selected();
-                Ok(json!({ "changed": n }))
+                let set = need_annotations(v)?;
+                let locked = selected_locked(set);
+                let n = set.fill_holes_selected();
+                locked_reply("changed", n, locked, Vec::new())
             },
         )
         .needs_slide()
@@ -953,8 +1035,12 @@ pub fn register(r: &mut Registry) {
             |v, args| {
                 let zoom = v.viewport().map_or(1.0, |vp| vp.zoom);
                 let tol = args["tolerance"].as_f64().unwrap_or(1.0 / zoom);
-                let n = need_annotations(v)?.simplify_selected(tol);
-                Ok(json!({ "changed": n, "tolerance": tol }))
+                let set = need_annotations(v)?;
+                let locked = selected_locked(set);
+                let n = set.simplify_selected(tol);
+                let mut out = locked_reply("changed", n, locked, Vec::new())?;
+                out["tolerance"] = json!(tol);
+                Ok(out)
             },
         )
         .needs_slide()

@@ -653,7 +653,10 @@ pub fn summary_json(d: &Detections) -> Value {
         .collect();
     json!({
         "count": d.len(),
-        "cells": d.items().iter().filter(|x| x.is_cell()).count(),
+        // Every detection is one cell, as Explore counts them; some also
+        // carry a cell outline around the nucleus (N64).
+        "cells": d.len(),
+        "cell_outlines": d.items().iter().filter(|x| x.is_cell()).count(),
         "classes": d.class_counts(),
         "measurements": cols,
         "runs": d.runs,
@@ -676,4 +679,37 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route("/api/v1/jobs", get(list_jobs))
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use patina_core::detection::Detection;
+
+    /// N64: nuclei with no cell outline (Cellpose-SAM, StarDist) gave
+    /// `cells: 0` beside `count: 190`, while Explore said 190 cells.
+    #[test]
+    fn every_detection_counts_as_a_cell() {
+        let ring = |x: f32| vec![[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 4.0], [x, 4.0]];
+        let mut d = Detections::new();
+        let mut rows: Vec<(Detection, Vec<f32>)> = (0..5)
+            .map(|i| {
+                (
+                    Detection {
+                        nucleus: ring(i as f32 * 10.0),
+                        ..Detection::default()
+                    },
+                    vec![],
+                )
+            })
+            .collect();
+        rows[0].0.cell = ring(-2.0);
+        d.append(&[], rows);
+        let v = summary_json(&d);
+        assert_eq!(
+            (v["count"].as_u64(), v["cells"].as_u64()),
+            (Some(5), Some(5))
+        );
+        assert_eq!(v["cell_outlines"], 1);
+    }
 }
