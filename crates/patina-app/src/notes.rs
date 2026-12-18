@@ -443,7 +443,7 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
 }
 
 /// Note when an agent looks somewhere: its view or a region screenshot
-/// moves the focus box.
+/// moves the focus box, while it has a live notes session on the slide.
 pub fn agent_looked<H: NotesHost + ?Sized>(h: &mut H, command: &str, args: &Value) {
     let rect = match command {
         "view.set" | "screenshot" => {
@@ -456,7 +456,13 @@ pub fn agent_looked<H: NotesHost + ?Sized>(h: &mut H, command: &str, args: &Valu
         _ => None,
     };
     let Some(rect) = rect else { return };
-    let label = author(h).name;
+    // Only an agent that is taking notes here shows where it looks; other
+    // agent calls (scripts, tests, a quick view_set) draw nothing.
+    let who = author(h);
+    if !h.notes_ref().is_some_and(|n| n.set.current(&who).is_some()) {
+        return;
+    }
+    let label = who.name;
     if let Some(n) = h.notes_slot() {
         n.focus = Some(Focus {
             rect,
