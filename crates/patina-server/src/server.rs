@@ -3681,6 +3681,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/viewers/connect", get(crate::viewers::connect))
         .route("/api/v1/viewers/call", post(crate::viewers::call))
         .route("/api/v1/viewers/open", post(crate::viewers::open))
+        .route("/api/v1/viewers/start", post(crate::viewers::start))
         .route("/api/v1/viewers/{v}", get(crate::viewers::get_one))
         .route(
             "/api/v1/auth/oidc/{provider}/authorize",

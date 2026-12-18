@@ -57,6 +57,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::viewers::get_one,
         crate::viewers::call,
         crate::viewers::open,
+        crate::viewers::start,
         crate::server::me,
         crate::server::get_terms,
         crate::server::accept_terms,

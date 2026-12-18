@@ -931,6 +931,13 @@ fn serve(args: Vec<String>) -> Result<(), String> {
     let has_web = cfg.web_dir.is_some();
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
     log_models(&server);
+    // The desktop app's own server (its data folder) may open the app for
+    // agents: this program is the app, and it joins this server.
+    if default_config_dir().is_some_and(|d| d.join("server") == data)
+        && std::env::var_os("PATINA_NO_APP_LAUNCH").is_none()
+    {
+        server.viewers.set_launcher(std::env::current_exe().ok());
+    }
     server
         .setup_single_user(&login)
         .map_err(|e| e.to_string())?;

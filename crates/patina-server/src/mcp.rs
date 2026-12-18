@@ -61,7 +61,8 @@ add_figure_panel adds slide regions (inset_of for magnified insets), get_figure 
 found against figure guidance and a draft legend, preview_figure shows it and export_figure \
 gives PNG, TIFF or SVG at print resolution with legend and methods text. Your open Patina windows (and browser tabs that allow it) can be driven from \
 here too: list_viewers, then viewer_tools and viewer_call (viewer_screenshot to look, \
-open_in_viewer to show a slide). Each change there is the person's to see and undo. \
+open_in_viewer to show a slide); on this computer's own server start_viewer opens Patina \
+when no window is (viewer_call and open_in_viewer do too). Each change there is the person's to see and undo. \
 This is patina-server; patina-desktop (`patina --mcp`) is the fallback that drives one window \
 with no server.";
 
@@ -1658,6 +1659,29 @@ const TOOLS: &[Tool] = &[
         schema: empty_schema,
         read_only: true,
         to_request: |_| Ok(ApiCall::get("/api/v1/viewers".into())),
+    },
+    Tool {
+        name: "start_viewer",
+        title: "Open Patina",
+        description: "Open a Patina window on this computer when none of yours is connected, and wait (up to wait_secs, default 30) for it to join; returns the viewer. viewer_call and open_in_viewer do this on their own when no window is open. Only the desktop app's own server (`patina serve`) can do this.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "wait_secs": { "type": "integer", "description": "Seconds to wait for the window, 1 to 60." } }
+            })
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({});
+            if let Some(w) = a["wait_secs"].as_u64() {
+                body["wait_secs"] = json!(w);
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                "/api/v1/viewers/start".into(),
+                body,
+            ))
+        },
     },
     Tool {
         name: "viewer_tools",
