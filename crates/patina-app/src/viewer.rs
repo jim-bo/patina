@@ -188,6 +188,11 @@ impl Automation {
 type AssocResult = Vec<(String, Result<Decoded, String>)>;
 type StatsResult = Result<Vec<ChannelStats>, String>;
 
+/// Seconds between checks for annotations saved elsewhere (live sync).
+const SYNC_EVERY: f64 = 10.0;
+/// Seconds between tries to save while the server is out of reach.
+const RETRY_EVERY: f64 = 5.0;
+
 /// The features of an annotation set, as saved.
 fn features_of(a: &patina_core::Annotations) -> Vec<Value> {
     feature_list(&patina_core::geojson::export(a))
@@ -197,9 +202,47 @@ fn feature_list(fc: &Value) -> Vec<Value> {
     fc["features"].as_array().cloned().unwrap_or_default()
 }
 
+/// Ids of features changed by the other side: different in `now` from
+/// `mine`, where `mine` still has them as in `base` (or does not have them).
+/// What [`patina_core::Annotations::absorb`] should carry into undo steps.
+fn their_ids(base: &[Value], mine: &[Value], now: &[Value]) -> Vec<String> {
+    let index = |v: &[Value]| -> std::collections::HashMap<String, Value> {
+        v.iter()
+            .filter_map(|f| Some((f["id"].as_str()?.to_owned(), f.clone())))
+            .collect()
+    };
+    let (b, m, n) = (index(base), index(mine), index(now));
+    let mut ids: Vec<String> = m.keys().chain(n.keys()).cloned().collect();
+    ids.sort();
+    ids.dedup();
+    ids.retain(|k| m.get(k) != n.get(k) && m.get(k) == b.get(k));
+    ids
+}
+
+/// How many shapes differ between two feature lists.
+fn changed_count(a: &[Value], b: &[Value]) -> usize {
+    their_ids(a, a, b).len()
+}
+
+/// Take a stored FeatureCollection into `annotations` without losing this
+/// window's undo history (undo keeps reversing only its own changes).
+fn absorb(
+    annotations: &mut patina_core::Annotations,
+    base: &[Value],
+    fc: &Value,
+) -> Result<(), String> {
+    let mine = features_of(annotations);
+    let theirs = their_ids(base, &mine, &feature_list(fc));
+    let (anns, classes) = patina_core::geojson::parse(fc)?;
+    let selected = annotations.selected_ids().to_vec();
+    annotations.absorb(anns, classes, &theirs);
+    annotations.select(&selected);
+    Ok(())
+}
+
 /// Merge `mine` (a FeatureCollection) with what the store has now, save
-/// the result on the store's revision, and load it into `annotations`.
-/// Returns what to tell the person.
+/// the result on the store's revision, and take it in. Returns what to
+/// tell the person.
 fn merge_and_save(
     store: &dyn patina_core::ProjectStore,
     project: &patina_core::ProjectId,
@@ -223,32 +266,24 @@ fn merge_and_save(
         stored.revision,
     ))
     .map_err(e)?;
-    let (anns, classes) = geojson::parse(&fc)?;
-    let mut all = annotations.classes().to_vec();
-    for c in classes {
-        if !all.iter().any(|k| k.name == c.name) {
-            all.push(c);
-        }
-    }
-    let selected = annotations.selected_ids().to_vec();
-    annotations.load(anns, all);
-    annotations.select(&selected);
+    absorb(annotations, &open.saved_features, &fc)?;
     open.revision = rev;
     open.saved_generation = annotations.generation();
     open.saved_features = features_of(annotations);
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
     let mut note = "Annotations were also saved elsewhere; merged and saved both".to_owned();
     if report.theirs > 0 {
         note.push_str(&format!(
             " ({} shape{} from there now shown)",
             report.theirs,
-            if report.theirs == 1 { "" } else { "s" }
+            plural(report.theirs)
         ));
     }
     if report.both > 0 {
         note.push_str(&format!(
-            ". {} shape{} changed in both places: yours kept",
+            ". {} shape{} changed in both places: both versions kept and marked as a conflict; delete the one you don't want",
             report.both,
-            if report.both == 1 { "" } else { "s" }
+            plural(report.both)
         ));
     }
     Ok(note)
@@ -696,6 +731,12 @@ struct State {
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
     ann_baseline: Option<(u64, Vec<patina_core::Annotation>)>,
+    /// Live sync of a server slide's annotations: the check of the stored
+    /// revision in flight (slide, revision), and when the last one started.
+    ann_poll: Option<crate::loader::Job<Option<(String, u64)>>>,
+    ann_poll_at: f64,
+    /// The server said the open slide's annotations changed: look now.
+    ann_pushed: bool,
     /// Phase 7: more panes, links, registrations, overlay and lens.
     compare: compare::CompareState,
     /// The compartment measurement running in the background.
@@ -1176,13 +1217,190 @@ impl State {
         }
     }
 
-    fn project_autosave(&mut self, now: f64, force: bool) {
-        self.guard_annotations();
-        let display = self.display_settings();
-        let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
+    /// Live sync: pick up annotations saved elsewhere on the open server
+    /// slide. The server says so over the viewer relay when it can; the
+    /// stored revision is also checked every [`SYNC_EVERY`] seconds. A newer
+    /// revision is loaded when nothing here is unsaved, else merged
+    /// through the save (see [`merge_and_save`]).
+    fn sync_annotations(&mut self, now: f64) {
+        // Notes the server pushed about the open slide.
+        let notes = match &self.project {
+            Some(p) if p.is_remote() => match &p.open {
+                Some(open) => crate::project::take_changed(&p.id, &open.slide),
+                None => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        for c in notes {
+            match c.what.as_str() {
+                "annotations" => self.ann_pushed = true,
+                "detections" => self.detections_saved_elsewhere(c.fingerprint, now),
+                _ => {}
+            }
+        }
+        if let Some(job) = &mut self.ann_poll {
+            let Some(found) = job.take() else { return };
+            self.ann_poll = None;
+            let Some((slide, rev)) = found else { return };
+            let Some(p) = &mut self.project else { return };
+            let Some(open) = &mut p.open else { return };
+            let Some(s) = &mut self.slide else { return };
+            if open.slide != slide || rev <= open.revision {
+                return;
+            }
+            if s.annotations.generation() != open.saved_generation {
+                // Unsaved edits here: the save meets the conflict and merges.
+                open.retry_at = None;
+                self.project_autosave(f64::INFINITY, true);
+                return;
+            }
+            let stored = match crate::loader::block_on(p.store.load_annotations(&p.id, &slide)) {
+                Ok(a) => a,
+                Err(e) => {
+                    log::warn!("annotation sync: {e}");
+                    return;
+                }
+            };
+            let before = s.annotations.all().len();
+            if let Err(e) = absorb(&mut s.annotations, &open.saved_features, &stored.features) {
+                log::warn!("annotation sync: {e}");
+                return;
+            }
+            open.revision = stored.revision;
+            open.saved_generation = s.annotations.generation();
+            open.saved_features = features_of(&s.annotations);
+            let after = s.annotations.all().len();
+            self.ann_baseline = None;
+            self.guard_annotations();
+            self.toasts.push(
+                format!("Annotations updated from the server ({before} → {after} shapes)"),
+                now,
+            );
+            return;
+        }
+        let Some(p) = &self.project else { return };
+        if !p.is_remote() {
+            return;
+        }
+        let Some(open) = &p.open else { return };
+        let pushed = std::mem::take(&mut self.ann_pushed);
+        if !pushed && now - self.ann_poll_at < SYNC_EVERY {
+            // Come back when the next check is due.
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_secs_f64(SYNC_EVERY));
+            return;
+        }
+        self.ann_poll_at = now;
+        let (store, project, slide) = (p.store.clone(), p.id.clone(), open.slide.clone());
+        self.ann_poll = Some(crate::loader::Job::spawn(&self.ctx, move || {
+            let rev = match crate::loader::block_on(store.annotation_revisions(&project, &slide)) {
+                Ok(list) => list.first().map(|r| r.revision),
+                Err(_) => crate::loader::block_on(store.load_annotations(&project, &slide))
+                    .ok()
+                    .map(|a| a.revision),
+            }?;
+            Some((slide, rev))
+        }));
+    }
+
+    /// Select every shape marked as in conflict.
+    fn select_conflicts(&mut self) {
+        if let Some(s) = &mut self.slide {
+            let ids: Vec<String> = s
+                .annotations
+                .all()
+                .iter()
+                .filter(|a| a.extra.contains_key(patina_core::geojson::CONFLICT))
+                .map(|a| a.id.clone())
+                .collect();
+            s.annotations.select(&ids);
+        }
+    }
+
+    /// The server says the open slide's detections were saved, with this
+    /// fingerprint. The newest run wins: take theirs in if nothing of ours
+    /// is waiting, otherwise ours replaces theirs when saved, with a word.
+    fn detections_saved_elsewhere(&mut self, fingerprint: Option<String>, now: f64) {
+        let (Some(p), Some(s)) = (&mut self.project, &self.slide) else {
             return;
         };
         let Some(open) = &mut p.open else { return };
+        if fingerprint == open.detections_fingerprint {
+            // This window's own save, coming back.
+            return;
+        }
+        if s.detections.generation() != open.saved_detections || self.analysis.is_some() {
+            open.detections_replaced = true;
+            return;
+        }
+        let before = s.detections.len();
+        match self.reload_detections() {
+            Ok(()) => {
+                let after = self.slide.as_ref().map_or(0, |s| s.detections.len());
+                self.toasts.push(
+                    format!(
+                        "Detections replaced by a newer run saved elsewhere ({before} → {after} objects)"
+                    ),
+                    now,
+                );
+            }
+            Err(e) => log::warn!("detection sync: {e}"),
+        }
+    }
+
+    /// Where the open project slide's changes stand, for the status bar
+    /// and automation: `saved`, `saving`, `offline` (with how many shapes
+    /// wait) or `conflict` (with how many shapes are marked).
+    fn sync_status(&self) -> Option<Value> {
+        let (p, s) = (self.project.as_ref()?, self.slide.as_ref()?);
+        let open = p.open.as_ref()?;
+        let conflicts = patina_core::geojson::conflicts(&s.annotations);
+        let waiting = if open.retry_at.is_some() {
+            changed_count(&open.saved_features, &features_of(&s.annotations))
+        } else {
+            0
+        };
+        let state = if conflicts > 0 {
+            "conflict"
+        } else if open.retry_at.is_some() {
+            "offline"
+        } else if open.dirty_since.is_some() {
+            "saving"
+        } else {
+            "saved"
+        };
+        Some(serde_json::json!({
+            "state": state,
+            "waiting": waiting,
+            "conflicts": conflicts,
+            "remote": p.is_remote(),
+        }))
+    }
+
+    fn project_autosave(&mut self, now: f64, force: bool) {
+        self.guard_annotations();
+        // A conflict is settled once one of its two versions is deleted;
+        // the mark goes without counting as an edit of someone's shape.
+        if let Some(s) = &mut self.slide {
+            let settled = patina_core::geojson::settled_conflicts(&s.annotations);
+            if !settled.is_empty() {
+                s.annotations
+                    .unmark(&settled, patina_core::geojson::CONFLICT);
+                self.ann_baseline = None;
+                self.guard_annotations();
+            }
+        }
+        let display = self.display_settings();
+        let clock = self.ctx.input(|i| i.time);
+        let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
+            return;
+        };
+        let remote = p.is_remote();
+        let Some(open) = &mut p.open else { return };
+        // Offline: wait for the next try, unless made to save now.
+        if !force && open.retry_at.is_some_and(|t| clock < t) {
+            return;
+        }
         let generation = s.annotations.generation();
         let display_changed = display.is_some()
             && display != open.saved_display
@@ -1204,6 +1422,8 @@ impl State {
         }
         let mut error = None;
         let mut merged_note = None;
+        let mut offline = None;
+        let mut replaced_note = None;
         // Where the user may not annotate (a read-only group, a view-only
         // site) there is nothing to save: the annotation guard already put
         // back any change, so what moved is only selection and the like.
@@ -1249,6 +1469,11 @@ impl State {
                 Err(patina_core::PatinaError::Forbidden(why)) => {
                     error = Some(format!("Not saved: {why}"))
                 }
+                // The server is out of reach: keep the changes and try
+                // again shortly, rather than count them as saved.
+                Err(
+                    e @ (patina_core::PatinaError::Backend(_) | patina_core::PatinaError::Io(_)),
+                ) if remote => offline = Some(e.to_string()),
                 Err(e) => error = Some(format!("Could not save annotations: {e}")),
             }
         }
@@ -1256,9 +1481,17 @@ impl State {
         if det_generation != open.saved_detections && p.access.allows(patina_core::Action::Annotate)
         {
             let data = (!s.detections.is_empty()).then(|| s.detections.encode());
+            let fingerprint = data.as_deref().map(patina_core::Detections::fingerprint);
             match crate::loader::block_on(p.store.save_detections(&p.id, &open.slide, data)) {
                 Ok(()) => {
                     open.saved_detections = det_generation;
+                    open.detections_fingerprint = fingerprint;
+                    if std::mem::take(&mut open.detections_replaced) {
+                        replaced_note = Some(
+                            "These detections replaced a run saved elsewhere since this slide opened (the newest run wins)"
+                                .to_owned(),
+                        );
+                    }
                     p.dirty = true;
                 }
                 Err(e) => {
@@ -1278,6 +1511,22 @@ impl State {
                 Err(e) => error = Some(format!("Could not save display settings: {e}")),
             }
         }
+        if let Some(why) = offline {
+            if open.retry_at.is_none() {
+                log::warn!("annotations not saved, will retry: {why}");
+                self.toasts.push(
+                    "Offline: the server did not answer. Your changes are kept here and saved when it does"
+                        .into(),
+                    clock,
+                );
+            }
+            open.retry_at = Some(clock + RETRY_EVERY);
+            self.saved_at = None;
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_secs_f64(RETRY_EVERY));
+            return;
+        }
+        let was_offline = open.retry_at.take().is_some();
         open.dirty_since = None;
         if let Some(e) = error {
             // Stop retrying every frame; the next change tries again.
@@ -1285,7 +1534,14 @@ impl State {
             self.notice = Some(e);
             self.saved_at = None;
         } else {
-            self.saved_at = Some(self.ctx.input(|i| i.time));
+            self.saved_at = Some(clock);
+            if was_offline {
+                self.toasts
+                    .push("Back online: changes made offline are saved".into(), clock);
+            }
+        }
+        if let Some(note) = replaced_note {
+            self.toasts.push(note, clock);
         }
         if let Some(note) = merged_note {
             // The merged set is the accepted state now.
@@ -1462,6 +1718,8 @@ impl State {
         };
         let bytes = crate::loader::block_on(p.store.load_detections(&p.id, &open.slide))
             .map_err(|e| e.to_string())?;
+        open.detections_fingerprint = bytes.as_deref().map(patina_core::Detections::fingerprint);
+        open.detections_replaced = false;
         let mut d = match bytes {
             Some(b) => patina_core::Detections::decode(&b)?,
             None => patina_core::Detections::new(),
@@ -1687,6 +1945,7 @@ impl State {
             "tool": self.tool.name(),
             "selection_mode": self.selection_mode,
             "annotations": s.annotations.len(),
+            "sync": self.sync_status(),
             "selected": s.annotations.selected_ids(),
             "undo": s.annotations.undo_label(),
             "redo": s.annotations.redo_label(),
@@ -2185,6 +2444,12 @@ impl Viewer for State {
                 saved_detections,
                 saved_display,
                 dirty_since: None,
+                retry_at: None,
+                detections_fingerprint: {
+                    let d = &self.slide.as_ref().expect("open").detections;
+                    (!d.is_empty()).then(|| patina_core::Detections::fingerprint(&d.encode()))
+                },
+                detections_replaced: false,
             });
             p.browser = false;
             p.selection = vec![slide];
@@ -3315,6 +3580,9 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 figures: Default::default(),
                 ann_baseline: None,
+                ann_poll: None,
+                ann_poll_at: f64::NEG_INFINITY,
+                ann_pushed: false,
                 review: None,
                 review_note: ReviewNote::default(),
                 review_mode: None,
@@ -3959,6 +4227,7 @@ impl ViewerApp {
         let mean = self.stats.mean_ms();
         let gpu_tiles = self.state.renderer.as_ref().map_or(0, TileRenderer::len);
         let Some(s) = &self.state.slide else { return };
+        let mut pick_conflicts = false;
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal(|ui| {
                 let info = s.info();
@@ -4011,22 +4280,50 @@ impl ViewerApp {
                     ui.separator();
                     ui.spinner();
                 }
-                // A short "Saved" after each autosave of a project slide, so
-                // people can see their annotations reached the project.
-                let saving = self
-                    .state
-                    .project
-                    .as_ref()
-                    .and_then(|p| p.open.as_ref())
-                    .is_some_and(|o| o.dirty_since.is_some());
+                // Where this slide's changes stand: a short "Saved" after
+                // each autosave, "Saving…", offline with what waits, or
+                // conflicts to settle (live sync).
+                let sync = self.state.sync_status();
                 let now = ui.input(|i| i.time);
-                if saving {
-                    ui.separator();
-                    ui.weak("Saving…");
-                } else if let Some(t) = self.state.saved_at.filter(|t| now - t < 4.0) {
-                    ui.separator();
-                    ui.weak("Saved").on_hover_text("Changes are saved to the project as you work.");
-                    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(4.0 - (now - t)));
+                match sync.as_ref().and_then(|v| v["state"].as_str()) {
+                    Some("conflict") => {
+                        ui.separator();
+                        let n = sync.as_ref().map_or(0, |v| v["conflicts"].as_u64().unwrap_or(0));
+                        let r = ui
+                            .add(egui::Button::new(
+                                egui::RichText::new(format!(
+                                    "{n} shape{} in conflict",
+                                    if n == 1 { "" } else { "s" }
+                                ))
+                                .color(crate::theme::tokens::WARNING),
+                            ).frame(false))
+                            .on_hover_text(
+                                "Someone else changed these shapes at the same time. Both versions are kept: delete the one you don't want, or mark them settled. Click to select them.",
+                            );
+                        if r.clicked() {
+                            pick_conflicts = true;
+                        }
+                    }
+                    Some("offline") => {
+                        ui.separator();
+                        let n = sync.as_ref().map_or(0, |v| v["waiting"].as_u64().unwrap_or(0));
+                        ui.colored_label(
+                            crate::theme::tokens::WARNING,
+                            format!("Offline, {n} change{} waiting", if n == 1 { "" } else { "s" }),
+                        )
+                        .on_hover_text("The server did not answer. Changes are kept here and saved when it does.");
+                    }
+                    Some("saving") => {
+                        ui.separator();
+                        ui.weak("Saving…");
+                    }
+                    _ => {
+                        if let Some(t) = self.state.saved_at.filter(|t| now - t < 4.0) {
+                            ui.separator();
+                            ui.weak("Saved").on_hover_text("Changes are saved to the project as you work.");
+                            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(4.0 - (now - t)));
+                        }
+                    }
                 }
                 if let Some(a) = &self.state.analysis {
                     ui.separator();
@@ -4065,6 +4362,9 @@ impl ViewerApp {
                 });
             }
         });
+        if pick_conflicts {
+            self.state.select_conflicts();
+        }
     }
 
     fn side_panel(&mut self, ui: &mut egui::Ui) {
@@ -8014,6 +8314,7 @@ impl eframe::App for ViewerApp {
         // and Sign off are.
         self.state.toasts.show(&ctx, now, self.state.side_width);
         self.state.project_autosave(now, false);
+        self.state.sync_annotations(now);
         if self
             .state
             .project

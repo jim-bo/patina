@@ -697,6 +697,23 @@ impl Server {
     }
 
     /// The project, if the caller may see it.
+    /// Live sync: tell the open windows of everyone who can see project
+    /// `p` that slide `s` changed (`what` and details in `note`), so they
+    /// look again rather than at their next check.
+    pub(crate) fn notify_changed(&self, p: &str, s: &str, mut note: Value) {
+        note["type"] = "changed".into();
+        note["project"] = p.into();
+        note["slide"] = s.into();
+        self.viewers.broadcast(
+            |uid| {
+                self.db
+                    .user_by_id(uid)
+                    .is_ok_and(|u| self.visible(&u, p).is_ok())
+            },
+            &note,
+        );
+    }
+
     pub(crate) fn visible(
         &self,
         user: &User,
@@ -3084,6 +3101,11 @@ pub(crate) async fn set_detections(
     h.store
         .save_detections(&p_id(&h), &s, Some(body.to_vec()))
         .await?;
+    st.notify_changed(
+        &p,
+        &s,
+        json!({ "what": "detections", "fingerprint": patina_core::Detections::fingerprint(&body) }),
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3102,6 +3124,7 @@ pub(crate) async fn delete_detections(
 ) -> ApiResult<StatusCode> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     h.store.save_detections(&p_id(&h), &s, None).await?;
+    st.notify_changed(&p, &s, json!({ "what": "detections", "fingerprint": null }));
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3255,6 +3278,11 @@ pub(crate) async fn save_annotations(
             "changed": changes.changed,
             "deleted": changes.deleted,
         }),
+    );
+    st.notify_changed(
+        &p,
+        &s,
+        json!({ "what": "annotations", "revision": revision }),
     );
     Ok(Json(Saved { revision }))
 }

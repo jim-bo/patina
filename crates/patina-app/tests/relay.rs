@@ -209,3 +209,73 @@ fn a_refused_sign_in_retries_and_says_why() {
     }
     panic!("{:?}", r.status());
 }
+
+/// Live sync: after anyone saves a slide's annotations, every window in
+/// the relay of someone who can see the project is told, and wakes.
+#[test]
+fn windows_hear_when_a_slide_is_saved() {
+    use patina_core::project::{NewSlide, ProjectStore};
+    let (bg, token, _dir) = server();
+    let db = &bg.server.db;
+    let g = db
+        .create_group("lab", "", patina_core::PermissionLevel::ReadWrite)
+        .unwrap();
+    let alice = db.user_by_login("alice").unwrap();
+    db.set_member(g.id, alice.id, patina_core::GroupRole::Member)
+        .unwrap();
+    let (agent, _seen) = ui_thread();
+    let (woke_tx, woke) = std::sync::mpsc::channel();
+    let r = relay::spawn(
+        Target {
+            url: bg.url.clone(),
+            token: token.clone(),
+            files: false,
+            name: "Patina on test".into(),
+        },
+        commands(),
+        agent,
+        move || {
+            let _ = woke_tx.send(());
+        },
+    );
+    wait_connected(&r);
+    let store = patina_remote::ServerStore::with_token(
+        &bg.url,
+        &token,
+        &patina_remote::ConnectOptions::default(),
+    )
+    .unwrap();
+    let p = store.create_project("Synced", "", Some("lab")).unwrap();
+    let slide = pollster::block_on(store.add_slide(
+        &p.info.id,
+        NewSlide {
+            name: "Demo".into(),
+            uri: "patina:demo".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let rev = pollster::block_on(store.save_annotations(
+        &p.info.id,
+        &slide,
+        json!({"type": "FeatureCollection", "features": []}),
+        0,
+    ))
+    .unwrap();
+    woke.recv_timeout(Duration::from_secs(5)).expect("woken");
+    let notes = patina_app::take_changed(&p.info.id, &slide);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0].what, "annotations");
+    assert!(rev >= 1);
+
+    // Detections carry a fingerprint, so a window knows its own save.
+    let bytes = b"not really detections".to_vec();
+    pollster::block_on(store.save_detections(&p.info.id, &slide, Some(bytes.clone()))).unwrap();
+    woke.recv_timeout(Duration::from_secs(5)).expect("woken");
+    let notes = patina_app::take_changed(&p.info.id, &slide);
+    assert_eq!(notes[0].what, "detections");
+    assert_eq!(
+        notes[0].fingerprint.as_deref(),
+        Some(patina_core::Detections::fingerprint(&bytes).as_str())
+    );
+}

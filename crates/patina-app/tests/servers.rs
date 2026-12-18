@@ -711,3 +711,193 @@ fn a_servers_terms_are_accepted_before_its_projects_show() {
             .is_some()
     );
 }
+
+/// alice adds a shape to the slide on the server.
+fn alice_adds(lab: &Lab, id: &str, x: f64) {
+    let set = pollster::block_on(lab.alice.load_annotations(&lab.project, &lab.slide)).unwrap();
+    let mut features = set.features["features"].as_array().unwrap().clone();
+    features.push(json!({
+        "type": "Feature", "id": id,
+        "geometry": {"type": "Polygon", "coordinates": [[[x, 800.0], [x + 100.0, 800.0], [x + 100.0, 900.0], [x, 800.0]]]},
+        "properties": {"objectType": "annotation", "name": id}
+    }));
+    pollster::block_on(lab.alice.save_annotations(
+        &lab.project,
+        &lab.slide,
+        json!({"type": "FeatureCollection", "features": features}),
+        set.revision,
+    ))
+    .unwrap();
+}
+
+/// Let the autosave run (it waits a second after the last change).
+fn autosave(h: &mut Harness<'_, ViewerApp>) {
+    for _ in 0..400 {
+        h.step();
+        let st = h.state().state_json();
+        if st["sync"]["state"] != "saving" {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("never saved: {}", h.state().state_json()["sync"]);
+}
+
+/// The server's note that the slide changed, as the viewer relay hands
+/// it over (tests/relay.rs checks the relay itself).
+fn push(lab: &Lab, what: &str, fingerprint: Option<String>) {
+    patina_app::note_changed(patina_app::Changed {
+        what: what.into(),
+        project: lab.project.clone(),
+        slide: lab.slide.clone(),
+        fingerprint,
+    });
+}
+
+fn names(h: &mut Harness<'_, ViewerApp>) -> Vec<String> {
+    let all = run(h, "objects.get", json!({}));
+    all["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["properties"]["name"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Live sync: a save made elsewhere shows up in an open window as soon
+/// as the server says so, and undo still takes back only this window's
+/// own changes.
+#[test]
+fn a_save_elsewhere_shows_up_and_undo_stays_mine() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    run(
+        &mut h,
+        "objects.add",
+        json!({ "rectangle": [500, 500, 200, 100], "name": "bob's" }),
+    );
+    // Saved.
+    autosave(&mut h);
+    assert_eq!(h.state().state_json()["sync"]["state"], "saved");
+
+    alice_adds(&lab, "alice-2", 800.0);
+    push(&lab, "annotations", None);
+    for _ in 0..200 {
+        h.step();
+        if h.state().state_json()["annotations"] == 3 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let n = names(&mut h);
+    assert!(n.contains(&"alice-2".to_owned()), "{n:?}");
+    // Undo takes back bob's rectangle, not alice's new shape.
+    run(&mut h, "edit.undo", json!({}));
+    let n = names(&mut h);
+    assert!(!n.contains(&"bob's".to_owned()), "{n:?}");
+    assert!(n.contains(&"alice-2".to_owned()), "{n:?}");
+    assert!(n.contains(&"alice's".to_owned()), "{n:?}");
+}
+
+/// A shape changed here and elsewhere at once keeps both versions,
+/// marked as a conflict until one is deleted.
+#[test]
+fn a_shape_changed_in_two_places_keeps_both_versions() {
+    let lab = lab(PermissionLevel::ReadWrite);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    // alice renames her shape on the server...
+    let set = pollster::block_on(lab.alice.load_annotations(&lab.project, &lab.slide)).unwrap();
+    let mut features = set.features["features"].as_array().unwrap().clone();
+    features[0]["properties"]["name"] = "alice's, renamed".into();
+    pollster::block_on(lab.alice.save_annotations(
+        &lab.project,
+        &lab.slide,
+        json!({"type": "FeatureCollection", "features": features}),
+        set.revision,
+    ))
+    .unwrap();
+    // ...while bob, not yet told, renames it too.
+    run(
+        &mut h,
+        "objects.update",
+        json!({ "id": "alice-1", "name": "bob's name for it" }),
+    );
+    autosave(&mut h);
+    let n = names(&mut h);
+    assert!(n.contains(&"bob's name for it".to_owned()), "{n:?}");
+    assert!(
+        n.contains(&"alice's, renamed (other version)".to_owned()),
+        "{n:?}"
+    );
+    let sync = h.state().state_json()["sync"].clone();
+    assert_eq!(sync["state"], "conflict", "{sync}");
+    assert_eq!(sync["conflicts"], 2, "{sync}");
+    // The server has both too.
+    let stored = pollster::block_on(lab.alice.load_annotations(&lab.project, &lab.slide)).unwrap();
+    assert_eq!(stored.features["features"].as_array().unwrap().len(), 2);
+    // Deleting the other version settles it.
+    run(&mut h, "edit.delete", json!({ "ids": ["alice-1-other"] }));
+    autosave(&mut h);
+    let sync = h.state().state_json()["sync"].clone();
+    assert_eq!(sync["conflicts"], 0, "{sync}");
+    assert_eq!(sync["state"], "saved", "{sync}");
+}
+
+/// Offline: changes are kept and counted, not dropped as saved.
+#[test]
+fn offline_changes_wait() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let Lab { server, .. } = lab;
+    drop(server);
+    run(
+        &mut h,
+        "objects.add",
+        json!({ "rectangle": [500, 500, 200, 100], "name": "bob's" }),
+    );
+    autosave(&mut h);
+    let sync = h.state().state_json()["sync"].clone();
+    assert_eq!(sync["state"], "offline", "{sync}");
+    assert_eq!(sync["waiting"], 1, "{sync}");
+}
+
+/// Detections: the newest run wins. A run saved elsewhere replaces what a
+/// window shows when it has nothing of its own waiting.
+#[test]
+fn detections_from_a_newer_run_elsewhere_replace_these() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    assert_eq!(h.state().state_json()["detections"], 0);
+    let mut d = patina_core::Detections::new();
+    let cell = |id: u64, x: f32| {
+        let nucleus = vec![[x, 10.0], [x + 10.0, 10.0], [x + 10.0, 20.0]];
+        let d = patina_core::Detection {
+            id,
+            nucleus,
+            ..Default::default()
+        };
+        (d, Vec::new())
+    };
+    d.append(&[], vec![cell(1, 10.0), cell(2, 40.0)]);
+    let bytes = d.encode();
+    pollster::block_on(
+        lab.alice
+            .save_detections(&lab.project, &lab.slide, Some(bytes.clone())),
+    )
+    .unwrap();
+    push(
+        &lab,
+        "detections",
+        Some(patina_core::Detections::fingerprint(&bytes)),
+    );
+    h.run_steps(2);
+    assert_eq!(h.state().state_json()["detections"], 2);
+}
