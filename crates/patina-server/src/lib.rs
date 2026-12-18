@@ -88,10 +88,12 @@ pub async fn run_until(
     stop: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
     let shutdown = async move {
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            () = stop => {}
-        }
+        let why = tokio::select! {
+            _ = tokio::signal::ctrl_c() => "Ctrl-C (SIGINT)",
+            () = terminated() => "SIGTERM",
+            () = stop => "asked to stop (POST /api/v1/server/stop)",
+        };
+        log::info!("stopping: {why}");
     };
     match tls {
         None => {
@@ -121,6 +123,20 @@ pub async fn run_until(
                 .await
         }
     }
+}
+
+/// Resolves on SIGTERM (`kill`, a container stopping), so the server stops
+/// as it does on Ctrl-C and says why in its log. Never on Windows.
+async fn terminated() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            term.recv().await;
+            return;
+        }
+    }
+    std::future::pending::<()>().await
 }
 
 fn rustls_config(t: &Tls) -> std::io::Result<axum_server::tls_rustls::RustlsConfig> {

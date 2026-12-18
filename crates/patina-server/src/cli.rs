@@ -538,7 +538,9 @@ fn start(server: Server, addr: SocketAddr, tls: Option<Tls>) -> Result<(), Strin
             )
             .await
         })
-        .map_err(|e| format!("server error: {e}"))
+        .map_err(|e| format!("server error: {e}"))?;
+    log::info!("Patina server on {addr} stopped");
+    Ok(())
 }
 
 /// `kill -HUP`: read the theme's templates and `landing.md` again.
@@ -831,6 +833,7 @@ fn running_server_link(data: &std::path::Path, addr: SocketAddr) -> Result<Optio
 }
 
 fn serve(args: Vec<String>) -> Result<(), String> {
+    crate::local::detach_self();
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{SERVE_USAGE}");
         return Ok(());

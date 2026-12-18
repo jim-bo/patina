@@ -39,8 +39,29 @@ fn starts_once_outlives_its_starter_and_stops() {
         .unwrap();
     assert_eq!(r.status(), 200);
 
+    // Apart from the starter's terminal session, so closing that terminal
+    // does not stop it.
+    #[cfg(unix)]
+    assert!(log_has(&data, "running in a session of its own"));
+
     assert!(local::stop(&data, addr).unwrap());
     assert_eq!(local::probe(&data, addr), Probe::Nothing);
+    // A stop always leaves its reason in serve.log.
+    assert!(log_has(&data, "stopping: asked to stop"));
+    assert!(log_has(&data, "stopped"));
+}
+
+/// serve.log contains `text`, within a few seconds.
+fn log_has(data: &Path, text: &str) -> bool {
+    let log = data.join(local::LOG);
+    for _ in 0..50 {
+        if std::fs::read_to_string(&log).is_ok_and(|l| l.contains(text)) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    eprintln!("{}", std::fs::read_to_string(&log).unwrap_or_default());
+    false
 }
 
 #[test]
