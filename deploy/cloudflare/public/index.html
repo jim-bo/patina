@@ -3,24 +3,395 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Patina: view-only demo</title>
+<meta name="theme-color" content="#12161a">
+<title>Patina: whole-slide pathology in your browser</title>
+<meta name="description" content="Patina is a free, open-source viewer for brightfield and multiplex whole-slide images. Explore public pathology datasets in your browser, no sign-up.">
+<!-- The slide shown live at the top: part of a slide name (else the first slide). -->
+<meta name="patina:hero" content="normal_108">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; color: #1d1d1f; }
-  a.button { display: inline-block; padding: .6rem 1.2rem; background: #2f5d8a; color: #fff; border-radius: 6px; text-decoration: none; }
-  .notice { margin-top: 2rem; padding: 1rem; background: #f4f4f6; border-radius: 6px; font-size: 14px; }
-  @media (prefers-color-scheme: dark) { body { background: #161618; color: #eee; } .notice { background: #222226; } }
+  :root {
+    --accent: #2f7d6d; --accent-2: #8cc9b9; --accent-soft: #e5f1ee;
+    --ink: #15191d; --muted: #59636d; --line: #e3e6e9; --bg: #fbfbfa; --card: #fff; --band: #f1f3f2;
+    --night: #12161a; --night-2: #1b2026; --night-ink: #e9ecef; --night-muted: #a5adb6; --night-line: #2b333b;
+    --radius: 14px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #e9ecef; --muted: #a5adb6; --line: #2b333b; --bg: #16191d; --card: #1e2228; --band: #1a1e23; --accent-soft: #1c2f2b; }
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html { scroll-padding-top: 72px; }
+  body { margin: 0; font: 16px/1.55 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  a { color: var(--accent); }
+  img { display: block; max-width: 100%; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+  :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+  header.top { position: sticky; top: 0; z-index: 5; background: rgba(18,22,26,.94); backdrop-filter: blur(10px); color: var(--night-ink); }
+  header.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 700; font-size: 18px; }
+  .brand svg { width: 28px; height: 28px; }
+  header nav { display: flex; gap: 22px; font-size: 14.5px; }
+  header nav a { color: var(--night-muted); text-decoration: none; }
+  header nav a:hover { color: #fff; }
+  .spacer { flex: 1; }
+  .gh { color: var(--night-ink); text-decoration: none; font-size: 14.5px; padding: 7px 14px; border: 1px solid #3a424b; border-radius: 8px; }
+
+  .hero { background: radial-gradient(1200px 500px at 78% 0%, #1f3a34 0%, var(--night) 60%); color: var(--night-ink); padding: 64px 0 0; overflow: hidden; }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); column-gap: 48px; align-items: center; }
+  .eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--accent-2); border: 1px solid #2c4a43; border-radius: 999px; padding: 4px 12px; margin-bottom: 22px; }
+  .eyebrow b { font-weight: 600; color: #d5efe8; }
+  h1 { font-size: clamp(36px, 5.2vw, 56px); line-height: 1.04; letter-spacing: -.03em; margin: 0 0 20px; max-width: 14ch; font-weight: 750; }
+  .lede { font-size: 19px; color: var(--night-muted); max-width: 40rem; margin: 0 0 30px; }
+  .ctas { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 16px; }
+  .btn.primary { background: var(--accent); color: #fff; box-shadow: 0 6px 24px rgba(47,125,109,.45); }
+  .btn.primary:hover { background: #36907d; }
+  .btn.ghost { color: var(--night-ink); border: 1px solid #3a424b; }
+  .btn small { font-weight: 500; opacity: .75; }
+  .fine { margin: 14px 0 0; font-size: 13.5px; color: var(--night-muted); }
+
+  /* the live slide */
+  .live { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid #2f3a42; box-shadow: 0 30px 80px rgba(0,0,0,.55);
+    aspect-ratio: 3 / 4; background: #ece6ee url(front/he-lymph.jpg) center / cover; }
+  .live .ql-canvas { position: absolute; inset: 0; cursor: grab; }
+  .live .tag { position: absolute; z-index: 1; font-size: 12.5px; background: rgba(18,22,26,.82); border: 1px solid #34404a; padding: 5px 10px; border-radius: 999px; color: #fff; text-decoration: none; }
+  .live .tag.name { left: 12px; top: 12px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .live .tag.name::before { content: "●"; color: #5fd39b; margin-right: 6px; }
+  .live .tag.hint { right: 12px; bottom: 12px; pointer-events: none; }
+  .live .tag.open { left: 12px; bottom: 12px; }
+
+  .shot { grid-column: 1 / -1; margin-top: 56px; position: relative; }
+  .shot .frame { border-radius: 12px 12px 0 0; overflow: hidden; border: 1px solid var(--night-line); border-bottom: 0; box-shadow: 0 -10px 80px rgba(0,0,0,.5); background: #0f1215; }
+  .shot .bar { height: 30px; background: #1d2228; display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+  .shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #3a424b; }
+  .shot .bar span { margin-left: 14px; font: 12px var(--mono); color: #8a939c; }
+  .shot figcaption { color: var(--night-muted); font-size: 13px; padding: 10px 0 14px; }
+
+  section { padding: 84px 0; }
+  .kicker { color: var(--accent); font-weight: 650; font-size: 14px; margin-bottom: 10px; }
+  h2 { font-size: clamp(27px, 3.2vw, 36px); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 14px; font-weight: 720; }
+  .sub { color: var(--muted); font-size: 17.5px; max-width: 44rem; margin: 0 0 36px; }
+
+  .gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .slide { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; text-decoration: none; color: inherit; transition: transform .15s, box-shadow .15s; display: flex; flex-direction: column; }
+  .slide:hover { transform: translateY(-3px); box-shadow: 0 14px 34px rgba(20,30,40,.14); }
+  .slide .pic { aspect-ratio: 4 / 3; background: #ece6ee; position: relative; display: grid; place-items: center; overflow: hidden; }
+  .slide .pic img { width: 100%; height: 100%; object-fit: contain; }
+  .slide .chip { position: absolute; left: 10px; top: 10px; font-size: 12px; background: rgba(255,255,255,.94); color: #15191d; padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+  .slide .chip.mif { background: #12161a; color: #e9ecef; }
+  .slide .body { padding: 14px 16px 16px; flex: 1; display: flex; flex-direction: column; }
+  .slide h3 { margin: 0 0 4px; font-size: 16.5px; overflow-wrap: anywhere; }
+  .slide p { margin: 0; color: var(--muted); font-size: 14px; flex: 1; }
+  .slide .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .slide .meta b { color: var(--accent); font-weight: 600; white-space: nowrap; }
+  .skeleton .pic { background: linear-gradient(90deg, var(--band), var(--line), var(--band)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .status { color: var(--muted); font-size: 15px; }
+  .phonecard { display: none; margin-top: 16px; background: var(--accent-soft); border-radius: var(--radius); padding: 16px; font-size: 14.5px; }
+  .phonecard button { margin-top: 10px; min-height: 44px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; color: var(--ink); }
+
+  .features { background: var(--band); }
+  .feat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+  .f { background: var(--card); border-radius: var(--radius); padding: 22px; border: 1px solid var(--line); }
+  .f h3 { margin: 0 0 6px; font-size: 17px; }
+  .f p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  .agents { background: var(--night); color: var(--night-ink); }
+  .agents .sub { color: var(--night-muted); }
+  .agents .kicker { color: var(--accent-2); }
+  .agents a { color: var(--accent-2); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+  .chat { background: var(--night-2); border: 1px solid var(--night-line); border-radius: var(--radius); padding: 20px; font-size: 14.5px; }
+  .msg { padding: 10px 14px; border-radius: 12px; margin-bottom: 10px; max-width: 88%; }
+  .msg.you { background: #2a3a36; margin-left: auto; }
+  .msg.ai { background: #232a31; color: #d9dee3; }
+  .tool { font: 12.5px var(--mono); color: var(--accent-2); margin: 0 0 10px 4px; overflow-wrap: anywhere; }
+  .chat .label { font-size: 12.5px; color: #8a939c; margin: 0 0 12px; }
+
+  .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .way { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--card); display: flex; flex-direction: column; }
+  .way h3 { margin: 0 0 6px; font-size: 18px; }
+  .way p { color: var(--muted); font-size: 14.5px; margin: 0 0 18px; flex: 1; }
+  .way .btn { align-self: flex-start; min-height: 44px; padding: 10px 16px; font-size: 14.5px; background: var(--accent-soft); color: var(--accent); }
+
+  .trust { padding: 30px 0; border-top: 1px solid var(--line); }
+  .trust .wrap { display: flex; gap: 12px 28px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 14px; }
+  .trust b { color: var(--ink); }
+  .pill { display: inline-flex; align-items: center; gap: 8px; }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+  footer { background: var(--night); color: var(--night-muted); font-size: 13.5px; padding: 28px 0; }
+  footer .wrap { display: flex; gap: 22px; flex-wrap: wrap; }
+  footer a { color: var(--night-ink); text-decoration: none; }
+
+  @media (max-width: 1020px) {
+    .gallery, .feat { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero .wrap { column-gap: 28px; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 0 18px; }
+    header.top .wrap { height: 54px; gap: 12px; }
+    header nav { display: none; }
+    .hero { padding: 0; background: var(--night); }
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+    .live { order: -1; margin: 0 -18px; border-radius: 0; border: 0; box-shadow: none; aspect-ratio: auto; height: 48vh; min-height: 300px; }
+    .eyebrow { margin: 22px 0 14px; font-size: 12px; }
+    .lede { font-size: 16.5px; margin-bottom: 22px; }
+    .ctas { flex-direction: column; align-items: stretch; }
+    .mac { display: none; }
+    .fine { padding-bottom: 34px; text-align: center; }
+    .shot { display: none; }
+    section { padding: 52px 0; }
+    .sub { font-size: 16px; margin-bottom: 24px; }
+    .gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; margin: 0 -18px; padding: 0 18px 8px; }
+    .gallery .slide { flex: 0 0 78%; scroll-snap-align: start; }
+    .feat, .ways, .two { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .two { gap: 28px; }
+    .phonecard { display: block; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slide, .slide:hover { transition: none; transform: none; }
+    .skeleton .pic { animation: none; }
+  }
 </style>
 </head>
 <body>
-<h1>Patina</h1>
-<p>A whole-slide image viewer, written in Rust. This demo shows public
-datasets with their published annotations. You can look around; nothing
-you do here is saved.</p>
-<p><a class="button" href="/app/">Open the viewer</a> &nbsp; <a href="/docs/">Documentation</a></p>
-<div class="notice">
-<strong>For testing only.</strong> Usage is logged and may inform
-development. Every slide comes from a public research dataset; there is no
-patient-identifying information here. Not for clinical use.
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2f7d6d"/><circle cx="12" cy="13" r="5" fill="#cfe9e2"/><circle cx="20.5" cy="19" r="6" fill="#8cc9b9"/></svg>Patina</a>
+    <nav aria-label="Sections">
+      <a href="#examples">Examples</a>
+      <a href="#features">Features</a>
+      <a href="#agents">Agents</a>
+      <a href="#get">Download</a>
+      <a href="/docs/">Docs</a>
+    </nav>
+    <span class="spacer"></span>
+    <a class="gh" href="https://github.com/jim-bo/patina">GitHub</a>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow"><b>Open source</b> · free · works with AI agents</div>
+      <h1>Whole-slide pathology, in your browser.</h1>
+      <p class="lede">Patina opens brightfield and multiplex slides in seconds. Explore public datasets, draw and measure, detect cells, and let Claude or another agent work on the same slides with you.</p>
+      <div class="ctas">
+        <a class="btn primary" href="#examples">Explore example slides <small>· no sign-up</small></a>
+        <a class="btn ghost mac" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a>
+      </div>
+      <p class="fine">Nothing to install, and nothing you do here is saved.</p>
+    </div>
+
+    <div class="live" id="live" role="group" aria-label="A slide from a public dataset; drag to move, scroll or pinch to zoom">
+      <span class="tag name" id="live-name">Public slide</span>
+      <span class="tag hint" id="live-hint">Drag and zoom</span>
+      <a class="tag open" id="live-open" href="#examples" hidden>Open in the viewer</a>
+    </div>
+
+    <figure class="shot">
+      <div class="frame">
+        <div class="bar"><i></i><i></i><i></i><span>Patina · a multiplex slide</span></div>
+        <img src="front/app-multiplex.jpg" width="1280" height="800" loading="lazy" alt="Patina showing a multiplex slide with cell outlines, channel controls, gating and a table of measured cells">
+      </div>
+      <figcaption>The full viewer on a CyCIF exemplar: 2,278 cells measured, gated on CD45 and CD57.</figcaption>
+    </figure>
+  </div>
 </div>
+
+<section id="examples">
+  <div class="wrap">
+    <div class="kicker">Try it now</div>
+    <h2>Open a real slide in one click</h2>
+    <p class="sub">Slides from public research datasets, with their published annotations. No account, and nothing you do is saved.</p>
+    <div class="gallery" id="gallery" aria-live="polite">
+      <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>Loading…</h3><p>&nbsp;</p></div></div>
+      <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
+      <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
+    </div>
+    <div class="phonecard">
+      <b>On a phone?</b> Slides open in the quick look: pan, zoom and step through them. Drawing, measuring and analysis need a bigger screen.
+      <br><button type="button" id="share">Send this page to my computer</button>
+    </div>
+  </div>
+</section>
+
+<section class="features" id="features">
+  <div class="wrap">
+    <div class="kicker">What it does</div>
+    <h2>From a first look to a finished study</h2>
+    <p class="sub">The same tools in the browser, on the Mac, and on your own server.</p>
+    <div class="feat">
+      <div class="f"><h3>View anything</h3><p>Aperio SVS, Hamamatsu NDPI, MIRAX, OME-TIFF and OME-Zarr. Brightfield and multiplex, with colours per channel, streamed tile by tile.</p></div>
+      <div class="f"><h3>Annotate together</h3><p>Shapes, brush and wand, classes and layers. Projects shared with your group, with permissions and history.</p></div>
+      <div class="f"><h3>Measure cells</h3><p>StarDist and Cellpose detection, measurements, gating and phenotypes, linked plots and UMAP.</p></div>
+      <div class="f"><h3>Compare and review</h3><p>Synced panes, H&amp;E registered to multiplex, a lens overlay, and blinded reader studies.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="agents" id="agents">
+  <div class="wrap two">
+    <div>
+      <div class="kicker">Built for agents</div>
+      <h2>Your AI assistant can use it too</h2>
+      <p class="sub">Every action in Patina is a tool an agent can call over MCP, in the Mac app and on a Patina server. Ask Claude to find a dataset, open a slide, outline the tumour or count immune cells, and watch it happen in your window.</p>
+      <a class="btn ghost" href="/docs/mcp.html">How to connect an agent</a>
+    </div>
+    <div class="chat">
+      <p class="label">An example conversation; the numbers are illustrative.</p>
+      <div class="msg you">Open the CAMELYON16 tumour slide and show me where the metastasis is.</div>
+      <p class="tool">→ catalog_search · catalog_load · annotations</p>
+      <div class="msg ai">Opened <b>tumor_091</b>. The published outline marks one metastasis in the lower part of the section. I've zoomed to it and turned on the tumour layer.</div>
+      <div class="msg you">How many lymphocytes are inside it?</div>
+      <p class="tool">→ detect_cells · detections_summary</p>
+      <div class="msg ai">About 1,900 nuclei were detected inside the outline; 31% fall in the lymphocyte class.</div>
+    </div>
+  </div>
+</section>
+
+<section id="get">
+  <div class="wrap">
+    <div class="kicker">Get Patina</div>
+    <h2>Use it where your slides are</h2>
+    <p class="sub">Patina is MIT-licensed. Your own slides stay on your computer or your own server.</p>
+    <div class="ways">
+      <div class="way"><h3>In the browser</h3><p>Right here: look through public datasets with their published annotations.</p><a class="btn" href="#examples">Open the examples</a></div>
+      <div class="way"><h3>On your Mac</h3><p>The full app for your own files, fast on Apple silicon, with an agent connection built in.</p><a class="btn" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a></div>
+      <div class="way"><h3>On your own server</h3><p>One program or a Docker image, with single sign-on, groups, PHI checks and workflows for a lab or a hospital.</p><a class="btn" href="/docs/deploy.html">Read the deploy guide</a></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="trust">
+  <div class="wrap">
+    <span class="pill"><b>Public research data only</b></span>
+    <span class="pill">No patient data on this site</span>
+    <span class="pill">Not for clinical use</span>
+    <span class="pill">For testing: usage is logged and may inform development</span>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <a href="/docs/">Docs</a><a href="https://github.com/jim-bo/patina">GitHub</a><a href="https://github.com/jim-bo/patina/releases">Releases</a>
+    <span class="spacer"></span><span>Patina · MIT licence</span>
+  </div>
+</footer>
+
+<script type="module">
+import { QuickLook, imageId, isRgb } from "./look/look.js";
+{
+  const $ = (id) => document.getElementById(id);
+  const enc = encodeURIComponent;
+  const text = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  // Phones and small tablets get the quick look; the full viewer needs room.
+  const small = matchMedia("(max-width: 720px), (pointer: coarse) and (max-width: 1024px)");
+  const link = (p, s) => (small.matches ? `/look/#${enc(p)}/${enc(s)}` : `/app/#project=${enc(p)}&slide=${enc(s)}`);
+
+  async function json(path) {
+    const r = await fetch(path);
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return r.json();
+  }
+
+  function size(info) {
+    const l = info?.levels?.[0];
+    return l ? `${l.width.toLocaleString("en")} × ${l.height.toLocaleString("en")} px` : "";
+  }
+
+  function card(p, s, info) {
+    const rgb = isRgb(info);
+    const notes = Object.entries(s.annotation_counts ?? {}).reduce((n, [, v]) => n + v, 0);
+    const a = document.createElement("a");
+    a.className = "slide";
+    a.href = link(p.id, s.id);
+    a.dataset.project = p.id;
+    a.dataset.slide = s.id;
+    a.innerHTML = `<div class="pic"><img alt="" loading="lazy"><span class="chip${rgb ? "" : " mif"}">${rgb ? "Brightfield" : "Multiplex"}</span></div>
+      <div class="body"><h3>${text(s.name)}</h3><p>${text(p.name)}</p>
+      <div class="meta"><span>${notes ? `${notes.toLocaleString("en")} annotations` : text(size(info))}</span><b>Open →</b></div></div>`;
+    const img = a.querySelector("img");
+    const coarsest = info?.levels ? `/api/v1/images/${imageId(s.uri)}/tiles/${info.levels.length - 1}/0/0` : null;
+    img.onerror = () => img.remove();
+    // The coarsest level is one small tile, already on the site for a
+    // brightfield slide; the slide's own thumbnail otherwise.
+    img.src = rgb && coarsest ? coarsest : `/api/v1/projects/${enc(p.id)}/slides/${enc(s.id)}/thumbnail`;
+    return a;
+  }
+
+  async function gallery() {
+    const g = $("gallery");
+    try {
+      const projects = await json("/api/v1/projects");
+      const rows = [];
+      for (const p of projects) {
+        const slides = await json(`/api/v1/projects/${enc(p.id)}/slides`);
+        for (const s of slides) rows.push({ p, s });
+      }
+      if (!rows.length) {
+        g.innerHTML = `<p class="status">There are no example slides here yet.</p>`;
+        return [];
+      }
+      const infos = await Promise.all(rows.map(({ s }) => json(`/api/v1/images/${imageId(s.uri)}/info`).catch(() => null)));
+      g.replaceChildren(...rows.map(({ p, s }, i) => card(p, s, infos[i])));
+      return rows.map((r, i) => ({ ...r, info: infos[i] }));
+    } catch (e) {
+      g.innerHTML = `<p class="status">The example slides could not be loaded just now. <a href="/app/">Open the viewer</a> instead.</p>`;
+      return [];
+    }
+  }
+
+  async function hero(rows) {
+    const want = document.querySelector('meta[name="patina:hero"]')?.content ?? "";
+    const ok = rows.filter((r) => r.info && isRgb(r.info));
+    const pick = ok.find((r) => want && r.s.name.includes(want)) ?? ok[0];
+    if (!pick) return;
+    const live = $("live");
+    const viewer = new QuickLook(live, { wheel: !small.matches });
+    // Keep the overlay tags above the canvas.
+    live.prepend(viewer.canvas);
+    $("live-name").textContent = `${pick.s.name} · ${pick.p.name}`;
+    const open = $("live-open");
+    open.href = link(pick.p.id, pick.s.id);
+    open.textContent = small.matches ? "Full screen" : "Open in the viewer";
+    open.hidden = false;
+    $("live-hint").textContent = small.matches ? "Pinch to zoom" : "Drag and scroll";
+    try {
+      await viewer.open(imageId(pick.s.uri));
+      await viewer.focusTissue(4).catch(() => {});
+      live.style.backgroundImage = "none";
+    } catch {
+      viewer.destroy();
+    }
+  }
+
+  small.addEventListener("change", () => {
+    for (const a of document.querySelectorAll("#gallery a.slide")) a.href = link(a.dataset.project, a.dataset.slide);
+  });
+
+  $("share").addEventListener("click", async () => {
+    const b = $("share");
+    const url = location.origin + "/";
+    try {
+      if (navigator.share) await navigator.share({ title: "Patina", url });
+      else {
+        await navigator.clipboard.writeText(url);
+        b.textContent = "Link copied";
+      }
+    } catch {
+      b.textContent = url;
+    }
+  });
+
+  gallery().then(hero);
+}
+</script>
 </body>
 </html>
