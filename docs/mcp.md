@@ -85,6 +85,15 @@ covers data and the viewer. Each window opens a WebSocket to the server
 | `viewer_screenshot` | look at the window's canvas, or a region of the slide |
 | `open_in_viewer` | open one of the server's slides in the window, at a region if given |
 
+The desktop app joins this computer's server on its own (see
+[server.md](server.md#started-by-the-desktop-app)); a server on another
+computer only once you tick it under Settings > Agents, and there without
+the tools that reach this computer's files (opening files by path,
+exports) unless you also tick "with access to this computer's files".
+While agents can drive a window, its bar says "Agents connected" ("Agent
+working…" during a call); clicking it opens Settings, where "Let AI agents
+drive this window through Patina servers" turns the relay off.
+
 `viewer` may be left out when one window is connected. Only the user who
 connected a window sees or drives it: not administrators, and guests cannot
 connect one. A call waits up to 120 seconds; a window runs at most 4 at once

@@ -44,6 +44,8 @@ mod project;
 mod project_cmds;
 mod project_ui;
 mod readout;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod relay;
 mod render;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
