@@ -416,24 +416,28 @@ where
         .filter(|d| !d.is_empty())
     {
         let all = store.list_datasets(project).await?;
-        let d = match all
+        let found = all
             .into_iter()
-            .find(|d| d.id == want || d.name == want || d.name.eq_ignore_ascii_case(want))
-        {
-            Some(d) => d,
+            .find(|d| d.id == want || d.name == want || d.name.eq_ignore_ascii_case(want));
+        let d = match found {
+            Some(d) => Some(d),
+            // No slide registered: no empty dataset left behind (N40).
+            None if ids.is_empty() => None,
             None => {
                 dataset_created = true;
-                store.create_dataset(project, want, "").await?
+                Some(store.create_dataset(project, want, "").await?)
             }
         };
-        if !ids.is_empty() {
-            store.link_slides(project, &d.id, &ids).await?;
+        if let Some(d) = d {
+            if !ids.is_empty() {
+                store.link_slides(project, &d.id, &ids).await?;
+            }
+            dataset = store
+                .list_datasets(project)
+                .await?
+                .into_iter()
+                .find(|x| x.id == d.id);
         }
-        dataset = store
-            .list_datasets(project)
-            .await?
-            .into_iter()
-            .find(|x| x.id == d.id);
     }
     Ok(RegisterResult {
         added: out.iter().filter(|r| r.id.is_some() && !r.existing).count(),

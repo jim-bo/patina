@@ -620,6 +620,18 @@ fn remote_mcp_sets_up_a_study() {
     ));
     assert!(e.contains("smaller batches"), "{e}");
 
+    // N40: a call where every file fails leaves no empty dataset.
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": [{"path": "nope.svs"}], "dataset": "Never made"}),
+    );
+    assert!(r.to_string().contains("nope.svs"), "{r}");
+    let ds = call(&t, at, "list_datasets", json!({"project": p}));
+    let text = ds["content"][0]["text"].as_str().unwrap();
+    assert!(!text.contains("Never made"), "{text}");
+
     // N47: a mistyped or unknown argument is an error, not ignored.
     let e = err(&call(
         &t,
