@@ -1,0 +1,70 @@
+# Deploy the view-only site (docs/view-only.md) to Cloudflare: the
+# Worker, the web viewer and the docs as static assets, and optionally the
+# tile server container. Run it by hand from the Actions tab.
+#
+# Needs repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts, Workers
+# R2 Storage, Containers: Edit) and CLOUDFLARE_ACCOUNT_ID. The snapshot
+# itself is published separately (`patina-server publish-static`, then
+# copied to the bucket); this deploys the code that serves it.
+name: Deploy view-only site
+
+on:
+  workflow_dispatch:
+    inputs:
+      bucket:
+        description: R2 bucket holding the snapshot
+        default: patina-public
+      tile_server:
+        description: Deploy the tile server container (needs a published ghcr.io/jim-bo/patina-server image)
+        type: boolean
+        default: false
+
+concurrency:
+  group: view-only-deploy
+  cancel-in-progress: false
+
+env:
+  TRUNK_VERSION: "0.22.2"
+  MDBOOK_VERSION: "0.5.3"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install trunk and mdbook
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 3 "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
+          curl -fsSL --retry 3 "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Test the Worker
+        run: npm test
+        working-directory: deploy/cloudflare
+      - name: Build the web viewer and the docs
+        run: |
+          (cd crates/patina-app && trunk build --release)
+          mdbook build
+          rm -rf deploy/cloudflare/public/app deploy/cloudflare/public/docs
+          cp -r crates/patina-app/dist deploy/cloudflare/public/app
+          cp -r target/book deploy/cloudflare/public/docs
+      - name: Configure
+        working-directory: deploy/cloudflare
+        run: |
+          node scripts/config.mjs --bucket "${{ inputs.bucket }}" \
+            ${{ inputs.tile_server && ' ' || '--no-tiles' }}
+      - name: Deploy
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler deploy --config wrangler.generated.json

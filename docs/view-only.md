@@ -153,6 +153,29 @@ To deploy:
 5. In the Cloudflare dashboard, set a Workers spending limit and a rate
    limiting rule on `/api/*`.
 
+`node scripts/config.mjs [--no-tiles] [--bucket NAME]` writes
+`wrangler.generated.json` from `wrangler.jsonc`, with or without the tile
+server container; deploy with `npx wrangler deploy --config
+wrangler.generated.json`.
+
+Or let GitHub do steps 2 to 4: the **Deploy view-only site** workflow
+(Actions tab, run by hand) runs the Worker's tests, builds the web viewer
+and the docs into `public/`, and deploys. It needs two repository secrets,
+`CLOUDFLARE_API_TOKEN` (with Workers Scripts, Workers R2 Storage and
+Containers edit rights) and `CLOUDFLARE_ACCOUNT_ID`. Tick **tile_server**
+once a release has published the `ghcr.io/jim-bo/patina-server` image.
+
+### Setting it up, start to finish
+
+1. Cloudflare: add the domain, create the R2 bucket `patina-public`, and
+   an API token as above.
+2. GitHub: add the two secrets.
+3. On your computer: load the showcase into projects on a `patina-server`,
+   run `publish-static --out site/ --project ... --tiles --tile-levels 6`,
+   and `rclone sync site/ r2:patina-public/`.
+4. Run the workflow; then in the Worker's settings add the domain as a
+   custom domain, and set the spending limit and the rate limiting rule.
+
 `npm test` in that folder runs the Worker's tests with Node alone. With
 `SNAPSHOT_DIR` pointing at a `publish-static` folder they also serve every
 path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
@@ -160,7 +183,5 @@ patina-server --test publish` writes one.
 
 ## Not built yet
 
-- Deploying it: a Cloudflare account, the R2 bucket, a release tag for the
-  server image, then `wrangler deploy` (V7).
 - A read-only `/mcp` on the Worker (V6, optional).
 - Splitting very large detection sets into spatial chunks.
