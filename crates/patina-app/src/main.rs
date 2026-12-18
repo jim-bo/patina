@@ -25,7 +25,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
   --panels              start with the side panels open (they start collapsed)
   --bench               pan at full resolution for 8 s and print frame times
   --screenshot OUT.png  save the window once every visible tile has loaded, then quit
-  --automation FILE     run automation commands from FILE, then quit (see docs/automation.md)
+  --automation FILE     run automation commands from FILE, then quit (see docs/testing.md)
   --automation-port N   take automation commands on 127.0.0.1:N, one per line, JSON replies
   --mcp                 serve the Model Context Protocol on stdin/stdout (for AI agents)
   --mcp-http [ADDR]     serve the same MCP tools at POST http://ADDR/mcp (default

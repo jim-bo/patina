@@ -81,6 +81,50 @@ fn gb(b: u64) -> String {
     }
 }
 
+/// `patina catalog list`: one line per entry, columns as wide as their
+/// longest value (N1: a TCGA version string shifted its rows). Slide
+/// count and size come from the shipped lock when there is one, so they
+/// match what `resolve` reports (N3), else from the entry's estimate.
+fn list_lines(entries: &[crate::Entry]) -> Vec<String> {
+    let rows: Vec<[String; 5]> = entries
+        .iter()
+        .map(|e| {
+            let (n, bytes) = crate::builtin_lock(e).map_or((e.slides, e.size_bytes), |l| {
+                let (n, b) = l.slide_totals();
+                (n as u64, b)
+            });
+            [
+                e.id.clone(),
+                e.version.clone(),
+                format!("{n} slides"),
+                gb(bytes),
+                e.licence.clone(),
+            ]
+        })
+        .collect();
+    let width = |c: usize| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0);
+    let w: Vec<usize> = (0..5).map(width).collect();
+    rows.iter()
+        .zip(entries)
+        .map(|(r, e)| {
+            format!(
+                "{:<w0$}  {:<w1$}  {:>w2$}  {:>w3$}  {:<w4$}  {}",
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                r[4],
+                e.title,
+                w0 = w[0],
+                w1 = w[1],
+                w2 = w[2],
+                w3 = w[3],
+                w4 = w[4]
+            )
+        })
+        .collect()
+}
+
 /// Run `patina catalog` with the arguments after `catalog`; returns the
 /// exit code.
 pub fn main(mut args: Vec<String>) -> i32 {
@@ -107,16 +151,8 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
     let cmd = args.remove(0);
     match cmd.as_str() {
         "list" => {
-            for e in &entries {
-                println!(
-                    "{:<14} {:<8} {:>5} slides {:>10}  {:<12} {}",
-                    e.id,
-                    e.version,
-                    e.slides,
-                    gb(e.size_bytes),
-                    e.licence,
-                    e.title
-                );
+            for l in list_lines(&entries) {
+                println!("{l}");
             }
             Ok(())
         }
@@ -389,5 +425,37 @@ fn show(e: &Entry) {
     println!("\nfiles:");
     for r in &e.files {
         println!("  {:<11} {}", r.role, r.pattern);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// N1 and N3: columns line up whatever the version's length, and the
+    /// built-in datasets list the size their shipped lock adds up to.
+    #[test]
+    fn list_lines_up_and_matches_the_locks() {
+        let entries = crate::builtin();
+        let lines = list_lines(&entries);
+        let title_at: Vec<usize> = lines
+            .iter()
+            .zip(&entries)
+            .map(|(l, e)| l.find(&e.title).unwrap())
+            .collect();
+        assert!(title_at.windows(2).all(|w| w[0] == w[1]), "{lines:#?}");
+        let c16 = entries.iter().position(|e| e.id == "camelyon16").unwrap();
+        let (n, bytes) = crate::builtin_lock(&entries[c16]).unwrap().slide_totals();
+        assert!(
+            lines[c16].contains(&format!("{n} slides")),
+            "{}",
+            lines[c16]
+        );
+        assert!(lines[c16].contains(&gb(bytes)), "{}", lines[c16]);
+        assert_ne!(
+            gb(bytes),
+            gb(entries[c16].size_bytes),
+            "the estimate differs"
+        );
     }
 }
