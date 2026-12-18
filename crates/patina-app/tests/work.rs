@@ -92,6 +92,12 @@ fn my_work_lists_cases_and_continue_opens_the_sheet() {
             "pairs": {"PHI check": "flagged", "PHI findings": "2", "PHI report": phi_report().to_string()},
         }),
     );
+    // N28: My work is current while the project is still open, as review
+    // mode is, without asking for a refresh.
+    let w = run(&mut h, "work.list", json!({}));
+    assert_eq!(w["local"]["items"].as_array().unwrap().len(), 1, "{w}");
+    let w = run(&mut h, "work.list", json!({ "refresh": false }));
+    assert_eq!(w["local"]["items"].as_array().unwrap().len(), 1, "{w}");
     run(&mut h, "project.close", json!({}));
     settle(&mut h);
 
