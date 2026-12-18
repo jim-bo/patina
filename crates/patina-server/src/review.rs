@@ -15,7 +15,11 @@
 //! - `GET  .../review/values?slide=` the real values of its metadata
 //!   fields, for the person reviewing (audited; not an MCP tool);
 //! - `POST .../review/answer` answer one item on it;
+//! - `POST .../review/suggest` an agent's suggested answers, which the
+//!   person reviewing accepts or overrules (never answers themselves);
 //! - `POST .../review/sign-off` sign the slide off, setting its PHI status;
+//! - `POST .../review/sign-off-clean` sign off, in one go, the named slides
+//!   whose check found nothing (a person's step, refused to agents);
 //! - `POST .../review/second-check` confirm someone else's sign-off, or send
 //!   the slide back to them with a note.
 //!
@@ -50,6 +54,8 @@ use crate::server::{Caller, Handle, Server, St, p_id, slide_url};
 
 /// Most slides one `review/candidates` call may change.
 pub const CANDIDATES_MAX: usize = 200;
+/// Most slides one `review/sign-off-clean` call may sign off.
+pub const CLEAN_MAX: usize = 1000;
 
 #[derive(Deserialize, Default)]
 pub(crate) struct TagQuery {
@@ -562,6 +568,172 @@ pub(crate) async fn answer(
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SuggestItem {
+    /// The item's key, as the sheet lists it.
+    key: String,
+    /// An answer id, or null to take the suggestion back.
+    answer: Option<String>,
+    /// Why, in a sentence the reviewer reads.
+    #[serde(default)]
+    why: String,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SuggestBody {
+    slide: String,
+    suggestions: Vec<SuggestItem>,
+}
+
+/// Suggest answers to items on a slide's decision sheet, each with a
+/// reason. A suggestion is not an answer: the person reviewing sees it on
+/// the item and accepts it, or answers otherwise; nothing is signed off.
+/// For agents triaging a review; needs the right to annotate.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/suggest",
+    tag = "review",
+    summary = "Suggest answers on a decision sheet, for the reviewer to accept or overrule",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SuggestBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn suggest(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<SuggestBody>,
+) -> ApiResult<Json<Value>> {
+    let mut given = Vec::with_capacity(b.suggestions.len());
+    for x in &b.suggestions {
+        let a = match x.answer.as_deref() {
+            None => None,
+            Some(id) => Some(sheet::Answer::parse(id).ok_or_else(|| {
+                ApiError::bad(format!(
+                    "answer is one of {}, or null",
+                    sheet::Answer::ALL.map(sheet::Answer::id).join(", ")
+                ))
+            })?),
+        };
+        given.push((x.key.clone(), a, x.why.clone()));
+    }
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let s = any_slide(&h, &b.slide).await?;
+    let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+    let new = sheet::suggest(&built, &sheet::suggestions(&s), &given, &c.user.login)
+        .map_err(ApiError::bad)?;
+    h.store
+        .set_metadata(
+            &p_id(&h),
+            std::slice::from_ref(&s.id),
+            SOURCE,
+            &[sheet::suggestions_pair(&new)],
+        )
+        .await?;
+    st.audit(
+        &c.user,
+        "review_suggest",
+        Some(&p),
+        Some(&s.id),
+        json!({
+            "suggestions": given
+                .iter()
+                .map(|(k, a, _)| (k.clone(), a.map(sheet::Answer::id)))
+                .collect::<BTreeMap<_, _>>(),
+        }),
+    );
+    Ok(Json(sheet_json(&h, &s.id).await?))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct SignOffCleanBody {
+    /// The slides to sign off, by id (at most 1000). Only those whose
+    /// check found nothing are signed off; the rest are listed as skipped.
+    slides: Vec<String>,
+    note: Option<String>,
+}
+
+/// Sign off, in one go, the named slides whose PHI check found nothing
+/// (their decision sheet has no items), each as `deidentified` with the
+/// caller as signer, exactly as signing each off would. Slides with any
+/// item, not checked, checked under older rules or already signed off are
+/// skipped with the reason. A person's step: not an MCP tool, and refused
+/// to agents.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/sign-off-clean",
+    tag = "review",
+    summary = "Sign off the named slides whose PHI check found nothing (a person's step)",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = SignOffCleanBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn sign_off_clean(
+    State(st): St,
+    c: Caller,
+    headers: axum::http::HeaderMap,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<SignOffCleanBody>,
+) -> ApiResult<Json<Value>> {
+    if headers.contains_key(crate::server::AGENT_HEADER) {
+        return Err(ApiError::forbidden(
+            "signing off is a person's step; an agent may suggest answers (suggest_answers) but not sign off",
+        ));
+    }
+    if b.slides.is_empty() || b.slides.len() > CLEAN_MAX {
+        return Err(ApiError::bad(format!(
+            "slides names 1 to {CLEAN_MAX} slides"
+        )));
+    }
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let mut signed = Vec::new();
+    let mut skipped = Vec::new();
+    for id in &b.slides {
+        let s = match any_slide(&h, id).await {
+            Ok(s) => s,
+            Err(e) => {
+                skipped.push(json!({ "slide": id, "why": e.message }));
+                continue;
+            }
+        };
+        let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+        if !sheet::clean(&built) {
+            let why = sheet::not_clean_reason(&built);
+            skipped.push(json!({ "slide": s.id, "name": s.name, "why": why }));
+            continue;
+        }
+        let (state, pairs) =
+            sheet::sign_off(&built, &c.user.login, Some(db::now()), b.note.clone())
+                .map_err(ApiError::bad)?;
+        h.store
+            .set_metadata(&p_id(&h), std::slice::from_ref(&s.id), SOURCE, &pairs)
+            .await?;
+        let old = st
+            .db
+            .set_phi(&p, std::slice::from_ref(&s.id), state, &c.user.login)?;
+        st.audit(
+            &c.user,
+            "review_sign_off",
+            Some(&p),
+            Some(&s.id),
+            json!({
+                "from": old.first(),
+                "to": state,
+                "summary": built.outcome().summary,
+                "clean": true,
+                "note": b.note,
+            }),
+        );
+        signed.push(json!({ "slide": s.id, "name": s.name, "phi": state }));
+    }
+    Ok(Json(json!({
+        "signed": signed.len(),
+        "skipped": skipped.len(),
+        "slides": signed,
+        "skipped_slides": skipped,
+    })))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct SignOffBody {
     slide: String,
     note: Option<String>,
@@ -742,6 +914,8 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/values"), get(get_values))
         .route(&format!("{base}/answer"), post(answer))
         .route(&format!("{base}/sign-off"), post(sign_off))
+        .route(&format!("{base}/suggest"), post(suggest))
+        .route(&format!("{base}/sign-off-clean"), post(sign_off_clean))
         .route(&format!("{base}/second-check"), post(second_check))
         .route(&format!("{base}/copy"), post(make_copy))
 }

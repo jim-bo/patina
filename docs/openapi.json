@@ -3725,6 +3725,164 @@
         }
       }
     },
+    "/api/v1/projects/{p}/review/suggest": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Suggest answers on a decision sheet, for the reviewer to accept or overrule",
+        "operationId": "suggest",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/review/sign-off-clean": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Sign off the named slides whose PHI check found nothing (a person's step)",
+        "operationId": "sign_off_clean",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffCleanBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/review/second-check": {
       "post": {
         "tags": [
@@ -12867,6 +13025,27 @@
           }
         }
       },
+      "SignOffCleanBody": {
+        "type": "object",
+        "required": [
+          "slides"
+        ],
+        "properties": {
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The slides to sign off, by id (at most 1000). Only those whose\ncheck found nothing are signed off; the rest are listed as skipped."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Slide": {
         "type": "object",
         "description": "Everything a project knows about one slide.",
@@ -13313,6 +13492,47 @@
           "open",
           "locked"
         ]
+      },
+      "SuggestBody": {
+        "type": "object",
+        "required": [
+          "slide",
+          "suggestions"
+        ],
+        "properties": {
+          "slide": {
+            "type": "string"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestItem"
+            }
+          }
+        }
+      },
+      "SuggestItem": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The item's key, as the sheet lists it."
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An answer id, or null to take the suggestion back."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why, in a sentence the reviewer reads."
+          }
+        }
       },
       "Tag": {
         "type": "object",

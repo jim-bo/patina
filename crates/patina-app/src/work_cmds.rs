@@ -327,6 +327,17 @@ impl Extension for WorkCommands {
             .describe("Check a workflow template's TOML without saving it: ok is false when it would not load (unknown steps in needs, a cycle, a bad condition, a person's step without a sheet), runnable is false while a step names a command Patina does not have yet."),
         );
         r.add(workflow_cmd(
+            "work.sign-off-clean",
+            "Sign off slides with nothing found",
+            "sign-off-clean",
+            json!({
+                "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids"},
+                "note": {"type": "string"}
+            }),
+            &["slides"],
+            "Sign off, together, the named slides of a project whose PHI check found nothing (an empty decision sheet), each as deidentified, as signing each off would; the rest are skipped with a reason. My work's Sign off button. A person's to do.",
+        ));
+        r.add(workflow_cmd(
             "workflow.status",
             "Workflow progress",
             "status",

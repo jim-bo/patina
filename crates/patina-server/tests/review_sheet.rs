@@ -601,3 +601,150 @@ fn a_missing_rules_file_stops_the_server() {
     std::fs::write(&f, "[phi]\nrules = \"submission\"\n").unwrap();
     patina_server::oidc::ServerFile::load(&f).unwrap();
 }
+
+/// Triage over MCP: an agent suggests answers (which stay suggestions)
+/// and may not sign off; a person signs off the slides with nothing found
+/// in one call, and the slide with a finding is left for its own sheet.
+#[test]
+fn agents_suggest_and_a_person_signs_off_clean_slides_together() {
+    use patina_core::project::ProjectStore;
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let paths: Vec<String> = ["A1.ome.zarr", "A2.ome.zarr", "B1.ome.zarr"]
+        .iter()
+        .map(|n| tiny_zarr(&root, n))
+        .collect();
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "T", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let slides: Vec<Value> = paths.iter().map(|p| json!({"path": p})).collect();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": slides}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    // Stored reports, as the check leaves them: two clean, one with a pen mark.
+    let clean = json!({"checked_at": "2026-12-18T10:00:00Z", "findings": [], "regions": []});
+    let marked = json!({"checked_at": "2026-12-18T10:00:00Z",
+        "findings": [{"location": "image/overview/ink[0]", "kind": "pen-mark", "severity": "low"}],
+        "regions": [{"image": "slide", "kind": "ink", "bbox": [1, 1, 5, 5], "excerpt": ""}]});
+    for (id, r) in ids.iter().zip([&clean, &clean, &marked]) {
+        pollster::block_on(alice.set_metadata(
+            &p,
+            std::slice::from_ref(id),
+            "phi",
+            &[("PHI report".to_owned(), r.to_string())],
+        ))
+        .unwrap();
+    }
+
+    // The agent suggests: a wrong key is refused, a right one is kept as a
+    // suggestion with its reason, not as an answer.
+    let r = call(
+        &t,
+        at,
+        "suggest_answers",
+        json!({"project": p, "slide": ids[2], "suggestions": [{"key": "mark:nope", "answer": "pen_mark"}]}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    let r = call(
+        &t,
+        at,
+        "suggest_answers",
+        json!({"project": p, "slide": ids[2], "suggestions": [
+            {"key": "mark:phi-0", "answer": "pen_mark", "why": "a small ring at the tissue edge"}
+        ]}),
+    );
+    let sheet = ok(&r).clone();
+    assert_eq!(
+        sheet["items"][0]["suggestion"]["answer"], "pen_mark",
+        "{sheet}"
+    );
+    assert_eq!(sheet["items"][0]["suggestion"]["by"], "alice");
+    assert!(sheet["items"][0]["answer"].is_null());
+    assert_eq!(sheet["outcome"]["suggested"], 1);
+    assert_eq!(sheet["outcome"]["answered"], 0);
+
+    // Signing off clean slides: refused to an agent, done for a person.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let post = |body: Value, as_agent: bool| -> (u16, Value) {
+        let mut req = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!(
+                "{}/api/v1/projects/{p}/review/sign-off-clean",
+                t.url
+            ))
+            .header("authorization", format!("Bearer {at}"))
+            .header("content-type", "application/json");
+        if as_agent {
+            req = req.header("x-patina-agent", "1");
+        }
+        let mut resp = agent.run(req.body(body.to_string()).unwrap()).unwrap();
+        let bytes = resp.body_mut().read_to_vec().unwrap();
+        (
+            resp.status().as_u16(),
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    };
+    let (code, _) = post(json!({"slides": ids}), true);
+    assert_eq!(code, 403);
+    let (code, v) = post(
+        json!({"slides": ids, "note": "batch of clean slides"}),
+        false,
+    );
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(v["signed"], 2, "{v}");
+    assert_eq!(v["skipped_slides"][0]["slide"], ids[2].as_str(), "{v}");
+    let st = pollster::block_on(ProjectStore::phi_states(&alice, &p)).unwrap();
+    let phi = |id: &str| st.iter().find(|s| s.slide == id).unwrap().phi.clone();
+    assert_eq!(phi(&ids[0]), "deidentified");
+    assert_eq!(phi(&ids[1]), "deidentified");
+    assert_ne!(phi(&ids[2]), "deidentified");
+    // Again: nothing left to sign.
+    let (_, v) = post(json!({"slides": ids}), false);
+    assert_eq!(v["signed"], 0, "{v}");
+    // Suggesting on a signed-off slide is refused.
+    let r = call(
+        &t,
+        at,
+        "suggest_answers",
+        json!({"project": p, "slide": ids[0], "suggestions": []}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+}

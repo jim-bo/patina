@@ -109,6 +109,8 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::review::get_values,
         crate::review::answer,
         crate::review::sign_off,
+        crate::review::suggest,
+        crate::review::sign_off_clean,
         crate::review::second_check,
         crate::review::make_copy,
         crate::workflows::list,

@@ -47,7 +47,8 @@ in review_status look at it with get_tile (and its Candidate boxes with get_anno
 review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
 review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
 and the Redact regions as GeoJSON. review_sheet shows what a person must answer on a slide before \
-signing it off; only a person signs off. To hand review out to people: create_workflow with \
+signing it off; suggest_answers puts an agent's suggested answer (with a reason) on its items for \
+the reviewer to accept or overrule; only a person signs off. To hand review out to people: create_workflow with \
 reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
@@ -952,7 +953,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "review_sheet",
         title: "PHI decision sheet",
-        description: "One slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide), each with a plain-language reason, the masked value, the answers it takes and the answer a reviewer gave; plus the outcome so far (answered, unsure, whether the slide contains PHI and what a de-identified copy would remove) and any sign-off. Read only: answering and signing off are for a person in the viewer.",
+        description: "One slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide), each with a plain-language reason, the masked value, the answers it takes the answer a reviewer gave and any agent's suggestion (suggest_answers); plus the outcome so far (answered, unsure, whether the slide contains PHI and what a de-identified copy would remove) and any sign-off. Read only: answering and signing off are for a person in the viewer.",
         schema: || {
             props(
                 json!({
@@ -969,6 +970,40 @@ const TOOLS: &[Tool] = &[
                 project(a)?,
                 seg(&text(a, "slide")?)
             )))
+        },
+    },
+    Tool {
+        name: "suggest_answers",
+        title: "Suggest PHI sheet answers",
+        description: "Suggest answers to items on one slide's PHI decision sheet (review_sheet), each with a reason the reviewer reads: for triaging a large review so a person confirms rather than starts from nothing. suggestions is a list of {key, answer, why}: key as the sheet lists it, answer one the item takes (strip/keep for fields, drop/keep/crop for the label and macro, redact/pen_mark/dismiss for marks, unsure), or null to take a suggestion back. A suggestion is never an answer: the person accepts it or answers otherwise, and only a person signs off. Judge from the masked values and reasons the sheet gives. Refused on a slide not yet checked or already signed off. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slide": { "type": "string", "description": "Slide id (or a name unique in the project)." },
+                    "suggestions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": { "type": "string", "description": "The item's key, from review_sheet." },
+                                "answer": { "type": ["string", "null"], "enum": ["strip", "keep", "drop", "crop", "redact", "pen_mark", "dismiss", "unsure", null] },
+                                "why": { "type": "string", "description": "One sentence for the reviewer." }
+                            },
+                            "required": ["key", "answer"]
+                        }
+                    }
+                }),
+                &["project", "slide", "suggestions"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/review/suggest", project(a)?),
+                json!({ "slide": text(a, "slide")?, "suggestions": a["suggestions"].clone() }),
+            ))
         },
     },
     Tool {

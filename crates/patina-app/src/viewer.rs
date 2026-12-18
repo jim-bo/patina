@@ -111,6 +111,17 @@ pub fn automation_failed() -> bool {
 /// `--mcp-http`: the token in `<config dir>/mcp-token` (made on first use,
 /// readable only by this user), the server, and the line that adds it to Claude Code.
 #[cfg(not(target_arch = "wasm32"))]
+/// The strings in a JSON list (others are left out).
+fn str_list(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn start_mcp_http(
     addr: std::net::SocketAddr,
     config_dir: Option<&std::path::Path>,
@@ -2975,6 +2986,18 @@ impl Viewer for State {
                 store.assign_cases(&project, wf()?, &cases, args["assignee"].as_str())
             }
             "distribute" => store.distribute_cases(&project, wf()?),
+            "sign-off-clean" => {
+                if !self.by_person() {
+                    return Err("signing off PHI reviews is a person's to do".into());
+                }
+                let note = args["note"].as_str().map(str::to_owned);
+                block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
+                    store.as_ref(),
+                    &project,
+                    &str_list(&args["slides"]),
+                    note,
+                ))
+            }
             "run" => {
                 let mut body = serde_json::json!({});
                 for k in ["step", "slides"] {
@@ -5055,6 +5078,32 @@ impl ViewerApp {
                                 }
                             });
                             ui.weak(&item.reason);
+                            if let Some(sug) = &item.suggestion
+                                && item.answer.is_none()
+                            {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "Suggested: {}",
+                                            sug.answer.label(section)
+                                        ))
+                                        .color(ACCENT),
+                                    )
+                                    .on_hover_text(format!(
+                                        "Suggested by {}; it is not an answer until you accept it or answer yourself",
+                                        if sug.by.is_empty() { "an agent" } else { sug.by.as_str() }
+                                    ));
+                                    if !sug.why.is_empty() {
+                                        ui.weak(&sug.why);
+                                    }
+                                    if ui.small_button("Accept").clicked() {
+                                        run = Some((
+                                            "review.accept-suggestions",
+                                            serde_json::json!({ "keys": [item.key] }),
+                                        ));
+                                    }
+                                });
+                            }
                             if let Some(name) = item.key.strip_prefix("image:")
                                 && let Some((_, tex)) = textures.iter().find(|(n, _)| n == name)
                             {
@@ -5087,6 +5136,22 @@ impl ViewerApp {
                 });
         }
         ui.separator();
+        if o.suggested > 0 && sheet.signed_off.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                let label = format!(
+                    "Accept {} suggested answer{}",
+                    o.suggested,
+                    if o.suggested == 1 { "" } else { "s" }
+                );
+                if ui
+                    .button(label)
+                    .on_hover_text("Take the suggestions on every item you have not answered as your answers; yours stay. You still sign off.")
+                    .clicked()
+                {
+                    run = Some(("review.accept-suggestions", serde_json::json!({})));
+                }
+            });
+        }
         ui.horizontal_wrapped(|ui| {
             ui.strong("Outcome so far:");
             ui.label(&o.summary);
@@ -8422,6 +8487,22 @@ impl State {
                     return Ok(serde_json::json!({ "closed": true }));
                 }
                 return self.load_progress(LOCAL, &project);
+            }
+            "sign-off-clean" => {
+                if !self.by_person() {
+                    return Err("signing off PHI reviews is a person's to do".into());
+                }
+                let note = args["note"].as_str().map(str::to_owned);
+                let r = block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
+                    store.as_ref(),
+                    &project,
+                    &str_list(&args["slides"]),
+                    note,
+                ))
+                .map_err(|e| e.to_string())?;
+                self.project_changed();
+                self.refresh_library();
+                return Ok(r);
             }
             _ => {
                 // The runs read the open slide's annotations and gating
