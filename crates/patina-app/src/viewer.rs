@@ -188,6 +188,72 @@ impl Automation {
 type AssocResult = Vec<(String, Result<Decoded, String>)>;
 type StatsResult = Result<Vec<ChannelStats>, String>;
 
+/// The features of an annotation set, as saved.
+fn features_of(a: &patina_core::Annotations) -> Vec<Value> {
+    feature_list(&patina_core::geojson::export(a))
+}
+
+fn feature_list(fc: &Value) -> Vec<Value> {
+    fc["features"].as_array().cloned().unwrap_or_default()
+}
+
+/// Merge `mine` (a FeatureCollection) with what the store has now, save
+/// the result on the store's revision, and load it into `annotations`.
+/// Returns what to tell the person.
+fn merge_and_save(
+    store: &dyn patina_core::ProjectStore,
+    project: &patina_core::ProjectId,
+    open: &mut crate::project::OpenEntry,
+    annotations: &mut patina_core::Annotations,
+    mine: &Value,
+) -> Result<String, String> {
+    use patina_core::geojson;
+    let e = |e: patina_core::PatinaError| e.to_string();
+    let stored =
+        crate::loader::block_on(store.load_annotations(project, &open.slide)).map_err(e)?;
+    // Theirs in this app's own form, so unchanged features compare equal.
+    let (their_anns, their_classes) = geojson::parse(&stored.features)?;
+    let theirs = feature_list(&geojson::to_feature_collection(&their_anns, &their_classes));
+    let (merged, report) = geojson::merge(&open.saved_features, &feature_list(mine), &theirs);
+    let fc = serde_json::json!({"type": "FeatureCollection", "features": merged});
+    let rev = crate::loader::block_on(store.save_annotations(
+        project,
+        &open.slide,
+        fc.clone(),
+        stored.revision,
+    ))
+    .map_err(e)?;
+    let (anns, classes) = geojson::parse(&fc)?;
+    let mut all = annotations.classes().to_vec();
+    for c in classes {
+        if !all.iter().any(|k| k.name == c.name) {
+            all.push(c);
+        }
+    }
+    let selected = annotations.selected_ids().to_vec();
+    annotations.load(anns, all);
+    annotations.select(&selected);
+    open.revision = rev;
+    open.saved_generation = annotations.generation();
+    open.saved_features = features_of(annotations);
+    let mut note = "Annotations were also saved elsewhere; merged and saved both".to_owned();
+    if report.theirs > 0 {
+        note.push_str(&format!(
+            " ({} shape{} from there now shown)",
+            report.theirs,
+            if report.theirs == 1 { "" } else { "s" }
+        ));
+    }
+    if report.both > 0 {
+        note.push_str(&format!(
+            ". {} shape{} changed in both places: yours kept",
+            report.both,
+            if report.both == 1 { "" } else { "s" }
+        ));
+    }
+    Ok(note)
+}
+
 /// One open slide and everything loaded for it.
 struct OpenSlide {
     source: Arc<dyn TileSource>,
@@ -1129,18 +1195,38 @@ impl State {
             return;
         }
         let mut error = None;
+        let mut merged_note = None;
         if generation != open.saved_generation {
             let features = patina_core::geojson::export(&s.annotations);
             match crate::loader::block_on(p.store.save_annotations(
                 &p.id,
                 &open.slide,
-                features,
+                features.clone(),
                 open.revision,
             )) {
                 Ok(rev) => {
                     open.revision = rev;
                     open.saved_generation = generation;
+                    open.saved_features = feature_list(&features);
                     p.dirty = true;
+                }
+                // Someone else saved since this slide was loaded (N56):
+                // merge their changes with ours and save again, rather
+                // than drop ours.
+                Err(patina_core::PatinaError::Conflict { .. }) => {
+                    match merge_and_save(
+                        p.store.as_ref(),
+                        &p.id,
+                        open,
+                        &mut s.annotations,
+                        &features,
+                    ) {
+                        Ok(note) => {
+                            p.dirty = true;
+                            merged_note = Some(note);
+                        }
+                        Err(e) => error = Some(format!("Could not save annotations: {e}")),
+                    }
                 }
                 Err(patina_core::PatinaError::Forbidden(why)) => {
                     error = Some(format!("Not saved: {why}"))
@@ -1182,6 +1268,13 @@ impl State {
             self.saved_at = None;
         } else {
             self.saved_at = Some(self.ctx.input(|i| i.time));
+        }
+        if let Some(note) = merged_note {
+            // The merged set is the accepted state now.
+            self.ann_baseline = None;
+            self.guard_annotations();
+            let now = self.ctx.input(|i| i.time);
+            self.toasts.push(note, now);
         }
     }
     /// Change one channel's display with `f`.
@@ -2070,6 +2163,7 @@ impl Viewer for State {
                 slide: slide.clone(),
                 revision: saved.revision,
                 saved_generation: generation,
+                saved_features: features_of(&self.slide.as_ref().expect("open").annotations),
                 saved_detections,
                 saved_display,
                 dirty_since: None,

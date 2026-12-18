@@ -90,6 +90,9 @@ pub struct OpenEntry {
     pub revision: u64,
     /// `Annotations::generation` when last saved.
     pub saved_generation: u64,
+    /// The features as last loaded or saved here, in this app's own GeoJSON
+    /// form: the base for merging with a save made elsewhere.
+    pub saved_features: Vec<serde_json::Value>,
     /// `Detections::generation` when last saved.
     pub saved_detections: u64,
     pub saved_display: Option<DisplaySettings>,
