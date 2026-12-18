@@ -3,8 +3,9 @@
 //   node scripts/config.mjs --no-tiles without it (rendered and cached
 //                                      tiles only, or TILE_ORIGIN)
 // Options: --bucket NAME (default patina-public), --name WORKER,
-// --domain HOST (serve the site on HOST as a Custom Domain too, such as
-// view.patina.bio; the zone must be in the same Cloudflare account).
+// --domain HOST[,HOST...] (serve the site on each HOST as a Custom Domain
+// too, such as patina.bio,view.patina.bio; the zones must be in the same
+// Cloudflare account).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,8 +36,9 @@ if (bucket) for (const b of config.r2_buckets) b.bucket_name = bucket;
 const name = opt("--name");
 if (name) config.name = name;
 const domain = opt("--domain");
-if (domain) {
-  config.routes = [{ pattern: domain, custom_domain: true }];
+const hosts = (domain ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+if (hosts.length) {
+  config.routes = hosts.map((pattern) => ({ pattern, custom_domain: true }));
   config.workers_dev ??= true; // keep the workers.dev address too
 }
 writeFileSync(join(here, "wrangler.generated.json"), JSON.stringify(config, null, 2) + "\n");

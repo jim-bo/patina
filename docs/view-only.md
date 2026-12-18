@@ -58,7 +58,27 @@ as well as its `workers.dev` address (the `domain` input; empty for
 `workers.dev` only). Cloudflare creates the DNS record itself, so the zone
 must be in the same account, the hostname must have no CNAME already, and
 the API token needs **Zone: Read**, **Workers Routes: Edit** and
-**DNS: Edit** on that zone. The demo server keeps `patina.bio` itself.
+**DNS: Edit** on that zone. Give several hostnames separated by commas,
+such as `patina.bio,view.patina.bio`, to serve the front page (below) on
+the bare domain too; a full demo server (`docs/deploy.md`) then needs a
+hostname of its own, such as `demo.patina.bio`.
+
+### The front page
+
+`public/index.html` is the site's front page, for people who have never
+seen Patina. It shows one of the published slides live at the top (the
+`patina:hero` meta tag names it; else the first brightfield slide), then a
+gallery of every published slide, read from `/api/v1/projects` when the
+page loads, so a new snapshot changes it with no edit. A card opens its
+slide in the web viewer with the viewer's own address,
+`/app/#project=ID&slide=ID` (see [the browser build](web.md)).
+
+Phones, and small tablets, get the quick look instead
+(`public/look/`, `/look/#PROJECT/SLIDE`): a small pan-and-zoom viewer with
+no dependencies, for brightfield slides, with buttons for the project's
+other slides. It reads the same tiles as the web viewer and draws a coarser
+level where a finer tile is not on the site. The web viewer itself is not
+built for phone screens yet.
 
 ### Without a computer of your own
 

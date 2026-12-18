@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12161a">
+<title>Patina quick look</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --accent: #2f7d6d; --accent-2: #8cc9b9; --night: #12161a; --ink: #e9ecef; --muted: #a5adb6; --line: #2b333b;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; height: 100%; background: var(--night); color: var(--ink); font: 15px/1.45 var(--font); overflow: hidden; }
+  a { color: var(--accent-2); }
+  .page { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; }
+  header { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: rgba(18,22,26,.96); border-bottom: 1px solid var(--line); }
+  header a.home { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 700; flex: none; }
+  header a.home svg { width: 26px; height: 26px; }
+  header .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 14px; }
+  .stage { position: relative; overflow: hidden; background: #f4f1f4; }
+  .stage.dark { background: #000; }
+  .ql-canvas { display: block; cursor: grab; outline: none; }
+  .ql-canvas:active { cursor: grabbing; }
+  .overlay { position: absolute; pointer-events: none; font-size: 12.5px; }
+  .bar { left: 12px; bottom: 12px; color: #111; background: rgba(255,255,255,.85); padding: 3px 8px 4px; border-radius: 6px; }
+  .bar i { display: block; height: 3px; background: #111; margin-top: 3px; }
+  .zoom { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; }
+  .zoom button, .nav button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: rgba(18,22,26,.85); color: var(--ink); font: 22px/1 var(--font); }
+  .message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #333; }
+  .message[hidden], [hidden] { display: none !important; }
+  .zoom { z-index: 1; }
+  .message img { max-width: 100%; max-height: 60vh; border-radius: 8px; margin: 0 auto 14px; }
+  .stage.dark .message { color: var(--ink); }
+  footer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(18,22,26,.96); border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .nav { display: flex; align-items: center; gap: 10px; }
+  .nav .name { flex: 1; text-align: center; font-size: 14px; }
+  .nav .name small { display: block; color: var(--muted); font-size: 12.5px; }
+  .note { font-size: 13px; color: var(--muted); text-align: center; }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <a class="home" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2f7d6d"/><circle cx="12" cy="13" r="5" fill="#cfe9e2"/><circle cx="20.5" cy="19" r="6" fill="#8cc9b9"/></svg>Patina</a>
+    <span class="title" id="title">Quick look</span>
+  </header>
+  <div class="stage" id="stage">
+    <div class="overlay bar" id="bar" hidden><span></span><i></i></div>
+    <div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">−</button></div>
+    <div class="message" id="message">Loading…</div>
+  </div>
+  <footer>
+    <div class="nav">
+      <button type="button" id="prev" aria-label="Previous slide">‹</button>
+      <div class="name" id="name">&nbsp;<small>&nbsp;</small></div>
+      <button type="button" id="next" aria-label="Next slide">›</button>
+    </div>
+    <div class="note">Quick look: pan and zoom. To annotate and measure, <a id="full" href="/app/">open the full viewer</a> on a computer.</div>
+  </footer>
+</div>
+<script type="module">
+import { QuickLook, imageId, isRgb, scaleBar } from "./look.js";
+{
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage");
+  const message = (html) => {
+    $("message").hidden = !html;
+    $("message").innerHTML = html ?? "";
+  };
+  const text = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const viewer = new QuickLook(stage);
+  let slides = [];
+  let project = null;
+  let index = 0;
+  let mpp = null;
+
+  viewer.onPaint = () => {
+    if (!mpp) return ($("bar").hidden = true);
+    const b = scaleBar(mpp / viewer.scale);
+    $("bar").hidden = false;
+    $("bar").querySelector("span").textContent = b.label;
+    $("bar").querySelector("i").style.width = `${b.px}px`;
+  };
+
+  async function json(path) {
+    const r = await fetch(path);
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return r.json();
+  }
+
+  async function show(i) {
+    index = (i + slides.length) % slides.length;
+    const s = slides[index];
+    const enc = encodeURIComponent;
+    history.replaceState(null, "", `#${enc(project.id)}/${enc(s.id)}`);
+    $("title").textContent = project.name;
+    $("name").innerHTML = `${text(s.name)}<small>${index + 1} of ${slides.length}</small>`;
+    $("full").href = `/app/#project=${enc(project.id)}&slide=${enc(s.id)}`;
+    document.title = `${s.name} · Patina quick look`;
+    const img = imageId(s.uri);
+    const thumb = `/api/v1/projects/${enc(project.id)}/slides/${enc(s.id)}/thumbnail`;
+    message("Loading…");
+    try {
+      const info = await json(`/api/v1/images/${img}/info`);
+      mpp = s.pixel_size ? (s.pixel_size[0] + s.pixel_size[1]) / 2 : info.microns_per_pixel ?? null;
+      if (!isRgb(info)) {
+        stage.classList.add("dark");
+        viewer.info = null;
+        viewer.draw();
+        message(`<div><img src="${thumb}" alt="">A multiplex slide. Its channels need the full viewer on a computer.</div>`);
+        return;
+      }
+      stage.classList.remove("dark");
+      await viewer.open(img);
+      message(null);
+    } catch (e) {
+      message(`<div>This slide could not be shown here (${text(e.message)}).</div>`);
+    }
+  }
+
+  async function start() {
+    const [p, s] = location.hash.slice(1).split("/").map(decodeURIComponent);
+    try {
+      const projects = await json("/api/v1/projects");
+      project = projects.find((x) => x.id === p) ?? projects[0];
+      if (!project) return message("There are no slides on this site yet.");
+      slides = await json(`/api/v1/projects/${encodeURIComponent(project.id)}/slides`);
+      if (!slides.length) return message("This project has no slides.");
+      const at = slides.findIndex((x) => x.id === s);
+      show(at < 0 ? 0 : at);
+    } catch (e) {
+      message(`<div>The slides could not be loaded (${text(e.message)}). <a href="/">Back to the front page</a>.</div>`);
+    }
+  }
+
+  $("prev").onclick = () => show(index - 1);
+  $("next").onclick = () => show(index + 1);
+  $("in").onclick = () => viewer.zoom(1.6);
+  $("out").onclick = () => viewer.zoom(1 / 1.6);
+  addEventListener("keydown", (e) => {
+    if (e.target !== document.body) return;
+    if (e.key === "[") show(index - 1);
+    if (e.key === "]") show(index + 1);
+  });
+  start();
+}
+</script>
+</body>
+</html>

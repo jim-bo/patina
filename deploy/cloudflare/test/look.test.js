@@ -1,0 +1,62 @@
+// The quick look's arithmetic (public/look/look.js), with Node alone.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre } from "../public/look/look.js";
+
+const info = {
+  tile_size: 512,
+  levels: [
+    { width: 4000, height: 3000, downsample: 1 },
+    { width: 1000, height: 750, downsample: 4 },
+    { width: 250, height: 188, downsample: 16 },
+  ],
+};
+
+test("image ids come from slide URIs", () => {
+  assert.equal(imageId("/api/v1/images/0123456789abcdef0123"), "0123456789abcdef0123");
+  assert.equal(imageId("https://x.test/api/v1/images/0123456789abcdef0123/info"), "0123456789abcdef0123");
+  assert.equal(imageId("s3://bucket/slide.svs"), null);
+  assert.equal(imageId("/api/v1/images/0123456789abcdef01234"), null);
+  assert.equal(imageId(undefined), null);
+});
+
+test("RGB and multiplex", () => {
+  assert.ok(isRgb({ channels: "Rgb" }));
+  assert.ok(isRgb({}));
+  assert.ok(!isRgb({ channels: { Multi: { pixel_type: "U16", channels: [] } } }));
+});
+
+test("the level is the coarsest still as sharp as the screen", () => {
+  assert.equal(pickLevel(info.levels, 1), 0);
+  assert.equal(pickLevel(info.levels, 2), 0);
+  assert.equal(pickLevel(info.levels, 0.5), 0);
+  assert.equal(pickLevel(info.levels, 0.25), 1);
+  assert.equal(pickLevel(info.levels, 0.1), 1);
+  assert.equal(pickLevel(info.levels, 0.01), 2);
+});
+
+test("visible tiles stay inside the level", () => {
+  assert.deepEqual(visibleTiles(info, 2, { x: -100, y: -100, w: 1e6, h: 1e6 }), [[0, 0]]);
+  assert.deepEqual(visibleTiles(info, 0, { x: 0, y: 0, w: 600, h: 100 }), [[0, 0], [1, 0]]);
+  // Level 1 is 2 by 2 tiles; a view of level 0's lower right corner.
+  assert.deepEqual(visibleTiles(info, 1, { x: 3000, y: 2500, w: 900, h: 400 }), [[1, 1]]);
+});
+
+test("scale bars round to 1, 2 or 5", () => {
+  assert.equal(scaleBar(1).microns, 50);
+  assert.equal(scaleBar(0.25).label, "20 µm");
+  assert.equal(scaleBar(20).label, "1 mm");
+  assert.ok(scaleBar(3).px <= 90);
+});
+
+test("the tissue centre ignores glass", () => {
+  const w = 10;
+  const h = 4;
+  const px = new Uint8ClampedArray(w * h * 4).fill(245);
+  // Pink tissue in columns 6 to 8 of rows 1 and 2.
+  for (const y of [1, 2]) {
+    for (const x of [6, 7, 8]) px.set([180, 80, 160, 255], (y * w + x) * 4);
+  }
+  assert.deepEqual(tissueCentre(px, w, h), [7, 1.5]);
+  assert.equal(tissueCentre(new Uint8ClampedArray(w * h * 4).fill(245), w, h), null);
+});
