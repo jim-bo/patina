@@ -1,0 +1,59 @@
+screenshot test-data/overnight/shots/01-start.png
+state
+open test-data/corpus/large-aperio-cmu1/CMU-1.svs
+wait
+state
+screenshot test-data/overnight/shots/02-cmu1-fit.png
+zoom 8
+pan 300 200
+wait
+screenshot test-data/overnight/shots/03-cmu1-zoom8.png
+zoom-native
+wait
+hover 640 400
+state
+adjust 0.2 1.5 0.8
+wait
+screenshot test-data/overnight/shots/04-cmu1-adjust.png
+run image.reset
+pixel 20000 15000
+open test-data/corpus/large-hamamatsu-os2/OS-2.ndpi
+wait
+screenshot test-data/overnight/shots/05-os2.png
+open test-data/corpus/hamamatsu-ndpi/CMU-1.ndpi
+wait
+open test-data/corpus/mirax/CMU-1.mrxs
+wait
+screenshot test-data/overnight/shots/06-mirax.png
+open test-data/corpus/generic-tiff/CMU-1.tiff
+wait
+open test-data/corpus/aperio-jp2k/JP2K-33003-1.svs
+wait
+screenshot test-data/overnight/shots/07-jp2k.png
+open test-data/corpus/large-dicom-jp2k/DCM_0.dcm
+wait
+screenshot test-data/overnight/shots/08-dicom.png
+open test-data/corpus/large-hamamatsu-vms/CMU-1-40x - 2010-01-12 13.24.05.vms
+wait
+screenshot test-data/overnight/shots/09-vms.png
+open test-data/corpus/leica-scn/Leica-1.scn
+wait
+screenshot test-data/overnight/shots/10-scn.png
+open test-data/corpus/olympus-vsi/OS-1.vsi
+wait
+screenshot test-data/overnight/shots/11-vsi.png
+open test-data/corpus/ome-tiff-leica/Leica-1.ome.tiff
+wait
+open test-data/corpus/large-ome-tiff-leica2/Leica-2.ome.tiff
+wait
+screenshot test-data/overnight/shots/12-leica2.png
+state
+open test-data/overnight/public/camelyon/test_001.tif
+wait
+screenshot test-data/overnight/shots/13-camelyon.png
+open test-data/overnight/public/tcga/TCGA-W5-AA34-11A-01-TSA.273F93C0-D071-48F0-8EF8-94C86EC75A68.svs
+wait
+screenshot test-data/overnight/shots/14-tcga.png
+open e2e/overnight/README.md
+open /nope/missing.svs
+screenshot test-data/overnight/shots/15-bad-open.png

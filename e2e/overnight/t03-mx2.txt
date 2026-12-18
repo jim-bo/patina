@@ -1,0 +1,32 @@
+demo-multiplex
+wait
+run objects.add {"rectangle": [20000, 15000, 4000, 3000], "class": "Region*", "name": "Detect here"}
+run analysis.detect {"detector": "tiny-stardist", "params": {"cell_expansion_um": 4}}
+wait
+run analysis.status
+run detections.summary
+run multiplex.measure
+wait
+run detections.summary
+run multiplex.set-gate {"marker": "CD8", "threshold": 2000}
+run multiplex.set-gate {"marker": "CD3", "threshold": 2000}
+run multiplex.set-phenotype {"name": "CD8 T", "rule": "CD3+ CD8+"}
+run multiplex.counts
+run multiplex.export-positivity {"path": "test-data/overnight/positivity.csv"}
+run multiplex.override {"index": 0, "marker": "CD8", "positive": true}
+run multiplex.compare
+run multiplex.set-channel-names {"names": ["DNA","T","Tc","B","Epi","Mac"]}
+state
+run view.gating-panel
+wait
+screenshot test-data/overnight/shots/26-gating.png
+run stats.summary {"scope": "slide"}
+run stats.histogram {"measurement": "Cell: CD8 mean"}
+run population.save {"name": "pop1"}
+run embedding.compute {"method": "umap"}
+wait
+run explore.state
+run density.create {"name": "dens"}
+run view.explore-panel
+wait
+screenshot test-data/overnight/shots/27-explore.png

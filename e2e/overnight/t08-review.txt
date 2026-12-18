@@ -1,0 +1,11 @@
+run work.list
+run review.sheet
+run review.answer {"item": "1.1", "answer": "strip"}
+run phi.status
+run phi.set {"slides": ["18"], "status": "contains_phi", "reason": "test"}
+run phi.set {"slides": ["18"], "status": "unknown", "reason": "try to clear"}
+run phi.report {"slide": "21"}
+run work.enter
+run work.position
+wait
+screenshot test-data/overnight/shots/50-review-mode.png

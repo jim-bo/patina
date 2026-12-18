@@ -1,0 +1,23 @@
+run work.leave
+run project.close
+open test-data/registration/orion-crc01-tile/he.ome.tif
+wait
+run compare.layout-1x2
+run compare.open {"slide": "test-data/registration/orion-crc01-tile/he-warped.ome.tif", "pane": 1}
+wait
+run compare.state
+run registration.run {"method": "similarity"}
+wait
+sleep 3000
+run registration.status
+run registration.run-non-rigid
+sleep 5000
+wait
+run registration.status
+run registration.list
+run compare.link-registered
+run compare.overlay {"opacity": 0.5}
+wait
+screenshot test-data/overnight/shots/60-compare.png
+run registration.export {"registration": "1", "path": "test-data/overnight/reg.json"}
+run compare.state
