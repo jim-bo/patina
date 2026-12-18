@@ -39,8 +39,47 @@ fn starts_once_outlives_its_starter_and_stops() {
         .unwrap();
     assert_eq!(r.status(), 200);
 
+    #[cfg(target_os = "linux")]
+    {
+        // It left our session, so closing the terminal that started the
+        // app can't take it down.
+        let server = server_session(&data).expect("server process");
+        assert_ne!(server, own_session(), "server runs in its own session");
+    }
+
     assert!(local::stop(&data, addr).unwrap());
     assert_eq!(local::probe(&data, addr), Probe::Nothing);
+    let log = std::fs::read_to_string(data.join(local::LOG)).unwrap();
+    assert!(log.contains("stopping: a stop request"), "{log}");
+}
+
+/// Session id from `/proc/PID/stat` (field 6; the command name in
+/// brackets may hold spaces).
+#[cfg(target_os = "linux")]
+fn session_of(stat: &str) -> Option<u32> {
+    let rest = &stat[stat.rfind(')')? + 2..];
+    rest.split(' ').nth(3)?.parse().ok()
+}
+
+#[cfg(target_os = "linux")]
+fn own_session() -> u32 {
+    session_of(&std::fs::read_to_string("/proc/self/stat").unwrap()).unwrap()
+}
+
+#[cfg(target_os = "linux")]
+fn server_session(data: &Path) -> Option<u32> {
+    let want = data.to_string_lossy().to_string();
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let Ok(cmd) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
+        let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
+        if cmd.contains(" serve") && cmd.contains(&want) {
+            let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
+            return session_of(&stat);
+        }
+    }
+    None
 }
 
 #[test]

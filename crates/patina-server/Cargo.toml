@@ -51,7 +51,7 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 
 # Reading a password at the terminal without echoing it, with no `unsafe`.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", default-features = false, features = ["std", "termios"] }
+rustix = { version = "1", default-features = false, features = ["std", "termios", "process"] }
 
 [dev-dependencies]
 # A fake viewer for the relay tests.

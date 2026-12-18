@@ -835,6 +835,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         println!("{SERVE_USAGE}");
         return Ok(());
     }
+    crate::local::own_session();
     let raw_args = args.clone();
     let a = parse(args)?;
     if !a.rest.is_empty() {
