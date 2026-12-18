@@ -281,8 +281,22 @@ fn ome_type(k: SampleKind) -> &'static str {
     }
 }
 
+/// Text that is not text: control characters other than tab and line
+/// breaks, or bytes that were not UTF-8.
+fn is_binary(s: &str) -> bool {
+    s.chars()
+        .any(|c| c == '\u{FFFD}' || (c.is_control() && !matches!(c, '\t' | '\n' | '\r')))
+}
+
+/// Escaped for XML, less any character XML 1.0 does not allow.
 fn xml_attr(s: &str) -> String {
-    s.replace('&', "&amp;")
+    s.chars()
+        .filter(|&c| {
+            matches!(c, '\t' | '\n' | '\r')
+                || matches!(c as u32, 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF)
+        })
+        .collect::<String>()
+        .replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -358,6 +372,11 @@ fn vendor_metadata(
         let Some(v) = it.value.text() else { continue };
         if matches!(it.value, crate::inventory::ItemValue::Number(_)) {
             // Layout numbers (sizes, offsets) are in the TIFF itself.
+            continue;
+        }
+        if is_binary(v) {
+            // Binary blobs read as text (an ICC profile in tag 34675):
+            // meaningless as metadata, and not valid XML text.
             continue;
         }
         // Stripped, or flagged and not kept by the reviewer: left out.
@@ -1445,6 +1464,51 @@ mod tests {
             let d = t.description(t.first_ifd()).unwrap().unwrap();
             assert!(!d.contains("01/02/26"), "{d}");
         }
+    }
+
+    /// N27: Aperio slides carry an ICC profile (tag 34675) whose bytes read
+    /// as text with control characters. Carried into the OME-XML they made
+    /// it unparseable, so the check of the copy saw the whole XML as one
+    /// flagged field and the copy was refused.
+    #[test]
+    fn binary_tags_stay_out_and_the_copy_parses() {
+        let dir = tempfile::tempdir().unwrap();
+        let desc = aperio_description(&[("AppMag", "20"), ("MPP", "0.4990"), ("Date", "12/01/26")]);
+        let mut icc = b"\x00\x02\x2a\xb0APPL\x02\x40\x00\x00scnrRGB Lab \x07\xd9".to_vec();
+        // Mostly bytes over 0x7f, as in a real profile, so it reads as text.
+        icc.extend((0..400u32).map(|i| 0x80 + (i % 0x7f) as u8));
+        let src = dir.path().join("slide.svs");
+        write_tiff(
+            &src,
+            &[page(
+                512,
+                512,
+                vec![Tag::Ascii(270, desc), Tag::Bytes(34675, icc)],
+                Some(256),
+            )],
+        )
+        .unwrap();
+        let rules = crate::rules::Rules::default_rules();
+        // Every flagged field kept, as after a full sign-off.
+        let plan = CopyPlan {
+            keep: flagged_in_original(&src, &rules).into_iter().collect(),
+            ..Default::default()
+        };
+        let dst = destination(&dir.path().join("out"), &src).unwrap();
+        let r = copy(&src, &dst, &plan, &rules).unwrap();
+        assert!(!r.carried.contains_key("TIFF tag 34675"), "{r:?}");
+        let t = Tiff::open(&dst).unwrap();
+        let xml = t.description(t.first_ifd()).unwrap().unwrap();
+        roxmltree::Document::parse(&xml).unwrap();
+        assert!(
+            xml.contains("<Key>Date</Key><Value>12/01/26</Value>"),
+            "{xml}"
+        );
+    }
+
+    #[test]
+    fn xml_attr_drops_characters_xml_forbids() {
+        assert_eq!(xml_attr("a\u{0}b\u{7}<c>\td"), "ab&lt;c&gt;\td");
     }
 
     #[test]
