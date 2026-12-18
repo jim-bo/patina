@@ -77,10 +77,12 @@ impl Extension for WorkCommands {
                 "My work",
                 Menu::File,
                 obj(
-                    json!({"refresh": {"type": "boolean", "description": "Reload from the library and the servers first"}}),
+                    json!({"refresh": {"type": "boolean", "description": "Reload from the library and the servers first (default true; false gives what the start screen last showed)"}}),
                     &[],
                 ),
-                |v, args| v.my_work(args["refresh"].as_bool().unwrap_or(false)),
+                // Current by default: a cached list disagreed with review
+                // mode right after slides were added (N28, N55).
+                |v, args| v.my_work(args["refresh"].as_bool().unwrap_or(true)),
             )
             .read_only()
             .hidden()
