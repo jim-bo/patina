@@ -270,6 +270,19 @@ fn lone_slides_go_into_the_library_and_projects_live_there() {
     // same slide, with its annotation.
     let created = run(&mut h, "project.new", json!({ "name": "Study" }));
     assert_eq!(created["library"], true, "{created}");
+    // N19: a dataset naming a missing slide is not made at all.
+    let e = h
+        .state_mut()
+        .invoke(
+            "project.create-dataset",
+            &json!({ "name": "Half made", "slides": ["no-such-slide"] }),
+            Source::Agent,
+        )
+        .unwrap_err();
+    assert!(e.contains("no-such-slide"), "{e}");
+    let info = run(&mut h, "project.info", json!({}));
+    assert!(!info.to_string().contains("Half made"), "{info}");
+
     let added = run(&mut h, "project.add-slides", json!({ "paths": [dir] }));
     assert_eq!(added["added"], 1, "{added}");
     let listed = run(&mut h, "project.list-slides", json!({}));
