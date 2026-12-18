@@ -530,6 +530,10 @@ async fn publish_routes(
     Ok(())
 }
 
+/// One level of an image to render: image, level, tiles across and down,
+/// and one entry per file of each tile (a channel for multichannel images).
+type PlannedLevel = (String, u32, u64, u64, Vec<Option<u32>>);
+
 /// Render every tile of the RGB images (or of their coarsest levels)
 /// through the server's own tile route, into `OUT/tiles/`.
 async fn render_tiles(
@@ -540,7 +544,7 @@ async fn render_tiles(
     // Plan first, so a run that is too big stops before any work.
     // (image, level, across, down, channels): channels holds one entry per
     // file of each tile, a channel number for multichannel images.
-    let mut plan: Vec<(String, u32, u64, u64, Vec<Option<u32>>)> = Vec::new();
+    let mut plan: Vec<PlannedLevel> = Vec::new();
     let mut sets = BTreeMap::new();
     for image in images {
         let info: patina_core::SlideInfo =
