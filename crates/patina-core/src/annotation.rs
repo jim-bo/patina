@@ -444,7 +444,7 @@ impl PathClass {
             PathClass::new("Tumor", [200, 0, 0]),
             PathClass::new("Stroma", [150, 200, 150]),
             PathClass::new("Immune cells", [160, 90, 160]),
-            PathClass::new("Necrosis", [50, 50, 50]),
+            PathClass::new("Necrosis", [0, 180, 180]),
             PathClass::new("Other", [255, 200, 0]),
             PathClass::new("Region*", [0, 0, 180]),
             PathClass::new("Ignore*", [180, 180, 180]),
