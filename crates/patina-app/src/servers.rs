@@ -36,6 +36,9 @@ struct Saved {
     /// Empty when the token is in the credential store.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     token: String,
+    /// A view-only site: opened with no sign-in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    anonymous: bool,
 }
 
 /// A single sign-on waiting for the person.
@@ -114,6 +117,8 @@ impl ServerEntry {
             "login": self.login,
             "local": self.local,
             "signed_in": self.store.is_some(),
+            "read_only": self.store.as_ref().is_some_and(|s| s.read_only()),
+            "anonymous": self.store.as_ref().is_some_and(|s| s.is_anonymous()),
             "connecting": self.connecting(),
             "error": self.error,
             "projects": self.projects.len(),
@@ -279,6 +284,17 @@ impl Servers {
             if s.entries.iter().any(|e| e.url == sv.url) {
                 continue;
             }
+            if sv.anonymous {
+                let mut e = ServerEntry::new(sv.url.clone(), String::new());
+                e.name = sv.name;
+                let url = sv.url;
+                e.connecting = Some(Job::spawn(ctx, move || {
+                    ServerStore::anonymous(&url, &ConnectOptions::default())
+                        .map_err(|e| e.to_string())
+                }));
+                s.entries.push(e);
+                continue;
+            }
             let token = if !sv.token.is_empty() {
                 Some(sv.token.clone())
             } else if s.keychain {
@@ -402,6 +418,19 @@ impl Servers {
         Ok(&self.entries[i])
     }
 
+    /// Open a view-only site, which has no sign-in, and remember it.
+    pub fn open_view_only(&mut self, url: &str) -> Result<&ServerEntry, String> {
+        let url = normalise(url)?;
+        let store = ServerStore::anonymous(&url, &patina_remote::ConnectOptions::default())
+            .map_err(|e| e.to_string())?;
+        let i = self.entry_index(&url, "");
+        self.entries[i].connecting = None;
+        self.entries[i].waiting = None;
+        self.entries[i].connected(store);
+        self.save();
+        Ok(&self.entries[i])
+    }
+
     /// The entry for `url`, added if new.
     fn entry_index(&mut self, url: &str, login: &str) -> usize {
         match self.entries.iter().position(|e| e.url == url) {
@@ -425,6 +454,8 @@ impl Servers {
             "name": info.name,
             "sign_in": info.sign_in,
             "providers": info.providers,
+            "read_only": info.read_only,
+            "anonymous": info.anonymous,
         }))
     }
 
@@ -613,7 +644,17 @@ impl Servers {
             .iter()
             .filter(|e| !e.local)
             .filter_map(|e| {
-                let token = e.store.as_ref()?.token().to_owned();
+                let store = e.store.as_ref()?;
+                if store.is_anonymous() {
+                    return Some(Saved {
+                        url: e.url.clone(),
+                        login: String::new(),
+                        name: e.name.clone(),
+                        token: String::new(),
+                        anonymous: true,
+                    });
+                }
+                let token = store.token().to_owned();
                 #[cfg(not(target_arch = "wasm32"))]
                 let kept = self.keychain && crate::keychain::save(&e.url, &e.login, &token);
                 #[cfg(target_arch = "wasm32")]
@@ -623,6 +664,7 @@ impl Servers {
                     login: e.login.clone(),
                     name: e.name.clone(),
                     token: if kept { String::new() } else { token },
+                    anonymous: false,
                 })
             })
             .collect();

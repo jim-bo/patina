@@ -54,6 +54,13 @@ pub struct ServerInfo {
     /// `files` otherwise (and on older servers).
     #[serde(default)]
     pub slide_sources: String,
+    /// The server refuses every change: hide editing and analysis.
+    #[serde(default)]
+    pub read_only: bool,
+    /// Nobody signs in (a published view-only site): connect with
+    /// [`ServerStore::anonymous`].
+    #[serde(default)]
+    pub anonymous: bool,
 }
 
 /// A single sign-on provider a server offers.
@@ -98,6 +105,21 @@ pub struct Me {
 }
 
 impl Me {
+    /// Whoever looks at a view-only site: no account, no groups.
+    pub fn visitor() -> Self {
+        Self {
+            user: User {
+                id: 0,
+                login: String::new(),
+                display_name: "Visitor".into(),
+                admin: false,
+                disabled: false,
+            },
+            groups: Vec::new(),
+            terms: None,
+        }
+    }
+
     /// The server's terms of use, when they have yet to be accepted.
     pub fn terms_pending(&self) -> Option<&TermsState> {
         self.terms.as_ref().filter(|t| t.accepted_at.is_none())
@@ -222,6 +244,10 @@ pub struct ServerStore {
     agent: Agent,
     /// The PHI rules the server said it checks under.
     phi_rules: Option<patina_core::phi_rules::Current>,
+    /// The server takes no changes ([`ServerInfo::read_only`]).
+    read_only: bool,
+    /// Nobody is signed in ([`ServerInfo::anonymous`]).
+    anonymous: bool,
 }
 
 #[derive(Deserialize)]
@@ -278,6 +304,22 @@ impl ServerStore {
         )?;
         let r: LoginReply = parse(&bytes)?;
         Self::connect(base, r.token, agent)
+    }
+
+    /// Open a view-only site, where nobody signs in
+    /// ([`ServerInfo::anonymous`]). Fails on a server that wants a sign-in.
+    pub fn anonymous(url: &str, opts: &ConnectOptions) -> Result<Self> {
+        let s = Self::connect(
+            url.trim_end_matches('/').to_owned(),
+            String::new(),
+            Agent::new(opts)?,
+        )?;
+        if !s.anonymous {
+            return Err(PatinaError::Unauthorized(
+                "this server needs a sign-in".into(),
+            ));
+        }
+        Ok(s)
     }
 
     /// Use a token from an earlier sign-in.
@@ -350,25 +392,42 @@ impl ServerStore {
             )?
             .1,
         )?;
-        let me: Me = parse(
-            &call(
-                &agent,
-                "GET",
-                &format!("{base}/api/v1/me"),
-                Some(&token),
-                None,
-                "",
+        // A view-only site has no accounts: everyone is a visitor.
+        let me: Me = if info.anonymous {
+            Me::visitor()
+        } else {
+            parse(
+                &call(
+                    &agent,
+                    "GET",
+                    &format!("{base}/api/v1/me"),
+                    Some(&token),
+                    None,
+                    "",
+                )?
+                .1,
             )?
-            .1,
-        )?;
+        };
         Ok(Self {
             base,
             name: info.name,
-            token,
+            token: if info.anonymous { String::new() } else { token },
             me,
             agent,
             phi_rules: info.phi_rules,
+            read_only: info.read_only || info.anonymous,
+            anonymous: info.anonymous,
         })
+    }
+
+    /// The server takes no changes: editing and analysis are hidden.
+    pub fn read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// A view-only site: nobody is signed in.
+    pub fn is_anonymous(&self) -> bool {
+        self.anonymous
     }
 
     pub fn url(&self) -> &str {
@@ -982,11 +1041,17 @@ impl ProjectStore for ServerStore {
     }
 
     async fn query_slides(&self, project: &ProjectId, query: &SlideQuery) -> Result<Vec<Slide>> {
-        let mut v: Vec<Slide> = self.req(
-            "POST",
-            &format!("{}/slides/query", Self::p(project)),
-            Some(serde_json::to_value(query).map_err(http_err)?),
-        )?;
+        let path = format!("{}/slides/query", Self::p(project));
+        let mut v: Vec<Slide> = if self.anonymous {
+            // A view-only site holds one answer, every slide; filter here.
+            query.apply(self.req("GET", &path, None)?)
+        } else {
+            self.req(
+                "POST",
+                &path,
+                Some(serde_json::to_value(query).map_err(http_err)?),
+            )?
+        };
         for s in &mut v {
             self.absolute(&mut s.uri);
         }

@@ -2011,6 +2011,25 @@ pub(crate) fn p_id(h: &Handle) -> String {
     h.store.id().to_owned()
 }
 
+/// Every slide's full record, in name order: what `POST .../slides/query`
+/// answers with no filter. A read-only copy of the server (`publish-static`)
+/// keeps this one answer, and clients filter it themselves there.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/query",
+    tag = "slides",
+    summary = "Every slide's full record, in name order (the query with no filter)",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<Slide>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn all_slides(
+    st: St,
+    c: Caller,
+    p: UrlPath<String>,
+) -> ApiResult<Json<Vec<Slide>>> {
+    query_slides(st, c, p, Json(SlideQuery::default())).await
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/projects/{p}/slides/query",
@@ -3626,7 +3645,10 @@ pub fn api(server: Arc<Server>) -> Router {
             &format!("{project}/slides"),
             get(list_slides).post(add_slide),
         )
-        .route(&format!("{project}/slides/query"), post(query_slides))
+        .route(
+            &format!("{project}/slides/query"),
+            get(all_slides).post(query_slides),
+        )
         .route(&format!("{project}/slides/remove"), post(remove_slides))
         .route(&format!("{project}/slides/register"), post(register_slides))
         .route(&format!("{project}/phi"), get(list_phi).put(set_phi))

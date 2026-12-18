@@ -103,6 +103,20 @@ impl Extension for ServerCommands {
         );
         r.add(
             Command::with_args(
+                "server.open-view-only",
+                "Open a view-only site",
+                Menu::File,
+                obj(
+                    json!({"url": {"type": "string", "description": "The site's address"}}),
+                    &["url"],
+                ),
+                |v, args| v.open_view_only(&need(args, "url")?),
+            )
+            .hidden()
+            .describe("Open a view-only Patina site (anonymous is true in server.sign-in-methods): no account, no sign-in; its projects can be looked at but not changed. It is remembered like a server."),
+        );
+        r.add(
+            Command::with_args(
                 "server.sign-in-methods",
                 "Sign-in methods",
                 Menu::File,
@@ -114,7 +128,7 @@ impl Extension for ServerCommands {
             )
             .read_only()
             .hidden()
-            .describe("What a server offers for signing in, before signing in: password and single sign-on, with each provider's id and label."),
+            .describe("What a server offers for signing in, before signing in: password and single sign-on, with each provider's id and label; anonymous is true for a view-only site that needs no sign-in (server.open-view-only), read_only when it takes no changes."),
         );
         r.add(
             Command::with_args(

@@ -134,6 +134,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::studies::case_info,
         crate::studies::case_tile,
         crate::studies::case_associated,
+        crate::server::all_slides,
         crate::server::query_slides,
         crate::server::remove_slides,
         crate::server::register_slides,

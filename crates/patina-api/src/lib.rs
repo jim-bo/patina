@@ -487,6 +487,13 @@ pub trait Viewer {
         Err("servers are not available here".into())
     }
 
+    /// Open a view-only site, which has no sign-in. Returns the server as
+    /// JSON.
+    fn open_view_only(&mut self, url: &str) -> Result<Value, String> {
+        let _ = url;
+        Err("servers are not available here".into())
+    }
+
     /// Try a server as a guest (one with `[guests]`): a new account with no
     /// password. Returns the server as JSON.
     fn sign_in_guest(&mut self, url: &str) -> Result<Value, String> {

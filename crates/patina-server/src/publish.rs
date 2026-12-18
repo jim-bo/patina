@@ -222,15 +222,15 @@ fn write_atomic(file: &Path, body: &[u8]) -> Result<(), String> {
     std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// What a visitor's access to a published project looks like: they may
-/// view it and nothing else.
+/// What a visitor's access to a published project looks like: a member of
+/// a read-only group, who may view it and nothing else.
 fn anonymous_access(access: &Value) -> Value {
     json!({
         "user": "",
         "owner": access.get("owner").cloned().unwrap_or(Value::Null),
         "group": access.get("group").cloned().unwrap_or(Value::Null),
         "level": "read-only",
-        "role": Value::Null,
+        "role": "member",
         "admin": false,
     })
 }
@@ -428,6 +428,8 @@ async fn publish_routes(
         }
         let slides = slide_lists[id].clone();
         p.put_json(&format!("{base}/slides"), &slides)?;
+        // Every slide's full record; clients filter it themselves here.
+        p.copy(&format!("{base}/slides/query"), false).await?;
         for s in slides.as_array().into_iter().flatten() {
             let Some(sid) = s["id"].as_str() else {
                 continue;
