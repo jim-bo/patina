@@ -377,6 +377,44 @@ pub fn builtin() -> Vec<Entry> {
         .collect()
 }
 
+/// The locks committed under `catalog/locks/`, compiled in, so a fresh
+/// install can plan, list and open the built-in datasets' slides without
+/// listing their buckets first (N35).
+const BUILTIN_LOCKS: &[(&str, &str)] = &[
+    (
+        "camelyon16@2016.1.lock.tsv",
+        include_str!("../../../catalog/locks/camelyon16@2016.1.lock.tsv"),
+    ),
+    (
+        "orion-crc@2023.1.lock.tsv",
+        include_str!("../../../catalog/locks/orion-crc@2023.1.lock.tsv"),
+    ),
+    (
+        "tcga-chol@2026-12-13.lock.tsv",
+        include_str!("../../../catalog/locks/tcga-chol@2026-12-13.lock.tsv"),
+    ),
+    (
+        "tcga-dlbc@2026-12-13.lock.tsv",
+        include_str!("../../../catalog/locks/tcga-dlbc@2026-12-13.lock.tsv"),
+    ),
+    (
+        "tcga-uvm@2026-12-13.lock.tsv",
+        include_str!("../../../catalog/locks/tcga-uvm@2026-12-13.lock.tsv"),
+    ),
+];
+
+/// The lock that ships with Patina for `entry`'s id and version, or one
+/// made from its slide table (IDC entries); `None` when it must be
+/// resolved by listing its source.
+pub fn builtin_lock(entry: &Entry) -> Option<Lock> {
+    let name = entry.lock_name();
+    if let Some((_, text)) = BUILTIN_LOCKS.iter().find(|(n, _)| *n == name) {
+        return Lock::parse(text).ok();
+    }
+    table::table(entry).ok().flatten()?;
+    resolve_table(entry).ok()
+}
+
 /// Entries in a folder of `*.toml` files (a group's own catalog). Files
 /// that do not parse are reported, not skipped silently.
 pub fn load_dir(dir: &Path) -> (Vec<Entry>, Vec<String>) {
@@ -597,6 +635,11 @@ mod committed_locks {
             let lock = Lock::parse(&text).unwrap();
             let entry = find(&entries, &lock.catalog).unwrap();
             assert_eq!(file, entry.lock_name());
+            assert_eq!(
+                builtin_lock(entry).as_ref(),
+                Some(&lock),
+                "{file} is compiled in"
+            );
             assert_eq!(lock.slide_totals().0, slides, "{file}");
             // Rebuild the lock from its own listing: same rows.
             let listing = Listing {
