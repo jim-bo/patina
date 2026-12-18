@@ -34,6 +34,40 @@ struct Bridge {
 
 thread_local! {
     static BRIDGE: RefCell<Option<Bridge>> = const { RefCell::new(None) };
+    /// The tab in the server's viewer relay, as `patina.js` reports it:
+    /// `off`, `connecting`, `connected <id>`, `busy <ms>`, `retrying <why>`.
+    static RELAY: RefCell<String> = RefCell::new("off".into());
+}
+
+/// Ask `patina.js` to join (or leave) the server's viewer relay.
+pub(crate) fn set_relay(on: bool) {
+    let Some(w) = web_sys::window() else { return };
+    let init = web_sys::CustomEventInit::new();
+    let detail = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&detail, &"on".into(), &JsValue::from_bool(on));
+    init.set_detail(&detail);
+    if let Ok(ev) = web_sys::CustomEvent::new_with_event_init_dict("patina-relay", &init) {
+        let _ = w.dispatch_event(&ev);
+    }
+    if on {
+        RELAY.with(|r| *r.borrow_mut() = "connecting".into());
+    }
+}
+
+/// Where the tab stands in the relay.
+pub(crate) fn relay_status() -> String {
+    RELAY.with(|r| r.borrow().clone())
+}
+
+/// `patina.js` reports the relay's state; the viewer shows it.
+#[wasm_bindgen]
+pub fn patina_relay_status(status: String) {
+    RELAY.with(|r| *r.borrow_mut() = status);
+    BRIDGE.with(|b| {
+        if let Some(b) = b.borrow().as_ref() {
+            b.ctx.request_repaint();
+        }
+    });
 }
 
 /// Start the viewer on `<canvas id="patina">`. Called by `main`.

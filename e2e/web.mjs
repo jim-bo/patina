@@ -246,6 +246,31 @@ try {
   }
   check(saved, "the annotation was not saved to the server");
 
+  step = "an agent drives the tab through the server's viewer relay";
+  check((await api("GET", "/viewers")).viewers.length === 0, "a tab joined the relay before it was asked to");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("patina-relay", { detail: { on: true } })));
+  let viewers = [];
+  for (let i = 0; i < 50 && !viewers.length; i++) {
+    viewers = (await api("GET", "/viewers")).viewers;
+    if (!viewers.length) await new Promise((r) => setTimeout(r, 200));
+  }
+  check(viewers.length === 1 && viewers[0].kind === "web", `the tab is not in the relay: ${JSON.stringify(viewers)}`);
+  const opened = await api("POST", "/viewers/open", { project: pid, slide, region: [0, 0, 4000, 3000] });
+  check(!opened.isError, `open_in_viewer: ${JSON.stringify(opened)}`);
+  const relayShot = await api("POST", "/viewers/call", { tool: "screenshot", arguments: { max_size: 256 } });
+  check(relayShot.content?.[0]?.type === "image", `relayed screenshot: ${JSON.stringify(relayShot).slice(0, 300)}`);
+  const relayState = await api("POST", "/viewers/call", { tool: "state_get" });
+  check(!relayState.isError, `state_get: ${JSON.stringify(relayState).slice(0, 300)}`);
+  // The tab offers the browser's tools only: nothing that reaches files.
+  const tabTools = (await api("GET", "/viewers/-")).tools.map((t) => t.name);
+  check(!tabTools.includes("file_open_path"), "the tab offered file_open_path");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("patina-relay", { detail: { on: false } })));
+  for (let i = 0; i < 50 && viewers.length; i++) {
+    viewers = (await api("GET", "/viewers")).viewers;
+    if (viewers.length) await new Promise((r) => setTimeout(r, 200));
+  }
+  check(!viewers.length, "the tab stayed in the relay after it was turned off");
+
   step = "CSRF";
   const forged = await page.evaluate(async () => (await fetch("/api/v1/groups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "x", level: "private" }) })).status);
   check(forged === 403, `a write without the CSRF header got ${forged}`);
