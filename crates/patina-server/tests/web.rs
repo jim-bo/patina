@@ -251,6 +251,35 @@ fn sessions_end_when_idle_or_expired() {
     assert!(db.user_for_token("old").unwrap().is_none());
 }
 
+/// N41: a token the server never issued said "the sign-in has expired".
+#[test]
+fn a_wrong_token_is_not_an_expired_one() {
+    let t = start(plain);
+    let u = t.server.db.user_by_login("admin").unwrap();
+    t.server
+        .db
+        .add_session(
+            u.id,
+            &patina_server::auth::token_hash("old"),
+            "",
+            Some("2000-01-01T00:00:00Z"),
+            None,
+        )
+        .unwrap();
+    let ask = |token: &str| {
+        let r = send(
+            "GET",
+            &format!("{}/api/v1/projects", t.url),
+            &[("authorization", &format!("Bearer {token}"))],
+            None,
+        );
+        assert_eq!(r.status, 401);
+        r.json()["message"].as_str().unwrap().to_owned()
+    };
+    assert!(ask("typo").contains("invalid token"), "{}", ask("typo"));
+    assert!(ask("old").contains("expired"), "{}", ask("old"));
+}
+
 #[test]
 fn schema_1_databases_are_upgraded() {
     let dir = tempfile::tempdir().unwrap();

@@ -354,12 +354,38 @@ fn an_agent_builds_and_exports_a_figure_from_project_slides() {
     // 183 mm at 96 dpi.
     assert!((690..=693).contains(&prev.width()), "{}", prev.width());
 
-    // PNG at 150 dpi: an image, with the record beside it.
+    // By default an export is a record with a download link, not the
+    // file: print files are megabytes (N52).
     let r = call(
         &t,
         at,
         "export_figure",
         fig(json!({"format": "png", "dpi": 150})),
+    );
+    let rec = ok(&r).clone();
+    assert_eq!(r["content"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(rec["file"], "figure-2.png");
+    assert!(rec["bytes"].as_u64().unwrap() > 1000, "{rec}");
+    let link = rec["download"].as_str().unwrap().to_owned();
+    assert!(
+        link.starts_with("http") && link.ends_with("/export?format=png&dpi=150"),
+        "{link}"
+    );
+    let mut resp = agent()
+        .get(&link)
+        .header("authorization", format!("Bearer {at}"))
+        .call()
+        .unwrap();
+    let body = resp.body_mut().read_to_vec().unwrap();
+    assert_eq!(body.len() as u64, rec["bytes"].as_u64().unwrap());
+    assert!(body.starts_with(b"\x89PNG"));
+
+    // PNG at 150 dpi, inline: an image, with the record beside it.
+    let r = call(
+        &t,
+        at,
+        "export_figure",
+        fig(json!({"format": "png", "dpi": 150, "inline": true})),
     );
     let rec = ok(&r).clone();
     assert_eq!(rec["dpi"], 150.0);
@@ -413,6 +439,20 @@ fn an_agent_builds_and_exports_a_figure_from_project_slides() {
         .filter(|&(xx, yy)| near(px(xx, yy), YELLOW, 30))
         .count();
     assert!(yellow > 50, "no inset box: {yellow} yellow pixels");
+    // The multiplex panel, with no display saved, is ranged like the
+    // viewer's Auto, not over the whole pixel type: the PanCK ramp (0 to
+    // 127 of 255) would show at half brightness, and 16-bit channels
+    // nearly black (N51). A flat channel keeps the full range.
+    let methods = rec["methods"].as_str().unwrap();
+    assert!(methods.contains("PanCK red display range"), "{methods}");
+    assert!(
+        !methods.contains("PanCK red display range 0-255"),
+        "{methods}"
+    );
+    assert!(
+        methods.contains("DAPI blue display range 0-255"),
+        "{methods}"
+    );
 
     // SVG comes back as an embedded file; colour-blindness previews are
     // raster only.
@@ -420,7 +460,7 @@ fn an_agent_builds_and_exports_a_figure_from_project_slides() {
         &t,
         at,
         "export_figure",
-        fig(json!({"format": "svg", "dpi": 150})),
+        fig(json!({"format": "svg", "dpi": 150, "inline": true})),
     );
     assert!(r["isError"].is_null(), "{r}");
     let res = &r["content"][1]["resource"];
@@ -441,6 +481,17 @@ fn an_agent_builds_and_exports_a_figure_from_project_slides() {
         ))
         .contains("PNG or TIFF")
     );
+    // A file over 5 MB is not returned inline even when asked; the link is.
+    let r = call(
+        &t,
+        at,
+        "export_figure",
+        fig(json!({"format": "tiff", "dpi": 600, "inline": true})),
+    );
+    let rec = ok(&r).clone();
+    assert_eq!(r["content"].as_array().unwrap().len(), 1, "{rec}");
+    assert!(rec["note"].as_str().unwrap().contains("5 MB"), "{rec}");
+    assert!(rec["download"].as_str().unwrap().contains("format=tiff"));
     // An export too big for the server is refused before anything is read.
     assert!(err(&call(&t, at, "export_figure", fig(json!({"dpi": 1200})))).contains("lower dpi"));
 

@@ -357,7 +357,10 @@ fn register(r: &mut Registry) {
                     .collect();
                 Ok(json!({
                     "count": d.len(),
-                    "cells": d.items().iter().filter(|x| x.is_cell()).count(),
+                    // Every detection is one cell, as Explore counts them; some also
+                    // carry a cell outline around the nucleus (N64).
+                    "cells": d.len(),
+                    "cell_outlines": d.items().iter().filter(|x| x.is_cell()).count(),
                     "classes": d.class_counts(),
                     "measurements": cols,
                     "runs": d.runs,
@@ -667,6 +670,9 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         })?,
     };
     det.available()?;
+    if let Some(info) = v.slide_info() {
+        det.fits(&info.channels)?;
+    }
     let region = region_arg(v, args)?;
     let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
     if on_server {

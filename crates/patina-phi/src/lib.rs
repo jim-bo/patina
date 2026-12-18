@@ -81,7 +81,7 @@ pub enum Severity {
 pub struct Finding {
     /// Where, as an inventory location.
     pub location: String,
-    /// What it is: a rule's kind (`date`, `label-image`, `aperio-field`), a
+    /// What it is: a rule's kind (`date`, `label-image`, `uid`), a
     /// detector's (`accession`, `mrn`, `site:<name>`), or `unclassified`.
     pub kind: String,
     pub severity: Severity,
@@ -113,11 +113,21 @@ fn group_key(location: &str) -> String {
         regex::Regex::new(r"(ifd|sub|exif|gps|interop|file|text|writing|barcode|ink)\[\d+\]|/\d+/")
             .expect("group regex")
     });
-    RE.replace_all(location, |c: &regex::Captures| match c.get(1) {
-        Some(k) => format!("{}[*]", k.as_str()),
-        None => "/*/".to_owned(),
-    })
-    .into_owned()
+    let key = RE
+        .replace_all(location, |c: &regex::Captures| match c.get(1) {
+            Some(k) => format!("{}[*]", k.as_str()),
+            None => "/*/".to_owned(),
+        })
+        .into_owned();
+    // A VMS names each tile file (`ImageFile(1,0)`); the same date in
+    // each tile's name is one finding (N6).
+    static TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^(ini/.*)\(\d+(?:,\d+)*\)$").expect("tile regex")
+    });
+    match TILE.captures(&key) {
+        Some(c) => c[1].to_owned(),
+        None => key,
+    }
 }
 
 /// Enough about the file to notice that it changed since the check. The
@@ -399,9 +409,13 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
     let mut push = |f: Finding| {
         let key = group_key(&f.location);
         if let Some(o) = out.iter_mut().find(|o| {
-            // Everything read on one image is one finding; elsewhere the
-            // same value in another page or instance is.
-            let same_value = o.excerpt == f.excerpt || f.location.starts_with("image/");
+            // Everything read on one image is one finding, and so is a
+            // DICOM field in every instance (each holds its own UIDs and
+            // times, and a reviewer answers for the field, not the file);
+            // elsewhere the same value in another page is.
+            let same_value = o.excerpt == f.excerpt
+                || f.location.starts_with("image/")
+                || f.location.starts_with("dicom/");
             o.kind == f.kind && same_value && group_key(&o.location) == key
         }) {
             if o.location != f.location {
@@ -613,6 +627,36 @@ mod tests {
         }
     }
 
+    /// N6: a VMS names each of its tile files, and each name carries the
+    /// scan date: found once, not once per tile.
+    #[test]
+    fn a_vms_tile_list_is_one_finding() {
+        let rules = Rules::default_rules();
+        let mut items = vec![item(
+            "ini/[Virtual Microscope Specimen]/ImageFile",
+            "CMU-1-40x - 2010-01-12 13.24.05.jpg",
+        )];
+        for x in 0..4 {
+            for y in 0..3 {
+                items.push(item(
+                    &format!("ini/[Virtual Microscope Specimen]/ImageFile({x},{y})"),
+                    &format!("CMU-1-40x - 2010-01-12 13.24.05({x},{y}).jpg"),
+                ));
+            }
+        }
+        let (f, _) = evaluate(&items, &rules);
+        // The date and the time in the name, once each for all 13 files.
+        assert_eq!(f.len(), 2, "{f:?}");
+        assert!(
+            f.iter().all(|f| f.kind == "date" && f.repeats == 13),
+            "{f:?}"
+        );
+        assert_eq!(
+            group_key("dicom/file[0]/(0010,0020)"),
+            "dicom/file[*]/(0010,0020)"
+        );
+    }
+
     #[test]
     fn evaluation_follows_the_rules() {
         let rules = Rules::default_rules();
@@ -636,7 +680,7 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("tiff/ifd[0]/tag 270/aperio/Filename", "aperio-field"),
+                ("tiff/ifd[0]/tag 270/aperio/Filename", "identifier"),
                 ("name", "accession"),
                 ("image/label", "label-image"),
                 ("tiff/ifd[0]/tag 270/aperio/Mystery", "unclassified"),

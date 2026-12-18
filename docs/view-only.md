@@ -70,8 +70,11 @@ seen Patina. It shows one of the published slides live at the top (the
 `patina:hero` meta tag names it; else the first brightfield slide), then a
 gallery of every published slide, read from `/api/v1/projects` when the
 page loads, so a new snapshot changes it with no edit. Each card is titled
-with its project's name and description (what the example shows), and a
-multiplex slide's picture is drawn from its channels. A card opens its
+with its project's name and description (what the example shows); where a
+project has several slides, the title names the slide's part of the project
+name ("ORION colorectal cancer: H&E"). A multiplex slide's picture is drawn
+from its channels. The live slide zooms with Ctrl or ⌘ and the scroll wheel
+(or a trackpad pinch), so plain scrolling moves the page past it. A card opens its
 slide in the web viewer with the viewer's own address,
 `/app/#project=ID&slide=ID` (see [the browser build](web.md)).
 
@@ -82,8 +85,12 @@ same tiles as the web viewer and draws a coarser level where a finer tile
 is not on the site. A multiplex slide shows up to four channels, picked by
 name (nuclei blue, then epithelium green, immune cells magenta and
 stroma or vessels orange), each scaled between levels read from its
-coarsest tile; the channel tiles come from the tile server. The web viewer itself is not
-built for phone screens yet.
+coarsest tile; the channel tiles come from the tile server. The quick look
+draws the slide's annotations and, for a slide with detections, a density
+map of where the cells are: `publish-static` writes
+`{slide}/detections/density` (cell counts on a grid of about 200 squares
+across), since a phone cannot load a whole detections file. One button
+hides them. The web viewer itself is not built for phone screens yet.
 
 ### Without a computer of your own
 

@@ -161,9 +161,42 @@ pub fn choose(entry: &Entry, lock: &Lock, args: &Value) -> Result<Vec<LockRow>, 
         .map(|r| r.lock.clone())
         .collect();
     if picked.is_empty() {
-        return Err(format!("{} has no slides that match", entry.id));
+        return Err(no_match(entry, lock, args, &wanted));
     }
     Ok(picked)
+}
+
+/// Why nothing matched, with what the dataset's names look like, so the
+/// next try can do better (N36: "C3L" in a study whose cases are named
+/// 01CO001 gave a bare "no slides that match").
+fn no_match(entry: &Entry, lock: &Lock, args: &Value, wanted: &[&str]) -> String {
+    let rows = crate::slide_rows(entry, lock);
+    let mut cases: Vec<&str> = rows.iter().map(|r| r.lock.case.as_str()).collect();
+    cases.sort_unstable();
+    cases.dedup();
+    let asked: Vec<String> = ["filter", "where"]
+        .iter()
+        .filter_map(|k| args[*k].as_str().filter(|s| !s.trim().is_empty()))
+        .map(|s| format!("{s:?}"))
+        .chain(wanted.iter().map(|w| format!("slide {w:?}")))
+        .collect();
+    let example = |v: &[&str]| v.iter().take(3).copied().collect::<Vec<_>>().join(", ");
+    let slides: Vec<&str> = rows.iter().map(|r| r.lock.slide.as_str()).collect();
+    format!(
+        "{} has no slides that match {}. Its {} slides are in {} cases named like {} (slides like {}); \
+         a word matches part of a case, slide, label or stain, and field:value matches a column exactly \
+         (catalog.slides lists them)",
+        entry.id,
+        if asked.is_empty() {
+            "that".to_owned()
+        } else {
+            asked.join(" and ")
+        },
+        rows.len(),
+        cases.len(),
+        example(&cases),
+        example(&slides),
+    )
 }
 
 /// The layers `args` asks for (`layers`: ids), or all of the entry's.
@@ -376,6 +409,20 @@ mod tests {
         assert_eq!(b[1].2["source"], "catalog:tcga-uvm");
         assert_eq!(b[1].2["slides"][0]["metadata"]["Catalog"], "tcga-uvm 1");
         assert!(b[0].2.get("dataset").is_none());
+    }
+
+    /// N36: a filter that matches nothing says what the names look like.
+    #[test]
+    fn no_match_shows_what_names_look_like() {
+        let (e, lock) = uvm();
+        let err = choose(&e, &lock, &json!({"filter": "C3L"})).unwrap_err();
+        assert!(err.contains("\"C3L\""), "{err}");
+        assert!(
+            err.contains("30 slides are in 15 cases named like C0, C1, C10"),
+            "{err}"
+        );
+        assert!(err.contains("slides like s0, s1, s2"), "{err}");
+        assert!(choose(&e, &lock, &json!({"filter": "c1"})).is_ok());
     }
 
     #[test]

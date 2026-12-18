@@ -48,13 +48,9 @@ fn aperio_fields_and_file_names_are_found_and_masked() {
     write_tiff(&path, &[Page::grey(16, 16, vec![Tag::Ascii(270, desc)])]).unwrap();
     let r = check(&path, &Rules::default_rules());
     assert_eq!(r.status, Status::Flagged);
-    assert!(
-        has(&r, "aperio/Filename", "aperio-field"),
-        "{:?}",
-        kinds(&r)
-    );
-    assert!(has(&r, "aperio/Date", "aperio-field"));
-    assert!(has(&r, "aperio/User", "aperio-field"));
+    assert!(has(&r, "aperio/Filename", "identifier"), "{:?}", kinds(&r));
+    assert!(has(&r, "aperio/Date", "date"));
+    assert!(has(&r, "aperio/User", "person"));
     assert!(has(&r, "name", "accession"));
     assert!(has(&r, "aperio/Mystery Field", "unclassified"));
     assert!(
@@ -214,6 +210,101 @@ fn dicom_attributes_and_label_instances_are_found() {
         .unwrap();
     assert_eq!(name.repeats, 2);
     assert_masked(&r, &["Doe^Jane", "0099123", "S24-01234"]);
+}
+
+/// N5: a DICOM pyramid of several instances, each with its own UIDs and
+/// times, gave one high finding per UID per file. Each field is now one
+/// finding however many files hold it, and UIDs are low.
+#[test]
+fn dicom_uids_and_times_count_once_per_field() {
+    use dicom_core::VR;
+    use dicom_dictionary_std::{tags, uids};
+    use dicom_object::{FileMetaTableBuilder, InMemDicomObject};
+
+    let d = dir();
+    let folder = d.path().join("pyramid");
+    std::fs::create_dir(&folder).unwrap();
+    let files = 6;
+    for i in 0..files {
+        let mut o = InMemDicomObject::new_empty();
+        o.put_str(
+            tags::SOP_CLASS_UID,
+            VR::UI,
+            uids::VL_WHOLE_SLIDE_MICROSCOPY_IMAGE_STORAGE,
+        );
+        o.put_str(
+            tags::SOP_INSTANCE_UID,
+            VR::UI,
+            format!("1.2.276.0.7230010.3.1.4.{i}11"),
+        );
+        o.put_str(
+            tags::STUDY_INSTANCE_UID,
+            VR::UI,
+            "1.2.276.0.7230010.3.1.2.8",
+        );
+        o.put_str(
+            tags::SERIES_INSTANCE_UID,
+            VR::UI,
+            "1.2.276.0.7230010.3.1.3.9",
+        );
+        o.put_str(
+            tags::FRAME_OF_REFERENCE_UID,
+            VR::UI,
+            "1.2.276.0.7230010.3.1.5.7",
+        );
+        o.put_str(
+            tags::DIMENSION_ORGANIZATION_UID,
+            VR::UI,
+            format!("1.2.276.0.7230010.3.1.6.{i}"),
+        );
+        o.put_str(
+            tags::ACQUISITION_DATE_TIME,
+            VR::DT,
+            format!("2019052114{i}000"),
+        );
+        o.put_str(tags::CONTENT_TIME, VR::TM, format!("14{i}000"));
+        o.put_str(tags::STUDY_DATE, VR::DA, "20190521");
+        o.put_str(tags::MODALITY, VR::CS, "SM");
+        o.put_str(tags::IMAGE_TYPE, VR::CS, "ORIGINAL\\PRIMARY\\VOLUME\\NONE");
+        let f = o
+            .with_meta(
+                FileMetaTableBuilder::new()
+                    .transfer_syntax(uids::EXPLICIT_VR_LITTLE_ENDIAN)
+                    .media_storage_sop_instance_uid(format!("1.2.276.0.7230010.3.1.4.{i}11")),
+            )
+            .unwrap();
+        f.write_to_file(folder.join(format!("{i}.dcm"))).unwrap();
+    }
+    let r = check(&folder, &Rules::default_rules());
+    assert_eq!(r.format, "dicom");
+    // One finding per field, each counting every file.
+    let instance = r
+        .findings
+        .iter()
+        .find(|f| f.location.ends_with("(0008,0018)"))
+        .unwrap_or_else(|| panic!("{:?}", kinds(&r)));
+    assert_eq!(instance.kind, "uid");
+    assert_eq!(instance.severity, patina_phi::Severity::Low);
+    assert_eq!(instance.repeats, files);
+    let acquired = r
+        .findings
+        .iter()
+        .find(|f| f.location.ends_with("(0008,002A)"))
+        .unwrap();
+    assert_eq!((acquired.kind.as_str(), acquired.repeats), ("date", files));
+    let mut fields: Vec<&str> = r
+        .findings
+        .iter()
+        .map(|f| f.location.rsplit('/').next().unwrap())
+        .collect();
+    fields.sort_unstable();
+    let n = fields.len();
+    fields.dedup();
+    assert_eq!(n, fields.len(), "one finding per field: {:?}", kinds(&r));
+    // Before: 6 files x 7 fields = 42 high findings. Now only the three
+    // dates are high, once each.
+    assert_eq!(r.high(), 3, "{:?}", kinds(&r));
+    assert!(r.findings.len() <= 10, "{:?}", kinds(&r));
 }
 
 #[test]
