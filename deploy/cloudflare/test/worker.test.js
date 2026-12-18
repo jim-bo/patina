@@ -49,7 +49,7 @@ async function publish(bucket, version, routes) {
     await bucket.put(`blobs/${hash}`, bytes);
     entries[path] = { blob: `blobs/${hash}`, content_type: r.type ?? "application/json", bytes: bytes.length, ...(r.status ? { status: r.status } : {}) };
   }
-  const m = { format: 1, version, created_at: "", patina: "0.2.0", server_name: "Demo", projects: ["p1"], images: [IMAGE], catalog: ["camelyon16"], routes: entries };
+  const m = { format: 1, version, created_at: "", patina: "0.2.0", server_name: "Demo", projects: ["p1"], images: [IMAGE], image_uris: { [IMAGE]: "s3://open/slide.svs" }, catalog: ["camelyon16"], routes: entries };
   await bucket.put(`manifests/${version}.json`, JSON.stringify(m));
   await bucket.put("current.json", JSON.stringify({ format: 1, version, manifest: `manifests/${version}.json` }));
 }
@@ -168,8 +168,8 @@ test("cached tiles are served; others come from the origin once", async () => {
   env.TILE_ORIGIN = "https://origin.example/";
   const asked = [];
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(String(url));
+  globalThis.fetch = async (url, init) => {
+    asked.push(`${url} ${new Headers(init?.headers).get("x-patina-uri")}`);
     return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } });
   };
   try {
@@ -178,7 +178,7 @@ test("cached tiles are served; others come from the origin once", async () => {
     await c.done();
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("content-type"), "image/png");
-    assert.deepEqual(asked, [`https://origin.example${path}?c=0,3`]);
+    assert.deepEqual(asked, [`https://origin.example${path}?c=0,3 s3://open/slide.svs`]);
     const kept = env.TILES.objects.get(`tiles/${IMAGE}/3/1/2.c0,3`);
     assert.equal(kept.httpMetadata.contentType, "image/png");
     // Bad channel lists and images not in the snapshot never reach it.
@@ -188,6 +188,30 @@ test("cached tiles are served; others come from the origin once", async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("tiles not cached come from the image's own container", async () => {
+  const path = `/api/v1/images/${IMAGE}/tiles/0/0/0`;
+  const asked = [];
+  env.TILE_SERVER = {
+    getByName(name) {
+      return {
+        fetch: async (req) => {
+          asked.push([name, req.url, req.headers.get("x-patina-uri")]);
+          return new Response(new Uint8Array([0xff, 0xd8, 9]), { headers: { "content-type": "image/jpeg" } });
+        },
+      };
+    },
+  };
+  const c = ctx();
+  const r = await worker.fetch(new Request(`https://patina.example${path}`), env, c);
+  await c.done();
+  assert.equal(r.status, 200);
+  assert.deepEqual(asked, [[IMAGE, `http://tiles${path}`, "s3://open/slide.svs"]]);
+  // Kept, so the container is not asked again.
+  assert.ok(env.TILES.objects.has(`tiles/${IMAGE}/0/0/0`));
+  assert.equal((await get(path)).status, 200);
+  assert.equal(asked.length, 1);
 });
 
 test("a real snapshot", { skip: !process.env.SNAPSHOT_DIR && "set SNAPSHOT_DIR to a publish-static folder" }, async () => {

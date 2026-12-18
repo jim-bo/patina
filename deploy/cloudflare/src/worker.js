@@ -10,8 +10,10 @@
 //   SNAPSHOT     R2 bucket holding current.json, manifests/ and blobs/
 //   TILES        R2 bucket for cached tiles (may be the same bucket)
 //   ASSETS       static assets: /app/ (the web build), /, /docs/
-//   TILE_ORIGIN  optional: a patina-server with [slides] public_tiles on,
-//                asked for tiles the cache does not have yet
+//   TILE_SERVER  optional: the tile server container (src/container.js),
+//                one instance per image, asked for tiles not cached yet
+//   TILE_ORIGIN  optional, instead: a patina-server with [slides]
+//                public_tiles on, asked for tiles not cached yet
 
 const FORMAT = 1;
 const MANIFEST_TTL_MS = 30_000;
@@ -117,10 +119,21 @@ async function tile(request, env, ctx, m, match, url) {
       },
     });
   }
-  if (!env.TILE_ORIGIN) return error(404, "not_found", "this tile is not cached yet");
-  const origin = env.TILE_ORIGIN.replace(/\/$/, "");
   const q = channels ? `?c=${channels}` : "";
-  const res = await fetch(`${origin}${url.pathname}${q}`);
+  const uri = m.manifest.image_uris?.[image];
+  // The tile server has no database: it is told the image's slide URI.
+  const headers = uri ? { "x-patina-uri": uri } : {};
+  let res;
+  if (env.TILE_ORIGIN) {
+    const origin = env.TILE_ORIGIN.replace(/\/$/, "");
+    res = await fetch(`${origin}${url.pathname}${q}`, { headers });
+  } else if (env.TILE_SERVER && uri) {
+    // One container per image, so it keeps that slide open.
+    const server = env.TILE_SERVER.getByName(image);
+    res = await server.fetch(new Request(`http://tiles${url.pathname}${q}`, { headers }));
+  } else {
+    return error(404, "not_found", "this tile is not cached yet");
+  }
   if (res.status !== 200) {
     return error(res.status === 404 ? 404 : 502, res.status === 404 ? "not_found" : "internal", `tile origin answered ${res.status}`);
   }

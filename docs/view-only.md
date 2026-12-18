@@ -75,6 +75,24 @@ picks up where it stopped and later publishes reuse them. Multichannel
 images are left out: the viewer asks for their channels a few at a time,
 so those tiles need a server behind `TILE_ORIGIN`.
 
+## The tile server
+
+`patina-server tiles-only` serves `/api/v1/images/{id}/info`, `/tiles/...`
+and `/associated/...` with no database and no accounts, with the same code
+and so the same bytes as a full server. The Worker tells it each image's
+slide URI in an `X-Patina-Uri` header, from the manifest's `image_uris`;
+it refuses a URI that is not the image's own (the id is a hash of it) or
+not from a public dataset. It is meant to sit where only the Worker can
+reach it.
+
+On Cloudflare it runs as a Container (`deploy/cloudflare/Dockerfile`,
+`src/container.js`), one instance per image id so each keeps its slide
+open, asleep after 10 minutes without a request. The first tile after a
+quiet spell waits a few seconds while it starts; every tile it makes is
+kept in R2, so each is made once. `TILE_INSTANCE` picks its size
+(`standard-1` is half a vCPU and 4 GiB). This is what serves multichannel
+slides and the zoom levels not rendered ahead.
+
 ## What may be published
 
 Only images that cannot hold patient data: slides streamed from a public
@@ -108,7 +126,7 @@ itself. A live server with `[server] read_only` now also lets
 | --- | --- |
 | `GET /api/v1/...` | The snapshot's response for that path, with an ETag; `cache-control: public, max-age=60` |
 | `GET /api/v1/catalog?q=...` | The published catalog entries whose text holds every word of the query |
-| `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 under `tiles/`, else (when `TILE_ORIGIN` is set) from that server, then kept in R2 |
+| `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 under `tiles/`, else from the tile server (the image's container, or `TILE_ORIGIN`), then kept in R2 |
 | `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in |
 | `POST`, `PUT`, `PATCH`, `DELETE` | 405 `read_only` |
 | Anything else under `/api/` | 404 in the server's error shape |
@@ -125,9 +143,12 @@ To deploy:
 2. Fill `deploy/cloudflare/public/`: the web build in `app/`
    (`packaging/server/build-server.sh` makes it), the docs site in `docs/`
    (`mdbook build`), and edit the landing page `index.html`.
-3. Optionally set `TILE_ORIGIN` to a `patina-server` with
-   `[slides] public_tiles = true`, so tiles the cache lacks are fetched
-   once and kept. Without it only cached tiles are served.
+3. Tiles in neither cache come from the tile server container (below),
+   which needs Docker on the machine that deploys and the
+   `ghcr.io/jim-bo/patina-server` image published (a release tag) and
+   public. Or set `TILE_ORIGIN` to a `patina-server` with
+   `[slides] public_tiles = true` instead, or remove the container blocks
+   from `wrangler.jsonc` to serve rendered tiles only.
 4. `npx wrangler deploy` from `deploy/cloudflare/`.
 5. In the Cloudflare dashboard, set a Workers spending limit and a rate
    limiting rule on `/api/*`.
@@ -139,9 +160,7 @@ patina-server --test publish` writes one.
 
 ## Not built yet
 
-- A small tile server for `TILE_ORIGIN` that sleeps when idle (a
-  Cloudflare Container), for multichannel slides and zoom levels not
-  rendered ahead (V5).
-- Per-image tile indexes for passing JPEG tiles through from the public
-  buckets (V4).
+- Deploying it: a Cloudflare account, the R2 bucket, a release tag for the
+  server image, then `wrangler deploy` (V7).
+- A read-only `/mcp` on the Worker (V6, optional).
 - Splitting very large detection sets into spatial chunks.

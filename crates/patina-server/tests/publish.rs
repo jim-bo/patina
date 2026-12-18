@@ -148,6 +148,7 @@ fn a_snapshot_matches_the_live_server() {
     .unwrap();
     assert_eq!(m, manifest_at(&out));
     assert_eq!(m.images, vec![patina_server::db::image_id("patina:demo")]);
+    assert_eq!(m.image_uris[&m.images[0]], "patina:demo");
 
     // Everything a viewer reads about the project is there ...
     let base = format!("/api/v1/projects/{p}");
@@ -493,5 +494,55 @@ fn tiles_are_rendered_ahead_for_the_site() {
     assert_eq!(
         std::fs::metadata(&files[0]).unwrap().modified().unwrap(),
         before
+    );
+}
+
+#[test]
+fn the_tile_server_answers_as_the_full_server_does() {
+    let t = start();
+    let admin = login(&t);
+    showcase(&t, &admin);
+    let tiles = patina_server::tiles_only::router(Arc::new(Default::default()));
+    let listener = t
+        ._rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    t._rt
+        .spawn(async move { axum::serve(listener, tiles).await.unwrap() });
+    let agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .new_agent();
+    let ask = |path: &str, uri: Option<&str>| {
+        let mut req = agent.get(format!("{url}{path}"));
+        if let Some(u) = uri {
+            req = req.header(patina_server::tiles_only::HEADER, u);
+        }
+        let mut r = req.call().unwrap();
+        (r.status().as_u16(), r.body_mut().read_to_vec().unwrap())
+    };
+    assert_eq!(ask("/health", None).0, 200);
+
+    let demo = patina_server::db::image_id("patina:demo");
+    let path = format!("/api/v1/images/{demo}/tiles/0/0/0");
+    let (status, bytes) = ask(&path, Some("patina:demo"));
+    assert_eq!(status, 200);
+    assert_eq!(bytes, get(&t, &admin, &path).1, "same bytes as the server");
+    let (status, info) = ask(&format!("/api/v1/images/{demo}/info"), Some("patina:demo"));
+    assert_eq!(status, 200);
+    assert_eq!(
+        info,
+        get(&t, &admin, &format!("/api/v1/images/{demo}/info")).1
+    );
+
+    // The URI must be given, be the image's own, and be public.
+    assert_eq!(ask(&path, None).0, 400);
+    assert_eq!(ask(&path, Some("patina:demo-multiplex")).0, 403);
+    let private = "/data/slides/case-1.svs";
+    let id = patina_server::db::image_id(private);
+    assert_eq!(
+        ask(&format!("/api/v1/images/{id}/tiles/0/0/0"), Some(private)).0,
+        403
     );
 }

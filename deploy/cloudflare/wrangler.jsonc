@@ -4,7 +4,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "patina-view-only",
-  "main": "src/worker.js",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./public/",
@@ -18,11 +18,28 @@
     // Cached tiles, under tiles/. The same bucket is fine.
     { "binding": "TILES", "bucket_name": "patina-public" }
   ],
+  // The tile server for tiles in neither cache (src/container.js,
+  // Dockerfile): one container per image, asleep when idle. Remove these
+  // three blocks to serve rendered and cached tiles only.
+  "containers": [
+    {
+      "class_name": "TileServer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "TILE_SERVER", "class_name": "TileServer" }]
+  },
+  "exports": {
+    "TileServer": { "type": "durable-object", "storage": "sqlite" }
+  },
   "vars": {
-    // A patina-server with [slides] public_tiles = true that the Worker
-    // asks for tiles it has not cached yet. Leave empty to serve cached
-    // tiles only.
-    "TILE_ORIGIN": ""
+    // Instead of the container: a patina-server with [slides]
+    // public_tiles = true to ask for tiles not cached yet.
+    "TILE_ORIGIN": "",
+    // The container's size (Cloudflare instance types).
+    "TILE_INSTANCE": "standard-1"
   },
   "observability": { "enabled": true }
 }

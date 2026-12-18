@@ -120,6 +120,10 @@ pub struct Manifest {
     pub server_name: String,
     pub projects: Vec<String>,
     pub images: Vec<String>,
+    /// Each image's slide URI (public datasets only), for the tile server
+    /// behind the site (`tiles-only`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub image_uris: BTreeMap<String, String>,
     pub catalog: Vec<String>,
     pub routes: BTreeMap<String, Entry>,
     /// Images whose tiles are under `tiles/`: how many tiles, and which
@@ -318,6 +322,7 @@ pub fn publish(server: Arc<Server>, opts: &Options) -> Result<Manifest, String> 
     // Check every slide before reading anything.
     let allowed = &server.config().slides.allowed_prefixes;
     let mut images: BTreeSet<String> = BTreeSet::new();
+    let mut image_uris: BTreeMap<String, String> = BTreeMap::new();
     let mut checked: BTreeSet<(String, String)> = BTreeSet::new();
     let mut refused = Vec::new();
     for p in &opts.projects {
@@ -333,6 +338,7 @@ pub fn publish(server: Arc<Server>, opts: &Options) -> Result<Manifest, String> 
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| format!("project {p} slide {slide}: image {image} is missing"))?;
             if publishable(&row.uri, &row.phi, allowed) {
+                image_uris.insert(image.clone(), row.uri.clone());
                 images.insert(image);
                 checked.insert((p.clone(), slide));
             } else {
@@ -401,6 +407,7 @@ pub fn publish(server: Arc<Server>, opts: &Options) -> Result<Manifest, String> 
         server_name: server.config().name.clone(),
         projects: opts.projects.clone(),
         images: images.into_iter().collect(),
+        image_uris,
         catalog: opts.catalog.clone(),
         routes: publisher.routes,
         tiles,

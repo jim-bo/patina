@@ -49,6 +49,7 @@ pub mod site;
 pub mod sso;
 pub mod studies;
 pub mod throttle;
+pub mod tiles_only;
 pub mod workflows;
 
 use std::net::SocketAddr;
