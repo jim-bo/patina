@@ -641,6 +641,20 @@ pub trait Viewer {
 
     // ---- Phase 13: public datasets ----
 
+    /// Go to one of the rail's places (`home`, `projects`, `viewer`,
+    /// `catalog`, `work`), or `back` or `forward` through the places
+    /// visited. Returns where the app is now, as [`Viewer::place`] does.
+    fn go(&mut self, place: &str) -> Result<Value, String> {
+        let _ = place;
+        Err("this viewer has no places to go to".into())
+    }
+
+    /// Where the app is: the place shown, the places it can go to, and
+    /// whether back and forward lead anywhere.
+    fn place(&self) -> Value {
+        Value::Null
+    }
+
     /// Run a public-dataset operation (`browse`, `list`, `show`,
     /// `resolve`, `slides`, `open`; see the `catalog.*` commands).
     fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
@@ -839,6 +853,9 @@ pub enum Menu {
     File,
     Edit,
     View,
+    /// The places of the rail (Home, Projects, Viewer, Catalog, Work),
+    /// back and forward.
+    Go,
     Tools,
     Image,
     Objects,
@@ -848,10 +865,11 @@ pub enum Menu {
 }
 
 impl Menu {
-    pub const ALL: [Menu; 9] = [
+    pub const ALL: [Menu; 10] = [
         Menu::File,
         Menu::Edit,
         Menu::View,
+        Menu::Go,
         Menu::Tools,
         Menu::Image,
         Menu::Objects,
@@ -865,6 +883,7 @@ impl Menu {
             Menu::File => "File",
             Menu::Edit => "Edit",
             Menu::View => "View",
+            Menu::Go => "Go",
             Menu::Tools => "Tools",
             Menu::Image => "Image",
             Menu::Objects => "Objects",

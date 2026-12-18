@@ -729,6 +729,8 @@ struct State {
     start_source: Option<String>,
     /// The Workflows section's windows.
     workflow_windows: crate::workflows_ui::Windows,
+    /// The rail's place, Home and Work, and back and forward.
+    nav: crate::nav::Nav,
     #[cfg(not(target_arch = "wasm32"))]
     pixel_dialog: Option<crate::pixels::Dialog>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1034,6 +1036,9 @@ impl State {
             p.browser = false;
         }
         self.notice = None;
+        // A slide opened from Home or Work is shown at once.
+        self.nav.home = false;
+        self.nav.work = false;
         if let Some(r) = &mut self.renderer {
             r.clear();
         }
@@ -2702,6 +2707,40 @@ impl Viewer for State {
         crate::catalog::run(self, op, args)
     }
 
+    fn go(&mut self, place: &str) -> Result<Value, String> {
+        let open = |s: &State, p| s.place_blocked(p).is_none();
+        let to = match place {
+            "back" => {
+                let me: &State = self;
+                let ok: Vec<_> = crate::nav::Place::ALL
+                    .into_iter()
+                    .filter(|p| open(me, *p))
+                    .collect();
+                self.nav
+                    .take_back(|p| ok.contains(&p))
+                    .ok_or("nothing to go back to")?
+            }
+            "forward" => {
+                let me: &State = self;
+                let ok: Vec<_> = crate::nav::Place::ALL
+                    .into_iter()
+                    .filter(|p| open(me, *p))
+                    .collect();
+                self.nav
+                    .take_forward(|p| ok.contains(&p))
+                    .ok_or("nothing to go forward to")?
+            }
+            other => crate::nav::Place::parse(other).ok_or_else(|| {
+                format!("no place {other}: home, projects, viewer, catalog, work, back or forward")
+            })?,
+        };
+        self.go_place(to)
+    }
+
+    fn place(&self) -> Value {
+        self.place_json()
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn pixel_classifier(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::pixels::run(self, op, args)
@@ -3617,6 +3656,7 @@ impl ViewerApp {
                 sign_in: None,
                 start_source: None,
                 workflow_windows: Default::default(),
+                nav: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -4067,29 +4107,15 @@ impl ViewerApp {
                         ui.close();
                     }
                 });
-                let mut toggle_browser = false;
-                if let Some(p) = self.state.project.as_ref() {
-                    ui.separator();
-                    ui.label(&p.info.name);
-                    if self.state.slide.is_some() {
-                        let label = if p.browser {
-                            "Back to slide"
-                        } else {
-                            "Project browser"
-                        };
-                        toggle_browser = ui.button(label).clicked();
-                    }
-                }
-                if let Some(s) = &self.state.slide
-                    && !self.state.project_browser_visible()
-                    && !self.state.review.as_ref().is_some_and(|r| r.blind)
-                {
-                    ui.separator();
-                    ui.strong(&s.info().name);
-                }
-                if toggle_browser {
-                    self.invoke_ui("project.browser", &Value::Object(Default::default()));
-                }
+                ui.separator();
+                let crumbs = self.state.crumbs();
+                crate::nav::breadcrumb(
+                    ui,
+                    &crumbs,
+                    self.state.nav.can_go_back(),
+                    self.state.nav.can_go_forward(),
+                    &mut self.pending,
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.agent_badge(ui);
                 });
@@ -4162,7 +4188,6 @@ impl ViewerApp {
         let panel_frame = egui::Frame::new()
             .fill(ui.visuals().panel_fill)
             .inner_margin(egui::Margin::symmetric(10, 0));
-        let mut toggle_browser = false;
         egui::Panel::top("titlebar")
             .exact_size(HEIGHT)
             .resizable(false)
@@ -4184,8 +4209,17 @@ impl ViewerApp {
                     if !fullscreen {
                         ui.add_space(LIGHTS_ROOM - 10.0);
                     }
+                    let crumbs = self.state.crumbs();
+                    crate::nav::breadcrumb(
+                        ui,
+                        &crumbs,
+                        self.state.nav.can_go_back(),
+                        self.state.nav.can_go_forward(),
+                        &mut self.pending,
+                    );
                     let st = &mut self.state;
-                    if st.slide.is_some() && !st.project_browser_visible() {
+                    if st.current_place() == crate::nav::Place::Viewer {
+                        ui.add_space(12.0);
                         let layers = [
                             !st.hidden.contains(&Layer::Annotations),
                             !st.hidden.contains(&Layer::AnnotationFill),
@@ -4203,35 +4237,9 @@ impl ViewerApp {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.agent_badge(ui);
-                        let st = &self.state;
-                        if let Some(p) = st.project.as_ref()
-                            && st.slide.is_some()
-                        {
-                            let label = if p.browser {
-                                "Back to slide"
-                            } else {
-                                "Project browser"
-                            };
-                            toggle_browser = ui.button(label).clicked();
-                        }
-                        // The document title, as a Mac window shows it:
-                        // the slide, then the project it belongs to.
-                        let title = match (&st.slide, &st.project) {
-                            (Some(s), _) if !st.project_browser_visible() => {
-                                Some(s.info().name.clone())
-                            }
-                            (_, Some(p)) => Some(p.info.name.clone()),
-                            _ => None,
-                        };
-                        if let Some(t) = title {
-                            ui.add(egui::Label::new(egui::RichText::new(t).strong()).truncate());
-                        }
                     });
                 });
             });
-        if toggle_browser {
-            self.invoke_ui("project.browser", &Value::Object(Default::default()));
-        }
     }
 
     /// Settings (⌘, on the Mac): the viewer preferences kept between
@@ -5351,10 +5359,18 @@ impl ViewerApp {
         }
         egui::CentralPanel::default().show(ui, |ui| {
             let st = &self.state;
+            let open = st.slide.as_ref().map(|s| {
+                if st.review.as_ref().is_some_and(|r| r.blind) {
+                    "the open slide".to_owned()
+                } else {
+                    s.info().name.clone()
+                }
+            });
             crate::project_ui::start_screen(
                 ui,
                 st.library.as_ref(),
                 &st.recent_slides,
+                open.as_deref(),
                 &mut self.pending,
             );
         });
@@ -8230,10 +8246,36 @@ impl eframe::App for ViewerApp {
                 self.state.sync_open_annotations(&o);
             }
         }
+        // Opening something anywhere leaves Home and Work for it.
+        let shown = self.state.shown();
+        self.state.nav.follow(shown);
+        let place = self.state.current_place();
+        self.state.nav.observe(place);
         if self.options.mac_chrome {
             self.title_bar(ui, frame);
         } else {
             self.menu_bar(ui);
+        }
+        {
+            use crate::nav::Place;
+            let st = &self.state;
+            let rail = crate::nav::RailState {
+                place,
+                blocked: Place::ALL
+                    .into_iter()
+                    .filter_map(|p| st.place_blocked(p).map(|why| (p, why)))
+                    .collect(),
+                #[cfg(target_arch = "wasm32")]
+                absent: vec![Place::Catalog],
+                #[cfg(not(target_arch = "wasm32"))]
+                absent: Vec::new(),
+                waiting: st.work_waiting(),
+            };
+            if let Some(crate::nav::RailAction::Settings) =
+                crate::nav::rail(ui, &rail, &mut self.pending)
+            {
+                self.settings = true;
+            }
         }
         #[cfg(not(target_arch = "wasm32"))]
         let catalog_open = self.state.catalog.open;
@@ -8269,6 +8311,24 @@ impl eframe::App for ViewerApp {
             // The Data catalog takes the whole window until closed.
             #[cfg(not(target_arch = "wasm32"))]
             self.catalog_screen(ui);
+        } else if place == crate::nav::Place::Home && self.state.slide.is_some()
+            || self.state.nav.home
+        {
+            // Home over an open slide or project, which stay open.
+            self.start_screen(ui);
+            self.idle_frames = self.idle_frames.saturating_add(1);
+        } else if place == crate::nav::Place::Work {
+            let st = &self.state;
+            let local = st.library.as_ref().map(|l| &l.work);
+            let servers: Vec<(String, String, Option<&patina_core::work::MyWork>)> = st
+                .servers
+                .entries
+                .iter()
+                .filter(|e| e.store.is_some())
+                .map(|e| (e.url.clone(), e.label(), e.work.as_ref()))
+                .collect();
+            crate::workflows_ui::work_page(ui, local, &servers, &mut self.pending);
+            self.idle_frames = self.idle_frames.saturating_add(1);
         } else if self.state.project_browser_visible() {
             if let Some(p) = &mut self.state.project {
                 crate::project_ui::browser(ui, p, &mut self.pending);
@@ -8655,3 +8715,159 @@ fn collapse_button(ui: &mut egui::Ui, side: PanelSide) -> bool {
 
 /// How wide a collapsed side panel's rail is, in points.
 const RAIL_WIDTH: f32 = 24.0;
+
+/// Getting around: the rail's places ([`crate::nav`]).
+impl State {
+    /// The place shown: the Data catalog, Home or Work when chosen, the
+    /// project browser, the slide, or Home when nothing is open.
+    fn current_place(&self) -> crate::nav::Place {
+        use crate::nav::Place;
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.catalog.open {
+            return Place::Catalog;
+        }
+        if self.nav.home {
+            Place::Home
+        } else if self.nav.work {
+            Place::Work
+        } else if self.project_browser_visible() {
+            Place::Projects
+        } else if self.slide.is_some() {
+            Place::Viewer
+        } else {
+            Place::Home
+        }
+    }
+
+    /// What is open, beside Home and Work.
+    fn shown(&self) -> crate::nav::Shown {
+        crate::nav::Shown {
+            slide: self.slide.as_ref().map(|s| s.info().name.clone()),
+            project: self.project.as_ref().map(|p| p.id.to_string()),
+            browser: self.project_browser_visible(),
+            #[cfg(not(target_arch = "wasm32"))]
+            catalog: self.catalog.open,
+            #[cfg(target_arch = "wasm32")]
+            catalog: false,
+        }
+    }
+
+    /// Why a place cannot be gone to now, if it cannot.
+    fn place_blocked(&self, p: crate::nav::Place) -> Option<&'static str> {
+        use crate::nav::Place;
+        match p {
+            Place::Viewer if self.slide.is_none() => Some("No slide is open"),
+            Place::Projects if self.project.is_none() && self.library.is_none() => {
+                Some("Open a project from Home first")
+            }
+            #[cfg(target_arch = "wasm32")]
+            Place::Catalog => Some("The Data catalog is in the desktop app"),
+            _ => None,
+        }
+    }
+
+    fn close_catalog(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.catalog.open = false;
+        }
+    }
+
+    fn go_place(&mut self, p: crate::nav::Place) -> Result<Value, String> {
+        use crate::nav::Place;
+        if let Some(why) = self.place_blocked(p) {
+            return Err(why.into());
+        }
+        match p {
+            Place::Home => {
+                self.close_catalog();
+                self.nav.work = false;
+                self.nav.home = true;
+            }
+            Place::Work => {
+                self.close_catalog();
+                self.nav.home = false;
+                self.nav.work = true;
+            }
+            Place::Projects => {
+                self.close_catalog();
+                self.nav.home = false;
+                self.nav.work = false;
+                if self.project.is_some() {
+                    self.show_project_browser(true);
+                } else {
+                    self.open_library()?;
+                }
+            }
+            Place::Viewer => {
+                self.close_catalog();
+                self.nav.home = false;
+                self.nav.work = false;
+                self.show_project_browser(false);
+            }
+            Place::Catalog => {
+                self.nav.home = false;
+                self.nav.work = false;
+                self.catalog("browse", &serde_json::json!({}))?;
+            }
+        }
+        self.nav.shown = Some(self.shown());
+        Ok(self.place_json())
+    }
+
+    fn place_json(&self) -> Value {
+        crate::nav::where_json(
+            self.current_place(),
+            |p| self.place_blocked(p).is_none(),
+            &self.nav,
+        )
+    }
+
+    /// The breadcrumb for the place shown.
+    fn crumbs(&self) -> Vec<crate::nav::Crumb> {
+        use crate::nav::{Crumb, Place};
+        let crumb = |text: &str, go: Option<&'static str>| Crumb {
+            text: text.to_owned(),
+            go,
+        };
+        let project = self.project.as_ref().map(|p| {
+            if p.library_view {
+                "Slide library".to_owned()
+            } else {
+                p.info.name.clone()
+            }
+        });
+        // The rail shows the place; the breadcrumb adds the project and
+        // slide, which only the Viewer needs.
+        match self.current_place() {
+            Place::Home | Place::Work | Place::Catalog | Place::Projects => Vec::new(),
+            Place::Viewer => {
+                let mut v = Vec::new();
+                if let Some(p) = project {
+                    v.push(crumb(&p, Some("go.projects")));
+                }
+                let blind = self.review.as_ref().is_some_and(|r| r.blind);
+                let name = match &self.slide {
+                    _ if blind => "Slide".to_owned(),
+                    Some(s) => s.info().name.clone(),
+                    None => "Viewer".to_owned(),
+                };
+                v.push(crumb(&name, None));
+                v
+            }
+        }
+    }
+
+    /// Cases waiting in My work, here and on the servers.
+    fn work_waiting(&self) -> usize {
+        let count = |w: &patina_core::work::MyWork| w.items.len() + w.tasks.len();
+        self.library.as_ref().map_or(0, |l| count(&l.work))
+            + self
+                .servers
+                .entries
+                .iter()
+                .filter_map(|e| e.work.as_ref())
+                .map(count)
+                .sum::<usize>()
+    }
+}

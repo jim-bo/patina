@@ -33,6 +33,7 @@ pub mod mcp;
 mod models;
 mod multiplex;
 mod multiplex_ui;
+mod nav;
 mod objects;
 mod overview;
 #[cfg(not(target_arch = "wasm32"))]
