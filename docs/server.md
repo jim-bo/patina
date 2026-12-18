@@ -280,6 +280,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /viewers`, `GET /viewers/{v}` | your connected viewers; one with its tools (`-` for your only one) |
 | `POST /viewers/call` | run a tool in one of your viewers; the reply is its MCP result |
 | `POST /viewers/open` | open one of this server's slides in your viewer, at a region |
+| `POST /viewers/start` | open Patina on this computer if none of your windows is connected (the desktop app's own server only) |
 | `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |

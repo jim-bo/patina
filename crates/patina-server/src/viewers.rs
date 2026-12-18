@@ -20,9 +20,10 @@
 //! * server to window: `welcome` (with the viewer's id), `call`.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::State;
@@ -49,11 +50,21 @@ const IDLE: Duration = Duration::from_secs(60);
 const PING_EVERY: Duration = Duration::from_secs(20);
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
 
+/// How long `start_viewer` waits for the window it opened to join.
+pub const START_WAIT: Duration = Duration::from_secs(30);
+
 /// Every connected viewer.
 #[derive(Default)]
 pub struct Viewers {
     list: Mutex<Vec<Arc<Viewer>>>,
     next: AtomicU64,
+    /// The Patina program, on the desktop app's own server (`patina
+    /// serve` with the app's data folder): agents may open a window.
+    launcher: Mutex<Option<PathBuf>>,
+    /// Woken when a viewer joins.
+    joined: tokio::sync::Notify,
+    /// One launch at a time.
+    launching: tokio::sync::Mutex<()>,
 }
 
 /// One open window or tab.
@@ -201,11 +212,104 @@ impl Viewers {
 
     fn add(&self, v: Arc<Viewer>) {
         self.list.lock().expect("viewers").push(v);
+        self.joined.notify_waiters();
+    }
+
+    /// Let agents open Patina windows by running `exe` (no arguments).
+    pub fn set_launcher(&self, exe: Option<PathBuf>) {
+        *self.launcher.lock().expect("launcher") = exe;
+    }
+
+    fn launcher(&self) -> Option<PathBuf> {
+        self.launcher.lock().expect("launcher").clone()
     }
 
     fn remove(&self, id: &str) {
         self.list.lock().expect("viewers").retain(|v| v.id != id);
     }
+}
+
+/// Whether `c` may have this server open a Patina window: the desktop
+/// app's own server, for its own account.
+fn may_launch(st: &Server, c: &Caller) -> bool {
+    st.viewers.launcher().is_some()
+        && st.config().single_user.as_deref() == Some(c.user.login.as_str())
+}
+
+/// The caller's viewer, opening Patina first when none is connected,
+/// no viewer was named, and this server may open one.
+async fn pick_or_start(st: &Server, c: &Caller, id: Option<&str>) -> ApiResult<Arc<Viewer>> {
+    let named = id.is_some_and(|s| !s.is_empty());
+    if !named && st.viewers.of(c.user.id).is_empty() && may_launch(st, c) {
+        return start_for(st, c, START_WAIT).await.map(|(v, _)| v);
+    }
+    st.viewers.pick(c.user.id, id)
+}
+
+/// The caller's first viewer, opening Patina and waiting up to `wait` for
+/// its window to join when none is connected. The bool: opened now.
+async fn start_for(st: &Server, c: &Caller, wait: Duration) -> ApiResult<(Arc<Viewer>, bool)> {
+    if let Some(v) = st.viewers.of(c.user.id).into_iter().next() {
+        return Ok((v, false));
+    }
+    if st.config().single_user.as_deref() != Some(c.user.login.as_str()) {
+        return Err(ApiError::forbidden(
+            "only the desktop app's own server can open Patina, for its own account; \
+             open Patina yourself",
+        ));
+    }
+    let Some(exe) = st.viewers.launcher() else {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "this server can't open Patina windows (it isn't the desktop app's own server); \
+             open Patina yourself",
+        ));
+    };
+    let _one = st.viewers.launching.lock().await;
+    let deadline = Instant::now() + wait;
+    let mut opened = false;
+    loop {
+        let joined = st.viewers.joined.notified();
+        tokio::pin!(joined);
+        joined.as_mut().enable();
+        if let Some(v) = st.viewers.of(c.user.id).into_iter().next() {
+            return Ok((v, opened));
+        }
+        if !opened {
+            launch(&exe)?;
+            st.audit(&c.user, "viewer-start", None, None, json!({}));
+            opened = true;
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() || tokio::time::timeout(left, joined).await.is_err() {
+            return Err(ApiError::new(
+                StatusCode::GATEWAY_TIMEOUT,
+                format!(
+                    "Patina was opened but no window joined within {} s; it may still be \
+                     starting (try list_viewers again), or \"Let AI agents drive this window\" \
+                     is off in its Settings",
+                    wait.as_secs()
+                ),
+            ));
+        }
+    }
+}
+
+/// Run the Patina program as its own process, with no terminal.
+fn launch(exe: &std::path::Path) -> ApiResult<()> {
+    let mut cmd = std::process::Command::new(exe);
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    crate::local::detach(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| {
+        log::error!("could not open {}: {e}", exe.display());
+        ApiError::internal(format!("could not open Patina: {e}"))
+    })?;
+    log::info!("opened Patina for an agent ({})", exe.display());
+    // Reap it when it quits.
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -468,7 +572,7 @@ pub(crate) async fn call(
     c: Caller,
     Json(b): Json<CallBody>,
 ) -> ApiResult<Json<Value>> {
-    let v = st.viewers.pick(c.user.id, b.viewer.as_deref())?;
+    let v = pick_or_start(&st, &c, b.viewer.as_deref()).await?;
     let args = if b.arguments.is_null() {
         json!({})
     } else {
@@ -512,7 +616,7 @@ pub(crate) async fn open(
         Some(r) if r.len() == 4 => Some(r),
         Some(_) => return Err(ApiError::bad("region must be [x0, y0, x1, y1]")),
     };
-    let v = st.viewers.pick(c.user.id, b.viewer.as_deref())?;
+    let v = pick_or_start(&st, &c, b.viewer.as_deref()).await?;
     let server = if v.server_url.is_empty() {
         st.config().name.clone()
     } else {
@@ -536,4 +640,37 @@ pub(crate) async fn open(
         }
     }
     Ok(Json(last))
+}
+
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+pub(crate) struct StartBody {
+    /// Seconds to wait for the window to join (default 30, at most 60).
+    #[serde(default)]
+    wait_secs: Option<u64>,
+}
+
+/// `POST /viewers/start`: open Patina on this computer when none of the
+/// caller's windows is connected, and wait for it to join.
+#[utoipa::path(
+    post,
+    path = "/api/v1/viewers/start",
+    tag = "viewers",
+    summary = "Open a Patina window on this computer if none of yours is connected (the desktop app's own server only)",
+    request_body = StartBody,
+    responses(
+        (status = 200, description = "{\"viewer\": {...}, \"started\": bool}"),
+        (status = 403, description = "Not the desktop app's own server's account", body = ErrorBody),
+        (status = 409, description = "This server can't open windows", body = ErrorBody),
+        (status = 504, description = "Opened, but no window joined in time", body = ErrorBody)
+    )
+)]
+pub(crate) async fn start(
+    State(st): St,
+    c: Caller,
+    body: Option<Json<StartBody>>,
+) -> ApiResult<Json<Value>> {
+    let b = body.map(|Json(b)| b).unwrap_or_default();
+    let wait = Duration::from_secs(b.wait_secs.unwrap_or(START_WAIT.as_secs()).clamp(1, 60));
+    let (v, started) = start_for(&st, &c, wait).await?;
+    Ok(Json(json!({ "viewer": v.summary(), "started": started })))
 }

@@ -17,11 +17,17 @@ struct T {
 }
 
 fn start() -> T {
+    start_as(None)
+}
+
+/// `single_user`: a `patina serve` server for that login.
+fn start_as(single_user: Option<&str>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let server = Arc::new(
         Server::new(Config {
             data_dir: dir.path().to_path_buf(),
             name: "Test server".into(),
+            single_user: single_user.map(Into::into),
             ..Config::default()
         })
         .unwrap(),
@@ -93,13 +99,17 @@ struct FakeViewer {
 
 impl FakeViewer {
     fn connect(t: &T, token: &str, name: &str) -> Self {
-        let mut ws = open(t, token, None).unwrap();
+        Self::connect_url(&t.url, token, name)
+    }
+
+    fn connect_url(url: &str, token: &str, name: &str) -> Self {
+        let mut ws = open_url(url, token, None).unwrap();
         let tools = json!([
             {"name": "view_set"}, {"name": "screenshot"},
             {"name": "server_open_project"}, {"name": "project_open_slide"}
         ]);
         let hello = json!({"type": "hello", "name": name, "kind": "desktop", "version": "test",
-                           "server": t.url, "tools": tools, "state": {"slide": null}});
+                           "server": url, "tools": tools, "state": {"slide": null}});
         ws.send(Message::text(hello.to_string())).unwrap();
         let welcome: Value = match ws.read().unwrap() {
             Message::Text(s) => serde_json::from_str(s.as_str()).unwrap(),
@@ -170,14 +180,22 @@ fn open(
     token: &str,
     origin: Option<&str>,
 ) -> Result<WebSocket<TcpStream>, tungstenite::Error> {
-    let ws_url = t.url.replace("http://", "ws://") + "/api/v1/viewers/connect";
+    open_url(&t.url, token, origin)
+}
+
+fn open_url(
+    url: &str,
+    token: &str,
+    origin: Option<&str>,
+) -> Result<WebSocket<TcpStream>, tungstenite::Error> {
+    let ws_url = url.replace("http://", "ws://") + "/api/v1/viewers/connect";
     let mut req = ws_url.as_str().into_client_request().unwrap();
     req.headers_mut()
         .insert("authorization", format!("Bearer {token}").parse().unwrap());
     if let Some(o) = origin {
         req.headers_mut().insert("origin", o.parse().unwrap());
     }
-    let host = t.url.trim_start_matches("http://");
+    let host = url.trim_start_matches("http://");
     let stream = TcpStream::connect(host).unwrap();
     tungstenite::client(req, stream)
         .map(|(ws, _)| ws)
@@ -324,4 +342,65 @@ fn a_window_that_never_says_hello_is_not_listed() {
     std::thread::sleep(Duration::from_millis(200));
     let list = mcp(&t, &alice, "list_viewers", json!({}));
     assert_eq!(list["structuredContent"]["viewers"], json!([]));
+}
+
+/// The desktop app's own server opens Patina for an agent when no window
+/// is connected, and only for its own account.
+#[cfg(unix)]
+#[test]
+fn the_app_s_own_server_opens_patina_when_no_window_is_open() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = start_as(Some("me"));
+    let me = user(&t, "me", false);
+    let other = user(&t, "other", false);
+
+    // Not allowed to open windows yet: the agent is told to open Patina.
+    let r = mcp(&t, &me, "start_viewer", json!({"wait_secs": 1}));
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("open Patina yourself"), "{r}");
+
+    // A stand-in for the app: it leaves a mark, and the test then joins as
+    // the window.
+    let dir = tempfile::tempdir().unwrap();
+    let mark = dir.path().join("opened");
+    let exe = dir.path().join("patina");
+    std::fs::write(&exe, format!("#!/bin/sh\necho x >> '{}'\n", mark.display())).unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    t.server.viewers.set_launcher(Some(exe));
+
+    // Someone else's account on it can't.
+    let r = mcp(&t, &other, "start_viewer", json!({"wait_secs": 1}));
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(!mark.exists());
+
+    // Opened, but nothing joined in time.
+    let r = mcp(&t, &me, "start_viewer", json!({"wait_secs": 1}));
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("no window joined"), "{r}");
+    wait_for(|| mark.exists());
+    std::fs::remove_file(&mark).unwrap();
+
+    // viewer_call with no window open opens Patina and waits for it.
+    let (mark2, url, me2) = (mark.clone(), t.url.clone(), me.clone());
+    let joiner = std::thread::spawn(move || {
+        wait_for(|| mark2.exists());
+        FakeViewer::connect_url(&url, &me2, "Opened")
+    });
+    let r = mcp(
+        &t,
+        &me,
+        "viewer_call",
+        json!({"tool": "view_set", "arguments": {"zoom": 2}}),
+    );
+    assert_eq!(text(&r), "ran view_set", "{r}");
+    let viewer = joiner.join().unwrap();
+    assert_eq!(viewer.calls()[0].0, "view_set");
+
+    // With a window open, start_viewer opens nothing more.
+    let r = mcp(&t, &me, "start_viewer", json!({}));
+    let v: Value = serde_json::from_str(&text(&r)).unwrap();
+    assert_eq!(v["started"], false, "{r}");
+    assert_eq!(v["viewer"]["id"], viewer.id.as_str());
+    assert_eq!(std::fs::read_to_string(&mark).unwrap().lines().count(), 1);
+    viewer.close();
 }

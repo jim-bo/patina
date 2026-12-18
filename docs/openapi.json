@@ -505,6 +505,60 @@
         }
       }
     },
+    "/api/v1/viewers/start": {
+      "post": {
+        "tags": [
+          "viewers"
+        ],
+        "summary": "Open a Patina window on this computer if none of yours is connected (the desktop app's own server only)",
+        "operationId": "start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "{\"viewer\": {...}, \"started\": bool}"
+          },
+          "403": {
+            "description": "Not the desktop app's own server's account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This server can't open windows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Opened, but no window joined in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [

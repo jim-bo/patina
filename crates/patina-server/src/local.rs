@@ -200,7 +200,7 @@ pub const DETACHED_ENV: &str = "PATINA_SERVE_DETACHED";
 /// On unix the child starts its own session ([`own_session`]), which also
 /// takes it out of this process group; a new process group alone would
 /// leave it in the terminal's session.
-fn detach(cmd: &mut Command) {
+pub(crate) fn detach(cmd: &mut Command) {
     #[cfg(unix)]
     cmd.env(DETACHED_ENV, "1");
     #[cfg(windows)]

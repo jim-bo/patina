@@ -84,6 +84,14 @@ covers data and the viewer. Each window opens a WebSocket to the server
 | `viewer_call` | run one of them (`view_set`, `objects_add`, figure commands, ...) and return its result, images included |
 | `viewer_screenshot` | look at the window's canvas, or a region of the slide |
 | `open_in_viewer` | open one of the server's slides in the window, at a region if given |
+| `start_viewer` | open Patina on this computer when no window is connected, and wait for it to join |
+
+When no window is open, `viewer_call` and `open_in_viewer` (with no
+`viewer` given) open Patina themselves and wait up to 30 seconds for it to
+join, as `start_viewer` does. Only the desktop app's own server does this
+(`patina serve` with the app's data folder, which the app starts on its
+own), and only for its own account; `PATINA_NO_APP_LAUNCH=1` turns it off.
+Any other server answers that you should open Patina yourself.
 
 The desktop app joins this computer's server on its own (see
 [server.md](server.md#started-by-the-desktop-app)); a server on another
