@@ -22,6 +22,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
   --contrast C          start with contrast C (0 to 4, 1 = unchanged)
   --gamma G             start with gamma G (0.1 to 5, 1 = unchanged)
   --no-panel            start with the side panel hidden
+  --panels              start with the side panels open (they start collapsed)
   --bench               pan at full resolution for 8 s and print frame times
   --screenshot OUT.png  save the window once every visible tile has loaded, then quit
   --automation FILE     run automation commands from FILE, then quit (see docs/automation.md)
@@ -71,7 +72,10 @@ fn main() -> eframe::Result {
         std::process::exit(patina_phi::cli::main(std::env::args().skip(2).collect()));
     }
 
-    let mut opts = StartOptions::default();
+    let mut opts = StartOptions {
+        panels_collapsed: true,
+        ..StartOptions::default()
+    };
     let mut headless = false;
     let mut size = [1280.0f32, 800.0];
     let mut adjust = patina_core::DisplayAdjust::default();
@@ -107,6 +111,7 @@ fn main() -> eframe::Result {
             Some("--contrast") => adjust.contrast = num(&mut args, "--contrast") as f32,
             Some("--gamma") => adjust.gamma = num(&mut args, "--gamma") as f32,
             Some("--no-panel") => opts.no_panel = true,
+            Some("--panels") => opts.panels_collapsed = false,
             Some("--bench") => opts.bench = true,
             Some("--screenshot") => opts.screenshot = args.next().map(Into::into),
             Some("--automation") => {
@@ -195,8 +200,12 @@ fn main() -> eframe::Result {
         }
     }
 
+    let title = match patina_app::profile_name() {
+        Some(p) => format!("Patina ({p})"),
+        None => "Patina".into(),
+    };
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Patina")
+        .with_title(title)
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([720.0, 480.0])
         .with_drag_and_drop(true);

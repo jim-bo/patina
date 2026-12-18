@@ -133,3 +133,32 @@ fn mcp_command_reads_the_token_file() {
         "claude mcp add --transport http patina-server http://127.0.0.1:7272/mcp --header \"Authorization: Bearer $(cat '/Users/me/Library/Application Support/Patina/server/mcp-token')\""
     );
 }
+
+/// A second profile's server gets a port of its own, kept in its folder,
+/// and not one a sibling profile already claimed.
+#[test]
+fn each_profile_keeps_its_own_port() {
+    let root = tempfile::tempdir().unwrap();
+    let open = root.path().join("Patina-open").join("server");
+    let first = local::addr_for(&open);
+    assert_ne!(first, SocketAddr::from(local::ADDR));
+    assert!((7274..=7299).contains(&first.port()), "{first}");
+    assert_eq!(
+        std::fs::read_to_string(open.join(local::PORT_FILE))
+            .unwrap()
+            .trim(),
+        first.port().to_string()
+    );
+    // Same answer next time, even while that port is in use (its server).
+    let _held = std::net::TcpListener::bind(first);
+    assert_eq!(local::addr_for(&open), first);
+    // A sibling profile gets another one, while the first one's server is
+    // up or down.
+    drop(_held);
+    let teaching = root.path().join("Patina-teaching").join("server");
+    let second = local::addr_for(&teaching);
+    assert_ne!(second, first);
+    // A port written by hand wins.
+    std::fs::write(open.join(local::PORT_FILE), "7390\n").unwrap();
+    assert_eq!(local::addr_for(&open).port(), 7390);
+}

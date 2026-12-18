@@ -19,6 +19,74 @@ use std::time::{Duration, Instant};
 /// Where `patina serve` listens unless told otherwise.
 pub const ADDR: ([u8; 4], u16) = ([127, 0, 0, 1], 7272);
 
+/// The file in a profile's server folder that holds its port.
+pub const PORT_FILE: &str = "port";
+
+/// Ports a second profile's server may take (7273 is `patina --mcp-http`).
+const PROFILE_PORTS: std::ops::RangeInclusive<u16> = 7274..=7299;
+
+/// Patina's usual settings folder on this platform, ignoring
+/// `PATINA_CONFIG_DIR`.
+pub fn platform_config_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Patina"))
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Library/Application Support/Patina"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .map(|c| c.join("patina"))
+    }
+}
+
+/// The local server's address for the server folder `data`: 7272 for the
+/// usual settings folder, and for another profile (`PATINA_CONFIG_DIR`)
+/// a port of its own, picked once from 7274-7299 and kept in `data/port`,
+/// so both can run at once and `claude mcp add` lines stay valid.
+pub fn addr_for(data: &Path) -> SocketAddr {
+    let at = |port: u16| SocketAddr::from(([127, 0, 0, 1], port));
+    if let Some(port) = std::fs::read_to_string(data.join(PORT_FILE))
+        .ok()
+        .and_then(|t| t.trim().parse::<u16>().ok())
+        .filter(|p| *p != 0)
+    {
+        return at(port);
+    }
+    if platform_config_dir().is_some_and(|d| d.join("server") == data) {
+        return ADDR.into();
+    }
+    for port in PROFILE_PORTS {
+        // Free now, and not another profile's (whose server may be down).
+        if std::net::TcpListener::bind(at(port)).is_ok() && !port_taken(data, port) {
+            let _ = std::fs::create_dir_all(data);
+            if std::fs::write(data.join(PORT_FILE), format!("{port}\n")).is_ok() {
+                return at(port);
+            }
+        }
+    }
+    ADDR.into()
+}
+
+/// Whether another profile next to `data` (a sibling settings folder's
+/// `server/port`) already claims `port`. Profiles are usually kept side
+/// by side, such as `~/Patina-open` and `~/Patina-teaching`.
+fn port_taken(data: &Path, port: u16) -> bool {
+    let Some(profiles) = data.parent().and_then(Path::parent) else {
+        return false;
+    };
+    let Ok(dirs) = std::fs::read_dir(profiles) else {
+        return false;
+    };
+    dirs.flatten().any(|d| {
+        let other = d.path().join("server");
+        other != data
+            && std::fs::read_to_string(other.join(PORT_FILE))
+                .is_ok_and(|t| t.trim().parse::<u16>().ok() == Some(port))
+    })
+}
+
 /// The file in the data folder that holds the agents' token.
 pub const MCP_TOKEN: &str = "mcp-token";
 

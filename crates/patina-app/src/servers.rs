@@ -274,21 +274,20 @@ impl Servers {
         let local_dir = dir.join("server");
         if start_local || local_dir.join("local-token").is_file() {
             let d = local_dir.clone();
-            let mut e = ServerEntry::new(LOCAL_URL.into(), String::new());
+            // 7272, or this profile's own port (PATINA_CONFIG_DIR).
+            let addr = patina_server::local::addr_for(&local_dir);
+            let url = format!("http://{addr}");
+            let mut e = ServerEntry::new(url.clone(), String::new());
             e.name = "This computer's server".into();
             e.local = true;
             e.connecting = Some(Job::spawn(ctx, move || {
                 if start_local {
                     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-                    if patina_server::local::ensure_running(
-                        &exe,
-                        &d,
-                        patina_server::local::ADDR.into(),
-                    )? {
-                        log::info!("started this computer's Patina server on {LOCAL_URL}");
+                    if patina_server::local::ensure_running(&exe, &d, addr)? {
+                        log::info!("started this computer's Patina server on {url}");
                     }
                 }
-                ServerStore::local(LOCAL_URL, &d).map_err(|e| e.to_string())
+                ServerStore::local(&url, &d).map_err(|e| e.to_string())
             }));
             s.entries.push(e);
         }

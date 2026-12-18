@@ -1,0 +1,23 @@
+pixel 31600 8700
+run analysis.detect {"detector": "nuclei-threshold", "rect": [30500, 8000, 2000, 1500]}
+wait
+run analysis.status
+run detections.summary
+run detections.table {"limit": 2}
+run detections.classify {"measurement": "Nucleus: Area µm^2", "threshold": 40}
+run detections.export-csv {"path": "test-data/overnight/det.csv"}
+run detections.export-geojson {"path": "test-data/overnight/det.geojson"}
+run detections.clear
+run detections.import-geojson {"path": "test-data/overnight/det.geojson"}
+run detections.summary
+run objects.add {"rectangle": [31000, 8200, 600, 600], "class": "Tumor", "name": "train tumor"}
+run objects.add {"rectangle": [20000, 3000, 600, 600], "class": "Other", "name": "train bg"}
+run classify.train {"name": "tb", "classes": ["Tumor", "Other"]}
+wait
+run classify.list
+run classify.pixels {"classifier": "tb"}
+wait
+run classify.list
+run view.set {"center": [31600, 8700], "zoom": 1}
+wait
+screenshot test-data/overnight/shots/42-detections.png

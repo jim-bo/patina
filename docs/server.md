@@ -41,7 +41,8 @@ restarts, so `claude mcp add` is needed once; delete a file for a new token.
 
 ### Started by the desktop app
 
-When the desktop app opens and no server answers on 127.0.0.1:7272, it
+When the desktop app opens and no server answers on 127.0.0.1:7272 (or its
+profile's port, below), it
 starts `patina serve` as its own process, with no terminal (output in
 `server/serve.log`). The server keeps running after you quit Patina, so
 agents can reach your projects with no window open. Settings has two
@@ -58,6 +59,30 @@ terminal:
 patina serve --background         # start it as its own process, and return
 patina serve --stop               # stop it
 ```
+
+### Two profiles side by side
+
+`PATINA_CONFIG_DIR` gives Patina another settings folder, like Claude Code's
+`CLAUDE_CONFIG_DIR`: its own projects, preferences, server folder, token and
+agents. Use one for PHI work and one for open data, each registered with its
+own Claude Code configuration. The usual folder's server keeps
+127.0.0.1:7272; another folder's server takes a port of its own from
+7274-7299 the first time, and keeps it in `server/port` (edit it to choose).
+Its windows say "Profile: NAME" in the bar and only join that profile's
+server, and `start_viewer` opens Patina with that profile.
+
+```sh
+# Start Patina with the open-data profile (on a Mac, the program inside
+# Patina.app/Contents/MacOS/)
+PATINA_CONFIG_DIR="$HOME/Patina-open" patina
+# Its server's line for Claude Code (it prints the port and token file)
+PATINA_CONFIG_DIR="$HOME/Patina-open" patina serve --background
+CLAUDE_CONFIG_DIR=~/.claude claude mcp add --transport http patina-server \
+  http://127.0.0.1:PORT/mcp --header "Authorization: Bearer $(cat "$HOME/Patina-open/server/mcp-token")"
+PATINA_CONFIG_DIR="$HOME/Patina-open" patina serve --stop
+```
+
+`patina serve --data DIR` with no `--addr` still listens on 7272.
 
 `patina-server --demo SLIDE...` with no `--data` still runs the Phase 1
 prototype: the named files, open to anyone at `/slides/<id>`.
@@ -136,7 +161,8 @@ the pixels:
 - **One PHI status.** A slide's PHI status is its image's, so one check
   serves every project. A file whose image was already checked is not checked
   again when another project adds it. Anyone who may tighten the status in
-  one project tightens it for all; putting it back to `unknown` needs the
+  one project tightens it for all; putting it back to `unknown`, or a
+  `contains_phi` back to `flagged` (never by an agent), needs the
   right to organise every project that uses the file (or a server
   administrator).
 - **Upgrading.** A server from before images links every project's slides

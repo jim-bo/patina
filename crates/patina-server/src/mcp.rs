@@ -1944,7 +1944,8 @@ async fn call_tool(
         .method(call.method)
         .uri(&call.path)
         // The outer request passed the CSRF check already.
-        .header(CSRF_HEADER, "1");
+        .header(CSRF_HEADER, "1")
+        .header(crate::server::AGENT_HEADER, "1");
     if let Some(a) = &creds.authorization {
         req = req.header(header::AUTHORIZATION, a);
     }
