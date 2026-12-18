@@ -775,6 +775,17 @@ impl Detections {
         w
     }
 
+    /// A short fingerprint of an encoded set (FNV-1a, hex), the same on
+    /// every build, so a window can tell its own save from someone else's.
+    pub fn fingerprint(bytes: &[u8]) -> String {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        format!("{h:016x}")
+    }
+
     /// Read what [`Detections::encode`] wrote.
     pub fn decode(bytes: &[u8]) -> Result<Detections, String> {
         let mut r = Reader { b: bytes, at: 0 };

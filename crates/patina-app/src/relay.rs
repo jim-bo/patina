@@ -252,6 +252,23 @@ fn on_message(text: &str, sh: &Shared, results: &Sender<Value>) {
                 let _ = results.send(json!({ "type": "result", "id": id, "result": result }));
             });
         }
+        // Someone saved a slide's annotations or detections: live sync
+        // looks now rather than at its next check.
+        Some("changed") => {
+            if let (Some(what), Some(p), Some(s)) = (
+                v["what"].as_str(),
+                v["project"].as_str(),
+                v["slide"].as_str(),
+            ) {
+                crate::project::note_changed(crate::project::Changed {
+                    what: what.to_owned(),
+                    project: p.to_owned(),
+                    slide: s.to_owned(),
+                    fingerprint: v["fingerprint"].as_str().map(str::to_owned),
+                });
+                (sh.wake)();
+            }
+        }
         _ => {}
     }
 }

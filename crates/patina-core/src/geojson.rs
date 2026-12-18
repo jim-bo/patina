@@ -38,21 +38,60 @@ pub fn export(set: &Annotations) -> Value {
 pub struct Merged {
     /// Features added or changed elsewhere and taken in.
     pub theirs: usize,
-    /// Features changed (or deleted) both here and elsewhere; ours won.
+    /// Features changed (or deleted) both here and elsewhere: both versions
+    /// were kept and marked as a conflict (see [`CONFLICT`]).
     pub both: usize,
+}
+
+/// The feature property that marks one side of a conflict: `{"with": id}`
+/// names the other version, or is `null` when the other side deleted it.
+/// The mark goes once the other version is gone ([`settle_conflicts`]).
+pub const CONFLICT: &str = "conflict";
+
+/// `f` marked as in conflict with feature `with`.
+fn mark(f: &Value, with: Option<&str>) -> Value {
+    let mut f = f.clone();
+    if let Some(p) = f.get_mut("properties").and_then(Value::as_object_mut) {
+        p.insert(CONFLICT.into(), json!({ "with": with }));
+    } else {
+        f["properties"] = json!({ CONFLICT: { "with": with } });
+    }
+    f
 }
 
 /// Three-way merge of feature lists by feature `id`: `base` is what was
 /// last loaded or saved here, `mine` what is here now, `theirs` what the
 /// store has now (saved by someone else since). Changes on either side are
-/// kept; where both sides changed the same feature, ours wins and is
-/// counted. Features without an id are kept from both sides.
+/// kept. Where both sides changed the same feature, nobody's work is lost:
+/// ours keeps the id and theirs comes in beside it as a copy with a new id
+/// and a name ending "(other version)", both marked [`CONFLICT`]. A
+/// feature deleted on one side and changed on the other comes back,
+/// marked. Features without an id are kept from both sides.
 pub fn merge(base: &[Value], mine: &[Value], theirs: &[Value]) -> (Vec<Value>, Merged) {
     let id = |f: &Value| f["id"].as_str().map(str::to_owned);
     let index = |v: &[Value]| -> std::collections::HashMap<String, Value> {
         v.iter().filter_map(|f| Some((id(f)?, f.clone()))).collect()
     };
     let (b, m) = (index(base), index(mine));
+    let mut taken: std::collections::HashSet<String> =
+        mine.iter().chain(theirs).filter_map(id).collect();
+    let mut copy_of = |f: &Value, k: &str| -> Value {
+        let mut n = 1;
+        let mut new = format!("{k}-other");
+        while taken.contains(&new) {
+            n += 1;
+            new = format!("{k}-other-{n}");
+        }
+        taken.insert(new.clone());
+        let mut c = mark(f, Some(k));
+        c["id"] = new.into();
+        let name = c["properties"]["name"]
+            .as_str()
+            .unwrap_or("Shape")
+            .to_owned();
+        c["properties"]["name"] = format!("{name} (other version)").into();
+        c
+    };
     let mut report = Merged::default();
     let mut out: Vec<Value> = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -65,22 +104,30 @@ pub fn merge(base: &[Value], mine: &[Value], theirs: &[Value]) -> (Vec<Value>, M
         seen.insert(k.clone());
         let theirs_changed = b.get(&k) != Some(f);
         match (b.get(&k), m.get(&k)) {
-            // Deleted here: gone, unless they changed it too.
+            // Deleted here: gone, unless they changed it, when it comes
+            // back marked.
             (Some(_), None) => {
                 if theirs_changed {
                     report.both += 1;
+                    out.push(mark(f, None));
                 }
             }
             (Some(base_f), Some(mine_f)) if mine_f != base_f => {
-                if theirs_changed {
+                if theirs_changed && mine_f != f {
                     report.both += 1;
+                    let copy = copy_of(f, &k);
+                    out.push(mark(mine_f, copy["id"].as_str()));
+                    out.push(copy);
+                } else {
+                    out.push(mine_f.clone());
                 }
-                out.push(mine_f.clone());
             }
             (_, Some(mine_f)) if !b.contains_key(&k) && mine_f != f => {
-                // Made on both sides with the same id: keep ours.
+                // Made on both sides with the same id.
                 report.both += 1;
-                out.push(mine_f.clone());
+                let copy = copy_of(f, &k);
+                out.push(mark(mine_f, copy["id"].as_str()));
+                out.push(copy);
             }
             _ => {
                 if theirs_changed {
@@ -95,11 +142,11 @@ pub fn merge(base: &[Value], mine: &[Value], theirs: &[Value]) -> (Vec<Value>, M
         match id(f) {
             Some(k) if seen.contains(&k) => {}
             Some(k) => match b.get(&k) {
-                // Deleted there; kept if we changed it, else gone.
+                // Deleted there; kept, marked, if we changed it, else gone.
                 Some(base_f) if base_f == f => {}
                 Some(_) => {
                     report.both += 1;
-                    out.push(f.clone());
+                    out.push(mark(f, None));
                 }
                 None => out.push(f.clone()),
             },
@@ -111,6 +158,29 @@ pub fn merge(base: &[Value], mine: &[Value], theirs: &[Value]) -> (Vec<Value>, M
         }
     }
     (out, report)
+}
+
+/// Ids of annotations marked [`CONFLICT`] whose other version is gone (or
+/// which never had one): their conflict is settled and the mark can go.
+pub fn settled_conflicts(set: &Annotations) -> Vec<String> {
+    set.all()
+        .iter()
+        .filter_map(|a| {
+            let c = a.extra.get(CONFLICT)?;
+            match c["with"].as_str() {
+                Some(w) if set.get(w).is_some() => None,
+                _ => Some(a.id.clone()),
+            }
+        })
+        .collect()
+}
+
+/// How many annotations are marked [`CONFLICT`].
+pub fn conflicts(set: &Annotations) -> usize {
+    set.all()
+        .iter()
+        .filter(|a| a.extra.contains_key(CONFLICT))
+        .count()
 }
 
 /// The class a feature's `classification` names. QuPath 0.4+ writes a
@@ -423,11 +493,28 @@ mod tests {
         let (out, r) = merge(&base, &mine, &theirs);
         assert_eq!(out, vec![f("a", 2), f("c", 3), f("x", 1), f("e", 1)]);
         assert_eq!(r, Merged { theirs: 2, both: 0 });
-        // Both changed a: ours wins and it is counted.
+        // Both changed a: both versions kept, marked, theirs as a copy.
         let theirs = vec![f("a", 5), f("b", 1), f("c", 1), f("d", 1)];
         let (out, r) = merge(&base, &mine, &theirs);
-        assert_eq!(out[0], f("a", 2));
+        assert_eq!(out[0]["properties"]["v"], 2);
+        assert_eq!(out[0]["properties"][CONFLICT]["with"], "a-other");
+        assert_eq!(out[1]["id"], "a-other");
+        assert_eq!(out[1]["properties"]["v"], 5);
+        assert_eq!(out[1]["properties"][CONFLICT]["with"], "a");
+        assert_eq!(out[1]["properties"]["name"], "Shape (other version)");
         assert_eq!(r.both, 1);
+        // Deleted here, changed there: it comes back, marked.
+        let mine = vec![f("a", 1), f("c", 1), f("d", 1)];
+        let theirs = vec![f("a", 1), f("b", 7), f("c", 1), f("d", 1)];
+        let (out, r) = merge(&base, &mine, &theirs);
+        assert_eq!(out[1]["properties"]["v"], 7);
+        assert!(out[1]["properties"][CONFLICT]["with"].is_null());
+        assert_eq!(r.both, 1);
+        // The same change on both sides is no conflict.
+        let mine = vec![f("a", 9), f("b", 1), f("c", 1), f("d", 1)];
+        let (out, r) = merge(&base, &mine, &mine);
+        assert_eq!(out, mine);
+        assert_eq!(r, Merged::default());
     }
     use super::*;
 

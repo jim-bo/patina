@@ -17,7 +17,10 @@
 //!
 //! * window to server: `hello` (first, within 10 s), `result`, `state`
 //!   (what is open, shown by `list_viewers`).
-//! * server to window: `welcome` (with the viewer's id), `call`.
+//! * server to window: `welcome` (with the viewer's id), `call`, and
+//!   `changed` (`{what, project, slide, ...}`, sent to everyone who can
+//!   see the project after a slide's annotations (`revision`) or
+//!   detections (`fingerprint`) are saved, so open windows pick them up).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -169,6 +172,17 @@ impl Viewer {
 }
 
 impl Viewers {
+    /// Send `msg` to every connected viewer whose user `may` says so,
+    /// without waiting for an answer (`changed` notes).
+    pub fn broadcast(&self, may: impl Fn(i64) -> bool, msg: &Value) {
+        let text = msg.to_string();
+        for v in self.list.lock().expect("viewers").iter() {
+            if may(v.user) {
+                let _ = v.tx.send(Message::Text(text.clone().into()));
+            }
+        }
+    }
+
     /// The user's viewers, oldest first.
     pub fn of(&self, user: i64) -> Vec<Arc<Viewer>> {
         self.list
