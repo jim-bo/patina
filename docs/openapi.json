@@ -5223,6 +5223,18 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "size_of",
+            "in": "path",
+            "description": "With format=json: also encode as this format and give its size in\n`bytes`, without sending the file (the MCP's download link).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -5326,6 +5338,18 @@
             "schema": {
               "type": [
                 "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "size_of",
+            "in": "path",
+            "description": "With format=json: also encode as this format and give its size in\n`bytes`, without sending the file (the MCP's download link).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
                 "null"
               ]
             }
