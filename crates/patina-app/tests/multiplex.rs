@@ -389,7 +389,8 @@ fn gates_phenotypes_counts_and_exports() {
     );
     settle(&mut h);
     assert!(h.query_by_label("Phenotypes").is_some());
-    assert!(h.query_by_label("Cytotoxic T").is_some());
+    // In the gating panel, and in the class list as a class on the slide.
+    assert_eq!(h.query_all_by_label("Cytotoxic T").count(), 2);
     assert!(h.query_by_label("Measure compartments…").is_some());
     snapshot(&mut h, "multiplex_gating_panel");
 }
