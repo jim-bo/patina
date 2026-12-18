@@ -99,6 +99,16 @@ pub struct OpenEntry {
     /// When unsaved changes were first seen (egui time), for the autosave
     /// delay.
     pub dirty_since: Option<f64>,
+    /// The server could not be reached: changes wait here and the next
+    /// try is at this time (egui time).
+    pub retry_at: Option<f64>,
+    /// Fingerprint of the detections as last loaded or saved here, to tell
+    /// this window's own saves from a run saved elsewhere.
+    pub detections_fingerprint: Option<String>,
+    /// Detections were saved elsewhere while this window had its own
+    /// unsaved run; saving ours replaces them (the newest run wins) and
+    /// says so.
+    pub detections_replaced: bool,
 }
 
 /// View options and drafts of the browser's text fields.
@@ -1083,4 +1093,40 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
 #[cfg(target_arch = "wasm32")]
 pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
     paths.to_vec()
+}
+
+/// A server's note that a slide's data changed, from the viewer relay
+/// (live sync).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Changed {
+    /// `annotations` or `detections`.
+    pub what: String,
+    pub project: String,
+    pub slide: String,
+    /// For detections: the saved set's fingerprint, `None` once deleted.
+    pub fingerprint: Option<String>,
+}
+
+/// Notes waiting for live sync to look.
+static CHANGED: std::sync::Mutex<Vec<Changed>> = std::sync::Mutex::new(Vec::new());
+
+/// A server said a slide's data changed (viewer relay).
+pub fn note_changed(c: Changed) {
+    let mut v = CHANGED.lock().expect("changed");
+    v.retain(|o| !(o.what == c.what && o.project == c.project && o.slide == c.slide));
+    v.push(c);
+}
+
+/// The notes about this slide since the last look, newest last. Notes
+/// about other slides stay for whichever window shows them, up to the
+/// newest 64.
+pub fn take_changed(project: &str, slide: &str) -> Vec<Changed> {
+    let mut v = CHANGED.lock().expect("changed");
+    let (mine, rest): (Vec<Changed>, Vec<Changed>) = std::mem::take(&mut *v)
+        .into_iter()
+        .partition(|c| c.project == project && c.slide == slide);
+    *v = rest;
+    let extra = v.len().saturating_sub(64);
+    v.drain(..extra);
+    mine
 }

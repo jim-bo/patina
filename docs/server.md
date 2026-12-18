@@ -132,6 +132,31 @@ who saved it and, when automation made the changes on their behalf (an
 agent driving their window over the viewer relay, or the server's own
 MCP tools), `via: "agent"` (or `"script"`).
 
+### Working on the same slide at once (live sync)
+
+When several people (or agents) have the same slide open, each window
+keeps up with the others:
+
+- After every save of a slide's annotations or detections, the server
+  tells the open desktop windows of everyone who can see the project, over
+  the viewer relay, and they fetch the new version straight away. Windows
+  not in a relay, and the browser build, check every 10 seconds.
+- A window with no unsaved changes simply takes the new version in. One
+  with changes of its own merges by shape: changes on either side are kept.
+- A shape changed in two places at once keeps both versions. Yours keeps
+  its id; the other comes in beside it with "(other version)" added to its
+  name, and both are marked as a conflict. Delete the one you don't want
+  (or use Objects > Mark conflicts settled to keep both) and the mark goes.
+- Undo takes back only your own changes; shapes that came in from
+  elsewhere stay.
+- The status bar shows where the slide stands: Saving…, Saved, Offline
+  with how many changes wait (they stay in the window and are saved when
+  the server answers again), or how many shapes are in conflict (click to
+  select them). `state_json` has the same under `sync`.
+- Detections are replaced whole: the newest run wins. A window showing an
+  older run takes the newer one in and says so; a window whose own run is
+  not saved yet replaces the other run when it saves, and says that.
+
 ## What is stored where
 
 The data folder holds `server.db` (users, hashed passwords, sign-in tokens,

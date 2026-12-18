@@ -628,7 +628,7 @@ impl Detections {
                 .map_or(UNCLASSIFIED_COLOR, |k| k.color);
             props.insert(
                 "classification".into(),
-                json!({ "name": c, "color": color }),
+                crate::geojson::class_json(c, color),
             );
         }
         if let Some(p) = &d.parent {
@@ -682,7 +682,8 @@ impl Detections {
                 None => d.nucleus = outer,
             }
             let class = &props["classification"];
-            if let Some(name) = class["name"].as_str().or_else(|| class.as_str()) {
+            if let Some(name) = crate::geojson::class_name(class) {
+                let name = name.as_str();
                 d.class = Some(name.to_owned());
                 if !classes.iter().any(|c| c.name == name) {
                     let color = class["color"]
@@ -772,6 +773,17 @@ impl Detections {
             .flatten();
         put_str(&mut w, explore.as_deref());
         w
+    }
+
+    /// A short fingerprint of an encoded set (FNV-1a, hex), the same on
+    /// every build, so a window can tell its own save from someone else's.
+    pub fn fingerprint(bytes: &[u8]) -> String {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        format!("{h:016x}")
     }
 
     /// Read what [`Detections::encode`] wrote.
@@ -1125,13 +1137,21 @@ mod tests {
     fn qupath_measurement_lists_are_read() {
         let v = json!({"type": "FeatureCollection", "features": [
             {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0,0],[4,0],[4,4],[0,0]]]},
-             "properties": {"objectType": "detection", "measurements": [{"name": "Area", "value": 8}]}},
+             "properties": {"objectType": "detection", "measurements": [{"name": "Area", "value": 8}],
+                            "classification": {"names": ["Tumor", "Positive"], "color": [200, 0, 0]}}},
             {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0,0],[4,0],[4,4],[0,0]]]},
              "properties": {"objectType": "annotation"}}
         ]});
-        let (d, _) = Detections::from_geojson(&v);
+        let (d, classes) = Detections::from_geojson(&v);
         assert_eq!(d.len(), 1);
         assert_eq!(d.value(0, 0), 8.0);
+        // A derived class (N57) keeps both parts, and goes back out as parts.
+        assert_eq!(d.items()[0].class.as_deref(), Some("Tumor: Positive"));
+        let out = d.to_geojson(&classes);
+        assert_eq!(
+            out["features"][0]["properties"]["classification"]["names"],
+            json!(["Tumor", "Positive"])
+        );
     }
 
     #[test]

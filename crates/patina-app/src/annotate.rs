@@ -575,6 +575,8 @@ pub struct PaintOptions {
     /// Labels drawn in place of names, by annotation id, shown even when
     /// names are hidden: the PHI decision sheet's numbers for its marks.
     pub labels: std::collections::HashMap<String, String>,
+    /// Classes switched off in the layer list ("" for unclassified).
+    pub hidden_classes: std::collections::BTreeSet<String>,
 }
 
 fn with_alpha(c: [u8; 3], a: f32) -> Color32 {
@@ -611,6 +613,13 @@ pub fn paint(
                 continue;
             }
             if moving.contains(&a.id) || !a.visible {
+                continue;
+            }
+            if !opts.hidden_classes.is_empty()
+                && opts
+                    .hidden_classes
+                    .contains(a.class.as_deref().unwrap_or(""))
+            {
                 continue;
             }
             draw_annotation(painter, a, set, vp, screen, it.opacity, opts, false);
@@ -923,6 +932,22 @@ pub fn toolbar(
     run
 }
 
+/// `n` with thousands separators: 443,514.
+fn thousands(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The swatch colour of unclassified objects in the class list.
+const UNCLASSIFIED: [u8; 3] = patina_core::annotation::UNCLASSIFIED_COLOR;
+
 fn swatch(ui: &mut egui::Ui, c: [u8; 3]) {
     let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(12.0), egui::Sense::hover());
     ui.painter()
@@ -946,14 +971,128 @@ pub fn display_name(a: &Annotation) -> String {
 
 /// The annotation panel: annotation list, actions, class list and the
 /// selected annotation's properties. Returns commands to run.
+/// What the layer list shows and switches: the viewer's hidden layers and
+/// detection filter, and the slide's detections summed up.
+pub struct LayerList<'a> {
+    pub hidden: &'a mut std::collections::HashSet<patina_api::Layer>,
+    pub filter: &'a mut crate::analysis::DetectionFilter,
+    /// The detections by source: (source tag, title, count).
+    pub detections: Vec<(String, String, usize)>,
+    /// The detections by class ("" for unclassified): (class, colour, count).
+    pub det_classes: Vec<(String, [u8; 3], usize)>,
+}
+
+/// An eye that shows whether something is drawn; true when clicked.
+fn eye(ui: &mut egui::Ui, on: bool, what: &str) -> bool {
+    let text = crate::icons::icon(crate::icons::EYE).size(14.0);
+    let text = if on { text } else { text.weak() };
+    let tip = if on {
+        format!("Hide {what}")
+    } else {
+        format!("Show {what}")
+    };
+    let r = ui
+        .add(
+            egui::Button::new(text)
+                .frame(false)
+                .min_size(egui::vec2(18.0, 18.0)),
+        )
+        .on_hover_text(tip);
+    let clicked = r.clicked();
+    if clicked {
+        r.surrender_focus();
+    }
+    clicked
+}
+
+fn flip<T: Ord + Clone>(set: &mut std::collections::BTreeSet<T>, v: &T) {
+    if !set.remove(v) {
+        set.insert(v.clone());
+    }
+}
+
+fn flip_layer(hidden: &mut std::collections::HashSet<patina_api::Layer>, l: patina_api::Layer) {
+    if !hidden.remove(&l) {
+        hidden.insert(l);
+    }
+}
+
+/// The layers on the slide, each with its count and an eye to show or hide
+/// it: annotations, and detections by where they came from.
+fn layers_section(ui: &mut egui::Ui, set: &Annotations, layers: &mut LayerList) {
+    use patina_api::Layer;
+    ui.heading("Layers");
+    // The count on the right, then the name in what is left, cut short
+    // if it must be.
+    let named = |ui: &mut egui::Ui, name: &str, tip: &str, n: usize| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.weak(thousands(n));
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(name).truncate()).on_hover_text(tip);
+            });
+        });
+    };
+    ui.horizontal(|ui| {
+        let on = !layers.hidden.contains(&Layer::Annotations);
+        if eye(ui, on, "annotations") {
+            flip_layer(layers.hidden, Layer::Annotations);
+        }
+        named(ui, "Annotations", "Annotations on this slide", set.len());
+    });
+    if layers.detections.is_empty() {
+        return;
+    }
+    let all_on = !layers.hidden.contains(&Layer::Detections);
+    let total: usize = layers.detections.iter().map(|d| d.2).sum();
+    ui.horizontal(|ui| {
+        if eye(ui, all_on, "detections") {
+            flip_layer(layers.hidden, Layer::Detections);
+        }
+        named(
+            ui,
+            "Detections",
+            "Detected or imported cells and nuclei",
+            total,
+        );
+    });
+    // One row per source when there is more than one, or it has a name.
+    if layers.detections.len() > 1 || !layers.detections[0].0.is_empty() {
+        for (tag, title, n) in &layers.detections {
+            ui.horizontal(|ui| {
+                ui.add_space(14.0);
+                let on = all_on && !layers.filter.hidden_sources.contains(tag);
+                if eye(ui, on, title) {
+                    flip(&mut layers.filter.hidden_sources, tag);
+                }
+                let tip = if tag.is_empty() {
+                    title.clone()
+                } else {
+                    format!("{title} ({tag})")
+                };
+                named(ui, title, &tip, *n);
+            });
+        }
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(14.0);
+        let mut fill = !layers.hidden.contains(&Layer::DetectionFill);
+        if ui.checkbox(&mut fill, "Fill").changed() {
+            flip_layer(layers.hidden, Layer::DetectionFill);
+        }
+    });
+}
+
 pub fn panel(
     ui: &mut egui::Ui,
     set: &Annotations,
     it: &mut Interaction,
     microns_per_pixel: Option<f64>,
+    layers: &mut LayerList,
 ) -> Vec<Edit> {
     let mut run: Vec<Edit> = Vec::new();
     let toggle = ui.input(|i| i.modifiers.command);
+    layers_section(ui, set, layers);
+    ui.separator();
     ui.heading(format!("Annotations ({})", set.len()));
     egui::ScrollArea::vertical()
         .id_salt("annotation-list")
@@ -1013,23 +1152,67 @@ pub fn panel(
 
     ui.separator();
     ui.strong("Classes");
+    // How many annotations and detections of each class are on the slide.
+    let mut on_slide: std::collections::BTreeMap<String, usize> = Default::default();
+    for a in set.all() {
+        *on_slide
+            .entry(a.class.clone().unwrap_or_default())
+            .or_default() += 1;
+    }
+    for (c, _, n) in &layers.det_classes {
+        *on_slide.entry(c.clone()).or_default() += n;
+    }
+    // The drawing classes, then classes only detections use, then
+    // unclassified objects.
+    let mut rows: Vec<(String, [u8; 3], bool)> = set
+        .classes()
+        .iter()
+        .map(|c| (c.name.clone(), c.color, true))
+        .collect();
+    for (c, color, _) in &layers.det_classes {
+        if !c.is_empty() && !rows.iter().any(|r| &r.0 == c) {
+            rows.push((c.clone(), *color, false));
+        }
+    }
+    if on_slide.get("").copied().unwrap_or(0) > 0 {
+        rows.push((String::new(), UNCLASSIFIED, false));
+    }
+    // Classes in use on the slide first.
+    rows.sort_by_key(|r| on_slide.get(&r.0).copied().unwrap_or(0) == 0);
     egui::ScrollArea::vertical()
         .id_salt("class-list")
-        .max_height(180.0)
+        .max_height(200.0)
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            for c in set.classes() {
+            for (name, color, drawable) in &rows {
+                let n = on_slide.get(name).copied().unwrap_or(0);
                 ui.horizontal(|ui| {
-                    swatch(ui, c.color);
-                    let picked = it.picked_class.as_deref() == Some(c.name.as_str());
-                    let r = ui.selectable_label(picked, &c.name).on_hover_text(
-                        "Picked classes apply to new annotations; click again to unpick. To class annotations you have selected, pick one and use Set selected to … below.",
-                    );
-                    if r.clicked() {
-                        it.picked_class = if picked { None } else { Some(c.name.clone()) };
-                        // A mouse click leaves no keyboard focus ring behind;
-                        // the selected state already shows the pick.
-                        r.surrender_focus();
+                    let shown = !layers.filter.hidden_classes.contains(name);
+                    let label = if name.is_empty() { "Unclassified" } else { name.as_str() };
+                    if n > 0 && eye(ui, shown, label) {
+                        flip(&mut layers.filter.hidden_classes, name);
+                    } else if n == 0 {
+                        ui.add_space(22.0);
+                    }
+                    swatch(ui, *color);
+                    if *drawable {
+                        let picked = it.picked_class.as_deref() == Some(name.as_str());
+                        let r = ui.selectable_label(picked, label).on_hover_text(
+                            "Picked classes apply to new annotations; click again to unpick. To class annotations you have selected, pick one and use Set selected to … below.",
+                        );
+                        if r.clicked() {
+                            it.picked_class = if picked { None } else { Some(name.clone()) };
+                            // A mouse click leaves no keyboard focus ring behind;
+                            // the selected state already shows the pick.
+                            r.surrender_focus();
+                        }
+                    } else {
+                        ui.label(label);
+                    }
+                    if n > 0 {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak(thousands(n)).on_hover_text("Annotations and detections of this class on the slide");
+                        });
                     }
                 });
             }
@@ -1223,6 +1406,16 @@ pub fn properties_window(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn counts_get_thousands_separators() {
+        assert_eq!(thousands(0), "0");
+        assert_eq!(thousands(999), "999");
+        assert_eq!(thousands(1000), "1,000");
+        assert_eq!(thousands(443_514), "443,514");
+        assert_eq!(thousands(1_234_567), "1,234,567");
+    }
+
     use super::*;
 
     #[test]

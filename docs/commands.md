@@ -225,6 +225,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `objects.add` | Add annotation | yes |  |  | Add an annotation from a GeoJSON geometry, a rectangle or an ellipse, with optional name, class, colour, lock and description. Returns its id. |
 | `objects.update` | Update annotation | yes |  |  | Change an annotation's shape, name, class, colour, lock or description. |
+| `objects.settle-conflicts` | Mark conflicts settled | yes |  |  | Keep both versions of shapes changed in two places at once and drop their conflict mark (the given ids and their other versions; by default the selection, or every conflict when nothing is selected). To keep only one version, delete the other instead. |
 | `objects.select` | Select annotations | yes |  |  | Select annotations by id. |
 | `objects.select-in` | Select annotations in a shape | yes |  |  | Select the visible annotations whose centre lies inside an area (or that a line crosses), as selection mode does with the drawing tools. An area also selects the cells inside it (Explore); toggle adds them. |
 | `objects.wand` | Wand annotation | yes |  |  | Grow a wand region from a seed point, using the displayed colours, and add it as an annotation (as the wand tool does with one click). Returns its id and geometry. |

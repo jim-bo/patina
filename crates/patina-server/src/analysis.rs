@@ -186,7 +186,13 @@ impl Server {
             };
         let r = f(&mut dets);
         let data = (!dets.is_empty()).then(|| dets.encode());
+        let fingerprint = data.as_deref().map(Detections::fingerprint);
         block_on(h.store.save_detections(&pid, &slide, data)).map_err(|e| e.to_string())?;
+        self.notify_changed(
+            project,
+            &slide,
+            serde_json::json!({ "what": "detections", "fingerprint": fingerprint }),
+        );
         Ok(r)
     }
 

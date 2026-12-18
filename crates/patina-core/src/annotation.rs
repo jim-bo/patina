@@ -808,6 +808,67 @@ impl Annotations {
         self.generation += 1;
     }
 
+    /// Take in `items` saved elsewhere without losing this session's undo
+    /// history, so undo still reverses only changes made here. `theirs`
+    /// names the annotations the other side added, changed or deleted;
+    /// each undo and redo step gets those as they now are, and anything
+    /// in `items` that is not here yet counts as theirs too. Not an undo
+    /// step itself. Selection is kept where it still exists.
+    pub fn absorb(&mut self, items: Vec<Annotation>, classes: Vec<PathClass>, theirs: &[String]) {
+        for c in classes {
+            if !self.classes.iter().any(|k| k.name == c.name) {
+                self.classes.push(c);
+            }
+        }
+        let mut theirs: BTreeSet<String> = theirs.iter().cloned().collect();
+        for a in &items {
+            if self.get(&a.id).is_none() {
+                theirs.insert(a.id.clone());
+            }
+        }
+        let classes = self.classes.clone();
+        for snap in self.undo.iter_mut().chain(self.redo.iter_mut()) {
+            for id in &theirs {
+                let now = items.iter().find(|a| &a.id == id);
+                match (snap.items.iter().position(|a| &a.id == id), now) {
+                    (Some(i), Some(a)) => snap.items[i] = a.clone(),
+                    (Some(i), None) => {
+                        snap.items.remove(i);
+                    }
+                    (None, Some(a)) => snap.items.push(a.clone()),
+                    (None, None) => {}
+                }
+            }
+            for c in &classes {
+                if !snap.classes.iter().any(|k| k.name == c.name) {
+                    snap.classes.push(c.clone());
+                }
+            }
+        }
+        self.items = items;
+        self.prune_selection();
+        self.generation += 1;
+    }
+
+    /// Remove the property `key` from these annotations, here and in every
+    /// undo and redo step (a mark that no longer applies, such as a settled
+    /// conflict). Not an undo step. Returns how many lost it.
+    pub fn unmark(&mut self, ids: &[String], key: &str) -> usize {
+        let mut n = 0;
+        for a in self.items.iter_mut().filter(|a| ids.contains(&a.id)) {
+            n += usize::from(a.extra.remove(key).is_some());
+        }
+        for snap in self.undo.iter_mut().chain(self.redo.iter_mut()) {
+            for a in snap.items.iter_mut().filter(|a| ids.contains(&a.id)) {
+                a.extra.remove(key);
+            }
+        }
+        if n > 0 {
+            self.generation += 1;
+        }
+        n
+    }
+
     /// Add many annotations as one undo step, adding unknown classes to the
     /// class list. Returns the ids.
     pub fn add_many(
@@ -1054,6 +1115,40 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a.len(), 36);
         assert_eq!(&a[14..15], "4");
+    }
+
+    #[test]
+    fn undo_after_absorb_reverses_only_own_changes() {
+        let mut s = set();
+        let r = |x: f64| Shape::rect_from_corners([x, 0.0], [x + 10.0, 10.0]);
+        s.load(vec![Annotation::new("old".into(), r(50.0))], Vec::new());
+        let mine = s.add(Annotation::new("mine".into(), r(0.0)));
+        s.edit(&mine, "Move", |a| a.shape = r(5.0));
+        // Someone else adds "new" and moves "old"; my history survives.
+        let mut items = s.all().to_vec();
+        items[0].shape = r(70.0);
+        items.push(Annotation::new("new".into(), r(100.0)));
+        s.absorb(items, Vec::new(), &["old".into()]);
+        assert_eq!(s.len(), 3);
+        // Undo takes back my move, then my add; their work stays.
+        s.undo();
+        assert_eq!(s.get(&mine).unwrap().shape, r(0.0));
+        s.undo();
+        assert!(s.get(&mine).is_none());
+        assert_eq!(s.get("old").unwrap().shape, r(70.0), "their move stays");
+        assert!(s.get("new").is_some(), "their add stays");
+        assert!(!s.can_undo());
+        s.redo();
+        assert!(s.get(&mine).is_some());
+        assert!(s.get("new").is_some());
+        // A mark comes off everywhere, undo steps included.
+        s.edit("new", "Mark", |a| {
+            a.extra
+                .insert("conflict".into(), serde_json::json!({"with": null}));
+        });
+        assert_eq!(s.unmark(&["new".into()], "conflict"), 1);
+        s.undo();
+        assert!(!s.get("new").unwrap().extra.contains_key("conflict"));
     }
 
     #[test]

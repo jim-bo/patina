@@ -628,6 +628,53 @@ pub fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
+            "objects.settle-conflicts",
+            "Mark conflicts settled",
+            Menu::Objects,
+            schema(&[IDS], json!({}), &[]),
+            |v, args| {
+                let set = need_annotations(v)?;
+                let marked = |a: &patina_core::Annotation| a.extra.get(geojson::CONFLICT).cloned();
+                let given: Option<Vec<String>> = args
+                    .get("ids")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect());
+                let mut ids = match given {
+                    Some(ids) => ids,
+                    None if set.selected_ids().is_empty() => set
+                        .all()
+                        .iter()
+                        .filter(|a| marked(a).is_some())
+                        .map(|a| a.id.clone())
+                        .collect(),
+                    None => set.selected_ids().to_vec(),
+                };
+                // Each side's other version is settled with it.
+                let partners: Vec<String> = set
+                    .all()
+                    .iter()
+                    .filter_map(|a| {
+                        let with = marked(a)?["with"].as_str().map(str::to_owned);
+                        if ids.contains(&a.id) {
+                            with
+                        } else if with.as_ref().is_some_and(|w| ids.contains(w)) {
+                            Some(a.id.clone())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                ids.extend(partners);
+                let n = set.unmark(&ids, geojson::CONFLICT);
+                Ok(json!({ "settled": n, "conflicts": geojson::conflicts(set) }))
+            },
+        )
+        .needs_slide()
+        .requires(Permission::Annotate)
+        .describe("Keep both versions of shapes changed in two places at once and drop their conflict mark (the given ids and their other versions; by default the selection, or every conflict when nothing is selected). To keep only one version, delete the other instead."),
+    );
+    r.add(
+        Command::with_args(
             "objects.select",
             "Select annotations",
             Menu::Objects,

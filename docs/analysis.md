@@ -111,9 +111,19 @@ same `Network` trait later.
 
 Running again over the same region replaces the detections inside it.
 Detections are kept apart from annotations, as QuPath does: they are not in
-the undo history, and drawing a million of them stays fast (outlines when
-zoomed in, centroid dots when zoomed out). **D** shows or hides them, **G**
-fills them by class, and **View > Measurement table** opens the table.
+the undo history, and drawing a million of them stays fast: outlines when
+fewer than 10,000 are on screen, otherwise a density map (6-point squares
+shaded by how many cells fall in each, in their class colour). **D** shows
+or hides them, **G** fills them by class, and **View > Measurement table**
+opens the table.
+
+The left panel's **Layers** list shows what is on the slide, each with its
+count and an eye to show or hide it: annotations, detections, and, under
+detections, each catalog layer they came from (such as Orion CRC's cell
+table). **Classes** lists the classes in use on the slide first, with how
+many annotations and detections have each and an eye to hide that class
+(unclassified objects get a row of their own), then the rest of the
+drawing classes.
 
 ### How the pipeline works
 

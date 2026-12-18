@@ -159,6 +159,11 @@ async function tile(request, env, ctx, m, match, url) {
 async function api(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
+  // The viewer notes which slides were opened, for a server's home page;
+  // a view-only site keeps nothing, and that is not an error.
+  if (request.method === "POST" && /^\/api\/v1\/projects\/[^/]+\/slides\/[^/]+\/opened$/.test(path)) {
+    return new Response(null, { status: 204 });
+  }
   if (request.method !== "GET" && request.method !== "HEAD") {
     return error(405, "read_only", "This site is view-only: you can look, but not change anything", {
       allow: "GET, HEAD",
@@ -184,7 +189,13 @@ async function api(request, env, ctx) {
   // A path published with its query wins; otherwise the query is ignored
   // (a snapshot holds one answer per path).
   const entry = (url.search && routes[path + url.search]) || routes[path];
-  if (!entry) return error(404, "not_found", `${path} is not on this site`);
+  if (!entry) {
+    // A published project has no review workflows; say so rather than 404,
+    // which the viewer would show as an error on every slide it opens.
+    const w = path.match(/^\/api\/v1\/projects\/([^/]+)\/workflows$/);
+    if (w && m.manifest.projects?.includes(decodeURIComponent(w[1]))) return json(200, [], { "cache-control": API_CACHE });
+    return error(404, "not_found", `${path} is not on this site`);
+  }
   return blob(env, entry, request);
 }
 
