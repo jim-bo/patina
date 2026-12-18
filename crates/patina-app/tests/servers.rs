@@ -192,6 +192,56 @@ fn read_annotate_members_annotate_but_cannot_touch_others_work() {
     assert_eq!(bobs["properties"]["patina"]["author"], "bob", "{bobs}");
 }
 
+/// N56: a save made elsewhere while the slide is open is merged with
+/// this window's edits, not lost.
+#[test]
+fn edits_merge_with_a_save_made_elsewhere() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    assert_eq!(h.state().state_json()["annotations"], 1);
+
+    // alice, in another client, adds a second shape (revision 1 -> 2).
+    let set = pollster::block_on(lab.alice.load_annotations(&lab.project, &lab.slide)).unwrap();
+    let mut features = set.features["features"].as_array().unwrap().clone();
+    features.push(json!({
+        "type": "Feature", "id": "alice-2",
+        "geometry": {"type": "Polygon", "coordinates": [[[800.0, 800.0], [900.0, 800.0], [900.0, 900.0], [800.0, 800.0]]]},
+        "properties": {"objectType": "annotation", "name": "alice's second"}
+    }));
+    pollster::block_on(lab.alice.save_annotations(
+        &lab.project,
+        &lab.slide,
+        json!({"type": "FeatureCollection", "features": features}),
+        set.revision,
+    ))
+    .unwrap();
+
+    // bob, who still has revision 1, draws an ellipse; it is saved and
+    // alice's new shape comes in.
+    run(
+        &mut h,
+        "objects.add",
+        json!({ "ellipse": [500, 500, 200, 100], "name": "bob's" }),
+    );
+    h.run_steps(2);
+    // Closing saves; before the fix the save was refused as a conflict
+    // and the ellipse dropped.
+    run(&mut h, "project.close", json!({}));
+    let set = pollster::block_on(lab.alice.load_annotations(&lab.project, &lab.slide)).unwrap();
+    let names: Vec<&str> = set.features["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["properties"]["name"].as_str())
+        .collect();
+    assert_eq!(names.len(), 3, "{names:?}");
+    for n in ["alice's", "alice's second", "bob's"] {
+        assert!(names.contains(&n), "{n} missing: {names:?}");
+    }
+}
+
 #[test]
 fn read_only_members_see_actions_greyed_out() {
     let lab = lab(PermissionLevel::ReadOnly);
