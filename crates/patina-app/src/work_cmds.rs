@@ -54,13 +54,9 @@ fn workflow_cmd(
     }
     let mut req = vec!["server", "project"];
     req.extend_from_slice(required);
-    Command::with_args(
-        id,
-        title,
-        Menu::Workflows,
-        obj(props, &req),
-        move |v, args| v.workflow(&need(args, "server")?, &need(args, "project")?, op, args),
-    )
+    Command::with_args(id, title, Menu::Review, obj(props, &req), move |v, args| {
+        v.workflow(&need(args, "server")?, &need(args, "project")?, op, args)
+    })
     .hidden()
     .describe(describe)
 }
@@ -117,7 +113,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "work.enter",
                 "Review mode",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({
                         "server": {"type": "string", "description": "The server's URL or name; leave out (or local) for this computer's library"},
@@ -138,7 +134,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "work.position",
                 "Review mode position",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({"refresh": {"type": "boolean", "description": "Read the cases again from the library or server first"}}),
                     &[],
@@ -184,7 +180,7 @@ impl Extension for WorkCommands {
                 Command::with_args(
                     id,
                     label,
-                    Menu::Workflows,
+                    Menu::Review,
                     json!({"type": "object"}),
                     move |v, args| v.work_mode(op, args),
                 )
@@ -197,7 +193,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "work.open-case",
                 "Open a case in review mode",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({
                         "case": {"type": "string"},
@@ -217,7 +213,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "work.stay",
                 "Stay on the slide just finished",
-                Menu::Workflows,
+                Menu::Review,
                 json!({"type": "object"}),
                 |v, args| v.work_mode("stay", args),
             )
@@ -229,7 +225,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "work.auto-advance",
                 "Move on after sign-off",
-                Menu::Workflows,
+                Menu::Review,
                 obj(json!({"on": {"type": "boolean"}}), &["on"]),
                 |v, args| v.work_mode("auto-advance", args),
             )
@@ -240,7 +236,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "work.summary",
                 "Review summary",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({"show": {"type": "boolean", "description": "Show (true) or close (false) the summary window"}}),
                     &[],
@@ -254,7 +250,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "work.leave",
                 "Back to My work",
-                Menu::Workflows,
+                Menu::Review,
                 json!({"type": "object"}),
                 |v, args| v.work_mode("leave", args),
             )
@@ -265,7 +261,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "workflow.my-work",
                 "My work…",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({
                 "close": {"type": "boolean", "description": "Close the window instead"},
@@ -281,7 +277,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "workflow.templates",
                 "Templates…",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({
                         "template": {"type": "string", "description": "Template id to show first, such as slide-qc"},
@@ -303,7 +299,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "workflow.template",
                 "Show a workflow template",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({"template": {"type": "string", "description": "Template id, optionally with @version"}}),
                     &["template"],
@@ -318,7 +314,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "workflow.check-template",
                 "Check a workflow template",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({"toml": {"type": "string", "description": "The template as TOML, in the format workflow.template returns"}}),
                     &["toml"],
@@ -400,7 +396,7 @@ impl Extension for WorkCommands {
             Command::with_args(
                 "workflow.answer",
                 "Answer a workflow step",
-                Menu::Workflows,
+                Menu::Review,
                 obj(
                     json!({
                         "server": {"type": "string", "description": SERVER},

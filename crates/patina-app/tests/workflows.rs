@@ -86,7 +86,7 @@ fn workflows_menu_shows_templates_and_my_work() {
     patina_core::workflow::set_experimental(true);
 
     // Templates… from the menu: PHI review first, ready to run.
-    h.get_by_label("Workflows").click();
+    h.get_by_label("Review").click();
     h.run_steps(2);
     h.get_by_label("Templates…").click();
     settle(&mut h);
@@ -151,7 +151,7 @@ fn workflows_menu_shows_templates_and_my_work() {
     settle(&mut h);
     run(&mut h, "work.list", json!({ "refresh": true }));
     settle(&mut h);
-    h.get_by_label("Workflows").click();
+    h.get_by_label("Review").click();
     h.run_steps(2);
     h.get_by_label("My work…").click();
     settle(&mut h);

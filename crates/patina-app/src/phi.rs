@@ -316,7 +316,7 @@ impl Extension for PhiCommands {
             Command::with_args(
                 "phi.check",
                 "Check for PHI",
-                Menu::Tools,
+                Menu::Review,
                 json!({"type": "object", "properties": check_args}),
                 check,
             )
@@ -328,7 +328,7 @@ impl Extension for PhiCommands {
             Command::with_args(
                 "qc.check",
                 "Slide QC",
-                Menu::Tools,
+                Menu::Analyze,
                 json!({"type": "object", "properties": slides.clone()}),
                 qc_check,
             )
@@ -340,7 +340,7 @@ impl Extension for PhiCommands {
             Command::with_args(
                 "phi.report",
                 "PHI report",
-                Menu::Tools,
+                Menu::Review,
                 json!({"type": "object", "properties": slides}),
                 report,
             )
@@ -353,7 +353,7 @@ impl Extension for PhiCommands {
             Command::with_args(
                 "phi.status",
                 "PHI status",
-                Menu::Tools,
+                Menu::Review,
                 json!({"type": "object", "properties": {
                     "state": {"type": "string", "enum": setup::PHI_STATES, "description": "Only slides in this state"}
                 }}),
@@ -368,7 +368,7 @@ impl Extension for PhiCommands {
             Command::with_args(
                 "phi.set",
                 "Set PHI status",
-                Menu::Tools,
+                Menu::Review,
                 {
                     let mut s = setup::set_phi_schema(false, "Slide ids or names; defaults to the selected slides, else the open slide");
                     // A person may also send slides back to be checked again.
@@ -387,7 +387,7 @@ impl Extension for PhiCommands {
             Command::with_args(
                 "phi.install-models",
                 "Download PHI check OCR models",
-                Menu::Tools,
+                Menu::Review,
                 json!({"type": "object"}),
                 install_models,
             )

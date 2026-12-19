@@ -500,7 +500,7 @@ pub fn register(r: &mut Registry) {
             "Points tool: click to add points, such as cell counts.",
         ),
     ] {
-        let c = Command::new(tool.command_id(), label, Menu::Tools, move |v| {
+        let c = Command::new(tool.command_id(), label, Menu::Annotate, move |v| {
             v.set_tool(tool)
         })
         .shortcut(none, key)
@@ -517,7 +517,7 @@ pub fn register(r: &mut Registry) {
         Command::new(
             "tools.selection-mode",
             "Selection mode",
-            Menu::Tools,
+            Menu::Annotate,
             |v| {
                 let on = !v.selection_mode();
                 v.set_selection_mode(on);
@@ -639,7 +639,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.add",
             "Add annotation",
-            Menu::Objects,
+            Menu::Annotate,
             schema(
                 &[SHAPE_SCHEMA, PROPS_SCHEMA],
                 json!({"select": {"type": "boolean", "description": "Select the new annotation (default true)."}}),
@@ -671,7 +671,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.update",
             "Update annotation",
-            Menu::Objects,
+            Menu::Annotate,
             schema(
                 &[SHAPE_SCHEMA, PROPS_SCHEMA],
                 json!({"id": {"type": "string", "description": "The annotation to change."}}),
@@ -713,7 +713,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.settle-conflicts",
             "Mark conflicts settled",
-            Menu::Objects,
+            Menu::Annotate,
             schema(&[IDS], json!({}), &[]),
             |v, args| {
                 let set = need_annotations(v)?;
@@ -760,7 +760,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.select",
             "Select annotations",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object", "properties": {
                 "ids": {"type": "array", "items": {"type": "string"}, "description": "Ids to select; empty clears the selection."},
                 "toggle": {"type": "boolean", "description": "Add or remove these from the current selection instead of replacing it."}
@@ -786,7 +786,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.select-in",
             "Select annotations in a shape",
-            Menu::Objects,
+            Menu::Annotate,
             schema(
                 &[SHAPE_SCHEMA],
                 json!({"toggle": {"type": "boolean", "description": "Add or remove these from the current selection instead of replacing it."}}),
@@ -833,7 +833,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.wand",
             "Wand annotation",
-            Menu::Objects,
+            Menu::Annotate,
             schema(
                 &[PROPS_SCHEMA],
                 json!({
@@ -878,7 +878,7 @@ pub fn register(r: &mut Registry) {
         Command::new(
             "objects.properties",
             "Set properties…",
-            Menu::Objects,
+            Menu::Annotate,
             |v| v.request_properties(),
         )
         .shortcut(none, Key::Enter)
@@ -889,7 +889,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.set-class",
             "Set class of selected",
-            Menu::Objects,
+            Menu::Annotate,
             schema(
                 &[IDS],
                 json!({"class": {"type": "string", "description": "Class name; empty clears it."}}),
@@ -931,7 +931,7 @@ pub fn register(r: &mut Registry) {
             Command::with_args(
                 id,
                 label,
-                Menu::Objects,
+                Menu::Annotate,
                 schema(&[IDS], json!({}), &[]),
                 move |v, args| {
                     let ids = ids_arg(args, v);
@@ -959,7 +959,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.translate",
             "Move annotations",
-            Menu::Objects,
+            Menu::Annotate,
             schema(&[IDS], json!({
                 "dx": {"type": "number", "description": "Slide pixels right."},
                 "dy": {"type": "number", "description": "Slide pixels down."}
@@ -990,7 +990,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.merge",
             "Merge selected",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object"}),
             |v, _| {
                 let id = need_annotations(v)?.merge_selected()?;
@@ -1005,7 +1005,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.subtract",
             "Subtract from first selected",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object"}),
             |v, _| {
                 let id = need_annotations(v)?.subtract_selected()?;
@@ -1020,7 +1020,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.fill-holes",
             "Fill holes",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object"}),
             |v, _| {
                 let set = need_annotations(v)?;
@@ -1037,7 +1037,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.simplify",
             "Simplify shapes",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object", "properties": {"tolerance": {"type": "number", "description": "Largest allowed shift in slide pixels (default: 1 screen point at the current zoom)."}}}),
             |v, args| {
                 let zoom = v.viewport().map_or(1.0, |vp| vp.zoom);
@@ -1058,7 +1058,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.full-image",
             "Create full image annotation",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object"}),
             |v, _| {
                 let info = v.slide_info().ok_or("no slide open")?;
@@ -1089,7 +1089,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.import",
             "Import GeoJSON",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object", "properties": {"geojson": {"description": "A FeatureCollection, Feature, array of features or bare geometry (object or JSON text), in QuPath's layout."}}, "required": ["geojson"]}),
             |v, args| {
                 let g = &args["geojson"];
@@ -1109,7 +1109,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.add-class",
             "Add class",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object", "properties": {
                 "name": {"type": "string"},
                 "color": {"description": "\"#rrggbb\" or [r, g, b]."}
@@ -1135,7 +1135,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "image.set-channel",
             "Set channel display",
-            Menu::Image,
+            Menu::View,
             json!({"type": "object", "properties": {
                 "index": {"type": "integer", "description": "Channel index, from 0 (see state.get channels)."},
                 "visible": {"type": "boolean"},
@@ -1190,7 +1190,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "image.pixel",
             "Pixel values",
-            Menu::Image,
+            Menu::View,
             json!({"type": "object", "properties": {
                 "x": {"type": "number", "description": "Level-0 slide pixel x."},
                 "y": {"type": "number", "description": "Level-0 slide pixel y."}
@@ -1222,7 +1222,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.get",
             "Get annotations",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object", "properties": {
                 "ids": {"type": "array", "items": {"type": "string"}, "description": "Only these ids."},
                 "selected_only": {"type": "boolean", "description": "Only the selection."},
@@ -1238,7 +1238,7 @@ pub fn register(r: &mut Registry) {
         Command::with_args(
             "objects.classes",
             "List classes",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object"}),
             |v, _| {
                 let classes = v

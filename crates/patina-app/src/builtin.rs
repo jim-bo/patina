@@ -237,14 +237,14 @@ impl Extension for Builtins {
             Command::new(
                 "image.adjust-panel",
                 "Brightness and contrast",
-                Menu::Image,
+                Menu::View,
                 toggle(Layer::AdjustPanel),
             )
             .shortcut(none, Key::A)
             .describe("Show or hide the brightness, contrast and gamma panel."),
         );
         r.add(
-            Command::new("image.reset", "Reset display", Menu::Image, |v| {
+            Command::new("image.reset", "Reset display", Menu::View, |v| {
                 v.set_display_adjust(DisplayAdjust::IDENTITY);
             })
             .shortcut(shift, Key::R)
@@ -256,7 +256,7 @@ impl Extension for Builtins {
             Command::new(
                 "image.auto-range",
                 "Auto range",
-                Menu::Image,
+                Menu::View,
                 preset(RangePreset::Auto),
             )
             .needs_slide()
@@ -266,7 +266,7 @@ impl Extension for Builtins {
             Command::new(
                 "image.min-max-range",
                 "Min/Max range",
-                Menu::Image,
+                Menu::View,
                 preset(RangePreset::MinMax),
             )
             .needs_slide()
@@ -276,7 +276,7 @@ impl Extension for Builtins {
             Command::new(
                 "image.full-range",
                 "Full range",
-                Menu::Image,
+                Menu::View,
                 preset(RangePreset::Full),
             )
             .needs_slide()
@@ -285,7 +285,7 @@ impl Extension for Builtins {
             ),
         );
         r.add(
-            Command::new("image.reset-channels", "Reset channels", Menu::Image, |v| {
+            Command::new("image.reset-channels", "Reset channels", Menu::View, |v| {
                 let Some(info) = v.slide_info() else { return };
                 let fresh = patina_api::ChannelDisplay::defaults(&info.channels);
                 if fresh.is_empty() {
@@ -306,7 +306,7 @@ impl Extension for Builtins {
             Command::new(
                 "image.show-all-channels",
                 "Show all channels",
-                Menu::Image,
+                Menu::View,
                 |v| edit_channels(v, |_, c| c.visible = true),
             )
             .needs_slide()
@@ -316,7 +316,7 @@ impl Extension for Builtins {
             Command::new(
                 "image.hide-all-channels",
                 "Hide all channels",
-                Menu::Image,
+                Menu::View,
                 |v| edit_channels(v, |_, c| c.visible = false),
             )
             .needs_slide()
@@ -330,7 +330,7 @@ impl Extension for Builtins {
             .enumerate()
         {
             r.add(
-                Command::new(id, label, Menu::Image, move |v| {
+                Command::new(id, label, Menu::View, move |v| {
                     if v.channel_displays().len() <= n {
                         v.notify(format!("This slide has no channel {}", n + 1));
                         return;

@@ -747,6 +747,8 @@ struct State {
     nav: crate::nav::Nav,
     /// What the open project's tabs show beyond the project itself.
     project_tabs: crate::project_tabs::TabData,
+    /// ⌘K: find a command.
+    palette: Option<crate::palette::Palette>,
     #[cfg(not(target_arch = "wasm32"))]
     pixel_dialog: Option<crate::pixels::Dialog>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -814,7 +816,7 @@ struct State {
 fn phi_findings(ui: &mut egui::Ui, slide: &patina_core::Slide) {
     use patina_phi::record;
     let Some(report) = record::stored_report(slide) else {
-        ui.weak("Not checked for PHI (Tools > Check for PHI)");
+        ui.weak("Not checked for PHI (Review > Check for PHI)");
         return;
     };
     let n = report.findings.len();
@@ -2537,7 +2539,7 @@ impl Viewer for State {
             if changed {
                 let now = self.ctx.input(|i| i.time);
                 self.toasts.push(
-                    "Restored this slide's channel settings from last time. Image > Reset channels starts afresh.".into(),
+                    "Restored this slide's channel settings from last time. View > Reset channels starts afresh.".into(),
                     now,
                 );
             }
@@ -2774,6 +2776,10 @@ impl Viewer for State {
     }
 
     fn go(&mut self, place: &str) -> Result<Value, String> {
+        if place == "palette" {
+            self.palette = Some(Default::default());
+            return Ok(serde_json::json!({ "open": true }));
+        }
         // "mode/<mode>": the Viewer, in one of its modes.
         if let Some(m) = place.strip_prefix("mode/") {
             let m = crate::nav::Mode::parse(m).ok_or_else(|| {
@@ -3760,6 +3766,7 @@ impl ViewerApp {
                 workflow_windows: Default::default(),
                 nav: Default::default(),
                 project_tabs: Default::default(),
+                palette: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -4373,6 +4380,22 @@ impl ViewerApp {
                     });
                 });
             });
+    }
+
+    /// ⌘K: find a command and run it.
+    fn palette(&mut self, ctx: &egui::Context) {
+        let Some(mut p) = self.state.palette.take() else {
+            return;
+        };
+        let st = &self.state;
+        let (run, close) =
+            crate::palette::window(ctx, &mut p, &self.registry, &|c| c.disabled_reason(st));
+        if !close {
+            self.state.palette = Some(p);
+        }
+        if let Some(id) = run {
+            self.invoke_ui(id, &Value::Object(Default::default()));
+        }
     }
 
     /// Settings (⌘, on the Mac): the viewer preferences kept between
@@ -8674,6 +8697,7 @@ impl eframe::App for ViewerApp {
             }
         }
         self.about_dialog(&ctx);
+        self.palette(&ctx);
         self.settings_dialog(&ctx);
         self.sign_in_dialog(&ctx);
         self.new_project_dialog(&ctx);

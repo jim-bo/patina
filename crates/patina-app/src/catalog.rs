@@ -1,5 +1,5 @@
 //! Public datasets: the `catalog.*` commands and the Data catalog screen
-//! (Data > Data catalog…), which searches the catalog and shows a dataset's
+//! (File > Data catalog…), which searches the catalog and shows a dataset's
 //! slides with the actions to add or download them.
 //!
 //! The catalog (`patina_catalog`) lists datasets where their publishers
@@ -748,7 +748,7 @@ impl Extension for CatalogCommands {
             Command::with_args(
                 "catalog.browse",
                 "Data catalog…",
-                Menu::Data,
+                Menu::File,
                 obj(
                     json!({
                         "id": {"type": "string", "description": "Show this dataset's slides"},
@@ -770,7 +770,7 @@ impl Extension for CatalogCommands {
             let mut c = Command::with_args(
                 id,
                 title,
-                Menu::Data,
+                Menu::File,
                 obj(props, req),
                 move |v: &mut dyn Viewer, args: &Value| v.catalog(op, args),
             )
@@ -852,7 +852,7 @@ impl Extension for CatalogCommands {
             Command::with_args(
                 "catalog.job",
                 "Data catalog job",
-                Menu::Data,
+                Menu::File,
                 obj(json!({}), &[]),
                 |v: &mut dyn Viewer, _: &Value| v.catalog("job", &json!({})),
             )
@@ -864,7 +864,7 @@ impl Extension for CatalogCommands {
             Command::with_args(
                 "catalog.stop",
                 "Stop the Data catalog job",
-                Menu::Data,
+                Menu::File,
                 obj(json!({}), &[]),
                 |v: &mut dyn Viewer, _: &Value| v.catalog("stop", &json!({})),
             )
@@ -875,7 +875,7 @@ impl Extension for CatalogCommands {
             Command::with_args(
                 "catalog.plan",
                 "Plan adding public slides",
-                Menu::Data,
+                Menu::File,
                 obj(to_project.clone(), &["id"]),
                 |v: &mut dyn Viewer, args: &Value| v.catalog("plan", args),
             )
@@ -887,7 +887,7 @@ impl Extension for CatalogCommands {
             Command::with_args(
                 "catalog.add-to-project",
                 "Add public slides to project",
-                Menu::Data,
+                Menu::File,
                 obj(to_project, &["id"]),
                 |v: &mut dyn Viewer, args: &Value| v.catalog("add", args),
             )
@@ -904,7 +904,7 @@ impl Extension for CatalogCommands {
             Command::with_args(
                 "catalog.add-layer",
                 "Add annotation layers",
-                Menu::Data,
+                Menu::File,
                 obj(layer, &["id"]),
                 |v: &mut dyn Viewer, args: &Value| v.catalog("add-layer", args),
             )

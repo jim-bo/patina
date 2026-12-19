@@ -60,6 +60,20 @@ Next to the menus (in the title bar on a Mac) are **Back** and **Forward**
 `Tonsil cohort › CRC-033 H&E`. Click the project in the breadcrumb to go
 to its browser.
 
+## Menus and command search
+
+The menus are grouped by task: **File** (slides, projects, servers, the
+Data catalog), **Edit**, **View** (the canvas, overlays, panels and image
+display), **Go** (the places, back and forward), **Annotate** (drawing tools
+and shapes), **Analyze** (detection, classification, measurement, gating,
+slide QC), **Compare** (panes, linking, lenses, registration) and **Review**
+(PHI checks, review queues, workflows, review mode).
+
+Press **⌘K** (Go > Find a command…) and type what you want to do, such as
+`zoom in`, `detect cells` or `export`. The list shows each command's menu
+and shortcut; ↑ and ↓ move, Enter runs it, Esc closes. It also finds
+commands that have no menu item.
+
 ## For agents and scripts
 
 Every place is a command in the **Go** menu, so agents and automation

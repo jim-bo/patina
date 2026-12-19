@@ -64,7 +64,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "compare.layout-1x1",
             "Single pane",
-            Menu::View,
+            Menu::Compare,
             "layout",
             json!({"rows": 1, "cols": 1}),
             "Show only the main slide (pane 0).",
@@ -72,7 +72,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "compare.layout-1x2",
             "Two panes side by side",
-            Menu::View,
+            Menu::Compare,
             "layout",
             json!({"rows": 1, "cols": 2}),
             "Split the canvas into two panes; the main slide is pane 0.",
@@ -80,7 +80,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "compare.layout-2x2",
             "Four panes (2 × 2)",
-            Menu::View,
+            Menu::Compare,
             "layout",
             json!({"rows": 2, "cols": 2}),
             "Split the canvas into a 2 × 2 grid of panes.",
@@ -89,7 +89,7 @@ impl Extension for CompareCommands {
             with_args(
                 "compare.layout",
                 "Pane layout",
-                Menu::View,
+                Menu::Compare,
                 "layout",
                 obj(
                     json!({"rows": {"type": "integer", "minimum": 1, "maximum": 4},
@@ -102,7 +102,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "compare.open",
             "Open slide in pane",
-            Menu::View,
+            Menu::Compare,
             "open",
             obj(
                 json!({"pane": {"type": "integer", "minimum": 0, "description": "Pane number; 0 replaces the main slide. Default 1."},
@@ -114,7 +114,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "compare.close",
             "Close pane",
-            Menu::View,
+            Menu::Compare,
             "close",
             obj(
                 json!({"pane": {"type": "integer", "minimum": 1}}),
@@ -126,7 +126,7 @@ impl Extension for CompareCommands {
             with_args(
                 "compare.view",
                 "Set a pane's view",
-                Menu::View,
+                Menu::Compare,
                 "view",
                 obj(
                     json!({"pane": {"type": "integer", "minimum": 0},
@@ -138,7 +138,7 @@ impl Extension for CompareCommands {
             ),
         );
         r.add(
-            Command::with_args("compare.state", "Compare state", Menu::View, obj(json!({}), &[]), |v, _| {
+            Command::with_args("compare.state", "Compare state", Menu::Compare, obj(json!({}), &[]), |v, _| {
                 v.compare_ref()
                     .map(|c| c.compare_state())
                     .ok_or_else(|| "comparing slides is not available here".into())
@@ -184,7 +184,7 @@ impl Extension for CompareCommands {
             r.add(preset(
                 id,
                 label,
-                Menu::View,
+                Menu::Compare,
                 "link",
                 json!({"mode": mode}),
                 desc,
@@ -193,7 +193,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "compare.shared-cursor",
             "Shared cursor in linked panes",
-            Menu::View,
+            Menu::Compare,
             "link",
             json!({"cursor": true}),
             "Draw the pointer's matching position in every other pane.",
@@ -201,7 +201,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "compare.link",
             "Link panes",
-            Menu::View,
+            Menu::Compare,
             "link",
             obj(
                 json!({"mode": {"type": "string", "enum": ["off", "screen", "physical", "offset", "registered"]},
@@ -213,7 +213,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "compare.nudge",
             "Nudge pane",
-            Menu::View,
+            Menu::Compare,
             "nudge",
             obj(
                 json!({"pane": {"type": "integer", "minimum": 0},
@@ -228,7 +228,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "registration.run-similarity",
             "Register panes (rigid)",
-            Menu::Analyze,
+            Menu::Compare,
             "run",
             json!({"method": "similarity"}),
             "Align pane 1's slide onto pane 0's: features, RANSAC and a similarity transform (VALIS's rigid step).",
@@ -236,7 +236,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "registration.run-non-rigid",
             "Register panes (non-rigid)",
-            Menu::Analyze,
+            Menu::Compare,
             "run",
             json!({"method": "non_rigid"}),
             "Align pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS).",
@@ -244,7 +244,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "registration.run",
             "Register slides",
-            Menu::Analyze,
+            Menu::Compare,
             "run",
             obj(
                 json!({"fixed": {"type": "string", "description": "Slide id, name or path; default pane 0"},
@@ -256,13 +256,13 @@ impl Extension for CompareCommands {
             "Start an automatic registration in the background; poll registration.status. The result is saved in the project with its expected error.",
         ));
         r.add(
-            Command::with_args("registration.status", "Registration status", Menu::Analyze, obj(json!({}), &[]), |v, a| op(v, "status", a))
+            Command::with_args("registration.status", "Registration status", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "status", a))
                 .read_only()
                 .hidden()
                 .describe("The running or last registration: state, registration id, median and p90 error in microns."),
         );
         r.add(
-            Command::with_args("registration.list", "Registrations", Menu::Analyze, obj(json!({}), &[]), |v, a| op(v, "list", a))
+            Command::with_args("registration.list", "Registrations", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "list", a))
                 .read_only()
                 .hidden()
                 .describe("Every registration in the project with its slides, method, kind and expected error."),
@@ -270,7 +270,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "registration.delete",
             "Delete registration",
-            Menu::Analyze,
+            Menu::Compare,
             "delete",
             obj(
                 json!({"registration": {"type": "string"}}),
@@ -281,7 +281,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "registration.landmark-mode",
             "Place landmarks",
-            Menu::Analyze,
+            Menu::Compare,
             "landmark-mode",
             json!({}),
             "Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair.",
@@ -289,7 +289,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "registration.add-landmark",
             "Add landmark pair",
-            Menu::Analyze,
+            Menu::Compare,
             "landmark-add",
             obj(
                 json!({"fixed": {"type": "string"}, "moving": {"type": "string"},
@@ -302,7 +302,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "registration.remove-landmark",
             "Remove landmark pair",
-            Menu::Analyze,
+            Menu::Compare,
             "landmark-remove",
             obj(
                 json!({"registration": {"type": "string"}, "index": {"type": "integer", "minimum": 0}}),
@@ -313,7 +313,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "registration.import",
             "Import registration",
-            Menu::Analyze,
+            Menu::Compare,
             "import",
             obj(
                 json!({"path": {"type": "string"},
@@ -326,7 +326,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "registration.export",
             "Export registration",
-            Menu::Analyze,
+            Menu::Compare,
             "export",
             obj(
                 json!({"registration": {"type": "string"}, "path": {"type": "string"}}),
@@ -339,7 +339,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "compare.overlay",
             "Registered overlay",
-            Menu::View,
+            Menu::Compare,
             "overlay",
             obj(
                 json!({"slide": {"type": "string", "description": "Slide to draw over pane 0"},
@@ -354,7 +354,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "compare.lens-registered",
             "Lens: registered slide",
-            Menu::View,
+            Menu::Compare,
             "lens",
             json!({"mode": "registered"}),
             "A circular lens at the pointer showing the registered overlay slide, with the expected error on its rim.",
@@ -362,7 +362,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "compare.lens-split",
             "Lens: split",
-            Menu::View,
+            Menu::Compare,
             "lens",
             json!({"mode": "split"}),
             "A split lens: the registered slide in the right half, pane 0's slide in the left.",
@@ -370,7 +370,7 @@ impl Extension for CompareCommands {
         r.add(preset(
             "compare.lens-off",
             "Lens off (compare)",
-            Menu::View,
+            Menu::Compare,
             "lens",
             json!({"off": true}),
             "Hide the registered-image lens.",
@@ -378,7 +378,7 @@ impl Extension for CompareCommands {
         r.add(with_args(
             "compare.lens",
             "Registered-image lens",
-            Menu::View,
+            Menu::Compare,
             "lens",
             obj(
                 json!({"mode": {"type": "string", "enum": ["registered", "split", "magnifier"]},

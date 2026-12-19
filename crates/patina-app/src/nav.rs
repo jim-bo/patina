@@ -515,6 +515,13 @@ impl Extension for NavCommands {
 
     fn register(&self, r: &mut Registry) {
         r.add(
+            Command::new("go.find-command", "Find a command…", Menu::Go, |v| {
+                let _ = v.go("palette");
+            })
+            .shortcut(Modifiers::COMMAND, Key::K)
+            .describe("Open command search (⌘K): type what you want to do and run the command, including ones with no menu item."),
+        );
+        r.add(
             Command::with_args(
                 "view.mode",
                 "Viewer mode",

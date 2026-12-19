@@ -146,7 +146,7 @@ keeps up with the others:
 - A shape changed in two places at once keeps both versions. Yours keeps
   its id; the other comes in beside it with "(other version)" added to its
   name, and both are marked as a conflict. Delete the one you don't want
-  (or use Objects > Mark conflicts settled to keep both) and the mark goes.
+  (or use Annotate > Mark conflicts settled to keep both) and the mark goes.
 - Undo takes back only your own changes; shapes that came in from
   elsewhere stay.
 - The status bar shows where the slide stands: Saving…, Saved, Offline
