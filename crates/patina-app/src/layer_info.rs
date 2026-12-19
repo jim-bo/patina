@@ -51,35 +51,41 @@ fn classes(legend: &[(String, [u8; 3], usize)], meanings: &Value, detections: bo
 /// Fill what a catalog layer's saved record lacks from the catalog built
 /// into this app (data loaded before the record carried it). The browser
 /// build has no catalog, so it shows what was saved.
-fn with_catalog(tag: &str, mut info: Value) -> Value {
+fn with_catalog(tag: &str, info: Value) -> Value {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let Some((entry_id, layer_id)) = tag.split_once('/') else {
-            return info;
-        };
-        let entries = patina_catalog::builtin();
-        let Some(entry) = entries.iter().find(|e| e.id == entry_id) else {
-            return info;
-        };
-        let Some(layer) = entry.layers.iter().find(|l| l.id == layer_id) else {
-            return info;
-        };
-        let full = layer.info(entry);
-        if let (Some(have), Some(all)) = (info.as_object_mut(), full.as_object()) {
-            for (k, v) in all {
-                let missing = have.get(k).is_none_or(|x| {
-                    x.is_null()
-                        || x.as_str() == Some("")
-                        || x.as_object().is_some_and(|o| o.is_empty())
-                });
-                if missing {
-                    have.insert(k.clone(), v.clone());
-                }
+        fill_from_catalog(tag, info)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = tag;
+        info
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn fill_from_catalog(tag: &str, mut info: Value) -> Value {
+    let Some((entry_id, layer_id)) = tag.split_once('/') else {
+        return info;
+    };
+    let entries = patina_catalog::builtin();
+    let Some(entry) = entries.iter().find(|e| e.id == entry_id) else {
+        return info;
+    };
+    let Some(layer) = entry.layers.iter().find(|l| l.id == layer_id) else {
+        return info;
+    };
+    let full = layer.info(entry);
+    if let (Some(have), Some(all)) = (info.as_object_mut(), full.as_object()) {
+        for (k, v) in all {
+            let missing = have.get(k).is_none_or(|x| {
+                x.is_null() || x.as_str() == Some("") || x.as_object().is_some_and(|o| o.is_empty())
+            });
+            if missing {
+                have.insert(k.clone(), v.clone());
             }
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = tag;
     info
 }
 
