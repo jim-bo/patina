@@ -1,0 +1,992 @@
+//! Agent notes in the app (Phase 15, N1; see `docs/notes.md`): the
+//! `notes.*` commands, the Notes panel on the right, and the pins, outlines
+//! and the agent's focus box on the canvas.
+//!
+//! An agent posts notes with the commands (so they are MCP tools on
+//! `patina-desktop` and through the viewer relay on `patina-server`); a
+//! person reads them in the panel, answers questions and accepts or
+//! rejects findings. A project slide's notes are saved with the slide in
+//! the project; elsewhere they last until the slide is closed.
+
+use patina_api::{Command, Extension, Layer, Menu, Registry, Viewer};
+use patina_core::notes::{
+    self, Anchor, AnchorArg, Author, Confidence, Decision, Kind, NoteSet, Post, SessionStatus,
+};
+use serde_json::{Value, json};
+
+/// A slide's notes as the app keeps them.
+#[derive(Default)]
+pub struct Notes {
+    pub set: NoteSet,
+    /// Why the notes are not saved, when they are not.
+    pub unsaved: Option<String>,
+    /// Where the agent is looking now.
+    pub focus: Option<Focus>,
+    /// The name the agent gave in `notes.start`, for its later notes.
+    pub agent_name: Option<String>,
+    /// Goes up on every change.
+    pub generation: u64,
+    /// The panel has been opened for this slide's first agent note.
+    pub shown: bool,
+    pub ui: PanelUi,
+}
+
+/// The agent's live focus box.
+pub struct Focus {
+    pub rect: [f64; 4],
+    pub label: String,
+    /// Canvas time when first drawn; the box fades 10 s later.
+    pub since: Option<f64>,
+}
+
+/// Seconds a focus box stays before it fades.
+pub const FOCUS_SECS: f64 = 10.0;
+
+#[derive(Default)]
+pub struct PanelUi {
+    /// Reply text being typed, by question id.
+    pub replies: std::collections::HashMap<String, String>,
+}
+
+/// What the app gives this file.
+pub trait NotesHost: Viewer {
+    fn notes_slot(&mut self) -> Option<&mut Notes>;
+    fn notes_ref(&self) -> Option<&Notes>;
+    /// Save the open slide's notes where its project keeps them. `Err`
+    /// says why they are only kept for now.
+    fn save_notes(&mut self, json: Option<String>) -> Result<(), String>;
+    /// The visible slide region `[x0, y0, x1, y1]` and the zoom.
+    fn visible_region(&self) -> Option<([f64; 4], f64)>;
+}
+
+fn author<H: NotesHost + ?Sized>(h: &H) -> Author {
+    let user = h.actor();
+    if h.by_person() {
+        Author {
+            name: user.clone(),
+            by_person: true,
+            user,
+            source: "person".into(),
+        }
+    } else {
+        let name = h
+            .notes_ref()
+            .and_then(|n| n.agent_name.clone())
+            .unwrap_or_else(|| "agent".into());
+        Author {
+            name,
+            by_person: false,
+            user,
+            source: "mcp".into(),
+        }
+    }
+}
+
+fn mpp<H: NotesHost + ?Sized>(h: &H) -> Option<f64> {
+    h.slide_info().and_then(|i| i.microns_per_pixel)
+}
+
+/// Resolve an `anchor` argument against the open slide.
+fn anchor<H: NotesHost + ?Sized>(h: &H, v: &Value) -> Result<Option<Anchor>, String> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    let bounds_of = |ids: &[String]| -> Result<[f64; 4], String> {
+        let set = h.annotations().ok_or("no slide open")?;
+        let mut r = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for id in ids {
+            let a = set
+                .get(id)
+                .ok_or_else(|| format!("anchor: no annotation {id} on this slide"))?;
+            let b = a.shape.bounds();
+            r = [
+                r[0].min(b[0]),
+                r[1].min(b[1]),
+                r[2].max(b[2]),
+                r[3].max(b[3]),
+            ];
+        }
+        Ok(r)
+    };
+    Ok(Some(match notes::parse_anchor(v)? {
+        AnchorArg::Exact(a) => a,
+        AnchorArg::View => {
+            let (rect, zoom) = h.visible_region().ok_or("anchor: no view yet")?;
+            Anchor::View { rect, zoom }
+        }
+        AnchorArg::Selection => {
+            let ids: Vec<String> = h
+                .annotations()
+                .map(|a| a.selected_ids().to_vec())
+                .unwrap_or_default();
+            if ids.is_empty() {
+                return Err("anchor: nothing is selected".into());
+            }
+            let rect = bounds_of(&ids)?;
+            Anchor::Annotations { ids, rect }
+        }
+        AnchorArg::Annotations(ids) => {
+            let rect = bounds_of(&ids)?;
+            Anchor::Annotations { ids, rect }
+        }
+    }))
+}
+
+fn opt_str(args: &Value, key: &str) -> Result<Option<String>, String> {
+    match &args[key] {
+        Value::Null => Ok(None),
+        Value::String(s) => Ok(Some(s.clone())),
+        _ => Err(format!("{key} must be a string")),
+    }
+}
+
+/// Run an edit on the slide's notes, then save them.
+fn change<H: NotesHost + ?Sized, T>(
+    h: &mut H,
+    f: impl FnOnce(&mut NoteSet) -> Result<T, String>,
+) -> Result<(T, Option<String>), String> {
+    let n = h.notes_slot().ok_or("no slide open")?;
+    let out = f(&mut n.set)?;
+    n.generation += 1;
+    let json = (!n.set.is_empty()).then(|| n.set.encode());
+    let saved = h.save_notes(json);
+    let warning = saved.err();
+    if let Some(n) = h.notes_slot() {
+        n.unsaved = warning.clone();
+    }
+    Ok((out, warning))
+}
+
+fn with_warning(mut v: Value, warning: Option<String>) -> Value {
+    if let Some(w) = warning {
+        v["not_saved"] = json!(w);
+    }
+    v
+}
+
+fn start<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let title =
+        opt_str(args, "title")?.ok_or("title: name the session, such as \"Metastasis screen\"")?;
+    let goal = opt_str(args, "goal")?.unwrap_or_default();
+    let model = opt_str(args, "model")?;
+    if !h.by_person()
+        && let Some(name) = opt_str(args, "agent")?
+    {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 60 {
+            return Err("agent: 1 to 60 characters".into());
+        }
+        h.notes_slot().ok_or("no slide open")?.agent_name = Some(name.to_owned());
+    }
+    let who = author(h);
+    let now = h.now();
+    let (id, warn) = change(h, |s| s.start(&title, &goal, &who, model, now))?;
+    Ok(with_warning(
+        json!({ "session": id, "agent": who.name }),
+        warn,
+    ))
+}
+
+fn post<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let text = opt_str(args, "text")?.ok_or("text: what the note says")?;
+    let kind = opt_str(args, "kind")?
+        .map(|k| Kind::parse(&k))
+        .transpose()?;
+    let confidence = opt_str(args, "confidence")?
+        .map(|c| Confidence::parse(&c))
+        .transpose()?;
+    let anchor = anchor(h, &args["anchor"])?;
+    let options = match &args["options"] {
+        Value::Null => Vec::new(),
+        Value::Array(a) => a
+            .iter()
+            .map(|o| o.as_str().map(str::to_owned).ok_or("options: strings"))
+            .collect::<Result<_, _>>()?,
+        _ => return Err("options must be an array of strings".into()),
+    };
+    let evidence = match &args["evidence"] {
+        Value::Null => Vec::new(),
+        Value::Array(a) => a
+            .iter()
+            .map(|o| o.as_u64().ok_or("evidence: action-log seq numbers"))
+            .collect::<Result<_, _>>()?,
+        _ => return Err("evidence must be an array of action-log seq numbers".into()),
+    };
+    let p = Post {
+        session: opt_str(args, "session")?,
+        kind,
+        text,
+        anchor,
+        confidence,
+        class: opt_str(args, "class")?,
+        options,
+        evidence,
+        reply_to: opt_str(args, "reply_to")?,
+    };
+    let who = author(h);
+    let now = h.now();
+    let (id, warn) = change(h, |s| s.post(p, &who, now))?;
+    let agent = !who.by_person;
+    let mpp = mpp(h);
+    let n = h.notes_slot().ok_or("no slide open")?;
+    // The panel opens for the first note an agent posts on a slide.
+    let open_panel = agent && !std::mem::replace(&mut n.shown, true);
+    let note = n.set.note(&id).expect("just posted");
+    let mut out = json!({ "id": id, "session": note.session });
+    if let Some(p) = n.set.pin_of(&id) {
+        out["pin"] = json!(p);
+    }
+    if let Some(a) = &note.anchor {
+        out["anchor_label"] = json!(a.describe(mpp));
+    }
+    if open_panel {
+        h.set_layer_visible(Layer::NotesPanel, true);
+    }
+    Ok(with_warning(out, warn))
+}
+
+fn update<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let id = opt_str(args, "id")?.ok_or("id: the note to change")?;
+    let text = opt_str(args, "text")?;
+    let anchor = match &args["anchor"] {
+        Value::Null if args.get("anchor").is_none() => None,
+        v => Some(anchor(h, v)?),
+    };
+    let confidence = match &args["confidence"] {
+        Value::Null if args.get("confidence").is_none() => None,
+        Value::Null => Some(None),
+        Value::String(c) => Some(Some(Confidence::parse(c)?)),
+        _ => return Err("confidence must be low, medium, high or null".into()),
+    };
+    let class = match &args["class"] {
+        Value::Null if args.get("class").is_none() => None,
+        Value::Null => Some(None),
+        Value::String(c) => Some(Some(c.clone())),
+        _ => return Err("class must be a string or null".into()),
+    };
+    let who = author(h);
+    let (_, warn) = change(h, |s| s.update(&id, &who, text, anchor, confidence, class))?;
+    let mpp = mpp(h);
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let note = n.set.note(&id).expect("just changed");
+    Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
+}
+
+fn list<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let kind = opt_str(args, "kind")?
+        .map(|k| Kind::parse(&k))
+        .transpose()?;
+    let session = opt_str(args, "session")?;
+    let status = opt_str(args, "status")?;
+    let after = opt_str(args, "after")?;
+    let limit = args["limit"].as_u64().unwrap_or(200).clamp(1, 2000) as usize;
+    let mpp = mpp(h);
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let set = &n.set;
+    // Ids are n1, n2, ...: "after" keeps the newer ones.
+    let num = |id: &str| {
+        id.trim_start_matches(['n', 's'])
+            .parse::<u64>()
+            .unwrap_or(0)
+    };
+    let after = after.as_deref().map(num);
+    let picked: Vec<Value> = set
+        .notes
+        .iter()
+        .filter(|x| kind.is_none_or(|k| x.kind == k))
+        .filter(|x| session.as_deref().is_none_or(|s| x.session == s))
+        .filter(|x| after.is_none_or(|a| num(&x.id) > a))
+        .filter(|x| match status.as_deref() {
+            None => true,
+            Some("proposed") => x.proposed(),
+            Some(s) => x.review.as_ref().is_some_and(|r| r.decision.name() == s),
+        })
+        .map(|x| notes::note_json(set, x, mpp))
+        .collect();
+    let total = picked.len();
+    let notes: Vec<Value> = picked.into_iter().rev().take(limit).rev().collect();
+    let sessions: Vec<Value> = set
+        .sessions
+        .iter()
+        .map(|s| {
+            let mut v = serde_json::to_value(s).expect("session serialises");
+            v["notes"] = json!(set.notes.iter().filter(|x| x.session == s.id).count());
+            v
+        })
+        .collect();
+    Ok(json!({
+        "sessions": sessions,
+        "notes": notes,
+        "count": total,
+        "shown": notes.len(),
+        "proposed_findings": set.proposed(),
+        "open_questions": set.open_questions(),
+        "saved": n.unsaved.is_none(),
+    }))
+}
+
+fn focus<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    if args["clear"].as_bool() == Some(true) {
+        h.notes_slot().ok_or("no slide open")?.focus = None;
+        return Ok(json!({ "focus": null }));
+    }
+    let rect = if args["region"].is_null() && args["point"].is_null() {
+        h.visible_region().ok_or("no view yet")?.0
+    } else {
+        let key = if args["region"].is_null() {
+            "point"
+        } else {
+            "region"
+        };
+        match anchor(h, &json!({ key: args[key].clone() }))? {
+            Some(a) => a.rect(),
+            None => unreachable!("non-null anchor"),
+        }
+    };
+    let who = author(h);
+    let label = match opt_str(args, "label")? {
+        Some(l) if l.len() > 120 => return Err("label: at most 120 characters".into()),
+        Some(l) => format!("{}: {l}", who.name),
+        None => who.name.clone(),
+    };
+    h.notes_slot().ok_or("no slide open")?.focus = Some(Focus {
+        rect,
+        label,
+        since: None,
+    });
+    Ok(json!({ "focus": rect }))
+}
+
+fn end<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let who = author(h);
+    let session = match opt_str(args, "session")? {
+        Some(s) => s,
+        None => h
+            .notes_ref()
+            .ok_or("no slide open")?
+            .set
+            .current(&who)
+            .map(|s| s.id.clone())
+            .ok_or("session: you have no live session on this slide")?,
+    };
+    let summary = opt_str(args, "summary")?;
+    let now = h.now();
+    let (summary_id, warn) = change(h, |s| {
+        let id = match summary {
+            Some(text) => Some(s.post(
+                Post {
+                    session: Some(session.clone()),
+                    kind: Some(Kind::Summary),
+                    text,
+                    ..Default::default()
+                },
+                &who,
+                now.clone(),
+            )?),
+            None => None,
+        };
+        s.end(&session, &who, now)?;
+        Ok(id)
+    })?;
+    if let Some(n) = h.notes_slot() {
+        n.focus = None;
+    }
+    Ok(with_warning(
+        json!({ "session": session, "status": "done", "summary": summary_id }),
+        warn,
+    ))
+}
+
+fn review<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    if !h.by_person() {
+        return Err(
+            "only a person reviews findings: ask them to accept or reject it in the Notes panel"
+                .into(),
+        );
+    }
+    let id = opt_str(args, "id")?.ok_or("id: the finding")?;
+    let decision = match opt_str(args, "decision")?.as_deref() {
+        None | Some("clear") => None,
+        Some("promote" | "promoted") => {
+            return Err("turning a finding into an annotation comes later; accept it and draw the annotation".into());
+        }
+        Some(d) => Some(Decision::parse(d)?),
+    };
+    let who = author(h);
+    let now = h.now();
+    let (_, warn) = change(h, |s| s.review(&id, decision, &who, now, None))?;
+    let mpp = mpp(h);
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let note = n.set.note(&id).expect("just reviewed");
+    Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
+}
+
+pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<Value, String> {
+    match op {
+        "start" => start(h, args),
+        "post" => post(h, args),
+        "update" => update(h, args),
+        "list" => list(h, args),
+        "focus" => focus(h, args),
+        "end" => end(h, args),
+        "review" => review(h, args),
+        "panel" => {
+            let on = match args["open"].as_bool() {
+                Some(b) => b,
+                None => !h.layer_visible(Layer::NotesPanel),
+            };
+            h.set_layer_visible(Layer::NotesPanel, on);
+            Ok(json!({ "open": on }))
+        }
+        _ => Err(format!("no notes operation {op}")),
+    }
+}
+
+/// Note when an agent looks somewhere: its view or a region screenshot
+/// moves the focus box, while it has a live notes session on the slide.
+pub fn agent_looked<H: NotesHost + ?Sized>(h: &mut H, command: &str, args: &Value) {
+    let rect = match command {
+        "view.set" | "screenshot" => {
+            match notes::parse_anchor(&json!({ "region": args["region"].clone() })) {
+                Ok(AnchorArg::Exact(a)) => Some(a.rect()),
+                _ if command == "view.set" => h.visible_region().map(|r| r.0),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let Some(rect) = rect else { return };
+    // Only an agent that is taking notes here shows where it looks; other
+    // agent calls (scripts, tests, a quick view_set) draw nothing.
+    let who = author(h);
+    if !h.notes_ref().is_some_and(|n| n.set.current(&who).is_some()) {
+        return;
+    }
+    let label = who.name;
+    if let Some(n) = h.notes_slot() {
+        n.focus = Some(Focus {
+            rect,
+            label,
+            since: None,
+        });
+    }
+}
+
+// ---- commands ----
+
+pub struct NotesCommands;
+
+const ANCHOR: &str = "Where on the image: \"view\" (what you are looking at now), \"selection\" (the selected annotations), {\"region\": [x0, y0, x1, y1]}, {\"point\": [x, y]}, {\"polygon\": [[x, y], ...]} or {\"annotations\": [id, ...]}. Level-0 slide pixels.";
+
+impl Extension for NotesCommands {
+    fn name(&self) -> &'static str {
+        "notes"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        let mut add = |id: &'static str,
+                       title: &'static str,
+                       props: Value,
+                       req: &[&str],
+                       read_only: bool,
+                       describe: &'static str| {
+            let op = id.trim_start_matches("notes.");
+            let mut c = Command::with_args(
+                id,
+                title,
+                Menu::View,
+                json!({"type": "object", "properties": props, "required": req}),
+                move |v: &mut dyn Viewer, args: &Value| v.notes(op, args),
+            )
+            .needs_slide()
+            .describe(describe);
+            if read_only {
+                c = c.read_only();
+            }
+            if id != "notes.panel" {
+                c = c.hidden();
+            }
+            r.add(c);
+        };
+        add(
+            "notes.start",
+            "Start notes session",
+            json!({
+                "title": {"type": "string", "description": "What you are doing, such as \"Metastasis screen\"."},
+                "goal": {"type": "string", "description": "What the person asked for, in their words."},
+                "agent": {"type": "string", "description": "Your name as the person should see it, such as \"Claude Code\"."},
+                "model": {"type": "string", "description": "The model you run on, if you know it."}
+            }),
+            &["title"],
+            false,
+            "Start a notes session on the open slide, so the person sees your notes grouped under your name and goal in Patina's Notes panel. Optional: notes.post starts one for you.",
+        );
+        add(
+            "notes.post",
+            "Post a note",
+            json!({
+                "text": {"type": "string", "description": "What you want the person to read, up to 4 KB. Plain text; **bold** and lists are fine."},
+                "kind": {"type": "string", "enum": ["narration", "observation", "finding", "summary", "question", "reply"], "description": "narration: what you are doing now; observation: something you see; finding: a claim the person should check (they accept or reject it); summary: your slide-level read; question: something you want the person to answer; reply: an answer to a note (with reply_to). Default observation."},
+                "anchor": {"description": ANCHOR},
+                "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+                "class": {"type": "string", "description": "A classification such as Tumor, from the project's classes."},
+                "options": {"type": "array", "items": {"type": "string"}, "description": "For a question: up to 8 answers the person can pick."},
+                "evidence": {"type": "array", "items": {"type": "integer"}, "description": "seq numbers from state.action-log whose results back this note, so numbers come from tools."},
+                "reply_to": {"type": "string", "description": "The note this answers."},
+                "session": {"type": "string", "description": "Your session; default your latest live one on this slide."}
+            }),
+            &["text"],
+            false,
+            "Post a note about the open slide to Patina's Notes panel, where the person watching sees it live; anchored findings, questions and observations also get a numbered pin on the slide. Say what you see and why, anchor claims to where you saw them, and post findings for anything the person should check. Returns the note id and its pin number.",
+        );
+        add(
+            "notes.update",
+            "Change a note",
+            json!({
+                "id": {"type": "string"},
+                "text": {"type": "string"},
+                "anchor": {"description": ANCHOR},
+                "confidence": {"type": ["string", "null"], "enum": ["low", "medium", "high", null]},
+                "class": {"type": ["string", "null"]}
+            }),
+            &["id"],
+            false,
+            "Change one of your notes. A finding a person has accepted or rejected can no longer be changed.",
+        );
+        add(
+            "notes.list",
+            "List notes",
+            json!({
+                "kind": {"type": "string", "enum": ["narration", "observation", "finding", "summary", "question", "reply"]},
+                "session": {"type": "string"},
+                "status": {"type": "string", "enum": ["proposed", "accepted", "rejected"], "description": "Findings by review status."},
+                "after": {"type": "string", "description": "Only notes newer than this note id, to see what arrived since."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 2000, "description": "The newest this many (default 200)."}
+            }),
+            &[],
+            true,
+            "The open slide's notes and sessions: earlier sessions' findings, the person's replies to your questions, and which findings they accepted or rejected.",
+        );
+        add(
+            "notes.focus",
+            "Show where the agent is looking",
+            json!({
+                "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x0, y0, x1, y1]; default the current view."},
+                "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                "label": {"type": "string", "description": "A few words: \"sinus, lower pole\"."},
+                "clear": {"type": "boolean"}
+            }),
+            &[],
+            false,
+            "Draw a labelled box on the slide where you are looking now, without moving the person's view. It fades after 10 seconds; nothing is saved.",
+        );
+        add(
+            "notes.end",
+            "End notes session",
+            json!({
+                "session": {"type": "string", "description": "Default your latest live one on this slide."},
+                "summary": {"type": "string", "description": "Your slide-level read, posted as a summary note."}
+            }),
+            &[],
+            false,
+            "End your notes session on the open slide, with a closing summary.",
+        );
+        add(
+            "notes.review",
+            "Review a finding",
+            json!({
+                "id": {"type": "string"},
+                "decision": {"type": "string", "enum": ["accept", "reject", "clear"]}
+            }),
+            &["id", "decision"],
+            false,
+            "Accept or reject an agent's finding (a person only).",
+        );
+        add(
+            "notes.panel",
+            "Notes panel",
+            json!({"open": {"type": "boolean", "description": "Default: toggle."}}),
+            &[],
+            false,
+            "Show or hide the Notes panel.",
+        );
+    }
+}
+
+// ---- the panel ----
+
+const AI: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x92, 0xff);
+const FINDING: egui::Color32 = egui::Color32::from_rgb(0xff, 0x5a, 0x5a);
+const OBSERVATION: egui::Color32 = egui::Color32::from_rgb(0x4c, 0x8d, 0xff);
+const ACCEPTED: egui::Color32 = egui::Color32::from_rgb(0x5f, 0xd3, 0x8d);
+const REJECTED: egui::Color32 = egui::Color32::from_rgb(0x80, 0x87, 0x91);
+
+/// A note's colour on the canvas and in the panel.
+pub fn colour(n: &notes::Note) -> egui::Color32 {
+    match (n.kind, n.review.as_ref().map(|r| r.decision)) {
+        (_, Some(Decision::Accepted | Decision::Promoted)) => ACCEPTED,
+        (_, Some(Decision::Rejected)) => REJECTED,
+        (Kind::Finding, None) => FINDING,
+        (Kind::Question, _) => AI,
+        _ => OBSERVATION,
+    }
+}
+
+/// "14:05" from an RFC 3339 time.
+fn clock(t: &Option<String>) -> String {
+    t.as_deref()
+        .and_then(|t| t.get(11..16))
+        .unwrap_or("")
+        .to_owned()
+}
+
+fn badge(ui: &mut egui::Ui, text: &str, fill: egui::Color32) {
+    egui::Frame::new()
+        .fill(fill.gamma_multiply(0.25))
+        .corner_radius(4)
+        .inner_margin(egui::Margin::symmetric(5, 1))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).small().color(fill));
+        });
+}
+
+/// The Notes panel's contents. Clicks become commands in `pending`.
+pub fn panel(
+    ui: &mut egui::Ui,
+    n: &mut Notes,
+    mpp: Option<f64>,
+    pending: &mut Vec<(&'static str, Value)>,
+) {
+    let set = &n.set;
+    ui.horizontal(|ui| {
+        ui.heading("Notes");
+        let p = set.proposed();
+        if p > 0 {
+            badge(ui, &format!("{p} to review"), FINDING);
+        }
+        let q = set.open_questions();
+        if q > 0 {
+            badge(ui, &format!("{q} open"), AI);
+        }
+    });
+    if let Some(w) = &n.unsaved {
+        ui.label(egui::RichText::new(w).small().weak());
+    }
+    if set.notes.is_empty() {
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new(
+                "No notes on this slide yet. When an agent reads the slide through Patina's MCP tools, what it says and finds appears here and as pins on the slide.",
+            )
+            .weak(),
+        );
+        return;
+    }
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .stick_to_bottom(true)
+        .show(ui, |ui| {
+            for s in &set.sessions {
+                let in_session: Vec<&notes::Note> = set
+                    .notes
+                    .iter()
+                    .filter(|x| x.session == s.id && x.reply_to.is_none())
+                    .collect();
+                if in_session.is_empty()
+                    && (s.status != SessionStatus::Live || s.source == "person")
+                {
+                    continue;
+                }
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    if s.status == SessionStatus::Live {
+                        ui.label(egui::RichText::new("●").color(FINDING))
+                            .on_hover_text("Live");
+                    }
+                    ui.label(egui::RichText::new(&s.agent).strong());
+                    if s.source != "person" {
+                        badge(ui, "AI", AI);
+                    }
+                    ui.label(egui::RichText::new(&s.title).weak());
+                    if s.status == SessionStatus::Done {
+                        ui.label(egui::RichText::new("done").small().weak());
+                    }
+                });
+                if !s.goal.is_empty() {
+                    ui.label(
+                        egui::RichText::new(format!("Goal: {}", s.goal))
+                            .small()
+                            .weak(),
+                    );
+                }
+                for note in in_session {
+                    note_card(ui, set, note, mpp, &mut n.ui, pending);
+                }
+            }
+        });
+}
+
+fn note_card(
+    ui: &mut egui::Ui,
+    set: &NoteSet,
+    note: &notes::Note,
+    mpp: Option<f64>,
+    st: &mut PanelUi,
+    pending: &mut Vec<(&'static str, Value)>,
+) {
+    let time = clock(&note.created);
+    if note.kind == Kind::Narration {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(&time).small().weak().monospace());
+            ui.label(egui::RichText::new(&note.text).weak());
+            if let Some(a) = &note.anchor
+                && ui.small_button("Show").clicked()
+            {
+                pending.push(("view.set", json!({ "region": a.rect() })));
+            }
+        });
+        return;
+    }
+    let c = colour(note);
+    egui::Frame::group(ui.style())
+        .stroke(egui::Stroke::new(1.0, c.gamma_multiply(0.6)))
+        .corner_radius(6)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                if let Some(p) = set.pin_of(&note.id) {
+                    badge(ui, &p.to_string(), c);
+                }
+                let kind = match note.kind {
+                    Kind::Finding => "Finding",
+                    Kind::Question => "Question for you",
+                    Kind::Summary => "Summary",
+                    Kind::Observation => "Observation",
+                    Kind::Reply => "Reply",
+                    Kind::Narration => "",
+                };
+                ui.label(egui::RichText::new(kind).strong());
+                if let Some(cl) = &note.class {
+                    badge(ui, cl, c);
+                }
+                if let Some(conf) = note.confidence {
+                    ui.label(
+                        egui::RichText::new(format!("{} confidence", conf.name()))
+                            .small()
+                            .weak(),
+                    );
+                }
+                ui.label(egui::RichText::new(&time).small().weak());
+            });
+            ui.label(&note.text);
+            if let Some(a) = &note.anchor {
+                ui.horizontal(|ui| {
+                    if ui
+                        .small_button(format!("Show {}", a.describe(mpp)))
+                        .on_hover_text("Fit this place in the view")
+                        .clicked()
+                    {
+                        pending.push(("view.set", json!({ "region": a.rect() })));
+                    }
+                });
+            }
+            if note.kind == Kind::Finding {
+                ui.horizontal(|ui| match &note.review {
+                    None => {
+                        ui.label(egui::RichText::new("Proposed").small().weak());
+                        if ui.button("Accept").clicked() {
+                            pending.push((
+                                "notes.review",
+                                json!({"id": note.id, "decision": "accept"}),
+                            ));
+                        }
+                        if ui.button("Reject").clicked() {
+                            pending.push((
+                                "notes.review",
+                                json!({"id": note.id, "decision": "reject"}),
+                            ));
+                        }
+                    }
+                    Some(r) => {
+                        let word = match r.decision {
+                            Decision::Accepted => "Accepted",
+                            Decision::Rejected => "Rejected",
+                            Decision::Promoted => "Made an annotation",
+                        };
+                        ui.label(
+                            egui::RichText::new(format!("{word} by {}", r.by))
+                                .small()
+                                .color(c),
+                        );
+                        if ui.small_button("Undo").clicked() {
+                            pending.push((
+                                "notes.review",
+                                json!({"id": note.id, "decision": "clear"}),
+                            ));
+                        }
+                    }
+                });
+            }
+            // Replies, oldest first.
+            for r in set
+                .notes
+                .iter()
+                .filter(|r| r.reply_to.as_deref() == Some(note.id.as_str()))
+            {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{}:", r.author))
+                            .small()
+                            .strong(),
+                    );
+                    ui.label(&r.text);
+                });
+            }
+            if note.kind == Kind::Question {
+                if !note.options.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for o in &note.options {
+                            if ui.button(o).clicked() {
+                                pending.push((
+                                    "notes.post",
+                                    json!({"kind": "reply", "reply_to": note.id, "text": o}),
+                                ));
+                            }
+                        }
+                    });
+                }
+                let draft = st.replies.entry(note.id.clone()).or_default();
+                ui.horizontal(|ui| {
+                    let edit = ui.add(
+                        egui::TextEdit::singleline(draft)
+                            .hint_text("Reply…")
+                            .desired_width(ui.available_width() - 60.0),
+                    );
+                    let send = ui.button("Send").clicked()
+                        || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    if send && !draft.trim().is_empty() {
+                        pending.push((
+                            "notes.post",
+                            json!({"kind": "reply", "reply_to": note.id, "text": draft.trim()}),
+                        ));
+                        draft.clear();
+                    }
+                });
+            }
+        });
+}
+
+// ---- the canvas ----
+
+/// Draw pins, outlines and the focus box. `to_screen` maps level-0 slide
+/// pixels to the canvas.
+pub fn paint(
+    painter: &egui::Painter,
+    n: &mut Notes,
+    to_screen: &dyn Fn([f64; 2]) -> egui::Pos2,
+    hover: Option<egui::Pos2>,
+    now: f64,
+) -> bool {
+    let rect_of =
+        |r: [f64; 4]| egui::Rect::from_two_pos(to_screen([r[0], r[1]]), to_screen([r[2], r[3]]));
+    let clip = painter.clip_rect();
+    let mut hovered: Option<(&notes::Note, egui::Pos2)> = None;
+    for (note, pin) in n.set.pins() {
+        let Some(a) = &note.anchor else { continue };
+        let c = colour(note);
+        let r = rect_of(a.rect());
+        if !clip.expand(40.0).intersects(r.expand(1.0)) {
+            continue;
+        }
+        match a {
+            Anchor::Point { .. } => {}
+            Anchor::Polygon { points } => {
+                let pts: Vec<egui::Pos2> = points.iter().map(|p| to_screen(*p)).collect();
+                let mut closed = pts.clone();
+                closed.push(pts[0]);
+                painter.extend(egui::Shape::dashed_line(
+                    &closed,
+                    egui::Stroke::new(2.0, c),
+                    6.0,
+                    4.0,
+                ));
+            }
+            _ if r.width() > 4.0 || r.height() > 4.0 => {
+                let pts = [
+                    r.left_top(),
+                    r.right_top(),
+                    r.right_bottom(),
+                    r.left_bottom(),
+                    r.left_top(),
+                ];
+                painter.extend(egui::Shape::dashed_line(
+                    &pts,
+                    egui::Stroke::new(2.0, c),
+                    6.0,
+                    4.0,
+                ));
+            }
+            _ => {}
+        }
+        let at = if matches!(a, Anchor::Point { .. }) || r.width() < 8.0 {
+            r.center() - egui::vec2(0.0, 14.0)
+        } else {
+            r.right_top() + egui::vec2(0.0, -2.0)
+        };
+        painter.circle(at, 11.0, c, egui::Stroke::new(1.5, egui::Color32::WHITE));
+        painter.text(
+            at,
+            egui::Align2::CENTER_CENTER,
+            pin.to_string(),
+            egui::FontId::proportional(12.0),
+            egui::Color32::WHITE,
+        );
+        if hover.is_some_and(|h| h.distance(at) < 12.0) {
+            hovered = Some((note, at));
+        }
+    }
+    let mut animating = false;
+    if let Some(f) = &mut n.focus {
+        let since = *f.since.get_or_insert(now);
+        let age = now - since;
+        if age > FOCUS_SECS + 1.0 {
+            n.focus = None;
+        } else {
+            let alpha = if age < FOCUS_SECS {
+                1.0
+            } else {
+                (FOCUS_SECS + 1.0 - age) as f32
+            };
+            let c = AI.gamma_multiply(alpha);
+            let r = rect_of(f.rect);
+            painter.rect_stroke(r, 4.0, egui::Stroke::new(2.0, c), egui::StrokeKind::Outside);
+            let galley = painter.layout_no_wrap(
+                f.label.clone(),
+                egui::FontId::proportional(12.0),
+                egui::Color32::from_rgb(0x1a, 0x0f, 0x33).gamma_multiply(alpha),
+            );
+            let pos = r.left_top() + egui::vec2(-2.0, -galley.size().y - 6.0);
+            let bg = egui::Rect::from_min_size(pos, galley.size() + egui::vec2(12.0, 6.0));
+            painter.rect_filled(bg, 4.0, c);
+            painter.galley(pos + egui::vec2(6.0, 3.0), galley, egui::Color32::WHITE);
+            animating = true;
+        }
+    }
+    if let Some((note, at)) = hovered {
+        let galley = painter.layout(
+            note.text.clone(),
+            egui::FontId::proportional(13.0),
+            egui::Color32::from_gray(235),
+            320.0,
+        );
+        let pos = at + egui::vec2(16.0, -8.0);
+        let bg = egui::Rect::from_min_size(pos, galley.size() + egui::vec2(16.0, 12.0));
+        painter.rect_filled(
+            bg,
+            6.0,
+            egui::Color32::from_rgba_unmultiplied(22, 25, 29, 240),
+        );
+        painter.galley(pos + egui::vec2(8.0, 6.0), galley, egui::Color32::WHITE);
+    }
+    animating
+}

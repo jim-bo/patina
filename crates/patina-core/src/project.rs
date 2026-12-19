@@ -679,6 +679,25 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("detection storage")
     }
 
+    // ---- Phase 15: agent notes ----
+
+    /// The slide's agent notes, in [`crate::notes::NoteSet::encode`] form,
+    /// or `None` when there are none. Stores without notes say so, so the
+    /// app can keep them for the session and tell the person.
+    async fn load_notes(&self, _project: &ProjectId, _slide: &SlideId) -> Result<Option<String>> {
+        unsupported("agent notes")
+    }
+
+    /// Replace the slide's notes; `None` deletes them.
+    async fn save_notes(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _json: Option<String>,
+    ) -> Result<()> {
+        unsupported("agent notes")
+    }
+
     // ---- Phase 3: organising a project ----
 
     async fn update_project(
@@ -977,6 +996,42 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("signing off a PHI review")
     }
 
+    /// Sign off, together, the named slides whose PHI check found nothing
+    /// ([`crate::review_sheet::clean`]), each exactly as
+    /// [`Self::sign_off_phi`] would; the rest are skipped with a reason.
+    /// Returns `{signed, skipped, slides, skipped_slides}`. A person's
+    /// step, like every sign-off. A server does it in one request.
+    async fn sign_off_clean_phi(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        note: Option<String>,
+    ) -> Result<serde_json::Value> {
+        let mut signed = Vec::new();
+        let mut skipped = Vec::new();
+        for id in slides {
+            let s = self.get_slide(project, id).await?;
+            let features = self.load_annotations(project, id).await?.features;
+            let sheet = crate::review_sheet::build(&s, &features);
+            if !crate::review_sheet::clean(&sheet) {
+                skipped.push(serde_json::json!({
+                    "slide": s.id,
+                    "name": s.name,
+                    "why": crate::review_sheet::not_clean_reason(&sheet),
+                }));
+                continue;
+            }
+            let phi = self.sign_off_phi(project, id, note.clone()).await?;
+            signed.push(serde_json::json!({ "slide": s.id, "name": s.name, "phi": phi }));
+        }
+        Ok(serde_json::json!({
+            "signed": signed.len(),
+            "skipped": skipped.len(),
+            "slides": signed,
+            "skipped_slides": skipped,
+        }))
+    }
+
     /// The PHI rules this store checks slides under, which decide whether
     /// a slide's check is out of date ([`crate::phi_rules`]). A store on
     /// this computer uses this program's; a server's store says the
@@ -1041,6 +1096,7 @@ struct MemoryProject {
     slides: Vec<SlideRef>,
     annotations: BTreeMap<SlideId, AnnotationSet>,
     detections: BTreeMap<SlideId, Vec<u8>>,
+    notes: BTreeMap<SlideId, String>,
     registrations: BTreeMap<u64, RegistrationRecord>,
     next_registration: u64,
 }
@@ -1161,6 +1217,31 @@ impl ProjectStore for MemoryStore {
         match data {
             Some(d) => p.detections.insert(slide.clone(), d),
             None => p.detections.remove(slide),
+        };
+        Ok(())
+    }
+
+    async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {
+        let projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        Ok(p.notes.get(slide).cloned())
+    }
+
+    async fn save_notes(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        json: Option<String>,
+    ) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        match json {
+            Some(d) => p.notes.insert(slide.clone(), d),
+            None => p.notes.remove(slide),
         };
         Ok(())
     }

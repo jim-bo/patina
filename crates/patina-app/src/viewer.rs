@@ -108,6 +108,17 @@ pub fn automation_failed() -> bool {
     AUTOMATION_FAILED.load(Ordering::Relaxed)
 }
 
+/// The strings in a JSON list (others are left out).
+fn str_list(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `--mcp-http`: the token in `<config dir>/mcp-token` (made on first use,
 /// readable only by this user), the server, and the line that adds it to Claude Code.
 #[cfg(not(target_arch = "wasm32"))]
@@ -334,6 +345,8 @@ struct OpenSlide {
     detections: Detections,
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
+    /// Agents' notes on this slide (Phase 15).
+    notes: crate::notes::Notes,
     /// What the slide was opened from (a file path, URL or demo URI), when
     /// known; figure panels keep it so they can read the slide again.
     uri: Option<String>,
@@ -375,6 +388,7 @@ impl OpenSlide {
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
             explore: Default::default(),
+            notes: Default::default(),
             generation: 0,
             overview_dirty: false,
             stats: None,
@@ -1981,6 +1995,7 @@ impl State {
             "selected_channel": self.selected_channel,
             "channel_stats": stats,
             "tiles_read": s.loader.tiles_read(),
+            "tiles_loading": s.loader.busy(),
             "gpu_blends": self.renderer.as_ref().map(|r| r.blends()),
             "gpu_channel_bytes": self.renderer.as_ref().map(|r| r.raw_bytes()),
             "cursor": cursor,
@@ -2067,6 +2082,43 @@ impl crate::study::StudyHost for State {
     fn open_study_source(&mut self, source: Arc<dyn TileSource>) {
         self.close_project();
         self.open_source(source);
+    }
+}
+
+impl crate::notes::NotesHost for State {
+    fn notes_slot(&mut self) -> Option<&mut crate::notes::Notes> {
+        self.slide.as_mut().map(|s| &mut s.notes)
+    }
+
+    fn notes_ref(&self) -> Option<&crate::notes::Notes> {
+        self.slide.as_ref().map(|s| &s.notes)
+    }
+
+    fn save_notes(&mut self, json: Option<String>) -> Result<(), String> {
+        const KEPT: &str = "Kept until this slide closes";
+        let Some(p) = &self.project else {
+            return Err(format!(
+                "{KEPT}: open the slide from a project to save notes"
+            ));
+        };
+        let Some(open) = &p.open else {
+            return Err(format!(
+                "{KEPT}: open the slide from a project to save notes"
+            ));
+        };
+        match crate::loader::block_on(p.store.save_notes(&p.id, &open.slide, json)) {
+            Ok(()) => Ok(()),
+            Err(patina_core::PatinaError::Unsupported(_)) => Err(format!(
+                "{KEPT}: this project's store does not keep notes yet"
+            )),
+            Err(e) => Err(format!("{KEPT}: could not save notes: {e}")),
+        }
+    }
+
+    fn visible_region(&self) -> Option<([f64; 4], f64)> {
+        let vp = self.slide.as_ref()?.viewport?;
+        let r = vp.visible_slide_rect(self.screen);
+        Some(([r.min.x, r.min.y, r.max.x, r.max.y], vp.zoom))
     }
 }
 
@@ -2452,6 +2504,14 @@ impl Viewer for State {
         if let Some(d) = detections {
             s.detections = d;
         }
+        match crate::loader::block_on(store.load_notes(&id, &slide)) {
+            Ok(Some(json)) => match patina_core::notes::NoteSet::decode(&json) {
+                Ok(set) => s.notes.set = set,
+                Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
+            },
+            Ok(None) | Err(patina_core::PatinaError::Unsupported(_)) => {}
+            Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
+        }
         let generation = s.annotations.generation();
         let saved_detections = s.detections.generation();
         self.fit_detection_panels(true);
@@ -2700,6 +2760,10 @@ impl Viewer for State {
     #[cfg(not(target_arch = "wasm32"))]
     fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::study::run(self, op, args)
+    }
+
+    fn notes(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        crate::notes::run(self, op, args)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -3014,6 +3078,18 @@ impl Viewer for State {
                 store.assign_cases(&project, wf()?, &cases, args["assignee"].as_str())
             }
             "distribute" => store.distribute_cases(&project, wf()?),
+            "sign-off-clean" => {
+                if !self.by_person() {
+                    return Err("signing off PHI reviews is a person's to do".into());
+                }
+                let note = args["note"].as_str().map(str::to_owned);
+                block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
+                    store.as_ref(),
+                    &project,
+                    &str_list(&args["slides"]),
+                    note,
+                ))
+            }
             "run" => {
                 let mut body = serde_json::json!({});
                 for k in ["step", "slides"] {
@@ -3582,6 +3658,8 @@ impl ViewerApp {
         hidden.insert(Layer::GatingPanel);
         hidden.insert(Layer::Lens);
         hidden.insert(Layer::ExplorePanel);
+        // The Notes panel opens for an agent's first note on a slide.
+        hidden.insert(Layer::NotesPanel);
         if options.headless {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
@@ -3916,6 +3994,9 @@ impl ViewerApp {
         };
         let before = seen(&self.state);
         let result = c.call(&mut self.state, args);
+        if source == Source::Agent && result.is_ok() {
+            crate::notes::agent_looked(&mut self.state, id, args);
+        }
         self.state.actor = Source::User;
         if source != Source::User
             && let (Some((a, g0)), Some((b, g1))) = (before, seen(&self.state))
@@ -5066,6 +5147,32 @@ impl ViewerApp {
                                 }
                             });
                             ui.weak(&item.reason);
+                            if let Some(sug) = &item.suggestion
+                                && item.answer.is_none()
+                            {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "Suggested: {}",
+                                            sug.answer.label(section)
+                                        ))
+                                        .color(ACCENT),
+                                    )
+                                    .on_hover_text(format!(
+                                        "Suggested by {}; it is not an answer until you accept it or answer yourself",
+                                        if sug.by.is_empty() { "an agent" } else { sug.by.as_str() }
+                                    ));
+                                    if !sug.why.is_empty() {
+                                        ui.weak(&sug.why);
+                                    }
+                                    if ui.small_button("Accept").clicked() {
+                                        run = Some((
+                                            "review.accept-suggestions",
+                                            serde_json::json!({ "keys": [item.key] }),
+                                        ));
+                                    }
+                                });
+                            }
                             if let Some(name) = item.key.strip_prefix("image:")
                                 && let Some((_, tex)) = textures.iter().find(|(n, _)| n == name)
                             {
@@ -5098,6 +5205,22 @@ impl ViewerApp {
                 });
         }
         ui.separator();
+        if o.suggested > 0 && sheet.signed_off.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                let label = format!(
+                    "Accept {} suggested answer{}",
+                    o.suggested,
+                    if o.suggested == 1 { "" } else { "s" }
+                );
+                if ui
+                    .button(label)
+                    .on_hover_text("Take the suggestions on every item you have not answered as your answers; yours stay. You still sign off.")
+                    .clicked()
+                {
+                    run = Some(("review.accept-suggestions", serde_json::json!({})));
+                }
+            });
+        }
         ui.horizontal_wrapped(|ui| {
             ui.strong("Outcome so far:");
             ui.label(&o.summary);
@@ -6154,6 +6277,18 @@ impl ViewerApp {
             hover,
             &opts,
         );
+        if !st.hidden.contains(&Layer::Notes)
+            && (!s.notes.set.notes.is_empty() || s.notes.focus.is_some())
+        {
+            let to_screen = |p: [f64; 2]| {
+                let q = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
+                egui::Pos2::new(q.x as f32, q.y as f32)
+            };
+            let now = ctx.input(|i| i.time);
+            if crate::notes::paint(&painter, &mut s.notes, &to_screen, hover, now) {
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
         let mut lens_busy = false;
         if !st.hidden.contains(&Layer::Lens) {
             let names = match &info.channels {
@@ -6525,6 +6660,28 @@ impl ViewerApp {
                     self.pending.extend(edits);
                 });
             });
+    }
+
+    /// The Notes panel: agents' notes, findings and questions, on the right.
+    fn notes_panel(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        if st.hidden.contains(&Layer::NotesPanel) {
+            return;
+        }
+        let Some(s) = &mut st.slide else { return };
+        let mpp = s.info.microns_per_pixel;
+        let mut collapse = false;
+        egui::Panel::right("notes")
+            .resizable(true)
+            .default_size(340.0)
+            .min_size(260.0)
+            .show(ui, |ui| {
+                collapse = collapse_button(ui, PanelSide::Right);
+                crate::notes::panel(ui, &mut s.notes, mpp, &mut self.pending);
+            });
+        if collapse {
+            st.set_layer_visible(Layer::NotesPanel, false);
+        }
     }
 
     /// The Explore panel, on the right.
@@ -8362,6 +8519,7 @@ impl eframe::App for ViewerApp {
             if let Some(sess) = &self.state.study {
                 crate::study_ui::panel(ui, sess, &mut self.pending);
             }
+            self.notes_panel(ui);
             self.gating_panel(ui);
             self.explore_panel(ui);
             self.side_panel(ui);
@@ -8485,6 +8643,22 @@ impl State {
                     return Ok(serde_json::json!({ "closed": true }));
                 }
                 return self.load_progress(LOCAL, &project);
+            }
+            "sign-off-clean" => {
+                if !self.by_person() {
+                    return Err("signing off PHI reviews is a person's to do".into());
+                }
+                let note = args["note"].as_str().map(str::to_owned);
+                let r = block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
+                    store.as_ref(),
+                    &project,
+                    &str_list(&args["slides"]),
+                    note,
+                ))
+                .map_err(|e| e.to_string())?;
+                self.project_changed();
+                self.refresh_library();
+                return Ok(r);
             }
             _ => {
                 // The runs read the open slide's annotations and gating

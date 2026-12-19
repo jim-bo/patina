@@ -204,7 +204,7 @@ ignored. A command that takes no arguments refuses any.
 | `objects_classes`, `objects_add_class` | The classification list |
 | `edit_undo`, `edit_redo` | Undo and redo, for the agent's and the person's changes alike |
 | `project_new`, `project_open`, `project_add_slides`, `project_list_slides`, `project_open_slide`, `project_tag`, `project_set_metadata`, `project_import_csv`, `project_import_qupath`, `project_link`, `project_move`, `project_paste_display`, ... | Projects: create and open them, add slides, filter, organise into datasets, tag, set and import metadata, copy display settings. See [projects.md](projects.md) |
-| `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, `review_sheet`, ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions; read a slide's PHI decision sheet (a person answers and signs off). See [review.md](review.md) |
+| `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, `review_sheet`, `suggest_answers`, ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions; read a slide's PHI decision sheet and suggest answers on it (a person accepts them and signs off). See [review.md](review.md) |
 | `work_list`, `work_open`, `workflow_create`, `workflow_assign`, `workflow_distribute`, `workflow_status` | My work and review workflows: the cases to review on this computer and each server, opening one, and handing a server project's cases out to reviewers. See [workflows.md](workflows.md) |
 | `analysis_detectors`, `analysis_detect`, `analysis_status`, `analysis_cancel` | Cell detection (StarDist and any detector an extension adds) on an annotation, a rectangle or the whole slide, in the background. `wait` returns when it has finished. See [analysis.md](analysis.md) |
 | `analysis_list_models`, `analysis_download_models`, `analysis_download_status`, `settings_data_folder` | Download models into the data folder, and get or set that folder |
@@ -212,6 +212,7 @@ ignored. A command that takes no arguments refuses any.
 | `selection_set`, `stats_summary`, `stats_histogram`, `stats_open_plot`, `population_save`, `embedding_compute`, `density_create`, `explore_state`, ... | Explore: the shared cell selection, statistics for a scope (slide, view, lens, annotation, selection, population), linked plots, populations, UMAP/PCA and density maps. See [explore.md](explore.md) |
 | `view_lens`, `lens_set`, `lens_state`, `lens_stats` | The channel lens |
 | `detections_summary`, `detections_table`, `detections_select`, `detections_classify`, `detections_export_csv`, `detections_export_geojson`, `detections_import_geojson`, `detections_clear` | The detections and their measurement table |
+| `notes_start`, `notes_post`, `notes_list`, `notes_focus`, `notes_end`, ... | Post what you see into Patina's Notes panel, with pins on the slide, and read the person's replies and reviews. See [notes.md](notes.md) |
 | `state_action_log` | Recent commands: who ran them (`user`, `script` or `agent`), arguments, results |
 | `view_*`, `image_*`, `tools_*` | Everything in the menus |
 

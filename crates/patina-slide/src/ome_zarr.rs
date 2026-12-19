@@ -10,7 +10,11 @@
 //!
 //! * The first `multiscales` entry of the image group. A bioformats2raw
 //!   layout (a root group with `bioformats2raw.layout` and the image in
-//!   `0/`) opens its first image. Plates and label images are not read.
+//!   `0/`) opens its first image. Its other images (`1/`, `2/`, ...) are
+//!   the file's associated images, named from `OME/METADATA.ome.xml`:
+//!   `label`, `macro` (a macro or overview), `thumbnail`, or `series-N`
+//!   for anything else, so that a label kept in a converted file is still
+//!   found. Plates and NGFF label images (segmentations) are not read.
 //! * Axes may be any subset of `t`, `c`, `z`, `y`, `x` in NGFF order, with
 //!   `y` and `x` last. Time point 0 and z-plane 0 are shown; picking other
 //!   planes is future work.
@@ -103,6 +107,8 @@ pub struct OmeZarrSlide {
     stored: Stored,
     rgb: bool,
     channel_count: u32,
+    /// Associated images: name and the series group they are in.
+    extras: Vec<(String, PathBuf)>,
 }
 
 fn backend(e: impl std::fmt::Display) -> PatinaError {
@@ -164,6 +170,71 @@ fn array_dtype(dir: &Path) -> Result<String> {
         None => Err(backend(format!("{}: no data type", dir.display()))),
     }
 }
+
+/// The names of the images in an OME-XML document, in order (`<Image
+/// Name="...">`; an image without a name gives an empty string).
+fn ome_image_names(xml: &str) -> Vec<String> {
+    let Ok(doc) = roxmltree::Document::parse_with_options(
+        xml,
+        roxmltree::ParsingOptions {
+            allow_dtd: true,
+            ..Default::default()
+        },
+    ) else {
+        return Vec::new();
+    };
+    doc.root_element()
+        .children()
+        .filter(|n| n.is_element() && n.tag_name().name() == "Image")
+        .map(|n| n.attribute("Name").unwrap_or("").to_owned())
+        .collect()
+}
+
+/// What an associated image is called in Patina, from its OME name:
+/// Bio-Formats names them "label image", "macro image", "overview",
+/// "thumbnail" and so on.
+fn associated_name(ome_name: &str, series: usize) -> String {
+    let n = ome_name.to_lowercase();
+    if n.contains("label") || n.contains("barcode") {
+        "label".into()
+    } else if n.contains("macro") || n.contains("overview") {
+        "macro".into()
+    } else if n.contains("thumbnail") {
+        "thumbnail".into()
+    } else {
+        format!("series-{series}")
+    }
+}
+
+/// The other images of a bioformats2raw layout: every series group after
+/// the first (`1/`, `2/`, ...) that holds a multiscales image, named from
+/// `OME/METADATA.ome.xml`.
+fn bioformats2raw_extras(root: &Path) -> Vec<(String, PathBuf)> {
+    let names = std::fs::read_to_string(root.join("OME").join("METADATA.ome.xml"))
+        .map(|x| ome_image_names(&x))
+        .unwrap_or_default();
+    let mut out: Vec<(String, PathBuf)> = Vec::new();
+    for series in 1usize.. {
+        let dir = root.join(series.to_string());
+        let Ok(Some(attrs)) = group_attrs(&dir) else {
+            break;
+        };
+        if !attrs.contains_key("multiscales") {
+            continue;
+        }
+        let ome = names.get(series).map(String::as_str).unwrap_or("");
+        let mut name = associated_name(ome, series);
+        if out.iter().any(|(n, _)| *n == name) {
+            name = format!("{name}-{series}");
+        }
+        out.push((name, dir));
+    }
+    out
+}
+
+/// Largest side of an associated image as it is read: labels and macros
+/// are small; a big extra image is read at a coarser level.
+const ASSOCIATED_MAX: u64 = 4096;
 
 /// Find the image group: `root` itself, or `root/0` for bioformats2raw.
 fn find_image(root: &Path) -> Result<(PathBuf, Map<String, Value>)> {
@@ -397,13 +468,18 @@ impl OmeZarrSlide {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
+        let extras = if image_dir == path {
+            Vec::new()
+        } else {
+            bioformats2raw_extras(path)
+        };
         let info = SlideInfo {
             name,
             levels: level_info,
             tile_size: TILE_SIZE,
             microns_per_pixel: mpp,
             vendor: Some("OME-Zarr".into()),
-            associated: Vec::new(),
+            associated: extras.iter().map(|(n, _)| n.clone()).collect(),
             channels,
         };
         Ok(Self {
@@ -413,7 +489,80 @@ impl OmeZarrSlide {
             stored,
             rgb,
             channel_count,
+            extras,
         })
+    }
+
+    /// One whole pyramid level as RGBA: the first three channels as RGB
+    /// when the image has three or more 8-bit channels (associated images
+    /// rarely say they are RGB), otherwise the first channel as grey,
+    /// stretched to its own range.
+    fn level_rgba(&self, level: usize) -> Result<Tile> {
+        let lv = self
+            .info
+            .levels
+            .get(level)
+            .ok_or_else(|| backend(format!("no level {level}")))?;
+        let (w, h) = (lv.width, lv.height);
+        let three = self.channel_count >= 3 && self.stored == Stored::U8;
+        let n = if three { 3 } else { 1 };
+        let bytes = self.read_box(level, 0, n, 0, 0, w, h)?;
+        let px = (w * h) as usize;
+        let mut rgba = Vec::with_capacity(px * 4);
+        if three {
+            for i in 0..px {
+                rgba.extend_from_slice(&[bytes[i], bytes[px + i], bytes[2 * px + i], 255]);
+            }
+        } else {
+            let vals: Vec<f32> = match self.stored {
+                Stored::U8 => bytes.iter().map(|&b| f32::from(b)).collect(),
+                Stored::U16 => bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| f32::from(u16::from_le_bytes(*c)))
+                    .collect(),
+                Stored::U32 => bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| u32::from_le_bytes(*c) as f32)
+                    .collect(),
+                _ => bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| f32::from_le_bytes(*c))
+                    .collect(),
+            };
+            let (lo, hi) = vals
+                .iter()
+                .filter(|v| v.is_finite())
+                .fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+            let span = (hi - lo).max(f32::EPSILON);
+            for v in vals {
+                let g = (((v - lo) / span) * 255.0).clamp(0.0, 255.0) as u8;
+                rgba.extend_from_slice(&[g, g, g, 255]);
+            }
+        }
+        Ok(Tile::rgba(w as u32, h as u32, rgba))
+    }
+
+    /// An associated image (see the module notes), read whole at the
+    /// finest level no larger than [`ASSOCIATED_MAX`].
+    fn read_associated(&self, name: &str) -> Result<Tile> {
+        let dir = self
+            .extras
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, d)| d.clone())
+            .ok_or_else(|| PatinaError::NotFound(format!("associated image {name}")))?;
+        let img = OmeZarrSlide::open(&dir)?;
+        let levels = &img.info.levels;
+        let level = (0..levels.len())
+            .find(|&l| levels[l].width.max(levels[l].height) <= ASSOCIATED_MAX)
+            .unwrap_or(levels.len() - 1);
+        img.level_rgba(level)
     }
 
     /// Read channels `[c0, c0 + n)` of a tile's region as one array:
@@ -429,14 +578,30 @@ impl OmeZarrSlide {
                 col: key.col,
                 row: key.row,
             })?;
-        let array = &self.levels[key.level as usize].array;
-        // t = 0 and z = 0; the channel range on c; the tile on y and x.
+        let bytes = self.read_box(key.level as usize, c0, n, x, y, u64::from(w), u64::from(h))?;
+        Ok((w, h, bytes))
+    }
+
+    /// Channels `[c0, c0 + n)` of a box of one level (see [`read_region`]).
+    #[allow(clippy::too_many_arguments)]
+    fn read_box(
+        &self,
+        level: usize,
+        c0: u64,
+        n: u64,
+        x: u64,
+        y: u64,
+        w: u64,
+        h: u64,
+    ) -> Result<Vec<u8>> {
+        let array = &self.levels[level].array;
+        // t = 0 and z = 0; the channel range on c; the box on y and x.
         let mut ranges = vec![0..1u64; self.axes.ndim];
         if let Some(c) = self.axes.c {
             ranges[c] = c0..c0 + n;
         }
-        ranges[self.axes.y] = y..y + u64::from(h);
-        ranges[self.axes.x] = x..x + u64::from(w);
+        ranges[self.axes.y] = y..y + h;
+        ranges[self.axes.x] = x..x + w;
         let subset = ArraySubset::new_with_ranges(&ranges);
         let bytes = match self.stored {
             Stored::U8 => read_as::<u8>(array, &subset, |v| vec![v])?,
@@ -448,7 +613,7 @@ impl OmeZarrSlide {
             Stored::I32 => read_as::<i32>(array, &subset, |v| (v as f32).to_le_bytes().to_vec())?,
             Stored::F64 => read_as::<f64>(array, &subset, |v| (v as f32).to_le_bytes().to_vec())?,
         };
-        Ok((w, h, bytes))
+        Ok(bytes)
     }
 
     fn read_rgb(&self, key: TileKey) -> Result<Tile> {
@@ -545,7 +710,7 @@ impl TileSource for OmeZarrSlide {
     }
 
     async fn associated(&self, name: &str) -> Result<Tile> {
-        Err(PatinaError::NotFound(format!("associated image {name}")))
+        self.read_associated(name)
     }
 }
 
@@ -868,5 +1033,78 @@ mod tests {
                 assert!(matches!(t.data, TileData::Rgba8(_)));
             }
         }
+    }
+
+    /// A (c, y, x) uint8 image group with one level and raw chunks.
+    fn u8_image(dir: &Path, c: u64, h: u64, w: u64, value: impl Fn(u64, u64, u64) -> u8) {
+        write_json(&dir.join(".zattrs"), &multiscales(1, &[], &[]));
+        write_json(&dir.join(".zgroup"), &json!({"zarr_format": 2}));
+        let arr = dir.join("0");
+        write_json(
+            &arr.join(".zarray"),
+            &json!({
+                "zarr_format": 2, "shape": [c, h, w], "chunks": [c, h, w],
+                "dtype": "|u1", "compressor": null, "fill_value": 0,
+                "order": "C", "filters": null, "dimension_separator": "/"
+            }),
+        );
+        let mut buf = Vec::new();
+        for k in 0..c {
+            for y in 0..h {
+                for x in 0..w {
+                    buf.push(value(k, x, y));
+                }
+            }
+        }
+        write(&arr.join("0/0/0"), &buf);
+    }
+
+    #[test]
+    fn bioformats2raw_series_are_associated_images() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("he.ome.zarr");
+        write_json(&root.join(".zgroup"), &json!({"zarr_format": 2}));
+        write_json(&root.join(".zattrs"), &json!({"bioformats2raw.layout": 3}));
+        write(
+            &root.join("OME/METADATA.ome.xml"),
+            br#"<?xml version="1.0"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="slide"/><Image ID="Image:1" Name="label image"/><Image ID="Image:2" Name="macro image"/><Image ID="Image:3" Name="thumbnail"/><Image ID="Image:4" Name="Scene 2"/></OME>"#,
+        );
+        v2_array(&root.join("0/0"), 1, 10, 10, [1, 10, 10], 1);
+        write_json(&root.join("0/.zattrs"), &multiscales(1, &["DAPI"], &[]));
+        u8_image(&root.join("1"), 3, 4, 6, |c, x, _| (c * 100 + x) as u8);
+        u8_image(&root.join("2"), 1, 5, 5, |_, x, y| (x * 10 + y) as u8);
+        u8_image(&root.join("3"), 3, 2, 2, |_, _, _| 7);
+        u8_image(&root.join("4"), 3, 2, 2, |_, _, _| 9);
+        let s = OmeZarrSlide::open(&root).unwrap();
+        assert_eq!(
+            s.info().associated,
+            ["label", "macro", "thumbnail", "series-4"]
+        );
+        let label = pollster::block_on(s.associated("label")).unwrap();
+        assert_eq!((label.width, label.height), (6, 4));
+        let TileData::Rgba8(px) = &label.data else {
+            panic!()
+        };
+        // Pixel (x=2, y=0): R = 2, G = 102, B = 202.
+        assert_eq!(&px[8..12], &[2, 102, 202, 255]);
+        let mac = pollster::block_on(s.associated("macro")).unwrap();
+        let TileData::Rgba8(px) = &mac.data else {
+            panic!()
+        };
+        // Grey stretched to its range: (0,0) is darkest, (4,4) brightest.
+        assert_eq!(px[0], 0);
+        assert_eq!(px[px.len() - 4], 255);
+        assert!(pollster::block_on(s.associated("nothing")).is_err());
+    }
+
+    #[test]
+    fn a_plain_ome_zarr_has_no_associated_images() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("p.zarr");
+        write_json(&root.join(".zgroup"), &json!({"zarr_format": 2}));
+        write_json(&root.join(".zattrs"), &multiscales(1, &["A"], &[]));
+        v2_array(&root.join("0"), 1, 10, 10, [1, 10, 10], 1);
+        let s = OmeZarrSlide::open(&root).unwrap();
+        assert!(s.info().associated.is_empty());
     }
 }

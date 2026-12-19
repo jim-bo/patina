@@ -1013,6 +1013,19 @@ impl ProjectStore for ServerStore {
         Ok(v["phi"].as_str().unwrap_or_default().to_owned())
     }
 
+    async fn sign_off_clean_phi(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        note: Option<String>,
+    ) -> Result<serde_json::Value> {
+        self.req(
+            "POST",
+            &format!("{}/review/sign-off-clean", Self::p(project)),
+            Some(json!({ "slides": slides, "note": note })),
+        )
+    }
+
     async fn link_slides(
         &self,
         project: &ProjectId,

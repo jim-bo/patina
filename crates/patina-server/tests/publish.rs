@@ -472,11 +472,27 @@ fn tiles_are_rendered_ahead_for_the_site() {
         }
     }
     let demo = patina_server::db::image_id("patina:demo");
-    assert_eq!(m.tiles.len(), 1, "only the RGB image: {:?}", m.tiles);
+    let mx = patina_server::db::image_id("patina:demo-multiplex");
+    assert_eq!(m.tiles.len(), 2, "{:?}", m.tiles);
     let set = &m.tiles[&demo];
     assert_eq!(set.levels.len(), 2);
     let files = walk(&out.join("tiles"));
-    assert_eq!(files.len() as u64, set.count);
+    assert_eq!(files.len() as u64, set.count + m.tiles[&mx].count);
+    // The multichannel image: a view tile per channel, named as the
+    // Worker names them, each what the server answers.
+    let mset = &m.tiles[&mx];
+    let level = mset.levels[0];
+    let (status, live) = get(
+        &t,
+        &admin,
+        &format!("/api/v1/images/{mx}/tiles/{level}/0/0?c=2&enc=view"),
+    );
+    assert_eq!(status, 200);
+    assert_eq!(&live[..4], b"PCV1");
+    assert_eq!(
+        live,
+        std::fs::read(out.join(format!("tiles/{mx}/{level}/0/0.c2.view"))).unwrap()
+    );
     // Each is what the server answers at that address.
     let level = set.levels[0];
     let path = format!("/api/v1/images/{demo}/tiles/{level}/0/0");

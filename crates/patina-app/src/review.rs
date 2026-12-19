@@ -463,6 +463,108 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     Ok(sheet_reply(v, &s, &built))
 }
 
+/// An agent's (or anyone's) suggested answers on the sheet: kept as
+/// suggestions the person accepts or overrules, never as answers.
+fn suggest_items(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let list = args["suggestions"]
+        .as_array()
+        .ok_or("suggestions is a list of {key, answer, why}")?;
+    let mut given = Vec::with_capacity(list.len());
+    for x in list {
+        let key = x["key"].as_str().ok_or("each suggestion needs a key")?;
+        let a = match &x["answer"] {
+            Value::Null => None,
+            a => Some(a.as_str().and_then(sheet::Answer::parse).ok_or_else(|| {
+                format!(
+                    "answer is one of {}, or null",
+                    sheet::Answer::ALL.map(sheet::Answer::id).join(", ")
+                )
+            })?),
+        };
+        given.push((
+            key.to_owned(),
+            a,
+            x["why"].as_str().unwrap_or_default().to_owned(),
+        ));
+    }
+    let (ctx, s, built) = sheet_of(v, args)?;
+    let new = sheet::suggest(&built, &sheet::suggestions(&s), &given, &v.actor())?;
+    block_on(ctx.0.set_metadata(
+        &ctx.1,
+        std::slice::from_ref(&s.id),
+        SOURCE,
+        &[sheet::suggestions_pair(&new)],
+    ))
+    .map_err(e)?;
+    v.project_changed();
+    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
+    Ok(sheet_reply(v, &s, &built))
+}
+
+/// The person takes the suggested answers on unanswered items (or those
+/// named in `keys`) as their own.
+fn accept_suggestions(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "accepting suggested answers")?;
+    let keys: Option<Vec<String>> = args["keys"].as_array().map(|a| {
+        a.iter()
+            .filter_map(|k| k.as_str().map(str::to_owned))
+            .collect()
+    });
+    let (ctx, s, built) = sheet_of(v, args)?;
+    if built.signed_off.is_some() {
+        return Err("this slide is signed off already".into());
+    }
+    let (new, n) = sheet::accept_suggestions(&built, &sheet::answers(&s), keys.as_deref());
+    if n > 0 {
+        block_on(ctx.0.set_metadata(
+            &ctx.1,
+            std::slice::from_ref(&s.id),
+            SOURCE,
+            &[sheet::answers_pair(&new)],
+        ))
+        .map_err(e)?;
+        v.project_changed();
+    }
+    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
+    let mut out = sheet_reply(v, &s, &built);
+    out["accepted"] = json!(n);
+    Ok(out)
+}
+
+/// Sign off, together, the slides whose check found nothing: the named
+/// ones, or every slide of the open project.
+fn sign_off_clean(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "signing off PHI reviews")?;
+    let ctx = project(v)?;
+    let all = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
+    let ids: Vec<String> = match args["slides"].as_array() {
+        Some(a) => a
+            .iter()
+            .map(|x| {
+                let want = x.as_str().ok_or("slides lists slide ids or names")?;
+                all.iter()
+                    .find(|s| s.id == want)
+                    .or_else(|| all.iter().find(|s| s.name == want))
+                    .map(|s| s.id.clone())
+                    .ok_or_else(|| format!("no slide {want}"))
+            })
+            .collect::<Result<_, String>>()?,
+        None => all.iter().map(|s| s.id.clone()).collect(),
+    };
+    let note = args["note"]
+        .as_str()
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_owned);
+    let out = block_on(ctx.0.sign_off_clean_phi(&ctx.1, &ids, note)).map_err(e)?;
+    v.project_changed();
+    let n = out["signed"].as_u64().unwrap_or(0);
+    v.notify(format!(
+        "Signed off {n} slide{} with nothing found",
+        if n == 1 { "" } else { "s" }
+    ));
+    Ok(out)
+}
+
 /// After a sign-off, a second look or a second check: while a tag queue
 /// runs, its next undecided slide; in review mode, the sheet as it stands
 /// and whatever the mode opened next (`mode`); else the sheet. `advance`
@@ -910,6 +1012,71 @@ impl Extension for ReviewCommands {
             .needs_project()
             .requires(Permission::Annotate)
             .describe("Sign off a slide's PHI review once every item is answered and none is unsure. Sets its PHI status to contains_phi (something must be removed; it needs a de-identified copy) or deidentified (certified as it stands). A person's to do."),
+        );
+        r.add(
+            Command::with_args(
+                "review.suggest",
+                "Suggest sheet answers",
+                Menu::Tools,
+                obj(
+                    json!({
+                        "slide": slide_prop,
+                        "suggestions": {
+                            "type": "array",
+                            "description": "{key, answer, why}: key from review.sheet, an answer the item takes, or null to take a suggestion back, and one sentence for the reviewer",
+                            "items": {"type": "object", "properties": {
+                                "key": {"type": "string"},
+                                "answer": {"type": ["string", "null"]},
+                                "why": {"type": "string"}
+                            }, "required": ["key", "answer"]}
+                        }
+                    }),
+                    &["suggestions"],
+                ),
+                suggest_items,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Suggest answers to items on a slide's PHI decision sheet, each with a reason, for the person reviewing to accept or overrule. A suggestion is never an answer, and nothing is signed off. For agents triaging a review; refused on a slide not checked yet or signed off."),
+        );
+        r.add(
+            Command::with_args(
+                "review.accept-suggestions",
+                "Accept suggested answers",
+                Menu::Tools,
+                obj(
+                    json!({
+                        "slide": slide_prop,
+                        "keys": {"type": "array", "items": {"type": "string"}, "description": "Only these items; default every unanswered item with a suggestion"}
+                    }),
+                    &[],
+                ),
+                accept_suggestions,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Take the suggested answers on a slide's sheet as your own, for unanswered items (answers you gave stay). A person's to do; signing off is still separate."),
+        );
+        r.add(
+            Command::with_args(
+                "review.sign-off-clean",
+                "Sign off slides with nothing found",
+                Menu::Tools,
+                obj(
+                    json!({
+                        "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids or names; default every slide of the open project"},
+                        "note": {"type": "string"}
+                    }),
+                    &[],
+                ),
+                sign_off_clean,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Sign off, together, the slides whose PHI check found nothing (an empty decision sheet), each as deidentified, as signing each off would. Slides with any finding, not checked, checked under older rules or signed off already are skipped with a reason. A person's to do."),
         );
         r.add(
             Command::with_args(

@@ -232,6 +232,19 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `multiplex.export-positivity` | Export positivity… | yes | yes |  | Write every cell's positive/negative call per marker and its class as CSV (stable object ids, for reader studies), with the gating beside it as JSON. |
 | `multiplex.compare` | Compare positivity | yes | yes |  | Agreement between two readers' marker calls, matched by object id: per marker agreement, Cohen's kappa and positive rates, and class agreement. |
 
+## `notes`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `notes.start` | Start notes session | yes |  |  | Start a notes session on the open slide, so the person sees your notes grouped under your name and goal in Patina's Notes panel. Optional: notes.post starts one for you. |
+| `notes.post` | Post a note | yes |  |  | Post a note about the open slide to Patina's Notes panel, where the person watching sees it live; anchored findings, questions and observations also get a numbered pin on the slide. Say what you see and why, anchor claims to where you saw them, and post findings for anything the person should check. Returns the note id and its pin number. |
+| `notes.update` | Change a note | yes |  |  | Change one of your notes. A finding a person has accepted or rejected can no longer be changed. |
+| `notes.list` | List notes | yes | yes |  | The open slide's notes and sessions: earlier sessions' findings, the person's replies to your questions, and which findings they accepted or rejected. |
+| `notes.focus` | Show where the agent is looking | yes |  |  | Draw a labelled box on the slide where you are looking now, without moving the person's view. It fades after 10 seconds; nothing is saved. |
+| `notes.end` | End notes session | yes |  |  | End your notes session on the open slide, with a closing summary. |
+| `notes.review` | Review a finding | yes |  |  | Accept or reject an agent's finding (a person only). |
+| `notes.panel` | Notes panel | yes |  |  | Show or hide the Notes panel. |
+
 ## `objects`
 
 | Command | Label | Args | Read | Notes | What it does |
@@ -286,7 +299,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.export` | Save project as file… | yes |  |  | Write the open project to a standalone project file, to share or back up: slides (paths beside the file stored relative to it), datasets, tags, metadata, display settings, annotations and detections. Slide files are not copied. |
 | `project.close` | Close project |  |  |  | Save and close the open project. |
 | `project.browser` | Project browser |  |  |  | Switch between the project browser and the open slide. |
-| `project.add-slides` | Add slides… | yes |  |  | Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide. |
+| `project.add-slides` | Add slides… | yes |  |  | Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide, with its annotations: annotations belong to the slide and are shared by every project it is in. The reply's came_with lists added slides that already had annotations, with their count and the other projects they are in ("Library" when only browsed). |
 | `project.register-slides` | Register slides | yes |  |  | Add slide files to the open project as a study's slides, each with its case (kept as the 'Case' key-value) and optional key-values, and put them all in a dataset (by id or name; created if missing) and under tags. Each file is opened first; a file already in the project is reused, not added twice, so a retry is safe. One bad file does not stop the rest: the reply lists each file's slide id or error. At most 200 files per call; a larger study is imported by a person. Tag slides 'needs-review' to queue them for review. New local slides are checked for PHI in the background (phi.status shows the result). |
 | `project.add-folder` | Add folder of slides… | yes |  |  | Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Without a path, a person picks the folder. |
 | `project.import-csv` | Import metadata from CSV… | yes |  | desktop only | Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import. |
@@ -362,6 +375,9 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `review.sheet` | PHI decision sheet | yes | yes |  | A slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide) with a plain reason, the masked value, the answers it takes and the answer given; the outcome so far; and any sign-off. Agents may read it; a person answers and signs off in the review panel. |
 | `review.answer` | Answer a PHI sheet item | yes |  |  | Answer one item on a slide's PHI decision sheet (null clears it). A person's to do. |
 | `review.sign-off` | Sign off PHI review | yes |  |  | Sign off a slide's PHI review once every item is answered and none is unsure. Sets its PHI status to contains_phi (something must be removed; it needs a de-identified copy) or deidentified (certified as it stands). A person's to do. |
+| `review.suggest` | Suggest sheet answers | yes |  |  | Suggest answers to items on a slide's PHI decision sheet, each with a reason, for the person reviewing to accept or overrule. A suggestion is never an answer, and nothing is signed off. For agents triaging a review; refused on a slide not checked yet or signed off. |
+| `review.accept-suggestions` | Accept suggested answers | yes |  |  | Take the suggested answers on a slide's sheet as your own, for unanswered items (answers you gave stay). A person's to do; signing off is still separate. |
+| `review.sign-off-clean` | Sign off slides with nothing found | yes |  |  | Sign off, together, the slides whose PHI check found nothing (an empty decision sheet), each as deidentified, as signing each off would. Slides with any finding, not checked, checked under older rules or signed off already are skipped with a reason. A person's to do. |
 | `review.second-look` | Send for a second look | yes |  |  | Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged. |
 | `review.second-check` | Second check | yes |  |  | Second-check a slide someone else signed off: confirm it, or send it back to its reviewer with a note (the sign-off is withdrawn and the PHI status returns to flagged). A person only, never the signer. |
 | `review.make-copy` | Make de-identified copy | yes |  |  | Make a de-identified copy of a signed-off slide (the open one by default) from its reviewer's answers: fields answered strip and anything outside the allowlist left out, label and macro left out unless kept, Redact regions blacked out. The copy is checked again, added to the project as a new slide named deid-&lt;id&gt; with PHI status deidentified, and the original is only read. |
@@ -476,6 +492,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.slide-panel` | Slide details |  |  |  | Show or hide the slide details panel. |
 | `view.annotation-panel` | Annotation panel |  |  |  | Show or hide the annotation and class lists. |
 | `view.annotations` | Show annotations |  |  |  | Show or hide annotations on the slide. |
+| `view.notes` | Show agent notes |  |  |  | Show or hide agent notes' pins and outlines and the agent's focus box on the slide. |
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
@@ -502,6 +519,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `work.auto-advance` | Move on after sign-off | yes |  |  | Turn moving on after a sign-off on or off (on unless turned off; kept between sessions). Off, the slide stays open after Sign off and Send for a second look. |
 | `work.summary` | Review summary | yes |  |  | Review mode's summary: cases and slides, how many signed off, of those how many contain PHI and how many are de-identified as they stand, second looks, slides sent back and second checks; finished when nothing is left. It shows by itself at the end. |
 | `work.leave` | Back to My work | yes |  |  | Leave review mode: close the case and show My work, read again from the library and the servers. Returns My work as work.list does. |
+| `work.sign-off-clean` | Sign off slides with nothing found | yes |  |  | Sign off, together, the named slides of a project whose PHI check found nothing (an empty decision sheet), each as deidentified, as signing each off would; the rest are skipped with a reason. My work's Sign off button. A person's to do. |
 
 ## `workflow`
 

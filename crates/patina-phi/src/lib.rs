@@ -138,9 +138,74 @@ pub struct Fingerprint {
     pub size: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modified: Option<String>,
-    /// SHA-256 of the first MiB (of a file), or of the attribute files' names
-    /// and sizes (of a folder).
+    /// SHA-256 of the first MiB (of a file), or of every file's name and
+    /// size (of a folder).
     pub head_sha256: String,
+    /// SHA-256 of the last MiB of a file: TIFF directories (and so its
+    /// tags) are often written at the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail_sha256: Option<String>,
+    /// SHA-256 of a folder's attribute files' contents (`.zattrs`,
+    /// `zarr.json`, `.zgroup`, `.zarray`, `*.xml`): its metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attrs_sha256: Option<String>,
+}
+
+impl Fingerprint {
+    /// How the file differs from when it was fingerprinted as `was`, or
+    /// `None` when it looks the same. The modification time is not
+    /// compared (a copy changes it); parts `was` did not record (older
+    /// reports) are not compared either.
+    pub fn changed_since(&self, was: &Fingerprint) -> Option<&'static str> {
+        if self.size != was.size {
+            Some("its size changed")
+        } else if self.head_sha256 != was.head_sha256
+            || (was.tail_sha256.is_some() && self.tail_sha256 != was.tail_sha256)
+        {
+            Some("its contents changed")
+        } else if was.attrs_sha256.is_some() && self.attrs_sha256 != was.attrs_sha256 {
+            Some("its metadata changed")
+        } else {
+            None
+        }
+    }
+}
+
+/// Why a slide can't be signed off because its file changed since its
+/// PHI check (see [`file_changed`]), or `None`. Reads the stored report
+/// from the slide's pairs.
+pub fn changed_since_check(slide: &patina_core::Slide) -> Option<String> {
+    let report: serde_json::Value = slide
+        .metadata
+        .iter()
+        .find(|kv| {
+            kv.source == patina_core::project::SOURCE_PHI
+                && kv.key == patina_core::project::KEY_PHI_REPORT
+        })
+        .and_then(|kv| serde_json::from_str(&kv.value).ok())?;
+    file_changed(Path::new(&slide.uri), &report).map(|why| {
+        format!(
+            "{}: the file changed since its PHI check ({why}); check it again before signing off",
+            slide.name
+        )
+    })
+}
+
+/// Whether the file at `path` changed since a stored PHI report's
+/// fingerprint (`report.file`): the reason, or `None` when it looks the
+/// same, the report has no fingerprint, or the slide is streamed.
+pub fn file_changed(path: &Path, report: &serde_json::Value) -> Option<String> {
+    if path.to_str().is_some_and(patina_slide::is_stream_url) {
+        return None;
+    }
+    let was: Fingerprint = serde_json::from_value(report.get("file")?.clone()).ok()?;
+    if was.head_sha256.is_empty() {
+        return None;
+    }
+    if !path.exists() {
+        return Some("the file is gone".into());
+    }
+    fingerprint(path).changed_since(&was).map(str::to_owned)
 }
 
 /// Counts of what the inventory held.
@@ -339,8 +404,14 @@ fn read_images(
             add(&name, "text", n, f, 1.0, items);
         }
         // Read: the image itself is no longer a finding; what was on it is.
+        // That it is still in the file is kept as its own item, which the
+        // default rules pass and the submission rules flag.
         let loc = format!("image/{name}");
         items.retain(|i| i.location != loc);
+        items.push(Item {
+            location: format!("{loc}/present"),
+            value: ItemValue::Image,
+        });
     }
     let mut specks = Vec::new();
     if opts.overview
@@ -429,7 +500,7 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
         let rule = rules.classify(&item.location);
         let class = rule.map(|r| r.class);
         let rule_name = rule.map(|r| r.glob.clone());
-        if matches!(item.value, ItemValue::Image) {
+        if matches!(item.value, ItemValue::Image) && !item.location.ends_with("/present") {
             counts.images += 1;
         }
         let numeric = matches!(item.value, ItemValue::Number(_));
@@ -564,6 +635,7 @@ pub fn fingerprint(path: &Path) -> Fingerprint {
             size,
             modified: None,
             head_sha256: format!("{:x}", h.finalize()),
+            ..Default::default()
         };
     }
     let meta = std::fs::metadata(path).ok();
@@ -574,7 +646,9 @@ pub fn fingerprint(path: &Path) -> Fingerprint {
         .map(|d| patina_core::time::rfc3339(d.as_secs() as i64));
     let mut h = Sha256::new();
     let mut size = 0;
+    let (mut tail_sha256, mut attrs_sha256) = (None, None);
     if path.is_dir() {
+        let mut attrs: Vec<(String, std::path::PathBuf)> = Vec::new();
         let mut entries: Vec<(String, u64)> = Vec::new();
         let mut stack = vec![path.to_owned()];
         while let Some(d) = stack.pop() {
@@ -592,6 +666,14 @@ pub fn fingerprint(path: &Path) -> Fingerprint {
                         .unwrap_or(&p)
                         .to_string_lossy()
                         .into_owned();
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    if matches!(
+                        name.as_str(),
+                        ".zattrs" | "zarr.json" | ".zgroup" | ".zarray"
+                    ) || name.ends_with(".xml")
+                    {
+                        attrs.push((rel.clone(), p.clone()));
+                    }
                     entries.push((rel, len));
                 }
             }
@@ -601,18 +683,34 @@ pub fn fingerprint(path: &Path) -> Fingerprint {
             h.update(rel.as_bytes());
             h.update(len.to_le_bytes());
         }
+        attrs.sort();
+        let mut a = Sha256::new();
+        for (rel, p) in attrs {
+            a.update(rel.as_bytes());
+            a.update(std::fs::read(&p).unwrap_or_default());
+        }
+        attrs_sha256 = Some(format!("{:x}", a.finalize()));
     } else {
+        use std::io::{Seek, SeekFrom};
         size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-        if let Ok(f) = std::fs::File::open(path) {
+        if let Ok(mut f) = std::fs::File::open(path) {
             let mut buf = Vec::new();
-            let _ = f.take(1 << 20).read_to_end(&mut buf);
+            let _ = (&mut f).take(1 << 20).read_to_end(&mut buf);
             h.update(&buf);
+            let from = size.saturating_sub(1 << 20);
+            if f.seek(SeekFrom::Start(from)).is_ok() {
+                let mut tail = Vec::new();
+                let _ = f.read_to_end(&mut tail);
+                tail_sha256 = Some(format!("{:x}", Sha256::digest(&tail)));
+            }
         }
     }
     Fingerprint {
         size,
         modified,
         head_sha256: format!("{:x}", h.finalize()),
+        tail_sha256,
+        attrs_sha256,
     }
 }
 

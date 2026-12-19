@@ -253,6 +253,22 @@ pub struct Item {
     pub choices: Vec<Answer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer: Option<Answer>,
+    /// An agent's suggested answer, for the person to accept or overrule
+    /// ([`suggest`]). Never an answer itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<Suggestion>,
+}
+
+/// An agent's suggested answer to one item, with its reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suggestion {
+    pub answer: Answer,
+    /// Why, in the agent's words (shown to the reviewer).
+    #[serde(default)]
+    pub why: String,
+    /// Who suggested it (the agent's login).
+    #[serde(default)]
+    pub by: String,
 }
 
 impl Item {
@@ -314,6 +330,9 @@ pub struct Outcome {
     pub total: usize,
     pub answered: usize,
     pub unsure: usize,
+    /// Unanswered items with an agent's suggestion waiting.
+    #[serde(default)]
+    pub suggested: usize,
     /// Something must be removed before the slide is shared.
     pub contains_phi: bool,
     /// The PHI status a sign-off would set, once every item is answered.
@@ -389,10 +408,16 @@ impl Sheet {
         } else {
             "No PHI so far. Signing off certifies the slide as it stands.".to_owned()
         };
+        let suggested = self
+            .items
+            .iter()
+            .filter(|i| i.answer.is_none() && i.suggestion.is_some())
+            .count();
         Outcome {
             total,
             answered,
             unsure,
+            suggested,
             contains_phi,
             status: if contains_phi {
                 "contains_phi"
@@ -512,6 +537,125 @@ pub fn answers(slide: &Slide) -> BTreeMap<String, Answer> {
         .collect()
 }
 
+/// The pair holding agents' suggested answers: a JSON object from item
+/// key to [`Suggestion`].
+pub const KEY_SUGGESTIONS: &str = "review.suggestions";
+
+/// The suggestions stored on a slide, by item key.
+pub fn suggestions(slide: &Slide) -> BTreeMap<String, Suggestion> {
+    review::pair(slide, KEY_SUGGESTIONS)
+        .and_then(|v| serde_json::from_str(v).ok())
+        .unwrap_or_default()
+}
+
+/// The pair that stores `suggestions`.
+pub fn suggestions_pair(suggestions: &BTreeMap<String, Suggestion>) -> (String, String) {
+    (
+        KEY_SUGGESTIONS.to_owned(),
+        serde_json::to_string(suggestions).unwrap_or_default(),
+    )
+}
+
+/// Record an agent's suggested answers (`answer` None clears one), checking
+/// each item exists and takes the answer. A suggestion is only that: the
+/// person accepts it ([`accept_suggestions`]) or answers otherwise, and a
+/// signed-off slide takes none. Returns the new suggestions.
+pub fn suggest(
+    sheet: &Sheet,
+    stored: &BTreeMap<String, Suggestion>,
+    given: &[(String, Option<Answer>, String)],
+    by: &str,
+) -> Result<BTreeMap<String, Suggestion>, String> {
+    if !sheet.checked {
+        return Err("this slide has not been checked for PHI yet; nothing to suggest".into());
+    }
+    if sheet.signed_off.is_some() {
+        return Err("this slide is signed off; suggestions are for slides still in review".into());
+    }
+    let mut out = stored.clone();
+    for (key, answer, why) in given {
+        let item = sheet
+            .item(key)
+            .ok_or_else(|| format!("no item {key:?} on this slide's sheet"))?;
+        match answer {
+            Some(a) if !item.choices.contains(a) => {
+                return Err(format!(
+                    "{} takes {}",
+                    item.title,
+                    item.choices
+                        .iter()
+                        .map(|c| c.id())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+            Some(a) => {
+                out.insert(
+                    key.clone(),
+                    Suggestion {
+                        answer: *a,
+                        why: why.trim().chars().take(500).collect(),
+                        by: by.to_owned(),
+                    },
+                );
+            }
+            None => {
+                out.remove(key);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A person accepts suggestions: each unanswered item with a suggestion
+/// (only those in `keys`, when given) takes the suggested answer. Answers
+/// already given stay. Returns the new answers and how many were taken.
+pub fn accept_suggestions(
+    sheet: &Sheet,
+    stored: &BTreeMap<String, Answer>,
+    keys: Option<&[String]>,
+) -> (BTreeMap<String, Answer>, usize) {
+    let mut out = stored.clone();
+    let mut n = 0;
+    for i in &sheet.items {
+        if keys.is_some_and(|k| !k.contains(&i.key)) || out.contains_key(&i.key) {
+            continue;
+        }
+        if let Some(s) = &i.suggestion {
+            out.insert(i.key.clone(), s.answer);
+            n += 1;
+        }
+    }
+    (out, n)
+}
+
+/// Whether a slide can be signed off with no questions asked: checked
+/// under the current rules, not yet signed off, and its check found
+/// nothing, so the sheet has no items. These are what a person may sign
+/// off together ("sign off clean slides"); a slide with any item is
+/// signed off on its own, after its sheet is answered.
+pub fn clean(sheet: &Sheet) -> bool {
+    sheet.checked
+        && sheet.outdated.is_none()
+        && sheet.signed_off.is_none()
+        && sheet.items.is_empty()
+}
+
+/// Why a slide is not [`clean`], in a few words (empty when it is).
+pub fn not_clean_reason(sheet: &Sheet) -> &'static str {
+    if !sheet.checked {
+        "not checked for PHI yet"
+    } else if sheet.signed_off.is_some() {
+        "already signed off"
+    } else if sheet.outdated.is_some() {
+        "checked under older rules: check it again"
+    } else if !sheet.items.is_empty() {
+        "its check found something: answer its sheet and sign it off on its own"
+    } else {
+        ""
+    }
+}
+
 /// The pair that stores `answers`.
 pub fn answers_pair(answers: &BTreeMap<String, Answer>) -> (String, String) {
     let m: BTreeMap<&str, &str> = answers.iter().map(|(k, a)| (k.as_str(), a.id())).collect();
@@ -610,6 +754,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: None,
             choices,
+            suggestion: None,
         });
     }
 
@@ -673,6 +818,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: None,
             choices: vec![Answer::Strip, Answer::Keep, Answer::Unsure],
+            suggestion: None,
         });
     }
     items.sort_by_key(|i| i.section);
@@ -714,6 +860,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: Some(id),
             choices: mark_choices(),
+            suggestion: None,
         });
     }
     for f in features["features"].as_array().into_iter().flatten() {
@@ -738,9 +885,14 @@ pub fn build_under(
             also: Vec::new(),
             annotation: Some(id),
             choices: mark_choices(),
+            suggestion: None,
         });
     }
 
+    let suggested = suggestions(slide);
+    for i in &mut items {
+        i.suggestion = suggested.get(&i.key).cloned();
+    }
     let outdated = signed_off
         .is_none()
         .then(|| crate::phi_rules::outdated_under(slide, rules))
@@ -1516,5 +1668,93 @@ mod tests {
         assert_eq!(v, r#"{"image:macro":"crop"}"#);
         let cleared = answer(&sheet, &a, "image:macro", None).unwrap();
         assert!(cleared.is_empty());
+    }
+
+    #[test]
+    fn agents_suggest_and_a_person_accepts() {
+        let mut s = slide(report(), &[]);
+        let sheet = build(&s, &features());
+        let date = "field:tiff/ifd[0]/tag 270/aperio/Date".to_owned();
+        let ink = "mark:phi-1".to_owned();
+        // A wrong choice or a missing item is refused.
+        assert!(
+            suggest(
+                &sheet,
+                &BTreeMap::new(),
+                &[(date.clone(), Some(Answer::Redact), String::new())],
+                "bot"
+            )
+            .is_err()
+        );
+        assert!(
+            suggest(
+                &sheet,
+                &BTreeMap::new(),
+                &[("field:nope".into(), Some(Answer::Keep), String::new())],
+                "bot"
+            )
+            .is_err()
+        );
+        let sug = suggest(
+            &sheet,
+            &BTreeMap::new(),
+            &[
+                (date.clone(), Some(Answer::Strip), "a scan date".into()),
+                (
+                    ink.clone(),
+                    Some(Answer::PenMark),
+                    "a ring around tumour".into(),
+                ),
+            ],
+            "bot",
+        )
+        .unwrap();
+        s.metadata.push(crate::project::KeyValue {
+            key: KEY_SUGGESTIONS.into(),
+            value: suggestions_pair(&sug).1,
+            source: review::SOURCE.into(),
+        });
+        let sheet = build(&s, &features());
+        let item = sheet.item(&ink).unwrap();
+        assert_eq!(item.suggestion.as_ref().unwrap().answer, Answer::PenMark);
+        assert_eq!(item.answer, None, "a suggestion is not an answer");
+        assert_eq!(sheet.outcome().suggested, 2);
+        assert!(
+            sheet.to_json()["items"]
+                .to_string()
+                .contains("a ring around tumour")
+        );
+
+        // The person already answered the date otherwise: that answer stays.
+        let given = BTreeMap::from([(date.clone(), Answer::Keep)]);
+        let (all, n) = accept_suggestions(&sheet, &given, None);
+        assert_eq!(n, 1);
+        assert_eq!(all[&date], Answer::Keep);
+        assert_eq!(all[&ink], Answer::PenMark);
+        let (some, n) =
+            accept_suggestions(&sheet, &BTreeMap::new(), Some(std::slice::from_ref(&date)));
+        assert_eq!((n, some.len()), (1, 1));
+
+        // Clearing one.
+        let fewer = suggest(&sheet, &sug, &[(ink.clone(), None, String::new())], "bot").unwrap();
+        assert!(!fewer.contains_key(&ink));
+    }
+
+    #[test]
+    fn only_slides_with_nothing_found_are_clean() {
+        let empty = build(&slide(json!({"findings": []}), &[]), &json!({}));
+        assert!(clean(&empty));
+        let found = build(&slide(report(), &[]), &features());
+        assert!(!clean(&found));
+        assert!(!clean(&build(&Slide::default(), &json!({}))));
+        let mut signed = slide(json!({"findings": []}), &[]);
+        signed.metadata.push(crate::project::KeyValue {
+            key: KEY_OUTCOME.into(),
+            value: "deidentified".into(),
+            source: review::SOURCE.into(),
+        });
+        let sheet = build(&signed, &json!({}));
+        assert!(!clean(&sheet));
+        assert!(suggest(&sheet, &BTreeMap::new(), &[], "bot").is_err());
     }
 }

@@ -200,8 +200,18 @@ test("cached tiles are served; others come from the origin once", async () => {
     assert.deepEqual(asked, [`https://origin.example${path}?c=0,3 s3://open/slide.svs`]);
     const kept = env.TILES.objects.get(`tiles/${IMAGE}/3/1/2.c0,3`);
     assert.equal(kept.httpMetadata.contentType, "image/png");
-    // Bad channel lists and images not in the snapshot never reach it.
+    // View tiles are asked for as such and kept apart from raw ones.
+    const c2 = ctx();
+    const v = await worker.fetch(new Request(`https://patina.example${path}?c=3&enc=view`), env, c2);
+    await c2.done();
+    assert.equal(v.status, 200);
+    assert.equal(asked[1], `https://origin.example${path}?c=3&enc=view s3://open/slide.svs`);
+    assert.ok(env.TILES.objects.get(`tiles/${IMAGE}/3/1/2.c3.view`));
+    asked.pop();
+    // Bad channel lists, unknown encodings and images not in the snapshot
+    // never reach it.
     assert.equal((await get(`${path}?c=x`)).status, 400);
+    assert.equal((await get(`${path}?c=3&enc=png`)).status, 400);
     assert.equal((await get(`/api/v1/images/ffffffffffffffffffff/tiles/0/0/0`)).status, 404);
     assert.equal(asked.length, 1);
   } finally {

@@ -106,6 +106,7 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
         }
         count(ui, c.done, "signed off", tokens::SUCCESS);
     });
+    clean_sign_off(ui, work, server, pending);
     ui.add_space(8.0);
     let id = ("my-work", server.unwrap_or("local"));
     let show_done_id = ui.scope_id().with((id, "done"));
@@ -147,6 +148,65 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
     }
     ui.data_mut(|d| d.insert_temp(show_done_id, show_done));
     tasks(ui, work, server, pending);
+}
+
+/// Slides of the person's own cases (not second checks) waiting for
+/// review whose check found nothing, by project.
+pub(crate) fn clean_slides(work: &MyWork) -> Vec<(String, String, Vec<String>)> {
+    let mut out: Vec<(String, String, Vec<String>)> = Vec::new();
+    for item in &work.items {
+        if item.role != patina_core::work::Role::Review {
+            continue;
+        }
+        let ids = item
+            .case
+            .slides
+            .iter()
+            .filter(|s| s.stage == Stage::Review && s.findings == 0 && !s.stale)
+            .map(|s| s.id.clone());
+        match out.iter_mut().find(|(p, _, _)| *p == item.project) {
+            Some((_, _, v)) => v.extend(ids),
+            None => out.push((
+                item.project.clone(),
+                item.project_name.clone(),
+                ids.collect(),
+            )),
+        }
+    }
+    out.retain(|(_, _, v)| !v.is_empty());
+    out
+}
+
+/// "Sign off N slides with nothing found", one button per project.
+fn clean_sign_off(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edit>) {
+    let groups = clean_slides(work);
+    if groups.is_empty() {
+        return;
+    }
+    ui.add_space(6.0);
+    for (project, name, ids) in groups {
+        ui.horizontal(|ui| {
+            let n = ids.len();
+            let label = format!(
+                "Sign off {n} slide{} with nothing found",
+                if n == 1 { "" } else { "s" }
+            );
+            let b = ui.button(label).on_hover_text(format!(
+                "In {name}: the PHI check found nothing on these slides, so their decision sheets are empty. Signing them off certifies each as de-identified, with you as the signer, as signing each off would."
+            ));
+            if b.clicked() {
+                pending.push((
+                    "work.sign-off-clean",
+                    json!({
+                        "server": server.unwrap_or("local"),
+                        "project": project,
+                        "slides": ids,
+                    }),
+                ));
+            }
+            ui.weak(name);
+        });
+    }
 }
 
 /// Checks in other workflows (slide QC, ...) waiting on this person: one
