@@ -30,7 +30,7 @@ $P catalog show nope; echo "exit $?"
 echo "### phi check without and with OCR (N4-N7, bug 38)"
 $P phi check --no-ocr --overview $C/large-aperio-cmu1/CMU-1.svs $C/large-hamamatsu-os2/OS-2.ndpi \
   $C/large-ome-tiff-leica2/Leica-2.ome.tiff $C/large-dicom-jp2k/DCM_0.dcm \
-  "$C/large-hamamatsu-vms/CMU-1-40x - 2010-01-12 13.24.05.vms" $C/large-cycif-002-cycle-01/exemplar-002-cycle-01.ome.tiff
+  "$C/large-hamamatsu-vms/CMU-1-40x - 2010-01-12 13.24.05.vms" test-data/registration/orion-crc01-tile/if.ome.tif
 echo "exit $?"
 $P phi check --out $OUT/phi-out $C/large-aperio-cmu1/CMU-1.svs $C/large-hamamatsu-os2/OS-2.ndpi $OUT/public/tcga/*.svs
 echo "exit $?"

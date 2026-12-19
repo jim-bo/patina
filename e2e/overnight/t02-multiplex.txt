@@ -1,4 +1,4 @@
-open test-data/corpus/large-cycif-002-cycle-01/exemplar-002-cycle-01.ome.tiff
+open test-data/registration/orion-crc01-tile/if.ome.tif
 wait
 state
 screenshot test-data/overnight/shots/20-cycif-open.png

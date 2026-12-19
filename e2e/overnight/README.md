@@ -32,7 +32,7 @@ port 7290, so your own slide library, settings, tokens and the server on
 | --- | --- | --- |
 | OpenSlide test slides (SVS, JP2K SVS, NDPI, MRXS, TIFF, VMS, DICOM, SCN, VSI, Philips, ZVI) | `scripts/fetch-corpus.py`, core + extended + part of large | viewer, PHI, projects |
 | OME-TIFF Leica-1, Leica-2 | same | viewer, PHI |
-| MCMICRO CyCIF exemplar-001 cycles 6-8, exemplar-002 cycle 1 | same | multiplex, server, figures |
+| MCMICRO CyCIF exemplar-001 cycle 6 (core tier reader fixture) | same | figures |
 | Orion CRC01 H&E / IF pairs with ground-truth warps | `scripts/make-registration-pairs.py` | compare, `tre.py` |
 | Two TCGA-CHOL frozen slides, CAMELYON16 test_001 | `patina catalog fetch` | viewer, PHI, bulk import |
 | OCR models (12 MB) | `patina phi models` | PHI label/macro text |
@@ -63,7 +63,7 @@ in that order. Screenshots go to `test-data/overnight/shots/`.
 | Script | Area | Checks |
 | --- | --- | --- |
 | `t01-viewer.txt` | Open every format, zoom, pan, adjust, pixel readout, bad files | N9 (VSI), N10, bugs 3, 7, 25 |
-| `t02-multiplex.txt` | CyCIF channels, lens, gating errors, demo multiplex, 50-channel Zarr | N16, N17 |
+| `t02-multiplex.txt` | Multiplex channels (Orion IF tile), lens, gating errors, demo multiplex, 50-channel Zarr | N16 |
 | `t03-mx2.txt` | Detect, measure, gates, phenotypes, positivity export, stats, UMAP, density | N11, N12, N14, N15 |
 | `t04-annot.txt` | Drawing tools by mouse, wand, full image, GeoJSON export/import | see note below |
 | `t05-project.txt` | Project, CSV import, datasets, tags, filter, export, reopen, folder import | N13, N18, N19, N22 |

@@ -16,13 +16,13 @@ text() { python3 -c 'import json,sys; j=json.load(sys.stdin); print(j["result"][
 sid() { m list_slides "{\"project\":\"$P\"}" --max 999999 | text | python3 -c "import json,sys; print([s['id'] for s in json.load(sys.stdin) if s['name'].startswith('$1')][0])"; }
 rev() { m get_figure "{\"project\":\"$P\",\"figure\":\"$F\"}" --max 999999 | text | python3 -c 'import json,sys; print(json.load(sys.stdin)["revision"])'; }
 
-HE=$(sid CMU-1.svs); MX=$(sid exemplar-001); DX=$(sid TCGA-W5-AA2Z-01Z)
+HE=$(sid CMU-1.svs); MX=$(sid orion-if); DX=$(sid TCGA-W5-AA2Z-01Z)
 F=$(m create_figure "{\"project\":\"$P\",\"name\":\"Overnight fig\"}" --max 999999 | text | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 echo "FIGURE=$F"
 m add_figure_panel "{\"project\":\"$P\",\"figure\":\"$F\",\"base_revision\":$(rev),\"slide\":\"$HE\",\"caption\":\"CMU-1 overview\"}" --max 400; echo
 m add_figure_panel "{\"project\":\"$P\",\"figure\":\"$F\",\"base_revision\":$(rev),\"slide\":\"$HE\",\"region\":[30500,8000,2000,1500],\"inset_of\":\"p1\",\"caption\":\"Inset\"}" --max 400; echo
 echo "### multiplex panel renders nearly black (N51)"
-m add_figure_panel "{\"project\":\"$P\",\"figure\":\"$F\",\"base_revision\":$(rev),\"slide\":\"$MX\",\"channels\":[\"Channel 1\",\"Channel 2\"]}" --max 400; echo
+m add_figure_panel "{\"project\":\"$P\",\"figure\":\"$F\",\"base_revision\":$(rev),\"slide\":\"$MX\",\"channels\":[\"Hoechst\",\"Pan-CK\"]}" --max 400; echo
 m add_figure_panel "{\"project\":\"$P\",\"figure\":\"$F\",\"base_revision\":$(rev),\"slide\":\"$DX\"}" --max 400; echo
 echo "### stale revision is a conflict"
 m add_figure_panel "{\"project\":\"$P\",\"figure\":\"$F\",\"base_revision\":0,\"slide\":\"$HE\"}" --max 400; echo
