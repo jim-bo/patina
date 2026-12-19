@@ -1808,6 +1808,83 @@ fn read_step(
     Some(r.state)
 }
 
+/// Where one slide stands in a run other than PHI review, in the stages
+/// My work, review mode and a run's totals count by.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunStage {
+    pub stage: Stage,
+    /// A person's answer was given from other measurements.
+    pub stale: bool,
+    /// The person's outcome, when a step's sheet names one (`accept`).
+    pub outcome: Option<String>,
+    /// Why the slide came back to its reviewer.
+    pub note: Option<String>,
+}
+
+/// [`RunStage`] of `slide` in run `wf`, from its steps: a person step sent
+/// back is `sent_back`; one waiting on the person (ready, stale, started)
+/// is `review`, an unsure one `second_look`, a second check `second_check`.
+/// Otherwise the slide is finished (`signed_off`) once every step is
+/// finished or a gate stopped it, and waits (`check`) for its automatic
+/// steps until then.
+pub fn run_stage(t: &Template, wf: &Workflow, slide: &Slide) -> RunStage {
+    let (states, outputs) = states_and_outputs(t, wf, slide);
+    let person = |id: &str| {
+        t.step(id)
+            .is_some_and(|s| matches!(s.kind, StepKind::Human | StepKind::Review))
+    };
+    let has = |want: &[TaskState]| {
+        states
+            .iter()
+            .any(|(id, st)| person(id) && want.contains(st))
+    };
+    let stale = has(&[TaskState::Stale]);
+    let stage = if has(&[TaskState::SentBack]) {
+        Stage::SentBack
+    } else if has(&[TaskState::Unsure]) {
+        Stage::SecondLook
+    } else if stale || has(&[TaskState::Ready, TaskState::Running]) {
+        Stage::Review
+    } else if has(&[TaskState::Checking]) {
+        Stage::SecondCheck
+    } else if states
+        .iter()
+        .all(|(_, st)| st.finished() || *st == TaskState::Failed)
+        || states.iter().any(|(id, st)| {
+            // A gate that stopped the slide without sending it to anyone.
+            *st == TaskState::Failed && t.step(id).is_some_and(|s| s.on_fail.is_none())
+        })
+    {
+        Stage::SignedOff
+    } else {
+        Stage::Check
+    };
+    let outcome = t
+        .steps
+        .iter()
+        .filter(|s| matches!(s.kind, StepKind::Human | StepKind::Review))
+        .filter_map(|s| {
+            let from = s.sheet.get("outcome")?["from"].as_str()?;
+            match outputs.get(&format!("{}.{from}", s.id))? {
+                Value::String(v) => Some(v.clone()),
+                v => Some(v.to_string()),
+            }
+        })
+        .next_back();
+    let note = states
+        .iter()
+        .filter(|(id, st)| person(id) && *st == TaskState::SentBack)
+        .find_map(|(id, _)| record(slide, &wf.id, id))
+        .map(|r| r.note)
+        .filter(|n| !n.is_empty());
+    RunStage {
+        stage,
+        stale,
+        outcome,
+        note,
+    }
+}
+
 /// A person's step on one slide, as My work lists it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -2102,6 +2179,94 @@ mod tests {
         pairs.push((SOURCE, &key, &rec));
         let c = slide("c", &pairs);
         assert_eq!(ids(slide_states(&t, &wf, &c)), [Done, Done, Failed, Done]);
+    }
+
+    /// N81, N82: a QC run's cases are counted by its own steps, so its
+    /// totals, My work and review mode see finished slides as done and a
+    /// slide the gate sent back as sent back.
+    #[test]
+    fn slide_qc_cases_are_staged_by_their_steps() {
+        let t = find("slide-qc", Some(1)).unwrap();
+        let wf = Workflow {
+            id: "q1".into(),
+            name: "Slide QC".into(),
+            template: "slide-qc".into(),
+            reviewers: vec!["ann".into()],
+            ..Workflow::phi("p")
+        };
+        let metrics = |mm2: &'static str| {
+            vec![
+                (QC_SOURCE, "QC tissue mm2", mm2),
+                (QC_SOURCE, "QC blur", "0.1"),
+            ]
+        };
+        let answered = |id: &str, mm2: &'static str, verdict: &str| {
+            let r = answer(
+                &t,
+                "review",
+                &serde_json::json!({"verdict": verdict}),
+                "ann",
+                "2026-12-19",
+            )
+            .unwrap();
+            let mut s = slide(id, &metrics(mm2));
+            let mut r = r;
+            r.inputs = inputs_of(&t, &wf, &s, "review");
+            s.metadata.push(kv(
+                SOURCE,
+                &record_key("q1", "review"),
+                &serde_json::to_string(&r).unwrap(),
+            ));
+            s
+        };
+        let slides = vec![
+            slide("a", &[]),                 // not measured yet
+            slide("b", &metrics("12.5")),    // ready for its check
+            slide("c", &metrics("0.2")),     // sent back by the gate
+            answered("d", "12.5", "accept"), // done
+            answered("e", "0.2", "exclude"), // sent back, then done
+        ];
+        let stage = |id: &str| {
+            let s = slides.iter().find(|s| s.id == id).unwrap();
+            run_stage(&t, &wf, s)
+        };
+        assert_eq!(stage("a").stage, Stage::Check);
+        assert_eq!(stage("b").stage, Stage::Review);
+        assert_eq!(stage("c").stage, Stage::SentBack);
+        assert_eq!(stage("d").stage, Stage::SignedOff);
+        assert_eq!(stage("d").outcome.as_deref(), Some("accept"));
+        assert_eq!(stage("e").stage, Stage::SignedOff);
+        assert_eq!(stage("e").outcome.as_deref(), Some("exclude"));
+
+        // The run's totals: 2 of 5 done, not PHI stages.
+        let rows = work::case_rows(&wf, &slides, &[], None);
+        let sum = work::summary(&rows);
+        assert_eq!(sum.done, 2, "{sum:?}");
+        assert_eq!(sum.counts.get(&Stage::SentBack), Some(&1));
+        assert_eq!(sum.counts.get(&Stage::Review), Some(&1));
+        assert_eq!(sum.counts.get(&Stage::Check), Some(&1));
+
+        // My work: unassigned cases go to the run's people, as its steps
+        // do; the sent-back one comes first.
+        let items = work::my_items("ann", &wf, "P", rows.clone());
+        assert_eq!(items.len(), 5);
+        assert!(items.iter().all(|i| i.template == "slide-qc"));
+        let w = work::my_work("ann", items);
+        assert_eq!(w.items[0].case.case, "c.svs");
+        assert_eq!(w.counts.sent_back, 1);
+        assert_eq!(w.counts.to_review, 1);
+        assert_eq!(w.counts.done, 2);
+        assert!(work::my_items("bob", &wf, "P", rows).is_empty());
+        // Assigned to someone else: not ann's.
+        let a = vec![Assignment {
+            case: "b.svs".into(),
+            assignee: "bob".into(),
+            assigned_by: String::new(),
+            assigned_at: String::new(),
+        }];
+        let rows = work::case_rows(&wf, &slides, &a, None);
+        let mine = work::my_items("ann", &wf, "P", rows);
+        assert!(!mine.iter().any(|i| i.case.case == "b.svs"));
     }
 
     #[test]

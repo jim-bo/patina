@@ -689,6 +689,8 @@ struct State {
     want_open_folder: bool,
     url_dialog: Option<String>,
     notice: Option<String>,
+    /// Slides already said to be sent back ([`State::tell_sent_back`]).
+    told_sent_back: std::collections::HashSet<String>,
     /// The active canvas tool and the shape being drawn.
     tool: Tool,
     draw: Interaction,
@@ -952,8 +954,21 @@ impl State {
                 .map(|kv| kv.value.as_str())
         };
         phi(KEY_PHI_REPORT)?;
-        // In review mode every checked slide is signed off, findings or
-        // none ("de-identified as it stands").
+        // In review mode every checked slide of a PHI review case is signed
+        // off, findings or none ("de-identified as it stands"). A slide
+        // the mode holds only for another workflow (slide QC) shows that
+        // workflow's check instead.
+        let in_mode = |phi: bool| {
+            self.review_mode.as_ref().is_some_and(|m| {
+                m.cases.iter().any(|e| {
+                    e.item.template.is_empty() == phi
+                        && e.item.case.slides.iter().any(|s| s.id == slide.id)
+                })
+            })
+        };
+        if in_mode(false) && !in_mode(true) {
+            return None;
+        }
         let wanted = self.review.is_some()
             || self.review_mode.is_some()
             || phi(KEY_PHI_CHECK) == Some("flagged")
@@ -3881,6 +3896,7 @@ impl ViewerApp {
                 want_open_folder: false,
                 url_dialog: None,
                 notice: None,
+                told_sent_back: Default::default(),
                 tool: Tool::Move,
                 draw: Interaction::default(),
                 selection_mode: false,
@@ -5460,6 +5476,8 @@ impl ViewerApp {
                                 }
                             });
                             ui.weak(&item.reason);
+                            let epoch = self.state.sheet_epoch;
+                            steady(ui, ("suggestion", slide.id.as_str(), item.key.as_str(), epoch), |ui| {
                             if let Some(sug) = &item.suggestion
                                 && item.answer.is_none()
                             {
@@ -5486,6 +5504,7 @@ impl ViewerApp {
                                     }
                                 });
                             }
+                            });
                             if let Some(name) = item.key.strip_prefix("image:")
                                 && let Some((_, tex)) = textures.iter().find(|(n, _)| n == name)
                             {
@@ -5518,8 +5537,14 @@ impl ViewerApp {
                 });
         }
         ui.separator();
-        if o.suggested > 0 && sheet.signed_off.is_none() {
-            ui.horizontal_wrapped(|ui| {
+        // Lines that come and go as items are answered keep their height
+        // until the slide is opened again, so Sign off does not move under
+        // the pointer (and the panel's scroll does not jump) as the last
+        // answer clears them.
+        let epoch = self.state.sheet_epoch;
+        steady(ui, ("suggested", slide.id.as_str(), epoch), |ui| {
+            if o.suggested > 0 && sheet.signed_off.is_none() {
+                ui.horizontal_wrapped(|ui| {
                 let label = format!(
                     "Accept {} suggested answer{}",
                     o.suggested,
@@ -5533,7 +5558,8 @@ impl ViewerApp {
                     run = Some(("review.accept-suggestions", serde_json::json!({})));
                 }
             });
-        }
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             ui.strong("Outcome so far:");
             ui.label(&o.summary);
@@ -5634,36 +5660,37 @@ impl ViewerApp {
                 run = Some(("review.second-look", serde_json::json!({ "note": note })));
             }
         });
-        if !ready && sheet.signed_off.is_none() {
-            // Say exactly what stands in the way, by item number.
-            let list = |unsure: bool| {
-                sheet
-                    .items
-                    .iter()
-                    .filter(|i| {
-                        if unsure {
-                            i.answer == Some(Answer::Unsure)
-                        } else {
-                            i.answer.is_none()
-                        }
-                    })
-                    .map(|i| i.number(sheet))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            let open = o.total - o.answered;
-            if open > 0 {
-                ui.colored_label(
-                    WARNING,
-                    format!(
-                        "Sign off needs every item answered: {} left ({}).",
-                        open,
-                        list(false)
-                    ),
-                );
-            }
-            if o.unsure > 0 {
-                ui.colored_label(
+        steady(ui, ("blockers", slide.id.as_str(), epoch), |ui| {
+            if !ready && sheet.signed_off.is_none() {
+                // Say exactly what stands in the way, by item number.
+                let list = |unsure: bool| {
+                    sheet
+                        .items
+                        .iter()
+                        .filter(|i| {
+                            if unsure {
+                                i.answer == Some(Answer::Unsure)
+                            } else {
+                                i.answer.is_none()
+                            }
+                        })
+                        .map(|i| i.number(sheet))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let open = o.total - o.answered;
+                if open > 0 {
+                    ui.colored_label(
+                        WARNING,
+                        format!(
+                            "Sign off needs every item answered: {} left ({}).",
+                            open,
+                            list(false)
+                        ),
+                    );
+                }
+                if o.unsure > 0 {
+                    ui.colored_label(
                     WARNING,
                     if second_look {
                         format!(
@@ -5677,8 +5704,9 @@ impl ViewerApp {
                         )
                     },
                 );
+                }
             }
-        }
+        });
         run
     }
 
@@ -6105,6 +6133,7 @@ impl ViewerApp {
         crate::pixels::dialog(ctx, &mut st.pixel_dialog, &mut self.pending);
         #[cfg(not(target_arch = "wasm32"))]
         crate::figure::window(ctx, &mut st.figures, &mut self.pending);
+        st.tell_sent_back();
         // The open slide's workflow tasks, on a server or in a library
         // project with runs: load them when another slide opens.
         let open = st.project.as_ref().and_then(|p| {
@@ -6150,6 +6179,7 @@ impl ViewerApp {
                 crate::workflows_ui::tasks_window(
                     ctx,
                     &mut st.workflow_windows.tasks,
+                    st.side_width,
                     &mut self.pending,
                 );
             }
@@ -9058,6 +9088,53 @@ impl eframe::App for ViewerApp {
 }
 
 impl State {
+    /// Say when a workflow other than PHI review sends a slide back to the
+    /// person (a gate found it outside the run's limits), once per slide,
+    /// from My work as last read on this computer and each server.
+    fn tell_sent_back(&mut self) {
+        let mut now: Vec<(String, String, String)> = Vec::new();
+        let mut add = |store: &str, w: &patina_core::work::MyWork| {
+            for i in w.items.iter().filter(|i| !i.template.is_empty()) {
+                for s in &i.case.slides {
+                    if s.stage == patina_core::work::Stage::SentBack {
+                        now.push((
+                            format!("{store} {} {}", i.workflow, s.id),
+                            s.name.clone(),
+                            i.workflow_name.clone(),
+                        ));
+                    }
+                }
+            }
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(l) = &self.library {
+            add("local", &l.work);
+        }
+        for e in &self.servers.entries {
+            if let Some(w) = &e.work {
+                add(&e.url, w);
+            }
+        }
+        let fresh: Vec<&(String, String, String)> = now
+            .iter()
+            .filter(|(k, ..)| !self.told_sent_back.contains(k))
+            .collect();
+        if fresh.is_empty() {
+            return;
+        }
+        let names: Vec<&str> = fresh.iter().map(|(_, n, _)| n.as_str()).collect();
+        let n = names.len();
+        self.notice = Some(format!(
+            "{n} slide{} sent back to you by {}, outside its limits: {}. My work lists {}.",
+            if n == 1 { "" } else { "s" },
+            fresh[0].2,
+            names.join(", "),
+            if n == 1 { "it" } else { "them" },
+        ));
+        self.told_sent_back
+            .extend(fresh.into_iter().map(|(k, ..)| k.clone()));
+    }
+
     /// The person steps of a server project's workflows (other than PHI
     /// review, which has its own panel) on `slide`, shown beside it.
     /// `workflow.<op>` on a library project.
@@ -9706,7 +9783,20 @@ impl State {
 
     /// Cases waiting in My work, here and on the servers.
     fn work_waiting(&self) -> usize {
-        let count = |w: &patina_core::work::MyWork| w.items.len() + w.tasks.len();
+        // A step whose case is listed is counted with its case.
+        let count = |w: &patina_core::work::MyWork| {
+            w.items.len()
+                + w.tasks
+                    .iter()
+                    .filter(|t| {
+                        !w.items.iter().any(|i| {
+                            i.workflow == t.workflow
+                                && i.project == t.project
+                                && i.case.slides.iter().any(|s| s.id == t.slide)
+                        })
+                    })
+                    .count()
+        };
         self.library.as_ref().map_or(0, |l| count(&l.work))
             + self
                 .servers
@@ -9724,4 +9814,27 @@ fn first_sentence(d: &str) -> &str {
         Some(i) => &d[..=i],
         None => d,
     }
+}
+
+/// Draw `add` at least as tall as it has been drawn under `key`: lines
+/// that come and go (what still stands in the way of a sign-off) then do
+/// not move what is below them, nor shorten a scroll area scrolled to its
+/// end, which would move everything above.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn steady<R>(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = ui.make_persistent_id(("steady", key));
+    let min: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let r = ui.vertical(|ui| {
+        ui.set_min_height(min);
+        add(ui)
+    });
+    let h = r.response.rect.height();
+    if h > min {
+        ui.data_mut(|d| d.insert_temp(id, h));
+    }
+    r.inner
 }

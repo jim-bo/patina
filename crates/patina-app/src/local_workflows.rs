@@ -123,12 +123,15 @@ pub fn full(store: &LocalStore, project: &str) -> Result<(Vec<Value>, Vec<Slide>
     Ok((list, all, name))
 }
 
-/// The person's open checks in every library run: each step waiting on
-/// them, as a server's My work lists them.
-pub fn my_tasks(store: &LocalStore, me: &str) -> Vec<wft::TaskItem> {
+/// The person's cases and open checks in every library run other than PHI
+/// review (whose cases each project lists itself), as a server's My work
+/// lists them: the cases by stage, for the list and review mode, and each
+/// step waiting on the person.
+pub fn my_work(store: &LocalStore, me: &str) -> (Vec<work::WorkItem>, Vec<wft::TaskItem>) {
     let Ok(runs) = store.workflow_runs(None) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
+    let mut items = Vec::new();
     let mut out = Vec::new();
     for w in runs {
         let Some(t) = wft::template_of(&w) else {
@@ -143,6 +146,14 @@ pub fn my_tasks(store: &LocalStore, me: &str) -> Vec<wft::TaskItem> {
         // The person at the desk reviews every case here.
         let mut mine = w.clone();
         mine.reviewers = vec![me.to_owned()];
+        if w.template != wft::PHI_REVIEW {
+            items.extend(work::my_items(
+                me,
+                &mine,
+                &name,
+                work::case_rows(&mine, &all, &[], Some(me)),
+            ));
+        }
         out.extend(wft::my_tasks(me, &t, &mine, &name, &all, &[]));
     }
     out.sort_by_key(|t| match t.state {
@@ -150,7 +161,7 @@ pub fn my_tasks(store: &LocalStore, me: &str) -> Vec<wft::TaskItem> {
         wft::TaskState::Stale => 1,
         _ => 2,
     });
-    out
+    (items, out)
 }
 
 /// `workflow.<op>` on a library project. `progress` and `tasks` are the
@@ -312,7 +323,17 @@ fn run(
             break;
         }
     }
-    Ok(json!({ "jobs": [], "slides": out.len(), "measured": out }))
+    // Slides a gate sent back to a person: My work lists them first, and
+    // the reply names them so the viewer can say so.
+    let all = slides(store, project)?;
+    let sent_back: Vec<&str> = all
+        .iter()
+        .filter(|s| only.is_empty() || only.iter().any(|o| *o == s.id || *o == s.name))
+        .filter(|s| w.covers(&work::case_of(s)) && !work::is_copy(s))
+        .filter(|s| wft::run_stage(&t, &w, s).stage == work::Stage::SentBack)
+        .map(|s| s.name.as_str())
+        .collect();
+    Ok(json!({ "jobs": [], "slides": out.len(), "measured": out, "sent_back": sent_back }))
 }
 
 fn run_qc(store: &LocalStore, project: &str, slide: &str, uri: &str) -> Result<Value, String> {

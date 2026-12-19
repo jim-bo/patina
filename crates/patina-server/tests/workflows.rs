@@ -628,7 +628,32 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         ],
         "{mine:?}"
     );
-    assert!(mine.items.is_empty());
+    // And as cases, by the stages the run's steps put them in, so review
+    // mode can work through them (N81).
+    let cases: Vec<(String, String, String)> = mine
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.case.case.clone(),
+                i.case.stage.id().to_owned(),
+                i.template.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        cases,
+        [
+            (
+                "B".to_owned(),
+                "sent_back".to_owned(),
+                "slide-qc".to_owned()
+            ),
+            ("A".to_owned(), "review".to_owned(), "slide-qc".to_owned())
+        ],
+        "{mine:?}"
+    );
+    assert_eq!(mine.counts.sent_back, 1);
 
     // The reviewer answers: a wrong answer is refused, then a rescan.
     let path = format!("/api/v1/projects/{p}/workflows/{wid}/answer");

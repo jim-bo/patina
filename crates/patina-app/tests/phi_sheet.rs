@@ -291,6 +291,13 @@ fn a_person_clicks_through_the_decision_sheet() {
         .unwrap_or_else(|| panic!("{st}"))["phi"]
         .clone();
     assert_eq!(copy_status, "deidentified", "{st}");
+    // N78: the copy is not another case of the review: My work still has
+    // the one case of one slide, signed off.
+    let w = run(&mut h, "work.list", json!({ "refresh": true }));
+    let items = w["local"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{w}");
+    assert_eq!(items[0]["total"], 1, "{w}");
+    assert_eq!(w["local"]["counts"]["done"], 1, "{w}");
 
     // Open copy shows it, and says what it is.
     h.get_by_label("Open copy").click();
@@ -486,4 +493,123 @@ fn a_person_accepts_suggestions_and_signs_off_clean_slides() {
         h.query_by_label("Sign off 1 slide with nothing found")
             .is_none()
     );
+}
+
+/// N79: on a sheet tall enough to scroll, scrolled to its end, answering
+/// the last item clears "Sign off needs every item answered"; Sign off
+/// must stay where it was, so the click aimed at it lands on it (it used
+/// to move about 35 px and the click went to the Note box).
+#[test]
+fn sign_off_stays_put_when_the_last_item_is_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = fake_slide(dir.path());
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    // Short, so the side panel scrolls.
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1348.0, 1000.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, options.clone()));
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Fake PHI" }));
+    run(&mut h, "project.add-slides", json!({ "paths": [file] }));
+    for _ in 0..600 {
+        settle(&mut h);
+        let s = run(&mut h, "project.slide", json!({ "slide": "fake-phi.tif" }));
+        if s.to_string().contains("PHI report") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    open(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    let items = sheet["items"].as_array().unwrap().clone();
+    assert!(items.len() >= 3, "{sheet}");
+    // Every item but the last answered.
+    for i in items.iter().take(items.len() - 1) {
+        person(
+            &mut h,
+            "review.answer",
+            json!({"key": i["key"], "answer": i["choices"][1]}),
+        );
+    }
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Sign off needs every item")
+            .is_some()
+    );
+    // Scroll the panel to its end, as a person reaching for Sign off does.
+    let at = egui::pos2(h.get_by_label("Note").rect().center().x, 400.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    for _ in 0..10 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -400.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.step();
+    }
+    settle(&mut h);
+    let before = h.get_by_label("Sign off").rect();
+    let note_before = h.get_by_label("Note").rect();
+    assert!(
+        before.bottom() <= 1000.0,
+        "Sign off not in view: {before:?}"
+    );
+    // The last answer, clicked: the line saying what is missing goes.
+    // The last item's answers are the last row of answer buttons above
+    // Note: click the first of them that is not Unsure.
+    let note_top = note_before.top();
+    let mut buttons: Vec<(egui::Rect, String)> = h
+        .get_all_by_role(egui::accesskit::Role::Button)
+        .filter_map(|n| Some((n.rect(), n.accesskit_node().label()?)))
+        .filter(|(r, _)| r.bottom() < note_top && r.top() > 30.0)
+        .collect();
+    buttons.sort_by(|a, b| {
+        a.0.top()
+            .total_cmp(&b.0.top())
+            .then(a.0.left().total_cmp(&b.0.left()))
+    });
+    let row_top = buttons
+        .iter()
+        .filter(|(_, l)| l == "Unsure")
+        .map(|(r, _)| r.top())
+        .next_back()
+        .expect("an Unsure button");
+    let (r, label) = buttons
+        .iter()
+        .find(|(r, l)| (r.top() - row_top).abs() < 1.0 && l != "Unsure" && l != "Show")
+        .cloned()
+        .expect("an answer on the last item");
+    h.get_all_by_label(&label)
+        .find(|n| n.rect() == r)
+        .unwrap()
+        .click();
+    settle(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(
+        sheet["outcome"]["answered"], sheet["outcome"]["total"],
+        "{sheet}"
+    );
+    assert!(
+        h.query_by_label_contains("Sign off needs every item")
+            .is_none()
+    );
+    let after = h.get_by_label("Sign off").rect();
+    assert!(
+        (after.top() - before.top()).abs() < 0.5,
+        "Sign off moved from {before:?} to {after:?}"
+    );
+    assert!((h.get_by_label("Note").rect().top() - note_before.top()).abs() < 0.5);
+    // And the click aimed at it signs off.
+    assert!(!h.get_by_label("Sign off").accesskit_node().is_disabled());
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Signed off:").is_some());
 }

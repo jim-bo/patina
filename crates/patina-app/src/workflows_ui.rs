@@ -513,11 +513,14 @@ impl Tasks {
 
 /// The open slide's workflow tasks, one window each: the sheet's items
 /// and Save, which runs `workflow.answer`.
-pub fn tasks_window(ctx: &egui::Context, tasks: &mut Tasks, pending: &mut Vec<Edit>) {
+/// `right` is the width of the side panel along the window's right edge,
+/// which the windows open clear of: the PHI decision sheet is there, and a
+/// check drawn over it would hide its Sign off.
+pub fn tasks_window(ctx: &egui::Context, tasks: &mut Tasks, right: f32, pending: &mut Vec<Edit>) {
     for task in &mut tasks.list {
         crate::dialog::window(format!("{}: {}", task.step_name, task.workflow_name), ctx)
             .pivot(egui::Align2::RIGHT_TOP)
-            .default_pos(ctx.content_rect().right_top() + egui::vec2(-16.0, 80.0))
+            .default_pos(ctx.content_rect().right_top() + egui::vec2(-16.0 - right, 80.0))
             .default_width(300.0)
             .resizable(false)
             .show(ctx, |ui| task_sheet(ui, task, pending));

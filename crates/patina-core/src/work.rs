@@ -358,6 +358,24 @@ fn findings(slide: &Slide) -> usize {
         .unwrap_or(0)
 }
 
+/// The pair a de-identified copy carries: the copy profile it was made
+/// with. Only copies have it.
+pub const KEY_COPY_PROFILE: &str = "review.copy_profile";
+
+/// Is the slide a de-identified copy made by `review.make-copy`?
+pub fn is_copy(slide: &Slide) -> bool {
+    review::pair(slide, KEY_COPY_PROFILE).is_some()
+}
+
+/// The ids of the de-identified copies the slides' originals name.
+fn copies(slides: &[Slide]) -> std::collections::HashSet<&str> {
+    slides
+        .iter()
+        .filter_map(|s| review::pair(s, review_sheet::KEY_COPY_SLIDE))
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
 /// One slide of a case, as the lists show it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -414,8 +432,19 @@ pub fn case_rows(
     assignments: &[Assignment],
     default: Option<&str>,
 ) -> Vec<CaseRow> {
+    // A run other than PHI review reads each slide's place from its
+    // template's steps ([`crate::workflow::run_stage`]).
+    let template = (wf.template != crate::workflow::PHI_REVIEW)
+        .then(|| crate::workflow::template_of(wf))
+        .flatten();
+    let copies = copies(slides);
     let mut by_case: BTreeMap<String, Vec<&Slide>> = BTreeMap::new();
     for s in slides {
+        // A de-identified copy is what a case's review produced, not more
+        // work: it stays out of every run's cases and totals.
+        if copies.contains(s.id.as_str()) || is_copy(s) {
+            continue;
+        }
         let c = case_of(s);
         if wf.covers(&c) {
             by_case.entry(c).or_default().push(s);
@@ -432,6 +461,18 @@ pub fn case_rows(
             let slides: Vec<SlideRow> = list
                 .iter()
                 .map(|s| {
+                    if let Some(t) = &template {
+                        let r = crate::workflow::run_stage(t, wf, s);
+                        return SlideRow {
+                            id: s.id.clone(),
+                            name: s.name.clone(),
+                            stage: r.stage,
+                            findings: 0,
+                            outcome: r.outcome,
+                            note: r.note,
+                            stale: r.stale,
+                        };
+                    }
                     let stage = stage_in(wf, s);
                     SlideRow {
                         id: s.id.clone(),
@@ -591,6 +632,10 @@ pub struct WorkItem {
     /// Whether the person reviews this case or second-checks it.
     #[serde(default)]
     pub role: Role,
+    /// The template of a run other than PHI review (`slide-qc`, ...);
+    /// empty for PHI review, whose stages are the decision sheet's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub template: String,
     #[serde(flatten)]
     pub case: CaseRow,
 }
@@ -649,6 +694,7 @@ pub fn my_items(
     project_name: &str,
     rows: Vec<CaseRow>,
 ) -> Vec<WorkItem> {
+    let other = wf.template != crate::workflow::PHI_REVIEW;
     let item = |case: CaseRow, role: Role| WorkItem {
         project: wf.project.clone(),
         project_name: project_name.to_owned(),
@@ -657,6 +703,11 @@ pub fn my_items(
         due: wf.due.clone(),
         protocol: wf.protocol.clone(),
         role,
+        template: if other {
+            wf.template.clone()
+        } else {
+            String::new()
+        },
         case,
     };
     let mut out = Vec::new();
@@ -675,7 +726,11 @@ pub fn my_items(
                 .cloned();
             out.push(item(c, Role::SecondCheck));
         }
-        if r.assignee.as_deref() == Some(login) {
+        // Other runs hand a case nobody has yet to each of the run's
+        // people, as their steps do ([`crate::workflow::my_tasks`]).
+        let unassigned_mine =
+            other && r.assignee.is_none() && wf.reviewers.iter().any(|x| x == login);
+        if r.assignee.as_deref() == Some(login) || unassigned_mine {
             out.push(item(r, Role::Review));
         }
     }
@@ -1045,6 +1100,48 @@ mod tests {
         // Nobody else to check: no second checker.
         w.reviewers = vec!["ann".into()];
         assert_eq!(w.second_checker("A", Some("ann")), None);
+    }
+
+    /// N78: a de-identified copy is not another case of the run, though it
+    /// is signed off and has no Case of its own.
+    #[test]
+    fn de_identified_copies_stay_out_of_the_cases() {
+        let signed = |id: &str, copy: Option<&str>| {
+            let mut pairs = vec![
+                checked(),
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"),
+            ];
+            if let Some(c) = copy {
+                pairs.push((review::SOURCE, review_sheet::KEY_COPY_SLIDE, c));
+            }
+            slide(id, Some("C1"), &pairs)
+        };
+        let copy = slide(
+            "9",
+            None,
+            &[
+                checked(),
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"),
+                (review::SOURCE, KEY_COPY_PROFILE, "default"),
+            ],
+        );
+        let wf = Workflow {
+            id: "w".into(),
+            reviewers: vec!["ann".into()],
+            ..Workflow::phi("p")
+        };
+        let slides = vec![signed("1", Some("9")), signed("2", None), copy.clone()];
+        let rows = case_rows(&wf, &slides, &[], None);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].total, 2);
+        assert_eq!(summary(&rows).done, 2);
+        // A copy whose original is gone is still a copy.
+        let rows = case_rows(&wf, &[signed("2", None), copy], &[], None);
+        assert_eq!(summary(&rows).slides, 1);
+        // Nor does the library's own review list it.
+        let items = local_items("ann", "p", "P", &slides);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].case.total, 2);
     }
 
     #[test]

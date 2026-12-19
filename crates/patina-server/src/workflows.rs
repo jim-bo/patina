@@ -216,9 +216,18 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
             let r = rows(st, &h, &w).await?;
             items.extend(work::my_items(me, &w, &name, r));
         } else if let Some(t) = wft::template_of(&w) {
-            // Other runs: each person step waiting on me.
+            // Other runs: their cases by the stages their steps put each
+            // slide in, so review mode can work through them too, and
+            // each person step waiting on me.
             let a = st.db.assignments(&w.id)?;
-            tasks.extend(wft::my_tasks(me, &t, &w, &name, &slides(&h).await?, &a));
+            let all = slides(&h).await?;
+            items.extend(work::my_items(
+                me,
+                &w,
+                &name,
+                work::case_rows(&w, &all, &a, None),
+            ));
+            tasks.extend(wft::my_tasks(me, &t, &w, &name, &all, &a));
         }
     }
     let mut out = work::my_work(me, items);

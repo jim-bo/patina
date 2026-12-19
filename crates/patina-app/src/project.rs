@@ -870,8 +870,10 @@ impl Library {
                 Err(e) => log::warn!("my work: {}: {e}", p.name),
             }
         }
+        let (runs, tasks) = crate::local_workflows::my_work(&self.store, &me);
+        items.extend(runs);
         self.work = patina_core::work::my_work(&me, items);
-        self.work.tasks = crate::local_workflows::my_tasks(&self.store, &me);
+        self.work.tasks = tasks;
     }
 
     /// The project a `project.open` argument names: the library itself, a

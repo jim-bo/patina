@@ -145,12 +145,20 @@ fn case_label(e: &Entry) -> String {
             "Second check for {}",
             c.assignee.as_deref().unwrap_or("a reviewer")
         ),
-        Role::Review if case_done(e) => "Signed off".into(),
-        Role::Review => c.stage.label().to_owned(),
+        Role::Review if case_done(e) && e.item.template.is_empty() => "Signed off".into(),
+        Role::Review if case_done(e) => "Done".into(),
+        Role::Review => crate::work_ui::stage_label(&e.item, c.stage).to_owned(),
     }
 }
 
 impl ReviewMode {
+    /// Are all the mode's cases PHI review ones? Its words are the
+    /// decision sheet's then (sign off, PHI check); other workflows' cases
+    /// are checked and done.
+    pub fn phi(&self) -> bool {
+        self.cases.iter().all(|e| e.item.template.is_empty())
+    }
+
     /// A mode over `work`'s cases (those of `workflow` when given).
     pub fn new(
         server: Option<&str>,
@@ -488,7 +496,7 @@ pub fn bar(
             }
             if ui
                 .button("Summary")
-                .on_hover_text("What has been signed off so far")
+                .on_hover_text("What has been done so far")
                 .clicked()
             {
                 pending.push(("work.summary", json!({ "show": true })));
@@ -504,13 +512,18 @@ pub fn bar(
                 pending.push(("work.previous-case", json!({})));
             }
             let mut on = auto_advance;
-            if ui
-                .checkbox(&mut on, "Move on after sign-off")
-                .on_hover_text(
+            let (label, hover) = if m.phi() {
+                (
+                    "Move on after sign-off",
                     "After Sign off or Send for a second look, open the next slide that needs you",
                 )
-                .changed()
-            {
+            } else {
+                (
+                    "Move on when done",
+                    "After you save a slide's check, open the next slide that needs you",
+                )
+            };
+            if ui.checkbox(&mut on, label).on_hover_text(hover).changed() {
                 pending.push(("work.auto-advance", json!({ "on": on })));
             }
         });
@@ -551,8 +564,18 @@ pub fn bar(
         chip(ui, n("second_look"), "second look", tokens::WARNING);
         chip(ui, n("to_second_check") + n("waiting_for_second_check"), "second check", tokens::TEXT_SECONDARY);
         chip(ui, n("check_again"), "to check again", tokens::WARNING);
-        chip(ui, n("waiting_for_check"), "waiting for the check", tokens::TEXT_WEAK);
-        chip(ui, n("signed_off"), "signed off", tokens::SUCCESS);
+        let phi = m.phi();
+        chip(
+            ui,
+            n("waiting_for_check"),
+            if phi {
+                "waiting for the check"
+            } else {
+                "waiting for automatic steps"
+            },
+            tokens::TEXT_WEAK,
+        );
+        chip(ui, n("signed_off"), if phi { "signed off" } else { "done" }, tokens::SUCCESS);
         let frac = if total == 0 { 1.0 } else { done as f32 / total as f32 };
         ui.add(
             egui::ProgressBar::new(frac)
@@ -646,8 +669,14 @@ fn mark(ui: &mut Ui, e: &Entry, current: bool, i: usize) -> egui::Response {
         ui.label(&e.item.project_name);
         ui.colored_label(case_colour(e), case_label(e));
         ui.weak(format!(
-            "{} of {} slides signed off",
-            e.item.case.done, e.item.case.total
+            "{} of {} slides {}",
+            e.item.case.done,
+            e.item.case.total,
+            if e.item.template.is_empty() {
+                "signed off"
+            } else {
+                "done"
+            }
         ));
     })
 }
@@ -677,8 +706,13 @@ pub fn summary_window(ctx: &egui::Context, m: &ReviewMode, pending: &mut Vec<Edi
                 let waiting = n("second_looks") + n("waiting_for_check");
                 if waiting > 0 {
                     ui.weak(format!(
-                        "{waiting} slide{} still with a second look or waiting for the PHI check.",
-                        if waiting == 1 { " is" } else { "s are" }
+                        "{waiting} slide{} still with a second look or waiting for {}.",
+                        if waiting == 1 { " is" } else { "s are" },
+                        if m.phi() {
+                            "the PHI check"
+                        } else {
+                            "automatic steps"
+                        }
                     ));
                 }
             } else {
@@ -695,6 +729,20 @@ pub fn summary_window(ctx: &egui::Context, m: &ReviewMode, pending: &mut Vec<Edi
                         ui.end_row();
                     };
                     row("Cases", n("cases"), tokens::TEXT_SECONDARY);
+                    if !m.phi() {
+                        row("Slides done", n("signed_off"), tokens::SUCCESS);
+                        if n("sent_back") > 0 {
+                            row("Sent back to you", n("sent_back"), tokens::WARNING);
+                        }
+                        if n("waiting_for_check") > 0 {
+                            row(
+                                "Waiting for automatic steps",
+                                n("waiting_for_check"),
+                                tokens::TEXT_WEAK,
+                            );
+                        }
+                        return;
+                    }
                     row("Slides signed off", n("signed_off"), tokens::SUCCESS);
                     row(
                         "  contain PHI (need a de-identified copy)",
@@ -777,6 +825,7 @@ mod tests {
             due: None,
             protocol: "Scanner serials are identifiers".into(),
             role,
+            template: String::new(),
             case: CaseRow {
                 case: case.into(),
                 assignee: Some("ann".into()),
