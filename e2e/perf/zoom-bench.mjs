@@ -5,7 +5,8 @@
 //   node e2e/perf/zoom-bench.mjs URL TOKEN PROJECT SLIDE [--mbps 50] [--rtt 40]
 //     [--center X,Y] [--width 1440 --height 900 --dpr 2]
 //
-// URL is the server, TOKEN an API token (for a one-time sign-in link).
+// URL is the server, TOKEN an API token (for a one-time sign-in link), or
+// - for a site anyone can view, such as https://patina.bio.
 // e2e/perf/orion-server.sh starts a server with the ORION slide.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -24,10 +25,14 @@ const mbps = Number(opt("mbps", "50"));
 const rtt = Number(opt("rtt", "40"));
 const center = opt("center", "18000,26000").split(",").map(Number);
 
-const link = await fetch(`${url}/api/v1/auth/sign-in-link`, {
-  method: "POST",
-  headers: { authorization: `Bearer ${token}` },
-}).then((r) => r.json());
+// TOKEN "-": a site anyone can view (the view-only site), no sign-in.
+const link =
+  token === "-"
+    ? { path: "/app/" }
+    : await fetch(`${url}/api/v1/auth/sign-in-link`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+      }).then((r) => r.json());
 
 const browser = await chromium.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],

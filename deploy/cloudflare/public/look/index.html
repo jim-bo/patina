@@ -141,7 +141,7 @@ import { QuickLook, imageId, isRgb, scaleBar, slideOverlay } from "./look.js";
     let note = "";
     if (o.density) {
       parts.push(`${n(o.density.count)} cells`);
-      note = "<small>Cells shown as a density map</small>";
+      note = "<small>Where cells are crowded, shown zoomed out</small>";
     }
     $("layers-toggle").innerHTML = `${text(parts.join(" · "))}${note}`;
     $("layers-toggle").setAttribute("aria-pressed", String(viewer.showOverlay));

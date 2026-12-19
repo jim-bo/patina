@@ -200,25 +200,53 @@ const MAX_LOADS = 6;
 const DENSITY_ON_LIGHT = [20, 70, 200];
 const DENSITY_ON_DARK = [255, 210, 60];
 
-/** Detection density: each grid square tinted by how many cells it holds,
- * on a square-root scale so sparse areas still show. */
-function paintDensity(ctx, d, view, scale, rgb) {
-  if (!d.max) d.max = Math.max(1, ...d.counts);
-  const c0 = Math.max(0, Math.floor(view.x / d.cell));
-  const r0 = Math.max(0, Math.floor(view.y / d.cell));
-  const c1 = Math.min(d.cols - 1, Math.floor((view.x + view.w) / d.cell));
-  const r1 = Math.min(d.rows - 1, Math.floor((view.y + view.h) / d.cell));
-  // Squares a hair larger than the grid hide hairline seams.
-  const pad = 0.6 / scale;
-  for (let r = r0; r <= r1; r++) {
-    for (let c = c0; c <= c1; c++) {
-      const n = d.counts[r * d.cols + c];
-      if (!n) continue;
-      const a = 0.08 + 0.42 * Math.sqrt(n / d.max);
-      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)})`;
-      ctx.fillRect(c * d.cell, r * d.cell, d.cell + pad, d.cell + pad);
-    }
+/** On-screen size of a density square (CSS px) up to which the map is
+ * drawn in full, and the size by which it has faded out. Zoomed in further,
+ * the coarse grid would only show as a blurry checkerboard. */
+const DENSITY_FULL_PX = 6;
+const DENSITY_GONE_PX = 18;
+
+/** How much of the density map shows at this zoom: 1 zoomed out, 0 once a
+ * grid square is DENSITY_GONE_PX wide on screen. */
+export function densityFade(cell, scale) {
+  const px = cell * scale;
+  if (px <= DENSITY_FULL_PX) return 1;
+  if (px >= DENSITY_GONE_PX) return 0;
+  return (DENSITY_GONE_PX - px) / (DENSITY_GONE_PX - DENSITY_FULL_PX);
+}
+
+/** The density grid as a small image, one pixel per square, tinted by how
+ * many cells it holds on a square-root scale so sparse areas still show. */
+function densityImage(d, rgb) {
+  const key = rgb.join();
+  if (d.image?.key === key) return d.image.canvas;
+  const max = Math.max(1, ...d.counts);
+  const canvas = document.createElement("canvas");
+  canvas.width = d.cols;
+  canvas.height = d.rows;
+  const g = canvas.getContext("2d");
+  const px = g.createImageData(d.cols, d.rows);
+  for (let i = 0; i < d.cols * d.rows; i++) {
+    const n = d.counts[i];
+    if (!n) continue;
+    px.data.set([rgb[0], rgb[1], rgb[2], Math.round(255 * (0.08 + 0.42 * Math.sqrt(n / max)))], i * 4);
   }
+  g.putImageData(px, 0, 0);
+  d.image = { key, canvas };
+  return canvas;
+}
+
+/** Detection density, smoothed between squares, fading out as you zoom in
+ * (the context is already in slide coordinates). */
+function paintDensity(ctx, d, view, scale, rgb) {
+  const fade = densityFade(d.cell, scale);
+  if (!fade) return;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(densityImage(d, rgb), 0, 0, d.cols * d.cell, d.rows * d.cell);
+  ctx.restore();
 }
 
 /** A feature's colour: its class's, else red as in the full viewer. */

@@ -1,7 +1,7 @@
 // The quick look's arithmetic (public/look/look.js), with Node alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre } from "../public/look/look.js";
+import { imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre, densityFade } from "../public/look/look.js";
 
 const info = {
   tile_size: 512,
@@ -78,4 +78,13 @@ test("multiplex tiles decode, and channels are picked by name", async () => {
   assert.deepEqual(channelRange(Uint16Array.from([0, 0, 5, 6, 7, 8]), 0, 0.999), [5, 8]);
   const rgba = composite(tile, [{ index: 3, color: [0, 0, 200] }, { index: 7, color: [100, 0, 0] }], [[10, 1000], [0, 255]]);
   assert.deepEqual([...rgba], [0, 0, 0, 255, 100, 0, 200, 255]);
+});
+
+test("the density map fades out as its squares grow on screen", () => {
+  // 400-pixel squares: whole slide at 1/100 is 4 px, full strength.
+  assert.equal(densityFade(400, 0.01), 1);
+  assert.equal(densityFade(400, 0.03), 0.5);
+  // Zoomed in, the squares would be a checkerboard: not drawn.
+  assert.equal(densityFade(400, 0.05), 0);
+  assert.equal(densityFade(400, 1), 0);
 });
