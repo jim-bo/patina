@@ -457,6 +457,23 @@ fn render_cmd<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, 
     }))
 }
 
+/// Every figure kept in `dir`, with its file.
+pub fn kept(dir: &Path) -> Vec<(Figure, String)> {
+    let mut out: Vec<(Figure, String)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| {
+            let text = std::fs::read_to_string(e.path()).ok()?;
+            let f: Figure = serde_json::from_str(&text).ok()?;
+            Some((f, e.path().display().to_string()))
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.name.cmp(&b.0.name));
+    out
+}
+
 fn saved(dir: &Path) -> Vec<(String, PathBuf)> {
     let mut out: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
         .into_iter()

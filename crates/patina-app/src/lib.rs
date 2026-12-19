@@ -45,6 +45,7 @@ mod pixels;
 mod prefs;
 mod project;
 mod project_cmds;
+mod project_tabs;
 mod project_ui;
 mod readout;
 #[cfg(not(target_arch = "wasm32"))]

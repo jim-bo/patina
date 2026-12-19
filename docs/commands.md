@@ -161,7 +161,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `go.home` | Home | yes |  |  | Show Home: the last slide to continue with, My work, projects from every source, recent slides and the servers. The open slide and project stay open underneath. |
-| `go.projects` | Projects | yes |  |  | Show the open project's browser, or the slide library when no project is open. |
+| `go.projects` | Projects | yes |  |  | Show the open project's browser, or the slide library when no project is open. A project has tabs: slides, results (numbers analysis and checks wrote on each slide), figures made from its slides, reader studies using it, workflows with their progress, and details. The slide library has slides, results and details. |
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
 | `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
 | `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |
@@ -503,6 +503,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
+| `view.mode` | Viewer mode | yes |  |  | Switch what the Viewer does with the open slide: slide (one slide with its tools), compare (linked panes side by side, with the project's slides in a drawer to drag into panes), explore (cell selection, populations and plots), figure (Figure mode) or review (review mode over the cases handed to you). Leaving a mode closes its panes and panel; each mode keeps one panel on the right. go.where reports the mode. |
 | `view.detections` | Show detections |  |  |  | Show or hide detected nuclei and cells. |
 | `view.fill-detections` | Fill detections |  |  |  | Fill detections with their class colour. |
 | `view.measurements` | Measurement table |  |  |  | Show or hide the measurement table of the detections. |

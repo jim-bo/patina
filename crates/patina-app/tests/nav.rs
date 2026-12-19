@@ -161,3 +161,164 @@ fn rail_moves_between_projects_work_and_the_slide() {
     assert_eq!(place(&mut h), "viewer");
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Slice 2: what is made from a project's slides is found inside the
+/// project, on its tabs.
+#[test]
+fn project_tabs_hold_results_figures_workflows_and_details() {
+    let dir = temp_dir("tabs");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Tonsil cohort" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo"] }),
+    );
+    settle(&mut h);
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let slide = slides["slides"][0]["id"].as_str().unwrap().to_owned();
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({ "slides": [slide], "pairs": {"Tissue mm2": "12.3456789", "Blur %": "4"}, "source": "qc" }),
+    );
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({ "slides": [slide], "pairs": {"Stain": "H&E"} }),
+    );
+    settle(&mut h);
+    let w = run(&mut h, "go.where", json!({}));
+    assert_eq!(w["tab"], "slides");
+    assert_eq!(w["tabs"].as_array().unwrap().len(), 6);
+
+    // Results: what QC wrote, not what a person typed.
+    h.get_by_label("Results").click();
+    settle(&mut h);
+    assert_eq!(run(&mut h, "go.where", json!({}))["tab"], "results");
+    h.get_by_label("Tissue mm2");
+    h.get_by_label("12.3457");
+    assert!(
+        h.query_by_label("Stain").is_none(),
+        "typed metadata is not a result"
+    );
+    snapshot(&mut h, "project_tab_results");
+
+    // Figures: none yet; one made from the project's slide shows up.
+    h.get_by_label("Figures").click();
+    settle(&mut h);
+    h.get_by_label("No figures use this project's slides yet.");
+    run(&mut h, "project.open-slide", json!({ "slide": slide }));
+    settle(&mut h);
+    run(&mut h, "figure.new", json!({ "name": "Tonsil overview" }));
+    run(&mut h, "figure.add", json!({}));
+    run(&mut h, "figure.mode", json!({ "close": true }));
+    settle(&mut h);
+    run(&mut h, "go.projects", json!({}));
+    settle(&mut h);
+    assert_eq!(run(&mut h, "go.where", json!({}))["tab"], "figures");
+    h.get_by_label("Tonsil overview");
+    h.get_by_label("Open");
+
+    // Studies live on a server project.
+    h.get_by_label("Studies").click();
+    settle(&mut h);
+    h.get_by_label("Reader studies run on a server project.");
+
+    // Workflows: the progress, in the tab rather than a window. (The
+    // Workflows menu shares the tab's name, so go there by command.)
+    run(&mut h, "go.projects", json!({ "tab": "workflows" }));
+    settle(&mut h);
+    assert!(
+        h.query_by_label("Workflow progress: Tonsil cohort")
+            .is_none()
+    );
+    h.get_by_label_contains("No workflow set up yet");
+
+    // Details: what the right panel shows with nothing selected.
+    run(&mut h, "go.projects", json!({ "tab": "details" }));
+    settle(&mut h);
+    h.get_by_label("Add folder of slides…");
+    assert!(
+        h.state_mut()
+            .invoke("go.projects", &json!({ "tab": "nope" }), Source::Agent)
+            .is_err()
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Slice 3: one switcher for what the Viewer does, one panel per mode,
+/// and a drawer of the project's slides for Compare.
+#[test]
+fn viewer_modes_switch_and_compare_fills_from_the_drawer() {
+    let dir = temp_dir("modes");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Tonsil cohort" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    settle(&mut h);
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let first = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Demo slide")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(&mut h, "project.open-slide", json!({ "slide": first }));
+    settle(&mut h);
+    let mode = |h: &mut Harness<'_, ViewerApp>| run(h, "go.where", json!({}))["mode"].clone();
+    assert_eq!(mode(&mut h), "slide");
+
+    // Compare: two panes, the drawer lists the project's slides.
+    h.get_by_label("Compare").click();
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "compare");
+    h.get_by_label_contains("Drag onto a pane");
+    h.get_by_label("Demo multiplex").click();
+    settle(&mut h);
+    let c = run(&mut h, "compare.state", json!({}));
+    assert!(
+        c["panes"][1]["slide"].is_string(),
+        "pane 1 shows the dragged-in slide: {c}"
+    );
+    snapshot(&mut h, "viewer_mode_compare");
+
+    // Explore: back to one pane, the Explore panel on the right.
+    h.get_by_label("Explore").click();
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "explore");
+    let c = run(&mut h, "compare.state", json!({}));
+    assert_eq!(
+        c["rows"].as_u64().unwrap_or(1) * c["cols"].as_u64().unwrap_or(1),
+        1
+    );
+    assert!(h.query_by_label_contains("Drag onto a pane").is_none());
+
+    // Figure mode, then back to the slide: the figure window closes.
+    run(&mut h, "view.mode", json!({ "mode": "figure" }));
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "figure");
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "slide");
+    assert!(
+        h.state_mut()
+            .invoke("view.mode", &json!({ "mode": "nope" }), Source::Agent)
+            .is_err()
+    );
+    std::fs::remove_dir_all(dir).ok();
+}

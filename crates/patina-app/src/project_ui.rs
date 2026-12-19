@@ -41,7 +41,26 @@ fn colour_of(hex: Option<&str>) -> Color32 {
 }
 
 /// The browser: tree, grid and details.
-pub fn browser(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+pub fn browser(
+    ui: &mut Ui,
+    p: &mut Session,
+    data: &crate::project_tabs::TabData,
+    progress: Option<(&str, &crate::work_ui::Progress)>,
+    pending: &mut Vec<Edit>,
+) {
+    use crate::project_tabs::Tab;
+    egui::Panel::top("project-tabs").show(ui, |ui| {
+        crate::project_tabs::strip(ui, p, pending);
+    });
+    if !Tab::of(p).contains(&p.ui.tab) {
+        p.ui.tab = Tab::Slides;
+    }
+    if p.ui.tab != Tab::Slides {
+        egui::CentralPanel::default().show(ui, |ui| {
+            crate::project_tabs::page(ui, p, data, progress, pending);
+        });
+        return;
+    }
     // Long names and paths (a TCGA barcode, an s3:// URL) must not widen
     // the side panels over the grid (N43): each keeps to a share of the
     // window and cuts what doesn't fit.
@@ -898,7 +917,7 @@ fn details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 }
 
-fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     ui.heading(if p.library_view { "Library" } else { "Project" });
     if p.library_view {
         ui.weak("Every slide opened or added on this computer, wherever the file is. Projects are collections of these slides; a slide in several projects keeps one set of tags, metadata and annotations.");

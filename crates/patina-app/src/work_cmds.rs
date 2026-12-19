@@ -267,7 +267,10 @@ impl Extension for WorkCommands {
                 "My work…",
                 Menu::Workflows,
                 obj(
-                    json!({"close": {"type": "boolean", "description": "Close the window instead"}}),
+                    json!({
+                "close": {"type": "boolean", "description": "Close the window instead"},
+                "docked": {"type": "boolean", "description": "Show it in the project's Workflows tab rather than a window"}
+            }),
                     &[],
                 ),
                 |v, args| v.workflow_window("my-work", args["close"].as_bool() != Some(true), None),
@@ -349,7 +352,10 @@ impl Extension for WorkCommands {
             "workflow.progress",
             "Review progress",
             "progress",
-            json!({"close": {"type": "boolean", "description": "Close the window instead"}}),
+            json!({
+                "close": {"type": "boolean", "description": "Close the window instead"},
+                "docked": {"type": "boolean", "description": "Show it in the project's Workflows tab rather than a window"}
+            }),
             &[],
             "Open the progress window for a server project's workflows: the template's steps with how many slides are done in each, stage totals, each case with its reviewer, second checker and slides, and each reviewer's share. Returns the workflows in full.",
         ));

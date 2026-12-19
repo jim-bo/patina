@@ -202,6 +202,99 @@ const RAIL_WIDTH: f32 = 68.0;
 
 /// The rail: the places at the top, Settings and Help at the foot. Going
 /// to a place runs its `go.*` command, as the Go menu and agents do.
+/// What the Viewer is doing with the open slide. One switcher picks it,
+/// and each mode keeps one panel on the right (navigation slice 3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Slide,
+    Compare,
+    Explore,
+    Figure,
+    Review,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 5] = [
+        Mode::Slide,
+        Mode::Compare,
+        Mode::Explore,
+        Mode::Figure,
+        Mode::Review,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Mode::Slide => "slide",
+            Mode::Compare => "compare",
+            Mode::Explore => "explore",
+            Mode::Figure => "figure",
+            Mode::Review => "review",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Mode::Slide => "Slide",
+            Mode::Compare => "Compare",
+            Mode::Explore => "Explore",
+            Mode::Figure => "Figure",
+            Mode::Review => "Review",
+        }
+    }
+
+    pub fn about(self) -> &'static str {
+        match self {
+            Mode::Slide => "View, annotate and adjust one slide",
+            Mode::Compare => "Slides side by side in linked panes; drag slides in from the project",
+            Mode::Explore => "Select cells, build populations, linked plots and density maps",
+            Mode::Figure => "Build a multipanel figure from views of your slides",
+            Mode::Review => "Work through the cases a workflow hands you",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|m| m.id() == s)
+    }
+}
+
+/// A project slide dragged from the slides drawer onto a pane.
+#[derive(Clone, Debug)]
+pub struct DraggedSlide {
+    pub id: String,
+}
+
+/// The mode switcher: one segmented row. `why_not` says why a mode can't
+/// be chosen now (shown on hover), or `None` when it can.
+pub fn mode_switch(
+    ui: &mut Ui,
+    now: Mode,
+    why_not: impl Fn(Mode) -> Option<&'static str>,
+    pending: &mut Vec<Edit>,
+) {
+    ui.spacing_mut().item_spacing.x = 0.0;
+    // In a right-to-left row, add them last first so they read left to right.
+    let mut order = Mode::ALL;
+    if ui.layout().prefer_right_to_left() {
+        order.reverse();
+    }
+    for m in order {
+        let on = m == now;
+        let why = why_not(m);
+        let text = RichText::new(m.label()).size(13.0);
+        let b =
+            egui::Button::selectable(on, if on { text.strong() } else { text }).corner_radius(4.0);
+        let r = ui.add_enabled(why.is_none() || on, b);
+        let r = match why {
+            Some(w) if !on => r.on_disabled_hover_text(w),
+            _ => r.on_hover_text(m.about()),
+        };
+        if r.clicked() && !on {
+            pending.push(("view.mode", json!({ "mode": m.id() })));
+        }
+    }
+}
+
 pub fn rail(ui: &mut Ui, s: &RailState, pending: &mut Vec<Edit>) -> Option<RailAction> {
     let mut action = None;
     egui::Panel::left("rail")
@@ -421,6 +514,24 @@ impl Extension for NavCommands {
     }
 
     fn register(&self, r: &mut Registry) {
+        r.add(
+            Command::with_args(
+                "view.mode",
+                "Viewer mode",
+                Menu::View,
+                json!({"type": "object", "properties": {
+                    "mode": {"type": "string", "enum": Mode::ALL.map(Mode::id),
+                             "description": "slide, compare, explore, figure or review"}
+                }, "required": ["mode"]}),
+                |v, args| {
+                    let m = args["mode"].as_str().ok_or("mode is required")?;
+                    v.go(&format!("mode/{m}"))
+                },
+            )
+            // The switcher is its menu; a menu item can't say which mode.
+            .hidden()
+            .describe("Switch what the Viewer does with the open slide: slide (one slide with its tools), compare (linked panes side by side, with the project's slides in a drawer to drag into panes), explore (cell selection, populations and plots), figure (Figure mode) or review (review mode over the cases handed to you). Leaving a mode closes its panes and panel; each mode keeps one panel on the right. go.where reports the mode."),
+        );
         let place = |id: &'static str,
                      label: &'static str,
                      key: Key,
@@ -443,13 +554,23 @@ impl Extension for NavCommands {
             "home",
             "Show Home: the last slide to continue with, My work, projects from every source, recent slides and the servers. The open slide and project stay open underneath.",
         ));
-        r.add(place(
-            "go.projects",
-            "Projects",
-            Key::Num2,
-            "projects",
-            "Show the open project's browser, or the slide library when no project is open.",
-        ));
+        r.add(
+            Command::with_args(
+                "go.projects",
+                "Projects",
+                Menu::Go,
+                json!({"type": "object", "properties": {
+                    "tab": {"type": "string", "enum": crate::project_tabs::Tab::ALL.map(|t| t.id()),
+                            "description": "The project tab to show; leave out to keep the one shown last"}
+                }}),
+                |v, args| match args["tab"].as_str() {
+                    Some(t) => v.go(&format!("projects/{t}")),
+                    None => v.go("projects"),
+                },
+            )
+            .shortcut(Modifiers::COMMAND, Key::Num2)
+            .describe("Show the open project's browser, or the slide library when no project is open. A project has tabs: slides, results (numbers analysis and checks wrote on each slide), figures made from its slides, reader studies using it, workflows with their progress, and details. The slide library has slides, results and details."),
+        );
         r.add(place(
             "go.viewer",
             "Viewer",

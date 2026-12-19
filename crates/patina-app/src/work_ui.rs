@@ -585,6 +585,8 @@ pub struct Progress {
     pub project: String,
     pub name: String,
     pub workflows: Vec<WorkflowProgress>,
+    /// Shown in the project's Workflows tab rather than a window.
+    pub docked: bool,
 }
 
 impl Progress {
@@ -605,6 +607,7 @@ impl Progress {
             project: project.to_owned(),
             name: name.to_owned(),
             workflows,
+            docked: false,
         }
     }
 }
@@ -709,14 +712,11 @@ fn stage_bar(ui: &mut Ui, s: &Summary) {
 /// out the unassigned ones runs `workflow.assign` / `workflow.distribute`,
 /// and the window reloads.
 pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending: &mut Vec<Edit>) {
+    // Shown in the project's Workflows tab instead.
+    if p.docked {
+        return;
+    }
     let mut open = !crate::dialog::escape(ctx);
-    let args = |extra: serde_json::Value| {
-        let mut a = json!({ "server": server, "project": p.project });
-        if let (Some(o), Some(e)) = (a.as_object_mut(), extra.as_object()) {
-            o.extend(e.clone());
-        }
-        a
-    };
     let title = if server == "local" {
         format!("Workflow progress: {}", p.name)
     } else {
@@ -748,25 +748,56 @@ pub fn progress_window(ctx: &egui::Context, server: &str, p: &Progress, pending:
                         open = false;
                     }
                     if ui.button("Reload").clicked() {
-                        pending.push(("workflow.progress", args(json!({}))));
+                        pending.push(("workflow.progress", progress_args(server, p, json!({}))));
                     }
                 },
             );
-            if p.workflows.is_empty() {
-                ui.weak("No review set up yet. Use Set up review… to hand the cases out.");
-            }
             egui::ScrollArea::vertical()
                 .max_height(height - 80.0)
-                .show(ui, |ui| {
-                    for w in &p.workflows {
-                        workflow_progress(ui, w, &args, pending);
-                        ui.add_space(14.0);
-                    }
-                });
+                .show(ui, |ui| progress_list(ui, server, p, pending));
         });
     if !open || !x_open {
-        pending.push(("workflow.progress", args(json!({ "close": true }))));
+        pending.push((
+            "workflow.progress",
+            progress_args(server, p, json!({ "close": true })),
+        ));
     }
+}
+
+fn progress_args(server: &str, p: &Progress, extra: serde_json::Value) -> serde_json::Value {
+    let mut a = json!({ "server": server, "project": p.project });
+    if let (Some(o), Some(e)) = (a.as_object_mut(), extra.as_object()) {
+        o.extend(e.clone());
+    }
+    a
+}
+
+/// The workflows, one after another.
+fn progress_list(ui: &mut Ui, server: &str, p: &Progress, pending: &mut Vec<Edit>) {
+    let args = |extra: serde_json::Value| progress_args(server, p, extra);
+    if p.workflows.is_empty() {
+        ui.weak(if server == "local" {
+            "No workflow set up yet. Use Set up workflow… in Details to run one on this project's slides."
+        } else {
+            "No review set up yet. Use Set up review… to hand the cases out."
+        });
+    }
+    for w in &p.workflows {
+        workflow_progress(ui, w, &args, pending);
+        ui.add_space(14.0);
+    }
+}
+
+/// The progress inside a page (a project's Workflows tab), with Reload.
+pub fn progress_body(ui: &mut Ui, server: &str, p: &Progress, pending: &mut Vec<Edit>) {
+    if ui.button("Reload").clicked() {
+        pending.push((
+            "workflow.progress",
+            progress_args(server, p, json!({ "docked": true })),
+        ));
+    }
+    ui.add_space(6.0);
+    progress_list(ui, server, p, pending);
 }
 
 fn workflow_progress(
