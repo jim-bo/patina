@@ -267,7 +267,7 @@ fn channel_ranges_and_presets() {
 fn cursor_readout_shows_channel_values() {
     let mut h = harness(multiplex());
     settle(&mut h);
-    h.event(egui::Event::PointerMoved(egui::pos2(300.0, 300.0)));
+    h.event(egui::Event::PointerMoved(egui::pos2(450.0, 300.0)));
     settle(&mut h);
     let st = h.state().state_json();
     let cur = &st["cursor"];
@@ -284,7 +284,7 @@ fn cursor_readout_shows_channel_values() {
     // Brightfield shows R, G, B.
     let mut h = harness(demo());
     settle(&mut h);
-    h.event(egui::Event::PointerMoved(egui::pos2(300.0, 300.0)));
+    h.event(egui::Event::PointerMoved(egui::pos2(450.0, 300.0)));
     settle(&mut h);
     let st = h.state().state_json();
     assert_eq!(st["cursor"]["values"].as_array().unwrap().len(), 3);
@@ -321,8 +321,9 @@ fn a_slide_opens_on_the_whole_canvas_with_panels_collapsed() {
         assert!(hidden.contains(p), "{p} starts open: {hidden}");
     }
     let c: Vec<f32> = serde_json::from_value(st["canvas"].clone()).unwrap();
-    // Only the two slim rails are taken from the width.
-    assert!(c[2] - c[0] >= SIZE.x - 60.0, "canvas {c:?}");
+    // Only the place rail and the two slim panel rails are taken from
+    // the width.
+    assert!(c[2] - c[0] >= SIZE.x - 60.0 - 68.0, "canvas {c:?}");
     assert_fitted(&st);
 
     // The right rail opens the display and slide panels; the untouched

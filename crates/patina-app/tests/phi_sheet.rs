@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
     Harness::builder()
         // Tall enough for a sheet whose answered sections stay open.
-        .with_size(egui::vec2(1280.0, 1400.0))
+        .with_size(egui::vec2(1348.0, 1400.0)) // 1280 plus the place rail
         .with_pixels_per_point(1.0)
         .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options.clone()))

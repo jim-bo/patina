@@ -51,6 +51,7 @@ pub const RENAMED: &[(&str, &str)] = &[
 /// The command sets Patina itself registers, in order.
 fn builtin_extensions() -> Vec<&'static dyn Extension> {
     let mut list: Vec<&'static dyn Extension> = vec![&crate::builtin::Builtins];
+    list.push(&crate::nav::NavCommands);
     list.push(&crate::project_cmds::ProjectCommands);
     list.push(&crate::server_cmds::ServerCommands);
     list.push(&crate::work_cmds::WorkCommands);

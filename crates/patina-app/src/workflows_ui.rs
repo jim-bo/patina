@@ -69,6 +69,38 @@ fn kind_label(k: StepKind) -> &'static str {
     }
 }
 
+/// The cases in My work: this computer's, then each server's.
+fn my_work_body(
+    ui: &mut Ui,
+    local: Option<&MyWork>,
+    servers: &[(String, String, Option<&MyWork>)],
+    pending: &mut Vec<Edit>,
+) {
+    let empty = local.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty())
+        && servers
+            .iter()
+            .all(|(_, _, w)| w.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty()));
+    if empty {
+        ui.weak(
+            "Nothing to do. Cases show here when a project's slides have been \
+         through the PHI check, or when someone hands you cases in a workflow \
+         on a server.",
+        );
+    }
+    if let Some(w) = local.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
+        ui.label(RichText::new("This computer").color(tokens::TEXT_WEAK));
+        crate::work_ui::my_work(ui, w, None, pending);
+        ui.add_space(12.0);
+    }
+    for (url, name, w) in servers {
+        if let Some(w) = w.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
+            ui.label(RichText::new(name).color(tokens::TEXT_WEAK));
+            crate::work_ui::my_work(ui, w, Some(url), pending);
+            ui.add_space(12.0);
+        }
+    }
+}
+
 /// The My work window: this computer's cases and each server's.
 pub fn my_work_window(
     ctx: &egui::Context,
@@ -81,33 +113,9 @@ pub fn my_work_window(
         .default_width(720.0)
         .resizable(true)
         .show(ctx, |ui| {
-            let empty = local.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty())
-                && servers
-                    .iter()
-                    .all(|(_, _, w)| w.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty()));
             egui::ScrollArea::vertical()
                 .max_height(560.0)
-                .show(ui, |ui| {
-                    if empty {
-                        ui.weak(
-                            "Nothing to do. Cases show here when a project's slides have been \
-                         through the PHI check, or when someone hands you cases in a workflow \
-                         on a server.",
-                        );
-                    }
-                    if let Some(w) = local.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
-                        ui.label(RichText::new("This computer").color(tokens::TEXT_WEAK));
-                        crate::work_ui::my_work(ui, w, None, pending);
-                        ui.add_space(12.0);
-                    }
-                    for (url, name, w) in servers {
-                        if let Some(w) = w.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
-                            ui.label(RichText::new(name).color(tokens::TEXT_WEAK));
-                            crate::work_ui::my_work(ui, w, Some(url), pending);
-                            ui.add_space(12.0);
-                        }
-                    }
-                });
+                .show(ui, |ui| my_work_body(ui, local, servers, pending));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Close").clicked() {
                     open = false;
@@ -120,6 +128,42 @@ pub fn my_work_window(
     if !open {
         pending.push(("workflow.my-work", json!({ "close": true })));
     }
+}
+
+/// Work, the rail's place: My work across this computer and the servers,
+/// filling the window.
+pub fn work_page(
+    ui: &mut Ui,
+    local: Option<&MyWork>,
+    servers: &[(String, String, Option<&MyWork>)],
+    pending: &mut Vec<Edit>,
+) {
+    egui::CentralPanel::default().show(ui, |ui| {
+        let width = 820.0_f32.min(ui.available_width() - 32.0);
+        ui.add_space(24.0);
+        ui.horizontal_top(|ui| {
+            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                ui.horizontal(|ui| {
+                    ui.heading("My work");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Templates…").clicked() {
+                            pending.push(("workflow.templates", json!({})));
+                        }
+                        if ui.button("Refresh").clicked() {
+                            pending.push(("work.list", json!({ "refresh": true })));
+                        }
+                    });
+                });
+                ui.weak("Every case handed to you, on this computer and on each signed-in server.");
+                ui.add_space(12.0);
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    my_work_body(ui, local, servers, pending);
+                });
+            });
+        });
+    });
 }
 
 /// The Templates window: the list on the left, the chosen template's
