@@ -20,6 +20,12 @@ on:
       tile_levels:
         description: Render this many of the coarsest zoom levels ahead (deeper ones need the tile server)
         default: "6"
+      multichannel_levels:
+        description: For multiplex images, at most this many levels, or all (ORION, all levels - about 190,000 files, 5 GB)
+        default: "5"
+      max_tiles:
+        description: Refuse to render more tiles than this (0 for no limit)
+        default: "200000"
       site_url:
         description: The site's address, to check it after publishing (optional)
         default: ""
@@ -46,7 +52,11 @@ jobs:
         env:
           PATINA_SERVER: ${{ github.workspace }}/target/release/patina-server
           LEVELS: ${{ inputs.tile_levels }}
-        run: deploy/cloudflare/scripts/showcase.sh "$RUNNER_TEMP/site" --tiles --tile-levels "$LEVELS"
+          MULTICHANNEL_LEVELS: ${{ inputs.multichannel_levels }}
+          MAX_TILES: ${{ inputs.max_tiles }}
+        run: >-
+          deploy/cloudflare/scripts/showcase.sh "$RUNNER_TEMP/site" --tiles --tile-levels "$LEVELS"
+          --multichannel-levels "$MULTICHANNEL_LEVELS" --max-tiles "$MAX_TILES"
       - name: Check the snapshot with the Worker's tests
         working-directory: deploy/cloudflare
         env:

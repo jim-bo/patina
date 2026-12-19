@@ -319,8 +319,13 @@ fn serve_snapshot(rt: &tokio::runtime::Runtime, out: std::path::PathBuf) -> Stri
             if method != Method::GET {
                 return (StatusCode::METHOD_NOT_ALLOWED, "read only").into_response();
             }
+            // As the Worker does: a route published with its query wins.
             let path = uri.path().trim_end_matches('/');
-            match m.routes.get(path) {
+            let with_query = uri.query().map(|q| format!("{path}?{q}"));
+            match with_query
+                .and_then(|k| m.routes.get(&k))
+                .or_else(|| m.routes.get(path))
+            {
                 Some(e) => {
                     let status = StatusCode::from_u16(e.status.unwrap_or(200)).unwrap();
                     let body = std::fs::read(out.join(&e.blob)).unwrap();
@@ -361,6 +366,25 @@ fn the_apps_open_a_snapshot_without_signing_in() {
     ))
     .unwrap();
     b!(admin.tag_slides(&p, std::slice::from_ref(&s2), &["tumour".into()], &[])).unwrap();
+    // Cells on it, which the browser fetches in the compact form.
+    let mut cells = patina_core::Detections::new();
+    cells.append(
+        &["Area".to_owned()],
+        (0..50)
+            .map(|i| {
+                let x = i as f32 * 10.0;
+                (
+                    patina_core::Detection {
+                        nucleus: vec![[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 4.0]],
+                        class: Some(if i % 2 == 0 { "Tumor" } else { "Stroma" }.into()),
+                        ..Default::default()
+                    },
+                    vec![i as f32],
+                )
+            })
+            .collect(),
+    );
+    b!(admin.save_detections(&p, &s2, Some(cells.encode()))).unwrap();
     let out = t.dir.path().join("site");
     publish::publish(
         t.server.clone(),
@@ -405,6 +429,44 @@ fn the_apps_open_a_snapshot_without_signing_in() {
     // The image opens at the site, with no token.
     let src = visitor.open_slide(&found[0].uri).unwrap();
     assert!(src.info().width() > 0);
+    // Its channel statistics come with it, as the live server works them
+    // out, so the viewer reads no raw pixels to set channel ranges.
+    let stats = b!(src.precomputed_stats()).expect("published channel stats");
+    let uri = &found[0].uri;
+    let image = &uri[uri.find("/api/v1/images/").unwrap()..];
+    let (status, live) = get(&t, &admin, &format!("{image}/stats"));
+    assert_eq!(status, 200);
+    let live: Vec<patina_core::ChannelStats> = serde_json::from_slice(&live).unwrap();
+    assert_eq!(stats, live);
+    assert_eq!(stats.len(), src.info().channels.count());
+    assert_eq!(b!(patina_core::channel_stats(src.as_ref())).unwrap(), live);
+    // Detections: the stored form, and the compact one at ?format=4.
+    let url = visitor
+        .detections_url(&pid, &s2)
+        .expect("a cookie-less store gives a URL");
+    assert!(
+        url.starts_with(&site) && url.ends_with(&format!("/slides/{s2}/detections?format=4")),
+        "{url}"
+    );
+    let stored = b!(visitor.load_detections(&pid, &s2)).unwrap().unwrap();
+    assert_eq!(stored, cells.encode());
+    let compact = ureq::get(&url)
+        .call()
+        .unwrap()
+        .body_mut()
+        .read_to_vec()
+        .unwrap();
+    assert_eq!(&compact[4..8], &4u32.to_le_bytes());
+    assert_eq!(
+        patina_core::Detections::decode(&compact).unwrap().encode(),
+        stored
+    );
+    // RGB images have none.
+    let rgb = patina_server::db::image_id("patina:demo");
+    assert_eq!(
+        get(&t, &admin, &format!("/api/v1/images/{rgb}/stats")).0,
+        404
+    );
     // Changes are refused.
     assert!(
         b!(visitor.save_annotations(
@@ -503,6 +565,18 @@ fn tiles_are_rendered_ahead_for_the_site() {
         std::fs::read(out.join(format!("tiles/{demo}/{level}/0/0"))).unwrap()
     );
     assert_eq!(&live[..2], &[0xff, 0xd8], "a JPEG");
+
+    // More levels of the multichannel image than the default, when asked
+    // for (all of them would be thousands of tiles here).
+    let more = publish::publish(
+        t.server.clone(),
+        &Options {
+            multichannel_levels: Some(mset.levels.len() + 1),
+            ..opts("v1b", 0)
+        },
+    )
+    .unwrap();
+    assert_eq!(more.tiles[&mx].levels.len(), mset.levels.len() + 1);
 
     // A later run keeps the tiles it finds.
     let before = std::fs::metadata(&files[0]).unwrap().modified().unwrap();

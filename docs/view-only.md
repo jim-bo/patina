@@ -142,7 +142,11 @@ picks up where it stopped and later publishes reuse them. Multichannel
 images are rendered as view tiles (see [web.md](web.md)), one file per
 channel named `<row>.c<channel>.view`, and only their 5 coarsest levels at
 most, since each level holds a file per channel; deeper zooms come from
-the tile server. The Worker keeps view tiles apart from raw ones in R2 and
+the tile server, which takes a few seconds to make a tile nobody has
+viewed yet (the Worker keeps each one in R2 after that).
+`--multichannel-levels N` sets their own limit instead (`all` for every
+level: ORION CRC33_01 is about 190,000 files, some 5 GB). The "Publish
+view-only snapshot" workflow takes it as an input. The Worker keeps view tiles apart from raw ones in R2 and
 in the edge cache (the `enc=view` query is part of the key).
 
 ## The tile server

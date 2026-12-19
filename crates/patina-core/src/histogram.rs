@@ -22,6 +22,7 @@ pub const AUTO_SATURATION: f64 = 0.001;
 
 /// Intensity statistics of one channel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChannelStats {
     /// Smallest and largest sample.
     pub min: f32,
@@ -183,6 +184,13 @@ pub async fn channel_stats(source: &dyn TileSource) -> Result<Vec<ChannelStats>>
     };
     let pixel_type = *pixel_type;
     let n = info.channels.count() as u32;
+    // A server can send them; reading a level of raw pixels for every
+    // channel is tens of MB on a large multiplex image.
+    if let Some(stats) = source.precomputed_stats().await
+        && stats.len() == n as usize
+    {
+        return Ok(stats);
+    }
     let level = stats_level(info);
     let (cols, rows) = info
         .tile_grid(level)
@@ -273,6 +281,31 @@ mod tests {
             assert!(c.count > 1000);
         }
         assert!(pollster::block_on(channel_stats(&crate::SyntheticSource::demo())).is_err());
+    }
+
+    #[test]
+    fn precomputed_stats_are_used_when_they_fit() {
+        struct Sent(crate::SyntheticSource, Vec<ChannelStats>);
+        #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+        #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+        impl crate::TileSource for Sent {
+            fn info(&self) -> &crate::SlideInfo {
+                crate::TileSource::info(&self.0)
+            }
+            async fn tile(&self, _: crate::TileKey) -> crate::Result<crate::Tile> {
+                panic!("read no tiles")
+            }
+            async fn associated(&self, _: &str) -> crate::Result<crate::Tile> {
+                panic!("read no images")
+            }
+            async fn precomputed_stats(&self) -> Option<Vec<ChannelStats>> {
+                Some(self.1.clone())
+            }
+        }
+        let s = crate::SyntheticSource::demo_multiplex();
+        let real = pollster::block_on(channel_stats(&s)).unwrap();
+        let sent = Sent(crate::SyntheticSource::demo_multiplex(), real.clone());
+        assert_eq!(pollster::block_on(channel_stats(&sent)).unwrap(), real);
     }
 
     #[test]

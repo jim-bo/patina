@@ -11,11 +11,12 @@
 //! desktop app polls tile futures on worker threads. The browser build will
 //! use `fetch` instead.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use patina_core::{
-    CachedSource, PatinaError, Result, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource,
+    CachedSource, ChannelStats, PatinaError, Result, SlideInfo, Tile, TileData, TileFormat,
+    TileKey, TileSource,
 };
 use serde::Deserialize;
 
@@ -37,6 +38,8 @@ pub struct HttpSource {
     agent: http::Agent,
     token: Option<String>,
     info: SlideInfo,
+    /// The server's `/stats` answer, asked for once.
+    stats: OnceLock<Option<Vec<ChannelStats>>>,
 }
 
 /// An entry of `GET /slides`.
@@ -89,6 +92,7 @@ impl HttpSource {
             agent,
             token,
             info,
+            stats: OnceLock::new(),
         })
     }
 
@@ -168,6 +172,21 @@ impl TileSource for HttpSource {
                 row: key.row,
             })?;
         self.get_image(&self.tile_path(key, channels), w, h)
+    }
+
+    async fn precomputed_stats(&self) -> Option<Vec<ChannelStats>> {
+        // Only a server's image route has `/stats`; an older server, or a
+        // slide it can't summarise, answers 404 and the viewer reads tiles.
+        if self.info.channels.is_rgb() || !self.base.contains("/api/v1/images/") {
+            return None;
+        }
+        self.stats
+            .get_or_init(|| {
+                let url = format!("{}/stats", self.base);
+                let (_, bytes) = store::call_get(&self.agent, &url, self.token.as_deref()).ok()?;
+                serde_json::from_slice(&bytes).ok()
+            })
+            .clone()
     }
 
     fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {

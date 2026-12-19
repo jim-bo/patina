@@ -1266,6 +1266,17 @@ impl ProjectStore for ServerStore {
         }
     }
 
+    fn detections_url(&self, project: &ProjectId, slide: &SlideId) -> Option<String> {
+        // A token can't ride on a plain URL; the browser's cookie can.
+        self.token.is_empty().then(|| {
+            format!(
+                "{}/api/v1{}/detections?format=4",
+                self.base,
+                Self::s(project, slide)
+            )
+        })
+    }
+
     async fn save_detections(
         &self,
         project: &ProjectId,

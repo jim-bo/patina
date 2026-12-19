@@ -184,6 +184,9 @@ pub struct Server {
     /// Added by code rather than found in the model folders; kept across
     /// rescans.
     pub(crate) extra_detectors: Mutex<Vec<Arc<dyn patina_core::Detector>>>,
+    /// Channel statistics of multichannel images, by file, worked out once
+    /// (`GET /api/v1/images/{i}/stats`).
+    pub(crate) channel_stats: moka::sync::Cache<String, Arc<Vec<patina_core::ChannelStats>>>,
 }
 
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
@@ -601,6 +604,7 @@ impl Server {
                 .weigher(|_, v: &TileBytes| v.1.len().try_into().unwrap_or(u32::MAX))
                 .max_capacity(TILE_CACHE_BYTES)
                 .build(),
+            channel_stats: moka::sync::Cache::builder().max_capacity(1000).build(),
         };
         s.rescan_models();
         s
@@ -3066,16 +3070,26 @@ pub(crate) async fn set_thumbnail(
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
     summary = "A slide's stored detections (an opaque blob the app writes)",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("format" = Option<u32>, Query, description = "4: the same set in the compact form (version 4), about two thirds the size once compressed; the stored form otherwise")),
     responses((status = 200, description = "The detections; 204 when there are none", content_type = "application/octet-stream"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn get_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
+    Query(q): Query<DetectionsQuery>,
 ) -> ApiResult<Response> {
     let (_, _, h) = st.visible(&c.user, &p)?;
     match h.store.load_detections(&p_id(&h), &s).await? {
+        Some(data) if q.format == Some(4) => {
+            let data = tokio::task::spawn_blocking(move || {
+                patina_core::Detections::decode(&data).map(|d| d.encode_compact())
+            })
+            .await
+            .map_err(ApiError::internal)?
+            .map_err(ApiError::internal)?;
+            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+        }
         Some(data) => {
             Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
         }
@@ -3426,6 +3440,13 @@ pub(crate) async fn slide_info(
     Ok(Json(source.info().clone()))
 }
 
+/// `?format=` on a slide's detections.
+#[derive(Deserialize)]
+pub(crate) struct DetectionsQuery {
+    #[serde(default)]
+    format: Option<u32>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct TileQuery {
     /// Channels to send, as `0,3,5`, for multichannel slides; all when
@@ -3596,6 +3617,37 @@ pub(crate) async fn image_info(
 ) -> ApiResult<Json<SlideInfo>> {
     let (_, source, _) = image_source(&st, c.as_ref(), &i).await?;
     Ok(Json(source.info().clone()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/images/{i}/stats",
+    tag = "pixels",
+    summary = "Intensity statistics of each channel of a multichannel image",
+    description = "Read once from a level of about a megapixel and kept, so a viewer can set channel ranges without downloading raw pixels. 404 for RGB images.",
+    params(("i" = String, Path, description = "Image id")),
+    responses((status = 200, body = Vec<patina_core::ChannelStats>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found, or an RGB image", body = ErrorBody))
+)]
+pub(crate) async fn image_stats(
+    State(st): St,
+    c: Option<Caller>,
+    UrlPath(i): UrlPath<String>,
+) -> ApiResult<Json<Vec<patina_core::ChannelStats>>> {
+    let (uri, source, _) = image_source(&st, c.as_ref(), &i).await?;
+    if source.info().channels.is_rgb() {
+        return Err(ApiError::not_found("RGB images have no channel statistics"));
+    }
+    if let Some(s) = st.channel_stats.get(&uri) {
+        return Ok(Json(s.as_ref().clone()));
+    }
+    let stats = tokio::task::spawn_blocking(move || {
+        pixels::pollster_block_on(patina_core::channel_stats(source.as_ref()))
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(ApiError::internal)?;
+    st.channel_stats.insert(uri, Arc::new(stats.clone()));
+    Ok(Json(stats))
 }
 
 #[utoipa::path(
@@ -3839,6 +3891,7 @@ pub fn api(server: Arc<Server>) -> Router {
         )
         .route(&format!("{slide}/display"), get(load_display))
         .route("/api/v1/images/{i}/info", get(image_info))
+        .route("/api/v1/images/{i}/stats", get(image_stats))
         .route(
             "/api/v1/images/{i}/tiles/{level}/{col}/{row}",
             get(image_tile),
