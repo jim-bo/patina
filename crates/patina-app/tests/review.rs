@@ -97,8 +97,10 @@ fn review_queue_records_decisions_and_exports_them() {
         h.state().state_json()["project"]["review"]["tag"],
         "needs-review"
     );
+    // "Review" is also the Viewer's mode switcher; the panel's heading
+    // makes a second.
     assert!(
-        h.query_by_label("Review").is_some(),
+        h.query_all_by_label("Review").count() >= 2,
         "the review panel shows"
     );
 

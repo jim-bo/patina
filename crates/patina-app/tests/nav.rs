@@ -250,3 +250,75 @@ fn project_tabs_hold_results_figures_workflows_and_details() {
     );
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Slice 3: one switcher for what the Viewer does, one panel per mode,
+/// and a drawer of the project's slides for Compare.
+#[test]
+fn viewer_modes_switch_and_compare_fills_from_the_drawer() {
+    let dir = temp_dir("modes");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Tonsil cohort" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    settle(&mut h);
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let first = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Demo slide")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(&mut h, "project.open-slide", json!({ "slide": first }));
+    settle(&mut h);
+    let mode = |h: &mut Harness<'_, ViewerApp>| run(h, "go.where", json!({}))["mode"].clone();
+    assert_eq!(mode(&mut h), "slide");
+
+    // Compare: two panes, the drawer lists the project's slides.
+    h.get_by_label("Compare").click();
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "compare");
+    h.get_by_label_contains("Drag onto a pane");
+    h.get_by_label("Demo multiplex").click();
+    settle(&mut h);
+    let c = run(&mut h, "compare.state", json!({}));
+    assert!(
+        c["panes"][1]["slide"].is_string(),
+        "pane 1 shows the dragged-in slide: {c}"
+    );
+    snapshot(&mut h, "viewer_mode_compare");
+
+    // Explore: back to one pane, the Explore panel on the right.
+    h.get_by_label("Explore").click();
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "explore");
+    let c = run(&mut h, "compare.state", json!({}));
+    assert_eq!(
+        c["rows"].as_u64().unwrap_or(1) * c["cols"].as_u64().unwrap_or(1),
+        1
+    );
+    assert!(h.query_by_label_contains("Drag onto a pane").is_none());
+
+    // Figure mode, then back to the slide: the figure window closes.
+    run(&mut h, "view.mode", json!({ "mode": "figure" }));
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "figure");
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+    settle(&mut h);
+    assert_eq!(mode(&mut h), "slide");
+    assert!(
+        h.state_mut()
+            .invoke("view.mode", &json!({ "mode": "nope" }), Source::Agent)
+            .is_err()
+    );
+    std::fs::remove_dir_all(dir).ok();
+}

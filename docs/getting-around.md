@@ -36,6 +36,23 @@ The slide library has Slides, Results and Details. In Projects the
 breadcrumb shows where the project lives: for a library project,
 **Slide library** goes up to the whole library.
 
+## The Viewer's modes
+
+In the Viewer, a switcher next to the menus (at the right of the title bar
+on a Mac) says what you are doing with the open slide:
+
+| Mode | What it does |
+| --- | --- |
+| Slide | One slide with its tools and panels |
+| Compare | Slides side by side in linked panes. A **Slides** drawer lists the project's slides: drag one onto a pane, or click it to fill the next empty pane |
+| Explore | Cell selection, populations, linked plots and density maps, in the Explore panel |
+| Figure | Figure mode: build a multipanel figure from views of your slides (desktop app) |
+| Review | Review mode: work through the cases a workflow hands you |
+
+Leaving a mode closes what it opened (Compare's extra panes, the figure
+window, review mode), and each mode keeps one panel on the right, so the
+slide is never squeezed by several at once.
+
 ## Back, forward and the breadcrumb
 
 Next to the menus (in the title bar on a Mac) are **Back** and **Forward**
@@ -48,6 +65,7 @@ to its browser.
 Every place is a command in the **Go** menu, so agents and automation
 scripts move around the same way: `go.home`, `go.projects`, `go.viewer`,
 `go.catalog`, `go.work`, `go.back`, `go.forward`. `go.projects` takes a
-`tab` (`slides`, `results`, `figures`, `studies`, `workflows`, `details`).
-`go.where` returns the place shown (and in Projects, the tab), the places that can be gone to now, and whether back and
+`tab` (`slides`, `results`, `figures`, `studies`, `workflows`, `details`);
+`view.mode` switches the Viewer's mode.
+`go.where` returns the place shown (in Projects the tab, in the Viewer the mode), the places that can be gone to now, and whether back and
 forward lead anywhere.

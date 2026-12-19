@@ -1783,19 +1783,38 @@ impl ViewerApp {
         {
             st.compare.pending_fixed = Some(vp.screen_to_slide(to_vec(p), to_rect(rects[0])));
         }
+        let has_project = st.project.is_some();
         for (k, rect) in rects.iter().enumerate().skip(1) {
             let id = ui.scope_id().with(("compare-pane", k));
             let response = ui.interact(*rect, id, Sense::click_and_drag());
             let painter = ui.painter_at(*rect);
             painter.rect_filled(*rect, 0.0, crate::theme::tokens::BG_CANVAS);
             let screen = to_rect(*rect);
+            // A slide dragged from the project's slides drawer.
+            if let Some(d) = response.dnd_release_payload::<crate::nav::DraggedSlide>() {
+                self.pending
+                    .push(("compare.open", json!({ "pane": k, "slide": d.id })));
+            }
+            if response
+                .dnd_hover_payload::<crate::nav::DraggedSlide>()
+                .is_some()
+            {
+                painter.rect_stroke(
+                    rect.shrink(2.0),
+                    4.0,
+                    egui::Stroke::new(2.0, crate::theme::tokens::ACCENT),
+                    egui::StrokeKind::Inside,
+                );
+            }
             let Some(Some(pane)) = st.compare.panes.get_mut(k - 1) else {
                 painter.text(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    format!(
-                        "Pane {k}: open a slide here (Compare > Open in pane, or compare.open)"
-                    ),
+                    if has_project {
+                        format!("Pane {k}: drag a slide here from the Slides drawer")
+                    } else {
+                        format!("Pane {k}: open a project, then drag its slides here")
+                    },
                     egui::FontId::proportional(14.0),
                     crate::theme::tokens::TEXT_WEAK,
                 );
