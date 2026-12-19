@@ -607,6 +607,7 @@ pub fn paint(
         _ => (Vec::new(), [0.0, 0.0]),
     };
     if opts.show {
+        let mut shown = Vec::new();
         for a in set.all() {
             let b = a.shape.bounds();
             if b[2] < vis.min.x || b[0] > vis.max.x || b[3] < vis.min.y || b[1] > vis.max.y {
@@ -623,6 +624,12 @@ pub fn paint(
                 continue;
             }
             draw_annotation(painter, a, set, vp, screen, it.opacity, opts, false);
+            shown.push(a);
+        }
+        // Names after every shape, so a later shape's fill (a pixel
+        // classifier's regions, say) never covers an earlier one's name.
+        for a in shown {
+            draw_label(painter, a, vp, screen, opts);
         }
     }
     // Live previews.
@@ -638,6 +645,7 @@ pub fn paint(
                     let mut a = a.clone();
                     a.shape.translate(offset[0], offset[1]);
                     draw_annotation(painter, &a, set, vp, screen, it.opacity, opts, true);
+                    draw_label(painter, &a, vp, screen, opts);
                 }
             }
         }
@@ -646,6 +654,7 @@ pub fn paint(
                 let mut a = a.clone();
                 a.shape.move_vertex(*index, *pos);
                 draw_annotation(painter, &a, set, vp, screen, it.opacity, opts, true);
+                draw_label(painter, &a, vp, screen, opts);
             }
         }
         Some(Drawing::Box { tool, start, end }) => {
@@ -785,10 +794,47 @@ fn draw_annotation(
             );
         }
     }
+}
+
+/// The smallest a shape can be on screen, in points across its longer
+/// side, for its name to show: below this the shape is a speck at this
+/// zoom and its name would only pile up on its neighbours' (N25).
+pub const MIN_NAMED_SIZE: f32 = 40.0;
+
+/// Whether a shape is big enough on screen to carry its name. A single
+/// point always is; its name is all there is to see of it.
+fn big_enough_for_name(a: &Annotation, vp: &Viewport, screen: Rect) -> bool {
+    if let Shape::Points(p) = &a.shape
+        && p.len() <= 1
+    {
+        return true;
+    }
+    let b = a.shape.bounds();
+    let (p, q) = (
+        to_screen(vp, screen, [b[0], b[1]]),
+        to_screen(vp, screen, [b[2], b[3]]),
+    );
+    (q.x - p.x).abs().max((q.y - p.y).abs()) >= MIN_NAMED_SIZE
+}
+
+/// Draw an annotation's name, or its decision-sheet label, on a dark box
+/// at its centre.
+fn draw_label(
+    painter: &egui::Painter,
+    a: &Annotation,
+    vp: &Viewport,
+    screen: Rect,
+    opts: &PaintOptions,
+) {
+    let map = |p: &Pt| to_screen(vp, screen, *p);
     let label = opts
         .labels
         .get(&a.id)
         .or(if opts.names { a.name.as_ref() } else { None });
+    // Decision-sheet numbers always show; names only on shapes big
+    // enough to read them beside.
+    let label =
+        label.filter(|_| opts.labels.contains_key(&a.id) || big_enough_for_name(a, vp, screen));
     if let Some(n) = label {
         // On a dark label, kept inside the canvas so names of shapes at
         // the edge stay readable; long names are cut short.
@@ -1416,6 +1462,67 @@ pub fn properties_window(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// The shapes `paint` draws for `set` at `zoom`, in drawing order.
+    fn painted(set: &Annotations, zoom: f64) -> Vec<egui::Shape> {
+        let ctx = egui::Context::default();
+        let screen = Rect::from_min_size(Vec2::new(0.0, 0.0), 800.0, 600.0);
+        let vp = Viewport {
+            center: Vec2::new(5000.0, 5000.0),
+            zoom,
+        };
+        let opts = PaintOptions {
+            show: true,
+            fill: true,
+            names: true,
+            labels: Default::default(),
+            hidden_classes: Default::default(),
+        };
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let painter = ui.ctx().layer_painter(egui::LayerId::background());
+            let it = Interaction::default();
+            paint(&painter, set, &it, Tool::Move, &vp, screen, None, &opts);
+        });
+        out.textures_delta.clear();
+        out.shapes.into_iter().map(|c| c.shape).collect()
+    }
+
+    fn label_boxes(shapes: &[egui::Shape]) -> Vec<usize> {
+        shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| matches!(s, egui::Shape::Rect(r) if r.fill == Color32::from_black_alpha(170)))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    #[test]
+    fn names_skip_specks_and_sit_above_every_fill() {
+        // N25: at fit view a 1000 px tumour region is a speck and its name
+        // used to pile up with its neighbours', under the next region's fill.
+        let mut set = Annotations::new(1);
+        for (i, x) in [3000.0, 4000.0, 5000.0].into_iter().enumerate() {
+            let mut a = Annotation::new(
+                String::new(),
+                Shape::rect_from_corners([x, 4500.0], [x + 1000.0, 5500.0]),
+            );
+            a.name = Some(format!("Region {i}"));
+            set.add(a);
+        }
+        // Fit view: each region is 10 points across, too small to name.
+        assert!(label_boxes(&painted(&set, 0.01)).is_empty());
+        // Zoomed in: each is 200 points across and named, and every name
+        // comes after every shape's fill.
+        let shapes = painted(&set, 0.2);
+        let boxes = label_boxes(&shapes);
+        assert_eq!(boxes.len(), 3);
+        let last_fill = shapes
+            .iter()
+            .rposition(|s| matches!(s, egui::Shape::Mesh(_)))
+            .expect("filled regions");
+        assert!(boxes[0] > last_fill, "a name is under a later fill");
+    }
 
     #[test]
     fn counts_get_thousands_separators() {
@@ -1425,8 +1532,6 @@ mod tests {
         assert_eq!(thousands(443_514), "443,514");
         assert_eq!(thousands(1_234_567), "1,234,567");
     }
-
-    use super::*;
 
     #[test]
     fn paths_need_enough_distinct_points() {
