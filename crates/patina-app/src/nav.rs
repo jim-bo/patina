@@ -528,6 +528,8 @@ impl Extension for NavCommands {
                     v.go(&format!("mode/{m}"))
                 },
             )
+            // The switcher is its menu; a menu item can't say which mode.
+            .hidden()
             .describe("Switch what the Viewer does with the open slide: slide (one slide with its tools), compare (linked panes side by side, with the project's slides in a drawer to drag into panes), explore (cell selection, populations and plots), figure (Figure mode) or review (review mode over the cases handed to you). Leaving a mode closes its panes and panel; each mode keeps one panel on the right. go.where reports the mode."),
         );
         let place = |id: &'static str,
