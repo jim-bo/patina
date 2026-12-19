@@ -649,6 +649,18 @@ fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
 /// Detections summed up for the layer list: by source, and by class.
 type DetSummary = Vec<analysis::DetLayer>;
 
+/// Detections being fetched for `slide`; `result` fills in when they
+/// arrive (`None` inside: the slide has none).
+#[cfg(target_arch = "wasm32")]
+struct PendingDetections {
+    slide: String,
+    result: std::rc::Rc<std::cell::RefCell<Option<FetchedDetections>>>,
+}
+
+/// The stored bytes, `None` when there are none.
+#[cfg(target_arch = "wasm32")]
+type FetchedDetections = Result<Option<Vec<u8>>, String>;
+
 struct State {
     ctx: egui::Context,
     /// When the open project slide's changes were last saved (egui time),
@@ -779,6 +791,10 @@ struct State {
     /// An embedding (UMAP) running in the background: the job, what it is
     /// for (without its input matrix), and the slide it belongs to.
     embed: Option<EmbedRun>,
+    /// The browser build: the open slide's detections, still on their way
+    /// from the server, so the slide shows without waiting for them.
+    #[cfg(target_arch = "wasm32")]
+    pending_detections: Option<PendingDetections>,
     /// The measure dialog, when open.
     measure_dialog: Option<crate::multiplex_ui::MeasureDraft>,
     /// The gating panel's view state.
@@ -1078,6 +1094,14 @@ impl State {
     /// ones the person had open once the slide has detections (N14).
     /// Only puts away when `put_away` (on opening a slide), so a panel the
     /// person opens again stays open.
+    /// The open slide's detections are still on their way.
+    fn detections_loading(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        return self.pending_detections.is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        false
+    }
+
     fn fit_detection_panels(&mut self, put_away: bool) {
         let Some(s) = &self.slide else { return };
         let has = !s.detections.is_empty() || self.analysis.is_some();
@@ -1799,6 +1823,75 @@ impl State {
         Ok(())
     }
 
+    /// Start fetching `slide`'s detections from `url`.
+    #[cfg(target_arch = "wasm32")]
+    fn fetch_detections(&self, slide: String, url: String) -> PendingDetections {
+        let result = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let (out, ctx) = (result.clone(), self.ctx.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let r = match patina_remote::http::fetch_bytes(&url).await {
+                Ok((_, bytes)) if bytes.is_empty() => Ok(None),
+                Ok((_, bytes)) => Ok(Some(bytes)),
+                // Older servers answer 404 for none.
+                Err(patina_core::PatinaError::NotFound(_)) => Ok(None),
+                Err(e) => Err(e.to_string()),
+            };
+            *out.borrow_mut() = Some(r);
+            ctx.request_repaint();
+        });
+        PendingDetections { slide, result }
+    }
+
+    /// Take in detections that have arrived for the open slide.
+    #[cfg(target_arch = "wasm32")]
+    fn poll_detections(&mut self) {
+        let Some(pending) = &self.pending_detections else {
+            return;
+        };
+        let Some(result) = pending.result.borrow_mut().take() else {
+            return;
+        };
+        let slide = pending.slide.clone();
+        self.pending_detections = None;
+        let outcome = {
+            let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
+                return;
+            };
+            let Some(open) = &mut p.open else { return };
+            // Another slide is open now, or detections were made here
+            // meanwhile (those are newer than the stored ones).
+            if open.slide != slide || s.detections.generation() != open.saved_detections {
+                return;
+            }
+            match result.and_then(|b| {
+                b.map(|b| {
+                    patina_core::Detections::decode(&b)
+                        .map(|d| (d, patina_core::Detections::fingerprint(&b)))
+                })
+                .transpose()
+            }) {
+                Ok(Some((mut d, fingerprint))) => {
+                    d.bump_generation_past(s.detections.generation());
+                    s.detections = d;
+                    open.saved_detections = s.detections.generation();
+                    open.detections_fingerprint = Some(fingerprint);
+                    Ok(true)
+                }
+                Ok(None) => Ok(false),
+                Err(e) => Err(e),
+            }
+        };
+        match outcome {
+            Ok(true) => self.fit_detection_panels(false),
+            Ok(false) => {}
+            Err(e) => {
+                let now = self.ctx.input(|i| i.time);
+                self.toasts
+                    .push(format!("Could not read detections: {e}"), now);
+            }
+        }
+    }
+
     fn poll_embed(&mut self) {
         let Some(run) = &mut self.embed else {
             return;
@@ -2006,6 +2099,7 @@ impl State {
             "channel_stats": stats,
             "tiles_read": s.loader.tiles_read(),
             "tiles_loading": s.loader.busy(),
+            "detections_loading": self.detections_loading(),
             "gpu_blends": self.renderer.as_ref().map(|r| r.blends()),
             "gpu_channel_bytes": self.renderer.as_ref().map(|r| r.raw_bytes()),
             "cursor": cursor,
@@ -2501,10 +2595,19 @@ impl Viewer for State {
         let saved = crate::loader::block_on(store.load_annotations(&id, &slide))
             .map_err(|e| e.to_string())?;
         let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
-        let detections = match crate::loader::block_on(store.load_detections(&id, &slide)) {
-            Ok(Some(bytes)) => Some(patina_core::Detections::decode(&bytes)?),
-            Ok(None) => None,
-            Err(e) => return Err(format!("Could not read detections: {e}")),
+        // The browser fetches detections after the slide shows: the page
+        // would otherwise wait on them with nothing drawn.
+        #[cfg(target_arch = "wasm32")]
+        let later = store.detections_url(&id, &slide);
+        #[cfg(not(target_arch = "wasm32"))]
+        let later: Option<String> = None;
+        let detections = match later {
+            Some(_) => None,
+            None => match crate::loader::block_on(store.load_detections(&id, &slide)) {
+                Ok(Some(bytes)) => Some(patina_core::Detections::decode(&bytes)?),
+                Ok(None) => None,
+                Err(e) => return Err(format!("Could not read detections: {e}")),
+            },
         };
         self.open_source(source);
         let s = self.slide.as_mut().expect("just opened");
@@ -2575,8 +2678,14 @@ impl Viewer for State {
                 detections_replaced: false,
             });
             p.browser = false;
-            p.selection = vec![slide];
+            p.selection = vec![slide.clone()];
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.pending_detections = later.map(|url| self.fetch_detections(slide, url));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (later, slide);
         // For the server's home page ("Continue", "Recent slides"); a
         // failure here is not the person's problem.
         if let Some(p) = &self.project
@@ -3826,6 +3935,8 @@ impl ViewerApp {
                 models_dialog: None,
                 measure: None,
                 embed: None,
+                #[cfg(target_arch = "wasm32")]
+                pending_detections: None,
                 measure_dialog: None,
                 gating_ui: Default::default(),
                 explore_ui: Default::default(),
@@ -4602,6 +4713,9 @@ impl ViewerApp {
                 } else if !s.detections.is_empty() {
                     ui.separator();
                     ui.label(format!("{} detections", s.detections.len()));
+                } else if self.state.detections_loading() {
+                    ui.separator();
+                    ui.label("Loading detections…");
                 }
                 if let Some(e) = &s.first_error {
                     ui.separator();
@@ -8767,6 +8881,8 @@ impl eframe::App for ViewerApp {
         self.state.poll_measure();
         self.state.poll_server_job();
         self.state.poll_embed();
+        #[cfg(target_arch = "wasm32")]
+        self.state.poll_detections();
         #[cfg(not(target_arch = "wasm32"))]
         if self
             .state

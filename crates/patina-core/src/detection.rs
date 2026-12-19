@@ -759,20 +759,190 @@ impl Detections {
                 w.extend_from_slice(&v.to_le_bytes());
             }
         }
+        // Version 2 added the multiplex gating, 3 populations and
+        // embeddings.
+        self.put_tail(&mut w);
+        w
+    }
+
+    /// The same set in the compact form (version 4), for sending: the
+    /// fields are stored column by column with each number's bytes
+    /// grouped, so gzip shrinks it far more (ORION's 443,514 cells: 73 MB
+    /// gzipped as [`Self::encode`] writes it, about 50 MB like this).
+    /// Lossless; [`Self::decode`] reads both. Saved sets keep the older
+    /// form, which earlier versions of the app can read.
+    pub fn encode_compact(&self) -> Vec<u8> {
+        let n = self.items.len();
+        let mut w = Vec::with_capacity(16 + n * 220);
+        w.extend_from_slice(MAGIC);
+        put_u32(&mut w, 4);
+        put_u32(&mut w, self.columns.len() as u32);
+        for c in &self.columns {
+            put_str(&mut w, Some(c));
+        }
+        put_u32(&mut w, n as u32);
+        // Ids, as steps from the one before (1 for most sets).
+        let mut prev = 0u64;
+        let steps: Vec<u8> = self
+            .items
+            .iter()
+            .flat_map(|d| {
+                let step = d.id.wrapping_sub(prev);
+                prev = d.id;
+                step.to_le_bytes()
+            })
+            .collect();
+        put_section(&mut w, &shuffle(&steps, 8));
+        // Classes and parents: a table of names, then an index each.
+        let class: fn(&Detection) -> Option<String> = |d| d.class.clone();
+        let parent: fn(&Detection) -> Option<String> = |d| d.parent.clone();
+        for name in [class, parent] {
+            let mut table: Vec<String> = Vec::new();
+            let mut index: HashMap<String, u32> = HashMap::new();
+            let mut idx = Vec::with_capacity(n * 4);
+            for d in &self.items {
+                let i = match name(d) {
+                    None => u32::MAX,
+                    Some(v) => *index.entry(v.clone()).or_insert_with(|| {
+                        table.push(v);
+                        table.len() as u32 - 1
+                    }),
+                };
+                idx.extend_from_slice(&i.to_le_bytes());
+            }
+            put_u32(&mut w, table.len() as u32);
+            for t in &table {
+                put_str(&mut w, Some(t));
+            }
+            put_section(&mut w, &shuffle(&idx, 4));
+        }
+        // Outlines: point counts, then every x, then every y.
+        let nucleus: fn(&Detection) -> &Ring = |d| &d.nucleus;
+        let cell: fn(&Detection) -> &Ring = |d| &d.cell;
+        for ring in [nucleus, cell] {
+            let counts: Vec<u8> = self
+                .items
+                .iter()
+                .flat_map(|d| (ring(d).len() as u32).to_le_bytes())
+                .collect();
+            put_section(&mut w, &shuffle(&counts, 4));
+            for axis in 0..2 {
+                let v: Vec<u8> = self
+                    .items
+                    .iter()
+                    .flat_map(|d| ring(d).iter().map(move |p| p[axis]))
+                    .flat_map(f32::to_le_bytes)
+                    .collect();
+                put_section(&mut w, &shuffle(&v, 4));
+            }
+        }
+        // Measurements, a column at a time.
+        let ncol = self.columns.len();
+        let mut v = Vec::with_capacity(n * ncol * 4);
+        for c in 0..ncol {
+            for i in 0..n {
+                v.extend_from_slice(&self.values[i * ncol + c].to_le_bytes());
+            }
+        }
+        put_section(&mut w, &shuffle(&v, 4));
+        self.put_tail(&mut w);
+        w
+    }
+
+    /// Runs, gating and Explore data, as JSON: the end of every version.
+    fn put_tail(&self, w: &mut Vec<u8>) {
         let runs = serde_json::to_string(&self.runs).unwrap_or_default();
-        put_str(&mut w, Some(&runs));
-        // Version 2: the multiplex gating, as JSON.
+        put_str(w, Some(&runs));
         let gating = self
             .gating
             .as_ref()
             .and_then(|g| serde_json::to_string(g).ok());
-        put_str(&mut w, gating.as_deref());
-        // Version 3: populations and embeddings, as JSON.
+        put_str(w, gating.as_deref());
         let explore = (!self.explore.is_empty())
             .then(|| serde_json::to_string(&self.explore).ok())
             .flatten();
-        put_str(&mut w, explore.as_deref());
-        w
+        put_str(w, explore.as_deref());
+    }
+
+    /// Read version 4 after its column names and count.
+    fn decode_compact(
+        r: &mut Reader<'_>,
+        columns: Vec<String>,
+        n: usize,
+    ) -> Result<Detections, String> {
+        let ncol = columns.len();
+        let ids = unshuffle(r.section()?, 8, n)?;
+        let mut names: Vec<Vec<Option<String>>> = Vec::with_capacity(2);
+        for _ in 0..2 {
+            let t = r.u32()? as usize;
+            if t > n {
+                return Err("bad name table".into());
+            }
+            let table: Vec<String> = (0..t)
+                .map(|_| r.string().map(Option::unwrap_or_default))
+                .collect::<Result<_, _>>()?;
+            let idx = unshuffle(r.section()?, 4, n)?;
+            names.push(
+                le_u32s(&idx)
+                    .map(|i| {
+                        (i != u32::MAX)
+                            .then(|| table.get(i as usize).cloned())
+                            .flatten()
+                    })
+                    .collect(),
+            );
+        }
+        let mut rings: Vec<Vec<Ring>> = Vec::with_capacity(2);
+        for _ in 0..2 {
+            let counts: Vec<usize> = le_u32s(&unshuffle(r.section()?, 4, n)?)
+                .map(|k| k as usize)
+                .collect();
+            let total = counts
+                .iter()
+                .try_fold(0usize, |a, k| a.checked_add(*k))
+                .ok_or("bad outline lengths")?;
+            let read = |r: &mut Reader<'_>| -> Result<Vec<f32>, String> {
+                Ok(le_f32s(&unshuffle(r.section()?, 4, total)?))
+            };
+            let (xs, ys) = (read(r)?, read(r)?);
+            let mut at = 0;
+            rings.push(
+                counts
+                    .iter()
+                    .map(|&k| {
+                        let ring = (at..at + k).map(|j| [xs[j], ys[j]]).collect();
+                        at += k;
+                        ring
+                    })
+                    .collect(),
+            );
+        }
+        let cells_x_cols = n.checked_mul(ncol).ok_or("bad detection count")?;
+        let cols = unshuffle(r.section()?, 4, cells_x_cols)?;
+        let col_major = le_f32s(&cols);
+        let mut out = Detections::new();
+        out.columns = columns;
+        out.values = vec![0.0; cells_x_cols];
+        for c in 0..ncol {
+            for i in 0..n {
+                out.values[i * ncol + c] = col_major[c * n + i];
+            }
+        }
+        let (mut parents, mut classes) = (names.pop().expect("2"), names.pop().expect("2"));
+        let (mut cells, mut nuclei) = (rings.pop().expect("2"), rings.pop().expect("2"));
+        let mut id = 0u64;
+        for (i, step) in ids.as_chunks::<8>().0.iter().enumerate() {
+            id = id.wrapping_add(u64::from_le_bytes(*step));
+            out.next_id = out.next_id.max(id + 1);
+            out.push_geometry(Detection {
+                id,
+                class: classes[i].take(),
+                parent: parents[i].take(),
+                nucleus: std::mem::take(&mut nuclei[i]),
+                cell: std::mem::take(&mut cells[i]),
+            });
+        }
+        Ok(out)
     }
 
     /// A short fingerprint of an encoded set (FNV-1a, hex), the same on
@@ -793,7 +963,7 @@ impl Detections {
             return Err("not a Patina detection set".into());
         }
         let version = r.u32()?;
-        if version == 0 || version > 3 {
+        if version == 0 || version > 4 {
             return Err(format!(
                 "detection set version {version} is newer than this app"
             ));
@@ -803,24 +973,32 @@ impl Detections {
             .map(|_| r.string().map(Option::unwrap_or_default))
             .collect::<Result<_, _>>()?;
         let n = r.u32()? as usize;
-        let mut out = Detections::new();
-        out.columns = columns;
-        out.values.reserve(n * ncol);
-        for _ in 0..n {
-            let id = u64::from_le_bytes(r.take(8)?.try_into().map_err(|_| "short id")?);
-            let d = Detection {
-                id,
-                class: r.string()?,
-                parent: r.string()?,
-                nucleus: r.ring()?,
-                cell: r.ring()?,
-            };
-            for _ in 0..ncol {
-                out.values.push(r.f32()?);
-            }
-            out.next_id = out.next_id.max(id + 1);
-            out.push_geometry(d);
+        if n > bytes.len() {
+            return Err("bad detection count".into());
         }
+        let mut out = if version == 4 {
+            Self::decode_compact(&mut r, columns, n)?
+        } else {
+            let mut out = Detections::new();
+            out.columns = columns;
+            out.values.reserve(n * ncol);
+            for _ in 0..n {
+                let id = u64::from_le_bytes(r.take(8)?.try_into().map_err(|_| "short id")?);
+                let d = Detection {
+                    id,
+                    class: r.string()?,
+                    parent: r.string()?,
+                    nucleus: r.ring()?,
+                    cell: r.ring()?,
+                };
+                for _ in 0..ncol {
+                    out.values.push(r.f32()?);
+                }
+                out.next_id = out.next_id.max(id + 1);
+                out.push_geometry(d);
+            }
+            out
+        };
         if let Some(runs) = r.string()? {
             out.runs = serde_json::from_str(&runs).unwrap_or_default();
         }
@@ -937,6 +1115,52 @@ fn put_ring(w: &mut Vec<u8>, r: &Ring) {
     }
 }
 
+fn le_u32s(b: &[u8]) -> impl Iterator<Item = u32> + '_ {
+    b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c))
+}
+
+fn le_f32s(b: &[u8]) -> Vec<f32> {
+    b.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
+        .collect()
+}
+
+/// A length-prefixed block of bytes.
+fn put_section(w: &mut Vec<u8>, bytes: &[u8]) {
+    put_u32(w, bytes.len() as u32);
+    w.extend_from_slice(bytes);
+}
+
+/// Group the bytes of `size`-byte numbers: every first byte, then every
+/// second, and so on. Neighbouring numbers share their high bytes, so
+/// grouped they compress well.
+fn shuffle(bytes: &[u8], size: usize) -> Vec<u8> {
+    let n = bytes.len() / size;
+    let mut out = vec![0; n * size];
+    for (i, v) in bytes.chunks_exact(size).enumerate() {
+        for (b, x) in v.iter().enumerate() {
+            out[b * n + i] = *x;
+        }
+    }
+    out
+}
+
+/// Undo [`shuffle`] for `n` numbers of `size` bytes.
+fn unshuffle(bytes: &[u8], size: usize, n: usize) -> Result<Vec<u8>, String> {
+    if Some(bytes.len()) != n.checked_mul(size) {
+        return Err("detection set section has the wrong length".into());
+    }
+    let mut out = vec![0; n * size];
+    for i in 0..n {
+        for b in 0..size {
+            out[i * size + b] = bytes[b * n + i];
+        }
+    }
+    Ok(out)
+}
+
 struct Reader<'a> {
     b: &'a [u8],
     at: usize,
@@ -972,6 +1196,11 @@ impl<'a> Reader<'a> {
         }
         let s = self.take(n as usize)?;
         Ok(Some(String::from_utf8_lossy(s).into_owned()))
+    }
+
+    fn section(&mut self) -> Result<&'a [u8], String> {
+        let n = self.u32()? as usize;
+        self.take(n)
     }
 
     fn ring(&mut self) -> Result<Ring, String> {
@@ -1151,6 +1380,40 @@ mod tests {
         assert_eq!(
             out["features"][0]["properties"]["classification"]["names"],
             json!(["Tumor", "Positive"])
+        );
+    }
+
+    #[test]
+    fn compact_form_holds_the_same_set() {
+        let mut d = sample();
+        d.runs.push(json!({"model": "test"}));
+        // Ids that are not in steps of one, and a third detection.
+        d.append(
+            &[],
+            vec![(
+                Detection {
+                    id: 900,
+                    nucleus: square(50.0, 60.0, 3.0),
+                    class: Some("Tumor".into()),
+                    ..Default::default()
+                },
+                vec![],
+            )],
+        );
+        let compact = d.encode_compact();
+        let back = Detections::decode(&compact).unwrap();
+        assert_eq!(back.items(), d.items());
+        assert_eq!(back.columns(), d.columns());
+        assert_eq!(back.runs, d.runs);
+        // Every value, NaN included, and the saved form, byte for byte.
+        assert_eq!(back.encode(), d.encode());
+        assert!(Detections::decode(&compact[..compact.len() - 3]).is_err());
+        assert!(Detections::decode(&compact[..40]).is_err());
+        assert!(Detections::decode_compact(&mut Reader { b: &[], at: 0 }, vec![], 1).is_err());
+        let empty = Detections::new();
+        assert_eq!(
+            Detections::decode(&empty.encode_compact()).unwrap().len(),
+            0
         );
     }
 

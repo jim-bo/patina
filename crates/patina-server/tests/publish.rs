@@ -319,8 +319,13 @@ fn serve_snapshot(rt: &tokio::runtime::Runtime, out: std::path::PathBuf) -> Stri
             if method != Method::GET {
                 return (StatusCode::METHOD_NOT_ALLOWED, "read only").into_response();
             }
+            // As the Worker does: a route published with its query wins.
             let path = uri.path().trim_end_matches('/');
-            match m.routes.get(path) {
+            let with_query = uri.query().map(|q| format!("{path}?{q}"));
+            match with_query
+                .and_then(|k| m.routes.get(&k))
+                .or_else(|| m.routes.get(path))
+            {
                 Some(e) => {
                     let status = StatusCode::from_u16(e.status.unwrap_or(200)).unwrap();
                     let body = std::fs::read(out.join(&e.blob)).unwrap();
@@ -361,6 +366,25 @@ fn the_apps_open_a_snapshot_without_signing_in() {
     ))
     .unwrap();
     b!(admin.tag_slides(&p, std::slice::from_ref(&s2), &["tumour".into()], &[])).unwrap();
+    // Cells on it, which the browser fetches in the compact form.
+    let mut cells = patina_core::Detections::new();
+    cells.append(
+        &["Area".to_owned()],
+        (0..50)
+            .map(|i| {
+                let x = i as f32 * 10.0;
+                (
+                    patina_core::Detection {
+                        nucleus: vec![[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 4.0]],
+                        class: Some(if i % 2 == 0 { "Tumor" } else { "Stroma" }.into()),
+                        ..Default::default()
+                    },
+                    vec![i as f32],
+                )
+            })
+            .collect(),
+    );
+    b!(admin.save_detections(&p, &s2, Some(cells.encode()))).unwrap();
     let out = t.dir.path().join("site");
     publish::publish(
         t.server.clone(),
@@ -416,6 +440,27 @@ fn the_apps_open_a_snapshot_without_signing_in() {
     assert_eq!(stats, live);
     assert_eq!(stats.len(), src.info().channels.count());
     assert_eq!(b!(patina_core::channel_stats(src.as_ref())).unwrap(), live);
+    // Detections: the stored form, and the compact one at ?format=4.
+    let url = visitor
+        .detections_url(&pid, &s2)
+        .expect("a cookie-less store gives a URL");
+    assert!(
+        url.starts_with(&site) && url.ends_with(&format!("/slides/{s2}/detections?format=4")),
+        "{url}"
+    );
+    let stored = b!(visitor.load_detections(&pid, &s2)).unwrap().unwrap();
+    assert_eq!(stored, cells.encode());
+    let compact = ureq::get(&url)
+        .call()
+        .unwrap()
+        .body_mut()
+        .read_to_vec()
+        .unwrap();
+    assert_eq!(&compact[4..8], &4u32.to_le_bytes());
+    assert_eq!(
+        patina_core::Detections::decode(&compact).unwrap().encode(),
+        stored
+    );
     // RGB images have none.
     let rgb = patina_server::db::image_id("patina:demo");
     assert_eq!(

@@ -669,6 +669,14 @@ pub trait ProjectStore: MaybeSendSync {
         Ok(None)
     }
 
+    /// Where a browser can fetch the slide's detections itself, with the
+    /// page's own session, so a slide can show while a large set (ORION's
+    /// is 73 MB) is still on its way. `None`: read them with
+    /// [`Self::load_detections`].
+    fn detections_url(&self, _project: &ProjectId, _slide: &SlideId) -> Option<String> {
+        None
+    }
+
     /// Replace the slide's stored detections; `None` deletes them.
     async fn save_detections(
         &self,

@@ -8503,6 +8503,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "4: the same set in the compact form (version 4), about two thirds the size once compressed; the stored form otherwise",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "u-int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {

@@ -496,6 +496,8 @@ async fn publish_routes(
             for part in ["info", "display", "annotations", "detections"] {
                 p.copy(&format!("{sb}/{part}"), false).await?;
             }
+            // The compact form the browser asks for.
+            p.copy(&format!("{sb}/detections?format=4"), false).await?;
             p.copy(&format!("{sb}/thumbnail"), true).await?;
             density_preview(p, &sb).await?;
         }

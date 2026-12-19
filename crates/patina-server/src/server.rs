@@ -3070,16 +3070,26 @@ pub(crate) async fn set_thumbnail(
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
     summary = "A slide's stored detections (an opaque blob the app writes)",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("format" = Option<u32>, Query, description = "4: the same set in the compact form (version 4), about two thirds the size once compressed; the stored form otherwise")),
     responses((status = 200, description = "The detections; 204 when there are none", content_type = "application/octet-stream"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn get_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
+    Query(q): Query<DetectionsQuery>,
 ) -> ApiResult<Response> {
     let (_, _, h) = st.visible(&c.user, &p)?;
     match h.store.load_detections(&p_id(&h), &s).await? {
+        Some(data) if q.format == Some(4) => {
+            let data = tokio::task::spawn_blocking(move || {
+                patina_core::Detections::decode(&data).map(|d| d.encode_compact())
+            })
+            .await
+            .map_err(ApiError::internal)?
+            .map_err(ApiError::internal)?;
+            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+        }
         Some(data) => {
             Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
         }
@@ -3428,6 +3438,13 @@ pub(crate) async fn slide_info(
 ) -> ApiResult<Json<SlideInfo>> {
     let (_, source) = slide_source(&st, &c, &p, &s).await?;
     Ok(Json(source.info().clone()))
+}
+
+/// `?format=` on a slide's detections.
+#[derive(Deserialize)]
+pub(crate) struct DetectionsQuery {
+    #[serde(default)]
+    format: Option<u32>,
 }
 
 #[derive(Deserialize)]
