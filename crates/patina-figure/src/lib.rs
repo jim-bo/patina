@@ -159,6 +159,10 @@ pub struct Figure {
     #[serde(default)]
     pub letters: Letters,
     pub panels: Vec<Panel>,
+    /// The project the figure was made in, so it is listed there even
+    /// before it has a panel from the project's slides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 fn schema() -> u32 {
@@ -180,6 +184,7 @@ impl Figure {
             letter_pt: 8.0,
             letters: Letters::Lower,
             panels: Vec::new(),
+            project: None,
         }
     }
 
