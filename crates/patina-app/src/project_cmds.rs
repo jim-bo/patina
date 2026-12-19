@@ -154,6 +154,11 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     if files.is_empty() {
         return Err("no slide files found there".into());
     }
+    // Slides already in the project before this call, so only slides
+    // joining it are said to bring annotations.
+    let before: Vec<patina_core::SlideId> = block_on(store.list_slides(p))
+        .map(|l| l.into_iter().map(|s| s.id).collect())
+        .unwrap_or_default();
     let mut ids = Vec::new();
     for f in &files {
         let name = std::path::Path::new(f)
@@ -187,7 +192,89 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     if !tags.is_empty() {
         block_on(store.tag_slides(p, &ids, &tags, &[])).map_err(e)?;
     }
-    changed(v, json!({ "added": ids.len(), "ids": ids }))
+    let joined: Vec<_> = ids
+        .iter()
+        .filter(|i| !before.contains(i))
+        .cloned()
+        .collect();
+    let came_with = came_with(&ctx, &joined);
+    if let Some(n) = came_with_notice(&came_with) {
+        v.notify(n);
+    }
+    let mut out = json!({ "added": ids.len(), "ids": ids });
+    if !came_with.is_empty() {
+        out["came_with"] = json!(came_with);
+    }
+    changed(v, out)
+}
+
+/// The added slides that already had annotations: a slide is one record in
+/// the library, shared by every project it is in, and its annotations come
+/// with it (N22). Each entry names the slide, how many annotations it has,
+/// and the other projects it is in ("Library" alone when it was only
+/// browsed there).
+fn came_with(ctx: &Ctx, ids: &[patina_core::SlideId]) -> Vec<Value> {
+    let (store, p) = ctx;
+    let mut out = Vec::new();
+    let mut projects: Option<Vec<(String, Vec<patina_core::SlideId>)>> = None;
+    for id in ids {
+        let Ok(set) = block_on(store.load_annotations(p, id)) else {
+            continue;
+        };
+        let n = set.features["features"].as_array().map_or(0, Vec::len);
+        if n == 0 {
+            continue;
+        }
+        let others = projects.get_or_insert_with(|| {
+            block_on(store.list_projects())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|i| i.id != *p && i.id != crate::project::LIBRARY_ID)
+                .filter_map(|i| {
+                    let slides = block_on(store.list_slides(&i.id)).ok()?;
+                    Some((i.name, slides.into_iter().map(|s| s.id).collect()))
+                })
+                .collect()
+        });
+        let mut from: Vec<&str> = others
+            .iter()
+            .filter(|(_, slides)| slides.contains(id))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        if from.is_empty() {
+            from.push("Library");
+        }
+        let name = block_on(store.get_slide(p, id)).map_or_else(|_| id.to_string(), |s| s.name);
+        out.push(json!({ "slide": id, "name": name, "annotations": n, "from": from }));
+    }
+    out
+}
+
+/// One line saying which added slides brought annotations, and from where.
+fn came_with_notice(came: &[Value]) -> Option<String> {
+    let first = came.first()?;
+    let n = first["annotations"].as_u64().unwrap_or(0);
+    let from: Vec<&str> = first["from"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut line = format!(
+        "{} comes with {n} annotation{} from {}",
+        first["name"].as_str().unwrap_or("The slide"),
+        if n == 1 { "" } else { "s" },
+        from.join(", ")
+    );
+    if came.len() > 1 {
+        line.push_str(&format!(
+            ", and {} more slide{} bring their annotations too",
+            came.len() - 1,
+            if came.len() == 2 { "" } else { "s" }
+        ));
+    }
+    line.push_str(". Annotations belong to the slide and are shared by every project it is in.");
+    Some(line)
 }
 
 fn obj(props: Value, required: &[&str]) -> Value {
@@ -383,7 +470,7 @@ impl Extension for ProjectCommands {
                 add_slides,
             )
             .requires(Permission::Organise)
-            .describe("Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide."),
+            .describe("Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide, with its annotations: annotations belong to the slide and are shared by every project it is in. The reply's came_with lists added slides that already had annotations, with their count and the other projects they are in (\"Library\" when only browsed)."),
         );
         r.add(
             Command::with_args(
