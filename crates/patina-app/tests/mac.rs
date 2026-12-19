@@ -65,7 +65,7 @@ fn mac_layout_has_one_title_bar_and_no_window_menus() {
     settle(&mut h);
     // The menus are in the system menu bar, not the window.
     assert_eq!(h.query_all_by_label("Analyze").count(), 0);
-    assert_eq!(h.query_all_by_label("Objects").count(), 0);
+    assert_eq!(h.query_all_by_label("Annotate").count(), 0);
     // The tools and the slide's name share the title bar.
     assert!(h.query_all_by_label("Move").count() >= 1);
     assert!(h.query_all_by_label("Synthetic slide").count() >= 1);

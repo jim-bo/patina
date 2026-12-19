@@ -100,7 +100,7 @@ fn project(v: &dyn Viewer) -> Result<Ctx, String> {
 
 fn running(v: &dyn Viewer) -> Result<ReviewSession, String> {
     v.review()
-        .ok_or_else(|| "no review is running (Tools > Start review)".to_owned())
+        .ok_or_else(|| "no review is running (Review > Start review)".to_owned())
 }
 
 fn e(err: patina_core::PatinaError) -> String {
@@ -810,7 +810,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.start",
                 "Start review",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "tag": {"type": "string", "description": "Slides with this tag form the queue (default needs-review)"},
@@ -827,7 +827,7 @@ impl Extension for ReviewCommands {
             .describe("Start or resume a review queue of the project's slides with one tag (default needs-review): fixes the queue order, shows the review panel and opens the first undecided slide. Returns the queue status."),
         );
         r.add(
-            Command::new("review.stop", "Stop review", Menu::Tools, |v| {
+            Command::new("review.stop", "Stop review", Menu::Review, |v| {
                 v.set_review(None)
             })
             .needs_project()
@@ -839,7 +839,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.status",
                 "Review status",
-                Menu::Tools,
+                Menu::Review,
                 json!({"type": "object"}),
                 |v, _| status(v),
             )
@@ -852,7 +852,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.decide",
                 "Record review decision",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "decision": {"enum": Decision::ALL.map(Decision::id)},
@@ -883,7 +883,7 @@ impl Extension for ReviewCommands {
         );
         for d in Decision::ALL {
             r.add(
-                Command::new(d.command(), d.label(), Menu::Tools, move |v| {
+                Command::new(d.command(), d.label(), Menu::Review, move |v| {
                     if let Err(err) = decide(v, d, None, None, true) {
                         v.notify(err);
                     }
@@ -925,7 +925,7 @@ impl Extension for ReviewCommands {
                 Command::with_args(
                     id,
                     label,
-                    Menu::Tools,
+                    Menu::Review,
                     json!({"type": "object"}),
                     move |v, _| go(v, step),
                 )
@@ -939,7 +939,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.export",
                 "Export review decisions",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "path": {"type": "string", "description": "CSV file for the decisions"},
@@ -959,7 +959,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.sheet",
                 "PHI decision sheet",
-                Menu::Tools,
+                Menu::Review,
                 obj(json!({"slide": slide_prop}), &[]),
                 |v, args| {
                     let (_, s, built) = sheet_of(v, args)?;
@@ -975,7 +975,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.answer",
                 "Answer a PHI sheet item",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "key": {"type": "string", "description": "The item's key, as review.sheet lists it"},
@@ -997,7 +997,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.sign-off",
                 "Sign off PHI review",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "note": {"type": "string"},
@@ -1017,7 +1017,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.suggest",
                 "Suggest sheet answers",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "slide": slide_prop,
@@ -1044,7 +1044,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.accept-suggestions",
                 "Accept suggested answers",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "slide": slide_prop,
@@ -1063,7 +1063,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.sign-off-clean",
                 "Sign off slides with nothing found",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids or names; default every slide of the open project"},
@@ -1082,7 +1082,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.second-look",
                 "Send for a second look",
-                Menu::Tools,
+                Menu::Review,
                 obj(json!({"note": {"type": "string"}, "slide": slide_prop, "advance": {"type": "boolean", "description": "Move on afterwards (default: the queue's or review mode's setting)"}}), &[]),
                 second_look,
             )
@@ -1095,7 +1095,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.second-check",
                 "Second check",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({
                         "verdict": {"type": "string", "enum": ["confirm", "send_back"]},
@@ -1116,7 +1116,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.make-copy",
                 "Make de-identified copy",
-                Menu::Tools,
+                Menu::Review,
                 obj(json!({"slide": slide_prop}), &[]),
                 make_copy,
             )
@@ -1129,7 +1129,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.note",
                 "Save review note",
-                Menu::Tools,
+                Menu::Review,
                 obj(json!({"note": {"type": "string"}, "slide": slide_prop}), &["note"]),
                 save_note,
             )
@@ -1142,7 +1142,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.show-item",
                 "Show a PHI sheet mark",
-                Menu::Tools,
+                Menu::Review,
                 obj(json!({"key": {"type": "string"}}), &["key"]),
                 show_item,
             )
@@ -1155,7 +1155,7 @@ impl Extension for ReviewCommands {
             Command::with_args(
                 "review.import-candidates",
                 "Import candidate regions",
-                Menu::Tools,
+                Menu::Review,
                 obj(
                     json!({"dir": {"type": "string", "description": "Folder of <slide name>.geojson files"}}),
                     &["dir"],

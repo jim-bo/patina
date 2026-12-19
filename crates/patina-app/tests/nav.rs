@@ -283,8 +283,9 @@ fn viewer_modes_switch_and_compare_fills_from_the_drawer() {
     let mode = |h: &mut Harness<'_, ViewerApp>| run(h, "go.where", json!({}))["mode"].clone();
     assert_eq!(mode(&mut h), "slide");
 
-    // Compare: two panes, the drawer lists the project's slides.
-    h.get_by_label("Compare").click();
+    // Compare: two panes, the drawer lists the project's slides. (The
+    // Compare menu comes first in the menu bar; the switcher's is last.)
+    h.get_all_by_label("Compare").last().unwrap().click();
     settle(&mut h);
     assert_eq!(mode(&mut h), "compare");
     h.get_by_label_contains("Drag onto a pane");
@@ -321,4 +322,33 @@ fn viewer_modes_switch_and_compare_fills_from_the_drawer() {
             .is_err()
     );
     std::fs::remove_dir_all(dir).ok();
+}
+
+/// Slice 4: ⌘K finds a command by what it does, menu item or not.
+#[test]
+fn command_search_finds_and_runs_a_command() {
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    run(&mut h, "file.demo", json!({}));
+    settle(&mut h);
+    let before = run(&mut h, "compare.state", json!({}))["panes"][0]["zoom"].as_f64();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    settle(&mut h);
+    let field = || {
+        egui_kittest::kittest::By::new()
+            .label("Find a command")
+            .role(egui::accesskit::Role::TextInput)
+    };
+    h.get(field()).type_text("zoom in");
+    settle(&mut h);
+    h.get_by_label("Zoom in");
+    snapshot(&mut h, "command_search");
+    h.key_press(egui::Key::Enter);
+    settle(&mut h);
+    assert!(
+        h.query(field()).is_none(),
+        "the search closes after running"
+    );
+    let after = run(&mut h, "compare.state", json!({}))["panes"][0]["zoom"].as_f64();
+    assert_ne!(before, after, "zoomed in");
 }

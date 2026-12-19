@@ -135,7 +135,7 @@ the overview pass on. The result stays with the slide:
 - key-value pairs under the source `phi`: `PHI check` (`flagged` or
   `no_findings`), `PHI findings`, `PHI checked`, `PHI rules`, and the whole
   masked report (`PHI report`, kept but not shown as a column);
-- a flagged slide gets the tag `needs-review`, so Tools > Start review
+- a flagged slide gets the tag `needs-review`, so Review > Start review
   ([review.md](review.md)) takes it up; a clean check never removes the tag;
 - writing or ink on the slide becomes `Candidate` boxes; checking again
   replaces the check's own boxes and keeps any a reviewer reclassified.

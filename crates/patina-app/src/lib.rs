@@ -37,6 +37,7 @@ mod nav;
 mod notes;
 mod objects;
 mod overview;
+mod palette;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod phi;
 #[cfg(not(target_arch = "wasm32"))]
