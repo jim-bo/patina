@@ -443,13 +443,23 @@ impl Extension for NavCommands {
             "home",
             "Show Home: the last slide to continue with, My work, projects from every source, recent slides and the servers. The open slide and project stay open underneath.",
         ));
-        r.add(place(
-            "go.projects",
-            "Projects",
-            Key::Num2,
-            "projects",
-            "Show the open project's browser, or the slide library when no project is open.",
-        ));
+        r.add(
+            Command::with_args(
+                "go.projects",
+                "Projects",
+                Menu::Go,
+                json!({"type": "object", "properties": {
+                    "tab": {"type": "string", "enum": crate::project_tabs::Tab::ALL.map(|t| t.id()),
+                            "description": "The project tab to show; leave out to keep the one shown last"}
+                }}),
+                |v, args| match args["tab"].as_str() {
+                    Some(t) => v.go(&format!("projects/{t}")),
+                    None => v.go("projects"),
+                },
+            )
+            .shortcut(Modifiers::COMMAND, Key::Num2)
+            .describe("Show the open project's browser, or the slide library when no project is open. A project has tabs: slides, results (numbers analysis and checks wrote on each slide), figures made from its slides, reader studies using it, workflows with their progress, and details. The slide library has slides, results and details."),
+        );
         r.add(place(
             "go.viewer",
             "Viewer",

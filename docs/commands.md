@@ -161,7 +161,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `go.home` | Home | yes |  |  | Show Home: the last slide to continue with, My work, projects from every source, recent slides and the servers. The open slide and project stay open underneath. |
-| `go.projects` | Projects | yes |  |  | Show the open project's browser, or the slide library when no project is open. |
+| `go.projects` | Projects | yes |  |  | Show the open project's browser, or the slide library when no project is open. A project has tabs: slides, results (numbers analysis and checks wrote on each slide), figures made from its slides, reader studies using it, workflows with their progress, and details. The slide library has slides, results and details. |
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
 | `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
 | `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |

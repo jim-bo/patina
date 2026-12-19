@@ -18,6 +18,24 @@ At the foot of the rail, **Settings** opens the viewer preferences and
 Opening a slide or a project from any place takes you to it: a slide to
 the Viewer, a project to Projects.
 
+## A project's tabs
+
+Inside a project, tabs across the top keep together everything made from
+its slides:
+
+| Tab | What it holds |
+| --- | --- |
+| Slides | The slides, with datasets, tags, filters and each slide's details |
+| Results | The numbers analysis and checks wrote on each slide (slide QC, pixel classifier areas, scores), one row per slide. Metadata you typed stays in Slides |
+| Figures | Figures with panels from the project's slides; **Open** to change or export one, **New figure** to start one |
+| Studies | Reader studies on the project (server projects; shown to the study's coordinator) |
+| Workflows | Each workflow's steps and how many slides are through each |
+| Details | Name, where the project lives, and adding or importing slides |
+
+The slide library has Slides, Results and Details. In Projects the
+breadcrumb shows where the project lives: for a library project,
+**Slide library** goes up to the whole library.
+
 ## Back, forward and the breadcrumb
 
 Next to the menus (in the title bar on a Mac) are **Back** and **Forward**
@@ -29,6 +47,7 @@ to its browser.
 
 Every place is a command in the **Go** menu, so agents and automation
 scripts move around the same way: `go.home`, `go.projects`, `go.viewer`,
-`go.catalog`, `go.work`, `go.back`, `go.forward`. `go.where` returns the
-place shown, the places that can be gone to now, and whether back and
+`go.catalog`, `go.work`, `go.back`, `go.forward`. `go.projects` takes a
+`tab` (`slides`, `results`, `figures`, `studies`, `workflows`, `details`).
+`go.where` returns the place shown (and in Projects, the tab), the places that can be gone to now, and whether back and
 forward lead anywhere.

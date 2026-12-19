@@ -745,6 +745,8 @@ struct State {
     workflow_windows: crate::workflows_ui::Windows,
     /// The rail's place, Home and Work, and back and forward.
     nav: crate::nav::Nav,
+    /// What the open project's tabs show beyond the project itself.
+    project_tabs: crate::project_tabs::TabData,
     #[cfg(not(target_arch = "wasm32"))]
     pixel_dialog: Option<crate::pixels::Dialog>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -2772,6 +2774,18 @@ impl Viewer for State {
     }
 
     fn go(&mut self, place: &str) -> Result<Value, String> {
+        // "projects/<tab>": the Projects place, on one of the project's tabs.
+        if let Some(tab) = place.strip_prefix("projects/") {
+            let tab = crate::project_tabs::Tab::parse(tab).ok_or_else(|| {
+                format!(
+                    "no tab {tab}: {}",
+                    crate::project_tabs::Tab::ALL.map(|t| t.id()).join(", ")
+                )
+            })?;
+            self.go_place(crate::nav::Place::Projects)?;
+            self.project_tab(tab)?;
+            return Ok(self.place_json());
+        }
         let open = |s: &State, p| s.place_blocked(p).is_none();
         let to = match place {
             "back" => {
@@ -3131,7 +3145,7 @@ impl Viewer for State {
                     }
                     return Ok(serde_json::json!({ "closed": true }));
                 }
-                return self.load_progress(server, &project);
+                return self.load_progress(server, &project, args["docked"].as_bool());
             }
             _ => return Err(format!("unknown workflow request {op}")),
         }
@@ -3144,7 +3158,7 @@ impl Viewer for State {
             .and_then(|e| e.progress.as_ref())
             .is_some_and(|p| p.project == project);
         if open {
-            let _ = self.load_progress(server, &project);
+            let _ = self.load_progress(server, &project, None);
         }
         Ok(r)
     }
@@ -3735,6 +3749,7 @@ impl ViewerApp {
                 start_source: None,
                 workflow_windows: Default::default(),
                 nav: Default::default(),
+                project_tabs: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -8490,8 +8505,22 @@ impl eframe::App for ViewerApp {
             crate::workflows_ui::work_page(ui, local, &servers, &mut self.pending);
             self.idle_frames = self.idle_frames.saturating_add(1);
         } else if self.state.project_browser_visible() {
-            if let Some(p) = &mut self.state.project {
-                crate::project_ui::browser(ui, p, &mut self.pending);
+            let st = &mut self.state;
+            if let Some(p) = &mut st.project {
+                let url = p.server_url.clone();
+                let progress = match &url {
+                    Some(u) => st
+                        .servers
+                        .find(u)
+                        .and_then(|e| e.progress.as_ref())
+                        .map(|g| (u.as_str(), g)),
+                    None => st
+                        .workflow_windows
+                        .local_progress
+                        .as_ref()
+                        .map(|g| ("local", g)),
+                };
+                crate::project_ui::browser(ui, p, &st.project_tabs, progress, &mut self.pending);
             }
             let busy = self
                 .state
@@ -8642,7 +8671,7 @@ impl State {
                     self.workflow_windows.local_progress = None;
                     return Ok(serde_json::json!({ "closed": true }));
                 }
-                return self.load_progress(LOCAL, &project);
+                return self.load_progress(LOCAL, &project, args["docked"].as_bool());
             }
             "sign-off-clean" => {
                 if !self.by_person() {
@@ -8691,7 +8720,7 @@ impl State {
                 .as_ref()
                 .is_some_and(|p| p.project == project);
             if open {
-                let _ = self.load_progress(LOCAL, &project);
+                let _ = self.load_progress(LOCAL, &project, None);
             }
         }
         Ok(r)
@@ -8766,19 +8795,31 @@ impl State {
 
     /// Fetch every workflow of a server project in full and show them in
     /// its progress window.
-    fn load_progress(&mut self, server: &str, project: &str) -> Result<Value, String> {
+    /// `docked` shows it in the project's Workflows tab instead of a
+    /// window; `None` keeps where it was shown.
+    fn load_progress(
+        &mut self,
+        server: &str,
+        project: &str,
+        docked: Option<bool>,
+    ) -> Result<Value, String> {
         let (full, _, name) = self.workflow_runs(server, project, false)?;
-        let p = crate::work_ui::Progress::new(project, &name, &full);
+        let mut p = crate::work_ui::Progress::new(project, &name, &full);
         let out = serde_json::json!({ "project": project, "workflows": full });
-        if server == "local" {
-            self.workflow_windows.local_progress = Some(p);
-            return Ok(out);
-        }
-        let e = self
-            .servers
-            .find_mut(server)
-            .ok_or_else(|| format!("no server {server}"))?;
-        e.progress = Some(p);
+        let slot = if server == "local" {
+            &mut self.workflow_windows.local_progress
+        } else {
+            &mut self
+                .servers
+                .find_mut(server)
+                .ok_or_else(|| format!("no server {server}"))?
+                .progress
+        };
+        let was = slot
+            .as_ref()
+            .is_some_and(|o| o.docked && o.project == project);
+        p.docked = docked.unwrap_or(was);
+        *slot = Some(p);
         Ok(out)
     }
 }
@@ -8975,6 +9016,12 @@ impl State {
                 } else {
                     self.open_library()?;
                 }
+                // A tab that lists what lives outside the project (figures,
+                // studies, workflow progress) is read again on the way in.
+                let tab = self.project.as_ref().map(|p| p.ui.tab);
+                if let Some(t) = tab.filter(|t| *t != crate::project_tabs::Tab::Slides) {
+                    self.project_tab(t)?;
+                }
             }
             Place::Viewer => {
                 self.close_catalog();
@@ -8992,12 +9039,75 @@ impl State {
         Ok(self.place_json())
     }
 
+    /// Show one of the open project's tabs, loading what it lists.
+    fn project_tab(&mut self, tab: crate::project_tabs::Tab) -> Result<(), String> {
+        use crate::project_tabs::{Tab, TabData};
+        let p = self.project.as_mut().ok_or("no project is open")?;
+        if !Tab::of(p).contains(&tab) {
+            return Err(format!("the slide library has no {} tab", tab.id()));
+        }
+        p.ui.tab = tab;
+        let id = p.id.to_string();
+        let server = match &p.server_url {
+            Some(u) => Some(u.clone()),
+            None if p.in_library && !p.library_view => Some("local".to_owned()),
+            None => None,
+        };
+        if self.project_tabs.project != id {
+            self.project_tabs = TabData {
+                project: id.clone(),
+                ..Default::default()
+            };
+        }
+        match tab {
+            #[cfg(not(target_arch = "wasm32"))]
+            Tab::Figures => {
+                let rows = match self.config_dir.as_deref() {
+                    Some(dir) => {
+                        let kept = crate::figure::kept(&crate::figure::folder(dir));
+                        let p = self.project.as_ref().ok_or("no project is open")?;
+                        Ok(crate::project_tabs::figures_of(kept, &p.slides))
+                    }
+                    None => Err("figures are not kept here".to_owned()),
+                };
+                self.project_tabs.figures = Some(rows);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Tab::Studies => {
+                if let Some(url) = server.as_deref().filter(|s| *s != "local") {
+                    let list = self
+                        .servers
+                        .store(url)
+                        .and_then(|st| st.studies().map_err(|e| e.to_string()))
+                        .map(|l| crate::project_tabs::studies_of(l, &id));
+                    self.project_tabs.studies = Some(list);
+                }
+            }
+            Tab::Workflows => {
+                if let Some(server) = server {
+                    self.project_tabs.workflows_error =
+                        self.load_progress(&server, &id, Some(true)).err();
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn place_json(&self) -> Value {
-        crate::nav::where_json(
-            self.current_place(),
-            |p| self.place_blocked(p).is_none(),
-            &self.nav,
-        )
+        let now = self.current_place();
+        let mut v = crate::nav::where_json(now, |p| self.place_blocked(p).is_none(), &self.nav);
+        if now == crate::nav::Place::Projects
+            && let Some(p) = &self.project
+        {
+            v["tab"] = Value::from(p.ui.tab.id());
+            v["tabs"] = crate::project_tabs::Tab::of(p)
+                .iter()
+                .map(|t| t.id())
+                .collect::<Vec<_>>()
+                .into();
+        }
+        v
     }
 
     /// The breadcrumb for the place shown.
@@ -9017,7 +9127,23 @@ impl State {
         // The rail shows the place; the breadcrumb adds the project and
         // slide, which only the Viewer needs.
         match self.current_place() {
-            Place::Home | Place::Work | Place::Catalog | Place::Projects => Vec::new(),
+            Place::Home | Place::Work | Place::Catalog => Vec::new(),
+            // Where the project lives, then the project: the library is
+            // one click up from a library project.
+            Place::Projects => match &self.project {
+                Some(p) if p.library_view => vec![crumb("Slide library", None)],
+                Some(p) => {
+                    let up = if p.is_remote() {
+                        crumb(&p.source, None)
+                    } else if p.in_library {
+                        crumb("Slide library", Some("library.open"))
+                    } else {
+                        crumb("Project file", None)
+                    };
+                    vec![up, crumb(&p.info.name, None)]
+                }
+                None => Vec::new(),
+            },
             Place::Viewer => {
                 let mut v = Vec::new();
                 if let Some(p) = project {

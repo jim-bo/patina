@@ -113,6 +113,8 @@ pub struct OpenEntry {
 
 /// View options and drafts of the browser's text fields.
 pub struct BrowserUi {
+    /// The project tab shown.
+    pub tab: crate::project_tabs::Tab,
     pub list: bool,
     pub thumb_size: f32,
     /// Last clicked slide, for shift-click ranges.
@@ -164,6 +166,7 @@ pub struct FileEntryUi {
 impl Default for BrowserUi {
     fn default() -> Self {
         Self {
+            tab: Default::default(),
             list: false,
             thumb_size: 140.0,
             anchor: None,
