@@ -166,6 +166,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::server::slide_tile,
         crate::server::slide_associated,
         crate::server::image_info,
+        crate::server::image_stats,
         crate::server::image_tile,
         crate::server::image_associated,
         crate::server::load_display,

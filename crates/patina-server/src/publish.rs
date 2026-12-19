@@ -505,6 +505,10 @@ async fn publish_routes(
         let base = format!("/api/v1/images/{image}");
         let info = p.json(&format!("{base}/info")).await?;
         p.put_json(&format!("{base}/info"), &info)?;
+        // Channel ranges, so the viewer need not read raw pixels for them.
+        if info["channels"].get("Multi").is_some() {
+            p.copy(&format!("{base}/stats"), true).await?;
+        }
         for name in info["associated"].as_array().into_iter().flatten() {
             let Some(name) = name.as_str() else { continue };
             if opts.all_associated || name == "thumbnail" {

@@ -184,6 +184,9 @@ pub struct Server {
     /// Added by code rather than found in the model folders; kept across
     /// rescans.
     pub(crate) extra_detectors: Mutex<Vec<Arc<dyn patina_core::Detector>>>,
+    /// Channel statistics of multichannel images, by file, worked out once
+    /// (`GET /api/v1/images/{i}/stats`).
+    pub(crate) channel_stats: moka::sync::Cache<String, Arc<Vec<patina_core::ChannelStats>>>,
 }
 
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
@@ -601,6 +604,7 @@ impl Server {
                 .weigher(|_, v: &TileBytes| v.1.len().try_into().unwrap_or(u32::MAX))
                 .max_capacity(TILE_CACHE_BYTES)
                 .build(),
+            channel_stats: moka::sync::Cache::builder().max_capacity(1000).build(),
         };
         s.rescan_models();
         s
@@ -3600,6 +3604,37 @@ pub(crate) async fn image_info(
 
 #[utoipa::path(
     get,
+    path = "/api/v1/images/{i}/stats",
+    tag = "pixels",
+    summary = "Intensity statistics of each channel of a multichannel image",
+    description = "Read once from a level of about a megapixel and kept, so a viewer can set channel ranges without downloading raw pixels. 404 for RGB images.",
+    params(("i" = String, Path, description = "Image id")),
+    responses((status = 200, body = Vec<patina_core::ChannelStats>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found, or an RGB image", body = ErrorBody))
+)]
+pub(crate) async fn image_stats(
+    State(st): St,
+    c: Option<Caller>,
+    UrlPath(i): UrlPath<String>,
+) -> ApiResult<Json<Vec<patina_core::ChannelStats>>> {
+    let (uri, source, _) = image_source(&st, c.as_ref(), &i).await?;
+    if source.info().channels.is_rgb() {
+        return Err(ApiError::not_found("RGB images have no channel statistics"));
+    }
+    if let Some(s) = st.channel_stats.get(&uri) {
+        return Ok(Json(s.as_ref().clone()));
+    }
+    let stats = tokio::task::spawn_blocking(move || {
+        pixels::pollster_block_on(patina_core::channel_stats(source.as_ref()))
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(ApiError::internal)?;
+    st.channel_stats.insert(uri, Arc::new(stats.clone()));
+    Ok(Json(stats))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/v1/images/{i}/tiles/{level}/{col}/{row}",
     tag = "pixels",
     summary = "One tile of an image, as JPEG (or PNG for multichannel images)",
@@ -3839,6 +3874,7 @@ pub fn api(server: Arc<Server>) -> Router {
         )
         .route(&format!("{slide}/display"), get(load_display))
         .route("/api/v1/images/{i}/info", get(image_info))
+        .route("/api/v1/images/{i}/stats", get(image_stats))
         .route(
             "/api/v1/images/{i}/tiles/{level}/{col}/{row}",
             get(image_tile),

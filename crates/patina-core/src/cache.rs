@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::{Result, SlideInfo, Tile, TileData, TileKey, TileSource};
+use crate::{ChannelStats, PatinaError, Result, SlideInfo, Tile, TileData, TileKey, TileSource};
 
 /// Something with a size in bytes, for the cache budget.
 pub trait Weigh {
@@ -149,6 +149,10 @@ pub struct CacheStats {
 pub struct CachedSource<S> {
     inner: S,
     cache: Mutex<LruCache<TileKey, Tile>>,
+    /// Tiles read for some channels only, by tile and channel list. A
+    /// remote multiplex tile has every channel at 2 bytes a pixel, so
+    /// asking the source for the few on show saves most of the transfer.
+    subsets: Mutex<LruCache<(TileKey, Vec<u32>), Tile>>,
 }
 
 impl<S: TileSource> CachedSource<S> {
@@ -156,6 +160,7 @@ impl<S: TileSource> CachedSource<S> {
         Self {
             inner,
             cache: Mutex::new(LruCache::new(budget_bytes)),
+            subsets: Mutex::new(LruCache::new(budget_bytes / 4)),
         }
     }
 
@@ -195,6 +200,29 @@ impl<S: TileSource> TileSource for CachedSource<S> {
         Ok(tile)
     }
 
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        // A whole tile already here has every channel.
+        let whole = self
+            .cache
+            .lock()
+            .expect("tile cache lock")
+            .get(&key)
+            .cloned();
+        if let Some(t) = whole {
+            return keep_channels(t, channels);
+        }
+        let k = (key, channels.to_vec());
+        if let Some(t) = self.subsets.lock().expect("tile cache lock").get(&k) {
+            return Ok(t.clone());
+        }
+        let tile = self.inner.tile_channels(key, channels).await?;
+        self.subsets
+            .lock()
+            .expect("tile cache lock")
+            .insert(k, tile.clone());
+        Ok(tile)
+    }
+
     async fn associated(&self, name: &str) -> Result<Tile> {
         self.inner.associated(name).await
     }
@@ -206,6 +234,32 @@ impl<S: TileSource> TileSource for CachedSource<S> {
     fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
         self.inner.tile_url(key, channels)
     }
+
+    async fn precomputed_stats(&self) -> Option<Vec<ChannelStats>> {
+        self.inner.precomputed_stats().await
+    }
+}
+
+/// `tile` with only `channels`, in that order; RGB tiles come back whole.
+fn keep_channels(mut tile: Tile, channels: &[u32]) -> Result<Tile> {
+    if let TileData::Channels {
+        channels: have,
+        planes,
+        ..
+    } = &mut tile.data
+    {
+        let mut kept = Vec::with_capacity(channels.len());
+        for want in channels {
+            let i = have
+                .iter()
+                .position(|c| c == want)
+                .ok_or_else(|| PatinaError::NotFound(format!("channel {want}")))?;
+            kept.push(planes[i].clone());
+        }
+        *have = channels.to_vec();
+        *planes = kept;
+    }
+    Ok(tile)
 }
 
 #[cfg(test)]
@@ -254,6 +308,72 @@ mod tests {
             },
         };
         assert!(t.weight() >= 30_000 && t.weight() < 31_000);
+    }
+
+    /// Counts whole-tile and some-channel reads of a source.
+    struct Counting {
+        inner: SyntheticSource,
+        whole: std::sync::atomic::AtomicU32,
+        some: std::sync::atomic::AtomicU32,
+    }
+
+    #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+    #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+    impl TileSource for Counting {
+        fn info(&self) -> &SlideInfo {
+            self.inner.info()
+        }
+        async fn tile(&self, key: TileKey) -> Result<Tile> {
+            self.whole
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.inner.tile(key).await
+        }
+        async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+            self.some.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.inner.tile_channels(key, channels).await
+        }
+        async fn associated(&self, name: &str) -> Result<Tile> {
+            self.inner.associated(name).await
+        }
+    }
+
+    #[test]
+    fn some_channels_are_asked_of_the_source_and_cached() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let s = CachedSource::new(
+            Counting {
+                inner: SyntheticSource::demo_multiplex(),
+                whole: 0.into(),
+                some: 0.into(),
+            },
+            64 << 20,
+        );
+        let k = TileKey::new(s.info().coarsest_level(), 0, 0);
+        let a = pollster::block_on(s.tile_channels(k, &[0, 2])).unwrap();
+        let b = pollster::block_on(s.tile_channels(k, &[0, 2])).unwrap();
+        assert_eq!(a, b);
+        let TileData::Channels {
+            channels, planes, ..
+        } = &a.data
+        else {
+            panic!("a channel tile")
+        };
+        assert_eq!((channels.as_slice(), planes.len()), (&[0, 2][..], 2));
+        // Asked of the source once, and never as a whole tile.
+        assert_eq!(
+            (s.inner().whole.load(Relaxed), s.inner().some.load(Relaxed)),
+            (0, 1)
+        );
+        // A whole tile read since serves any channels from the cache.
+        let whole = pollster::block_on(s.tile(k)).unwrap();
+        let c = pollster::block_on(s.tile_channels(k, &[1])).unwrap();
+        assert_eq!(s.inner().some.load(Relaxed), 1);
+        let (TileData::Channels { planes: all, .. }, TileData::Channels { planes: one, .. }) =
+            (&whole.data, &c.data)
+        else {
+            panic!("channel tiles")
+        };
+        assert_eq!(one[0], all[1]);
     }
 
     #[test]
