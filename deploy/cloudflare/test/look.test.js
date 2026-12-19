@@ -1,7 +1,7 @@
 // The quick look's arithmetic (public/look/look.js), with Node alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre } from "../public/look/look.js";
+import { imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre, isMarker, viewLook } from "../public/look/look.js";
 
 const info = {
   tile_size: 512,
@@ -80,3 +80,24 @@ test("multiplex tiles decode, and channels are picked by name", async () => {
   assert.deepEqual([...rgba], [0, 0, 0, 255, 100, 0, 200, 255]);
 });
 
+
+test("channel views find ORION's channels by marker", () => {
+  const names = ["01_Hoechst", "AF1", "04_CD31_Argo515", "05_CD45_Argo555L", "08_CD4_Argo572", "11_CD45RO_Argo624", "20_SMA_Argo875"];
+  assert.ok(isMarker("05_CD45_Argo555L", "CD45"));
+  assert.ok(!isMarker("05_CD45_Argo555L", "CD4"));
+  assert.ok(!isMarker("11_CD45RO_Argo624", "CD45"));
+  assert.ok(isMarker("20_SMA_Argo875", "α-SMA"));
+  assert.ok(isMarker("AF1", "Autofluorescence"));
+  const view = { name: "Overview", channels: [
+    { marker: "Hoechst", color: [255, 255, 255] }, { marker: "CD31", color: [255, 255, 0] },
+    { marker: "CD45", color: [255, 0, 255] }, { marker: "Pan-CK", color: [0, 255, 0] }, { marker: "α-SMA", color: [255, 0, 0] }] };
+  const display = { channels: names.map((_, i) => ({ min: 10 * i, max: 100 + 10 * i })) };
+  const look = viewLook(view, names, display, null);
+  assert.deepEqual(look.picks.map((p) => p.index), [0, 2, 3, 6]);
+  assert.equal(look.query, "?c=0,2,3,6");
+  assert.deepEqual(look.ranges[1], [20, 120]);
+  assert.deepEqual(look.picks[1].color, [255, 255, 0]);
+  assert.equal(look.view, "Overview");
+  // The story's H&E group is no view of these channels.
+  assert.equal(viewLook({ name: "H&E", channels: [{ marker: "Hematoxylin", color: [0, 0, 0] }, { marker: "Eosin", color: [0, 0, 0] }] }, names, display, null), null);
+});

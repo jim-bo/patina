@@ -43,6 +43,11 @@
   .nav { display: flex; align-items: center; gap: 10px; }
   .nav .name { flex: 1; text-align: center; font-size: 14px; }
   .nav .name small { display: block; color: var(--muted); font-size: 12.5px; }
+  .views { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
+  .views::-webkit-scrollbar { display: none; }
+  .views span { color: var(--muted); font-size: 12.5px; flex: none; }
+  .views button { flex: none; border: 1px solid var(--line); background: #1b2228; color: var(--ink); border-radius: 999px; padding: 6px 12px; font: 13.5px/1.2 var(--font); }
+  .views button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
   .note { font-size: 13px; color: var(--muted); text-align: center; }
   @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
 </style>
@@ -61,6 +66,7 @@
     <div class="message" id="message">Loading…</div>
   </div>
   <footer>
+    <div class="views" id="views" hidden role="group" aria-label="Channel views"></div>
     <div class="nav">
       <button type="button" id="prev" aria-label="Previous slide">‹</button>
       <div class="name" id="name">&nbsp;<small>&nbsp;</small></div>
@@ -70,7 +76,7 @@
   </footer>
 </div>
 <script type="module">
-import { QuickLook, imageId, isRgb, scaleBar, slideOverlay } from "./look.js";
+import { QuickLook, imageId, isRgb, scaleBar, slideOverlay, viewLook } from "./look.js";
 {
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
@@ -118,15 +124,49 @@ import { QuickLook, imageId, isRgb, scaleBar, slideOverlay } from "./look.js";
       $("layers").hidden = true;
       await viewer.open(img);
       showOverlay(project.id, s.id);
-      const look = viewer.look;
-      $("channels").hidden = !look;
-      $("channels").innerHTML = look
-        ? look.picks.map((p, k) => `<span><b style="background:rgb(${p.color.join(",")})"></b>${text(look.names[k])}</span>`).join("")
-        : "";
+      legend();
+      showViews(project.id, s, info);
       message(null);
     } catch (e) {
       message(`<div>This slide could not be shown here (${text(e.message)}).</div>`);
     }
+  }
+
+  // The channels on screen, with their colours.
+  function legend() {
+    const look = viewer.look;
+    $("channels").hidden = !look;
+    $("channels").innerHTML = look
+      ? look.picks.map((p, k) => `<span><b style="background:rgb(${p.color.join(",")})"></b>${text(look.names[k])}</span>`).join("")
+      : "";
+  }
+
+  // The slide's channel views (such as the authors' "Immune 1") as one-tap
+  // buttons; "Default" goes back to the quick look's own channels.
+  async function showViews(p, s, info) {
+    const box = $("views");
+    box.hidden = true;
+    box.innerHTML = "";
+    if (!viewer.look) return;
+    const enc = encodeURIComponent;
+    const display = await fetch(`/api/v1/projects/${enc(p)}/slides/${enc(s.id)}/display`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    if (slides[index]?.id !== s.id) return;
+    const names = (info.channels?.Multi?.channels ?? []).map((c) => c.name ?? "");
+    const base = viewer.look;
+    const looks = (display?.views ?? []).map((v) => viewLook(v, names, display, base)).filter(Boolean);
+    if (!looks.length) return;
+    const all = [{ ...base, view: "Default" }, ...looks];
+    box.innerHTML = `<span>Views</span>` + all.map((l, k) => `<button type="button" data-k="${k}" aria-pressed="${k === 0}">${text(l.view)}</button>`).join("");
+    box.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      viewer.setLook(all[Number(b.dataset.k)]);
+      for (const x of box.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+      legend();
+    };
+    box.hidden = false;
   }
 
   // Annotations and a picture of where the cells are, drawn over the
