@@ -29,6 +29,7 @@ pub mod home;
 pub mod markers;
 pub mod metadata_csv;
 pub mod multiplex;
+pub mod notes;
 pub mod phi_rules;
 pub mod pixel_classifier;
 pub mod project;

@@ -219,6 +219,19 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `multiplex.export-positivity` | Export positivity… | yes | yes |  | Write every cell's positive/negative call per marker and its class as CSV (stable object ids, for reader studies), with the gating beside it as JSON. |
 | `multiplex.compare` | Compare positivity | yes | yes |  | Agreement between two readers' marker calls, matched by object id: per marker agreement, Cohen's kappa and positive rates, and class agreement. |
 
+## `notes`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `notes.start` | Start notes session | yes |  |  | Start a notes session on the open slide, so the person sees your notes grouped under your name and goal in Patina's Notes panel. Optional: notes.post starts one for you. |
+| `notes.post` | Post a note | yes |  |  | Post a note about the open slide to Patina's Notes panel, where the person watching sees it live; anchored findings, questions and observations also get a numbered pin on the slide. Say what you see and why, anchor claims to where you saw them, and post findings for anything the person should check. Returns the note id and its pin number. |
+| `notes.update` | Change a note | yes |  |  | Change one of your notes. A finding a person has accepted or rejected can no longer be changed. |
+| `notes.list` | List notes | yes | yes |  | The open slide's notes and sessions: earlier sessions' findings, the person's replies to your questions, and which findings they accepted or rejected. |
+| `notes.focus` | Show where the agent is looking | yes |  |  | Draw a labelled box on the slide where you are looking now, without moving the person's view. It fades after 10 seconds; nothing is saved. |
+| `notes.end` | End notes session | yes |  |  | End your notes session on the open slide, with a closing summary. |
+| `notes.review` | Review a finding | yes |  |  | Accept or reject an agent's finding (a person only). |
+| `notes.panel` | Notes panel | yes |  |  | Show or hide the Notes panel. |
+
 ## `objects`
 
 | Command | Label | Args | Read | Notes | What it does |
@@ -463,6 +476,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.slide-panel` | Slide details |  |  |  | Show or hide the slide details panel. |
 | `view.annotation-panel` | Annotation panel |  |  |  | Show or hide the annotation and class lists. |
 | `view.annotations` | Show annotations |  |  |  | Show or hide annotations on the slide. |
+| `view.notes` | Show agent notes |  |  |  | Show or hide agent notes' pins and outlines and the agent's focus box on the slide. |
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |

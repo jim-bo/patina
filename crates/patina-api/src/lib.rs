@@ -177,6 +177,10 @@ pub enum Layer {
     ExplorePanel,
     /// Density maps drawn over the slide.
     DensityMaps,
+    /// Agent notes' pins and outlines, and the agent's focus box.
+    Notes,
+    /// The Notes panel: agents' notes, findings and questions.
+    NotesPanel,
 }
 
 /// The viewer as commands see it.
@@ -637,6 +641,16 @@ pub trait Viewer {
     fn study(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         let _ = (op, args);
         Err("reader studies are not available here".into())
+    }
+
+    // ---- Phase 15: agent notes ----
+
+    /// Run an agent-notes operation (`start`, `post`, `update`, `list`,
+    /// `focus`, `end`, `review`, `panel`; see the `notes.*` commands) on
+    /// the open slide's notes.
+    fn notes(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("agent notes are not available here".into())
     }
 
     // ---- Phase 13: public datasets ----
