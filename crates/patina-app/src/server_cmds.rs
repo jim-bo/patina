@@ -195,6 +195,42 @@ impl Extension for ServerCommands {
             .hidden()
             .describe("Accept the terms of use a server asks for (server.list shows them under terms, with their text). Only on the person's say-so: it records that they agreed. Until then nothing else on that server works; to decline, sign out (server.sign-out)."),
         );
+        // The desktop's File > Sign out…: with one server signed in, leave
+        // it; with several, show Home, where each server has its own
+        // Sign out button.
+        #[cfg(not(target_arch = "wasm32"))]
+        r.add(
+            Command::with_args(
+                "server.sign-out-menu",
+                "Sign out…",
+                Menu::File,
+                obj(json!({}), &[]),
+                |v, _| {
+                    let servers = v.servers();
+                    let signed_in: Vec<String> = servers
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|s| s["signed_in"] == true && s["local"] != true)
+                        .filter_map(|s| s["url"].as_str().map(str::to_owned))
+                        .collect();
+                    match signed_in.as_slice() {
+                        [] => Err("not signed in to any server".into()),
+                        [one] => {
+                            v.sign_out(one)?;
+                            v.notify(format!("Signed out of {one}"));
+                            Ok(json!({ "signed_out": one }))
+                        }
+                        many => {
+                            v.go("home")?;
+                            v.notify("Signed in to several servers: choose one to sign out of under Servers".into());
+                            Ok(json!({ "choose": many }))
+                        }
+                    }
+                },
+            )
+            .describe("Sign out of the server you are signed in to. With several, shows Home to choose one (or call server.sign-out with its address)."),
+        );
         // The browser build talks to one server, the page's own: File >
         // Sign out leaves it from anywhere, not only the start screen.
         #[cfg(target_arch = "wasm32")]

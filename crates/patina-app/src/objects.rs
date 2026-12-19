@@ -338,24 +338,8 @@ pub fn register(r: &mut Registry) {
     );
 
     // ---- Edit ----
-    // Redo first: Cmd+Shift+Z would otherwise also match Cmd+Z.
-    r.add(
-        Command::with_args(
-            "edit.redo",
-            "Redo",
-            Menu::Edit,
-            json!({"type": "object"}),
-            |v, _| {
-                let set = need_annotations(v)?;
-                Ok(set.redo().map_or(Value::Null, |l| json!({ "redone": l })))
-            },
-        )
-        .shortcut(cmd | shift, Key::Z)
-        .shortcut(cmd, Key::Y)
-        .needs_slide()
-        .requires(Permission::Annotate)
-        .describe("Redo the last undone annotation change."),
-    );
+    // Undo above Redo, as in every Mac app. Shortcuts are matched most
+    // specific first, so Cmd+Shift+Z still goes to Redo.
     r.add(
         Command::with_args(
             "edit.undo",
@@ -373,7 +357,45 @@ pub fn register(r: &mut Registry) {
         .describe("Undo the last annotation change, whoever made it (person, script or agent)."),
     );
     r.add(
-        Command::new("edit.copy", "Copy annotations", Menu::Edit, |v| {
+        Command::with_args(
+            "edit.redo",
+            "Redo",
+            Menu::Edit,
+            json!({"type": "object"}),
+            |v, _| {
+                let set = need_annotations(v)?;
+                Ok(set.redo().map_or(Value::Null, |l| json!({ "redone": l })))
+            },
+        )
+        .shortcut(cmd | shift, Key::Z)
+        .shortcut(cmd, Key::Y)
+        .needs_slide()
+        .requires(Permission::Annotate)
+        .describe("Redo the last undone annotation change."),
+    );
+    // Cut, Copy and Paste act on the selected annotations. In a text field
+    // the same keys edit the text instead (the Mac menu bar hands them
+    // back to the field; elsewhere egui takes them first).
+    r.add(
+        Command::with_args("edit.cut", "Cut", Menu::Edit, json!({"type": "object"}), |v, _| {
+            let set = need_annotations(v)?;
+            let ids = set.selected_ids().to_vec();
+            if ids.is_empty() {
+                return Err("select annotations to cut".into());
+            }
+            let fc = geojson::to_feature_collection(set.selected(), set.classes());
+            let (locked, missing) = locked_and_missing(set, &ids);
+            let n = set.remove(&ids, false);
+            v.copy_text(fc.to_string());
+            locked_reply("cut", n, locked, missing)
+        })
+        .shortcut(cmd, Key::X)
+        .needs_slide()
+        .requires(Permission::Annotate)
+        .describe("Cut the selected annotations: copy them to the clipboard as GeoJSON and delete them (locked ones are copied but kept)."),
+    );
+    r.add(
+        Command::new("edit.copy", "Copy", Menu::Edit, |v| {
             let Some(set) = v.annotations() else { return };
             if set.selected_ids().is_empty() {
                 v.notify("Select annotations to copy".into());
@@ -385,6 +407,19 @@ pub fn register(r: &mut Registry) {
         .shortcut(cmd, Key::C)
         .needs_slide()
         .describe("Copy the selected annotations to the clipboard as GeoJSON."),
+    );
+    r.add(
+        Command::with_args("edit.paste", "Paste", Menu::Edit, json!({"type": "object"}), |v, _| {
+            let text = v
+                .clipboard_text()
+                .filter(|t| t.trim_start().starts_with(['{', '[']))
+                .ok_or("nothing to paste: the clipboard holds no annotations (GeoJSON)")?;
+            import_text(v, &text, "Paste")
+        })
+        .shortcut(cmd, Key::V)
+        .needs_slide()
+        .requires(Permission::Annotate)
+        .describe("Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids."),
     );
     r.add(
         Command::with_args(

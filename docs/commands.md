@@ -101,9 +101,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `edit.redo` | Redo | yes |  |  | Redo the last undone annotation change. |
 | `edit.undo` | Undo | yes |  |  | Undo the last annotation change, whoever made it (person, script or agent). |
-| `edit.copy` | Copy annotations |  |  | not an MCP tool | Copy the selected annotations to the clipboard as GeoJSON. |
+| `edit.redo` | Redo | yes |  |  | Redo the last undone annotation change. |
+| `edit.cut` | Cut | yes |  |  | Cut the selected annotations: copy them to the clipboard as GeoJSON and delete them (locked ones are copied but kept). |
+| `edit.copy` | Copy |  |  | not an MCP tool | Copy the selected annotations to the clipboard as GeoJSON. |
+| `edit.paste` | Paste | yes |  |  | Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids. |
 | `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. |
 | `edit.select-all` | Select all annotations |  |  |  | Select every annotation. |
 | `edit.escape` | Cancel and clear selection |  |  | not an MCP tool | Cancel the shape being drawn and clear the selection. |
@@ -420,6 +422,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `server.sign-in-device` | Sign in with a code | yes |  | desktop only | Sign in with a device code, for when there is no browser here (headless, over SSH, an agent). Returns user_code and verification_uri: tell the person to open the address and type the code, then sign in there with single sign-on or a password. The server shows as signed in (server.list) once they approve; codes last 10 minutes. |
 | `server.sign-out` | Sign out of a server | yes |  |  | Sign out of a server and forget its sign-in. |
 | `server.accept-terms` | Accept a server's terms of use | yes |  |  | Accept the terms of use a server asks for (server.list shows them under terms, with their text). Only on the person's say-so: it records that they agreed. Until then nothing else on that server works; to decline, sign out (server.sign-out). |
+| `server.sign-out-menu` | Sign out… | yes |  |  | Sign out of the server you are signed in to. With several, shows Home to choose one (or call server.sign-out with its address). |
 | `server.list` | Servers | yes | yes |  | The servers the app knows: URL, name, login, whether signed in, and any error. |
 | `server.projects` | Server projects | yes | yes |  | The projects on a server you may see, with group, permission level, owner and what you may do in each. |
 | `server.new-project` | New server project | yes |  |  | Create a project on a server, in one of your groups, and open it. |
