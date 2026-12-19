@@ -610,6 +610,29 @@ fn unsupported<T>(what: &str) -> Result<T> {
     )))
 }
 
+/// Which part of a slide's detections to fetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetectionPart {
+    /// The whole set, in the compact form.
+    All,
+    /// Outlines, classes and runs, without measurements: enough to draw.
+    Outlines,
+    /// The measurements alone, by detection id
+    /// ([`crate::Detections::attach_values`]).
+    Values,
+}
+
+impl DetectionPart {
+    /// The `?format=4&part=` query that asks a server for it.
+    pub fn query(self) -> &'static str {
+        match self {
+            Self::All => "format=4",
+            Self::Outlines => "format=4&part=outlines",
+            Self::Values => "format=4&part=values",
+        }
+    }
+}
+
 /// A place that keeps projects.
 ///
 /// The organising calls (datasets, tags, key-values, queries, display
@@ -673,8 +696,25 @@ pub trait ProjectStore: MaybeSendSync {
     /// page's own session, so a slide can show while a large set (ORION's
     /// is 73 MB) is still on its way. `None`: read them with
     /// [`Self::load_detections`].
-    fn detections_url(&self, _project: &ProjectId, _slide: &SlideId) -> Option<String> {
+    fn detections_url(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _part: DetectionPart,
+    ) -> Option<String> {
         None
+    }
+
+    /// One part of the slide's detections (see [`DetectionPart`]), read
+    /// as [`Self::load_detections`] reads the whole set. `None` when the
+    /// store keeps no parts.
+    async fn load_detection_part(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _part: DetectionPart,
+    ) -> Result<Option<Vec<u8>>> {
+        Ok(None)
     }
 
     /// Replace the slide's stored detections; `None` deletes them.

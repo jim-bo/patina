@@ -3070,7 +3070,7 @@ pub(crate) async fn set_thumbnail(
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
     summary = "A slide's stored detections (an opaque blob the app writes)",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("format" = Option<u32>, Query, description = "4: the same set in the compact form (version 4), about two thirds the size once compressed; the stored form otherwise")),
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("format" = Option<u32>, Query, description = "4: the same set in the compact form (version 4), about two thirds the size once compressed; the stored form otherwise"), ("part" = Option<String>, Query, description = "With format=4: outlines (the set without its measurements, for drawing first) or values (the measurements alone, matched by detection id)")),
     responses((status = 200, description = "The detections; 204 when there are none", content_type = "application/octet-stream"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn get_detections(
@@ -3082,8 +3082,19 @@ pub(crate) async fn get_detections(
     let (_, _, h) = st.visible(&c.user, &p)?;
     match h.store.load_detections(&p_id(&h), &s).await? {
         Some(data) if q.format == Some(4) => {
+            let part = q.part.clone();
+            let encode: fn(&patina_core::Detections) -> Vec<u8> = match part.as_deref() {
+                None | Some("") => patina_core::Detections::encode_compact,
+                Some("outlines") => patina_core::Detections::encode_compact_outlines,
+                Some("values") => patina_core::Detections::encode_values,
+                Some(other) => {
+                    return Err(ApiError::bad(format!(
+                        "part is outlines or values, not {other}"
+                    )));
+                }
+            };
             let data = tokio::task::spawn_blocking(move || {
-                patina_core::Detections::decode(&data).map(|d| d.encode_compact())
+                patina_core::Detections::decode(&data).map(|d| encode(&d))
             })
             .await
             .map_err(ApiError::internal)?
@@ -3445,6 +3456,10 @@ pub(crate) async fn slide_info(
 pub(crate) struct DetectionsQuery {
     #[serde(default)]
     format: Option<u32>,
+    /// With `format=4`: `outlines` (no measurements) or `values` (the
+    /// measurements alone, by id).
+    #[serde(default)]
+    part: Option<String>,
 }
 
 #[derive(Deserialize)]

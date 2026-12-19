@@ -14,8 +14,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use patina_core::project::{
-    AnnotationSet, Dataset, DatasetId, DisplaySettings, NewSlide, ProjectId, ProjectInfo,
-    ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+    AnnotationSet, Dataset, DatasetId, DetectionPart, DisplaySettings, NewSlide, ProjectId,
+    ProjectInfo, ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::{
     Access, CachedSource, GroupRole, JobStatus, PatinaError, PermissionLevel, Result, RevisionInfo,
@@ -1266,15 +1266,40 @@ impl ProjectStore for ServerStore {
         }
     }
 
-    fn detections_url(&self, project: &ProjectId, slide: &SlideId) -> Option<String> {
+    fn detections_url(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        part: DetectionPart,
+    ) -> Option<String> {
         // A token can't ride on a plain URL; the browser's cookie can.
         self.token.is_empty().then(|| {
             format!(
-                "{}/api/v1{}/detections?format=4",
+                "{}/api/v1{}/detections?{}",
                 self.base,
-                Self::s(project, slide)
+                Self::s(project, slide),
+                part.query()
             )
         })
+    }
+
+    async fn load_detection_part(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        part: DetectionPart,
+    ) -> Result<Option<Vec<u8>>> {
+        match self.raw(
+            "GET",
+            &format!("{}/detections?{}", Self::s(project, slide), part.query()),
+            None,
+        ) {
+            Ok(data) if data.is_empty() => Ok(None),
+            Ok(data) => Ok(Some(data)),
+            // Older servers and snapshots have no parts.
+            Err(PatinaError::NotFound(_) | PatinaError::Unsupported(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     async fn save_detections(
