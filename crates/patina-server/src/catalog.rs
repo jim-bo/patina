@@ -25,7 +25,7 @@ use std::sync::Arc;
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use patina_catalog::{Ctl, Entry, Lock, LockRow, api, layers_onto};
+use patina_catalog::{Ctl, Entry, Lock, LockRow, api, layers_onto, views_onto};
 use patina_core::setup::RegisterRequest;
 use patina_core::{Action, JobStatus, Progress};
 use serde::{Deserialize, Serialize};
@@ -416,6 +416,15 @@ impl Server {
                     stopped = pr.cancelled();
                     layer_out = out;
                 }
+                // Channel views from the publisher's Minerva story: a
+                // failure to read it leaves the slides as they are.
+                let mut views_out = None;
+                if entry.views.is_some() && !on.is_empty() && !stopped {
+                    pr.set_message("Adding channel views");
+                    if let Ok((h, _g, _)) = rt.block_on(st.writable(&user, &p, Action::Organise)) {
+                        views_out = views_onto(&h.store, &p_id(&h), &entry, &lock, &on);
+                    }
+                }
                 let result = json!({
                     "dataset": entry.id,
                     "version": lock.version,
@@ -425,6 +434,7 @@ impl Server {
                     "errors": errors,
                     "phi": if phi_check { "checking" } else { patina_core::setup::PUBLIC_SOURCE },
                     "layers": layer_out,
+                    "views": views_out,
                     "stopped": stopped,
                 });
                 st.audit(&user, "catalog_load", Some(&p), None, result.clone());

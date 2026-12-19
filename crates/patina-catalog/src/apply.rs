@@ -339,3 +339,63 @@ fn ucum(unit: &str) -> String {
         u => u.to_owned(),
     }
 }
+
+/// Put the dataset's channel views (see [`crate::Views`]) on project
+/// slides, given as (project slide id, slide name in the lock): the
+/// Minerva story is read once and its groups saved with each matching
+/// slide's display settings, replacing views from the same story and
+/// keeping the rest of the display. None when the dataset has no views or
+/// none of the slides takes them.
+pub fn views_onto(
+    store: &dyn ProjectStore,
+    p: &patina_core::project::ProjectId,
+    entry: &Entry,
+    lock: &Lock,
+    slides: &[(String, String)],
+) -> Option<Value> {
+    let spec = entry.views.as_ref()?;
+    let todo: Vec<&String> = slides
+        .iter()
+        .filter(|(_, name)| {
+            lock.rows.iter().any(|r| {
+                r.role == "slide"
+                    && &r.slide == name
+                    && (spec.stain.is_empty() || r.stain == spec.stain)
+            })
+        })
+        .map(|(sid, _)| sid)
+        .collect();
+    if todo.is_empty() {
+        return None;
+    }
+    let views = crate::resolve::get_text(&crate::resolve::agent(), &spec.minerva, 8 << 20)
+        .and_then(|t| patina_core::minerva_views(&t, &spec.minerva));
+    let views = match views {
+        Ok(v) => v,
+        Err(e) => return Some(json!({"from": spec.minerva, "views": [], "slides": 0, "error": e})),
+    };
+    let mut done = 0usize;
+    let mut failed = Vec::new();
+    for sid in todo {
+        let r = pollster::block_on(store.load_display(p, sid)).and_then(|d| {
+            let mut d = d.unwrap_or(patina_core::DisplaySettings {
+                adjust: patina_core::DisplayAdjust::IDENTITY,
+                channels: Vec::new(),
+                views: Vec::new(),
+            });
+            d.views.retain(|v| v.source != spec.minerva);
+            d.views.extend(views.iter().cloned());
+            pollster::block_on(store.save_display(p, std::slice::from_ref(sid), Some(&d)))
+        });
+        match r {
+            Ok(()) => done += 1,
+            Err(e) => failed.push(json!({"slide": sid, "error": e.to_string()})),
+        }
+    }
+    Some(json!({
+        "from": spec.minerva,
+        "views": views.iter().map(|v| v.name.clone()).collect::<Vec<_>>(),
+        "slides": done,
+        "failed": failed,
+    }))
+}

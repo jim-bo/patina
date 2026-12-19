@@ -10,6 +10,7 @@ mod builtin;
 mod catalog;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod catalog_add;
+mod channel_views;
 mod channels_ui;
 mod compare_cmds;
 mod decode;

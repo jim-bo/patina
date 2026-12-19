@@ -164,6 +164,7 @@ fn export_and_import_round_trip() {
             ..DisplayAdjust::IDENTITY
         },
         channels: Vec::new(),
+        views: Vec::new(),
     };
     block_on(lib1.save_display(&p, std::slice::from_ref(&s), Some(&display))).unwrap();
     block_on(lib1.set_thumbnail(&p, &s, b"png")).unwrap();

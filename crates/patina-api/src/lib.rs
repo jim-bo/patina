@@ -228,6 +228,15 @@ pub trait Viewer {
     /// Replace the channel displays. Must have one entry per channel;
     /// returns an error otherwise or when no multichannel slide is open.
     fn set_channel_displays(&mut self, displays: Vec<ChannelDisplay>) -> Result<(), String>;
+    /// The open slide's channel views (named channel sets, such as
+    /// "Immune 1"), saved with its display settings.
+    fn channel_views(&self) -> Vec<patina_core::ChannelView> {
+        Vec::new()
+    }
+    /// Replace the open slide's channel views.
+    fn set_channel_views(&mut self, _views: Vec<patina_core::ChannelView>) -> Result<(), String> {
+        Err("channel views are not available here".into())
+    }
     /// Intensity statistics per channel, once they have been read from a
     /// low-resolution level. `None` while loading and for RGB slides.
     fn channel_stats(&self) -> Option<Vec<ChannelStats>>;

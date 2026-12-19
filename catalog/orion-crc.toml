@@ -73,3 +73,9 @@ format = "cell-table"
 becomes = "detections"
 description = "Every cell the authors segmented on the Orion image, with its mean intensity in each of the 19 channels: drawn as the ellipse its axes describe (the table holds no outlines)."
 method = "The authors' MCMICRO run: each cell's mask, then its mean intensity in every channel inside it"
+
+# The authors' Minerva stories (one per case, all with the same channel
+# groups: Overview, Immune 1-3, Autofluorescence) become one-tap views.
+[views]
+minerva = "https://labsyspharm.github.io/orion-crc/minerva/P37_S76_01-CRC33_01/index.html"
+stain = "Orion 19-channel IF"

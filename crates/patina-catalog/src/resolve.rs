@@ -42,7 +42,7 @@ pub(crate) fn agent() -> ureq::Agent {
         .new_agent()
 }
 
-fn get_text(agent: &ureq::Agent, url: &str, limit: u64) -> Result<String, String> {
+pub(crate) fn get_text(agent: &ureq::Agent, url: &str, limit: u64) -> Result<String, String> {
     let resp = agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
     let mut s = String::new();
     resp.into_body()

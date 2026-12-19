@@ -33,7 +33,7 @@ pub mod table;
 
 pub mod cli;
 
-pub use apply::{Ctl, layers_onto};
+pub use apply::{Ctl, layers_onto, views_onto};
 pub use fetch::{FetchOutcome, bytes_needed, check_space, destination, fetch, free_space};
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
@@ -140,6 +140,24 @@ pub struct Entry {
     /// Annotation layers made for the slides (see [`layers`]).
     #[serde(default)]
     pub layers: Vec<Layer>,
+    /// Channel views for the dataset's multiplex slides, read from the
+    /// publisher's Minerva story when the slides are loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<Views>,
+}
+
+/// Where a dataset's channel views come from: a Minerva story (an HTAN
+/// viewer page) whose channel groups, such as "Immune 1", become one-tap
+/// views on each slide (see [`patina_core::views`]). Views name markers,
+/// so one story serves every case of a panel.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Views {
+    /// The story's `index.html` or `exhibit.json`.
+    pub minerva: String,
+    /// Only slides of this stain get the views; empty for every slide.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stain: String,
 }
 
 /// Where the dataset lives.

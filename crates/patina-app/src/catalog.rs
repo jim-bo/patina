@@ -540,7 +540,7 @@ fn add_to_project<H: CatalogHost>(
         .iter()
         .find(|e| e.id == id)
         .cloned();
-    let layers = match &entry {
+    let (layers, views) = match &entry {
         Some(entry) => {
             let chosen = pick_layers(entry, args)?;
             let on: Vec<(String, String)> = ids
@@ -548,9 +548,13 @@ fn add_to_project<H: CatalogHost>(
                 .cloned()
                 .zip(rows.iter().map(|r| r.slide.clone()))
                 .collect();
-            run_layers(h, entry, &lock, &chosen, &on, config, args)?
+            let views = patina_catalog::views_onto(store.as_ref(), &p, entry, &lock, &on);
+            (
+                run_layers(h, entry, &lock, &chosen, &on, config, args)?,
+                views,
+            )
         }
-        None => json!([]),
+        None => (json!([]), None),
     };
     // Asked to check: a server checks slides as they are added; on this
     // computer the check runs here, one slide after another.
@@ -580,6 +584,7 @@ fn add_to_project<H: CatalogHost>(
         "ids": ids,
         "phi": phi,
         "layers": layers,
+        "views": views,
         "datasets": counts,
         "skipped": skipped.iter().map(|r| r.slide.as_str()).collect::<Vec<_>>(),
         "metadata_source": source,
@@ -697,6 +702,25 @@ fn add_layer<H: CatalogHost>(
 
 /// ", with Tumour contours on 111 slides (2,021 shapes)" for each layer
 /// added, for the window's message.
+/// What a channel-views run did, for a load's message.
+pub(crate) fn views_message(v: &Value) -> String {
+    match v["error"].as_str() {
+        Some(e) => format!(", channel views not read ({e})"),
+        None => format!(
+            ", with channel views ({}) on {} slides",
+            v["views"]
+                .as_array()
+                .map(|a| a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "))
+                .unwrap_or_default(),
+            v["slides"].as_u64().unwrap_or(0)
+        ),
+    }
+}
+
 pub(crate) fn layer_message(out: &[Value]) -> String {
     let mut m = String::new();
     for l in out {
@@ -1099,7 +1123,7 @@ impl CatalogPanel {
                         out.errors.join("; ")
                     ));
                 }
-                if !layers.is_empty() {
+                if !layers.is_empty() || entry.views.is_some() {
                     let listed = crate::loader::block_on(
                         patina_core::project::ProjectStore::list_slides(store.as_ref(), &pid),
                     )
@@ -1112,6 +1136,11 @@ impl CatalogPanel {
                                 .map(|r| (s.id.clone(), r.slide.clone()))
                         })
                         .collect();
+                    if let Some(v) =
+                        patina_catalog::views_onto(store.as_ref(), &pid, &entry, &lock, &on)
+                    {
+                        msg.push_str(&views_message(&v));
+                    }
                     let (out, _) = layers_onto(
                         store.as_ref(),
                         &pid,

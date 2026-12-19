@@ -550,6 +550,9 @@ pub struct DisplaySettings {
     pub adjust: crate::DisplayAdjust,
     #[serde(default)]
     pub channels: Vec<crate::ChannelDisplay>,
+    /// Named channel sets shown with one tap (see [`crate::views`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<crate::ChannelView>,
 }
 
 /// Something removed from a project, kept so it can be recovered by hand.

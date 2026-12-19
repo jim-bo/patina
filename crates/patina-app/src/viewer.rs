@@ -310,6 +310,8 @@ struct OpenSlide {
     info: SlideInfo,
     /// Colours and ranges for multichannel slides; empty for RGB.
     displays: Vec<ChannelDisplay>,
+    /// Named channel sets shown with one tap, saved with the display.
+    views: Vec<patina_core::ChannelView>,
     /// Goes up on every display change; tiles on the GPU blended with an
     /// older generation are drawn until their replacements arrive.
     generation: u64,
@@ -385,6 +387,7 @@ impl OpenSlide {
             info: source.info().clone(),
             source,
             displays,
+            views: Vec::new(),
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
             explore: Default::default(),
@@ -1233,6 +1236,7 @@ impl State {
         Some(patina_core::DisplaySettings {
             adjust: self.adjust,
             channels: s.displays.clone(),
+            views: s.views.clone(),
         })
     }
 
@@ -1243,6 +1247,7 @@ impl State {
         match d {
             Some(d) => {
                 self.adjust = d.adjust.clamped();
+                s.views = d.views;
                 if !d.channels.is_empty() && d.channels.len() == s.displays.len() {
                     s.set_displays(d.channels.into_iter().map(sanitise).collect());
                     s.displays_edited = true;
@@ -1250,6 +1255,7 @@ impl State {
             }
             None => {
                 self.adjust = DisplayAdjust::IDENTITY;
+                s.views.clear();
                 let defaults = ChannelDisplay::defaults(&s.info().channels);
                 s.set_displays(defaults);
                 s.displays_edited = false;
@@ -3677,6 +3683,22 @@ impl Viewer for State {
             .unwrap_or_default()
     }
 
+    fn channel_views(&self) -> Vec<patina_core::ChannelView> {
+        self.slide
+            .as_ref()
+            .map(|s| s.views.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_channel_views(&mut self, views: Vec<patina_core::ChannelView>) -> Result<(), String> {
+        let s = self.slide.as_mut().ok_or("no slide open")?;
+        if s.displays.is_empty() {
+            return Err("this slide has no separate channels".into());
+        }
+        s.views = views;
+        Ok(())
+    }
+
     fn set_channel_displays(&mut self, displays: Vec<ChannelDisplay>) -> Result<(), String> {
         let s = self.slide.as_mut().ok_or("no slide open")?;
         if s.displays.is_empty() {
@@ -4988,6 +5010,11 @@ impl ViewerApp {
         let mut displays = s.displays.clone();
         let stats = s.stats.clone();
         let mut selected = st.selected_channel;
+        let names: Vec<String> = infos.iter().map(|c| c.name.clone()).collect();
+        let views: Vec<patina_core::ChannelView> =
+            s.views.iter().filter(|v| v.fits(&names)).cloned().collect();
+        let shown_view = crate::channel_views::current(&views, &names, &displays);
+        let mut view_pick = None;
         let preset = crate::channels_ui::show(
             ui,
             crate::channels_ui::Panel {
@@ -4998,11 +5025,24 @@ impl ViewerApp {
                 displays: &mut displays,
                 selected: &mut selected,
                 filter: &mut st.channel_filter,
+                views: &views,
+                shown_view: shown_view.as_deref(),
+                view_pick: &mut view_pick,
             },
         );
         st.selected_channel = selected;
         if let Err(e) = st.set_channel_displays(displays) {
             st.notice = Some(e);
+        }
+        // A view button runs the same command agents use.
+        if let Some(name) = view_pick
+            && let Err(e) = self.registry.call(
+                "channels.view",
+                &mut self.state,
+                &serde_json::json!({"name": name}),
+            )
+        {
+            self.state.notice = Some(e);
         }
         // The buttons run the same commands agents and menus use.
         if let Some(p) = preset {

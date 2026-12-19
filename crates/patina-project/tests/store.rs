@@ -258,6 +258,14 @@ fn everything_survives_closing_and_reopening() {
                 };
                 2
             ],
+            views: vec![patina_core::ChannelView {
+                name: "Immune 1".into(),
+                channels: vec![patina_core::ViewChannel {
+                    marker: "CD3e".into(),
+                    color: [0, 0, 255],
+                }],
+                source: "https://example.test/story".into(),
+            }],
         };
         block_on(store.save_display(&p, std::slice::from_ref(&id), Some(&settings))).unwrap();
         block_on(store.save_annotations(
@@ -286,6 +294,7 @@ fn everything_survives_closing_and_reopening() {
     assert!(!s.details.created_at.is_empty());
     let d = block_on(store.load_display(&p, &id)).unwrap().unwrap();
     assert_eq!(d.adjust.brightness, 0.1);
+    assert_eq!(d.views[0].name, "Immune 1");
     assert_eq!(
         block_on(store.load_annotations(&p, &id)).unwrap().revision,
         1

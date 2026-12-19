@@ -91,11 +91,14 @@ async function display(p, s) {
       ? { color: PALETTE[i % PALETTE.length], min, max, gamma: 1, visible: false }
       : { color: look.picks[k].color, min: look.ranges[k][0], max: look.ranges[k][1], gamma: 1, visible: true };
   });
+  // Keep what the load saved with the display (channel views from the
+  // publisher's Minerva story).
+  const had = await api("GET", `/api/v1/projects/${enc(p)}/slides/${enc(s.id)}/display`);
   await api("PUT", `/api/v1/projects/${enc(p)}/display`, {
     slides: [s.id],
-    settings: { adjust: { brightness: 0, contrast: 1, gamma: 1 }, channels },
+    settings: { adjust: { brightness: 0, contrast: 1, gamma: 1 }, channels, views: had?.views ?? [] },
   });
-  console.log(`  display of ${s.name}: ${look.names.join(", ")}`);
+  console.log(`  display of ${s.name}: ${look.names.join(", ")}${had?.views?.length ? `; views ${had.views.map((v) => v.name).join(", ")}` : ""}`);
 }
 
 let failures = 0;
@@ -113,6 +116,7 @@ for (const row of rows()) {
     console.log(`  layer ${l.layer}: ${l.shapes} on ${l.slides} slide(s)${l.failed?.length ? `, failed ${JSON.stringify(l.failed)}` : ""}`);
     failures += l.failed?.length ?? 0;
   }
+  if (r.views) console.log(`  channel views: ${r.views.error ?? `${r.views.views.join(", ")} on ${r.views.slides} slide(s)`}`);
   if (job.state !== "done" || r.failed) {
     console.error(`  ${job.state}: ${job.error ?? JSON.stringify(r.errors ?? [])}`);
     failures += 1;

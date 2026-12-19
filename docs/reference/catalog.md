@@ -215,6 +215,28 @@ CRC33_01's table (223 MB) gives 443,514 cells; reading it takes a few
 seconds. The ellipses line up with the Hoechst nuclei (checked on CRC33_01,
 2026-12-18).
 
+### Channel views from a Minerva story
+
+Many multiplex datasets from the Human Tumor Atlas Network come with a
+Minerva story, a web viewer page whose channel groups ("Overview",
+"Immune 1": Hoechst, CD45RO, CD20, CD3e, PD-1, and so on) show the panel a
+few markers at a time. An entry that names its story gets those groups as
+one-tap **channel views** on each slide it loads (the Views row of the
+channel panel; `channels.views` and `channels.view` for agents):
+
+```toml
+[views]
+minerva = "https://labsyspharm.github.io/orion-crc/minerva/P37_S76_01-CRC33_01/index.html"
+stain = "Orion 19-channel IF"   # only slides of this stain; leave out for all
+```
+
+The story is read once per load (its `index.html` or `exhibit.json`).
+Views name markers, not channel numbers, so one story serves every case of
+a panel: `CD45` finds `05_CD45_Argo555L`, `α-SMA` finds `20_SMA_Argo875` and
+`Autofluorescence` finds `AF1`. A group with too few of its markers on a
+slide (the story's H&E group on an immunofluorescence slide) is not shown.
+If the story cannot be read the load goes on without views and says why.
+
 Importing a whole dataset as a project with cases (patients) on your own
 computer still waits for the bulk import pipeline (Phase 12a). On a Patina
 server it is one command, below.
