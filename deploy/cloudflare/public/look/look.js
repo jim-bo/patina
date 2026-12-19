@@ -185,6 +185,43 @@ export async function multiplexLook(base, image, info, headers = {}) {
   return { picks, query, ranges, names: picks.map((p) => names[p.index]) };
 }
 
+/** A name reduced for comparing: ASCII letters and digits, lower case, so
+ * `α-SMA` is `sma` and `Ki-67` is `ki67` (as patina-core's views). */
+const markerKey = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Whether a channel called `name` is `marker`: the whole name, or one of
+ * its parts split at `_` or spaces (`05_CD45_Argo555L` is CD45, not CD4);
+ * Autofluorescence also matches `AF1`. */
+export function isMarker(name, marker) {
+  const m = markerKey(marker);
+  if (!m) return false;
+  if (markerKey(name) === m) return true;
+  return String(name ?? "")
+    .split(/[_ ]/)
+    .map(markerKey)
+    .some((p) => p === m || (m === "autofluorescence" && /^af\d*$/.test(p)));
+}
+
+/** A saved channel view (`{name, channels: [{marker, color}]}`) as a look
+ * for an image with channels `names`, with each channel's range from the
+ * slide's saved display when it has one, else from `fallback` (a look whose
+ * ranges are known). Null when fewer than two of its markers are there. */
+export function viewLook(view, names, display, fallback) {
+  const picks = [];
+  for (const c of view.channels ?? []) {
+    const i = names.findIndex((n) => isMarker(n, c.marker));
+    if (i >= 0 && !picks.some((p) => p.index === i)) picks.push({ index: i, color: c.color });
+  }
+  if (picks.length < Math.min(2, (view.channels ?? []).length) || !picks.length) return null;
+  const ranges = picks.map((p) => {
+    const d = display?.channels?.[p.index];
+    if (d && d.max > d.min) return [d.min, d.max];
+    const k = fallback?.picks?.findIndex((q) => q.index === p.index) ?? -1;
+    return k >= 0 ? fallback.ranges[k] : [0, 65535];
+  });
+  return { picks, query: `?c=${picks.map((p) => p.index).join(",")}`, ranges, names: picks.map((p) => names[p.index]), view: view.name };
+}
+
 /** A canvas showing a channel tile in a look. */
 export function channelCanvas(buf, look) {
   const tile = decodeChannels(buf);
@@ -302,6 +339,16 @@ export class QuickLook {
     this.bind();
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
+  }
+
+  /** Show the multiplex image with another look (see [`viewLook`]):
+   * its tiles are read again. */
+  setLook(look) {
+    if (!this.look || !look) return;
+    this.look = look;
+    this.tiles.clear();
+    this.queue = [];
+    this.draw();
   }
 
   /** Show an image by id; resolves once its info has loaded. */
