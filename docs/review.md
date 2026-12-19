@@ -73,6 +73,28 @@ While a review runs, signing off or sending for a second look opens the next
 undecided slide. A slide that was never checked has no sheet; the panel shows
 the four decisions below instead, so queues for other purposes work as before.
 
+### Suggested answers and slides with nothing found
+
+On a large review an agent can triage first. It reads each sheet (masked
+values and reasons only) and **suggests** answers with a sentence of
+reasoning (`review.suggest`; `suggest_answers` on a server). A suggestion
+is not an answer. The item shows "Suggested: Pen mark: keep", the reason
+and who suggested it, with **Accept** beside it; **Accept N suggested
+answers** under the sections takes every suggestion on an item the
+reviewer has not answered (`review.accept-suggestions`). Answers the
+reviewer gave stay, and the reviewer still signs off. Suggestions are kept
+as the slide pair `review.suggestions`; `outcome.suggested` counts those
+waiting.
+
+A slide the check found nothing on has an empty sheet. My work offers
+**Sign off N slides with nothing found** for each project with such slides
+in the person's own cases (`work.sign-off-clean`; `review.sign-off-clean`
+for the open project; `POST .../review/sign-off-clean` on a server). Each
+is signed off as `deidentified` exactly as Sign off would, with the person
+as signer and in the audit log. Slides with any finding, not checked,
+checked under older rules or already signed off are skipped with the
+reason. It is a person's step: agents are refused.
+
 Sign-off is the only way a person sets `deidentified`, and only a person
 signs off: agents and scripts can read the sheet (`review.sheet`, and
 `review_sheet` on a server) but `review.answer`, `review.sign-off` and
@@ -244,6 +266,9 @@ run a review or read one:
 | `review.sign-off` | Optional `note`, `slide`, `advance`; a person only |
 | `review.second-look` | Decision `unsure` with an optional `note`; a person only |
 | `review.note` | Keep the reviewer's `note` on the slide without deciding anything |
+| `review.suggest` | `suggestions`: `{key, answer, why}` (answer null takes one back), optional `slide`: suggested answers for the reviewer; agents may |
+| `review.accept-suggestions` | Optional `keys`, `slide`: take the suggestions on unanswered items as answers; a person only |
+| `review.sign-off-clean` | Optional `slides` (default every slide of the open project), `note`: sign off the slides whose check found nothing; a person only |
 | `review.second-check` | `verdict` `confirm` or `send_back` (with a `note`), optional `slide`: a second reviewer's check of a sign-off ([workflows.md](workflows.md)); a person only |
 | `review.make-copy` | Optional `slide`: make a de-identified copy of a signed-off slide and add it to the project |
 | `review.show-item` | `key`: zoom to a mark and select its box |
@@ -267,6 +292,8 @@ can be finished in the desktop viewer and the other way round.
 | `GET .../review/sheet?slide=` | `review_sheet` | One slide's decision sheet, as `review.sheet` returns it |
 | `GET .../review/values?slide=` | | The real values of its metadata fields, for the person reviewing in the viewer (needs the right to annotate; audited as `review_values`) |
 | `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
+| `POST .../review/suggest` | `suggest_answers` | `slide`, `suggestions`: `{key, answer, why}`; suggested answers the reviewer accepts or overrules; audited as `review_suggest` |
+| `POST .../review/sign-off-clean` | (none) | `slides` (at most 1000), optional `note`: sign off those whose check found nothing; refused to agents; each audited as `review_sign_off` with `clean: true` |
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
 | `POST .../review/copy` | (none) | `slide`: make a de-identified copy of a signed-off slide in the server's data folder and add it to the project as `deidentified`; needs the right to organise; audited as `review_copy`. The reply names the file, never the folder |
 | `POST .../review/second-check` | (none) | `slide`, `verdict`, `note`: someone other than the signer confirms the sign-off or sends it back (status back to `flagged`); audited as `review_second_check` |

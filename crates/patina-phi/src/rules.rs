@@ -72,6 +72,14 @@ pub struct Rules {
 /// The rules shipped with Patina.
 pub const DEFAULT_RULES: &str = include_str!("../rules/default.toml");
 
+/// Rules for certifying files that went through a de-identification
+/// pipeline: any associated image left in them is a finding
+/// (`rules/submission.toml`). Used by name as a site file.
+pub const SUBMISSION_RULES: &str = include_str!("../rules/submission.toml");
+
+/// Rule sets shipped with Patina that can be named instead of a file.
+pub const NAMED: [(&str, &str); 1] = [("submission", SUBMISSION_RULES)];
+
 impl Rules {
     /// The default rules alone.
     pub fn default_rules() -> Self {
@@ -115,6 +123,20 @@ impl Rules {
         d.rules = rules;
         d.patterns.extend(site.patterns);
         Ok(d)
+    }
+
+    /// The rules a setting names: empty or `default` for the defaults, a
+    /// shipped set by name (see [`NAMED`]), or the path of a site file.
+    pub fn load(spec: &str) -> Result<Self, String> {
+        let spec = spec.trim();
+        if spec.is_empty() || spec == "default" {
+            return Ok(Self::default_rules());
+        }
+        if let Some((_, text)) = NAMED.iter().find(|(n, _)| *n == spec) {
+            return Self::with_site(text);
+        }
+        let text = std::fs::read_to_string(spec).map_err(|e| format!("{spec}: {e}"))?;
+        Self::with_site(&text)
     }
 
     /// The first rule that matches a location.

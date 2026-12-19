@@ -12,8 +12,8 @@ use crate::error::ErrorBody;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Path as UrlPath, State};
-use axum::routing::post;
+use axum::extract::{Path as UrlPath, Query, State};
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::project::ProjectStore;
 use patina_core::{Action, JobStatus, Progress};
@@ -34,11 +34,26 @@ use crate::server::{Caller, Server, St, p_id};
 pub struct PhiConfig {
     /// Check every slide added to a project (default true).
     pub check_on_add: bool,
+    /// The rules the check runs under: empty for Patina's defaults,
+    /// `submission` for files a de-identification pipeline made (any label,
+    /// macro, thumbnail or other image left in them is a finding), or the
+    /// path of a site rules file, which goes in front of the defaults.
+    pub rules: String,
 }
 
 impl Default for PhiConfig {
     fn default() -> Self {
-        Self { check_on_add: true }
+        Self {
+            check_on_add: true,
+            rules: String::new(),
+        }
+    }
+}
+
+impl PhiConfig {
+    /// The rules this config names.
+    pub fn load_rules(&self) -> Result<Rules, String> {
+        Rules::load(&self.rules).map_err(|e| format!("[phi] rules: {e}"))
     }
 }
 
@@ -178,7 +193,7 @@ impl Server {
         if !patina_slide::is_stream_url(uri) && !Path::new(uri).exists() {
             return Err("not a file on this server".into());
         }
-        let rules = Rules::default_rules();
+        let rules = self.config().phi.load_rules()?;
         let reader = reader(&self.models_dir());
         let report = patina_phi::check_with(
             Path::new(uri),
@@ -277,6 +292,136 @@ pub(crate) async fn check(
     Ok(Json(st.start_phi_check(&c.user, &p, slides)))
 }
 
+/// The project's slides with their pairs, and each one's PHI status.
+async fn slides_and_status(
+    st: &Server,
+    c: &Caller,
+    p: &str,
+) -> ApiResult<(
+    Vec<patina_core::Slide>,
+    std::collections::BTreeMap<String, String>,
+)> {
+    let (_, _, h) = st.visible(&c.user, p)?;
+    let slides = h
+        .store
+        .query_slides(&p_id(&h), &patina_core::project::SlideQuery::default())
+        .await?;
+    let phi = st
+        .db
+        .phi_states(p)?
+        .into_iter()
+        .map(|(k, (v, _, _))| (k, v))
+        .collect();
+    Ok((slides, phi))
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct TriageQuery {
+    /// Most example slide names listed per leak (default 5).
+    examples: Option<usize>,
+}
+
+/// Every slide in one triage bucket, riskiest first (`not_checked`,
+/// `writing`, `leak`, `marks`, `clean`, `signed_off`), by case, from the
+/// stored PHI check reports; and the leaks (metadata fields and images
+/// flagged) grouped by kind and field across all slides, so a fault in a
+/// de-identification pipeline shows once. Masked values only.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/phi/triage",
+    tag = "phi",
+    summary = "Sort a project's slides into PHI triage buckets by case, with leaks grouped by field",
+    params(("p" = String, Path, description = "Project id"), ("examples" = Option<usize>, Query, description = "Example slide names per leak (default 5)")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn triage(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Query(q): Query<TriageQuery>,
+) -> ApiResult<Json<Value>> {
+    let (slides, phi) = slides_and_status(&st, &c, &p).await?;
+    Ok(Json(patina_core::phi_triage::triage(
+        &slides,
+        &phi,
+        q.examples.unwrap_or(5).min(50),
+    )))
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct CertificateQuery {
+    /// `csv` adds the rows as CSV text.
+    format: Option<String>,
+    /// Fingerprint every file again and say which changed since its check.
+    verify: Option<bool>,
+}
+
+/// The PHI certificate of a project: every slide with its file's
+/// fingerprint as checked, the rules and time of the check, its findings,
+/// its PHI status, who signed it off and when, any second check and any
+/// de-identified copy; and whether the set is complete (every slide signed
+/// off, every slide needing a copy has one). Audited as `phi_certificate`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/phi/certificate",
+    tag = "phi",
+    summary = "The PHI certificate: each slide's check, status and sign-off, and whether the set is complete",
+    params(("p" = String, Path, description = "Project id"), ("format" = Option<String>, Query, description = "csv adds the rows as CSV text"), ("verify" = Option<bool>, Query, description = "Fingerprint every file again and mark those changed since their check")),
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn certificate(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Query(q): Query<CertificateQuery>,
+) -> ApiResult<Json<Value>> {
+    let (slides, phi) = slides_and_status(&st, &c, &p).await?;
+    let mut cert = patina_core::phi_triage::certificate(&slides, &phi);
+    if q.verify == Some(true) {
+        let changed = tokio::task::spawn_blocking(move || {
+            slides
+                .iter()
+                .filter_map(|s| {
+                    let report: Value = s
+                        .metadata
+                        .iter()
+                        .find(|kv| {
+                            kv.source == patina_core::project::SOURCE_PHI
+                                && kv.key == patina_core::project::KEY_PHI_REPORT
+                        })
+                        .and_then(|kv| serde_json::from_str(&kv.value).ok())?;
+                    patina_phi::file_changed(Path::new(&s.uri), &report).map(|w| (s.id.clone(), w))
+                })
+                .collect::<std::collections::BTreeMap<_, _>>()
+        })
+        .await
+        .map_err(|e| crate::error::ApiError::internal(e.to_string()))?;
+        patina_core::phi_triage::mark_changed(&mut cert, &changed);
+    }
+    cert["project"] = json!(p);
+    cert["made_at"] = json!(crate::db::now());
+    cert["made_by"] = json!(c.user.login);
+    if q.format.as_deref() == Some("csv") {
+        cert["csv"] = json!(patina_core::phi_triage::certificate_csv(&cert));
+    }
+    st.audit(
+        &c.user,
+        "phi_certificate",
+        Some(&p),
+        None,
+        json!({
+            "slides": cert["slides"],
+            "signed_off": cert["signed_off"],
+            "complete": cert["complete"],
+            "verified": q.verify == Some(true),
+        }),
+    );
+    Ok(Json(cert))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
-    Router::new().route("/api/v1/projects/{p}/phi/check", post(check))
+    Router::new()
+        .route("/api/v1/projects/{p}/phi/check", post(check))
+        .route("/api/v1/projects/{p}/phi/triage", get(triage))
+        .route("/api/v1/projects/{p}/phi/certificate", get(certificate))
 }

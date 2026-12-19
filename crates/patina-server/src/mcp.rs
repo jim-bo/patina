@@ -42,12 +42,15 @@ poll job_status, then read detections_summary. To set up a study: create_project
 with list_server_files, then register_slides with each slide's case, a dataset and tags (the tag \
 needs-review queues slides for review). Registered slides are checked for PHI in a \
 background job (phi_check runs it again); phi_status shows each slide's PHI status and set_phi can \
-flag slides but never clear them. To work through a review queue: review_start, then for each slide \
+flag slides but never clear them. For a large review, phi_triage sorts slides into buckets by case \
+and groups pipeline leaks by field; phi_certificate lists each slide's check and sign-off and says \
+whether the set is complete. To work through a review queue: review_start, then for each slide \
 in review_status look at it with get_tile (and its Candidate boxes with get_annotations), record \
 review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
 review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
 and the Redact regions as GeoJSON. review_sheet shows what a person must answer on a slide before \
-signing it off; only a person signs off. To hand review out to people: create_workflow with \
+signing it off; suggest_answers puts an agent's suggested answer (with a reason) on its items for \
+the reviewer to accept or overrule; only a person signs off. To hand review out to people: create_workflow with \
 reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
@@ -784,6 +787,58 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "phi_triage",
+        title: "PHI triage",
+        description: "Sort a project's slides into PHI triage buckets from their stored checks, riskiest first: not_checked, writing (possible writing or text on the slide itself), leak (a metadata field, the file name or a label, macro or thumbnail flagged: in files a de-identification pipeline made, something it should have removed), marks (only pen marks), clean (nothing found: a person signs these off together from My work) and signed_off. Returns counts per bucket (slides and cases), every case with its worst bucket and its slides (bucket, findings, kinds, PHI status), and leaks grouped by kind and field across all slides with how many slides each touched and example names, so a pipeline fault shows once. Masked values only. Use it to plan a review: tag slides by bucket (tag_slides), suggest answers on marks and leaks (suggest_answers), and report the leaks to whoever runs the pipeline.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "examples": { "type": "integer", "description": "Example slide names per leak (default 5, at most 50)." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut path = format!("{}/phi/triage", project(a)?);
+            if let Some(n) = a["examples"].as_u64() {
+                path += &format!("?examples={n}");
+            }
+            Ok(ApiCall::get(path))
+        },
+    },
+    Tool {
+        name: "phi_certificate",
+        title: "PHI certificate",
+        description: "A project's PHI certificate: every slide with its case, the file's fingerprint (size and SHA-256 of its start) as checked, when and under which rules it was checked, how many findings, its PHI status, who signed it off and when, any second check and any de-identified copy; and whether the set is complete (every slide signed off and every slide needing a copy has one). format csv adds the rows as CSV text; verify true fingerprints every file again and marks those changed since their check (file_changed), which makes the set incomplete until they are checked and signed off again. Read only; each call is in the audit log.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "format": { "type": "string", "enum": ["json", "csv"], "description": "csv adds the rows as CSV text (default json)." },
+                    "verify": { "type": "boolean", "description": "Fingerprint every file again (slower: reads the start and end of each file)." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = Vec::new();
+            if a["format"].as_str() == Some("csv") {
+                q.push("format=csv");
+            }
+            if a["verify"].as_bool() == Some(true) {
+                q.push("verify=true");
+            }
+            let mut path = format!("{}/phi/certificate", project(a)?);
+            if !q.is_empty() {
+                path += &format!("?{}", q.join("&"));
+            }
+            Ok(ApiCall::get(path))
+        },
+    },
+    Tool {
         name: "catalog_search",
         title: "Search the data catalog",
         description: "Search the public datasets this server can load (slides streamed from where they are published, never copied): words, plus facet:value terms (loads, has, organ, stain, modality, licence, source, state; has:annotations finds datasets with annotation layers). Returns each dataset's summary and the facet counts. Then catalog_describe, catalog_slides, catalog_plan and catalog_load.",
@@ -960,7 +1015,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "review_sheet",
         title: "PHI decision sheet",
-        description: "One slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide), each with a plain-language reason, the masked value, the answers it takes and the answer a reviewer gave; plus the outcome so far (answered, unsure, whether the slide contains PHI and what a de-identified copy would remove) and any sign-off. Read only: answering and signing off are for a person in the viewer.",
+        description: "One slide's PHI decision sheet: every finding of its PHI check as a numbered item (metadata fields, label, macro, marks on the slide), each with a plain-language reason, the masked value, the answers it takes the answer a reviewer gave and any agent's suggestion (suggest_answers); plus the outcome so far (answered, unsure, whether the slide contains PHI and what a de-identified copy would remove) and any sign-off. Read only: answering and signing off are for a person in the viewer.",
         schema: || {
             props(
                 json!({
@@ -977,6 +1032,40 @@ const TOOLS: &[Tool] = &[
                 project(a)?,
                 seg(&text(a, "slide")?)
             )))
+        },
+    },
+    Tool {
+        name: "suggest_answers",
+        title: "Suggest PHI sheet answers",
+        description: "Suggest answers to items on one slide's PHI decision sheet (review_sheet), each with a reason the reviewer reads: for triaging a large review so a person confirms rather than starts from nothing. suggestions is a list of {key, answer, why}: key as the sheet lists it, answer one the item takes (strip/keep for fields, drop/keep/crop for the label and macro, redact/pen_mark/dismiss for marks, unsure), or null to take a suggestion back. A suggestion is never an answer: the person accepts it or answers otherwise, and only a person signs off. Judge from the masked values and reasons the sheet gives. Refused on a slide not yet checked or already signed off. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slide": { "type": "string", "description": "Slide id (or a name unique in the project)." },
+                    "suggestions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": { "type": "string", "description": "The item's key, from review_sheet." },
+                                "answer": { "type": ["string", "null"], "enum": ["strip", "keep", "drop", "crop", "redact", "pen_mark", "dismiss", "unsure", null] },
+                                "why": { "type": "string", "description": "One sentence for the reviewer." }
+                            },
+                            "required": ["key", "answer"]
+                        }
+                    }
+                }),
+                &["project", "slide", "suggestions"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/review/suggest", project(a)?),
+                json!({ "slide": text(a, "slide")?, "suggestions": a["suggestions"].clone() }),
+            ))
         },
     },
     Tool {

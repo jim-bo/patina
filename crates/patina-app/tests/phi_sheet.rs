@@ -395,3 +395,95 @@ fn sign_off_works_on_a_checked_slide_with_marks() {
         .clone();
     assert_eq!(mine["phi"], "contains_phi", "{st}");
 }
+
+/// Triage as an agent then a person would do it: the agent suggests an
+/// answer (and may not accept it), the person sees the suggestion and
+/// accepts it by clicking; a second slide the check found nothing on is
+/// signed off from My work with one click.
+#[test]
+fn a_person_accepts_suggestions_and_signs_off_clean_slides() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = fake_slide(dir.path());
+    let plain = dir.path().join("plain.tif");
+    write_tiff(&plain, &[Page::grey(256, 256, vec![])]).unwrap();
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = harness(options);
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Fake PHI" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": [file, plain.to_string_lossy()] }),
+    );
+    for _ in 0..600 {
+        settle(&mut h);
+        let a = run(&mut h, "project.slide", json!({ "slide": "fake-phi.tif" }));
+        let b = run(&mut h, "project.slide", json!({ "slide": "plain.tif" }));
+        if a.to_string().contains("PHI report") && b.to_string().contains("PHI report") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    open(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    let first = sheet["items"][0].clone();
+    let key = first["key"].as_str().unwrap().to_owned();
+
+    // The agent suggests; a suggestion is not an answer, and accepting is
+    // the person's.
+    let out = run(
+        &mut h,
+        "review.suggest",
+        json!({"suggestions": [{"key": key, "answer": "strip", "why": "looks like a scan date"}]}),
+    );
+    assert_eq!(out["outcome"]["suggested"], 1, "{out}");
+    assert_eq!(out["outcome"]["answered"], 0, "{out}");
+    assert!(
+        h.state_mut()
+            .invoke("review.accept-suggestions", &json!({}), Source::Agent)
+            .is_err()
+    );
+    settle(&mut h);
+    assert!(h.query_by_label("Suggested: PHI: strip").is_some());
+    assert!(h.query_by_label("looks like a scan date").is_some());
+    h.get_by_label("Accept 1 suggested answer").click();
+    settle(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(sheet["outcome"]["answered"], 1, "{sheet}");
+    assert_eq!(sheet["items"][0]["answer"], "strip", "{sheet}");
+    assert!(h.query_by_label("Suggested: PHI: strip").is_none());
+
+    // The plain slide's sheet is empty: My work signs it off in one go.
+    let st = run(&mut h, "phi.status", json!({}));
+    let phi = |st: &Value, name: &str| {
+        st["slides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == name)
+            .map(|s| s["phi"].clone())
+            .unwrap_or_else(|| panic!("{st}"))
+    };
+    assert_eq!(phi(&st, "plain.tif"), "no_findings", "{st}");
+    assert!(
+        h.state_mut()
+            .invoke("review.sign-off-clean", &json!({}), Source::Agent)
+            .is_err()
+    );
+    run(&mut h, "work.list", json!({ "refresh": true }));
+    run(&mut h, "workflow.my-work", json!({}));
+    settle(&mut h);
+    h.get_by_label("Sign off 1 slide with nothing found")
+        .click();
+    settle(&mut h);
+    let st = run(&mut h, "phi.status", json!({}));
+    assert_eq!(phi(&st, "plain.tif"), "deidentified", "{st}");
+    assert_ne!(phi(&st, "fake-phi.tif"), "deidentified", "{st}");
+    assert!(
+        h.query_by_label("Sign off 1 slide with nothing found")
+            .is_none()
+    );
+}

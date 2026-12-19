@@ -996,6 +996,42 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("signing off a PHI review")
     }
 
+    /// Sign off, together, the named slides whose PHI check found nothing
+    /// ([`crate::review_sheet::clean`]), each exactly as
+    /// [`Self::sign_off_phi`] would; the rest are skipped with a reason.
+    /// Returns `{signed, skipped, slides, skipped_slides}`. A person's
+    /// step, like every sign-off. A server does it in one request.
+    async fn sign_off_clean_phi(
+        &self,
+        project: &ProjectId,
+        slides: &[SlideId],
+        note: Option<String>,
+    ) -> Result<serde_json::Value> {
+        let mut signed = Vec::new();
+        let mut skipped = Vec::new();
+        for id in slides {
+            let s = self.get_slide(project, id).await?;
+            let features = self.load_annotations(project, id).await?.features;
+            let sheet = crate::review_sheet::build(&s, &features);
+            if !crate::review_sheet::clean(&sheet) {
+                skipped.push(serde_json::json!({
+                    "slide": s.id,
+                    "name": s.name,
+                    "why": crate::review_sheet::not_clean_reason(&sheet),
+                }));
+                continue;
+            }
+            let phi = self.sign_off_phi(project, id, note.clone()).await?;
+            signed.push(serde_json::json!({ "slide": s.id, "name": s.name, "phi": phi }));
+        }
+        Ok(serde_json::json!({
+            "signed": signed.len(),
+            "skipped": skipped.len(),
+            "slides": signed,
+            "skipped_slides": skipped,
+        }))
+    }
+
     /// The PHI rules this store checks slides under, which decide whether
     /// a slide's check is out of date ([`crate::phi_rules`]). A store on
     /// this computer uses this program's; a server's store says the

@@ -1412,6 +1412,11 @@ impl ProjectStore for LocalStore {
         note: Option<String>,
     ) -> Result<String> {
         let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        // A file changed since its check is checked again first.
+        let s = self.get_slide(project, slide).await?;
+        if let Some(why) = patina_phi::changed_since_check(&s) {
+            return Err(PatinaError::Backend(why));
+        }
         let by = self.actor();
         let reason = note.clone().unwrap_or_default();
         let state =

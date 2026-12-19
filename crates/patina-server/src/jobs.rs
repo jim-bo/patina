@@ -307,7 +307,10 @@ mod tests {
     use super::*;
 
     fn wait(job: &Job) -> JobStatus {
-        for _ in 0..500 {
+        // Up to 30 s: a job that panics waits on its backtrace being
+        // resolved, which takes seconds on a CI runner with
+        // RUST_BACKTRACE set.
+        for _ in 0..3000 {
             if job.is_finished() {
                 return job.status();
             }

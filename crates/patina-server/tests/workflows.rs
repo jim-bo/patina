@@ -122,6 +122,7 @@ fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });
@@ -498,6 +499,7 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });

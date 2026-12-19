@@ -116,6 +116,7 @@ fn a_person_answers_the_sheet_and_signs_off() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });
@@ -353,6 +354,7 @@ fn the_server_makes_a_deidentified_copy() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });
@@ -463,4 +465,352 @@ fn the_server_makes_a_deidentified_copy() {
             .contains("review_copy"),
         "{r}"
     );
+}
+
+/// A server set up for a de-identified submission (`[phi] rules =
+/// "submission"`): a converted OME-Zarr whose pipeline forgot the label is
+/// flagged with the label as a finding, and the same file without it
+/// passes.
+#[test]
+fn submission_rules_flag_a_label_left_in_a_converted_zarr() {
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let leaky = root.join("case-1-he.ome.zarr");
+    let clean = root.join("case-2-he.ome.zarr");
+    for (dir, with_label) in [(&leaky, true), (&clean, false)] {
+        let write = |rel: &str, bytes: &[u8]| {
+            let p = dir.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, bytes).unwrap();
+        };
+        write(".zgroup", br#"{"zarr_format": 2}"#);
+        write(".zattrs", br#"{"bioformats2raw.layout": 3}"#);
+        write(
+            "OME/METADATA.ome.xml",
+            br#"<?xml version="1.0"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="slide"/><Image ID="Image:1" Name="label image"/></OME>"#,
+        );
+        let series: &[&str] = if with_label { &["0", "1"] } else { &["0"] };
+        for s in series {
+            let attrs = json!({"multiscales": [{"version": "0.4",
+                "axes": [{"name": "c", "type": "channel"}, {"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+                "datasets": [{"path": "0"}]}],
+                "omero": {"rdefs": {"model": "color"}, "channels": [{"label": "R"}, {"label": "G"}, {"label": "B"}]}});
+            write(&format!("{s}/.zattrs"), attrs.to_string().as_bytes());
+            write(&format!("{s}/.zgroup"), br#"{"zarr_format": 2}"#);
+            let arr = json!({"zarr_format": 2, "shape": [3, 32, 32], "chunks": [3, 32, 32],
+                "dtype": "|u1", "compressor": null, "fill_value": 0, "order": "C",
+                "filters": null, "dimension_separator": "/"});
+            write(&format!("{s}/0/.zarray"), arr.to_string().as_bytes());
+            write(&format!("{s}/0/0/0/0"), &vec![240u8; 3 * 32 * 32]);
+        }
+    }
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+            rules: "submission".into(),
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "Sub", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": [
+            {"path": leaky.to_string_lossy(), "case": "case-1"},
+            {"path": clean.to_string_lossy(), "case": "case-2"}
+        ]}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    let job = ok(&call(&t, at, "phi_check", json!({"project": p})))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut result = Value::Null;
+    for _ in 0..600 {
+        let r = call(&t, at, "job_status", json!({"job": job}));
+        if r["structuredContent"]["state"] == "done" {
+            result = r["structuredContent"]["result"].clone();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let status = |id: &str| {
+        result["slides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["slide"] == id)
+            .unwrap_or_else(|| panic!("{result}"))["status"]
+            .clone()
+    };
+    assert_eq!(status(&ids[0]), "flagged", "{result}");
+    assert_eq!(status(&ids[1]), "no_findings", "{result}");
+    let sheet = ok(&call(
+        &t,
+        at,
+        "review_sheet",
+        json!({"project": p, "slide": ids[0]}),
+    ))
+    .clone();
+    let label = sheet["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["key"] == "image:label")
+        .unwrap_or_else(|| panic!("{sheet}"));
+    assert!(
+        label["details"].as_str().unwrap().contains("label-image"),
+        "{label}"
+    );
+}
+
+#[test]
+fn a_missing_rules_file_stops_the_server() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("server.toml");
+    std::fs::write(&f, "[phi]\nrules = \"/no/such/rules.toml\"\n").unwrap();
+    let e = patina_server::oidc::ServerFile::load(&f).unwrap_err();
+    assert!(e.contains("[phi] rules"), "{e}");
+    std::fs::write(&f, "[phi]\nrules = \"submission\"\n").unwrap();
+    patina_server::oidc::ServerFile::load(&f).unwrap();
+}
+
+/// Triage over MCP: an agent suggests answers (which stay suggestions)
+/// and may not sign off; a person signs off the slides with nothing found
+/// in one call, and the slide with a finding is left for its own sheet.
+#[test]
+fn agents_suggest_and_a_person_signs_off_clean_slides_together() {
+    use patina_core::project::ProjectStore;
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let paths: Vec<String> = ["A1.ome.zarr", "A2.ome.zarr", "B1.ome.zarr"]
+        .iter()
+        .map(|n| tiny_zarr(&root, n))
+        .collect();
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "T", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let slides: Vec<Value> = paths.iter().map(|p| json!({"path": p})).collect();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": slides}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    // Stored reports, as the check leaves them: two clean, one with a pen mark.
+    let clean = json!({"checked_at": "2026-12-18T10:00:00Z", "findings": [], "regions": []});
+    let marked = json!({"checked_at": "2026-12-18T10:00:00Z",
+        "findings": [{"location": "image/overview/ink[0]", "kind": "pen-mark", "severity": "low"}],
+        "regions": [{"image": "slide", "kind": "ink", "bbox": [1, 1, 5, 5], "excerpt": ""}]});
+    for (id, r) in ids.iter().zip([&clean, &clean, &marked]) {
+        pollster::block_on(alice.set_metadata(
+            &p,
+            std::slice::from_ref(id),
+            "phi",
+            &[("PHI report".to_owned(), r.to_string())],
+        ))
+        .unwrap();
+    }
+
+    // The agent suggests: a wrong key is refused, a right one is kept as a
+    // suggestion with its reason, not as an answer.
+    let r = call(
+        &t,
+        at,
+        "suggest_answers",
+        json!({"project": p, "slide": ids[2], "suggestions": [{"key": "mark:nope", "answer": "pen_mark"}]}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    let r = call(
+        &t,
+        at,
+        "suggest_answers",
+        json!({"project": p, "slide": ids[2], "suggestions": [
+            {"key": "mark:phi-0", "answer": "pen_mark", "why": "a small ring at the tissue edge"}
+        ]}),
+    );
+    let sheet = ok(&r).clone();
+    assert_eq!(
+        sheet["items"][0]["suggestion"]["answer"], "pen_mark",
+        "{sheet}"
+    );
+    assert_eq!(sheet["items"][0]["suggestion"]["by"], "alice");
+    assert!(sheet["items"][0]["answer"].is_null());
+    assert_eq!(sheet["outcome"]["suggested"], 1);
+    assert_eq!(sheet["outcome"]["answered"], 0);
+
+    // Signing off clean slides: refused to an agent, done for a person.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let post = |body: Value, as_agent: bool| -> (u16, Value) {
+        let mut req = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!(
+                "{}/api/v1/projects/{p}/review/sign-off-clean",
+                t.url
+            ))
+            .header("authorization", format!("Bearer {at}"))
+            .header("content-type", "application/json");
+        if as_agent {
+            req = req.header("x-patina-agent", "1");
+        }
+        let mut resp = agent.run(req.body(body.to_string()).unwrap()).unwrap();
+        let bytes = resp.body_mut().read_to_vec().unwrap();
+        (
+            resp.status().as_u16(),
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    };
+    let (code, _) = post(json!({"slides": ids}), true);
+    assert_eq!(code, 403);
+    let (code, v) = post(
+        json!({"slides": ids, "note": "batch of clean slides"}),
+        false,
+    );
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(v["signed"], 2, "{v}");
+    assert_eq!(v["skipped_slides"][0]["slide"], ids[2].as_str(), "{v}");
+    let st = pollster::block_on(ProjectStore::phi_states(&alice, &p)).unwrap();
+    let phi = |id: &str| st.iter().find(|s| s.slide == id).unwrap().phi.clone();
+    assert_eq!(phi(&ids[0]), "deidentified");
+    assert_eq!(phi(&ids[1]), "deidentified");
+    assert_ne!(phi(&ids[2]), "deidentified");
+    // Again: nothing left to sign.
+    let (_, v) = post(json!({"slides": ids}), false);
+    assert_eq!(v["signed"], 0, "{v}");
+    // Suggesting on a signed-off slide is refused.
+    let r = call(
+        &t,
+        at,
+        "suggest_answers",
+        json!({"project": p, "slide": ids[0], "suggestions": []}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+
+    // Triage and the certificate over MCP.
+    let tri = ok(&call(&t, at, "phi_triage", json!({"project": p}))).clone();
+    assert_eq!(tri["buckets"]["signed_off"], 2, "{tri}");
+    assert_eq!(tri["buckets"]["marks"], 1, "{tri}");
+    assert_eq!(tri["by_case"][0]["bucket"], "marks", "{tri}");
+    let cert = ok(&call(
+        &t,
+        at,
+        "phi_certificate",
+        json!({"project": p, "format": "csv"}),
+    ))
+    .clone();
+    assert_eq!(cert["signed_off"], 2, "{cert}");
+    assert_eq!(cert["complete"], false, "{cert}");
+    assert_eq!(cert["made_by"], "alice");
+    let csv = cert["csv"].as_str().unwrap();
+    assert_eq!(csv.lines().count(), 4, "{csv}");
+    assert!(csv.contains(",deidentified,deidentified,alice,"), "{csv}");
+    let log = call(&t, at, "audit_log", json!({"project": p}));
+    assert!(log.to_string().contains("phi_certificate"), "{log}");
+
+    // A file changed after it was checked: the certificate, verifying,
+    // says so, and the set is not complete.
+    let report_of = |id: &str| {
+        let s = pollster::block_on(ProjectStore::get_slide(&alice, &p, &id.to_owned())).unwrap();
+        s.metadata
+            .iter()
+            .find(|kv| kv.key == "PHI report")
+            .map(|kv| kv.value.clone())
+            .unwrap()
+    };
+    let real = patina_phi::fingerprint(std::path::Path::new(&paths[1]));
+    let mut r1: Value = serde_json::from_str(&report_of(&ids[1])).unwrap();
+    r1["file"] = serde_json::to_value(&real).unwrap();
+    pollster::block_on(alice.set_metadata(
+        &p,
+        std::slice::from_ref(&ids[1]),
+        "phi",
+        &[("PHI report".to_owned(), r1.to_string())],
+    ))
+    .unwrap();
+    let cert = ok(&call(
+        &t,
+        at,
+        "phi_certificate",
+        json!({"project": p, "verify": true}),
+    ))
+    .clone();
+    assert_eq!(cert["files_changed"], 0, "{cert}");
+    std::fs::write(std::path::Path::new(&paths[1]).join(".zattrs"), b"{}").unwrap();
+    let cert = ok(&call(
+        &t,
+        at,
+        "phi_certificate",
+        json!({"project": p, "verify": true}),
+    ))
+    .clone();
+    assert_eq!(cert["files_changed"], 1, "{cert}");
+    let row = cert["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["slide_id"] == ids[1].as_str())
+        .unwrap();
+    assert_eq!(row["file_changed"], "its size changed", "{row}");
 }

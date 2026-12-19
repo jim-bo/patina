@@ -168,6 +168,7 @@ fn an_agent_works_through_a_review_queue() {
         slide_roots: roots,
         phi: patina_server::phi::PhiConfig {
             check_on_add: false,
+            ..Default::default()
         },
         ..Config::default()
     });

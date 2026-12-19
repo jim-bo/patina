@@ -384,3 +384,165 @@ fn unreadable_files_are_never_clean() {
     );
     assert!(Path::new(&other).exists());
 }
+
+/// A text reader that finds nothing: the image was looked at and is blank.
+struct Blank;
+impl patina_phi::images::TextReader for Blank {
+    fn engine(&self) -> String {
+        "blank".into()
+    }
+    fn read(&self, _: &[u8], _: u32, _: u32) -> Result<Vec<patina_phi::images::Found>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// A bioformats2raw OME-Zarr as a de-identification pipeline might leave
+/// it: a 2-channel slide in `0/`, and a blank label and a thumbnail it
+/// forgot to drop in `1/` and `2/`.
+fn converted_zarr(root: &Path) {
+    use serde_json::json;
+    let write = |p: &Path, b: &[u8]| {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b).unwrap();
+    };
+    let image = |dir: &Path, c: u64, h: u64, w: u64, labels: &[&str]| {
+        let attrs = json!({
+            "multiscales": [{"version": "0.4",
+                "axes": [{"name": "c", "type": "channel"}, {"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+                "datasets": [{"path": "0"}]}],
+            "omero": {"channels": labels.iter().map(|l| json!({"label": l})).collect::<Vec<_>>()}
+        });
+        write(&dir.join(".zattrs"), attrs.to_string().as_bytes());
+        write(&dir.join(".zgroup"), br#"{"zarr_format": 2}"#);
+        let arr = json!({"zarr_format": 2, "shape": [c, h, w], "chunks": [c, h, w],
+            "dtype": "|u1", "compressor": null, "fill_value": 0, "order": "C",
+            "filters": null, "dimension_separator": "/"});
+        write(&dir.join("0/.zarray"), arr.to_string().as_bytes());
+        write(&dir.join("0/0/0/0"), &vec![200u8; (c * h * w) as usize]);
+    };
+    write(&root.join(".zgroup"), br#"{"zarr_format": 2}"#);
+    write(&root.join(".zattrs"), br#"{"bioformats2raw.layout": 3}"#);
+    write(
+        &root.join("OME/METADATA.ome.xml"),
+        br#"<?xml version="1.0"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="slide"><Pixels ID="Pixels:0" DimensionOrder="XYCZT" Type="uint8" SizeX="16" SizeY="16" SizeC="2" SizeZ="1" SizeT="1"><Channel ID="Channel:0:0" Name="DAPI"/><Channel ID="Channel:0:1" Name="CD8"/></Pixels></Image><Image ID="Image:1" Name="label image"><Pixels ID="Pixels:1" DimensionOrder="XYCZT" Type="uint8" SizeX="12" SizeY="8" SizeC="3" SizeZ="1" SizeT="1"/></Image><Image ID="Image:2" Name="thumbnail"><Pixels ID="Pixels:2" DimensionOrder="XYCZT" Type="uint8" SizeX="4" SizeY="4" SizeC="3" SizeZ="1" SizeT="1"/></Image></OME>"#,
+    );
+    image(&root.join("0"), 2, 16, 16, &["DAPI", "CD8"]);
+    image(&root.join("1"), 3, 8, 12, &["", "", ""]);
+    image(&root.join("2"), 3, 4, 4, &["", "", ""]);
+}
+
+#[test]
+fn converted_zarr_labels_pass_by_default_and_fail_a_submission_check() {
+    let d = dir();
+    let z = d.path().join("case-001-mif.ome.zarr");
+    converted_zarr(&z);
+    let reader = Blank;
+    let run = |rules: &Rules| {
+        patina_phi::check_with(
+            &z,
+            &patina_phi::Options {
+                rules,
+                reader: Some(&reader),
+                overview: true,
+            },
+        )
+    };
+    // Default rules: a label read for nothing and a thumbnail pass, and
+    // the series groups' own metadata is read without findings.
+    let plain = run(&Rules::default_rules());
+    assert_eq!(plain.format, "zarr");
+    assert_eq!(plain.status, Status::NoFindings, "{:?}", kinds(&plain));
+    // Submission rules: both are left-overs the pipeline should have dropped.
+    let sub = Rules::load("submission").unwrap();
+    let r = run(&sub);
+    assert_eq!(r.status, Status::Flagged);
+    assert!(
+        has(&r, "image/label/present", "label-image"),
+        "{:?}",
+        kinds(&r)
+    );
+    assert!(
+        has(&r, "image/thumbnail", "thumbnail-image"),
+        "{:?}",
+        kinds(&r)
+    );
+    assert!(r.rules_version.ends_with("+site:submission-2026-12-18.1"));
+    // No ink pass on a fluorescence slide.
+    assert!(!r.engines.contains_key("ink"), "{:?}", r.engines);
+}
+
+#[test]
+fn a_stripped_zarr_passes_the_submission_check() {
+    let d = dir();
+    let z = d.path().join("case-001-mif.ome.zarr");
+    converted_zarr(&z);
+    std::fs::remove_dir_all(z.join("1")).unwrap();
+    std::fs::remove_dir_all(z.join("2")).unwrap();
+    let r = check(&z, &Rules::load("submission").unwrap());
+    assert_eq!(r.status, Status::NoFindings, "{:?}", kinds(&r));
+}
+
+#[test]
+fn rules_load_by_name_or_file() {
+    assert_eq!(
+        Rules::load("").unwrap().version,
+        Rules::default_rules().version
+    );
+    assert_eq!(
+        Rules::load("default").unwrap().version,
+        Rules::default_rules().version
+    );
+    let d = dir();
+    let f = d.path().join("site.toml");
+    std::fs::write(&f, "version = \"s1\"\n").unwrap();
+    assert!(
+        Rules::load(f.to_str().unwrap())
+            .unwrap()
+            .version
+            .ends_with("+site:s1")
+    );
+    assert!(Rules::load("/no/such/rules.toml").is_err());
+}
+
+#[test]
+fn a_changed_file_is_noticed_since_its_check() {
+    let d = dir();
+    let path = d.path().join("s.tif");
+    write_tiff(
+        &path,
+        &[Page::grey(64, 64, vec![Tag::Ascii(285, "a".into())])],
+    )
+    .unwrap();
+    let r = check(&path, &Rules::default_rules());
+    let stored = serde_json::to_value(&r).unwrap();
+    assert!(r.file.tail_sha256.is_some());
+    assert_eq!(patina_phi::file_changed(&path, &stored), None);
+    // Same size, a different last byte: the tail says so.
+    let mut bytes = std::fs::read(&path).unwrap();
+    let n = bytes.len();
+    bytes[n - 1] ^= 0xff;
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(patina_phi::file_changed(&path, &stored).is_some());
+    // A report with no fingerprint is never "changed".
+    let mut old = stored.clone();
+    old.as_object_mut().unwrap().remove("file");
+    assert_eq!(patina_phi::file_changed(&path, &old), None);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(
+        patina_phi::file_changed(&path, &stored).as_deref(),
+        Some("the file is gone")
+    );
+
+    // A Zarr whose metadata changed with the same sizes.
+    let z = d.path().join("z.ome.zarr");
+    converted_zarr(&z);
+    let stored = serde_json::to_value(check(&z, &Rules::default_rules())).unwrap();
+    assert_eq!(patina_phi::file_changed(&z, &stored), None);
+    let attrs = z.join(".zattrs");
+    let t = std::fs::read_to_string(&attrs).unwrap().replace("3}", "4}");
+    std::fs::write(&attrs, t).unwrap();
+    assert_eq!(
+        patina_phi::file_changed(&z, &stored).as_deref(),
+        Some("its metadata changed")
+    );
+}
