@@ -180,6 +180,13 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `image.set-channel` | Set channel display | yes |  |  | Change one channel's visibility, colour, display range or gamma on a multichannel slide. |
 | `image.pixel` | Pixel values | yes | yes |  | Raw values at a level-0 pixel: one per channel, or R, G, B for brightfield slides. |
 
+## `layers`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `layers.list` | List layers | yes | yes |  | The layers on the open slide, as the layer panel shows them: each source of detections, each catalog annotation layer, and the annotations drawn here, with title, description, who made it, method, licence, citation, count and classes. Use the id with layers.describe for the measurement columns. |
+| `layers.describe` | Describe layer | yes | yes |  | One layer's full record: what it is, who made it and how, licence and citation, its classes with counts and meanings, and (for detections) the measurement columns each object carries. |
+
 ## `lens`
 
 | Command | Label | Args | Read | Notes | What it does |

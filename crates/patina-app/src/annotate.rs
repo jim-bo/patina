@@ -68,6 +68,8 @@ pub struct Interaction {
     pub picked_class: Option<String>,
     /// Text of the "new class" field.
     pub new_class: String,
+    /// The layer whose details are open (its id in [`crate::layer_info`]).
+    pub info_layer: Option<String>,
 }
 
 impl Default for Interaction {
@@ -79,6 +81,7 @@ impl Default for Interaction {
             opacity: 1.0,
             picked_class: None,
             new_class: String::new(),
+            info_layer: None,
         }
     }
 }
@@ -1140,6 +1143,8 @@ pub struct LayerList<'a> {
     /// The detections carry measurements (marker intensities, say), so they
     /// can be typed with gates.
     pub has_measurements: bool,
+    /// The record of the layer whose details are open, if any.
+    pub info: Option<Value>,
 }
 
 /// The layer key of annotations drawn on the slide (as opposed to ones a
@@ -1206,11 +1211,31 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 
 /// A card's top line: an eye, the layer's name (wrapped, never cut short)
 /// and its count on the right. True when the eye was clicked.
-fn card_header(ui: &mut egui::Ui, on: bool, title: &str, count: &str) -> bool {
+fn card_header(
+    ui: &mut egui::Ui,
+    on: bool,
+    title: &str,
+    count: &str,
+    it: &mut Interaction,
+    id: &str,
+) -> bool {
     let mut clicked = false;
     ui.horizontal_top(|ui| {
         clicked = eye(ui, on, title);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            let open = it.info_layer.as_deref() == Some(id);
+            let r = ui
+                .add(
+                    egui::Button::new(crate::icons::icon(crate::icons::INFO).size(14.0))
+                        .frame(false)
+                        .selected(open),
+                )
+                .on_hover_text("About this layer: who made it, how, licence and citation");
+            let name = format!("About {title}");
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            if r.clicked() {
+                it.info_layer = if open { None } else { Some(id.to_owned()) };
+            }
             ui.weak(count);
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(title).strong()).wrap());
@@ -1244,12 +1269,22 @@ fn legend_row(ui: &mut egui::Ui, shown: bool, color: [u8; 3], label: &str, n: us
 
 /// A card for one source of detections: what it is, its classes, and how
 /// the cells are drawn.
-fn detection_card(ui: &mut egui::Ui, d: &crate::analysis::DetLayer, layers: &mut LayerList) {
+fn detection_card(
+    ui: &mut egui::Ui,
+    d: &crate::analysis::DetLayer,
+    layers: &mut LayerList,
+    it: &mut Interaction,
+) {
     use patina_api::Layer;
     let all_on = !layers.hidden.contains(&Layer::Detections);
     let on = all_on && !layers.filter.hidden_sources.contains(&d.tag);
     card(ui, |ui| {
-        if card_header(ui, on, &d.title, &thousands(d.count)) {
+        let id = if d.tag.is_empty() {
+            crate::layer_info::OTHER_DETECTIONS
+        } else {
+            d.tag.as_str()
+        };
+        if card_header(ui, on, &d.title, &thousands(d.count), it, id) {
             if on {
                 layers.filter.hidden_sources.insert(d.tag.clone());
             } else {
@@ -1299,7 +1334,7 @@ fn detection_card(ui: &mut egui::Ui, d: &crate::analysis::DetLayer, layers: &mut
 
 /// Classes of `shapes` with their colours and counts, most common first,
 /// unclassified last.
-fn annotation_legend<'a>(
+pub(crate) fn annotation_legend<'a>(
     set: &Annotations,
     shapes: impl Iterator<Item = &'a Annotation>,
 ) -> Vec<(String, [u8; 3], usize)> {
@@ -1317,7 +1352,13 @@ fn annotation_legend<'a>(
 
 /// A card for annotations a catalog layer brought (CAMELYON16 contours,
 /// say): who made them, and their classes.
-fn catalog_card(ui: &mut egui::Ui, set: &Annotations, tag: &str, layers: &mut LayerList) {
+fn catalog_card(
+    ui: &mut egui::Ui,
+    set: &Annotations,
+    tag: &str,
+    layers: &mut LayerList,
+    it: &mut Interaction,
+) {
     let shapes: Vec<&Annotation> = set
         .all()
         .iter()
@@ -1335,7 +1376,7 @@ fn catalog_card(ui: &mut egui::Ui, set: &Annotations, tag: &str, layers: &mut La
     let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
     let on = all_on && !layers.filter.hidden_sources.contains(tag);
     card(ui, |ui| {
-        if card_header(ui, on, &title, &thousands(shapes.len())) {
+        if card_header(ui, on, &title, &thousands(shapes.len()), it, tag) {
             if on {
                 layers.filter.hidden_sources.insert(tag.to_owned());
             } else {
@@ -1382,14 +1423,14 @@ pub fn panel(
             ui.spacing_mut().item_spacing.y = 6.0;
             let dets = std::mem::take(&mut layers.detections);
             for d in &dets {
-                detection_card(ui, d, layers);
+                detection_card(ui, d, layers, it);
             }
             layers.detections = dets;
             let mut tags: Vec<&str> = set.all().iter().filter_map(catalog_layer).collect();
             tags.sort_unstable();
             tags.dedup();
             for tag in tags {
-                catalog_card(ui, set, tag, layers);
+                catalog_card(ui, set, tag, layers, it);
             }
             my_annotations_card(ui, set, it, layers, toggle, &mut run);
             if let Some(a) = set.primary() {
@@ -1397,14 +1438,128 @@ pub fn panel(
                 selected_section(ui, set, a, microns_per_pixel, &mut run);
             }
         });
+    if let Some(info) = &layers.info {
+        let mut open = true;
+        // Beside the panel, not over it.
+        let at = egui::pos2(ui.max_rect().right() + 12.0, ui.max_rect().top() + 40.0);
+        layer_details(ui.ctx(), info, at, &mut open);
+        if !open {
+            it.info_layer = None;
+        }
+    }
     run
+}
+
+/// The details window of one layer (its [`crate::layer_info`] record).
+fn layer_details(ctx: &egui::Context, info: &Value, at: egui::Pos2, open: &mut bool) {
+    let title = info["title"].as_str().unwrap_or("Layer");
+    egui::Window::new("About this layer")
+        .default_pos(at)
+        .open(open)
+        .collapsible(false)
+        .resizable(true)
+        .default_width(380.0)
+        .show(ctx, |ui| {
+            ui.heading(title);
+            let count = info["count"].as_u64().unwrap_or(0) as usize;
+            let what = if info["kind"] == "detections" {
+                "objects"
+            } else {
+                "shapes"
+            };
+            ui.weak(format!("{} {what}", thousands(count)));
+            if let Some(d) = info["description"].as_str() {
+                ui.add(egui::Label::new(d).wrap());
+            }
+            ui.add_space(4.0);
+            egui::ScrollArea::vertical()
+                .max_height(420.0)
+                .show(ui, |ui| {
+                    egui::Grid::new("layer-details-grid")
+                        .num_columns(2)
+                        .spacing([12.0, 6.0])
+                        .show(ui, |ui| {
+                            for (label, key) in crate::layer_info::FIELDS {
+                                let v = &info[*key];
+                                if v.is_null() && matches!(*key, "source" | "dataset" | "homepage")
+                                {
+                                    continue;
+                                }
+                                ui.label(egui::RichText::new(*label).small().weak());
+                                match v.as_str() {
+                                    Some(s) if s.starts_with("https://") => {
+                                        ui.hyperlink_to(s, s);
+                                    }
+                                    Some(s) => {
+                                        ui.add(egui::Label::new(s).wrap());
+                                    }
+                                    None => {
+                                        ui.weak("not stated");
+                                    }
+                                }
+                                ui.end_row();
+                            }
+                            ui.label(egui::RichText::new("Classes").small().weak());
+                            ui.vertical(|ui| {
+                                let classes =
+                                    info["classes"].as_array().cloned().unwrap_or_default();
+                                if classes.is_empty() {
+                                    ui.weak("none");
+                                }
+                                for c in classes {
+                                    ui.horizontal_wrapped(|ui| {
+                                        let col =
+                                            |i: usize| c["color"][i].as_u64().unwrap_or(128) as u8;
+                                        swatch(ui, [col(0), col(1), col(2)]);
+                                        let n = c["count"].as_u64().unwrap_or(0) as usize;
+                                        ui.label(format!(
+                                            "{} ({})",
+                                            c["label"].as_str().unwrap_or(""),
+                                            thousands(n)
+                                        ));
+                                        if let Some(m) = c["meaning"].as_str() {
+                                            ui.weak(m);
+                                        }
+                                    });
+                                }
+                            });
+                            ui.end_row();
+                            if let Some(cols) =
+                                info["measurements"].as_array().filter(|c| !c.is_empty())
+                            {
+                                ui.label(egui::RichText::new("Each has").small().weak());
+                                ui.vertical(|ui| {
+                                    ui.weak(format!("{} measurements", cols.len()));
+                                    ui.horizontal_wrapped(|ui| {
+                                        const SHOWN: usize = 40;
+                                        for c in cols.iter().take(SHOWN) {
+                                            ui.label(
+                                                egui::RichText::new(c.as_str().unwrap_or(""))
+                                                    .small(),
+                                            );
+                                        }
+                                        if cols.len() > SHOWN {
+                                            ui.weak(format!("and {} more", cols.len() - SHOWN));
+                                        }
+                                    });
+                                });
+                                ui.end_row();
+                            }
+                        });
+                });
+            if let Some(c) = info["citation"].as_str()
+                && ui.button("Copy citation").clicked()
+            {
+                ui.ctx().copy_text(c.to_owned());
+            }
+        });
 }
 
 /// The annotations drawn on this slide: their classes, then the list.
 fn my_annotations_card(
     ui: &mut egui::Ui,
     set: &Annotations,
-    it: &Interaction,
+    it: &mut Interaction,
     layers: &mut LayerList,
     toggle: bool,
     run: &mut Vec<Edit>,
@@ -1422,7 +1577,7 @@ fn my_annotations_card(
         } else {
             thousands(mine.len())
         };
-        if card_header(ui, on, "My annotations", &count) {
+        if card_header(ui, on, "My annotations", &count, it, MY_ANNOTATIONS) {
             if on {
                 layers
                     .filter

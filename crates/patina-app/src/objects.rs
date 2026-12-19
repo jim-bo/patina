@@ -263,6 +263,7 @@ const IDS: &str = r#"{"ids": {"type": "array", "items": {"type": "string"}, "des
 
 /// The objects, edit, tools and state commands.
 pub fn register(r: &mut Registry) {
+    crate::layer_info::register(r);
     let none = Modifiers::NONE;
     let cmd = Modifiers::COMMAND;
     let shift = Modifiers::SHIFT;

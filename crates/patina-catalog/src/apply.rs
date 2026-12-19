@@ -229,15 +229,14 @@ fn detection_layer_slide(
     } else {
         &layer.licence
     };
-    dets.runs.push(json!({
-        "catalogLayer": tag,
-        "model": layer.title,
-        "maker": layer.maker,
-        "licence": licence,
-        "source": row.url,
-        "detections": n,
-        "time": crate::resolve::now_rfc3339(),
-    }));
+    let mut run = layer.info(entry);
+    run["catalogLayer"] = json!(tag);
+    run["model"] = json!(layer.title);
+    run["licence"] = json!(licence);
+    run["source"] = json!(row.url);
+    run["detections"] = json!(n);
+    run["time"] = json!(crate::resolve::now_rfc3339());
+    dets.runs.push(run);
     pollster::block_on(store.save_detections(p, &sid.to_owned(), Some(dets.encode())))
         .map_err(|e| e.to_string())?;
     Ok(n)

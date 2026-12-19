@@ -666,6 +666,9 @@ struct State {
     /// The layer list's detection counts, by detections generation: a
     /// slide can hold hundreds of thousands, too many to count per frame.
     det_summary: Option<((u64, usize), DetSummary)>,
+    /// The open layer details' record, and what it was computed from (layer
+    /// id, detections generation and size, annotations generation).
+    layer_info: Option<((String, u64, usize, u64), Value)>,
     /// Last canvas rect in points, and the display scale.
     screen: Rect,
     ppp: f64,
@@ -3655,6 +3658,7 @@ impl ViewerApp {
                 put_away: Vec::new(),
                 det_filter: Default::default(),
                 det_summary: None,
+                layer_info: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
                 ppp: 1.0,
                 frame: 0,
@@ -6603,11 +6607,30 @@ impl ViewerApp {
                     .as_ref()
                     .map(|d| d.1.clone())
                     .unwrap_or_default();
+                let info = st.draw.info_layer.clone().and_then(|id| {
+                    let key = (
+                        id.clone(),
+                        generation.0,
+                        generation.1,
+                        s.annotations.generation(),
+                    );
+                    if st.layer_info.as_ref().map(|l| &l.0) != Some(&key) {
+                        let rec = crate::layer_info::record(
+                            Some(&s.annotations),
+                            Some(&s.detections),
+                            s.annotations.classes(),
+                            &id,
+                        )?;
+                        st.layer_info = Some((key, rec));
+                    }
+                    st.layer_info.as_ref().map(|l| l.1.clone())
+                });
                 let mut layers = annotate::LayerList {
                     hidden: &mut st.hidden,
                     filter: &mut st.det_filter,
                     detections,
                     has_measurements: !s.detections.columns().is_empty(),
+                    info,
                 };
                 let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp, &mut layers);
                 self.pending.extend(edits);

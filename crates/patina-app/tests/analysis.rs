@@ -172,6 +172,21 @@ fn detects_cells_and_shows_the_table() {
         "empty drawing classes stay in the toolbar picker"
     );
     snapshot(&mut h, "detections");
+    let rec = run(&mut h, "layers.describe", json!({ "id": "detections" }));
+    assert_eq!(rec["made_by"], "Cell detection in Patina", "{rec}");
+    assert_eq!(rec["count"], n);
+    assert!(
+        rec["method"].as_str().unwrap().contains("tiny-stardist"),
+        "{rec}"
+    );
+    assert!(
+        rec["measurements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m == "Nucleus: Area µm^2"),
+        "{rec}"
+    );
 
     // Classify, export, clear and import back.
     let c = run(

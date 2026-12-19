@@ -8,7 +8,7 @@ mod common;
 use egui::{Key, Modifiers, Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use patina_app::{AutomationCmd as Cmd, StartOptions, ViewerApp};
+use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
 
 const SIZE: egui::Vec2 = egui::vec2(1024.0, 640.0);
@@ -629,6 +629,42 @@ fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     assert!(h.query_by_label_contains("Polygon (Tumor)").is_none());
     // Classes nobody used stay in the toolbar picker.
     assert!(h.query_by_label("Necrosis").is_none());
+
+    // Each layer's record: the catalog fills in what the shapes don't say.
+    let list = h
+        .state_mut()
+        .invoke("layers.list", &json!({}), Source::Agent)
+        .unwrap();
+    let layers = list["layers"].as_array().unwrap();
+    assert_eq!(layers.len(), 2, "{list}");
+    let c16 = &layers[0];
+    assert_eq!(c16["id"], "camelyon16/tumour-contours", "{c16}");
+    assert_eq!(c16["title"], "Tumour contours");
+    assert_eq!(c16["licence"], "CC0-1.0");
+    assert!(c16["method"].as_str().unwrap().contains("by hand"), "{c16}");
+    assert_eq!(c16["classes"][0]["meaning"], "Metastatic tumour region");
+    assert_eq!(layers[1]["title"], "My annotations");
+    assert_eq!(layers[1]["count"], 1);
+    let err = h
+        .state_mut()
+        .invoke("layers.describe", &json!({"id": "nope"}), Source::Agent)
+        .unwrap_err();
+    assert!(err.contains("layers.list"), "{err}");
+    // The same record behind the card's info button.
+    h.get_by_label("About Tumour contours").click();
+    h.run_steps(10);
+    assert!(h.query_by_label("About this layer").is_some());
+    assert!(
+        h.query_by_label_contains("Drawn by hand by pathologists")
+            .is_some()
+    );
+    assert!(h.query_by_label("Copy citation").is_some());
+    if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
+        let opts = egui_kittest::SnapshotOptions::new()
+            .threshold(2.0)
+            .max_failed_pixels(2000);
+        h.snapshot_options("layer_details", &opts);
+    }
 
     // Shift+digit picks the class new shapes get; Shift+0 picks none.
     assert!(h.query_by_label_contains("Class: none").is_some());
