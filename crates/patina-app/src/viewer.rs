@@ -749,6 +749,9 @@ struct State {
     project_tabs: crate::project_tabs::TabData,
     /// ⌘K: find a command.
     palette: Option<crate::palette::Palette>,
+    /// The Help panel: `Some(true)` shows Getting around, `Some(false)`
+    /// the page for what is shown.
+    help: Option<bool>,
     #[cfg(not(target_arch = "wasm32"))]
     pixel_dialog: Option<crate::pixels::Dialog>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -2776,6 +2779,18 @@ impl Viewer for State {
     }
 
     fn go(&mut self, place: &str) -> Result<Value, String> {
+        if let Some(h) = place.strip_prefix("help/") {
+            self.help = match h {
+                "close" => None,
+                "getting-around" => Some(true),
+                "here" => Some(false),
+                _ => match self.help {
+                    Some(_) => None,
+                    None => Some(false),
+                },
+            };
+            return Ok(serde_json::json!({ "open": self.help.is_some() }));
+        }
         if place == "palette" {
             self.palette = Some(Default::default());
             return Ok(serde_json::json!({ "open": true }));
@@ -3767,6 +3782,7 @@ impl ViewerApp {
                 nav: Default::default(),
                 project_tabs: Default::default(),
                 palette: None,
+                help: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -4182,8 +4198,13 @@ impl ViewerApp {
                             }
                             let why = c.disabled_reason(&self.state);
                             let r = ui.add_enabled(why.is_none(), b);
+                            // What the command does, from its description:
+                            // the same words agents read.
                             let r = match &why {
                                 Some(w) => r.on_disabled_hover_text(w),
+                                None if !c.description.is_empty() => {
+                                    r.on_hover_text(first_sentence(c.description))
+                                }
                                 None => r,
                             };
                             if r.clicked() {
@@ -8559,11 +8580,22 @@ impl eframe::App for ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 absent: Vec::new(),
                 waiting: st.work_waiting(),
+                help: st.help.is_some(),
             };
             if let Some(crate::nav::RailAction::Settings) =
                 crate::nav::rail(ui, &rail, &mut self.pending)
             {
                 self.settings = true;
+            }
+        }
+        if let Some(around) = self.state.help {
+            let page = if around {
+                crate::help::getting_around()
+            } else {
+                crate::help::page(self.state.current_place(), self.state.current_mode())
+            };
+            if crate::help::panel(ui, &page, &mut self.pending) {
+                self.state.help = None;
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -9389,5 +9421,13 @@ impl State {
                 .filter_map(|e| e.work.as_ref())
                 .map(count)
                 .sum::<usize>()
+    }
+}
+
+/// A command description's first sentence, for a menu item's hover tip.
+fn first_sentence(d: &str) -> &str {
+    match d.find(". ") {
+        Some(i) => &d[..=i],
+        None => d,
     }
 }

@@ -80,9 +80,6 @@ impl Place {
     }
 }
 
-/// Where the rail's Help goes: the documentation site.
-const DOCS_URL: &str = "https://jim-bo.github.io/patina/";
-
 /// The most places kept to go back to.
 const HISTORY: usize = 50;
 
@@ -196,6 +193,8 @@ pub struct RailState {
     pub absent: Vec<Place>,
     /// Cases waiting in My work, for the badge on Work.
     pub waiting: usize,
+    /// The Help panel is open.
+    pub help: bool,
 }
 
 const RAIL_WIDTH: f32 = 68.0;
@@ -331,10 +330,10 @@ pub fn rail(ui: &mut Ui, s: &RailState, pending: &mut Vec<Edit>) -> Option<RailA
                 }
             });
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                let help = rail_button(ui, crate::icons::QUESTION, "Help", false, true, None)
-                    .on_hover_text("Patina's documentation");
+                let help = rail_button(ui, crate::icons::QUESTION, "Help", s.help, true, None)
+                    .on_hover_text("Help for this screen, from the manual (F1)");
                 if help.clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(DOCS_URL));
+                    pending.push(("help.panel", json!({})));
                 }
                 let settings = rail_button(ui, crate::icons::GEAR, "Settings", false, true, None)
                     .on_hover_text("Viewer preferences, the local server and agents");
@@ -514,6 +513,31 @@ impl Extension for NavCommands {
     }
 
     fn register(&self, r: &mut Registry) {
+        r.add(
+            Command::with_args(
+                "help.panel",
+                "Help for this screen",
+                Menu::Go,
+                json!({"type": "object", "properties": {
+                    "page": {"type": "string", "enum": ["here", "getting-around"],
+                             "description": "here: the page for the place or Viewer mode shown (default); getting-around: the overview"},
+                    "close": {"type": "boolean"}
+                }}),
+                |v, args| {
+                    if args["close"].as_bool() == Some(true) {
+                        return v.go("help/close");
+                    }
+                    match args["page"].as_str() {
+                        Some("getting-around") => v.go("help/getting-around"),
+                        Some("here") => v.go("help/here"),
+                        Some(p) => Err(format!("no help page {p}: here or getting-around")),
+                        None => v.go("help/toggle"),
+                    }
+                },
+            )
+            .shortcut(Modifiers::NONE, Key::F1)
+            .describe("Show or hide the Help panel: the manual's page for the place or Viewer mode shown (Projects, Compare, Explore, Figure, Review mode, Work…), bundled with the app, with a link to the manual online."),
+        );
         r.add(
             Command::new("go.find-command", "Find a command…", Menu::Go, |v| {
                 let _ = v.go("palette");

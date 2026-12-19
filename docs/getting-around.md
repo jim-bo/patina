@@ -74,6 +74,15 @@ Press **⌘K** (Go > Find a command…) and type what you want to do, such as
 and shortcut; ↑ and ↓ move, Enter runs it, Esc closes. It also finds
 commands that have no menu item.
 
+## Help
+
+**Help** at the foot of the rail (or F1) opens a Help panel beside
+whatever is shown, with this manual's page for that place or Viewer mode:
+Projects, Compare, Explore, Figure, Review mode, Work. The pages are
+bundled with the app, so they work offline and match your version. Menu
+items say what they do when you hover over them, and ⌘K finds any
+command by what it does.
+
 ## For agents and scripts
 
 Every place is a command in the **Go** menu, so agents and automation
