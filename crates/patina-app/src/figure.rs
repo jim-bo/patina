@@ -57,6 +57,10 @@ pub trait FigureHost: Viewer {
     fn figure_dir(&self) -> Option<PathBuf>;
     /// The open slide's URI, when known, and its source.
     fn open_slide_source(&self) -> Option<(Option<String>, Arc<dyn TileSource>)>;
+    /// The open project's id: a new figure belongs to it.
+    fn figure_project(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Where a host keeps its figures.
@@ -278,14 +282,18 @@ fn new_figure<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, 
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("Figure 1");
-    h.figures().figure = Some(Figure::new(name));
+    let mut fig = Figure::new(name);
+    fig.project = h.figure_project();
+    h.figures().figure = Some(fig);
     h.figures().open = true;
     set(h, args)
 }
 
 fn ensure_figure<H: FigureHost + ?Sized>(h: &mut H) {
     if h.figures_ref().figure.is_none() {
-        h.figures().figure = Some(Figure::new("Figure 1"));
+        let mut fig = Figure::new("Figure 1");
+        fig.project = h.figure_project();
+        h.figures().figure = Some(fig);
     }
 }
 

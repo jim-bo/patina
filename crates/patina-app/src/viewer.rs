@@ -2154,6 +2154,13 @@ impl crate::figure::FigureHost for State {
         self.config_dir.as_deref().map(crate::figure::folder)
     }
 
+    fn figure_project(&self) -> Option<String> {
+        self.project
+            .as_ref()
+            .filter(|p| !p.library_view)
+            .map(|p| p.id.to_string())
+    }
+
     fn open_slide_source(&self) -> Option<(Option<String>, Arc<dyn TileSource>)> {
         self.slide
             .as_ref()
@@ -9312,7 +9319,7 @@ impl State {
                     Some(dir) => {
                         let kept = crate::figure::kept(&crate::figure::folder(dir));
                         let p = self.project.as_ref().ok_or("no project is open")?;
-                        Ok(crate::project_tabs::figures_of(kept, &p.slides))
+                        Ok(crate::project_tabs::figures_of(kept, &id, &p.slides))
                     }
                     None => Err("figures are not kept here".to_owned()),
                 };

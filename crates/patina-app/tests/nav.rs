@@ -212,6 +212,12 @@ fn project_tabs_hold_results_figures_workflows_and_details() {
     h.get_by_label("Figures").click();
     settle(&mut h);
     h.get_by_label("No figures use this project's slides yet.");
+    // A figure started in the project belongs to it before it has panels.
+    run(&mut h, "figure.new", json!({ "name": "Draft figure" }));
+    run(&mut h, "figure.mode", json!({ "close": true }));
+    run(&mut h, "go.projects", json!({ "tab": "figures" }));
+    settle(&mut h);
+    h.get_by_label("Draft figure");
     run(&mut h, "project.open-slide", json!({ "slide": slide }));
     settle(&mut h);
     run(&mut h, "figure.new", json!({ "name": "Tonsil overview" }));
@@ -222,7 +228,8 @@ fn project_tabs_hold_results_figures_workflows_and_details() {
     settle(&mut h);
     assert_eq!(run(&mut h, "go.where", json!({}))["tab"], "figures");
     h.get_by_label("Tonsil overview");
-    h.get_by_label("Open");
+    h.get_by_label("Draft figure");
+    assert_eq!(h.query_all_by_label("Open").count(), 2);
 
     // Studies live on a server project.
     h.get_by_label("Studies").click();

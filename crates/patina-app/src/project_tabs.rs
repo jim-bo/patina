@@ -259,10 +259,14 @@ fn short(v: &str) -> String {
 
 // ------------------------------------------------------------- figures
 
-/// The kept figures that show any of these slides, by project slide id or
-/// by the slide's URI.
+/// The kept figures made in this project, or that show any of its slides
+/// (by project slide id or by the slide's URI).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn figures_of(kept: Vec<(patina_figure::Figure, String)>, slides: &[Slide]) -> Vec<FigureRow> {
+pub fn figures_of(
+    kept: Vec<(patina_figure::Figure, String)>,
+    project: &str,
+    slides: &[Slide],
+) -> Vec<FigureRow> {
     kept.into_iter()
         .filter_map(|(f, path)| {
             let mut names: Vec<String> = Vec::new();
@@ -276,7 +280,8 @@ pub fn figures_of(kept: Vec<(patina_figure::Figure, String)>, slides: &[Slide]) 
                     names.push(s.name.clone());
                 }
             }
-            (!names.is_empty()).then(|| FigureRow {
+            let mine = f.project.as_deref() == Some(project);
+            (mine || !names.is_empty()).then(|| FigureRow {
                 name: f.name.clone(),
                 path,
                 panels: f.panels.len(),
