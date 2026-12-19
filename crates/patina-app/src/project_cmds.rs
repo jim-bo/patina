@@ -1199,7 +1199,7 @@ impl Extension for ProjectCommands {
             Command::with_args(
                 "project.copy-display",
                 "Copy display settings",
-                Menu::Image,
+                Menu::View,
                 obj(json!({"slide": {"type": "string", "description": "Copy a saved slide's settings instead of the open slide's"}}), &[]),
                 |v, args| {
                     let ctx = project(v)?;
@@ -1217,7 +1217,7 @@ impl Extension for ProjectCommands {
             Command::with_args(
                 "project.paste-display",
                 "Paste display settings",
-                Menu::Image,
+                Menu::View,
                 obj(
                     json!({"slides": slides_schema(), "dataset": {"type": "string", "description": "Apply to every slide in this dataset"}}),
                     &[],
@@ -1260,7 +1260,7 @@ impl Extension for ProjectCommands {
             Command::with_args(
                 "project.reset-display",
                 "Reset saved display settings",
-                Menu::Image,
+                Menu::View,
                 obj(json!({"slides": slides_schema()}), &[]),
                 |v, args| {
                     let ctx = project(v)?;

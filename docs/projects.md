@@ -159,7 +159,7 @@ it; in the library view it lists everything).
 ## Display settings
 
 Each slide keeps its brightness, contrast, gamma and, for multichannel
-slides, each channel's colour, range and visibility. Image > Copy display
+slides, each channel's colour, range and visibility. View > Copy display
 settings (Ctrl/Cmd+Shift+C) and Paste display settings (Ctrl/Cmd+Shift+V)
 copy them between slides; in the browser, paste onto a selection, or use
 `project.paste-display` with a `dataset` to apply them to every slide in

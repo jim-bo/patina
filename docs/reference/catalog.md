@@ -12,7 +12,7 @@ computer.
 
 ![The Data catalog searching by organ: facets on the left, the match in the middle, its summary on the right](../screenshots/data-catalog.png)
 
-**Data > Data catalog…** fills the window with the catalog until you close it
+**File > Data catalog…** fills the window with the catalog until you close it
 (**Close**, or Escape). The search box takes words and `facet:value` terms;
 every word must appear somewhere in an entry (title, description, organs,
 stains, contents, citation, source). The column on the left lists each
@@ -286,7 +286,7 @@ The rules, in `patina_core::setup`:
   names.
 - Nobody sets `public_source` by hand, agents and people alike; it is set
   only as the slide is added, and never over a state already set.
-- The PHI check can still run on such a slide later (Tools > Check for PHI,
+- The PHI check can still run on such a slide later (Review > Check for PHI,
   `phi_check`): a finding makes it `flagged`; finding nothing leaves it
   `public_source`.
 

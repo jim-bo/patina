@@ -157,7 +157,7 @@ software is based in part on the work of the Independent JPEG Group.
    (File > Add slides… with that tag, a CSV import, or `project.tag`).
    Patina's own PHI check ([phi.md](phi.md)) does this for you: every new
    slide file it flags is tagged `needs-review`.
-2. Tools > Start review. The queue order is fixed, the review panel opens
+2. Review > Start review. The queue order is fixed, the review panel opens
    on the right and the first slide without a decision opens.
 3. The panel shows progress, the slide's position in the queue, its label
    and macro images as wide as the panel, what the PHI check found (masked),
@@ -171,7 +171,7 @@ software is based in part on the work of the Independent JPEG Group.
 6. **Export decisions…** writes the decisions as CSV and every `Redact`
    region as one GeoJSON file next to it.
 
-Tools > Stop review hides the panel; Start review picks up where you left
+Review > Stop review hides the panel; Start review picks up where you left
 off.
 
 | Decision | Meaning | Shortcut |

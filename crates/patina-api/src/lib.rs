@@ -861,35 +861,38 @@ pub trait Compare {
     fn compare_op(&mut self, op: &str, args: &Value) -> CommandResult;
 }
 
-/// Top-level menus a command can appear in.
+/// Top-level menus a command can appear in, grouped by task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Menu {
+    /// Slides, projects, servers and the data catalog: opening, adding,
+    /// importing and exporting.
     File,
     Edit,
+    /// The canvas, its overlays and panels, and the image display.
     View,
     /// The places of the rail (Home, Projects, Viewer, Catalog, Work),
     /// back and forward.
     Go,
-    Tools,
-    Image,
-    Objects,
+    /// Drawing tools and what to do with shapes.
+    Annotate,
+    /// Detection, classification, measurement, gating and slide QC.
     Analyze,
-    Workflows,
-    Data,
+    /// Panes, linking, lenses and registration.
+    Compare,
+    /// PHI checks, review queues, workflows and review mode.
+    Review,
 }
 
 impl Menu {
-    pub const ALL: [Menu; 10] = [
+    pub const ALL: [Menu; 8] = [
         Menu::File,
         Menu::Edit,
         Menu::View,
         Menu::Go,
-        Menu::Tools,
-        Menu::Image,
-        Menu::Objects,
+        Menu::Annotate,
         Menu::Analyze,
-        Menu::Workflows,
-        Menu::Data,
+        Menu::Compare,
+        Menu::Review,
     ];
 
     pub fn title(self) -> &'static str {
@@ -898,12 +901,10 @@ impl Menu {
             Menu::Edit => "Edit",
             Menu::View => "View",
             Menu::Go => "Go",
-            Menu::Tools => "Tools",
-            Menu::Image => "Image",
-            Menu::Objects => "Objects",
+            Menu::Annotate => "Annotate",
             Menu::Analyze => "Analyze",
-            Menu::Workflows => "Workflows",
-            Menu::Data => "Data",
+            Menu::Compare => "Compare",
+            Menu::Review => "Review",
         }
     }
 }

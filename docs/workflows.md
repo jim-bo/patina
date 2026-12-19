@@ -150,7 +150,7 @@ does it and a bar of its slides by state.
 
 Every workflow follows a **template**: a short TOML file in `workflows/`
 that lists its steps. PHI review is the template `phi-review@1`; workflows
-set up before templates existed follow it too. **Workflows > Templates…**
+set up before templates existed follow it too. **Review > Templates…**
 lists the templates Patina ships with:
 
 | Template | Unit | Runs today |
@@ -253,7 +253,7 @@ the measurements as a server job (`workflow.run`, MCP
 `run_workflow_steps`). Opening a slide shows its QC check in a window
 beside it; **Save** keeps the answers (`workflow.answer`, a person only).
 On a library project, **Set up workflow…** starts the same run (see
-[On this computer](#on-this-computer)); **Tools > Slide QC** (`qc.check`)
+[On this computer](#on-this-computer)); **Analyze > Slide QC** (`qc.check`)
 measures library slides without a run.
 
 ![Setting up Slide QC on a library project](screenshots/local-qc-setup.png)
@@ -423,7 +423,7 @@ DNA channels are the ones named DNA, DAPI or Hoechst, in channel order.
 
 ## Workflows menu
 
-**Workflows > My work…** opens My work in a window from anywhere, with
+**Review > My work…** opens My work in a window from anywhere, with
 this computer's cases and each signed-in server's. **Templates…** opens
 the templates.
 
