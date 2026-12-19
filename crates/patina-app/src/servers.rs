@@ -70,6 +70,10 @@ pub struct ServerEntry {
     /// The signed-in user's My work on this server (none from a server
     /// without workflows).
     pub work: Option<patina_core::work::MyWork>,
+    /// What the server's own Home page (`/home`) shows: the slide to
+    /// continue with, recent slides and reader studies. One model for the
+    /// app's Home and the server's.
+    pub home: Option<patina_core::home::HomeSummary>,
     /// The owner's progress window for one project, while open.
     pub progress: Option<crate::work_ui::Progress>,
     /// A single sign-on in progress.
@@ -91,6 +95,7 @@ impl ServerEntry {
             error: None,
             projects: Vec::new(),
             work: None,
+            home: None,
             progress: None,
             waiting: None,
             terms: None,
@@ -164,6 +169,7 @@ impl ServerEntry {
             }
         }
         self.work = s.my_work().ok();
+        self.home = s.home().ok();
     }
 
     /// Fetch the terms of use to show.
@@ -173,6 +179,7 @@ impl ServerEntry {
                 self.terms = Some(t);
                 self.projects.clear();
                 self.work = None;
+                self.home = None;
                 self.error = None;
             }
             Err(e) => self.error = Some(e.to_string()),
@@ -589,6 +596,7 @@ impl Servers {
         }
         e.projects.clear();
         e.work = None;
+        e.home = None;
         e.waiting = None;
         e.terms = None;
         e.connecting = None;

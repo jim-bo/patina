@@ -1908,6 +1908,73 @@ fn waiting_note(ui: &mut Ui, w: &crate::servers::Waiting) {
 
 /// A server's projects, with the group, level and owner of each, and
 /// controls to open, create and sign out.
+/// The parts of the server's Home page (`/home`) that the projects list
+/// below doesn't show: the slide to continue with, recent slides and
+/// reader studies. The same model as the web page, so the app's Home and
+/// the server's say the same.
+fn server_home(
+    ui: &mut Ui,
+    server: &str,
+    home: &patina_core::home::HomeSummary,
+    pending: &mut Vec<Edit>,
+) {
+    let open = |pending: &mut Vec<Edit>, r: &patina_core::home::RecentSlide| {
+        pending.push((
+            "server.open-project",
+            json!({ "server": server, "project": r.project }),
+        ));
+        pending.push(("project.open-slide", json!({ "slide": r.slide })));
+    };
+    if let Some(c) = &home.continue_with {
+        let b = ui
+            .add(egui::Button::new(format!("Continue with {}", c.slide_name)))
+            .on_hover_text(format!(
+                "{} · last opened {}",
+                c.project_name,
+                c.at.get(..10).unwrap_or("")
+            ));
+        if b.clicked() {
+            open(pending, c);
+        }
+        ui.add_space(8.0);
+    }
+    let recent: Vec<_> = home
+        .recent
+        .iter()
+        .filter(|r| home.continue_with.as_ref() != Some(*r))
+        .take(5)
+        .collect();
+    if !recent.is_empty() {
+        ui.strong("Recent slides");
+        for r in recent {
+            ui.horizontal(|ui| {
+                if ui.link(&r.slide_name).clicked() {
+                    open(pending, r);
+                }
+                ui.weak(&r.project_name);
+            });
+        }
+        ui.add_space(8.0);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if !home.studies.is_empty() {
+        ui.strong("Reader studies");
+        for st in &home.studies {
+            let text = |k: &str| st[k].as_str().unwrap_or_default().to_owned();
+            ui.horizontal(|ui| {
+                if ui.link(text("title")).clicked() {
+                    pending.push((
+                        "study.open",
+                        json!({ "server": server, "study": text("id") }),
+                    ));
+                }
+                ui.weak(format!("{} · {}", text("role"), text("status")));
+            });
+        }
+        ui.add_space(8.0);
+    }
+}
+
 pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
     ui.add_space(16.0);
     ui.horizontal(|ui| {
@@ -1948,6 +2015,9 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         }
     });
     ui.add_space(12.0);
+    if let Some(home) = &server.home {
+        server_home(ui, &server.url, home, pending);
+    }
     if let Some(w) = &server.work
         && !(w.items.is_empty() && w.tasks.is_empty())
     {

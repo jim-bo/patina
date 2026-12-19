@@ -6,7 +6,7 @@ and project you have open stay open while you visit the others.
 
 | Place | Shortcut | What it shows |
 | --- | --- | --- |
-| Home | ⌘1 | Projects in the slide library, recent slides, My work, and the servers you can sign in to |
+| Home | ⌘1 | Projects in the slide library, recent slides, My work, and each server you can sign in to with what its own Home page shows: the slide to continue with, recent slides, reader studies and projects |
 | Projects | ⌘2 | The open project's browser, or the slide library when no project is open |
 | Viewer | ⌘3 | The open slide, with its tools and panels; greyed out until a slide is open |
 | Catalog | ⌘4 | The Data catalog of public datasets (desktop app only) |
