@@ -138,12 +138,7 @@ import { QuickLook, imageId, isRgb, scaleBar, slideOverlay } from "./look.js";
     const parts = [];
     const n = (k) => k.toLocaleString("en");
     if (o.features.length) parts.push(`${n(o.features.length)} annotation${o.features.length === 1 ? "" : "s"}`);
-    let note = "";
-    if (o.density) {
-      parts.push(`${n(o.density.count)} cells`);
-      note = "<small>Where cells are crowded, shown zoomed out</small>";
-    }
-    $("layers-toggle").innerHTML = `${text(parts.join(" · "))}${note}`;
+    $("layers-toggle").textContent = parts.join(" · ");
     $("layers-toggle").setAttribute("aria-pressed", String(viewer.showOverlay));
     $("layers").hidden = false;
   }

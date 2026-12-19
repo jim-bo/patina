@@ -197,58 +197,6 @@ export function channelCanvas(buf, look) {
 
 const MAX_LOADS = 6;
 
-const DENSITY_ON_LIGHT = [20, 70, 200];
-const DENSITY_ON_DARK = [255, 210, 60];
-
-/** On-screen size of a density square (CSS px) up to which the map is
- * drawn in full, and the size by which it has faded out. Zoomed in further,
- * the coarse grid would only show as a blurry checkerboard. */
-const DENSITY_FULL_PX = 6;
-const DENSITY_GONE_PX = 18;
-
-/** How much of the density map shows at this zoom: 1 zoomed out, 0 once a
- * grid square is DENSITY_GONE_PX wide on screen. */
-export function densityFade(cell, scale) {
-  const px = cell * scale;
-  if (px <= DENSITY_FULL_PX) return 1;
-  if (px >= DENSITY_GONE_PX) return 0;
-  return (DENSITY_GONE_PX - px) / (DENSITY_GONE_PX - DENSITY_FULL_PX);
-}
-
-/** The density grid as a small image, one pixel per square, tinted by how
- * many cells it holds on a square-root scale so sparse areas still show. */
-function densityImage(d, rgb) {
-  const key = rgb.join();
-  if (d.image?.key === key) return d.image.canvas;
-  const max = Math.max(1, ...d.counts);
-  const canvas = document.createElement("canvas");
-  canvas.width = d.cols;
-  canvas.height = d.rows;
-  const g = canvas.getContext("2d");
-  const px = g.createImageData(d.cols, d.rows);
-  for (let i = 0; i < d.cols * d.rows; i++) {
-    const n = d.counts[i];
-    if (!n) continue;
-    px.data.set([rgb[0], rgb[1], rgb[2], Math.round(255 * (0.08 + 0.42 * Math.sqrt(n / max)))], i * 4);
-  }
-  g.putImageData(px, 0, 0);
-  d.image = { key, canvas };
-  return canvas;
-}
-
-/** Detection density, smoothed between squares, fading out as you zoom in
- * (the context is already in slide coordinates). */
-function paintDensity(ctx, d, view, scale, rgb) {
-  const fade = densityFade(d.cell, scale);
-  if (!fade) return;
-  ctx.save();
-  ctx.globalAlpha = fade;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(densityImage(d, rgb), 0, 0, d.cols * d.cell, d.rows * d.cell);
-  ctx.restore();
-}
-
 /** A feature's colour: its class's, else red as in the full viewer. */
 function featureColor(f) {
   const c = f.properties?.classification?.color ?? f.properties?.color;
@@ -303,9 +251,9 @@ function paintFeatures(ctx, features, scale, dpr) {
   }
 }
 
-/** What the quick look can draw over a slide: its annotations and, where
- * the site has one, the density preview of its detections. Missing parts
- * are left out, never an error. */
+/** What the quick look can draw over a slide: its annotations (cell
+ * detections are left to the full viewer). Missing parts are left out,
+ * never an error. */
 export async function slideOverlay(base, project, slide) {
   const enc = encodeURIComponent;
   const at = `${base}/api/v1/projects/${enc(project)}/slides/${enc(slide)}`;
@@ -313,12 +261,12 @@ export async function slideOverlay(base, project, slide) {
     fetch(path)
       .then((r) => (r.ok && r.status !== 204 ? r.json() : null))
       .catch(() => null);
-  const [ann, density] = await Promise.all([get(`${at}/annotations`), get(`${at}/detections/density`)]);
+  const ann = await get(`${at}/annotations`);
   // The annotations answer is {revision, features: FeatureCollection}.
   const fc = ann?.features?.features ?? ann?.features ?? [];
   const features = Array.isArray(fc) ? fc.filter((f) => f?.properties?.objectType !== "detection") : [];
-  if (!features.length && !density?.count) return null;
-  return { features, density: density?.count ? density : null };
+  if (!features.length) return null;
+  return { features };
 }
 
 export class QuickLook {
@@ -476,8 +424,7 @@ export class QuickLook {
   }
 
   /** Draw annotations (GeoJSON features with QuPath-style
-   * `classification.color`) and a detection density grid (`density`, as
-   * publish-static writes it) over the slide; null for none. */
+   * `classification.color`) over the slide; null for none. */
   setOverlay(overlay) {
     this.overlay = overlay;
     this.draw();
@@ -643,7 +590,6 @@ export class QuickLook {
     if (this.overlay && this.showOverlay) {
       ctx.save();
       ctx.setTransform(this.scale * dpr, 0, 0, this.scale * dpr, -view.x * this.scale * dpr, -view.y * this.scale * dpr);
-      if (this.overlay.density) paintDensity(ctx, this.overlay.density, view, this.scale, this.look ? DENSITY_ON_DARK : DENSITY_ON_LIGHT);
       if (this.overlay.features?.length) paintFeatures(ctx, this.overlay.features, this.scale, dpr);
       ctx.restore();
     }
