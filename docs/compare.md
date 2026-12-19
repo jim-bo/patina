@@ -14,7 +14,7 @@ demo slide rotated 5° and shifted by a known amount) to a project.
 
 ## Panes
 
-**View > Two panes side by side** (or `compare.layout {"rows": 1, "cols":
+**Compare > Two panes side by side** (or `compare.layout {"rows": 1, "cols":
 2}`, up to 4 x 4). The main slide is pane 0, the top-left cell: annotation
 tools, channels, analysis and every older command act on it. Open another
 project slide in a pane with `compare.open {"pane": 1, "slide": "<id, name
@@ -54,14 +54,14 @@ each other through it.
 
 Three ways to make one:
 
-- **Landmarks.** **Analyze > Place landmarks**, then click a point in pane 0
+- **Landmarks.** **Compare > Place landmarks**, then click a point in pane 0
   and the same point in another pane; repeat. One pair fits a translation,
   two a similarity, three or more an affine. Each landmark shows its
   residual in microns, and the median residual becomes the expected error
   (from the fourth pair, when it means something).
   `registration.add-landmark {"fixed_px": [x, y], "moving_px": [x, y]}`
   does the same for agents.
-- **Automatic.** **Analyze > Register panes (rigid)** or **(non-rigid)**, or
+- **Automatic.** **Compare > Register panes (rigid)** or **(non-rigid)**, or
   `registration.run {"method": "similarity" | "rigid" | "affine" |
   "non_rigid"}`. It runs in the background (seconds for rigid, 10 to 30 s for
   non-rigid); poll `registration.status`. See below for how it works.
@@ -78,7 +78,7 @@ tiles are drawn as meshes: one quad per tile for an affine, an 8 x 8 grid
 per tile for a warp, so non-rigid alignment shows correctly. With no
 registration the slides are lined up physically.
 
-The lens (**View > Lens: registered slide** / **Lens: split**, or
+The lens (**Compare > Lens: registered slide** / **Lens: split**, or
 `compare.lens`) is a circle that follows the pointer, or is pinned with
 `"at": [x, y]` for screenshots. Modes:
 

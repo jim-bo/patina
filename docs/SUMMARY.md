@@ -8,19 +8,25 @@
 - [Patina on the Mac](mac.md)
 - [Getting around](getting-around.md)
 
-# The desktop app
+# Projects
 
 - [The slide library and projects](projects.md)
+
+# The Viewer
+
 - [Cell detection and measurements](analysis.md)
 - [Pixel classifier](pixel-classifier.md)
 - [Multiplex](multiplex.md)
-- [Comparing slides](compare.md)
-- [Explore](explore.md)
+- [Compare mode: comparing slides](compare.md)
+- [Explore mode](explore.md)
 - [Figure mode](figures.md)
+- [Review mode](review-mode.md)
+
+# Work and review
+
+- [My work and review workflows](workflows.md)
 - [Review queues](review.md)
 - [PHI check](phi.md)
-- [My work and review workflows](workflows.md)
-- [Review mode](review-mode.md)
 
 # Server and browser
 

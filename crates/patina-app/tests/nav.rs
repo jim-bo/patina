@@ -352,3 +352,28 @@ fn command_search_finds_and_runs_a_command() {
     let after = run(&mut h, "compare.state", json!({}))["panes"][0]["zoom"].as_f64();
     assert_ne!(before, after, "zoomed in");
 }
+
+/// Slice 5: Help beside whatever is shown, from the bundled manual.
+#[test]
+fn help_panel_follows_the_place_and_mode() {
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    // The rail's Help (the Help menu comes first).
+    h.get_all_by_label("Help").last().unwrap().click();
+    settle(&mut h);
+    h.get_by_label("Open in the manual");
+    // Home: the Getting around page.
+    h.get_by_label_contains("A rail down the left of the window");
+    run(&mut h, "file.demo", json!({}));
+    settle(&mut h);
+    run(&mut h, "view.mode", json!({ "mode": "compare" }));
+    settle(&mut h);
+    h.get_by_label("Comparing slides");
+    snapshot(&mut h, "help_compare");
+    h.key_press(egui::Key::F1);
+    settle(&mut h);
+    assert!(
+        h.query_by_label("Open in the manual").is_none(),
+        "F1 closes it"
+    );
+}
