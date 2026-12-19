@@ -61,6 +61,16 @@ pub struct Layer {
     pub licence: String,
     #[serde(default)]
     pub description: String,
+    /// How the labels were made (drawn by hand, a model and its version),
+    /// shown in the app's layer details.
+    #[serde(default)]
+    pub method: String,
+    /// The paper to cite for the labels when it differs from the dataset's.
+    #[serde(default)]
+    pub citation: String,
+    /// What each Patina class means in this layer, by class name.
+    #[serde(default)]
+    pub meanings: std::collections::BTreeMap<String, String>,
 }
 
 fn annotations() -> String {
@@ -170,6 +180,31 @@ impl Layer {
             .unwrap_or_default()
     }
 
+    /// What the app's layer details show about this layer: its own words,
+    /// with the dataset's licence and citation where it gives none. Kept
+    /// with the layer's detections (run record) and shapes (`catalogInfo`)
+    /// so the details travel with the data.
+    pub fn info(&self, entry: &Entry) -> Value {
+        let or = |a: &str, b: &str| {
+            if a.is_empty() {
+                b.to_owned()
+            } else {
+                a.to_owned()
+            }
+        };
+        json!({
+            "title": self.title,
+            "maker": self.maker,
+            "description": self.description,
+            "method": self.method,
+            "licence": or(&self.licence, &entry.licence),
+            "citation": or(&self.citation, &entry.citation),
+            "homepage": entry.homepage,
+            "dataset": format!("{} {}", entry.title, entry.version),
+            "meanings": self.meanings,
+        })
+    }
+
     /// How many of the lock's slides the layer covers.
     pub fn coverage(&self, lock: &Lock) -> usize {
         let have: std::collections::BTreeSet<String> = if self.table.is_empty() {
@@ -201,6 +236,7 @@ impl Layer {
         } else {
             &self.licence
         };
+        let info = self.info(entry);
         let mut seen: std::collections::BTreeMap<String, usize> = Default::default();
         let features: Vec<Value> = shapes
             .into_iter()
@@ -214,6 +250,7 @@ impl Layer {
                     "objectType": "annotation",
                     "isLocked": true,
                     "catalogLayer": tag,
+                    "catalogInfo": info,
                     "patina": {
                         "author": self.maker,
                         "description": format!(
@@ -480,6 +517,36 @@ pub fn merge(stored: &Value, tag: &str, new: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The details the app shows: the layer's own citation where it has
+    /// one (TCGA nuclei), else the dataset's; licence likewise.
+    #[test]
+    fn info_takes_the_dataset_s_licence_and_citation_where_the_layer_has_none() {
+        let all = crate::builtin();
+        let info = |e: &str, l: &str| {
+            let entry = all.iter().find(|x| x.id == e).unwrap();
+            entry.layers.iter().find(|x| x.id == l).unwrap().info(entry)
+        };
+        let c16 = info("camelyon16", "tumour-contours");
+        assert_eq!(c16["licence"], "CC0-1.0");
+        assert_eq!(c16["citation"], "doi:10.1001/jama.2017.14585");
+        assert_eq!(
+            c16["meanings"]["Exclusion"],
+            "Area inside a tumour contour that is not tumour"
+        );
+        let uvm = info("tcga-uvm", "nuclei");
+        assert_eq!(uvm["licence"], "CC-BY-4.0");
+        assert!(
+            uvm["citation"].as_str().unwrap().starts_with("Hou et al."),
+            "{uvm}"
+        );
+        assert!(
+            !info("orion-crc", "cells")["method"]
+                .as_str()
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     const XML: &str = r##"<?xml version="1.0"?>
 <ASAP_Annotations>

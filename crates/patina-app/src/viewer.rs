@@ -647,7 +647,7 @@ fn e_url(server: &str, servers: &crate::servers::Servers) -> String {
 }
 
 /// Detections summed up for the layer list: by source, and by class.
-type DetSummary = (Vec<(String, String, usize)>, Vec<(String, [u8; 3], usize)>);
+type DetSummary = Vec<analysis::DetLayer>;
 
 struct State {
     ctx: egui::Context,
@@ -666,6 +666,9 @@ struct State {
     /// The layer list's detection counts, by detections generation: a
     /// slide can hold hundreds of thousands, too many to count per frame.
     det_summary: Option<((u64, usize), DetSummary)>,
+    /// The open layer details' record, and what it was computed from (layer
+    /// id, detections generation and size, annotations generation).
+    layer_info: Option<((String, u64, usize, u64), Value)>,
     /// Last canvas rect in points, and the display scale.
     screen: Rect,
     ppp: f64,
@@ -3739,6 +3742,7 @@ impl ViewerApp {
                 put_away: Vec::new(),
                 det_filter: Default::default(),
                 det_summary: None,
+                layer_info: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
                 ppp: 1.0,
                 frame: 0,
@@ -4372,6 +4376,11 @@ impl ViewerApp {
                             !st.hidden.contains(&Layer::AnnotationFill),
                             !st.hidden.contains(&Layer::AnnotationNames),
                         ];
+                        let classes: Vec<_> = st
+                            .slide
+                            .as_ref()
+                            .map(|s| s.annotations.classes().to_vec())
+                            .unwrap_or_default();
                         let edits = annotate::toolbar(
                             ui,
                             st.tool,
@@ -4379,6 +4388,7 @@ impl ViewerApp {
                             &mut st.draw,
                             layers,
                             true,
+                            &classes,
                         );
                         self.pending.extend(edits);
                     }
@@ -6338,6 +6348,7 @@ impl ViewerApp {
             names: !st.hidden.contains(&Layer::AnnotationNames),
             labels,
             hidden_classes: st.det_filter.hidden_classes.clone(),
+            hidden_layers: st.det_filter.hidden_sources.clone(),
         };
         if !st.hidden.contains(&Layer::Detections) {
             analysis::paint(
@@ -6660,6 +6671,11 @@ impl ViewerApp {
         ];
         let has_slide = st.slide.is_some();
         egui::Panel::top("toolbar").show(ui, |ui| {
+            let classes: Vec<_> = st
+                .slide
+                .as_ref()
+                .map(|s| s.annotations.classes().to_vec())
+                .unwrap_or_default();
             let edits = annotate::toolbar(
                 ui,
                 st.tool,
@@ -6667,6 +6683,7 @@ impl ViewerApp {
                 &mut st.draw,
                 layers,
                 has_slide,
+                &classes,
             );
             self.pending.extend(edits);
         });
@@ -6748,33 +6765,38 @@ impl ViewerApp {
                 collapse = collapse_button(ui, PanelSide::Left);
                 let generation = (s.detections.generation(), s.detections.len());
                 if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
-                    let det_classes = s
-                        .detections
-                        .class_counts()
-                        .into_iter()
-                        .filter(|(_, n)| *n > 0)
-                        .map(|(c, n)| {
-                            let color = analysis::det_color(
-                                &s.detections,
-                                s.annotations.classes(),
-                                (!c.is_empty()).then_some(c.as_str()),
-                            );
-                            (c, color, n)
-                        })
-                        .collect();
-                    let layers = analysis::detection_layers(&s.detections);
-                    st.det_summary = Some((generation, (layers, det_classes)));
+                    let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
+                    st.det_summary = Some((generation, layers));
                 }
-                let (detections, det_classes) = st
+                let detections = st
                     .det_summary
                     .as_ref()
                     .map(|d| d.1.clone())
                     .unwrap_or_default();
+                let info = st.draw.info_layer.clone().and_then(|id| {
+                    let key = (
+                        id.clone(),
+                        generation.0,
+                        generation.1,
+                        s.annotations.generation(),
+                    );
+                    if st.layer_info.as_ref().map(|l| &l.0) != Some(&key) {
+                        let rec = crate::layer_info::record(
+                            Some(&s.annotations),
+                            Some(&s.detections),
+                            s.annotations.classes(),
+                            &id,
+                        )?;
+                        st.layer_info = Some((key, rec));
+                    }
+                    st.layer_info.as_ref().map(|l| l.1.clone())
+                });
                 let mut layers = annotate::LayerList {
                     hidden: &mut st.hidden,
                     filter: &mut st.det_filter,
                     detections,
-                    det_classes,
+                    has_measurements: !s.detections.columns().is_empty(),
+                    info,
                 };
                 let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp, &mut layers);
                 self.pending.extend(edits);

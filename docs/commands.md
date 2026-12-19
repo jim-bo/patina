@@ -200,6 +200,13 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `image.set-channel` | Set channel display | yes |  |  | Change one channel's visibility, colour, display range or gamma on a multichannel slide. |
 | `image.pixel` | Pixel values | yes | yes |  | Raw values at a level-0 pixel: one per channel, or R, G, B for brightfield slides. |
 
+## `layers`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `layers.list` | List layers | yes | yes |  | The layers on the open slide, as the layer panel shows them: each source of detections, each catalog annotation layer, and the annotations drawn here, with title, description, who made it, method, licence, citation, count and classes. Use the id with layers.describe for the measurement columns. |
+| `layers.describe` | Describe layer | yes | yes |  | One layer's full record: what it is, who made it and how, licence and citation, its classes with counts and meanings, and (for detections) the measurement columns each object carries. |
+
 ## `lens`
 
 | Command | Label | Args | Read | Notes | What it does |
@@ -497,7 +504,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.overview` | Overview map |  |  |  | Show or hide the overview map. |
 | `view.scale-bar` | Scale bar |  |  |  | Show or hide the scale bar. |
 | `view.slide-panel` | Slide details |  |  |  | Show or hide the slide details panel. |
-| `view.annotation-panel` | Annotation panel |  |  |  | Show or hide the annotation and class lists. |
+| `view.annotation-panel` | Annotation panel |  |  |  | Show or hide the layers panel: a card per layer with its legend, and the annotations drawn here. |
 | `view.annotations` | Show annotations |  |  |  | Show or hide annotations on the slide. |
 | `view.notes` | Show agent notes |  |  |  | Show or hide agent notes' pins and outlines and the agent's focus box on the slide. |
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |

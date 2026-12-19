@@ -8,7 +8,7 @@ mod common;
 use egui::{Key, Modifiers, Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use patina_app::{AutomationCmd as Cmd, StartOptions, ViewerApp};
+use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
 
 const SIZE: egui::Vec2 = egui::vec2(1024.0, 640.0);
@@ -105,7 +105,11 @@ fn draw_rectangle_then_undo_and_redo() {
     let want = 160.0 * 100.0 / (zoom * zoom);
     assert!((area / want - 1.0).abs() < 0.05, "{area} vs {want}");
     assert!(set.is_selected(&a.id), "new annotations are selected");
-    assert!(h.query_by_label("Annotations (1)").is_some());
+    assert!(h.query_by_label("My annotations").is_some());
+    assert!(
+        h.query_by_label("Selected").is_some(),
+        "the selection's actions show"
+    );
 
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(2);
@@ -582,4 +586,97 @@ fn locked_and_off_slide_changes_say_why() {
         (Some(1), &json!([a]))
     );
     assert_eq!(count(&h), 1);
+}
+
+#[test]
+fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
+    let mut h = harness();
+    let contour = |x: f64| {
+        json!({
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[[x, 30000.0], [x + 3000.0, 30000.0], [x, 33000.0], [x, 30000.0]]]},
+            "properties": {
+                "objectType": "annotation",
+                "isLocked": true,
+                "catalogLayer": "camelyon16/tumour-contours",
+                "classification": {"name": "Tumor", "color": [200, 0, 0]},
+                "patina": {
+                    "author": "CAMELYON16 pathologists",
+                    "description": "Tumour contours from CAMELYON16 2.0 (CC0-1.0), slide tumor_001"
+                }
+            }
+        })
+    };
+    h.state_mut().automate(Cmd::Run(
+        "objects.import".into(),
+        json!({"geojson": {"type": "FeatureCollection", "features": [contour(50000.0), contour(56000.0)]}}),
+    ));
+    h.state_mut().automate(Cmd::Run(
+        "objects.add".into(),
+        json!({"rectangle": [60000, 40000, 2000, 2000], "class": "Stroma"}),
+    ));
+    settle(&mut h);
+    assert_eq!(count(&h), 3);
+    // The catalog's shapes have their own card, named in plain words, and
+    // stay out of the list of shapes drawn here.
+    assert!(h.query_by_label("Tumour contours").is_some());
+    assert!(
+        h.query_by_label("CAMELYON16 pathologists · 2 shapes, locked")
+            .is_some()
+    );
+    assert!(h.query_by_label("My annotations").is_some());
+    assert!(h.query_by_label("Rectangle (Stroma)").is_some());
+    assert!(h.query_by_label_contains("Polygon (Tumor)").is_none());
+    // Classes nobody used stay in the toolbar picker.
+    assert!(h.query_by_label("Necrosis").is_none());
+
+    // Each layer's record: the catalog fills in what the shapes don't say.
+    let list = h
+        .state_mut()
+        .invoke("layers.list", &json!({}), Source::Agent)
+        .unwrap();
+    let layers = list["layers"].as_array().unwrap();
+    assert_eq!(layers.len(), 2, "{list}");
+    let c16 = &layers[0];
+    assert_eq!(c16["id"], "camelyon16/tumour-contours", "{c16}");
+    assert_eq!(c16["title"], "Tumour contours");
+    assert_eq!(c16["licence"], "CC0-1.0");
+    assert!(c16["method"].as_str().unwrap().contains("by hand"), "{c16}");
+    assert_eq!(c16["classes"][0]["meaning"], "Metastatic tumour region");
+    assert_eq!(layers[1]["title"], "My annotations");
+    assert_eq!(layers[1]["count"], 1);
+    let err = h
+        .state_mut()
+        .invoke("layers.describe", &json!({"id": "nope"}), Source::Agent)
+        .unwrap_err();
+    assert!(err.contains("layers.list"), "{err}");
+    // The same record behind the card's info button.
+    h.get_by_label("About Tumour contours").click();
+    h.run_steps(10);
+    assert!(h.query_by_label("About this layer").is_some());
+    assert!(
+        h.query_by_label_contains("Drawn by hand by pathologists")
+            .is_some()
+    );
+    assert!(h.query_by_label("Copy citation").is_some());
+    if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
+        let opts = egui_kittest::SnapshotOptions::new()
+            .threshold(2.0)
+            .max_failed_pixels(2000);
+        h.snapshot_options("layer_details", &opts);
+    }
+
+    // Shift+digit picks the class new shapes get; Shift+0 picks none.
+    assert!(h.query_by_label_contains("Class: none").is_some());
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Num1);
+    h.run_steps(2);
+    let first = h.state().annotations().unwrap().classes()[0].name.clone();
+    assert!(
+        h.query_by_label_contains(&format!("Class: {first}"))
+            .is_some(),
+        "{first}"
+    );
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Num0);
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Class: none").is_some());
 }

@@ -23,6 +23,7 @@ mod help;
 mod icons;
 #[cfg(not(target_arch = "wasm32"))]
 mod keychain;
+mod layer_info;
 mod lens;
 mod loader;
 #[cfg(not(target_arch = "wasm32"))]
