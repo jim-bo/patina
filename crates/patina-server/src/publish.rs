@@ -66,13 +66,20 @@ Options:
   --version NAME     the snapshot's version (default: the time, UTC)
   --tiles            also render the images' tiles into OUT/tiles/
   --tile-levels N    only the N coarsest pyramid levels (default: all)
+  --multichannel-levels N|all
+                     for multichannel images, the N coarsest levels instead
+                     of --tile-levels (default: --tile-levels, at most 5);
+                     all renders every level, so no visitor waits for a
+                     tile server to make one
   --max-tiles N      refuse to render more than N tiles in one run
                      (default 200000; 0 for no limit)
   --jobs N           tiles rendered at once (default: the number of cores)
 
 Multichannel (multiplex) images are rendered as view tiles, one file per
 channel (the browser fetches channels one by one), and only their 5
-coarsest levels at most: deeper tiles come from a tile server.";
+coarsest levels unless --multichannel-levels says otherwise: deeper tiles
+come from a tile server, which takes a few seconds for each tile no one
+has viewed yet.";
 
 /// What to publish.
 #[derive(Debug, Clone, Default)]
@@ -87,6 +94,10 @@ pub struct Options {
     pub tiles: bool,
     /// Only this many of the coarsest levels.
     pub tile_levels: Option<usize>,
+    /// For multichannel images, this many of the coarsest levels instead
+    /// of `tile_levels` (`usize::MAX` for all). Unset: `tile_levels`, but
+    /// at most [`MULTICHANNEL_LEVELS`].
+    pub multichannel_levels: Option<usize>,
     /// Refuse a run with more tiles than this (0: no limit).
     pub max_tiles: u64,
     /// Tiles rendered at once (0: one per core).
@@ -623,7 +634,10 @@ async fn render_tiles(
         let (levels, channels) = match &info.channels {
             patina_core::Channels::Rgb => (opts.tile_levels.unwrap_or(n), vec![None]),
             patina_core::Channels::Multi { channels, .. } => (
-                opts.tile_levels.unwrap_or(n).min(MULTICHANNEL_LEVELS),
+                // Their own limit, when given, instead of --tile-levels.
+                opts.multichannel_levels
+                    .unwrap_or_else(|| opts.tile_levels.unwrap_or(n).min(MULTICHANNEL_LEVELS))
+                    .min(n),
                 (0..channels.len() as u32).map(Some).collect(),
             ),
         };
@@ -752,6 +766,12 @@ pub fn main(server: Arc<Server>, args: &[String]) -> Result<(), String> {
             "--tiles" => o.tiles = true,
             "--tile-levels" => {
                 o.tile_levels = Some(number("--tile-levels", value("--tile-levels")?)? as usize)
+            }
+            "--multichannel-levels" => {
+                o.multichannel_levels = Some(match value("--multichannel-levels")?.as_str() {
+                    "all" => usize::MAX,
+                    v => number("--multichannel-levels", v.to_owned())? as usize,
+                })
             }
             "--max-tiles" => o.max_tiles = number("--max-tiles", value("--max-tiles")?)?,
             "--jobs" => o.jobs = number("--jobs", value("--jobs")?)? as usize,

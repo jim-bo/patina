@@ -566,6 +566,18 @@ fn tiles_are_rendered_ahead_for_the_site() {
     );
     assert_eq!(&live[..2], &[0xff, 0xd8], "a JPEG");
 
+    // More levels of the multichannel image than the default, when asked
+    // for (all of them would be thousands of tiles here).
+    let more = publish::publish(
+        t.server.clone(),
+        &Options {
+            multichannel_levels: Some(mset.levels.len() + 1),
+            ..opts("v1b", 0)
+        },
+    )
+    .unwrap();
+    assert_eq!(more.tiles[&mx].levels.len(), mset.levels.len() + 1);
+
     // A later run keeps the tiles it finds.
     let before = std::fs::metadata(&files[0]).unwrap().modified().unwrap();
     publish::publish(t.server.clone(), &opts("v2", 0)).unwrap();
