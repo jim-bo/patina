@@ -324,6 +324,12 @@ pub trait Viewer {
         let _ = text;
     }
 
+    /// The text on the clipboard, where the app can read it: the system
+    /// pasteboard on the Mac, otherwise the last text this app copied.
+    fn clipboard_text(&mut self) -> Option<String> {
+        None
+    }
+
     /// Ask the app to show a file dialog to import annotations.
     fn request_import(&mut self) {}
 

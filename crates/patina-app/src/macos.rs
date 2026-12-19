@@ -3,8 +3,9 @@
 //! in-window menus that Linux and the browser keep.
 //!
 //! The menus follow Apple's layout: the app menu (About, Settings, Services,
-//! Hide, Quit), then the registry's File, Edit, View, Tools, Image, Objects
-//! and Analyze menus, then Window and Help. Commands with a Command-key
+//! Hide, Quit), then the registry's File, Edit, View, Go, Annotate, Analyze,
+//! Compare and Review menus, then Window and Help. File adds Open Recent
+//! and Close Window (⌘W) after Open…. Commands with a Command-key
 //! shortcut get it as the item's key equivalent, so the menu shows it and
 //! takes the key. Single-key shortcuts (M for Move, + to zoom) stay with
 //! egui: a key equivalent without Command would fire while typing in a text
@@ -61,6 +62,11 @@ pub fn take_opened_files() -> Vec<PathBuf> {
 pub enum MenuAction {
     /// A registry command, by id.
     Command(String),
+    /// A registry command with arguments: an Open Recent item.
+    Run(String, serde_json::Value),
+    /// File > Close Window (⌘W): the window is the app, so this is Quit's
+    /// path out, which saves the project.
+    CloseWindow,
     About,
     Settings,
     Help,
@@ -86,13 +92,18 @@ pub struct NativeMenu {
     _menu: Menu,
     items: Vec<CommandItem>,
     rx: Receiver<MenuEvent>,
+    /// File > Open Recent, rebuilt when the list changes.
+    recent: Submenu,
+    recent_items: Vec<crate::viewer::RecentItem>,
 }
 
 const ABOUT: &str = "app.about";
 const SETTINGS: &str = "app.settings";
 const QUIT: &str = "app.quit";
 const HELP: &str = "help.docs";
+const CLOSE_WINDOW: &str = "app.close-window";
 const COMMAND_PREFIX: &str = "cmd:";
+const RECENT_PREFIX: &str = "recent:";
 
 impl NativeMenu {
     /// Build the menu bar and install it. `checkable` says which commands
@@ -114,6 +125,8 @@ impl NativeMenu {
 
         let menu = Menu::new();
         let mut items = Vec::new();
+        let recent = Submenu::new("Open Recent", true);
+        append(&recent, &MenuItem::new("No recent items", false, None));
 
         let app = Submenu::new("Patina", true);
         let cmd = |key: Key| KeyboardShortcut::new(egui::Modifiers::COMMAND, key);
@@ -167,6 +180,15 @@ impl NativeMenu {
                     enabled: true,
                     checked: false,
                 });
+                // Apple's File layout: Open…, Open Recent, then Close.
+                if c.id == "file.open" {
+                    append(&sub, &recent);
+                    append(&sub, &PredefinedMenuItem::separator());
+                    append(
+                        &sub,
+                        &item(CLOSE_WINDOW, "Close Window", Some(&cmd(Key::W))),
+                    );
+                }
             }
             if m == AppMenu::View {
                 append(&sub, &PredefinedMenuItem::separator());
@@ -194,7 +216,30 @@ impl NativeMenu {
             _menu: menu,
             items,
             rx,
+            recent,
+            recent_items: Vec::new(),
         }
+    }
+
+    /// Bring File > Open Recent up to date. Only a change reaches AppKit.
+    pub fn set_recent(&mut self, list: Vec<crate::viewer::RecentItem>) {
+        if list == self.recent_items {
+            return;
+        }
+        for _ in 0..self.recent.items().len() {
+            self.recent.remove_at(0);
+        }
+        if list.is_empty() {
+            append(&self.recent, &MenuItem::new("No recent items", false, None));
+        }
+        for (i, it) in list.iter().enumerate() {
+            let id = format!("{RECENT_PREFIX}{i}");
+            append(
+                &self.recent,
+                &MenuItem::with_id(id, label(&it.label), true, None),
+            );
+        }
+        self.recent_items = list;
     }
 
     /// Bring the items up to date: `state(id)` gives whether a command can
@@ -236,6 +281,7 @@ impl NativeMenu {
                 SETTINGS => MenuAction::Settings,
                 QUIT => MenuAction::Quit,
                 HELP => MenuAction::Help,
+                CLOSE_WINDOW => MenuAction::CloseWindow,
                 other => match other.strip_prefix(COMMAND_PREFIX) {
                     Some(cmd) => {
                         let it = self.items.iter().find(|i| i.id == cmd);
@@ -259,7 +305,15 @@ impl NativeMenu {
                         }
                         MenuAction::Command(cmd.to_owned())
                     }
-                    None => continue,
+                    // An Open Recent item, by its place in the list.
+                    None => match other
+                        .strip_prefix(RECENT_PREFIX)
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .and_then(|i| self.recent_items.get(i))
+                    {
+                        Some(it) => MenuAction::Run(it.command.to_owned(), it.args.clone()),
+                        None => continue,
+                    },
                 },
             };
             out.push(action);

@@ -7,11 +7,17 @@ share one command registry, so a command added there shows up everywhere.
 ## What is native
 
 - **Menu bar.** The menus are in the system menu bar: the Patina menu
-  (About, Settings… ⌘,, Services, Hide, Quit), then File, Edit, View, Tools,
-  Image, Objects and Analyze from the registry, then Window (Minimize, Zoom,
-  Bring All to Front) and Help. View ends with Enter Full Screen. Commands
-  that can't run now are greyed out, and toggles (panels, layers, the
-  current tool) carry a tick.
+  (About, Settings… ⌘,, Services, Hide, Quit), then File, Edit, View, Go,
+  Annotate, Analyze, Compare and Review from the registry, then Window
+  (Minimize, Zoom, Bring All to Front) and Help. File has Open Recent (the
+  library's last projects, then recent slides) and Close Window ⌘W after
+  Open…, and Sign out… for a server. Edit reads Undo, Redo, then Cut, Copy
+  and Paste (the selected annotations, as GeoJSON), Delete and Select All.
+  View ends with Enter Full Screen. Commands that can't run now are greyed
+  out, and toggles (panels, layers, the current tool) carry a tick. The
+  browser's in-window menus are the same, less Quit and the things a
+  browser build doesn't have: importing a QuPath project from disk, and,
+  for now, the Data catalog.
 - **Shortcuts.** Commands with a ⌘ shortcut show it in the menu and the
   menu takes the key. Single-key shortcuts (M for Move, + to zoom) are left
   to the window, so typing in a text field never fires them. With a text
@@ -19,9 +25,12 @@ share one command registry, so a command added there shows up everywhere.
   app.
 - **Title bar.** The window has no separate title strip: the content runs up
   under a transparent title bar and Patina draws a 52 pt toolbar there, with
-  the traffic lights inset at its left, the drawing tools next to them and
-  the slide's (or project's) name at the right. Drag the bar to move the
-  window; double-click it to zoom.
+  the traffic lights inset at its left, then the breadcrumb and the drawing
+  tools, and the mode switcher (Slide, Compare, Explore, Figure, Review) at
+  the right. When the window is too narrow for the tools with their words,
+  they drop the words (icons with tooltips); narrower still, they move to a
+  row of their own under the title bar, so they never run under the
+  switcher. Drag the bar to move the window; double-click it to zoom.
 - **Look.** San Francisco, the system font, for text (Inter elsewhere), and
   the accent colour from System Settings > Appearance. Patina stays dark,
   since slides read best on a dark surround, and asks AppKit for the dark

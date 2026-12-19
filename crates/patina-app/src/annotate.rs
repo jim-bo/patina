@@ -923,9 +923,24 @@ pub fn toolbar(
             };
         }
     }
-    ui.horizontal(|ui| {
+    // Short of room (a laptop-width window, the Mac title bar with the mode
+    // switcher beside it), the labelled toggles drop their words and keep
+    // their icons and tooltips. The full width is remembered from the
+    // last frame that had room, per tool kind (Brush and Wand add sliders).
+    let sliders = matches!(tool, Tool::Brush | Tool::Wand);
+    let (full_id, compact_id) = toolbar_width_ids(sliders);
+    let full: Option<f32> = ui.data(|d| d.get_temp(full_id));
+    let compact = full.is_some_and(|w| w > ui.available_width() + 0.5);
+    let row = ui.horizontal(|ui| {
         ui.add_enabled_ui(has_slide, |ui| {
             use crate::icons as ic;
+            let labelled = |ui: &egui::Ui, icon: &str, label: &str| -> egui::WidgetText {
+                if compact {
+                    ic::icon(icon).size(17.0).into()
+                } else {
+                    ic::with_label(ui, icon, label)
+                }
+            };
             // Icon buttons with the name and key on hover, as in QuPath and
             // Rerun; screen readers (and tests) get the plain name.
             let toggle = |ui: &mut egui::Ui, on: bool, text: egui::WidgetText, name: &str, tip: &str| {
@@ -955,14 +970,14 @@ pub fn toolbar(
             if toggle(
                 ui,
                 selecting,
-                ic::with_label(ui, ic::SELECTION, "Select"),
+                labelled(ui, ic::SELECTION, "Select"),
                 "Select",
                 "Selection mode (S): the drawing tools select annotations inside the shape instead of drawing",
             ) {
                 run.push(("tools.selection-mode", json!({})));
             }
             ui.separator();
-            class_picker(ui, it, classes, &mut run);
+            class_picker(ui, it, classes, compact, &mut run);
             ui.separator();
             let [show, fill, names] = layers;
             for (on, icon, label, id, tip) in [
@@ -976,15 +991,21 @@ pub fn toolbar(
                 ),
                 (names, ic::TEXT_AA, "Names", "view.annotation-names", "Show names (N)"),
             ] {
-                if toggle(ui, on, ic::with_label(ui, icon, label), label, tip) {
+                if toggle(ui, on, labelled(ui, icon, label), label, tip) {
                     run.push((id, json!({})));
                 }
             }
-            ui.add(
-                egui::Slider::new(&mut it.opacity, 0.0..=1.0)
-                    .show_value(false)
-                    .text("Opacity"),
-            );
+            if compact {
+                ui.spacing_mut().slider_width = 60.0;
+                ui.add(egui::Slider::new(&mut it.opacity, 0.0..=1.0).show_value(false))
+                    .on_hover_text("Opacity of the annotations");
+            } else {
+                ui.add(
+                    egui::Slider::new(&mut it.opacity, 0.0..=1.0)
+                        .show_value(false)
+                        .text("Opacity"),
+                );
+            }
             if matches!(tool, Tool::Brush | Tool::Wand) {
                 ui.separator();
                 ui.add(
@@ -1003,7 +1024,23 @@ pub fn toolbar(
             }
         });
     });
+    let w = row.response.rect.width();
+    ui.data_mut(|d| d.insert_temp(if compact { compact_id } else { full_id }, w));
     run
+}
+
+fn toolbar_width_ids(sliders: bool) -> (egui::Id, egui::Id) {
+    (
+        egui::Id::unique(("annotation-toolbar-full", sliders)),
+        egui::Id::unique(("annotation-toolbar-compact", sliders)),
+    )
+}
+
+/// The width the drawing tools need without their words, once they have
+/// been drawn that way: to decide whether they fit in the Mac title bar.
+pub fn toolbar_compact_width(ctx: &egui::Context, tool: Tool) -> Option<f32> {
+    let (_, compact_id) = toolbar_width_ids(matches!(tool, Tool::Brush | Tool::Wand));
+    ctx.data(|d| d.get_temp::<f32>(compact_id))
 }
 
 /// Shift plus a digit picks the class to draw with: Shift+1 the first
@@ -1034,6 +1071,7 @@ fn class_picker(
     ui: &mut egui::Ui,
     it: &mut Interaction,
     classes: &[PathClass],
+    compact: bool,
     run: &mut Vec<Edit>,
 ) {
     let picked = it
@@ -1043,9 +1081,16 @@ fn class_picker(
     if let Some(c) = picked {
         swatch(ui, c.color);
     }
-    let label = match &it.picked_class {
+    // Short of room, just the class's name (or "Class"); screen readers
+    // still hear the whole "Class: …".
+    let full = match &it.picked_class {
         Some(c) => format!("Class: {c}"),
         None => "Class: none".to_owned(),
+    };
+    let label = match (&it.picked_class, compact) {
+        (_, false) => full.clone(),
+        (Some(c), true) => c.clone(),
+        (None, true) => "Class".to_owned(),
     };
     ui.menu_button(crate::icons::with_caret(ui, &label), |ui| {
         ui.label(egui::RichText::new("New shapes get").small().weak());
@@ -1096,7 +1141,8 @@ fn class_picker(
         });
     })
     .response
-    .on_hover_text("The class new shapes get (Shift+1 to 9; Shift+0 for none)");
+    .on_hover_text("The class new shapes get (Shift+1 to 9; Shift+0 for none)")
+    .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &full));
 }
 
 /// `n` with thousands separators: 443,514.

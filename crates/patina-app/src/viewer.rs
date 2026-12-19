@@ -690,6 +690,9 @@ struct State {
     want_export: bool,
     /// Text to put on the clipboard this frame.
     clipboard: Option<String>,
+    /// The last text this app put on the clipboard, for Paste where the
+    /// system clipboard can't be read (the browser, Linux).
+    copied: Option<String>,
     /// Who is running the current command.
     actor: Source,
     user: String,
@@ -2374,7 +2377,16 @@ impl Viewer for State {
     }
 
     fn copy_text(&mut self, text: String) {
+        self.copied = Some(text.clone());
         self.clipboard = Some(text);
+    }
+
+    fn clipboard_text(&mut self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        if let Some(t) = patina_macos::pasteboard_text() {
+            return Some(t);
+        }
+        self.copied.clone()
     }
 
     fn request_import(&mut self) {
@@ -3677,6 +3689,9 @@ pub struct ViewerApp {
     /// Choices from the native menu bar, run after the frame's UI.
     #[cfg(target_os = "macos")]
     menu_actions: Vec<crate::macos::MenuAction>,
+    /// The Mac title bar is too narrow for the drawing tools: they get a
+    /// row of their own under it.
+    tools_below: bool,
     /// Where the browser build's page reads what is open and which commands
     /// can run, as JSON; see [`ViewerApp::page_state`].
     page: Option<PageState>,
@@ -3765,6 +3780,7 @@ impl ViewerApp {
                 want_import: false,
                 want_export: false,
                 clipboard: None,
+                copied: None,
                 actor: Source::User,
                 user: actions::user_name(),
                 log: ActionLog::default(),
@@ -3854,6 +3870,7 @@ impl ViewerApp {
             native_menu: None,
             #[cfg(target_os = "macos")]
             menu_actions: Vec::new(),
+            tools_below: false,
             page: None,
             #[cfg(not(target_arch = "wasm32"))]
             agent_tx: None,
@@ -4188,6 +4205,7 @@ impl ViewerApp {
                 for menu in Menu::ALL {
                     ui.menu_button(menu.title(), |ui| {
                         let mut run = None;
+                        let mut run_args: Option<(&'static str, Value)> = None;
                         let mut last_group = None;
                         for c in self.registry.in_menu(menu) {
                             // A divider between groups of related commands.
@@ -4222,6 +4240,20 @@ impl ViewerApp {
                                 run = Some(c.id);
                                 ui.close();
                             }
+                            if c.id == "file.open" {
+                                let recent = self.state.recent_menu();
+                                ui.menu_button("Open Recent", |ui| {
+                                    if recent.is_empty() {
+                                        ui.add_enabled(false, egui::Button::new("No recent items"));
+                                    }
+                                    for it in recent {
+                                        if ui.button(&it.label).clicked() {
+                                            run_args = Some((it.command, it.args));
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                            }
                         }
                         if menu == Menu::File && !self.headless {
                             ui.separator();
@@ -4229,20 +4261,30 @@ impl ViewerApp {
                                 self.settings = true;
                                 ui.close();
                             }
-                            let quit =
-                                egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Q);
-                            if ui
-                                .add(
-                                    egui::Button::new("Quit Patina")
-                                        .shortcut_text(ui.ctx().format_shortcut(&quit)),
-                                )
-                                .clicked()
+                            // A browser tab is closed by the browser, not
+                            // the page.
+                            #[cfg(not(target_arch = "wasm32"))]
                             {
-                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                                let quit = egui::KeyboardShortcut::new(
+                                    egui::Modifiers::COMMAND,
+                                    egui::Key::Q,
+                                );
+                                if ui
+                                    .add(
+                                        egui::Button::new("Quit Patina")
+                                            .shortcut_text(ui.ctx().format_shortcut(&quit)),
+                                    )
+                                    .clicked()
+                                {
+                                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                                }
                             }
                         }
                         if let Some(id) = run {
                             self.invoke_ui(id, &Value::Object(Default::default()));
+                        }
+                        if let Some((id, args)) = run_args {
+                            self.invoke_ui(id, &args);
                         }
                     });
                 }
@@ -4309,8 +4351,19 @@ impl ViewerApp {
                         self.state.notice = Some(format!("Could not open the help pages: {e}"));
                     }
                 }
-                MenuAction::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                MenuAction::Run(id, args) => {
+                    if let Some(id) = self.registry.get(&id).map(|c| c.id) {
+                        self.invoke_ui(id, &args);
+                    }
+                }
+                MenuAction::Quit | MenuAction::CloseWindow => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close)
+                }
             }
+        }
+        let recent = self.state.recent_menu();
+        if let Some(m) = &mut self.native_menu {
+            m.set_recent(recent);
         }
         let (registry, state) = (&self.registry, &self.state);
         if let Some(m) = &mut self.native_menu {
@@ -4341,6 +4394,7 @@ impl ViewerApp {
         /// Room kept for the three buttons.
         const LIGHTS_ROOM: f32 = 78.0;
         let ctx = ui.ctx().clone();
+        self.tools_below = false;
         let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
         frame.set_traffic_lights_position(&ctx, egui::Rangef::new(0.0, HEIGHT), LIGHTS_LEFT);
         let panel_frame = egui::Frame::new()
@@ -4378,6 +4432,20 @@ impl ViewerApp {
                     let st = &mut self.state;
                     if st.current_place() == crate::nav::Place::Viewer {
                         ui.add_space(12.0);
+                        // The tools get what the mode switcher and badge at
+                        // the right leave (their width from the last
+                        // frame), and are cut there rather than drawn under
+                        // them. Too narrow even without their words, they go
+                        // to a row of their own under the title bar.
+                        let right: f32 = ctx
+                            .data(|d| d.get_temp(egui::Id::unique(TITLEBAR_RIGHT)))
+                            .unwrap_or(330.0);
+                        let room = (ui.available_width() - right - 16.0).max(0.0);
+                        self.tools_below = annotate::toolbar_compact_width(&ctx, st.tool)
+                            .is_some_and(|w| w > room);
+                    }
+                    let st = &mut self.state;
+                    if st.current_place() == crate::nav::Place::Viewer && !self.tools_below {
                         let layers = [
                             !st.hidden.contains(&Layer::Annotations),
                             !st.hidden.contains(&Layer::AnnotationFill),
@@ -4388,15 +4456,31 @@ impl ViewerApp {
                             .as_ref()
                             .map(|s| s.annotations.classes().to_vec())
                             .unwrap_or_default();
-                        let edits = annotate::toolbar(
-                            ui,
-                            st.tool,
-                            st.selection_mode,
-                            &mut st.draw,
-                            layers,
-                            true,
-                            &classes,
-                        );
+                        let right: f32 = ctx
+                            .data(|d| d.get_temp(egui::Id::unique(TITLEBAR_RIGHT)))
+                            .unwrap_or(330.0);
+                        let room = (ui.available_width() - right - 16.0).max(0.0);
+                        let h = ui.available_height();
+                        let edits = ui
+                            .allocate_ui_with_layout(
+                                egui::vec2(room, h),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.set_max_width(room);
+                                    let clip = ui.clip_rect().intersect(ui.max_rect());
+                                    ui.set_clip_rect(clip);
+                                    annotate::toolbar(
+                                        ui,
+                                        st.tool,
+                                        st.selection_mode,
+                                        &mut st.draw,
+                                        layers,
+                                        true,
+                                        &classes,
+                                    )
+                                },
+                            )
+                            .inner;
                         self.pending.extend(edits);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -4415,6 +4499,8 @@ impl ViewerApp {
                                 );
                             });
                         }
+                        let used = ui.min_rect().width();
+                        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TITLEBAR_RIGHT), used));
                     });
                 });
             });
@@ -7036,19 +7122,37 @@ impl ViewerApp {
             ctx.copy_text(text);
             self.state.notice = Some("Copied the selected annotations as GeoJSON".into());
         }
-        // Pasting GeoJSON onto the canvas imports it, as in QuPath.
+        // Pasting GeoJSON onto the canvas imports it, as in QuPath. Copy
+        // and Cut reach egui as events, not key presses, outside the Mac
+        // menu bar: they act on the selected annotations.
         if !ctx.egui_wants_keyboard_input() && self.state.has_slide() {
-            let pasted = ctx.input(|i| {
-                i.events.iter().find_map(|e| match e {
-                    egui::Event::Paste(t) if t.trim_start().starts_with(['{', '[']) => {
-                        Some(t.clone())
+            let (pasted, copy, cut) = ctx.input(|i| {
+                let mut out = (None, false, false);
+                for e in &i.events {
+                    match e {
+                        egui::Event::Paste(t) if t.trim_start().starts_with(['{', '[']) => {
+                            out.0 = Some(t.clone());
+                        }
+                        egui::Event::Copy => out.1 = true,
+                        egui::Event::Cut => out.2 = true,
+                        _ => {}
                     }
-                    _ => None,
-                })
+                }
+                out
             });
             if let Some(t) = pasted {
                 self.pending
                     .push(("objects.import", serde_json::json!({ "geojson": t })));
+            }
+            let selected = self
+                .state
+                .slide
+                .as_ref()
+                .is_some_and(|s| !s.annotations.selected_ids().is_empty());
+            if selected && cut {
+                self.pending.push(("edit.cut", serde_json::json!({})));
+            } else if selected && copy {
+                self.pending.push(("edit.copy", serde_json::json!({})));
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -8009,12 +8113,29 @@ fn draw_rgb_histogram(ui: &mut egui::Ui, h: &[Vec<u32>; 3]) {
 
 /// Which group a menu command belongs to, for dividers: its id's prefix,
 /// with file import and export apart from opening.
+/// One entry of File > Open Recent: what it shows and the command that
+/// opens it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RecentItem {
+    pub label: String,
+    pub command: &'static str,
+    pub args: Value,
+}
+
+const RECENT_PROJECTS: usize = 5;
+/// Memory key for the width the Mac title bar's right end (mode switcher,
+/// agent badge) took last frame.
+const TITLEBAR_RIGHT: &str = "titlebar-right-width";
+const RECENT_SLIDES: usize = 10;
+
 fn menu_group(id: &str) -> &str {
     let prefix = id.split('.').next().unwrap_or(id);
     if prefix == "file" && (id.contains("import") || id.contains("export")) {
         "file-io"
     } else if prefix == "file" && id.contains("demo") {
         "file-demo"
+    } else if matches!(id, "edit.undo" | "edit.redo") {
+        "edit-undo"
     } else {
         prefix
     }
@@ -8713,7 +8834,7 @@ impl eframe::App for ViewerApp {
         } else {
             // The drawing tools mean nothing on the start screen. In the
             // Mac layout they are in the title bar.
-            if self.state.slide.is_some() && !self.options.mac_chrome {
+            if self.state.slide.is_some() && (!self.options.mac_chrome || self.tools_below) {
                 self.toolbar(ui);
             }
             self.status_bar(ui);
@@ -9386,6 +9507,34 @@ impl State {
                 .into();
         }
         v
+    }
+
+    /// File > Open Recent: the library's last opened projects, then the
+    /// slides last opened outside a project. Built every frame for the Mac
+    /// menu bar, so it doesn't look at the files (a slow network share
+    /// would stall the frame); a missing one says so when chosen.
+    fn recent_menu(&self) -> Vec<RecentItem> {
+        let mut out = Vec::new();
+        if let Some(lib) = &self.library {
+            for p in lib.projects.iter().take(RECENT_PROJECTS) {
+                out.push(RecentItem {
+                    label: p.name.clone(),
+                    command: "project.open",
+                    args: serde_json::json!({ "path": p.id }),
+                });
+            }
+        }
+        for path in self.recent_slides.iter().take(RECENT_SLIDES) {
+            let name = std::path::Path::new(path)
+                .file_name()
+                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            out.push(RecentItem {
+                label: name,
+                command: "file.open-path",
+                args: serde_json::json!({ "target": path }),
+            });
+        }
+        out
     }
 
     /// The breadcrumb for the place shown.
