@@ -405,6 +405,23 @@ fn the_apps_open_a_snapshot_without_signing_in() {
     // The image opens at the site, with no token.
     let src = visitor.open_slide(&found[0].uri).unwrap();
     assert!(src.info().width() > 0);
+    // Its channel statistics come with it, as the live server works them
+    // out, so the viewer reads no raw pixels to set channel ranges.
+    let stats = b!(src.precomputed_stats()).expect("published channel stats");
+    let uri = &found[0].uri;
+    let image = &uri[uri.find("/api/v1/images/").unwrap()..];
+    let (status, live) = get(&t, &admin, &format!("{image}/stats"));
+    assert_eq!(status, 200);
+    let live: Vec<patina_core::ChannelStats> = serde_json::from_slice(&live).unwrap();
+    assert_eq!(stats, live);
+    assert_eq!(stats.len(), src.info().channels.count());
+    assert_eq!(b!(patina_core::channel_stats(src.as_ref())).unwrap(), live);
+    // RGB images have none.
+    let rgb = patina_server::db::image_id("patina:demo");
+    assert_eq!(
+        get(&t, &admin, &format!("/api/v1/images/{rgb}/stats")).0,
+        404
+    );
     // Changes are refused.
     assert!(
         b!(visitor.save_annotations(

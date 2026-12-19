@@ -8036,6 +8036,61 @@
         }
       }
     },
+    "/api/v1/images/{i}/stats": {
+      "get": {
+        "tags": [
+          "pixels"
+        ],
+        "summary": "Intensity statistics of each channel of a multichannel image",
+        "description": "Read once from a level of about a megapixel and kept, so a viewer can set channel ranges without downloading raw pixels. 404 for RGB images.",
+        "operationId": "image_stats",
+        "parameters": [
+          {
+            "name": "i",
+            "in": "path",
+            "description": "Image id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelStats"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or an RGB image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{i}/tiles/{level}/{col}/{row}": {
       "get": {
         "tags": [
@@ -10802,6 +10857,63 @@
               "minimum": 0
             },
             "description": "A display colour stored in the file, when there is one."
+          }
+        }
+      },
+      "ChannelStats": {
+        "type": "object",
+        "description": "Intensity statistics of one channel.",
+        "required": [
+          "min",
+          "max",
+          "mean",
+          "std_dev",
+          "count",
+          "hist_lo",
+          "hist_hi",
+          "bins"
+        ],
+        "properties": {
+          "min": {
+            "type": "number",
+            "format": "float",
+            "description": "Smallest and largest sample."
+          },
+          "max": {
+            "type": "number",
+            "format": "float"
+          },
+          "mean": {
+            "type": "number",
+            "format": "double"
+          },
+          "std_dev": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "u-int64",
+            "description": "Samples counted.",
+            "minimum": 0
+          },
+          "hist_lo": {
+            "type": "number",
+            "format": "float",
+            "description": "Lower edge of the first bin and upper edge of the last; equal to\n`min..max` except for 8-bit data, which always spans `0..=255`."
+          },
+          "hist_hi": {
+            "type": "number",
+            "format": "float"
+          },
+          "bins": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "u-int64",
+              "minimum": 0
+            },
+            "description": "[`BINS`] counts spread evenly over `hist_lo..hist_hi`."
           }
         }
       },

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use std::sync::Arc;
 
-use crate::{CacheStats, Channels, MaybeSendSync, PatinaError, PixelType, Result};
+use crate::{CacheStats, ChannelStats, Channels, MaybeSendSync, PatinaError, PixelType, Result};
 
 /// One level of a slide's resolution pyramid.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -232,6 +232,14 @@ pub trait TileSource: MaybeSendSync {
     fn tile_url(&self, _key: TileKey, _channels: &[u32]) -> Option<String> {
         None
     }
+
+    /// Channel statistics worked out ahead of time, such as a server's
+    /// `/stats` answer, so a viewer need not read a whole pyramid level of
+    /// raw pixels to set its ranges. `None` (the default) means
+    /// [`crate::channel_stats`] reads them from the tiles.
+    async fn precomputed_stats(&self) -> Option<Vec<ChannelStats>> {
+        None
+    }
 }
 
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
@@ -259,6 +267,10 @@ impl<T: TileSource + ?Sized> TileSource for Arc<T> {
 
     fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
         (**self).tile_url(key, channels)
+    }
+
+    async fn precomputed_stats(&self) -> Option<Vec<ChannelStats>> {
+        (**self).precomputed_stats().await
     }
 }
 
@@ -301,5 +313,9 @@ impl TileSource for WithInfo {
 
     fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
         self.inner.tile_url(key, channels)
+    }
+
+    async fn precomputed_stats(&self) -> Option<Vec<ChannelStats>> {
+        self.inner.precomputed_stats().await
     }
 }
