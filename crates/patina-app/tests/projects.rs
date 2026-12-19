@@ -295,9 +295,22 @@ fn lone_slides_go_into_the_library_and_projects_live_there() {
         json!({ "path": dir, "dataset": "Batch 1" }),
     );
     assert_eq!(added["added"], 1, "{added}");
+    // N22: the slide brings the annotation drawn while browsing it, and
+    // says so.
+    assert_eq!(added["came_with"][0]["annotations"], 1, "{added}");
+    assert_eq!(added["came_with"][0]["from"], json!(["Library"]), "{added}");
+    let notice = h.state().notice().unwrap_or_default().to_owned();
+    assert!(
+        notice.contains("comes with 1 annotation from Library"),
+        "{notice}"
+    );
     // Adding it again by path is the same slide.
     let added = run(&mut h, "project.add-slides", json!({ "paths": [dir] }));
     assert_eq!(added["added"], 1, "{added}");
+    assert!(
+        added.get("came_with").is_none(),
+        "already in the project: {added}"
+    );
     let listed = run(&mut h, "project.list-slides", json!({}));
     assert_eq!(listed["slides"][0]["id"], "1", "{listed}");
     assert_eq!(
@@ -317,6 +330,11 @@ fn lone_slides_go_into_the_library_and_projects_live_there() {
     run(&mut h, "library.open", json!({}));
     let info = run(&mut h, "project.info", json!({}));
     assert_eq!(info["datasets"][0]["name"], "Study", "{info}");
+
+    // In a second project the slide names the project it came from.
+    run(&mut h, "project.new", json!({ "name": "Second look" }));
+    let added = run(&mut h, "project.add-slides", json!({ "paths": [dir] }));
+    assert_eq!(added["came_with"][0]["from"], json!(["Study"]), "{added}");
 
     // A restart with the same slide finds its annotation again, and the
     // project is still there, to open by name.
