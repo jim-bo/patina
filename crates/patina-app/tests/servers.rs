@@ -942,3 +942,42 @@ fn agent_edits_are_recorded_as_an_agents() {
         pollster::block_on(lab.alice.annotation_revisions(&lab.project, &lab.slide)).unwrap();
     assert_eq!(revs[0].via, None, "{revs:?}");
 }
+
+/// Navigation slice 6: the app's Home shows what the server's /home page
+/// shows: the slide to continue with and recent slides.
+#[test]
+fn home_shows_the_servers_continue_and_recent_slides() {
+    let lab = lab(PermissionLevel::ReadOnly);
+    let mut h = bob_opens(&lab);
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let slide = &slides["slides"][0];
+    let (id, name) = (
+        slide["id"].as_str().unwrap().to_owned(),
+        slide["name"].as_str().unwrap().to_owned(),
+    );
+    run(&mut h, "project.open-slide", json!({ "slide": id }));
+    settle(&mut h);
+    // The server's Home is read again with its projects.
+    run(
+        &mut h,
+        "server.projects",
+        json!({ "server": lab.server.url }),
+    );
+    run(&mut h, "go.home", json!({}));
+    settle(&mut h);
+    let label = format!("Continue with {name}");
+    assert!(
+        h.query_all_by_label(&label).count() >= 1,
+        "Home offers the server's last slide"
+    );
+    // The open slide's own Continue comes first; the server's is last.
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+    run(&mut h, "go.home", json!({}));
+    settle(&mut h);
+    h.get_all_by_label(&label).last().unwrap().click();
+    settle(&mut h);
+    let state = h.state().state_json();
+    assert_eq!(state["project"]["name"], "Biopsies", "{state}");
+    assert_eq!(run(&mut h, "go.where", json!({}))["place"], "viewer");
+}
