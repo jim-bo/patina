@@ -411,8 +411,22 @@ impl Extension for WorkCommands {
                 |v, args| {
                     // Who answers is the caller's source, never an argument.
                     let mut args = args.clone();
-                    args["agent"] = json!(!v.by_person());
-                    v.workflow(&need(&args, "server")?, &need(&args, "project")?, "answer", &args)
+                    let person = v.by_person();
+                    args["agent"] = json!(!person);
+                    let mut out = v.workflow(
+                        &need(&args, "server")?,
+                        &need(&args, "project")?,
+                        "answer",
+                        &args,
+                    )?;
+                    // In review mode a person's answer moves on, as a
+                    // sign-off does: the next slide that needs them opens.
+                    if person && v.in_work_mode() {
+                        let slide = need(&args, "slide")?;
+                        out["mode"] =
+                            v.work_mode("after-done", &json!({ "slide": slide, "what": "Checked" }))?;
+                    }
+                    Ok(out)
                 },
             )
             .hidden()

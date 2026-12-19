@@ -14151,6 +14151,10 @@
               "role": {
                 "$ref": "#/components/schemas/Role",
                 "description": "Whether the person reviews this case or second-checks it."
+              },
+              "template": {
+                "type": "string",
+                "description": "The template of a run other than PHI review (`slide-qc`, ...);\nempty for PHI review, whose stages are the decision sheet's."
               }
             }
           }

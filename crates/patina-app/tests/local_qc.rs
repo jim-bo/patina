@@ -149,14 +149,30 @@ fn slide_qc_runs_on_a_library_project() {
     assert_eq!(tasks.as_array().map(Vec::len), Some(2), "{w}");
     assert_eq!(tasks[0]["slide_name"], "thin.svs", "{w}");
     assert_eq!(tasks[0]["state"], "sent_back", "{w}");
+    // They are cases too, the thin one first, with a row each in My work
+    // (so no separate Checks list).
+    // (The PHI check ran on both when they were added, so the library's
+    // own PHI review lists them as well.)
+    let items: Vec<&Value> = w["local"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["template"] == "slide-qc")
+        .collect();
+    assert_eq!(items.len(), 2, "{w}");
+    assert_eq!(items[0]["stage"], "sent_back", "{w}");
     run(&mut h, "workflow.my-work", json!({}));
     settle(&mut h);
-    assert!(h.query_by_label("Checks").is_some());
+    assert!(h.query_by_label("Checks").is_none());
     shot(&mut h, "local-qc-my-work.png");
-    h.get_all_by_label("Open").next().unwrap().click();
-    settle(&mut h);
-    settle(&mut h);
     run(&mut h, "workflow.my-work", json!({ "close": true }));
+    let thin_id = tasks[0]["slide"].as_str().unwrap().to_owned();
+    run(
+        &mut h,
+        "work.open",
+        json!({ "project": project, "slide": thin_id }),
+    );
+    settle(&mut h);
     settle(&mut h);
     assert!(
         h.query_by_label("QC check: Slide QC").is_some(),
@@ -214,4 +230,183 @@ fn slide_qc_runs_on_a_library_project() {
         states(&mut h, &project, &wid, "thin.svs"),
         ["done", "done", "failed", "done"]
     );
+}
+
+/// N81, N82, N83 on a library project, clicked through: the slides were
+/// PHI-checked when added (so each also has a PHI decision sheet), a QC
+/// run measures three of them and sends the thin one back, which the
+/// viewer says. My work lists the QC cases; Continue works through them
+/// in review mode with only the QC check beside each slide (no PHI sheet
+/// under it), Save moves on to the next case, and the run's totals count
+/// finished slides as done.
+#[test]
+fn slide_qc_cases_go_through_review_mode() {
+    patina_core::workflow::set_experimental(true);
+    let dir = tempfile::tempdir().unwrap();
+    let mut paths = Vec::new();
+    for (name, radius) in [("big.svs", 200.0), ("mid.svs", 150.0), ("thin.svs", 40.0)] {
+        let p = dir.path().join(name);
+        patina_phi::synth::tissue_slide(&p, 512, radius, true, 8.0).unwrap();
+        paths.push(p.to_string_lossy().into_owned());
+    }
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = harness(options);
+    settle(&mut h);
+    let p = run(&mut h, "project.new", json!({ "name": "QC lab" }));
+    let project = p["id"].as_str().unwrap_or("QC lab").to_owned();
+    run(&mut h, "project.add-slides", json!({ "paths": paths }));
+    settle(&mut h);
+    // The PHI check runs on new slides in the background.
+    for _ in 0..600 {
+        settle(&mut h);
+        let l = run(&mut h, "project.list-slides", json!({}));
+        let checked = l["slides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s.to_string().contains("PHI report"))
+            .count();
+        if checked == 3 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let w = run(
+        &mut h,
+        "workflow.create",
+        json!({"server": "local", "project": project, "name": "Slide QC", "template": "slide-qc"}),
+    );
+    let wid = w["id"].as_str().unwrap().to_owned();
+    // Before anything is measured every slide waits for automatic steps.
+    let s = run(
+        &mut h,
+        "workflow.status",
+        json!({"server": "local", "project": project, "workflow": wid}),
+    );
+    assert_eq!(s["summary"]["counts"]["check"], 3, "{s}");
+
+    h.get_by_label("Workflow progress…").click();
+    settle(&mut h);
+    h.get_by_label("Run automatic steps").click();
+    settle(&mut h);
+    run(
+        &mut h,
+        "workflow.progress",
+        json!({"server": "local", "project": project, "close": true}),
+    );
+    settle(&mut h);
+    // The thin slide is sent back, and the viewer says so.
+    assert!(
+        h.query_by_label_contains("1 slide sent back to you by Slide QC")
+            .is_some(),
+        "no notice"
+    );
+    // N82: the totals are the run's own: none done, one sent back.
+    let s = run(
+        &mut h,
+        "workflow.status",
+        json!({"server": "local", "project": project, "workflow": wid}),
+    );
+    assert_eq!(s["summary"]["done"], 0, "{s}");
+    assert_eq!(s["summary"]["counts"]["sent_back"], 1, "{s}");
+    assert_eq!(s["summary"]["counts"]["review"], 2, "{s}");
+
+    // N81: My work's QC rows, the sent-back one first; Continue enters
+    // review mode on it.
+    run(&mut h, "work.list", json!({ "refresh": true }));
+    run(&mut h, "workflow.my-work", json!({}));
+    settle(&mut h);
+    shot(&mut h, "qc-review-my-work.png");
+    let w = run(&mut h, "work.list", json!({}));
+    let first_qc = w["local"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|i| i["template"] == "slide-qc")
+        .unwrap();
+    assert_eq!(w["local"]["items"][first_qc]["case"], "thin.svs", "{w}");
+    // The rows' buttons in list order: the first QC row's Continue.
+    h.get_all_by_label("Continue")
+        .nth(first_qc)
+        .unwrap()
+        .click();
+    settle(&mut h);
+    settle(&mut h);
+    run(&mut h, "workflow.my-work", json!({ "close": true }));
+    settle(&mut h);
+    let m = run(&mut h, "work.position", json!({}));
+    assert_eq!(m["active"], true, "{m}");
+    assert_eq!(m["cases"].as_array().map(Vec::len), Some(3), "{m}");
+    assert_eq!(m["current"]["case"], "thin.svs", "{m}");
+    // N83: the QC check alone, not the PHI decision sheet under it.
+    assert!(
+        h.query_by_label("QC check: Slide QC").is_some(),
+        "no QC check"
+    );
+    assert!(h.query_by_label("PHI review").is_none(), "PHI sheet shown");
+    assert!(h.query_by_label("Move on when done").is_some());
+    shot(&mut h, "qc-review-mode.png");
+
+    // Save: the next case opens with its check.
+    h.get_by_label("exclude").click();
+    h.run_steps(2);
+    h.get_by_label("too little tissue").click();
+    h.run_steps(2);
+    h.get_by_label("Save").click();
+    settle(&mut h);
+    let m = run(&mut h, "work.position", json!({}));
+    assert_ne!(m["current"]["case"], "thin.svs", "did not move on: {m}");
+    assert!(h.query_by_label("QC check: Slide QC").is_some());
+    assert!(h.query_by_label("PHI review").is_none());
+    for _ in 0..2 {
+        h.get_by_label("accept").click();
+        h.run_steps(2);
+        h.get_by_label("Save").click();
+        settle(&mut h);
+    }
+    // Done: the summary says so, in the run's words.
+    let m = run(&mut h, "work.position", json!({}));
+    assert!(
+        m["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["finished"] == true),
+        "{m}"
+    );
+    assert!(h.query_by_label("Slides done").is_some(), "no summary");
+    shot(&mut h, "qc-review-done.png");
+    let s = run(
+        &mut h,
+        "workflow.status",
+        json!({"server": "local", "project": project, "workflow": wid}),
+    );
+    assert_eq!(s["summary"]["done"], 3, "{s}");
+
+    // Outside review mode the PHI sheet is back for a flagged slide, and
+    // a QC check opened beside it stands clear of the side panel.
+    run(&mut h, "work.leave", json!({}));
+    settle(&mut h);
+    let thin = w["local"]["items"][first_qc]["slides"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(
+        &mut h,
+        "work.open",
+        json!({ "project": project, "slide": thin }),
+    );
+    settle(&mut h);
+    settle(&mut h);
+    if let Some(sheet) = h.query_by_label("PHI review") {
+        let sheet = sheet.rect();
+        let qc = h.get_by_label("QC check: Slide QC").rect();
+        assert!(
+            qc.right() <= sheet.left(),
+            "QC check {qc:?} over the PHI sheet {sheet:?}"
+        );
+    }
 }

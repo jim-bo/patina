@@ -19,7 +19,10 @@ review mode at that case. So does `work.enter`, with:
 | `workflow` | One workflow's cases; leave out for every case of yours on that store |
 | `project`, `case`, `role`, `slide` | What to open first; leave out for the first case that needs you |
 
-A row on a server's My work enters that row's workflow. The library has no
+A row on a server's My work enters that row's workflow, and so does a row
+of a library run other than PHI review (Slide QC, say): its slides open
+with the run's check beside them instead of the decision sheet, and saving
+the check moves on. The library has no
 workflows of its own for PHI review (each project has an implicit one), so
 the library's mode takes every case of yours in every library project, and
 moving on crosses projects.

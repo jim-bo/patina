@@ -163,7 +163,13 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
     );
 
     // Progress… shows the steps; Run automatic steps measures both slides.
-    h.get_by_label("Progress…").click();
+    // (My work above the server's projects now lists the run's cases, so
+    // the project's button may be below the fold: open it by command.)
+    run(
+        &mut h,
+        "workflow.progress",
+        json!({"server": url, "project": project}),
+    );
     settle(&mut h);
     assert!(h.query_by_label("Steps (slide-qc@1)").is_some());
     h.get_by_label("Run automatic steps").click();
@@ -203,15 +209,25 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
     assert_eq!(tasks.as_array().map(Vec::len), Some(2), "{w}");
     assert_eq!(tasks[0]["slide"], ids[1].as_str(), "{w}");
     assert_eq!(tasks[0]["state"], "sent_back", "{w}");
+    // N81: they are cases of the run too, the thin one first, so the
+    // start screen gives each a row (no separate Checks list) and
+    // Continue works through them in review mode.
+    let items = w["servers"][0]["work"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{w}");
+    assert_eq!(items[0]["template"], "slide-qc", "{w}");
+    assert_eq!(items[0]["stage"], "sent_back", "{w}");
+    assert_eq!(w["servers"][0]["work"]["counts"]["sent_back"], 1, "{w}");
     settle(&mut h);
-    // The start screen lists them under Checks; the first Open is the
-    // thin slide's.
-    assert!(h.query_by_label("Checks").is_some());
-    assert!(h.query_by_label("thin.svs").is_some());
+    assert!(h.query_by_label("Checks").is_none());
+    assert!(h.query_by_label_contains("Sent back").is_some());
     shot(&mut h, "slide-qc-my-work.png");
-    h.get_all_by_label("Open").next().unwrap().click();
+    h.get_all_by_label("Continue").next().unwrap().click();
     settle(&mut h);
     settle(&mut h);
+    let m = run(&mut h, "work.position", json!({}));
+    assert_eq!(m["active"], true, "{m}");
+    assert_eq!(m["cases"].as_array().map(Vec::len), Some(2), "{m}");
+    assert_eq!(m["current"]["case"], "B", "{m}");
     assert!(h.query_by_label("QC check: QC").is_some(), "no task window");
     assert!(
         h.query_by_label("Outside the run's limits: look at it and decide.")
@@ -226,11 +242,32 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
     shot(&mut h, "slide-qc-check.png");
     h.get_by_label("Save").click();
     settle(&mut h);
-    assert!(h.query_by_label("Done by alice").is_some());
+    // Saved, review mode moves on to the other case, as after a sign-off.
     assert_eq!(
         states(&mut h, &url, &project, &wid, "B"),
         ["done", "done", "failed", "done"]
     );
+    let m = run(&mut h, "work.position", json!({}));
+    assert_eq!(m["current"]["case"], "A", "{m}");
+    assert!(h.query_by_label("Move on when done").is_some());
+    // N82: the run's totals count the finished slide as done.
+    let s = run(
+        &mut h,
+        "workflow.status",
+        json!({"server": url, "project": project, "workflow": wid}),
+    );
+    assert_eq!(s["summary"]["done"], 1, "{s}");
+    assert_eq!(s["summary"]["counts"]["review"], 1, "{s}");
+    run(&mut h, "work.leave", json!({}));
+    settle(&mut h);
+    run(
+        &mut h,
+        "work.open",
+        json!({"server": url, "project": project, "slide": ids[1]}),
+    );
+    settle(&mut h);
+    settle(&mut h);
+    assert!(h.query_by_label("Done by alice").is_some());
     // Measured again with other numbers, the answer goes stale: the QC
     // check says so and My work lists it again.
     pollster::block_on(owner.set_metadata(

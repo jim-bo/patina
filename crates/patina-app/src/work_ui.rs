@@ -35,6 +35,19 @@ fn count(ui: &mut Ui, n: usize, label: &str, colour: Color32) {
     ui.add_space(18.0);
 }
 
+/// A case's stage in words. Runs other than PHI review wait for their
+/// automatic steps, not for the PHI check, and finish rather than sign
+/// off.
+pub(crate) fn stage_label(item: &WorkItem, stage: Stage) -> &'static str {
+    match stage {
+        _ if item.template.is_empty() => stage.label(),
+        Stage::Check => "Waiting for automatic steps",
+        Stage::Review => "To check",
+        Stage::SignedOff => "Done",
+        s => s.label(),
+    }
+}
+
 /// One dot per slide, coloured by stage.
 fn dots(ui: &mut Ui, case: &CaseRow) {
     let size = 8.0;
@@ -76,6 +89,9 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
         ui.label(RichText::new("My work").size(tokens::HEADING_SIZE).strong());
         ui.weak(match server {
             Some(_) => "cases assigned to you",
+            None if work.items.iter().any(|i| !i.template.is_empty()) => {
+                "PHI review and other workflows in your projects"
+            }
             None => "PHI review of the slides in your projects",
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -90,6 +106,7 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
     });
     ui.add_space(6.0);
     let c = &work.counts;
+    let phi = work.items.iter().any(|i| i.template.is_empty());
     ui.horizontal(|ui| {
         if c.sent_back > 0 {
             count(ui, c.sent_back, "sent back to you", tokens::WARNING);
@@ -102,9 +119,23 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
             count(ui, c.second_look, "second looks", tokens::WARNING);
         }
         if c.waiting > 0 {
-            count(ui, c.waiting, "waiting for the check", tokens::TEXT_WEAK);
+            count(
+                ui,
+                c.waiting,
+                if phi {
+                    "waiting for the check"
+                } else {
+                    "waiting for automatic steps"
+                },
+                tokens::TEXT_WEAK,
+            );
         }
-        count(ui, c.done, "signed off", tokens::SUCCESS);
+        count(
+            ui,
+            c.done,
+            if phi { "signed off" } else { "done" },
+            tokens::SUCCESS,
+        );
     });
     clean_sign_off(ui, work, server, pending);
     ui.add_space(8.0);
@@ -155,7 +186,8 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
 pub(crate) fn clean_slides(work: &MyWork) -> Vec<(String, String, Vec<String>)> {
     let mut out: Vec<(String, String, Vec<String>)> = Vec::new();
     for item in &work.items {
-        if item.role != patina_core::work::Role::Review {
+        // Only a PHI review signs off a slide with nothing found.
+        if item.role != patina_core::work::Role::Review || !item.template.is_empty() {
             continue;
         }
         let ids = item
@@ -212,7 +244,18 @@ fn clean_sign_off(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mu
 /// Checks in other workflows (slide QC, ...) waiting on this person: one
 /// row per slide and step, with Open.
 fn tasks(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edit>) {
-    if work.tasks.is_empty() {
+    // Steps whose case is listed above already have its row (and review
+    // mode); only the rest are listed here.
+    let listed = |t: &patina_core::workflow::TaskItem| {
+        work.items.iter().any(|i| {
+            i.workflow == t.workflow
+                && i.project == t.project
+                && i.case.slides.iter().any(|s| s.id == t.slide)
+        })
+    };
+    let rest: Vec<&patina_core::workflow::TaskItem> =
+        work.tasks.iter().filter(|t| !listed(t)).collect();
+    if rest.is_empty() {
         return;
     }
     ui.add_space(8.0);
@@ -230,7 +273,7 @@ fn tasks(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edi
                 ui.label(RichText::new(h).small().color(tokens::TEXT_WEAK));
             }
             ui.end_row();
-            for t in work.tasks.iter().take(50) {
+            for t in rest.iter().take(50) {
                 ui.label(&t.slide_name);
                 ui.label(&t.case);
                 ui.label(&t.project_name);
@@ -255,8 +298,8 @@ fn tasks(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edi
                 ui.end_row();
             }
         });
-    if work.tasks.len() > 50 {
-        ui.weak(format!("and {} more", work.tasks.len() - 50));
+    if rest.len() > 50 {
+        ui.weak(format!("and {} more", rest.len() - 50));
     }
 }
 
@@ -275,7 +318,11 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
         dots(ui, &item.case);
         ui.weak(format!("{}/{}", case.done, case.total));
     });
-    ui.label(if case.findings == 0 {
+    ui.label(if !item.template.is_empty() {
+        // Other workflows find no PHI; their measurements are on the
+        // slide's check.
+        String::new()
+    } else if case.findings == 0 {
         "none".to_owned()
     } else {
         format!(
@@ -291,7 +338,7 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
             case.assignee.as_deref().unwrap_or("a reviewer")
         )
     } else {
-        case.stage.label().to_owned()
+        stage_label(item, case.stage).to_owned()
     };
     if let Some(d) = &item.due
         && case.stage != Stage::SignedOff
@@ -316,8 +363,13 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
     };
     let b = match &case.next {
         Some(s) => b.on_hover_text(format!(
-            "Open {} and its decision sheet in review mode, with every case of the workflow in a bar along the top",
-            s.name
+            "Open {} and its {} in review mode, with every case of the workflow in a bar along the top",
+            s.name,
+            if item.template.is_empty() {
+                "decision sheet"
+            } else {
+                "check"
+            }
         )),
         None => b,
     };
@@ -331,6 +383,9 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
         });
         if let Some(s) = server {
             args["server"] = json!(s);
+        }
+        // A library's own PHI review has no workflow id; its runs do.
+        if server.is_some() || !item.workflow.is_empty() {
             args["workflow"] = json!(item.workflow);
         }
         pending.push(("work.enter", args));

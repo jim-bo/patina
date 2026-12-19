@@ -54,8 +54,9 @@ project and click **Set up workflow…** in its details, or run
 `workflow.create` with `server: "local"`. You are the only reviewer, so
 there are no reviewers to name or cases to hand out. **Workflow
 progress…** shows each step, and **Run automatic steps** measures the
-slides on this computer, one after another. The checks come to My work
-under **Checks** and open beside the slide, as on a server. The runs are
+slides on this computer, one after another. Its cases come to My work
+and open in review mode with their check beside the slide, as on a server
+(see [Checks in other workflows](#checks-in-other-workflows)). The runs are
 kept in the slide library, and their results are kept with the slides.
 
 ### On a server
@@ -262,11 +263,31 @@ measures library slides without a run.
 
 ![The QC check beside a slide](screenshots/slide-qc-check.png)
 
-Checks from runs other than PHI review are listed on My work under
-**Checks**, one row per slide and step: the slides sent back to you come
-first, then answers that went stale, then the rest. **Open** opens the
-slide with its check beside it. A case nobody is assigned to is listed
-for every reviewer of the run.
+### Checks in other workflows
+
+Runs other than PHI review list their cases on My work beside the PHI
+review ones, one row per case, staged by the run's own steps: **Sent
+back** when a gate found a slide outside the run's limits, **To check**
+when a person step is ready (or its answer went stale), **Waiting for
+automatic steps** until the steps before it have run, and **Done** once
+every step is finished or the slide was stopped (a rescan, an
+exclusion). The slides sent back to you come first. A case nobody is
+assigned to is listed for every reviewer of the run. The run's totals
+(`workflow.status`, Progress…) count the same way, so a finished slide
+counts as done.
+
+**Continue** enters [review mode](review-mode.md) on the run's cases. On
+each slide only the run's check opens beside it; the PHI decision sheet
+stays shut even when the slide was PHI-checked when it was added. Saving
+the check moves on to the next slide that needs you, as a sign-off does
+(**Move on when done** turns that off). Outside review mode a check opens
+clear of the side panel, so it never covers the PHI decision sheet.
+
+When a gate sends a slide back, the viewer says so ("1 slide sent back to
+you by Slide QC, outside its limits: thin.svs") once, when My work is next
+read. `work.list` lists these cases under `items` (with `template`), and
+each open step under `tasks`; a library run's `workflow.run` reply names
+the slides it sent back under `sent_back`.
 
 An answer remembers what it was given: when it is saved, a digest of the
 earlier steps' results and the run's settings is kept with it. If a slide
@@ -431,7 +452,7 @@ the templates.
 
 | Command | What it does |
 | --- | --- |
-| `work.list` | My work for this computer (`local`) and each signed-in server (`servers`); `refresh: true` reloads first; `tasks` are the open checks from other workflows |
+| `work.list` | My work for this computer (`local`) and each signed-in server (`servers`); `refresh: true` reloads first; `items` are cases (those of runs other than PHI review carry `template`), `tasks` the open steps of those runs |
 | `work.open` | Open a case's slide: `project`, `slide`, and `server` for a server project |
 | `work.enter`, `work.position`, `work.next-case`, ... | Review mode: see [review-mode.md](review-mode.md#commands) |
 | `workflow.status` | A project's workflows (`server: "local"` for a library project) with totals; with `workflow`, every case, its assignee and its slides' stages, and each reviewer's share |
@@ -501,3 +522,8 @@ from elsewhere (a catalog slide on GDC, say) is not a file to copy: its
 sheet says so and its `copy` step shows **Not here**, which counts as
 finished so the run can complete. Download the slide and add the file to
 make a copy.
+
+The copy is added to the project, signed off, but it is not another case
+of the review: My work, review mode and the run's totals leave it out
+(it is known by `review.copy_profile`, or by its original's
+`review.copy_slide`).
