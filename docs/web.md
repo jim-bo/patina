@@ -221,6 +221,24 @@ comes first in the page.
 - Multichannel tiles travel as `application/x-patina-channels`
   (`patina_core::wire`) with only the visible channels: tile URLs carry
   `?c=0,3,5`, which the server passes to `TileSource::tile_channels`.
+  Raw 16-bit planes are big (2 MB for four channels of a 512 x 512 tile)
+  and noisy, so the browser asks for *view tiles* instead, one request per
+  channel: `?c=3&enc=view` answers `application/x-patina-view`, the
+  channel scaled to 8 bits on a square-root curve and sent as a greyscale
+  JPEG, 20 to 70 KB rather than 512 KB. The curve's top is fixed per image
+  and channel (twice the brightest pixel of the coarsest level), so tiles
+  meet without seams, and the viewer maps codes back to raw units, so
+  ranges, colours and the GPU blend work unchanged. Values read off the
+  screen are then approximate; analysis reads raw planes. A channel shown
+  later fetches only that channel, and colour or range changes fetch
+  nothing. Tiles are decoded within a time budget per frame. Older servers
+  ignore `enc` and send raw planes, which the browser still reads.
+- `e2e/perf/` measures zooming: `orion-server.sh` starts a server with the
+  ORION 19-channel slide and its 443,514 cells; `zoom-bench.mjs` zooms
+  through every level in headless Chromium at a laptop's screen size on a
+  throttled network and reports time to settle, bytes, frame times and
+  main-thread time; `zoom-bench.js` is the in-page part, which also runs
+  in a real browser (paste it, then `await patinaZoomBench()`).
 - Slides with no detections answer `204 No Content`, not 404, so the
   browser console stays clean.
 

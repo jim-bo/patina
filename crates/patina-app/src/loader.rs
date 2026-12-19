@@ -272,24 +272,59 @@ mod native {
 mod web {
     //! The browser has no worker threads here. Tiles of a server slide are
     //! fetched with the page's `fetch` (several at once, cached by the
-    //! browser) and decoded when they arrive; in-memory sources such as
-    //! the synthetic slide are read a few per frame.
+    //! browser); in-memory sources such as the synthetic slide are read a
+    //! few per frame.
+    //!
+    //! Multichannel tiles are fetched one channel per request as view tiles
+    //! (`enc=view`: an 8-bit JPEG per channel, a tenth of the raw planes or
+    //! less), so each channel is cached on its own and showing another
+    //! channel fetches only that one. They stay channel planes for the GPU
+    //! to blend, so colours and ranges never refetch.
+    //!
+    //! Fetched bytes are decoded in [`TileLoader::drain`] within a time
+    //! budget per frame, so a screenful arriving at once does not freeze
+    //! the page.
     use super::*;
     use std::cell::RefCell;
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet, VecDeque};
     use std::rc::Rc;
 
-    use patina_core::{Tile, TileData, TileFormat};
+    use patina_core::{PixelType, Tile, TileData, TileFormat};
 
     /// Tiles read per frame from in-memory sources.
     const PER_FRAME: usize = 4;
-    /// Tile requests in flight at once.
-    const IN_FLIGHT: usize = 12;
+    /// Tiles in flight at once (a multichannel tile is one request per
+    /// channel).
+    const IN_FLIGHT: usize = 16;
+    /// Decoding time per frame, in ms; at least one tile is decoded. When
+    /// frames are slow anyway (a busy machine), up to half the time between
+    /// frames, so tiles keep up.
+    const DECODE_BUDGET_MS: f64 = 8.0;
+    const DECODE_BUDGET_MAX_MS: f64 = 50.0;
+
+    /// One fetched response: its content type and body.
+    type Part = (Option<String>, Vec<u8>);
+    type Fetched = Result<Part, String>;
+    /// Channel planes gathered from a tile's parts: width, height, pixel
+    /// type, channel numbers and planes.
+    type Planes = (u32, u32, PixelType, Vec<u32>, Vec<Vec<u8>>);
+
+    /// The bytes of one fetched tile, one entry per request, waiting to be
+    /// decoded.
+    struct Arrived {
+        key: TileKey,
+        generation: u64,
+        displays: Arc<Vec<ChannelDisplay>>,
+        parts: Result<Vec<Part>, String>,
+    }
 
     #[derive(Default)]
     struct Inner {
         wanted: Vec<TileKey>,
+        /// Tiles to fetch only some channels of (see `set_wanted_partial`).
+        partial: HashMap<TileKey, Vec<u32>>,
         in_flight: HashSet<TileKey>,
+        arrived: VecDeque<Arrived>,
         done: Vec<Loaded>,
         read: u64,
     }
@@ -299,6 +334,8 @@ mod web {
         displays: RefCell<Displays>,
         ctx: egui::Context,
         inner: Rc<RefCell<Inner>>,
+        /// When the last drain ran (ms), for the decode budget.
+        last_drain: std::cell::Cell<f64>,
     }
 
     impl TileLoader {
@@ -312,22 +349,28 @@ mod web {
                 displays: RefCell::new((0, Arc::new(displays))),
                 ctx,
                 inner: Rc::default(),
+                last_drain: std::cell::Cell::new(0.0),
             }
         }
 
-        /// Partial reads are for local sources; the browser reads whole
-        /// tiles.
         pub fn set_wanted_partial(&self, keys: Vec<(TileKey, Option<Vec<u32>>)>) {
-            self.set_wanted(keys.into_iter().map(|(k, _)| k).collect());
+            let mut inner = self.inner.borrow_mut();
+            inner.partial.clear();
+            let mut wanted = Vec::with_capacity(keys.len());
+            for (k, only) in keys {
+                if inner.in_flight.contains(&k) {
+                    continue;
+                }
+                if let Some(cs) = only {
+                    inner.partial.insert(k, cs);
+                }
+                wanted.push(k);
+            }
+            inner.wanted = wanted;
         }
 
         pub fn set_wanted(&self, keys: Vec<TileKey>) {
-            let mut inner = self.inner.borrow_mut();
-            let keys = keys
-                .into_iter()
-                .filter(|k| !inner.in_flight.contains(k))
-                .collect();
-            inner.wanted = keys;
+            self.set_wanted_partial(keys.into_iter().map(|k| (k, None)).collect());
         }
 
         pub fn set_displays(&self, generation: u64, displays: Vec<ChannelDisplay>) {
@@ -337,7 +380,10 @@ mod web {
 
         pub fn busy(&self) -> bool {
             let inner = self.inner.borrow();
-            !inner.wanted.is_empty() || !inner.in_flight.is_empty() || !inner.done.is_empty()
+            !inner.wanted.is_empty()
+                || !inner.in_flight.is_empty()
+                || !inner.done.is_empty()
+                || !inner.arrived.is_empty()
         }
 
         pub fn tiles_read(&self) -> u64 {
@@ -346,19 +392,38 @@ mod web {
 
         pub fn drain(&self) -> Vec<Loaded> {
             let (generation, displays) = self.displays.borrow().clone();
+            let multi = !self.source.info().channels.is_rgb();
             let mut out = Vec::new();
             let mut read_here = 0;
             loop {
-                let key = {
+                let (key, only) = {
                     let mut inner = self.inner.borrow_mut();
                     if inner.wanted.is_empty() || inner.in_flight.len() >= IN_FLIGHT {
                         break;
                     }
-                    inner.wanted.remove(0)
+                    let key = inner.wanted.remove(0);
+                    let only = inner.partial.remove(&key);
+                    (key, only)
                 };
-                match self.source.tile_url(key, &visible_channels(&displays)) {
-                    Some(url) => self.fetch(key, url, generation, displays.clone()),
-                    None => {
+                let channels = only.unwrap_or_else(|| visible_channels(&displays));
+                // One request per channel for multichannel slides.
+                let urls: Option<Vec<String>> = if multi {
+                    channels
+                        .iter()
+                        .map(|c| {
+                            self.source.tile_url(key, &[*c]).map(|u| {
+                                format!("{u}{}enc=view", if u.contains('?') { '&' } else { '?' })
+                            })
+                        })
+                        .collect()
+                } else {
+                    self.source.tile_url(key, &[]).map(|u| vec![u])
+                };
+                match urls {
+                    Some(urls) if !urls.is_empty() => {
+                        self.fetch(key, urls, generation, displays.clone())
+                    }
+                    _ => {
                         if read_here >= PER_FRAME {
                             self.inner.borrow_mut().wanted.insert(0, key);
                             break;
@@ -373,35 +438,98 @@ mod web {
                     }
                 }
             }
+            // Decode what has arrived, within the frame's budget.
+            let now = || js_sys::Date::now();
+            let start = now();
+            let gap = start - self.last_drain.replace(start);
+            let budget = (gap * 0.5).clamp(DECODE_BUDGET_MS, DECODE_BUDGET_MAX_MS);
+            let mut decoded = 0;
+            loop {
+                if decoded > 0 && now() - start > budget {
+                    break;
+                }
+                let Some(a) = self.inner.borrow_mut().arrived.pop_front() else {
+                    break;
+                };
+                let result = a.parts.and_then(|parts| {
+                    decode_parts(self.source.as_ref(), a.key, parts, &a.displays)
+                });
+                out.push((a.key, a.generation, result));
+                decoded += 1;
+            }
             let mut inner = self.inner.borrow_mut();
             out.append(&mut inner.done);
-            if !inner.wanted.is_empty() {
+            if !inner.wanted.is_empty() || !inner.arrived.is_empty() {
                 self.ctx.request_repaint();
             }
             out
         }
 
+        /// Fetch a tile's requests at once; the tile arrives when all have.
         fn fetch(
             &self,
             key: TileKey,
-            url: String,
+            urls: Vec<String>,
             generation: u64,
             displays: Arc<Vec<ChannelDisplay>>,
         ) {
             self.inner.borrow_mut().in_flight.insert(key);
-            let bounds = self.source.info().tile_bounds(key);
-            let inner = self.inner.clone();
-            let ctx = self.ctx.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                let r = patina_remote::http::fetch_bytes(&url).await;
-                let result = r.map_err(|e| e.to_string()).and_then(|(ctype, bytes)| {
-                    let (_, _, width, height) = bounds.ok_or("tile out of range")?;
-                    if ctype.as_deref() == Some(patina_core::wire::CHANNELS_MIME) {
-                        let tile = patina_core::wire::decode_channels(&bytes)
-                            .map_err(|e| e.to_string())?;
-                        return crate::decode::decode(tile, true, &displays).map(TileImage::Rgba);
-                    }
-                    let format = match ctype.as_deref() {
+            let n = urls.len();
+            let parts: Rc<RefCell<Vec<Option<Fetched>>>> = Rc::new(RefCell::new(vec![None; n]));
+            for (i, url) in urls.into_iter().enumerate() {
+                let parts = parts.clone();
+                let inner = self.inner.clone();
+                let ctx = self.ctx.clone();
+                let displays = displays.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = patina_remote::http::fetch_bytes(&url)
+                        .await
+                        .map_err(|e| e.to_string());
+                    let all = {
+                        let mut p = parts.borrow_mut();
+                        p[i] = Some(r);
+                        if p.iter().any(Option::is_none) {
+                            return;
+                        }
+                        p.drain(..)
+                            .map(Option::unwrap)
+                            .collect::<Result<Vec<_>, _>>()
+                    };
+                    let mut inner = inner.borrow_mut();
+                    inner.read += 1;
+                    inner.in_flight.remove(&key);
+                    inner.arrived.push_back(Arrived {
+                        key,
+                        generation,
+                        displays,
+                        parts: all,
+                    });
+                    ctx.request_repaint();
+                });
+            }
+        }
+    }
+
+    /// One tile from its fetched parts: an RGB image, or channel planes
+    /// from view tiles or raw planes, one or more channels per part.
+    fn decode_parts(
+        source: &dyn TileSource,
+        key: TileKey,
+        parts: Vec<Part>,
+        displays: &[ChannelDisplay],
+    ) -> Result<TileImage, String> {
+        let (_, _, width, height) = source.info().tile_bounds(key).ok_or("tile out of range")?;
+        let mut merged: Option<Planes> = None;
+        for (ctype, bytes) in parts {
+            let tile = match ctype.as_deref() {
+                Some(patina_core::wire::VIEW_MIME) => patina_core::wire::ViewTile::decode(&bytes)
+                    .and_then(|v| v.to_tile(grey_jpeg))
+                    .map_err(|e| e.to_string())?,
+                Some(patina_core::wire::CHANNELS_MIME) => {
+                    patina_core::wire::decode_channels(&bytes).map_err(|e| e.to_string())?
+                }
+                other => {
+                    let format = match other {
                         Some("image/png") => TileFormat::Png,
                         _ => TileFormat::Jpeg,
                     };
@@ -410,15 +538,47 @@ mod web {
                         height,
                         data: TileData::Encoded { format, bytes },
                     };
-                    crate::decode::decode(tile, true, &displays).map(TileImage::Rgba)
-                });
-                let mut inner = inner.borrow_mut();
-                inner.read += 1;
-                inner.in_flight.remove(&key);
-                inner.done.push((key, generation, result));
-                ctx.request_repaint();
-            });
+                    return crate::decode::decode(tile, true, displays).map(TileImage::Rgba);
+                }
+            };
+            let (w, h) = (tile.width, tile.height);
+            let TileData::Channels {
+                pixel_type,
+                channels,
+                planes,
+            } = tile.data
+            else {
+                return Err("expected channel planes".into());
+            };
+            match &mut merged {
+                None => merged = Some((w, h, pixel_type, channels, planes)),
+                Some((mw, mh, mt, mc, mp)) => {
+                    if (*mw, *mh, *mt) != (w, h, pixel_type) {
+                        return Err("channel tiles of different sizes".into());
+                    }
+                    mc.extend(channels);
+                    mp.extend(planes);
+                }
+            }
         }
+        let (w, h, pixel_type, channels, planes) = merged.ok_or("empty tile")?;
+        let tile = Tile {
+            width: w,
+            height: h,
+            data: TileData::Channels {
+                pixel_type,
+                channels,
+                planes,
+            },
+        };
+        decode_for_gpu(tile, displays)
+    }
+
+    /// A greyscale JPEG's bytes.
+    fn grey_jpeg(bytes: &[u8]) -> patina_core::Result<Vec<u8>> {
+        image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
+            .map(|i| i.into_luma8().into_raw())
+            .map_err(|e| patina_core::PatinaError::Backend(e.to_string()))
     }
 }
 

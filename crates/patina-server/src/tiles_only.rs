@@ -19,7 +19,6 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use patina_core::{TileKey, TileSource};
-use serde::Deserialize;
 
 use crate::error::{ApiError, ApiResult};
 use crate::pixels;
@@ -96,40 +95,29 @@ async fn info(
     Ok(axum::Json(source.info().clone()).into_response())
 }
 
-#[derive(Deserialize)]
-struct TileQuery {
-    #[serde(default)]
-    c: Option<String>,
-}
-
 async fn tile(
     State(st): St,
     UrlPath((i, level, col, row)): UrlPath<(String, u32, u64, u64)>,
-    Query(q): Query<TileQuery>,
+    Query(q): Query<crate::server::TileQuery>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let uri = uri_for(&i, &headers)?;
     let channels = crate::server::tile_channels_query(q.c.as_deref())?;
+    let view = q.view()?;
     // Keyed as the full server keys its tile cache.
-    let key_uri = match &channels {
-        Some(cs) => format!(
-            "{uri}?c={}",
-            cs.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
-        ),
-        None => uri.clone(),
-    };
-    let key = (key_uri, level, col, row);
+    let key = (
+        crate::server::tile_cache_uri(&uri, channels.as_deref(), view),
+        level,
+        col,
+        row,
+    );
     if let Some(t) = st.tiles.get(&key) {
         return Ok(pixels::image_response(t.0, t.1.clone()));
     }
-    let source = open(&st, uri).await?;
+    let source = open(&st, uri.clone()).await?;
     let tk = TileKey::new(level, col, row);
     let (mime, bytes) = tokio::task::spawn_blocking(move || {
-        let t = match &channels {
-            Some(cs) => pixels::pollster_block_on(source.tile_channels(tk, cs))?,
-            None => pixels::pollster_block_on(source.tile(tk))?,
-        };
-        pixels::encode(t, true)
+        pixels::read_tile(&source, &uri, tk, channels.as_deref(), view)
     })
     .await
     .map_err(ApiError::internal)??;
