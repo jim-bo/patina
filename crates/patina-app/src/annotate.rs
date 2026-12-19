@@ -577,6 +577,9 @@ pub struct PaintOptions {
     pub labels: std::collections::HashMap<String, String>,
     /// Classes switched off in the layer list ("" for unclassified).
     pub hidden_classes: std::collections::BTreeSet<String>,
+    /// Layers switched off in the layer list: catalog layer tags, and
+    /// [`MY_ANNOTATIONS`] for the annotations drawn here.
+    pub hidden_layers: std::collections::BTreeSet<String>,
 }
 
 fn with_alpha(c: [u8; 3], a: f32) -> Color32 {
@@ -620,6 +623,13 @@ pub fn paint(
                 && opts
                     .hidden_classes
                     .contains(a.class.as_deref().unwrap_or(""))
+            {
+                continue;
+            }
+            if !opts.hidden_layers.is_empty()
+                && opts
+                    .hidden_layers
+                    .contains(catalog_layer(a).unwrap_or(MY_ANNOTATIONS))
             {
                 continue;
             }
@@ -895,8 +905,21 @@ pub fn toolbar(
     it: &mut Interaction,
     layers: [bool; 3],
     has_slide: bool,
+    classes: &[PathClass],
 ) -> Vec<Edit> {
     let mut run = Vec::new();
+    if has_slide && !ui.ctx().egui_wants_keyboard_input() {
+        let events = ui.input(|i| i.events.clone());
+        if let Some(k) = class_shortcut(&events) {
+            it.picked_class = match k {
+                0 => None,
+                k => classes
+                    .get(k - 1)
+                    .map(|c| c.name.clone())
+                    .or(it.picked_class.take()),
+            };
+        }
+    }
     ui.horizontal(|ui| {
         ui.add_enabled_ui(has_slide, |ui| {
             use crate::icons as ic;
@@ -935,6 +958,8 @@ pub fn toolbar(
             ) {
                 run.push(("tools.selection-mode", json!({})));
             }
+            ui.separator();
+            class_picker(ui, it, classes, &mut run);
             ui.separator();
             let [show, fill, names] = layers;
             for (on, icon, label, id, tip) in [
@@ -978,6 +1003,99 @@ pub fn toolbar(
     run
 }
 
+/// Shift plus a digit picks the class to draw with: Shift+1 the first
+/// class in the list, Shift+0 none. Plain digits belong to the channels and
+/// Alt digits to review marks. Read from the physical key, since Shift+1
+/// types "!" on most keyboards.
+fn class_shortcut(events: &[egui::Event]) -> Option<usize> {
+    use egui::Key::*;
+    events.iter().rev().find_map(|e| match e {
+        egui::Event::Key {
+            key,
+            physical_key,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        } if modifiers.shift && !modifiers.command && !modifiers.alt && !modifiers.ctrl => {
+            [Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9]
+                .iter()
+                .position(|d| physical_key.unwrap_or(*key) == *d)
+        }
+        _ => None,
+    })
+}
+
+/// The class new shapes get, picked from the toolbar: the drawing palette,
+/// with Shift+digit shortcuts, and a field to add a class.
+fn class_picker(
+    ui: &mut egui::Ui,
+    it: &mut Interaction,
+    classes: &[PathClass],
+    run: &mut Vec<Edit>,
+) {
+    let picked = it
+        .picked_class
+        .as_deref()
+        .and_then(|p| classes.iter().find(|c| c.name == p));
+    if let Some(c) = picked {
+        swatch(ui, c.color);
+    }
+    let label = match &it.picked_class {
+        Some(c) => format!("Class: {c}"),
+        None => "Class: none".to_owned(),
+    };
+    ui.menu_button(crate::icons::with_caret(ui, &label), |ui| {
+        ui.label(egui::RichText::new("New shapes get").small().weak());
+        for (i, c) in classes.iter().enumerate() {
+            ui.horizontal(|ui| {
+                swatch(ui, c.color);
+                let on = it.picked_class.as_deref() == Some(c.name.as_str());
+                if ui.selectable_label(on, &c.name).clicked() {
+                    it.picked_class = Some(c.name.clone());
+                    ui.close();
+                }
+                if i < 9 {
+                    ui.weak(format!("Shift+{}", i + 1));
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            if ui
+                .selectable_label(it.picked_class.is_none(), "No class")
+                .clicked()
+            {
+                it.picked_class = None;
+                ui.close();
+            }
+            ui.weak("Shift+0");
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut it.new_class)
+                    .hint_text("New class")
+                    .desired_width(120.0),
+            );
+            let name = it.new_class.trim().to_owned();
+            if ui
+                .add_enabled(
+                    !name.is_empty() && !classes.iter().any(|c| c.name == name),
+                    egui::Button::new("Add"),
+                )
+                .clicked()
+            {
+                let color = class_color(classes.len());
+                run.push(("objects.add-class", json!({ "name": name, "color": color })));
+                it.picked_class = Some(name);
+                it.new_class.clear();
+            }
+        });
+    })
+    .response
+    .on_hover_text("The class new shapes get (Shift+1 to 9; Shift+0 for none)");
+}
+
 /// `n` with thousands separators: 443,514.
 fn thousands(n: usize) -> String {
     let s = n.to_string();
@@ -990,9 +1108,6 @@ fn thousands(n: usize) -> String {
     }
     out
 }
-
-/// The swatch colour of unclassified objects in the class list.
-const UNCLASSIFIED: [u8; 3] = patina_core::annotation::UNCLASSIFIED_COLOR;
 
 fn swatch(ui: &mut egui::Ui, c: [u8; 3]) {
     let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(12.0), egui::Sense::hover());
@@ -1015,17 +1130,35 @@ pub fn display_name(a: &Annotation) -> String {
     }
 }
 
-/// The annotation panel: annotation list, actions, class list and the
-/// selected annotation's properties. Returns commands to run.
 /// What the layer list shows and switches: the viewer's hidden layers and
-/// detection filter, and the slide's detections summed up.
+/// detection filter, and the slide's detections summed up by source.
 pub struct LayerList<'a> {
     pub hidden: &'a mut std::collections::HashSet<patina_api::Layer>,
     pub filter: &'a mut crate::analysis::DetectionFilter,
-    /// The detections by source: (source tag, title, count).
-    pub detections: Vec<(String, String, usize)>,
-    /// The detections by class ("" for unclassified): (class, colour, count).
-    pub det_classes: Vec<(String, [u8; 3], usize)>,
+    /// The detections by source, each with its classes.
+    pub detections: Vec<crate::analysis::DetLayer>,
+    /// The detections carry measurements (marker intensities, say), so they
+    /// can be typed with gates.
+    pub has_measurements: bool,
+}
+
+/// The layer key of annotations drawn on the slide (as opposed to ones a
+/// catalog layer brought), in the hidden-layers set.
+pub const MY_ANNOTATIONS: &str = "patina:my-annotations";
+
+/// The catalog layer an annotation came with, if any.
+pub fn catalog_layer(a: &Annotation) -> Option<&str> {
+    a.extra.get("catalogLayer").and_then(|v| v.as_str())
+}
+
+/// What an unclassified row is called: cells nobody has typed yet, or
+/// shapes with no class.
+fn class_label(name: &str, detections: bool) -> &str {
+    match (name.is_empty(), detections) {
+        (false, _) => name,
+        (true, true) => "Not typed yet",
+        (true, false) => "No class",
+    }
 }
 
 /// An eye that shows whether something is drawn; true when clicked.
@@ -1057,77 +1190,180 @@ fn flip<T: Ord + Clone>(set: &mut std::collections::BTreeSet<T>, v: &T) {
     }
 }
 
-fn flip_layer(hidden: &mut std::collections::HashSet<patina_api::Layer>, l: patina_api::Layer) {
-    if !hidden.remove(&l) {
-        hidden.insert(l);
-    }
+/// A layer card: a tinted box holding one layer's header and legend.
+fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 3.0;
+            add(ui)
+        })
+        .inner
 }
 
-/// The layers on the slide, each with its count and an eye to show or hide
-/// it: annotations, and detections by where they came from.
-fn layers_section(ui: &mut egui::Ui, set: &Annotations, layers: &mut LayerList) {
-    use patina_api::Layer;
-    ui.heading("Layers");
-    // The count on the right, then the name in what is left, cut short
-    // if it must be.
-    let named = |ui: &mut egui::Ui, name: &str, tip: &str, n: usize| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.weak(thousands(n));
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(name).truncate()).on_hover_text(tip);
+/// A card's top line: an eye, the layer's name (wrapped, never cut short)
+/// and its count on the right. True when the eye was clicked.
+fn card_header(ui: &mut egui::Ui, on: bool, title: &str, count: &str) -> bool {
+    let mut clicked = false;
+    ui.horizontal_top(|ui| {
+        clicked = eye(ui, on, title);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            ui.weak(count);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(title).strong()).wrap());
             });
         });
-    };
-    ui.horizontal(|ui| {
-        let on = !layers.hidden.contains(&Layer::Annotations);
-        if eye(ui, on, "annotations") {
-            flip_layer(layers.hidden, Layer::Annotations);
-        }
-        named(ui, "Annotations", "Annotations on this slide", set.len());
     });
-    if layers.detections.is_empty() {
-        return;
-    }
-    let all_on = !layers.hidden.contains(&Layer::Detections);
-    let total: usize = layers.detections.iter().map(|d| d.2).sum();
+    clicked
+}
+
+/// A line of small grey text under a card's header.
+fn card_note(ui: &mut egui::Ui, text: &str) {
+    ui.add(egui::Label::new(egui::RichText::new(text).small().weak()).wrap());
+}
+
+/// One legend row: eye (switches the class everywhere), swatch, name,
+/// count. Returns true when the eye was clicked.
+fn legend_row(ui: &mut egui::Ui, shown: bool, color: [u8; 3], label: &str, n: usize) -> bool {
+    let mut clicked = false;
     ui.horizontal(|ui| {
-        if eye(ui, all_on, "detections") {
-            flip_layer(layers.hidden, Layer::Detections);
-        }
-        named(
-            ui,
-            "Detections",
-            "Detected or imported cells and nuclei",
-            total,
-        );
-    });
-    // One row per source when there is more than one, or it has a name.
-    if layers.detections.len() > 1 || !layers.detections[0].0.is_empty() {
-        for (tag, title, n) in &layers.detections {
-            ui.horizontal(|ui| {
-                ui.add_space(14.0);
-                let on = all_on && !layers.filter.hidden_sources.contains(tag);
-                if eye(ui, on, title) {
-                    flip(&mut layers.filter.hidden_sources, tag);
-                }
-                let tip = if tag.is_empty() {
-                    title.clone()
-                } else {
-                    format!("{title} ({tag})")
-                };
-                named(ui, title, &tip, *n);
+        clicked = eye(ui, shown, label);
+        swatch(ui, color);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.weak(thousands(n)).on_hover_text("How many on the slide");
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(label).truncate());
             });
+        });
+    });
+    clicked
+}
+
+/// A card for one source of detections: what it is, its classes, and how
+/// the cells are drawn.
+fn detection_card(ui: &mut egui::Ui, d: &crate::analysis::DetLayer, layers: &mut LayerList) {
+    use patina_api::Layer;
+    let all_on = !layers.hidden.contains(&Layer::Detections);
+    let on = all_on && !layers.filter.hidden_sources.contains(&d.tag);
+    card(ui, |ui| {
+        if card_header(ui, on, &d.title, &thousands(d.count)) {
+            if on {
+                layers.filter.hidden_sources.insert(d.tag.clone());
+            } else {
+                layers.hidden.remove(&Layer::Detections);
+                layers.filter.hidden_sources.remove(&d.tag);
+            }
         }
+        let typed = d.classes.iter().any(|c| !c.0.is_empty());
+        let what = if typed { "cells, typed" } else { "cells" };
+        let line = if d.maker.is_empty() {
+            format!("{} {what}", thousands(d.count))
+        } else {
+            format!("{} · {} {what}", d.maker, thousands(d.count))
+        };
+        card_note(ui, &line);
+        for (class, color, n) in &d.classes {
+            let shown = !layers.filter.hidden_classes.contains(class);
+            if legend_row(ui, shown, *color, class_label(class, true), *n) {
+                flip(&mut layers.filter.hidden_classes, class);
+            }
+        }
+        let untyped = d.classes.iter().any(|c| c.0.is_empty());
+        let offer =
+            untyped && layers.has_measurements && layers.hidden.contains(&Layer::GatingPanel);
+        if offer
+            && ui
+                .button("Type cells by markers…")
+                .on_hover_text(
+                    "Open the gating panel: set a threshold per marker and name the cell types",
+                )
+                .clicked()
+        {
+            layers.hidden.remove(&Layer::GatingPanel);
+        }
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Draw as").small().weak());
+            let fill = !layers.hidden.contains(&Layer::DetectionFill);
+            if ui.selectable_label(!fill, "Outline").clicked() && fill {
+                layers.hidden.insert(Layer::DetectionFill);
+            }
+            if ui.selectable_label(fill, "Fill").clicked() && !fill {
+                layers.hidden.remove(&Layer::DetectionFill);
+            }
+        });
+    });
+}
+
+/// Classes of `shapes` with their colours and counts, most common first,
+/// unclassified last.
+fn annotation_legend<'a>(
+    set: &Annotations,
+    shapes: impl Iterator<Item = &'a Annotation>,
+) -> Vec<(String, [u8; 3], usize)> {
+    let mut m: std::collections::BTreeMap<String, ([u8; 3], usize)> = Default::default();
+    for a in shapes {
+        let e = m
+            .entry(a.class.clone().unwrap_or_default())
+            .or_insert((a.display_color(set.classes()), 0));
+        e.1 += 1;
     }
-    ui.horizontal(|ui| {
-        ui.add_space(14.0);
-        let mut fill = !layers.hidden.contains(&Layer::DetectionFill);
-        if ui.checkbox(&mut fill, "Fill").changed() {
-            flip_layer(layers.hidden, Layer::DetectionFill);
+    let mut v: Vec<_> = m.into_iter().map(|(c, (col, n))| (c, col, n)).collect();
+    v.sort_by_key(|(c, _, n)| (c.is_empty(), std::cmp::Reverse(*n)));
+    v
+}
+
+/// A card for annotations a catalog layer brought (CAMELYON16 contours,
+/// say): who made them, and their classes.
+fn catalog_card(ui: &mut egui::Ui, set: &Annotations, tag: &str, layers: &mut LayerList) {
+    let shapes: Vec<&Annotation> = set
+        .all()
+        .iter()
+        .filter(|a| catalog_layer(a) == Some(tag))
+        .collect();
+    let first = shapes[0];
+    // The catalog writes "<layer> from <dataset> <version> (<licence>), slide …".
+    let title = first
+        .description
+        .as_deref()
+        .and_then(|d| d.split(" from ").next())
+        .filter(|t| !t.is_empty())
+        .unwrap_or(tag)
+        .to_owned();
+    let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
+    let on = all_on && !layers.filter.hidden_sources.contains(tag);
+    card(ui, |ui| {
+        if card_header(ui, on, &title, &thousands(shapes.len())) {
+            if on {
+                layers.filter.hidden_sources.insert(tag.to_owned());
+            } else {
+                layers.hidden.remove(&patina_api::Layer::Annotations);
+                layers.filter.hidden_sources.remove(tag);
+            }
+        }
+        let maker = first.author.as_deref().unwrap_or("Data catalog");
+        card_note(
+            ui,
+            &format!("{maker} · {} shapes, locked", thousands(shapes.len())),
+        );
+        if let Some(d) = &first.description {
+            ui.label(egui::RichText::new(d).small()).on_hover_text(tag);
+        }
+        for (class, color, n) in annotation_legend(set, shapes.iter().copied()) {
+            let shown = !layers.filter.hidden_classes.contains(&class);
+            if legend_row(ui, shown, color, class_label(&class, false), n) {
+                flip(&mut layers.filter.hidden_classes, &class);
+            }
         }
     });
 }
 
+/// The left panel: one card per layer on the slide (detections, catalog
+/// annotation layers, then the annotations drawn here), each with its own
+/// legend, then the selected annotation's actions and properties. Classes
+/// to draw with are picked in the toolbar. Returns commands to run.
 pub fn panel(
     ui: &mut egui::Ui,
     set: &Annotations,
@@ -1137,222 +1373,203 @@ pub fn panel(
 ) -> Vec<Edit> {
     let mut run: Vec<Edit> = Vec::new();
     let toggle = ui.input(|i| i.modifiers.command);
-    layers_section(ui, set, layers);
-    ui.separator();
-    ui.heading(format!("Annotations ({})", set.len()));
+    ui.heading("Layers");
     egui::ScrollArea::vertical()
-        .id_salt("annotation-list")
-        .max_height(220.0)
+        .id_salt("layer-cards")
         .auto_shrink([false, true])
+        .max_height((ui.available_height() - 40.0).max(160.0))
         .show(ui, |ui| {
-            if set.is_empty() {
-                ui.weak("None yet. Pick a tool and draw on the slide.");
+            ui.spacing_mut().item_spacing.y = 6.0;
+            let dets = std::mem::take(&mut layers.detections);
+            for d in &dets {
+                detection_card(ui, d, layers);
             }
-            for a in set.all() {
+            layers.detections = dets;
+            let mut tags: Vec<&str> = set.all().iter().filter_map(catalog_layer).collect();
+            tags.sort_unstable();
+            tags.dedup();
+            for tag in tags {
+                catalog_card(ui, set, tag, layers);
+            }
+            my_annotations_card(ui, set, it, layers, toggle, &mut run);
+            if let Some(a) = set.primary() {
+                ui.separator();
+                selected_section(ui, set, a, microns_per_pixel, &mut run);
+            }
+        });
+    run
+}
+
+/// The annotations drawn on this slide: their classes, then the list.
+fn my_annotations_card(
+    ui: &mut egui::Ui,
+    set: &Annotations,
+    it: &Interaction,
+    layers: &mut LayerList,
+    toggle: bool,
+    run: &mut Vec<Edit>,
+) {
+    let mine: Vec<&Annotation> = set
+        .all()
+        .iter()
+        .filter(|a| catalog_layer(a).is_none())
+        .collect();
+    let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
+    let on = all_on && !layers.filter.hidden_sources.contains(MY_ANNOTATIONS);
+    card(ui, |ui| {
+        let count = if mine.is_empty() {
+            "none yet".to_owned()
+        } else {
+            thousands(mine.len())
+        };
+        if card_header(ui, on, "My annotations", &count) {
+            if on {
+                layers
+                    .filter
+                    .hidden_sources
+                    .insert(MY_ANNOTATIONS.to_owned());
+            } else {
+                layers.hidden.remove(&patina_api::Layer::Annotations);
+                layers.filter.hidden_sources.remove(MY_ANNOTATIONS);
+            }
+        }
+        if mine.is_empty() {
+            let class = it.picked_class.as_deref().unwrap_or("no class");
+            card_note(
+                ui,
+                &format!(
+                    "Draw with the tools above; new shapes get {class}. Their classes show here."
+                ),
+            );
+            return;
+        }
+        for (class, color, n) in annotation_legend(set, mine.iter().copied()) {
+            let shown = !layers.filter.hidden_classes.contains(&class);
+            if legend_row(ui, shown, color, class_label(&class, false), n) {
+                flip(&mut layers.filter.hidden_classes, &class);
+            }
+        }
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt("annotation-list")
+            .max_height(220.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for a in &mine {
+                    ui.horizontal(|ui| {
+                        swatch(ui, a.display_color(set.classes()));
+                        let mut label = display_name(a);
+                        if a.locked {
+                            label += "  [locked]";
+                        }
+                        if ui.selectable_label(set.is_selected(&a.id), label).clicked() {
+                            run.push((
+                                "objects.select",
+                                json!({ "ids": [a.id], "toggle": toggle }),
+                            ));
+                            // Like QuPath, picking from the list centres the view on it.
+                            let b = a.shape.bounds();
+                            run.push((
+                                "view.set",
+                                json!({ "center": [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0] }),
+                            ));
+                        }
+                    });
+                }
+            });
+    });
+}
+
+/// What can be done to the selection, then the primary selected
+/// annotation's properties.
+fn selected_section(
+    ui: &mut egui::Ui,
+    set: &Annotations,
+    a: &Annotation,
+    microns_per_pixel: Option<f64>,
+    run: &mut Vec<Edit>,
+) {
+    let n = set.selected_ids().len();
+    ui.strong(if n > 1 {
+        format!("Selected ({n})")
+    } else {
+        "Selected".to_owned()
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.menu_button(crate::icons::with_caret(ui, "Set class"), |ui| {
+            for c in set.classes() {
                 ui.horizontal(|ui| {
-                    swatch(ui, a.display_color(set.classes()));
-                    let mut label = display_name(a);
-                    if a.locked {
-                        label += "  [locked]";
-                    }
-                    if ui.selectable_label(set.is_selected(&a.id), label).clicked() {
-                        run.push(("objects.select", json!({ "ids": [a.id], "toggle": toggle })));
-                        // Like QuPath, picking from the list centres the view on it.
-                        let b = a.shape.bounds();
-                        run.push((
-                            "view.set",
-                            json!({ "center": [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0] }),
-                        ));
+                    swatch(ui, c.color);
+                    if ui.button(&c.name).clicked() {
+                        run.push(("objects.set-class", json!({ "class": c.name })));
                     }
                 });
             }
+            if ui.button("No class").clicked() {
+                run.push(("objects.set-class", json!({ "class": "" })));
+            }
         });
-    let any = !set.selected_ids().is_empty();
-    let primary = set.primary();
-    ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(any, egui::Button::new("Delete")).clicked() {
-            run.push(("edit.delete", json!({})));
-        }
-        let locked = primary.is_some_and(|a| a.locked);
-        if locked {
-            if ui.add_enabled(any, egui::Button::new("Unlock")).clicked() {
+        if a.locked {
+            if ui.button("Unlock").clicked() {
                 run.push(("objects.unlock", json!({})));
             }
-        } else if ui.add_enabled(any, egui::Button::new("Lock")).clicked() {
+        } else if ui.button("Lock").clicked() {
             run.push(("objects.lock", json!({})));
         }
-        if ui
-            .add_enabled(any, egui::Button::new("Properties…"))
-            .clicked()
-        {
+        if ui.button("Delete").clicked() {
+            run.push(("edit.delete", json!({})));
+        }
+        if ui.button("Properties…").clicked() {
             run.push(("objects.properties", json!({})));
         }
         let areas = set.selected().filter(|a| a.shape.is_area()).count();
-        if ui
-            .add_enabled(areas >= 2, egui::Button::new("Merge"))
-            .clicked()
-        {
+        if areas >= 2 && ui.button("Merge").clicked() {
             run.push(("objects.merge", json!({})));
         }
     });
-
-    ui.separator();
-    ui.strong("Classes");
-    // How many annotations and detections of each class are on the slide.
-    let mut on_slide: std::collections::BTreeMap<String, usize> = Default::default();
-    for a in set.all() {
-        *on_slide
-            .entry(a.class.clone().unwrap_or_default())
-            .or_default() += 1;
-    }
-    for (c, _, n) in &layers.det_classes {
-        *on_slide.entry(c.clone()).or_default() += n;
-    }
-    // The drawing classes, then classes only detections use, then
-    // unclassified objects.
-    let mut rows: Vec<(String, [u8; 3], bool)> = set
-        .classes()
-        .iter()
-        .map(|c| (c.name.clone(), c.color, true))
-        .collect();
-    for (c, color, _) in &layers.det_classes {
-        if !c.is_empty() && !rows.iter().any(|r| &r.0 == c) {
-            rows.push((c.clone(), *color, false));
-        }
-    }
-    if on_slide.get("").copied().unwrap_or(0) > 0 {
-        rows.push((String::new(), UNCLASSIFIED, false));
-    }
-    // Classes in use on the slide first.
-    rows.sort_by_key(|r| on_slide.get(&r.0).copied().unwrap_or(0) == 0);
-    // Whole rows only, with the scroll bar showing when there are more:
-    // a fixed 200 points cut the last row in half (N10).
-    let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-    let fit = (200.0 / row).floor().max(1.0);
-    let more = rows.len() as f32 > fit;
-    egui::ScrollArea::vertical()
-        .id_salt("class-list")
-        .max_height(fit * row - ui.spacing().item_spacing.y)
-        .scroll_bar_visibility(if more {
-            egui::scroll_area::ScrollBarVisibility::AlwaysVisible
-        } else {
-            egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
-        })
-        .auto_shrink([false, true])
+    egui::Grid::new("annotation-props")
+        .num_columns(2)
+        .striped(true)
         .show(ui, |ui| {
-            for (name, color, drawable) in &rows {
-                let n = on_slide.get(name).copied().unwrap_or(0);
-                ui.horizontal(|ui| {
-                    let shown = !layers.filter.hidden_classes.contains(name);
-                    let label = if name.is_empty() { "Unclassified" } else { name.as_str() };
-                    if n > 0 && eye(ui, shown, label) {
-                        flip(&mut layers.filter.hidden_classes, name);
-                    } else if n == 0 {
-                        ui.add_space(22.0);
-                    }
-                    swatch(ui, *color);
-                    if *drawable {
-                        let picked = it.picked_class.as_deref() == Some(name.as_str());
-                        let r = ui.selectable_label(picked, label).on_hover_text(
-                            "Picked classes apply to new annotations; click again to unpick. To class annotations you have selected, pick one and use Set selected to … below.",
-                        );
-                        if r.clicked() {
-                            it.picked_class = if picked { None } else { Some(name.clone()) };
-                            // A mouse click leaves no keyboard focus ring behind;
-                            // the selected state already shows the pick.
-                            r.surrender_focus();
-                        }
-                    } else {
-                        ui.label(label);
-                    }
-                    if n > 0 {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.weak(thousands(n)).on_hover_text("Annotations and detections of this class on the slide");
-                        });
-                    }
-                });
+            let mut row = |k: &str, v: String| {
+                ui.label(k);
+                ui.add(egui::Label::new(v).truncate());
+                ui.end_row();
+            };
+            row("Name", a.name.clone().unwrap_or_default());
+            row("Type", a.shape.kind().to_owned());
+            row("Class", a.class.clone().unwrap_or_else(|| "none".into()));
+            row("Locked", if a.locked { "yes" } else { "no" }.into());
+            let m = a.measurements(microns_per_pixel);
+            for (key, label, unit) in [
+                ("area_um2", "Area", "µm²"),
+                ("perimeter_um", "Perimeter", "µm"),
+                ("length_um", "Length", "µm"),
+                ("area_px", "Area", "px²"),
+                ("perimeter_px", "Perimeter", "px"),
+                ("length_px", "Length", "px"),
+                ("num_points", "Points", ""),
+            ] {
+                // Show µm when known, otherwise pixels.
+                let um_known = microns_per_pixel.is_some();
+                if key.ends_with("_px") && um_known {
+                    continue;
+                }
+                if let Some(v) = m[key].as_f64() {
+                    row(label, format!("{v:.1} {unit}").trim().to_owned());
+                }
             }
+            if let Some(au) = &a.author {
+                row("Author", au.clone());
+            }
+            if let Some(c) = &a.created {
+                row("Created", c.clone());
+            }
+            row("ID", a.id.clone());
         });
-    ui.horizontal(|ui| {
-        let set_label = match &it.picked_class {
-            Some(c) => format!("Set selected to {c}"),
-            None => "Clear class of selected".to_owned(),
-        };
-        if ui.add_enabled(any, egui::Button::new(set_label)).clicked() {
-            run.push((
-                "objects.set-class",
-                json!({ "class": it.picked_class.clone().unwrap_or_default() }),
-            ));
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.add(
-            egui::TextEdit::singleline(&mut it.new_class)
-                .hint_text("New class")
-                .desired_width(120.0),
-        );
-        let name = it.new_class.trim().to_owned();
-        if ui
-            .add_enabled(
-                !name.is_empty() && set.class(&name).is_none(),
-                egui::Button::new("Add"),
-            )
-            .clicked()
-        {
-            let color = class_color(set.classes().len());
-            run.push(("objects.add-class", json!({ "name": name, "color": color })));
-            it.new_class.clear();
-        }
-    });
-
-    if let Some(a) = primary {
-        ui.separator();
-        ui.strong("Selected");
-        egui::Grid::new("annotation-props")
-            .num_columns(2)
-            .striped(true)
-            .show(ui, |ui| {
-                let mut row = |k: &str, v: String| {
-                    ui.label(k);
-                    ui.add(egui::Label::new(v).truncate());
-                    ui.end_row();
-                };
-                row("Name", a.name.clone().unwrap_or_default());
-                row("Type", a.shape.kind().to_owned());
-                row("Class", a.class.clone().unwrap_or_else(|| "none".into()));
-                row("Locked", if a.locked { "yes" } else { "no" }.into());
-                let m = a.measurements(microns_per_pixel);
-                for (key, label, unit) in [
-                    ("area_um2", "Area", "µm²"),
-                    ("perimeter_um", "Perimeter", "µm"),
-                    ("length_um", "Length", "µm"),
-                    ("area_px", "Area", "px²"),
-                    ("perimeter_px", "Perimeter", "px"),
-                    ("length_px", "Length", "px"),
-                    ("num_points", "Points", ""),
-                ] {
-                    // Show µm when known, otherwise pixels.
-                    let um_known = microns_per_pixel.is_some();
-                    if key.ends_with("_px") && um_known {
-                        continue;
-                    }
-                    if let Some(v) = m[key].as_f64() {
-                        row(label, format!("{v:.1} {unit}").trim().to_owned());
-                    }
-                }
-                if let Some(au) = &a.author {
-                    row("Author", au.clone());
-                }
-                if let Some(c) = &a.created {
-                    row("Created", c.clone());
-                }
-                row("ID", a.id.clone());
-            });
-        if let Some(d) = &a.description {
-            ui.label(d);
-        }
+    if let Some(d) = &a.description {
+        ui.label(d);
     }
-    run
 }
 
 /// A distinct colour for the nth class added by hand.
@@ -1478,6 +1695,7 @@ mod tests {
             names: true,
             labels: Default::default(),
             hidden_classes: Default::default(),
+            hidden_layers: Default::default(),
         };
         let mut out = ctx.run_ui(Default::default(), |ui| {
             let painter = ui.ctx().layer_painter(egui::LayerId::background());

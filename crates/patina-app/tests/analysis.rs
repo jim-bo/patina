@@ -163,6 +163,14 @@ fn detects_cells_and_shows_the_table() {
     );
     h.state_mut().automate(Cmd::ZoomNative);
     settle(&mut h);
+    // The layer list: one card for the run, whose legend holds only what is
+    // on the slide; untyped cells say so and offer the gating panel.
+    assert!(h.query_by_label("Not typed yet").is_some());
+    assert!(h.query_by_label("Type cells by markers…").is_some());
+    assert!(
+        h.query_by_label("Necrosis").is_none(),
+        "empty drawing classes stay in the toolbar picker"
+    );
     snapshot(&mut h, "detections");
 
     // Classify, export, clear and import back.
@@ -172,6 +180,12 @@ fn detects_cells_and_shows_the_table() {
         json!({ "measurement": "Nucleus: Area µm^2", "threshold": 0.0 }),
     );
     assert_eq!(c["Positive"], n);
+    h.run_steps(3);
+    assert!(
+        h.query_all_by_label("Positive").count() >= 1,
+        "the legend follows the classes"
+    );
+    assert!(h.query_by_label("Not typed yet").is_none());
     let dir = temp_dir("detections");
     let csv = dir.join("cells.csv");
     let geo = dir.join("cells.geojson");

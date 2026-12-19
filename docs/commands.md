@@ -477,7 +477,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.overview` | Overview map |  |  |  | Show or hide the overview map. |
 | `view.scale-bar` | Scale bar |  |  |  | Show or hide the scale bar. |
 | `view.slide-panel` | Slide details |  |  |  | Show or hide the slide details panel. |
-| `view.annotation-panel` | Annotation panel |  |  |  | Show or hide the annotation and class lists. |
+| `view.annotation-panel` | Annotation panel |  |  |  | Show or hide the layers panel: a card per layer with its legend, and the annotations drawn here. |
 | `view.annotations` | Show annotations |  |  |  | Show or hide annotations on the slide. |
 | `view.notes` | Show agent notes |  |  |  | Show or hide agent notes' pins and outlines and the agent's focus box on the slide. |
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |

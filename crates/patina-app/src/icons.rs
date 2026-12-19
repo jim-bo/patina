@@ -26,6 +26,7 @@ pub const WARNING: &str = "\u{e4e0}";
 pub const CHECK: &str = "\u{e182}";
 pub const CARET_DOUBLE_LEFT: &str = "\u{e128}";
 pub const CARET_DOUBLE_RIGHT: &str = "\u{e12a}";
+pub const CARET_DOWN: &str = "\u{e136}";
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(FAMILY.into()))
@@ -48,6 +49,20 @@ pub fn with_label(ui: &egui::Ui, code: &str, label: &str) -> WidgetText {
         egui::TextFormat::simple(font(body.size + 1.0), color),
     );
     job.append(label, 5.0, egui::TextFormat::simple(body, color));
+    job.into()
+}
+
+/// A label followed by a small down caret, for buttons that open a menu.
+pub fn with_caret(ui: &egui::Ui, label: &str) -> WidgetText {
+    let mut job = LayoutJob::default();
+    let color = egui::Color32::PLACEHOLDER;
+    let body = egui::TextStyle::Button.resolve(ui.style());
+    job.append(label, 0.0, egui::TextFormat::simple(body.clone(), color));
+    job.append(
+        CARET_DOWN,
+        4.0,
+        egui::TextFormat::simple(font(body.size - 2.0), color),
+    );
     job.into()
 }
 

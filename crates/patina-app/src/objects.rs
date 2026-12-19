@@ -534,7 +534,7 @@ pub fn register(r: &mut Registry) {
             "Annotation panel",
             Layer::AnnotationPanel,
             Some((shift, Key::A)),
-            "Show or hide the annotation and class lists.",
+            "Show or hide the layers panel: a card per layer with its legend, and the annotations drawn here.",
         ),
         (
             "view.annotations",

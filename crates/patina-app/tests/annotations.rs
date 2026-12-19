@@ -105,7 +105,11 @@ fn draw_rectangle_then_undo_and_redo() {
     let want = 160.0 * 100.0 / (zoom * zoom);
     assert!((area / want - 1.0).abs() < 0.05, "{area} vs {want}");
     assert!(set.is_selected(&a.id), "new annotations are selected");
-    assert!(h.query_by_label("Annotations (1)").is_some());
+    assert!(h.query_by_label("My annotations").is_some());
+    assert!(
+        h.query_by_label("Selected").is_some(),
+        "the selection's actions show"
+    );
 
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(2);
@@ -582,4 +586,61 @@ fn locked_and_off_slide_changes_say_why() {
         (Some(1), &json!([a]))
     );
     assert_eq!(count(&h), 1);
+}
+
+#[test]
+fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
+    let mut h = harness();
+    let contour = |x: f64| {
+        json!({
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[[x, 30000.0], [x + 3000.0, 30000.0], [x, 33000.0], [x, 30000.0]]]},
+            "properties": {
+                "objectType": "annotation",
+                "isLocked": true,
+                "catalogLayer": "camelyon16/tumour-contours",
+                "classification": {"name": "Tumor", "color": [200, 0, 0]},
+                "patina": {
+                    "author": "CAMELYON16 pathologists",
+                    "description": "Tumour contours from CAMELYON16 2.0 (CC0-1.0), slide tumor_001"
+                }
+            }
+        })
+    };
+    h.state_mut().automate(Cmd::Run(
+        "objects.import".into(),
+        json!({"geojson": {"type": "FeatureCollection", "features": [contour(50000.0), contour(56000.0)]}}),
+    ));
+    h.state_mut().automate(Cmd::Run(
+        "objects.add".into(),
+        json!({"rectangle": [60000, 40000, 2000, 2000], "class": "Stroma"}),
+    ));
+    settle(&mut h);
+    assert_eq!(count(&h), 3);
+    // The catalog's shapes have their own card, named in plain words, and
+    // stay out of the list of shapes drawn here.
+    assert!(h.query_by_label("Tumour contours").is_some());
+    assert!(
+        h.query_by_label("CAMELYON16 pathologists · 2 shapes, locked")
+            .is_some()
+    );
+    assert!(h.query_by_label("My annotations").is_some());
+    assert!(h.query_by_label("Rectangle (Stroma)").is_some());
+    assert!(h.query_by_label_contains("Polygon (Tumor)").is_none());
+    // Classes nobody used stay in the toolbar picker.
+    assert!(h.query_by_label("Necrosis").is_none());
+
+    // Shift+digit picks the class new shapes get; Shift+0 picks none.
+    assert!(h.query_by_label_contains("Class: none").is_some());
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Num1);
+    h.run_steps(2);
+    let first = h.state().annotations().unwrap().classes()[0].name.clone();
+    assert!(
+        h.query_by_label_contains(&format!("Class: {first}"))
+            .is_some(),
+        "{first}"
+    );
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Num0);
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Class: none").is_some());
 }

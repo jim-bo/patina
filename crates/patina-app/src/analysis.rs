@@ -13,7 +13,6 @@ use patina_api::{
     Command, CommandResult, Detections, Detector, DetectorOutput, Key, Layer, Menu, Modifiers,
     PathClass, Progress, Region, Registry, Shape, Value, Viewer, json,
 };
-use patina_core::annotation::UNCLASSIFIED_COLOR;
 use patina_core::markers;
 use patina_core::{Rect, Vec2, Viewport};
 
@@ -119,11 +118,15 @@ fn need_detections(v: &mut dyn Viewer) -> Result<&mut Detections, String> {
     v.detections_mut().ok_or_else(|| "no slide open".to_owned())
 }
 
-/// The colour of a class, from the annotation class list or else a stable
-/// colour from the name.
+/// The colour of detections with no class yet: a neutral grey, so cells
+/// nobody has typed don't read as a class (annotations keep QuPath's red).
+pub const UNTYPED_COLOR: [u8; 3] = [168, 170, 178];
+
+/// The colour of a detection class, from the annotation class list or
+/// else a stable colour from the name; grey when it has none.
 pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
     let Some(c) = class else {
-        return UNCLASSIFIED_COLOR;
+        return UNTYPED_COLOR;
     };
     classes.iter().find(|k| k.name == c).map_or_else(
         || {
@@ -797,40 +800,96 @@ pub fn detection_sources(dets: &Detections) -> Vec<String> {
     out
 }
 
-/// The slide's detections by source, for the layer list: (source tag, or
-/// "" for the rest; a title; how many).
-pub fn detection_layers(dets: &Detections) -> Vec<(String, String, usize)> {
+/// One source of detections in the layer list: a catalog layer, or the
+/// slide's other detections.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DetLayer {
+    /// The catalog layer tag its detections carry as parent; "" for the rest.
+    pub tag: String,
+    pub title: String,
+    /// Who made them (a catalog layer's maker), or what (a detection run).
+    pub maker: String,
+    pub count: usize,
+    /// Its classes, most common first, unclassified ("") last:
+    /// (class, colour, count).
+    pub classes: Vec<(String, [u8; 3], usize)>,
+}
+
+/// The slide's detections by source, for the layer list, each with its
+/// own class counts.
+pub fn detection_layers(dets: &Detections, classes: &[PathClass]) -> Vec<DetLayer> {
     let sources = detection_sources(dets);
-    let mut counts = vec![0usize; sources.len() + 1];
+    let mut counts: Vec<std::collections::BTreeMap<String, usize>> =
+        vec![Default::default(); sources.len() + 1];
     for d in dets.items() {
         let at = d
             .parent
             .as_deref()
             .and_then(|p| sources.iter().position(|s| s == p))
             .unwrap_or(sources.len());
-        counts[at] += 1;
+        *counts[at]
+            .entry(d.class.clone().unwrap_or_default())
+            .or_default() += 1;
     }
-    let mut out: Vec<(String, String, usize)> = sources
+    let legend = |m: &std::collections::BTreeMap<String, usize>| {
+        let mut v: Vec<(String, [u8; 3], usize)> = m
+            .iter()
+            .map(|(c, n)| {
+                let color = det_color(dets, classes, (!c.is_empty()).then_some(c.as_str()));
+                (c.clone(), color, *n)
+            })
+            .collect();
+        v.sort_by_key(|(c, _, n)| (c.is_empty(), std::cmp::Reverse(*n)));
+        v
+    };
+    let mut out: Vec<DetLayer> = sources
         .iter()
         .enumerate()
         .map(|(k, tag)| {
-            let title = dets
+            let run = dets
                 .runs
                 .iter()
-                .find(|r| r["catalogLayer"].as_str() == Some(tag))
-                .and_then(|r| r["model"].as_str())
-                .unwrap_or(tag)
-                .to_owned();
-            (tag.clone(), title, counts[k])
+                .find(|r| r["catalogLayer"].as_str() == Some(tag));
+            let text = |key: &str| run.and_then(|r| r[key].as_str()).unwrap_or("").to_owned();
+            let title = Some(text("model"))
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| tag.clone());
+            DetLayer {
+                tag: tag.clone(),
+                title,
+                maker: text("maker"),
+                count: counts[k].values().sum(),
+                classes: legend(&counts[k]),
+            }
         })
         .collect();
-    if counts[sources.len()] > 0 {
-        let title = if sources.is_empty() {
-            "Detections"
-        } else {
-            "Other detections"
+    let rest = &counts[sources.len()];
+    let n: usize = rest.values().sum();
+    if n > 0 {
+        // The newest detection run that is not a catalog layer names them.
+        let model = dets
+            .runs
+            .iter()
+            .rev()
+            .filter(|r| r["catalogLayer"].is_null())
+            .find_map(|r| r["model"].as_str())
+            .map(str::to_owned);
+        let title = match (&model, sources.is_empty()) {
+            (Some(m), _) => m.clone(),
+            (None, true) => "Detections".to_owned(),
+            (None, false) => "Other detections".to_owned(),
         };
-        out.push((String::new(), title.to_owned(), counts[sources.len()]));
+        out.push(DetLayer {
+            tag: String::new(),
+            title,
+            maker: if model.is_some() {
+                "Cell detection".into()
+            } else {
+                String::new()
+            },
+            count: n,
+            classes: legend(rest),
+        });
     }
     out
 }
@@ -1703,5 +1762,44 @@ mod tests {
             "nuclei-threshold"
         );
         assert_eq!(pick(&["cellpose-sam"], false), "cellpose-sam");
+    }
+
+    /// The layer list gets one card per source, each with its own legend:
+    /// a catalog layer's cells untyped (grey), a detection run's typed.
+    #[test]
+    fn detection_layers_split_by_source_with_their_own_classes() {
+        use patina_core::detection::Detection;
+        let mut d = Detections::new();
+        let cell = |parent: Option<&str>, class: Option<&str>| {
+            (
+                Detection {
+                    parent: parent.map(str::to_owned),
+                    class: class.map(str::to_owned),
+                    ..Default::default()
+                },
+                Vec::new(),
+            )
+        };
+        d.append(
+            &[],
+            vec![
+                cell(Some("orion/cells"), None),
+                cell(Some("orion/cells"), None),
+                cell(None, Some("Tumor")),
+                cell(None, Some("Tumor")),
+                cell(None, None),
+            ],
+        );
+        d.runs.push(json!({"catalogLayer": "orion/cells", "model": "Cells (MCMICRO single-cell table)", "maker": "Lin et al."}));
+        d.runs.push(json!({"model": "StarDist (H&E)"}));
+        let l = detection_layers(&d, &PathClass::defaults());
+        assert_eq!(l.len(), 2, "{l:?}");
+        assert_eq!(l[0].title, "Cells (MCMICRO single-cell table)");
+        assert_eq!(l[0].maker, "Lin et al.");
+        assert_eq!(l[0].classes, vec![(String::new(), UNTYPED_COLOR, 2)]);
+        assert_eq!(l[1].title, "StarDist (H&E)");
+        assert_eq!(l[1].count, 3);
+        let names: Vec<&str> = l[1].classes.iter().map(|c| c.0.as_str()).collect();
+        assert_eq!(names, ["Tumor", ""], "unclassified last");
     }
 }
