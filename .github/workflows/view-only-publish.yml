@@ -87,5 +87,5 @@ jobs:
           curl -fsS "$SITE/api/v1/projects" | jq -r '.[].name'
           # The coarsest level rendered ahead, served from R2.
           tile="$(cd "$RUNNER_TEMP/site" && find tiles -type f | sort -t/ -k3,3nr | head -1)"
-          curl -fsS -o /dev/null -w "tile %{http_code} %{content_type}\n" "$SITE/api/v1/images/$(echo "${tile#tiles/}" | sed 's#/#/tiles/#')"
+          curl -fsS -o /dev/null -w "tile %{http_code} %{content_type}\n" "$SITE/api/v1/images/$(echo "${tile#tiles/}" | sed -e 's#/#/tiles/#' -e 's#\.c\([0-9]*\)\.view$#?c=\1\&enc=view#')"
           for p in / /app/ /docs/; do curl -fsS -o /dev/null -w "$p %{http_code}\n" "$SITE$p"; done

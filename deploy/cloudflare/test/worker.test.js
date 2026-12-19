@@ -7,7 +7,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import worker, { reset } from "../src/worker.js";
 
@@ -260,12 +260,14 @@ test("a real snapshot", { skip: !process.env.SNAPSHOT_DIR && "set SNAPSHOT_DIR t
     }
   }
   // Rendered tiles, as rclone would upload them (no content type).
+  // Multichannel images have a view tile per channel instead.
   for (const [image, set] of Object.entries(m.tiles ?? {})) {
     const level = set.levels[0];
-    const r = await get(`/api/v1/images/${image}/tiles/${level}/0/0`);
+    const multi = !existsSync(join(dir, `tiles/${image}/${level}/0/0`));
+    const r = await get(`/api/v1/images/${image}/tiles/${level}/0/0${multi ? "?c=0&enc=view" : ""}`);
     assert.equal(r.status, 200, image);
-    assert.equal(r.headers.get("content-type"), "image/jpeg");
-    const want = readFileSync(join(dir, `tiles/${image}/${level}/0/0`));
+    assert.equal(r.headers.get("content-type"), multi ? "application/x-patina-view" : "image/jpeg");
+    const want = readFileSync(join(dir, `tiles/${image}/${level}/0/0${multi ? ".c0.view" : ""}`));
     assert.deepEqual(new Uint8Array(await r.arrayBuffer()), new Uint8Array(want));
   }
 });

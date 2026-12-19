@@ -156,6 +156,19 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
 | `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
 
+## `go`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `go.home` | Home | yes |  |  | Show Home: the last slide to continue with, My work, projects from every source, recent slides and the servers. The open slide and project stay open underneath. |
+| `go.projects` | Projects | yes |  |  | Show the open project's browser, or the slide library when no project is open. |
+| `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
+| `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
+| `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |
+| `go.back` | Back | yes |  |  | Go back to the place shown before this one. |
+| `go.forward` | Forward | yes |  |  | Go forward again after going back. |
+| `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
+
 ## `image`
 
 | Command | Label | Args | Read | Notes | What it does |

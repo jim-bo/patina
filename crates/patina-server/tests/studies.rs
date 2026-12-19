@@ -279,8 +279,9 @@ fn blinded_study_gate() {
         "\"slide\"",
         &s.design.seed,
         "seeded",
-        "bob",
-        "cy",
+        // Logins as JSON strings: random ids can contain "cy" or "bob".
+        "\"bob\"",
+        "\"cy\"",
     ] {
         assert!(!text.contains(secret), "reader view leaks {secret}: {text}");
     }

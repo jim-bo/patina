@@ -27,6 +27,15 @@ pub const CHECK: &str = "\u{e182}";
 pub const CARET_DOUBLE_LEFT: &str = "\u{e128}";
 pub const CARET_DOUBLE_RIGHT: &str = "\u{e12a}";
 pub const CARET_DOWN: &str = "\u{e136}";
+pub const CARET_LEFT: &str = "\u{e138}";
+pub const CARET_RIGHT: &str = "\u{e13a}";
+pub const HOUSE: &str = "\u{e2c2}";
+pub const FOLDERS: &str = "\u{e260}";
+pub const MICROSCOPE: &str = "\u{ec7a}";
+pub const DATABASE: &str = "\u{e1de}";
+pub const LIST_CHECKS: &str = "\u{eadc}";
+pub const GEAR: &str = "\u{e270}";
+pub const QUESTION: &str = "\u{e3e8}";
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(FAMILY.into()))

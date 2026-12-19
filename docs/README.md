@@ -19,6 +19,7 @@ copy for its own version at `/docs/`.
 | You want to | Read |
 | --- | --- |
 | Install Patina and open a slide | [Install](install.md) |
+| Find your way around the app | [Getting around](getting-around.md) |
 | Organise slides into projects | [The slide library and projects](projects.md) |
 | Detect and measure cells | [Cell detection and measurements](analysis.md) |
 | Work with multiplexed images | [Multiplex](multiplex.md) |

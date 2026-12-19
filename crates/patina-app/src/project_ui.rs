@@ -1661,6 +1661,7 @@ pub fn start_screen(
     ui: &mut Ui,
     library: Option<&crate::project::Library>,
     recent_slides: &[String],
+    open: Option<&str>,
     pending: &mut Vec<Edit>,
 ) {
     let projects = library.map_or(&[][..], |l| l.projects.as_slice());
@@ -1676,6 +1677,19 @@ pub fn start_screen(
         ui.add_space(2.0);
         ui.weak("Open a slide, drop one here, or start a project.");
         ui.add_space(18.0);
+        // Home over an open slide: the way back to it comes first.
+        if let Some(name) = open {
+            if ui
+                .add(crate::theme::primary_button(format!(
+                    "Continue with {name}"
+                )))
+                .on_hover_text("Back to the open slide (⌘3)")
+                .clicked()
+            {
+                pending.push(("go.viewer", json!({})));
+            }
+            ui.add_space(12.0);
+        }
         let mut buttons = vec![("Try the demo slide", "file.demo")];
         if library.is_some() {
             buttons.push(("Slide library", "library.open"));

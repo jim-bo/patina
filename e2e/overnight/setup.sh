@@ -22,10 +22,9 @@ cargo build --release -p patina-app --bin patina || exit 1
 
 echo "== 1. OpenSlide, OME and MCMICRO sample slides (core + extended tiers, ~1 GB)"
 python3 scripts/fetch-corpus.py --tier extended
-echo "== 2. large tier we use (CMU-1 SVS, OS-2 NDPI, VMS, DICOM JP2K, Leica-2, CyCIF cycles; ~3.5 GB)"
+echo "== 2. large tier we use (CMU-1 SVS, OS-2 NDPI, VMS, DICOM JP2K, Leica-2; ~2.5 GB)"
 python3 scripts/fetch-corpus.py --tier large --only large-aperio-cmu1 large-hamamatsu-os2 \
-  large-hamamatsu-vms large-dicom-jp2k large-ome-tiff-leica2 large-cycif-001-cycle-07 \
-  large-cycif-001-cycle-08 large-cycif-002-cycle-01
+  large-hamamatsu-vms large-dicom-jp2k large-ome-tiff-leica2
 
 echo "== 3. Orion CRC01 registration pairs (needs numpy scipy tifffile imagecodecs fsspec aiohttp)"
 if [[ ! -f test-data/registration/pairs.json ]]; then
@@ -58,7 +57,7 @@ echo "== 7. a slide folder for the test server (symlinks on purpose: finding N50
 S=$OUT/server-slides
 ln -sf $ROOT/test-data/corpus/large-aperio-cmu1/CMU-1.svs $S/CMU-1.svs
 ln -sf $ROOT/test-data/corpus/large-hamamatsu-os2/OS-2.ndpi $S/OS-2.ndpi
-ln -sf $ROOT/test-data/corpus/large-cycif-001-cycle-07/exemplar-001-cycle-07.ome.tiff $S/exemplar-001-cycle-07.ome.tiff
+ln -sf $ROOT/test-data/registration/orion-crc01-tile/if.ome.tif $S/orion-if.ome.tif
 cp $OUT/public/tcga/*.svs $S/
 
 if [[ ${BIG_ZARR:-0} == 1 && ! -f test-data/big-50ch.ome.zarr/zarr.json ]]; then

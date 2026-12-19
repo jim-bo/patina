@@ -20,7 +20,7 @@ echo "PROJECT=$P"
 
 echo "### register_slides: names relative to the slide folder fail (N38); admin can escape the folder (N37)"
 m register_slides "{\"project\":\"$P\",\"slides\":[{\"path\":\"CMU-1.svs\",\"case\":\"X\"},{\"path\":\"/etc/passwd\",\"case\":\"ABS\"}],\"dataset\":\"All\"}"
-m register_slides "{\"project\":\"$P\",\"slides\":[{\"path\":\"$SS/CMU-1.svs\",\"case\":\"S1\"},{\"path\":\"$SS/OS-2.ndpi\",\"case\":\"S2\"},{\"path\":\"$SS/exemplar-001-cycle-07.ome.tiff\",\"case\":\"MX1\"},{\"path\":\"$ROOT/test-data/corpus/aperio-jp2k/JP2K-33003-1.svs\",\"case\":\"OUTSIDE\"}],\"tags\":[\"needs-review\"]}"
+m register_slides "{\"project\":\"$P\",\"slides\":[{\"path\":\"$SS/CMU-1.svs\",\"case\":\"S1\"},{\"path\":\"$SS/OS-2.ndpi\",\"case\":\"S2\"},{\"path\":\"$SS/orion-if.ome.tif\",\"case\":\"MX1\"},{\"path\":\"$ROOT/test-data/corpus/aperio-jp2k/JP2K-33003-1.svs\",\"case\":\"OUTSIDE\"}],\"tags\":[\"needs-review\"]}"
 m list_server_files '{"dir":"/etc"}' --max 300
 echo "### an empty 'All' dataset is left from the failed call (N40)"
 m list_datasets "{\"project\":\"$P\"}"
