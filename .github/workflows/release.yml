@@ -36,6 +36,10 @@ on:
         type: choice
         default: macos
         options: [all, linux, windows, macos]
+      push_image:
+        description: Also push the server image as ghcr.io/<owner>/patina-server:latest (for a deploy that cannot wait for a tag run)
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -142,8 +146,9 @@ jobs:
 
   # The server bundle (patina-server, the browser build and the docs) and
   # its Docker image, ghcr.io/<owner>/patina-server. Built with Linux: on
-  # tags when RELEASE_PLATFORMS has "linux". The image is pushed only for
-  # tags; manual and weekly runs just build it.
+  # tags when RELEASE_PLATFORMS has "linux". The image is pushed for tags,
+  # and for manual runs with push_image (as :latest and its dev version);
+  # other manual and weekly runs just build it.
   server:
     name: server bundle and image (linux x86_64)
     needs: version
@@ -176,7 +181,7 @@ jobs:
         run: packaging/server/build-server.sh "${{ needs.version.outputs.version }}" dist
       - uses: docker/setup-buildx-action@v3
       - name: Sign in to the GitHub container registry
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.push_image
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -187,7 +192,7 @@ jobs:
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/patina-server"
           tags="$repo:${{ needs.version.outputs.version }}"
-          if [ "${{ needs.version.outputs.prerelease }}" = "false" ]; then
+          if [ "${{ needs.version.outputs.prerelease }}" = "false" ] || [ "${{ inputs.push_image }}" = "true" ]; then
             tags="$tags,$repo:latest"
           fi
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
@@ -196,7 +201,7 @@ jobs:
         with:
           context: dist/server-bundle
           file: deploy/Dockerfile
-          push: ${{ github.event_name == 'push' }}
+          push: ${{ github.event_name == 'push' || inputs.push_image == true }}
           tags: ${{ steps.img.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
