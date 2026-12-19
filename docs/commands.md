@@ -170,6 +170,12 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `go.forward` | Forward | yes |  |  | Go forward again after going back. |
 | `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
 
+## `help`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `help.panel` | Help for this screen | yes |  |  | Show or hide the Help panel: the manual's page for the place or Viewer mode shown (Projects, Compare, Explore, Figure, Review mode, Work…), bundled with the app, with a link to the manual online. |
+
 ## `image`
 
 | Command | Label | Args | Read | Notes | What it does |

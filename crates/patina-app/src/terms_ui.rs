@@ -3,7 +3,7 @@
 
 use egui::text::LayoutJob;
 use egui::{FontId, RichText, TextFormat, Ui};
-use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use serde_json::json;
 
 use crate::annotate::Edit;
@@ -72,8 +72,32 @@ pub fn markdown(ui: &mut Ui, text: &str) {
         }
         *job = LayoutJob::default();
     };
-    for ev in Parser::new(text) {
+    // Tables read as one line a row, cells separated by a dot; the header
+    // row in bold.
+    let mut cell = 0usize;
+    for ev in Parser::new_ext(text, Options::ENABLE_TABLES) {
         match ev {
+            Event::Start(Tag::TableHead) => {
+                flush(ui, &mut job);
+                bold += 1;
+                cell = 0;
+            }
+            Event::End(TagEnd::TableHead) => {
+                flush(ui, &mut job);
+                bold = bold.saturating_sub(1);
+            }
+            Event::Start(Tag::TableRow) => cell = 0,
+            Event::End(TagEnd::TableRow) => flush(ui, &mut job),
+            Event::Start(Tag::TableCell) => {
+                if cell > 0 {
+                    job.append(
+                        "  ·  ",
+                        0.0,
+                        TextFormat::simple(FontId::proportional(body), ink),
+                    );
+                }
+                cell += 1;
+            }
             Event::Start(Tag::Heading { level, .. }) => {
                 flush(ui, &mut job);
                 heading = Some(level);
