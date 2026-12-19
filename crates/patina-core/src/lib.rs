@@ -44,6 +44,7 @@ pub mod synthetic;
 pub mod time;
 pub mod transform;
 pub mod viewport;
+pub mod views;
 pub mod wand;
 pub mod wire;
 pub mod work;
@@ -68,6 +69,7 @@ pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, Tile
 pub use synthetic::SyntheticSource;
 pub use transform::{DisplacementField, PointPair, Transform};
 pub use viewport::{Rect, Vec2, Viewport, VisibleTile};
+pub use views::{ChannelView, ViewChannel, minerva_views};
 
 /// `Send + Sync` on native targets and nothing on wasm32, where futures and
 /// handles are single-threaded.

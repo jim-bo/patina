@@ -350,6 +350,7 @@ impl Extension for Builtins {
 
         // Annotations, drawing tools, undo and state reads.
         crate::objects::register(r);
+        crate::channel_views::register(r);
     }
 }
 

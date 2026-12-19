@@ -38,6 +38,15 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `catalog.add-to-project` | Add public slides to project | yes |  |  | Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:&lt;id&gt;, and slides go into a dataset per label. The dataset's annotation layers (such as CAMELYON16's tumour contours) come too, as locked annotations credited to their maker, unless layers says otherwise. Slide images are not downloaded or changed. |
 | `catalog.add-layer` | Add annotation layers | yes |  |  | Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-&lt;dataset&gt;-&lt;layer&gt;-&lt;n&gt;; detection layers (such as IDC's nuclei on TCGA-UVM) become detections whose parent is &lt;dataset&gt;/&lt;layer&gt;. Adding a layer again replaces its shapes or detections; other annotations and detections stay. |
 
+## `channels`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `channels.views` | List channel views | yes | yes |  | List the open slide's channel views (named channel sets such as "Immune 1"): their markers, whether they fit this slide's channels, markers it lacks, where they came from and which one is on screen. |
+| `channels.view` | Show channel view | yes |  |  | Show a channel view: its channels on in its colours and every other channel off (ranges stay as they are). |
+| `channels.save-view` | Save channel view | yes |  |  | Save the channels shown now, with their colours, as a named view of this slide. |
+| `channels.delete-view` | Delete channel view | yes |  |  | Delete a channel view from this slide. |
+
 ## `classify`
 
 | Command | Label | Args | Read | Notes | What it does |

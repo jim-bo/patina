@@ -31,6 +31,21 @@ as with one raw cycle of a CyCIF run, pass `cycle` to take that cycle's rows.
 With a project slide open the names are saved with the slide. Cell detection
 picks the nuclear channel by name (the earliest cycle's DNA/DAPI channel).
 
+## Channel views
+
+A 19-channel panel is easier to read a few markers at a time. **Views** are
+named channel sets with their colours, such as "Immune 1" (Hoechst,
+CD45RO, CD20, CD3e, PD-1): one tap on a view in the channel panel shows its
+channels in its colours and hides the rest, keeping each channel's range.
+The button of the view on screen is highlighted. Views are saved with the
+slide's display, so the web viewer and the view-only site have them too.
+
+Catalog datasets with a Minerva story (ORION CRC) bring the authors' own
+groups as views (see the catalog reference). `channels.save-view` saves
+the channels shown now as a view, `channels.delete-view` removes one,
+`channels.views` lists them (with any markers a slide lacks) and
+`channels.view` shows one.
+
 ## Measuring compartments
 
 Analyze > Measure cell compartments (`multiplex.measure`) measures each channel

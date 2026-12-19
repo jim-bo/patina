@@ -38,6 +38,12 @@ pub struct Panel<'a> {
     pub displays: &'a mut Vec<ChannelDisplay>,
     pub selected: &'a mut usize,
     pub filter: &'a mut String,
+    /// The slide's channel views that fit its channels, as one-tap buttons.
+    pub views: &'a [patina_core::ChannelView],
+    /// The view exactly on screen now, if any.
+    pub shown_view: Option<&'a str>,
+    /// Set to the view whose button was pressed.
+    pub view_pick: &'a mut Option<String>,
 }
 
 fn rgb(c: [u8; 3]) -> Color32 {
@@ -82,6 +88,26 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
         ui.strong("Channels");
         ui.weak(format!("{n} × {:?}", p.pixel_type));
     });
+    if !p.views.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak("Views");
+            for v in p.views {
+                let on = p.shown_view == Some(v.name.as_str());
+                let markers: Vec<&str> = v.channels.iter().map(|c| c.marker.as_str()).collect();
+                let mut tip = format!("Show {}", markers.join(", "));
+                if !v.source.is_empty() {
+                    tip.push_str(&format!("\nFrom {}", v.source));
+                }
+                if ui
+                    .selectable_label(on, &v.name)
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    *p.view_pick = Some(v.name.clone());
+                }
+            }
+        });
+    }
     if n > FILTER_ABOVE {
         ui.add(
             egui::TextEdit::singleline(p.filter)
