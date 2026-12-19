@@ -282,7 +282,7 @@ pub fn register(r: &mut patina_api::Registry) {
         Command::with_args(
             "layers.list",
             "List layers",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object"}),
             |v, _| {
                 let classes = v
@@ -318,7 +318,7 @@ pub fn register(r: &mut patina_api::Registry) {
         Command::with_args(
             "layers.describe",
             "Describe layer",
-            Menu::Objects,
+            Menu::Annotate,
             json!({"type": "object", "properties": {
                 "id": {"type": "string", "description": "A layer id from layers.list."}
             }, "required": ["id"]}),
