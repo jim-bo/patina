@@ -496,6 +496,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
+| `view.mode` | Viewer mode | yes |  |  | Switch what the Viewer does with the open slide: slide (one slide with its tools), compare (linked panes side by side, with the project's slides in a drawer to drag into panes), explore (cell selection, populations and plots), figure (Figure mode) or review (review mode over the cases handed to you). Leaving a mode closes its panes and panel; each mode keeps one panel on the right. go.where reports the mode. |
 | `view.detections` | Show detections |  |  |  | Show or hide detected nuclei and cells. |
 | `view.fill-detections` | Fill detections |  |  |  | Fill detections with their class colour. |
 | `view.measurements` | Measurement table |  |  |  | Show or hide the measurement table of the detections. |
