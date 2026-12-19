@@ -277,35 +277,11 @@ url = "https://downloads.openmicroscopy.org/images/OME-TIFF/2016-06/sub-resoluti
 file = "Leica-2.ome.tiff"
 expect = "unknown"
 
-# Real multiplex: the rest of MCMICRO exemplar-001's CyCIF cycles (cycle 6 is
-# in the core tier) and exemplar-002, a larger CyCIF tissue.
-
-[[slide]]
-id = "large-cycif-001-cycle-07"
-format = "OME-TIFF CyCIF (exemplar-001, cycle 7)"
-codec = "unknown"
-tier = "large"
-url = "https://mcmicro.s3.amazonaws.com/exemplars/001/exemplar-001/raw/exemplar-001-cycle-07.ome.tiff"
-file = "exemplar-001-cycle-07.ome.tiff"
-expect = "unknown"
-
-[[slide]]
-id = "large-cycif-001-cycle-08"
-format = "OME-TIFF CyCIF (exemplar-001, cycle 8)"
-codec = "unknown"
-tier = "large"
-url = "https://mcmicro.s3.amazonaws.com/exemplars/001/exemplar-001/raw/exemplar-001-cycle-08.ome.tiff"
-file = "exemplar-001-cycle-08.ome.tiff"
-expect = "unknown"
-
-[[slide]]
-id = "large-cycif-002-cycle-01"
-format = "OME-TIFF CyCIF (exemplar-002, cycle 1)"
-codec = "unknown"
-tier = "large"
-url = "https://mcmicro.s3.amazonaws.com/exemplars/002/exemplar-002/raw/exemplar-002-cycle-01.ome.tiff"
-file = "exemplar-002-cycle-01.ome.tiff"
-expect = "unknown"
+# The raw, unstitched MCMICRO CyCIF cycles (exemplar-001 cycles 7-8 and
+# exemplar-002 cycle 1) were dropped on 2026-12-19: each is dozens of
+# separate fields of view that need ASHLAR stitching, which commercial
+# instruments now do themselves. Multiplex tests use stitched images (the
+# Orion CRC tile from scripts/make-registration-pairs.py) instead.
 
 # Real OME-Zarr from the Image Data Resource (OME-NGFF v0.4, 2 channels,
 # 16-bit, 3D). Copied chunk by chunk over HTTPS.
