@@ -8514,6 +8514,15 @@
               "format": "u-int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "description": "With format=4: outlines (the set without its measurements, for drawing first) or values (the measurements alone, matched by detection id)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

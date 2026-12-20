@@ -441,8 +441,9 @@ fn the_apps_open_a_snapshot_without_signing_in() {
     assert_eq!(stats.len(), src.info().channels.count());
     assert_eq!(b!(patina_core::channel_stats(src.as_ref())).unwrap(), live);
     // Detections: the stored form, and the compact one at ?format=4.
+    use patina_core::DetectionPart;
     let url = visitor
-        .detections_url(&pid, &s2)
+        .detections_url(&pid, &s2, DetectionPart::All)
         .expect("a cookie-less store gives a URL");
     assert!(
         url.starts_with(&site) && url.ends_with(&format!("/slides/{s2}/detections?format=4")),
@@ -461,6 +462,26 @@ fn the_apps_open_a_snapshot_without_signing_in() {
         patina_core::Detections::decode(&compact).unwrap().encode(),
         stored
     );
+    // Outlines first, then the measurements, make the same set.
+    let fetch = |part| {
+        let url = visitor.detections_url(&pid, &s2, part).unwrap();
+        assert!(url.ends_with(part.query()), "{url}");
+        ureq::get(&url)
+            .call()
+            .unwrap()
+            .body_mut()
+            .read_to_vec()
+            .unwrap()
+    };
+    let mut outlines = patina_core::Detections::decode(&fetch(DetectionPart::Outlines)).unwrap();
+    assert_eq!(outlines.len(), cells.len());
+    assert!(outlines.columns().is_empty());
+    let values = b!(visitor.load_detection_part(&pid, &s2, DetectionPart::Values))
+        .unwrap()
+        .expect("published measurements");
+    assert_eq!(values, fetch(DetectionPart::Values));
+    assert_eq!(outlines.attach_values(&values).unwrap(), cells.len());
+    assert_eq!(outlines.encode(), stored);
     // RGB images have none.
     let rgb = patina_server::db::image_id("patina:demo");
     assert_eq!(

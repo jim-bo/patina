@@ -664,6 +664,18 @@ struct PendingDetections {
 #[cfg(target_arch = "wasm32")]
 type FetchedDetections = Result<Option<Vec<u8>>, String>;
 
+/// The open slide's measurements, kept back until something needs them
+/// (Explore, gating, the measurement table, a selected cell, or a
+/// command): a read-only project's detections arrive as outlines alone,
+/// and ORION's measurements are more than half of its cell file.
+#[cfg(target_arch = "wasm32")]
+struct PendingMeasurements {
+    slide: String,
+    url: String,
+    /// Fills in once fetched; `None` until a fetch starts.
+    result: Option<std::rc::Rc<std::cell::RefCell<Option<FetchedDetections>>>>,
+}
+
 struct State {
     ctx: egui::Context,
     /// When the open project slide's changes were last saved (egui time),
@@ -803,6 +815,8 @@ struct State {
     /// from the server, so the slide shows without waiting for them.
     #[cfg(target_arch = "wasm32")]
     pending_detections: Option<PendingDetections>,
+    #[cfg(target_arch = "wasm32")]
+    pending_measurements: Option<PendingMeasurements>,
     /// The measure dialog, when open.
     measure_dialog: Option<crate::multiplex_ui::MeasureDraft>,
     /// The gating panel's view state.
@@ -1121,6 +1135,128 @@ impl State {
         return self.pending_detections.is_some();
         #[cfg(not(target_arch = "wasm32"))]
         false
+    }
+
+    /// The open slide's measurements are still at the server: not asked
+    /// for yet, or on their way.
+    fn measurements_pending(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        return self.pending_measurements.is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        false
+    }
+
+    /// The open slide's measurements are on their way.
+    fn measurements_loading(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        return self
+            .pending_measurements
+            .as_ref()
+            .is_some_and(|m| m.result.is_some());
+        #[cfg(not(target_arch = "wasm32"))]
+        false
+    }
+
+    /// Something on screen shows measurements: the table, Explore, gating,
+    /// or a selected cell's values.
+    #[cfg(target_arch = "wasm32")]
+    fn wants_measurements(&self) -> bool {
+        [
+            Layer::MeasurementPanel,
+            Layer::ExplorePanel,
+            Layer::GatingPanel,
+        ]
+        .iter()
+        .any(|l| !self.hidden.contains(l))
+            || self
+                .slide
+                .as_ref()
+                .is_some_and(|s| s.detections.selected().is_some())
+    }
+
+    /// Fetch the measurements now and wait for them, for a command that
+    /// reads them. Errors go to a toast; the command then runs on what
+    /// there is.
+    fn ensure_measurements(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let Some(m) = self.pending_measurements.take() else {
+                return;
+            };
+            let Some(p) = &self.project else { return };
+            let r = crate::loader::block_on(p.store.load_detection_part(
+                &p.id,
+                &m.slide,
+                patina_core::DetectionPart::Values,
+            ))
+            .map_err(|e| e.to_string());
+            self.take_measurements(&m.slide, r);
+        }
+    }
+
+    /// Start fetching the measurements once something needs them, and take
+    /// them in when they arrive.
+    #[cfg(target_arch = "wasm32")]
+    fn poll_measurements(&mut self) {
+        if self.pending_detections.is_some() {
+            return;
+        }
+        let wants = self.wants_measurements();
+        let Some(m) = &mut self.pending_measurements else {
+            return;
+        };
+        match &m.result {
+            None if wants => {
+                let result = std::rc::Rc::new(std::cell::RefCell::new(None));
+                let (out, ctx, url) = (result.clone(), self.ctx.clone(), m.url.clone());
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = match patina_remote::http::fetch_bytes(&url).await {
+                        Ok((_, bytes)) if bytes.is_empty() => Ok(None),
+                        Ok((_, bytes)) => Ok(Some(bytes)),
+                        Err(patina_core::PatinaError::NotFound(_)) => Ok(None),
+                        Err(e) => Err(e.to_string()),
+                    };
+                    *out.borrow_mut() = Some(r);
+                    ctx.request_repaint();
+                });
+                m.result = Some(result);
+            }
+            None => {}
+            Some(result) => {
+                let Some(r) = result.borrow_mut().take() else {
+                    return;
+                };
+                let slide = m.slide.clone();
+                self.pending_measurements = None;
+                self.take_measurements(&slide, r);
+            }
+        }
+    }
+
+    /// Add fetched measurements to the open slide's detections.
+    #[cfg(target_arch = "wasm32")]
+    fn take_measurements(&mut self, slide: &str, r: FetchedDetections) {
+        let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
+            return;
+        };
+        let Some(open) = &mut p.open else { return };
+        if open.slide != slide {
+            return;
+        }
+        let r = r.and_then(|b| b.map(|b| s.detections.attach_values(&b)).transpose());
+        match r {
+            Ok(_) => {
+                // Not an edit: nothing to save.
+                if open.saved_detections + 1 == s.detections.generation() {
+                    open.saved_detections = s.detections.generation();
+                }
+            }
+            Err(e) => {
+                let now = self.ctx.input(|i| i.time);
+                self.toasts
+                    .push(format!("Could not read the measurements: {e}"), now);
+            }
+        }
     }
 
     fn fit_detection_panels(&mut self, put_away: bool) {
@@ -1905,6 +2041,9 @@ impl State {
                 Err(e) => Err(e),
             }
         };
+        if !matches!(outcome, Ok(true)) {
+            self.pending_measurements = None;
+        }
         match outcome {
             Ok(true) => self.fit_detection_panels(false),
             Ok(false) => {}
@@ -2124,6 +2263,7 @@ impl State {
             "tiles_read": s.loader.tiles_read(),
             "tiles_loading": s.loader.busy(),
             "detections_loading": self.detections_loading(),
+            "measurements_pending": self.measurements_pending(),
             "gpu_blends": self.renderer.as_ref().map(|r| r.blends()),
             "gpu_channel_bytes": self.renderer.as_ref().map(|r| r.raw_bytes()),
             "cursor": cursor,
@@ -2619,6 +2759,9 @@ impl Viewer for State {
         self.sheet_epoch += 1;
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
+        // Where nothing is saved back, measurements can wait until wanted.
+        #[cfg(target_arch = "wasm32")]
+        let read_only = !p.access.allows(patina_core::Action::Annotate);
         let slide = slide.to_owned();
         let record =
             crate::loader::block_on(store.get_slide(&id, &slide)).map_err(|e| e.to_string())?;
@@ -2631,7 +2774,18 @@ impl Viewer for State {
         // The browser fetches detections after the slide shows: the page
         // would otherwise wait on them with nothing drawn.
         #[cfg(target_arch = "wasm32")]
-        let later = store.detections_url(&id, &slide);
+        let (later, values_url) = {
+            use patina_core::DetectionPart;
+            let part = if read_only {
+                DetectionPart::Outlines
+            } else {
+                DetectionPart::All
+            };
+            let values = read_only
+                .then(|| store.detections_url(&id, &slide, DetectionPart::Values))
+                .flatten();
+            (store.detections_url(&id, &slide, part), values)
+        };
         #[cfg(not(target_arch = "wasm32"))]
         let later: Option<String> = None;
         let detections = match later {
@@ -2715,6 +2869,15 @@ impl Viewer for State {
         }
         #[cfg(target_arch = "wasm32")]
         {
+            self.pending_measurements =
+                later
+                    .as_ref()
+                    .and(values_url)
+                    .map(|url| PendingMeasurements {
+                        slide: slide.clone(),
+                        url,
+                        result: None,
+                    });
             self.pending_detections = later.map(|url| self.fetch_detections(slide, url));
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -3991,6 +4154,8 @@ impl ViewerApp {
                 embed: None,
                 #[cfg(target_arch = "wasm32")]
                 pending_detections: None,
+                #[cfg(target_arch = "wasm32")]
+                pending_measurements: None,
                 measure_dialog: None,
                 gating_ui: Default::default(),
                 explore_ui: Default::default(),
@@ -4203,6 +4368,11 @@ impl ViewerApp {
         let Some(c) = self.registry.get(id) else {
             return Err(format!("no command {id}"));
         };
+        // A panel the person opens fetches them in the background instead
+        // (poll_measurements), so the page does not stall.
+        if reads_measurements(id) && !(source == Source::User && id.ends_with(".panel")) {
+            self.state.ensure_measurements();
+        }
         self.state.actor = source;
         if let Some(p) = &self.state.project {
             p.set_actor(&self.state.actor());
@@ -4840,6 +5010,10 @@ impl ViewerApp {
                 } else if self.state.detections_loading() {
                     ui.separator();
                     ui.label("Loading detections…");
+                }
+                if self.state.measurements_loading() {
+                    ui.separator();
+                    ui.label("Loading measurements…");
                 }
                 if let Some(e) = &s.first_error {
                     ui.separator();
@@ -7023,6 +7197,7 @@ impl ViewerApp {
     /// The annotation panel on the left, as in QuPath's analysis pane.
     fn annotation_panel(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
+        let pending_values = st.measurements_pending();
         let Some(s) = &st.slide else { return };
         if st.hidden.contains(&Layer::AnnotationPanel) {
             // Collapsed: a slim rail keeps the way back in sight.
@@ -7072,7 +7247,7 @@ impl ViewerApp {
                     hidden: &mut st.hidden,
                     filter: &mut st.det_filter,
                     detections,
-                    has_measurements: !s.detections.columns().is_empty(),
+                    has_measurements: !s.detections.columns().is_empty() || pending_values,
                     info,
                 };
                 let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp, &mut layers);
@@ -9074,6 +9249,8 @@ impl eframe::App for ViewerApp {
         self.state.poll_embed();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_detections();
+        #[cfg(target_arch = "wasm32")]
+        self.state.poll_measurements();
         #[cfg(not(target_arch = "wasm32"))]
         if self
             .state
@@ -9877,4 +10054,13 @@ fn steady<R>(
         ui.data_mut(|d| d.insert_temp(id, h));
     }
     r.inner
+}
+
+/// Commands that read detection measurements, so a read-only slide's
+/// measurements (fetched only when wanted) are in before they run.
+fn reads_measurements(id: &str) -> bool {
+    ["detections.", "explore.", "multiplex.", "cells."]
+        .iter()
+        .any(|p| id.starts_with(p))
+        || matches!(id, "layers.describe" | "objects.get" | "objects.properties")
 }

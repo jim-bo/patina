@@ -772,27 +772,28 @@ impl Detections {
     /// Lossless; [`Self::decode`] reads both. Saved sets keep the older
     /// form, which earlier versions of the app can read.
     pub fn encode_compact(&self) -> Vec<u8> {
+        self.encode_compact_parts(true)
+    }
+
+    /// The compact form without measurements: outlines, classes, runs,
+    /// gating and Explore data. A viewer can draw it at once and fetch
+    /// [`Detections::encode_values`] only when it needs the numbers.
+    pub fn encode_compact_outlines(&self) -> Vec<u8> {
+        self.encode_compact_parts(false)
+    }
+
+    fn encode_compact_parts(&self, with_values: bool) -> Vec<u8> {
         let n = self.items.len();
+        let columns: &[String] = if with_values { &self.columns } else { &[] };
         let mut w = Vec::with_capacity(16 + n * 220);
         w.extend_from_slice(MAGIC);
         put_u32(&mut w, 4);
-        put_u32(&mut w, self.columns.len() as u32);
-        for c in &self.columns {
+        put_u32(&mut w, columns.len() as u32);
+        for c in columns {
             put_str(&mut w, Some(c));
         }
         put_u32(&mut w, n as u32);
-        // Ids, as steps from the one before (1 for most sets).
-        let mut prev = 0u64;
-        let steps: Vec<u8> = self
-            .items
-            .iter()
-            .flat_map(|d| {
-                let step = d.id.wrapping_sub(prev);
-                prev = d.id;
-                step.to_le_bytes()
-            })
-            .collect();
-        put_section(&mut w, &shuffle(&steps, 8));
+        put_section(&mut w, &shuffle(&self.id_steps(), 8));
         // Classes and parents: a table of names, then an index each.
         let class: fn(&Detection) -> Option<String> = |d| d.class.clone();
         let parent: fn(&Detection) -> Option<String> = |d| d.parent.clone();
@@ -837,16 +838,123 @@ impl Detections {
             }
         }
         // Measurements, a column at a time.
-        let ncol = self.columns.len();
+        if with_values {
+            put_section(&mut w, &shuffle(&self.values_by_column(), 4));
+        } else {
+            put_section(&mut w, &[]);
+        }
+        self.put_tail(&mut w);
+        w
+    }
+
+    /// Ids, as steps from the one before (1 for most sets), little-endian.
+    fn id_steps(&self) -> Vec<u8> {
+        let mut prev = 0u64;
+        self.items
+            .iter()
+            .flat_map(|d| {
+                let step = d.id.wrapping_sub(prev);
+                prev = d.id;
+                step.to_le_bytes()
+            })
+            .collect()
+    }
+
+    /// Every value, a column at a time, little-endian.
+    fn values_by_column(&self) -> Vec<u8> {
+        let (n, ncol) = (self.items.len(), self.columns.len());
         let mut v = Vec::with_capacity(n * ncol * 4);
         for c in 0..ncol {
             for i in 0..n {
                 v.extend_from_slice(&self.values[i * ncol + c].to_le_bytes());
             }
         }
-        put_section(&mut w, &shuffle(&v, 4));
-        self.put_tail(&mut w);
+        v
+    }
+
+    /// The measurements alone, keyed by detection id: what
+    /// [`Detections::attach_values`] adds to a set read from
+    /// [`Detections::encode_compact_outlines`].
+    pub fn encode_values(&self) -> Vec<u8> {
+        let n = self.items.len();
+        let mut w = Vec::with_capacity(16 + n * (8 + 4 * self.columns.len()));
+        w.extend_from_slice(VALUES_MAGIC);
+        put_u32(&mut w, 1);
+        put_u32(&mut w, self.columns.len() as u32);
+        for c in &self.columns {
+            put_str(&mut w, Some(c));
+        }
+        put_u32(&mut w, n as u32);
+        put_section(&mut w, &shuffle(&self.id_steps(), 8));
+        put_section(&mut w, &shuffle(&self.values_by_column(), 4));
         w
+    }
+
+    /// Add measurements made by [`Detections::encode_values`]. Rows are
+    /// matched by id, so detections removed since are skipped; columns
+    /// this set already has are overwritten. Returns how many detections
+    /// got values. Bumps the generation, so views redraw.
+    pub fn attach_values(&mut self, bytes: &[u8]) -> Result<usize, String> {
+        let mut r = Reader { b: bytes, at: 0 };
+        if r.take(4)? != VALUES_MAGIC {
+            return Err("not a Patina measurement set".into());
+        }
+        let version = r.u32()?;
+        if version != 1 {
+            return Err(format!(
+                "measurement set version {version} is newer than this app"
+            ));
+        }
+        let ncol = r.u32()? as usize;
+        if ncol > bytes.len() {
+            return Err("bad column count".into());
+        }
+        let columns: Vec<String> = (0..ncol)
+            .map(|_| r.string().map(Option::unwrap_or_default))
+            .collect::<Result<_, _>>()?;
+        let n = r.u32()? as usize;
+        if n > bytes.len() {
+            return Err("bad detection count".into());
+        }
+        let steps = unshuffle(r.section()?, 8, n)?;
+        let cells_x_cols = n.checked_mul(ncol).ok_or("bad detection count")?;
+        let col_major = le_f32s(&unshuffle(r.section()?, 4, cells_x_cols)?);
+        let at: HashMap<u64, usize> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, d)| (d.id, i))
+            .collect();
+        let mut id = 0u64;
+        let rows: Vec<Option<usize>> = steps
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|step| {
+                id = id.wrapping_add(u64::from_le_bytes(*step));
+                at.get(&id).copied()
+            })
+            .collect();
+        let map: Vec<usize> = columns
+            .iter()
+            .map(|c| match self.column_index(c) {
+                Some(i) => i,
+                None => {
+                    self.add_column(c);
+                    self.columns.len() - 1
+                }
+            })
+            .collect();
+        let width = self.columns.len();
+        for (c, &to) in map.iter().enumerate() {
+            for (j, row) in rows.iter().enumerate() {
+                if let Some(i) = row {
+                    self.values[i * width + to] = col_major[c * n + j];
+                }
+            }
+        }
+        self.generation += 1;
+        Ok(rows.iter().flatten().count())
     }
 
     /// Runs, gating and Explore data, as JSON: the end of every version.
@@ -1092,6 +1200,7 @@ fn ring_from_geometry(g: &Value) -> Option<Ring> {
 }
 
 const MAGIC: &[u8; 4] = b"PDET";
+const VALUES_MAGIC: &[u8; 4] = b"PDVM";
 
 fn put_u32(w: &mut Vec<u8>, v: u32) {
     w.extend_from_slice(&v.to_le_bytes());
@@ -1415,6 +1524,38 @@ mod tests {
             Detections::decode(&empty.encode_compact()).unwrap().len(),
             0
         );
+    }
+
+    #[test]
+    fn outlines_first_then_measurements() {
+        let mut d = sample();
+        d.runs.push(json!({"model": "test"}));
+        assert!(!d.columns().is_empty());
+        let outlines = Detections::decode(&d.encode_compact_outlines()).unwrap();
+        assert_eq!(outlines.items(), d.items());
+        assert!(outlines.columns().is_empty());
+        assert_eq!(outlines.runs, d.runs);
+        let values = d.encode_values();
+        // Whole: the same set as the full form, byte for byte.
+        let mut whole = outlines.clone();
+        let g = whole.generation();
+        assert_eq!(whole.attach_values(&values).unwrap(), d.len());
+        assert!(whole.generation() > g);
+        assert_eq!(whole.encode(), d.encode());
+        // A detection removed before the values came, and a column made
+        // here meanwhile: the rest still line up by id.
+        let mut part = outlines.clone();
+        let gone = part.items()[0].id;
+        part.remove_where(|x, _| x.id == gone);
+        part.set_values(&["Here".into()], &[(0, vec![7.0])]);
+        assert_eq!(part.attach_values(&values).unwrap(), d.len() - 1);
+        let k = part.column_index(d.columns()[0].as_str()).unwrap();
+        let src = d.index_of(part.items()[0].id).unwrap();
+        assert_eq!(part.value(0, k).to_bits(), d.value(src, 0).to_bits());
+        assert_eq!(part.value(0, part.column_index("Here").unwrap()), 7.0);
+        // Not a measurement set, or cut short.
+        assert!(part.attach_values(&d.encode()).is_err());
+        assert!(part.attach_values(&values[..values.len() - 2]).is_err());
     }
 
     #[test]

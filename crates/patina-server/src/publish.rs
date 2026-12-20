@@ -32,6 +32,7 @@
 //! slides. A project holding any other slide is refused, not trimmed.
 //! Slide files are never copied; tiles are not part of the snapshot.
 
+use patina_core::DetectionPart;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -507,8 +508,16 @@ async fn publish_routes(
             for part in ["info", "display", "annotations", "detections"] {
                 p.copy(&format!("{sb}/{part}"), false).await?;
             }
-            // The compact form the browser asks for.
-            p.copy(&format!("{sb}/detections?format=4"), false).await?;
+            // The compact forms the browser asks for: the whole set, and
+            // outlines first with the measurements apart.
+            for part in [
+                DetectionPart::All,
+                DetectionPart::Outlines,
+                DetectionPart::Values,
+            ] {
+                p.copy(&format!("{sb}/detections?{}", part.query()), false)
+                    .await?;
+            }
             p.copy(&format!("{sb}/thumbnail"), true).await?;
             density_preview(p, &sb).await?;
         }
