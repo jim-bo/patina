@@ -36,6 +36,13 @@ pub const DATABASE: &str = "\u{e1de}";
 pub const LIST_CHECKS: &str = "\u{eadc}";
 pub const GEAR: &str = "\u{e270}";
 pub const QUESTION: &str = "\u{e3e8}";
+pub const STACK: &str = "\u{e466}";
+pub const IMAGE: &str = "\u{e2ca}";
+pub const COLUMNS: &str = "\u{e546}";
+pub const CHART_SCATTER: &str = "\u{eaac}";
+pub const FRAME_CORNERS: &str = "\u{e626}";
+pub const CHECK_SQUARE: &str = "\u{e186}";
+pub const SLIDERS_HORIZONTAL: &str = "\u{e434}";
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(FAMILY.into()))

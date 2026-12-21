@@ -4622,21 +4622,10 @@ impl ViewerApp {
                     self.state.nav.can_go_forward(),
                     &mut self.pending,
                 );
+                // The viewer's modes lead the toolbar row under this one
+                // (see `toolbar`), so the menus and breadcrumb have the row.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.agent_badge(ui);
-                    let st = &self.state;
-                    if st.current_place() == crate::nav::Place::Viewer {
-                        // Right-aligned, so a long breadcrumb never pushes
-                        // the modes off the window.
-                        ui.horizontal(|ui| {
-                            crate::nav::mode_switch(
-                                ui,
-                                st.current_mode(),
-                                |m| st.mode_blocked(m),
-                                &mut self.pending,
-                            );
-                        });
-                    }
                 });
             });
         });
@@ -4813,6 +4802,7 @@ impl ViewerApp {
                                 crate::nav::mode_switch(
                                     ui,
                                     st.current_mode(),
+                                    crate::nav::ModeLook::Words,
                                     |m| st.mode_blocked(m),
                                     &mut self.pending,
                                 );
@@ -5051,7 +5041,9 @@ impl ViewerApp {
         }
         if !(show_slide || show_adjust || reviewing) {
             // Collapsed: a slim rail keeps the way back in sight.
-            if !self.options.headless && panel_rail(ui, "side-rail", PanelSide::Right) {
+            if !self.options.headless
+                && panel_rail(ui, "side-rail", PanelSide::Right, None, false).0
+            {
                 self.state.set_layer_visible(Layer::AdjustPanel, true);
                 self.state.set_layer_visible(Layer::SlidePanel, true);
             }
@@ -7112,8 +7104,10 @@ impl ViewerApp {
         }))
     }
 
-    /// The toolbar under the menu bar.
+    /// The toolbar under the menu bar: in the viewer, its modes (Slide,
+    /// Compare, Explore, Figure, Review) as tabs, then the drawing tools.
     fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let in_viewer = self.state.current_place() == crate::nav::Place::Viewer;
         let st = &mut self.state;
         let layers = [
             !st.hidden.contains(&Layer::Annotations),
@@ -7121,22 +7115,35 @@ impl ViewerApp {
             !st.hidden.contains(&Layer::AnnotationNames),
         ];
         let has_slide = st.slide.is_some();
+        let pending = &mut self.pending;
         egui::Panel::top("toolbar").show(ui, |ui| {
-            let classes: Vec<_> = st
-                .slide
-                .as_ref()
-                .map(|s| s.annotations.classes().to_vec())
-                .unwrap_or_default();
-            let edits = annotate::toolbar(
-                ui,
-                st.tool,
-                st.selection_mode,
-                &mut st.draw,
-                layers,
-                has_slide,
-                &classes,
-            );
-            self.pending.extend(edits);
+            ui.horizontal(|ui| {
+                if in_viewer {
+                    let look = if ui.ctx().content_rect().width() < MODES_COMPACT_BELOW {
+                        crate::nav::ModeLook::Icons
+                    } else {
+                        crate::nav::ModeLook::Full
+                    };
+                    let (now, st) = (st.current_mode(), &*st);
+                    crate::nav::mode_switch(ui, now, look, |m| st.mode_blocked(m), pending);
+                    ui.separator();
+                }
+                let classes: Vec<_> = st
+                    .slide
+                    .as_ref()
+                    .map(|s| s.annotations.classes().to_vec())
+                    .unwrap_or_default();
+                let edits = annotate::toolbar(
+                    ui,
+                    st.tool,
+                    st.selection_mode,
+                    &mut st.draw,
+                    layers,
+                    has_slide,
+                    &classes,
+                );
+                pending.extend(edits);
+            });
         });
     }
 
@@ -7196,16 +7203,42 @@ impl ViewerApp {
 
     /// The annotation panel on the left, as in QuPath's analysis pane.
     fn annotation_panel(&mut self, ui: &mut egui::Ui) {
-        let st = &mut self.state;
-        let pending_values = st.measurements_pending();
-        let Some(s) = &st.slide else { return };
-        if st.hidden.contains(&Layer::AnnotationPanel) {
-            // Collapsed: a slim rail keeps the way back in sight.
-            if !self.options.headless && panel_rail(ui, "annotations-rail", PanelSide::Left) {
+        if self.state.slide.is_none() {
+            return;
+        }
+        if self.state.hidden.contains(&Layer::AnnotationPanel) {
+            if self.options.headless {
+                return;
+            }
+            // Collapsed: a slim rail keeps the way back in sight, says what
+            // the panel holds and how many layers this slide has, and the
+            // first time a slide with layers opens, a hint beside it says
+            // where they are.
+            let st = &mut self.state;
+            let titles = st.layer_titles();
+            // In Slide mode only: the other modes bring panels of their own.
+            let fresh = !titles.is_empty()
+                && !st.prefs.layers_hint_seen()
+                && st.current_mode() == crate::nav::Mode::Slide;
+            let count = (!titles.is_empty()).then_some(titles.len());
+            let (mut open, rail) =
+                panel_rail(ui, "annotations-rail", PanelSide::Left, count, fresh);
+            if fresh {
+                match layers_hint(ui.ctx(), rail, &titles) {
+                    Some(true) => open = true,
+                    Some(false) => st.prefs.set_layers_hint_seen(),
+                    None => {}
+                }
+            }
+            if open {
+                st.prefs.set_layers_hint_seen();
                 st.set_layer_visible(Layer::AnnotationPanel, true);
             }
             return;
         }
+        let st = &mut self.state;
+        let pending_values = st.measurements_pending();
+        let Some(s) = &st.slide else { return };
         let mpp = s.info().microns_per_pixel;
         let mut collapse = false;
         egui::Panel::left("annotations")
@@ -7216,10 +7249,7 @@ impl ViewerApp {
             .show(ui, |ui| {
                 collapse = collapse_button(ui, PanelSide::Left);
                 let generation = (s.detections.generation(), s.detections.len());
-                if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
-                    let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
-                    st.det_summary = Some((generation, layers));
-                }
+                refresh_det_summary(&mut st.det_summary, s);
                 let detections = st
                     .det_summary
                     .as_ref()
@@ -9567,25 +9597,58 @@ enum PanelSide {
 impl PanelSide {
     fn what(self) -> &'static str {
         match self {
-            PanelSide::Left => "annotations and classes",
+            PanelSide::Left => "layers and annotations",
             PanelSide::Right => "display and slide details",
+        }
+    }
+
+    /// The rail's own name for the panel, written down it.
+    fn name(self) -> &'static str {
+        match self {
+            PanelSide::Left => "Layers",
+            PanelSide::Right => "Display",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            PanelSide::Left => crate::icons::STACK,
+            PanelSide::Right => crate::icons::SLIDERS_HORIZONTAL,
         }
     }
 }
 
-/// The slim strip a collapsed side panel leaves at the edge of the canvas,
-/// with a button that opens it again. True when the button was clicked.
-fn panel_rail(ui: &mut egui::Ui, id: &'static str, side: PanelSide) -> bool {
+/// The slim strip a collapsed side panel leaves at the edge of the canvas:
+/// a button that opens it again, then the panel's icon and name written
+/// down the strip, so it reads as a tab rather than a bare edge. `count`
+/// (the slide's layers) shows as a badge; `highlight` draws the strip in
+/// the accent colour, for a first-time viewer who has not opened it yet.
+/// Returns whether it was clicked, and the strip's rect.
+fn panel_rail(
+    ui: &mut egui::Ui,
+    id: &'static str,
+    side: PanelSide,
+    count: Option<usize>,
+    highlight: bool,
+) -> (bool, ERect) {
     let panel = match side {
         PanelSide::Left => egui::Panel::left(id),
         PanelSide::Right => egui::Panel::right(id),
     };
-    let icon = match side {
+    let caret = match side {
         PanelSide::Left => crate::icons::CARET_DOUBLE_RIGHT,
         PanelSide::Right => crate::icons::CARET_DOUBLE_LEFT,
     };
+    let tip = match count {
+        Some(n) => format!(
+            "Show the {} panel: this slide has {n} layer{}",
+            side.what(),
+            if n == 1 { "" } else { "s" }
+        ),
+        None => format!("Show the {} panel", side.what()),
+    };
     let mut open = false;
-    panel
+    let shown = panel
         .resizable(false)
         .exact_size(RAIL_WIDTH)
         .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(2, 6)))
@@ -9595,26 +9658,203 @@ fn panel_rail(ui: &mut egui::Ui, id: &'static str, side: PanelSide) -> bool {
             let resp = ui
                 .interact(rect, ui.scope_id().with("rail"), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(format!("Show the {} panel", side.what()));
+                .on_hover_text(&tip);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, side.name()));
+            let painter = ui.painter().clone();
             if resp.hovered() {
-                ui.painter().rect_filled(
+                painter.rect_filled(
                     rect.expand(2.0),
                     0.0,
                     ui.visuals().widgets.hovered.weak_bg_fill,
                 );
             }
+            if highlight {
+                // A stripe along the canvas edge, in the accent colour.
+                let edge = match side {
+                    PanelSide::Left => rect.right() + 1.0,
+                    PanelSide::Right => rect.left() - 1.0,
+                };
+                let outer = ui.max_rect().expand2(EVec2::new(2.0, 6.0));
+                painter.line_segment(
+                    [
+                        egui::pos2(edge, outer.top()),
+                        egui::pos2(edge, outer.bottom()),
+                    ],
+                    egui::Stroke::new(2.0, crate::theme::tokens::ACCENT),
+                );
+            }
+            let ink = if highlight || resp.hovered() {
+                crate::theme::tokens::TEXT
+            } else {
+                crate::theme::tokens::TEXT_SECONDARY
+            };
             ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
                 let b = ui
                     .add(
-                        egui::Button::new(crate::icons::icon(icon))
+                        egui::Button::new(crate::icons::icon(caret))
                             .min_size(EVec2::new(RAIL_WIDTH - 4.0, 26.0)),
                     )
-                    .on_hover_text(format!("Show the {} panel", side.what()));
+                    .on_hover_text(&tip);
                 open = b.clicked();
+                let icon_color = if highlight {
+                    crate::theme::tokens::ACCENT
+                } else {
+                    ink
+                };
+                ui.label(crate::icons::icon(side.icon()).size(18.0).color(icon_color));
+                // The name, read top to bottom.
+                let galley = ui.painter().layout_no_wrap(
+                    side.name().to_owned(),
+                    egui::FontId::proportional(12.5),
+                    ink,
+                );
+                let size = galley.size();
+                let (r, _) = ui.allocate_exact_size(EVec2::new(size.y, size.x), Sense::hover());
+                let at = egui::pos2(r.center().x + size.y / 2.0, r.top());
+                painter.add(
+                    egui::epaint::TextShape::new(at, galley, ink)
+                        .with_angle(std::f32::consts::FRAC_PI_2),
+                );
+                if let Some(n) = count {
+                    let text = if n > 99 {
+                        "99+".to_owned()
+                    } else {
+                        n.to_string()
+                    };
+                    let galley = painter.layout_no_wrap(
+                        text,
+                        egui::FontId::proportional(11.0),
+                        if highlight {
+                            crate::theme::tokens::TEXT
+                        } else {
+                            crate::theme::tokens::TEXT_SECONDARY
+                        },
+                    );
+                    let w = (galley.size().x + 8.0).max(18.0);
+                    let (r, _) = ui.allocate_exact_size(EVec2::new(w, 18.0), Sense::hover());
+                    let fill = if highlight {
+                        crate::theme::tokens::ACCENT_BG
+                    } else {
+                        crate::theme::tokens::CONTROL
+                    };
+                    painter.rect_filled(r, 9.0, fill);
+                    painter.galley(
+                        r.center() - galley.size() / 2.0,
+                        galley,
+                        crate::theme::tokens::TEXT,
+                    );
+                }
             });
             open |= resp.clicked();
+            rect
         });
-    open
+    (open, shown.inner)
+}
+
+/// The hint a first-time viewer sees beside the collapsed Layers rail when
+/// the slide has layers: what they are, and a button that opens the panel.
+/// `Some(true)` when they chose to show the layers, `Some(false)` when they
+/// closed the hint.
+fn layers_hint(ctx: &egui::Context, rail: ERect, titles: &[(String, usize)]) -> Option<bool> {
+    let mut choice = None;
+    let at = egui::pos2(rail.right() + 12.0, rail.top() + 40.0);
+    egui::Area::new(egui::Id::unique("layers-hint"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(at)
+        .show(ctx, |ui| {
+            let frame = egui::Frame::popup(ui.style())
+                .fill(crate::theme::tokens::BG_RAISED)
+                .stroke(egui::Stroke::new(1.0, crate::theme::tokens::ACCENT))
+                .inner_margin(egui::Margin::same(12));
+            let r = frame.show(ui, |ui| {
+                ui.set_max_width(280.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        crate::icons::icon(crate::icons::STACK).color(crate::theme::tokens::ACCENT),
+                    );
+                    ui.strong(if titles.len() == 1 {
+                        "This slide has a layer".to_owned()
+                    } else {
+                        format!("This slide has {} layers", titles.len())
+                    });
+                });
+                ui.add_space(2.0);
+                const SHOWN: usize = 4;
+                for (name, n) in titles.iter().take(SHOWN) {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("•").color(crate::theme::tokens::TEXT_WEAK));
+                        ui.add(egui::Label::new(name.as_str()).truncate());
+                        ui.weak(crate::annotate::thousands(*n));
+                    });
+                }
+                if titles.len() > SHOWN {
+                    ui.weak(format!("and {} more", titles.len() - SHOWN));
+                }
+                ui.add_space(4.0);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(
+                            "Open the Layers panel to show or hide them, see their classes \
+                             and read where they came from.",
+                        )
+                        .color(crate::theme::tokens::TEXT_SECONDARY),
+                    )
+                    .wrap(),
+                );
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let show = egui::Button::new(
+                        egui::RichText::new("Show layers").color(egui::Color32::WHITE),
+                    )
+                    .fill(crate::theme::tokens::ACCENT);
+                    if ui.add(show).clicked() {
+                        choice = Some(true);
+                    }
+                    if ui.button("Not now").clicked() {
+                        choice = Some(false);
+                    }
+                });
+            });
+            // A small pointer towards the rail.
+            let y = r.response.rect.top() + 20.0;
+            let x = r.response.rect.left();
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(x - 7.0, y),
+                    egui::pos2(x + 1.0, y - 7.0),
+                    egui::pos2(x + 1.0, y + 7.0),
+                ],
+                crate::theme::tokens::ACCENT,
+                egui::Stroke::NONE,
+            ));
+        });
+    choice
+}
+
+/// Bring the layer list's detection counts up to date with the slide.
+fn refresh_det_summary(summary: &mut Option<((u64, usize), DetSummary)>, s: &OpenSlide) {
+    let generation = (s.detections.generation(), s.detections.len());
+    if summary.as_ref().map(|d| d.0) != Some(generation) {
+        let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
+        *summary = Some((generation, layers));
+    }
+}
+
+impl State {
+    /// The slide's layers as the Layers panel lists them, with counts.
+    fn layer_titles(&mut self) -> Vec<(String, usize)> {
+        let Some(s) = &self.slide else {
+            return Vec::new();
+        };
+        refresh_det_summary(&mut self.det_summary, s);
+        let dets = self
+            .det_summary
+            .as_ref()
+            .map(|d| d.1.as_slice())
+            .unwrap_or(&[]);
+        annotate::layer_titles(&s.annotations, dets)
+    }
 }
 
 /// The button at the top of an open side panel that collapses it. True
@@ -9639,8 +9879,11 @@ fn collapse_button(ui: &mut egui::Ui, side: PanelSide) -> bool {
     .inner
 }
 
+/// Below this window width the mode tabs show their icons only.
+const MODES_COMPACT_BELOW: f32 = 1100.0;
+
 /// How wide a collapsed side panel's rail is, in points.
-const RAIL_WIDTH: f32 = 24.0;
+const RAIL_WIDTH: f32 = 30.0;
 
 /// Getting around: the rail's places ([`crate::nav`]).
 impl State {

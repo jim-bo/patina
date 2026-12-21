@@ -32,7 +32,7 @@ DEFAULT_SLIDES = [
     "test-data/corpus/large-hamamatsu-os2/OS-2.ndpi",
 ]
 # Each collapsed panel leaves a rail this wide (points), plus a little slack.
-RAIL = 24
+RAIL = 30
 PANELS = {"AnnotationPanel", "SlidePanel", "AdjustPanel"}
 
 ap = argparse.ArgumentParser()

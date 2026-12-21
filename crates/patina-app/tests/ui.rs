@@ -13,7 +13,7 @@
 
 mod common;
 
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{By, Queryable};
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, StartOptions, ViewerApp};
 
@@ -323,7 +323,7 @@ fn a_slide_opens_on_the_whole_canvas_with_panels_collapsed() {
     let c: Vec<f32> = serde_json::from_value(st["canvas"].clone()).unwrap();
     // Only the place rail and the two slim panel rails are taken from
     // the width.
-    assert!(c[2] - c[0] >= SIZE.x - 60.0 - 68.0, "canvas {c:?}");
+    assert!(c[2] - c[0] >= SIZE.x - 72.0 - 68.0, "canvas {c:?}");
     assert_fitted(&st);
 
     // The right rail opens the display and slide panels; the untouched
@@ -349,4 +349,73 @@ fn a_slide_opens_on_the_whole_canvas_with_panels_collapsed() {
     let c2: Vec<f32> = serde_json::from_value(st["canvas"].clone()).unwrap();
     assert!(c2[2] < c[2] - 100.0, "the panel did not open: {c2:?}");
     assert_fitted(&st);
+}
+
+/// The viewer's modes are tabs leading the toolbar row, not squeezed in at
+/// the right end of the menu bar.
+#[test]
+fn modes_lead_the_toolbar_row() {
+    let mut h = harness(demo());
+    settle(&mut h);
+    let file = h.get_by_label("File").rect();
+    let slide = h
+        .query_all(By::new().label("Slide").role(egui::accesskit::Role::Button))
+        .map(|n| n.rect())
+        .next()
+        .expect("a Slide tab");
+    let explore = h.get_by_label("Explore").rect();
+    let rect = h.get_by_label("Rectangle").rect();
+    assert!(
+        slide.top() > file.bottom(),
+        "Slide {slide:?} is in the menu bar"
+    );
+    assert!(
+        (slide.center().y - rect.center().y).abs() < 4.0,
+        "the tabs and tools are on one row: {slide:?} {rect:?}"
+    );
+    assert!(slide.left() < explore.left() && explore.right() < rect.left());
+}
+
+/// A first-time viewer whose slide has layers sees a hint beside the
+/// collapsed Layers rail; Show layers opens the panel, and the hint does
+/// not come back once seen.
+#[test]
+fn a_hint_points_new_viewers_at_the_layers() {
+    let mut h = harness(StartOptions {
+        panels_collapsed: true,
+        ..demo()
+    });
+    settle(&mut h);
+    // No layers yet: the rail, but no hint.
+    assert!(h.query_by_label("Show layers").is_none());
+    h.get_by_label("Layers");
+    h.state_mut().automate(Cmd::Run(
+        "objects.add".into(),
+        serde_json::json!({"rectangle": [2000, 2000, 9000, 6000], "class": "Tumor"}),
+    ));
+    settle(&mut h);
+    h.get_by_label_contains("This slide has a layer");
+    snapshot(&mut h, "layers_hint");
+    h.get_by_label("Show layers").click();
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert!(
+        !st["hidden_layers"].to_string().contains("AnnotationPanel"),
+        "the Layers panel did not open: {st}"
+    );
+    assert!(h.query_by_label("Show layers").is_none());
+
+    // Collapsed again: the rail stays, the hint does not come back.
+    h.state_mut().automate(Cmd::Run(
+        "view.annotation-panel".into(),
+        serde_json::json!({}),
+    ));
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert!(
+        st["hidden_layers"].to_string().contains("AnnotationPanel"),
+        "{st}"
+    );
+    assert!(h.query_by_label("Show layers").is_none());
+    h.get_by_label("Layers");
 }

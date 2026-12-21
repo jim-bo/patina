@@ -38,8 +38,10 @@ breadcrumb shows where the project lives: for a library project,
 
 ## The Viewer's modes
 
-In the Viewer, a switcher next to the menus (at the right of the title bar
-on a Mac) says what you are doing with the open slide:
+In the Viewer, a row of tabs at the start of the toolbar, before the drawing
+tools (at the right of the title bar on a Mac), says what you are doing with
+the open slide. In a narrow window the tabs show their icons only; point at
+one for its name:
 
 | Mode | What it does |
 | --- | --- |
@@ -52,6 +54,14 @@ on a Mac) says what you are doing with the open slide:
 Leaving a mode closes what it opened (Compare's extra panes, the figure
 window, review mode), and each mode keeps one panel on the right, so the
 slide is never squeezed by several at once.
+
+A slide opens with its side panels folded into slim strips at the edges of
+the canvas, so the slide has the room. The left strip, **Layers**, shows how
+many layers the slide has (annotations, cell detections, layers a dataset
+brought); click anywhere on it to open the Layers panel. The first time a
+slide with layers opens, a note beside the strip lists them, with **Show
+layers** to open the panel. The right strip, **Display**, opens the display
+and slide details.
 
 ## Back, forward and the breadcrumb
 

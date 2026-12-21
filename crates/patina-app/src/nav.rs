@@ -255,6 +255,17 @@ impl Mode {
     pub fn parse(s: &str) -> Option<Mode> {
         Mode::ALL.into_iter().find(|m| m.id() == s)
     }
+
+    pub fn icon(self) -> &'static str {
+        use crate::icons as ic;
+        match self {
+            Mode::Slide => ic::IMAGE,
+            Mode::Compare => ic::COLUMNS,
+            Mode::Explore => ic::CHART_SCATTER,
+            Mode::Figure => ic::FRAME_CORNERS,
+            Mode::Review => ic::CHECK_SQUARE,
+        }
+    }
 }
 
 /// A project slide dragged from the slides drawer onto a pane.
@@ -263,35 +274,72 @@ pub struct DraggedSlide {
     pub id: String,
 }
 
-/// The mode switcher: one segmented row. `why_not` says why a mode can't
-/// be chosen now (shown on hover), or `None` when it can.
+/// How the mode tabs are drawn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ModeLook {
+    /// Icon and name.
+    Full,
+    /// The name alone: the Mac title bar, where the tools share the row.
+    Words,
+    /// The icon alone, the name on hover: a narrow window.
+    Icons,
+}
+
+/// The mode switcher: one segmented control, its modes as tabs (see
+/// [`ModeLook`]).
+/// `why_not` says why a mode can't be chosen now (shown on hover), or
+/// `None` when it can. It leads the viewer's toolbar row, so the modes read
+/// as the viewer's own tabs rather than squeezed in beside the menus.
 pub fn mode_switch(
     ui: &mut Ui,
     now: Mode,
+    look: ModeLook,
     why_not: impl Fn(Mode) -> Option<&'static str>,
     pending: &mut Vec<Edit>,
 ) {
-    ui.spacing_mut().item_spacing.x = 0.0;
-    // In a right-to-left row, add them last first so they read left to right.
-    let mut order = Mode::ALL;
-    if ui.layout().prefer_right_to_left() {
-        order.reverse();
-    }
-    for m in order {
-        let on = m == now;
-        let why = why_not(m);
-        let text = RichText::new(m.label()).size(13.0);
-        let b =
-            egui::Button::selectable(on, if on { text.strong() } else { text }).corner_radius(4.0);
-        let r = ui.add_enabled(why.is_none() || on, b);
-        let r = match why {
-            Some(w) if !on => r.on_disabled_hover_text(w),
-            _ => r.on_hover_text(m.about()),
-        };
-        if r.clicked() && !on {
-            pending.push(("view.mode", json!({ "mode": m.id() })));
-        }
-    }
+    egui::Frame::new()
+        .fill(tokens::BG_SUNKEN)
+        .stroke(egui::Stroke::new(1.0, tokens::BORDER))
+        .corner_radius(tokens::RADIUS + 1)
+        .inner_margin(egui::Margin::same(1))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                // No taller than the tools beside it: the frame's border and
+                // margin come out of the tabs' height.
+                let sp = ui.spacing_mut();
+                sp.item_spacing.x = 2.0;
+                sp.button_padding = egui::vec2(8.0, 0.0);
+                sp.interact_size.y -= 4.0;
+                // In a right-to-left row, add them last first so they read
+                // left to right.
+                let mut order = Mode::ALL;
+                if ui.layout().prefer_right_to_left() {
+                    order.reverse();
+                }
+                for m in order {
+                    let on = m == now;
+                    let why = why_not(m);
+                    let text: egui::WidgetText = match look {
+                        ModeLook::Full => crate::icons::with_label(ui, m.icon(), m.label()),
+                        ModeLook::Words => RichText::new(m.label()).size(13.0).into(),
+                        ModeLook::Icons => crate::icons::icon(m.icon()).into(),
+                    };
+                    let b = egui::Button::selectable(on, text).corner_radius(tokens::RADIUS);
+                    let enabled = why.is_none() || on;
+                    let r = ui.add_enabled(enabled, b);
+                    // Screen readers (and tests) get the plain name, not the
+                    // icon's code point.
+                    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, on, m.label()));
+                    let r = match why {
+                        Some(w) if !on => r.on_disabled_hover_text(format!("{}: {w}", m.label())),
+                        _ => r.on_hover_text(format!("{}: {}", m.label(), m.about())),
+                    };
+                    if r.clicked() && !on {
+                        pending.push(("view.mode", json!({ "mode": m.id() })));
+                    }
+                }
+            });
+        });
 }
 
 pub fn rail(ui: &mut Ui, s: &RailState, pending: &mut Vec<Edit>) -> Option<RailAction> {

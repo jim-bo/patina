@@ -1146,7 +1146,7 @@ fn class_picker(
 }
 
 /// `n` with thousands separators: 443,514.
-fn thousands(n: usize) -> String {
+pub fn thousands(n: usize) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
@@ -1200,6 +1200,52 @@ pub const MY_ANNOTATIONS: &str = "patina:my-annotations";
 /// The catalog layer an annotation came with, if any.
 pub fn catalog_layer(a: &Annotation) -> Option<&str> {
     a.extra.get("catalogLayer").and_then(|v| v.as_str())
+}
+
+/// The names of the layers the Layers panel lists for a slide, in its
+/// order (detections, catalog layers, then the annotations drawn here when
+/// there are any), each with its count: for the collapsed panel's rail and
+/// its first-visit hint.
+pub fn layer_titles(
+    set: &Annotations,
+    detections: &[crate::analysis::DetLayer],
+) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = detections
+        .iter()
+        .map(|d| (d.title.clone(), d.count))
+        .collect();
+    let mut tags: Vec<&str> = set.all().iter().filter_map(catalog_layer).collect();
+    tags.sort_unstable();
+    tags.dedup();
+    for tag in tags {
+        let shapes: Vec<&Annotation> = set
+            .all()
+            .iter()
+            .filter(|a| catalog_layer(a) == Some(tag))
+            .collect();
+        out.push((catalog_title(shapes[0], tag), shapes.len()));
+    }
+    let mine = set
+        .all()
+        .iter()
+        .filter(|a| catalog_layer(a).is_none())
+        .count();
+    if mine > 0 {
+        out.push(("My annotations".to_owned(), mine));
+    }
+    out
+}
+
+/// A catalog layer's name, from what the catalog writes in its shapes'
+/// descriptions: "<layer> from <dataset> <version> (<licence>), slide …".
+fn catalog_title(first: &Annotation, tag: &str) -> String {
+    first
+        .description
+        .as_deref()
+        .and_then(|d| d.split(" from ").next())
+        .filter(|t| !t.is_empty())
+        .unwrap_or(tag)
+        .to_owned()
 }
 
 /// What an unclassified row is called: cells nobody has typed yet, or
@@ -1411,14 +1457,7 @@ fn catalog_card(
         .filter(|a| catalog_layer(a) == Some(tag))
         .collect();
     let first = shapes[0];
-    // The catalog writes "<layer> from <dataset> <version> (<licence>), slide …".
-    let title = first
-        .description
-        .as_deref()
-        .and_then(|d| d.split(" from ").next())
-        .filter(|t| !t.is_empty())
-        .unwrap_or(tag)
-        .to_owned();
+    let title = catalog_title(first, tag);
     let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
     let on = all_on && !layers.filter.hidden_sources.contains(tag);
     card(ui, |ui| {

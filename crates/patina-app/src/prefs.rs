@@ -1,7 +1,8 @@
 //! Viewer preferences kept between sessions: where the overview sits and
 //! whether it shows. They live in `ui.json` in the settings folder, as
-//! JSON so keys this version does not know are kept. Without a settings
-//! folder (tests, the browser build) they last for the session only.
+//! JSON so keys this version does not know are kept. The browser build
+//! keeps them in the page's local storage instead. Without either (tests,
+//! headless) they last for the session only.
 
 use std::path::{Path, PathBuf};
 
@@ -56,8 +57,11 @@ pub struct Prefs {
 
 impl Prefs {
     pub fn load(dir: Option<&Path>) -> Self {
-        let raw = dir
-            .and_then(|d| std::fs::read_to_string(d.join("ui.json")).ok())
+        let text = match dir {
+            Some(d) => std::fs::read_to_string(d.join("ui.json")).ok(),
+            None => web_load(),
+        };
+        let raw = text
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
         Self {
@@ -67,7 +71,10 @@ impl Prefs {
     }
 
     fn save(&self) {
-        let Some(dir) = &self.dir else { return };
+        let Some(dir) = &self.dir else {
+            web_save(&serde_json::to_string(&self.raw).expect("json"));
+            return;
+        };
         let text = serde_json::to_string_pretty(&self.raw).expect("json");
         if let Err(e) =
             std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join("ui.json"), text))
@@ -121,7 +128,50 @@ impl Prefs {
             self.save();
         }
     }
+
+    /// Whether the hint that points a first-time viewer at the Layers
+    /// panel has been seen (shown and closed, or the panel opened).
+    pub fn layers_hint_seen(&self) -> bool {
+        self.raw
+            .get("layers_hint_seen")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn set_layers_hint_seen(&mut self) {
+        if !self.layers_hint_seen() {
+            self.raw
+                .insert("layers_hint_seen".into(), Value::Bool(true));
+            self.save();
+        }
+    }
 }
+
+/// The browser build's preferences key in local storage.
+#[cfg(target_arch = "wasm32")]
+const WEB_KEY: &str = "patina.ui";
+
+/// The preferences kept in the page's local storage, in the browser build.
+#[cfg(target_arch = "wasm32")]
+fn web_load() -> Option<String> {
+    let s = web_sys::window()?.local_storage().ok()??;
+    s.get_item(WEB_KEY).ok()?
+}
+
+#[cfg(target_arch = "wasm32")]
+fn web_save(text: &str) {
+    if let Some(s) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = s.set_item(WEB_KEY, text);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn web_load() -> Option<String> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn web_save(_: &str) {}
 
 /// The local server: desktop only.
 #[cfg(not(target_arch = "wasm32"))]
