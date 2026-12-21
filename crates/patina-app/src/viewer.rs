@@ -3988,6 +3988,8 @@ pub struct ViewerApp {
     auto: Automation,
     /// Frames in a row with every visible tile loaded and nothing pending.
     idle_frames: u32,
+    /// The slide source the idle frames were counted on.
+    settled_source: Option<usize>,
     /// Commands from the canvas, toolbar and panels, run after the frame's UI.
     pending: Vec<annotate::Edit>,
     /// Running without a window (`--headless`): the driver renders frames.
@@ -4181,6 +4183,7 @@ impl ViewerApp {
             },
             auto: Automation::default(),
             idle_frames: 0,
+            settled_source: None,
             pending: Vec::new(),
             headless: options.headless,
             quit: false,
@@ -9339,6 +9342,18 @@ impl eframe::App for ViewerApp {
         self.native_menu_frame(&ctx);
         for (id, args) in std::mem::take(&mut self.pending) {
             self.invoke_ui(id, &args);
+        }
+        // A slide opened by a command this frame (the menus queue theirs
+        // until here) has not drawn yet, so the frames counted on the start
+        // screen don't make it settled.
+        let source = self
+            .state
+            .slide
+            .as_ref()
+            .map(|s| Arc::as_ptr(&s.source).cast::<()>() as usize);
+        if source != self.settled_source {
+            self.settled_source = source;
+            self.idle_frames = 0;
         }
         let now = ctx.input(|i| i.time);
         if let Some(n) = self.state.notice.take() {
