@@ -1,0 +1,123 @@
+// The slide canvas: Patina's Rust viewer compiled to wasm, started on the
+// first visit to a slide and kept running after that (leaving the viewer
+// only hides it), so going back to a slide is instant.
+//
+// Everything here goes through window.patina (crates/patina-app/web/
+// patina.js), the same command registry that agents, WebMCP and the
+// desktop's `patina --mcp` use. The canvas runs in shell mode
+// (data-shell="html"): it draws the slide and nothing else.
+
+export const viewer = $state({
+  status: "idle", // idle | loading | ready | failed
+  error: null,
+  /// Bytes of wasm fetched so far, and the total when the server says.
+  loaded: 0,
+  total: 0,
+  /// window.patina.page(): place, mode, slide (tool, counts, selection,
+  /// undo), and the reason each command cannot run now.
+  page: null,
+  /// Milliseconds from asking for the viewer to its first frame.
+  startMs: null,
+});
+
+let starting = null;
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error(`could not load ${src}`));
+    document.head.append(s);
+  });
+}
+
+/// Where trunk put the wasm and its loader: read from the wasm build's own
+/// index.html, so the shell needs no build step of its own to find them.
+async function findBuild() {
+  const html = await (await fetch("/app/index.html", { credentials: "same-origin" })).text();
+  const js = html.match(/from '([^']+\.js)'/)?.[1];
+  const wasm = html.match(/module_or_path: '([^']+\.wasm)'/)?.[1];
+  if (!js || !wasm) throw new Error("no wasm build at /app/");
+  return { js, wasm };
+}
+
+/// The wasm as a streaming Response that counts bytes as they arrive, so
+/// the page can show progress and the browser still compiles while it
+/// downloads.
+async function fetchWasm(url) {
+  const r = await fetch(url, { credentials: "same-origin" });
+  if (!r.ok || !r.body) return r;
+  viewer.total = Number(r.headers.get("content-length")) || 0;
+  const reader = r.body.getReader();
+  const stream = new ReadableStream({
+    async pull(c) {
+      const { done, value } = await reader.read();
+      if (done) return c.close();
+      viewer.loaded += value.byteLength;
+      c.enqueue(value);
+    },
+  });
+  return new Response(stream, { headers: { "content-type": "application/wasm" } });
+}
+
+/// Start the viewer on `canvas` (once). Resolves to window.patina.
+export function startViewer(canvas) {
+  if (starting) return starting;
+  canvas.dataset.shell = "html";
+  viewer.status = "loading";
+  const t0 = performance.now();
+  starting = (async () => {
+    const { js, wasm } = await findBuild();
+    await loadScript("/app/patina.js");
+    const bindings = await import(/* @vite-ignore */ js);
+    await bindings.default({ module_or_path: fetchWasm(wasm) });
+    window.wasmBindings = bindings;
+    dispatchEvent(new CustomEvent("TrunkApplicationStarted"));
+    const patina = await window.patina.ready;
+    addEventListener("patina-change", () => (viewer.page = patina.page()));
+    viewer.page = patina.page();
+    // The viewer signs in with the page's session cookie on its first
+    // frames; wait for that before opening anything.
+    for (let i = 0; i < 200; i++) {
+      const servers = await patina.run("server.list").catch(() => []);
+      if (servers[0]?.signed_in) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    viewer.startMs = Math.round(performance.now() - t0);
+    viewer.status = "ready";
+    return patina;
+  })().catch((e) => {
+    viewer.status = "failed";
+    viewer.error = String(e?.message || e);
+    starting = null;
+    throw e;
+  });
+  return starting;
+}
+
+/// Run a registry command by id; resolves to its value or throws.
+export const run = (id, args = {}) => window.patina.run(id, args);
+
+/// Why `id` cannot run now, or null.
+export function reason(id) {
+  return viewer.page?.commands?.find((c) => c.id === id)?.reason ?? null;
+}
+
+/// Whether toggle `id` is on.
+export function isOn(id) {
+  return !!viewer.page?.commands?.find((c) => c.id === id)?.on;
+}
+
+/// Show `slide` of `project` (on this server), at `view` if given.
+export async function openSlide(project, slide, view) {
+  const patina = window.patina;
+  const now = patina.page()?.place || {};
+  if (now.project !== project) {
+    await run("server.open-project", { server: location.origin, project });
+  }
+  const cur = patina.page()?.place || {};
+  if (cur.slide !== slide || cur.browser) await run("project.open-slide", { slide });
+  await patina.call("wait", {});
+  if (view) await run("view.set", { center: [view[0], view[1]], zoom: view[2] });
+}

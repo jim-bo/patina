@@ -1,0 +1,16 @@
+{
+  "name": "patina-web-shell",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Spike: an HTML shell (Svelte) around Patina's wasm slide canvas.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.0.0",
+    "svelte": "^5.63.0",
+    "vite": "^8.0.0"
+  }
+}

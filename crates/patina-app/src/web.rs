@@ -54,6 +54,31 @@ pub(crate) fn set_relay(on: bool) {
     }
 }
 
+/// Tell the page that `patina_page_state` changed, with a
+/// `patina-change` event on `window`, so it need not poll. The event fires
+/// after the frame (from a timer), never inside it: listeners read the page
+/// state straight away, and one change per frame is plenty.
+pub(crate) fn page_changed() {
+    thread_local! {
+        static FIRE: js_sys::Function = js_sys::Function::new_no_args(
+            "window.__patinaChangeQueued = false; dispatchEvent(new Event('patina-change'));",
+        );
+    }
+    let Some(w) = web_sys::window() else { return };
+    // The flag lives on window so the timer's JS can clear it.
+    let queued = js_sys::Reflect::get(&w, &"__patinaChangeQueued".into())
+        .ok()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if queued {
+        return;
+    }
+    let _ = js_sys::Reflect::set(&w, &"__patinaChangeQueued".into(), &JsValue::TRUE);
+    FIRE.with(|f| {
+        let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(f, 0);
+    });
+}
+
 /// Where the tab stands in the relay.
 pub(crate) fn relay_status() -> String {
     RELAY.with(|r| r.borrow().clone())
@@ -83,15 +108,18 @@ pub fn start() {
             log::error!("no <canvas id=\"patina\"> on the page");
             return;
         };
+        // `<canvas data-shell="html">`: the page draws the menus and panels.
+        let shell = canvas.get_attribute("data-shell").as_deref() == Some("html");
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
                 eframe::WebOptions::default(),
-                Box::new(|cc| {
+                Box::new(move |cc| {
                     let mut app = ViewerApp::new(
                         cc,
                         StartOptions {
                             panels_collapsed: true,
+                            shell,
                             ..StartOptions::default()
                         },
                     );

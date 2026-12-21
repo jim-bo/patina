@@ -12,6 +12,17 @@
 //   run(commandId, args)  run a registry command by id ("view.set"); the
 //                         result value, or throws with the reason
 //   state()               the viewer state (state.get)
+//   page()                what is open, the mode, the tool, annotation
+//                         and selection counts, and why each command
+//                         cannot run now (cheap; no call to the viewer)
+//
+// `patina-change` fires on window whenever page() would answer
+// differently, so a page drawing its own menus and panels (the HTML shell,
+// web-shell/) re-reads only then.
+//
+// Shell mode: when the canvas carries data-shell="html", the page around
+// it owns the address bar and the controls, so this file leaves both
+// alone and only provides window.patina and WebMCP.
 //
 // The address bar follows the viewer: #project=ID&slide=ID&view=X,Y,ZOOM.
 // Reloading, Back and Forward, and shared links come back to the same
@@ -58,6 +69,7 @@
     call,
     run: async (id, args = {}) => unwrap(await call(toolName(id), args)),
     state: async () => unwrap(await call("state_get", {})),
+    page: () => pageState(),
   };
   Object.defineProperty(window, "patina", { value: Object.freeze(patina) });
 
@@ -365,6 +377,7 @@
   }
 
   addEventListener("popstate", () => {
+    if (shellMode()) return;
     const want = parsePlace(location.hash);
     if (want?.project) goTo(want);
   });
@@ -375,7 +388,10 @@
     if (location.hash.startsWith("#sign-in=")) location.reload();
   });
 
+  const shellMode = () => document.getElementById("patina")?.dataset.shell === "html";
+
   function watchPage() {
+    if (shellMode()) return;
     const page = pageState();
     if (!page) return;
     applyCommandStates(page);
@@ -502,7 +518,7 @@
     const tools = patina.tools();
     resolveReady(patina);
     buildCommands(tools);
-    const linked = parsePlace(location.hash);
+    const linked = shellMode() ? null : parsePlace(location.hash);
     if (linked?.project) restoring = true;
     watchPage();
     setInterval(watchPage, 250);

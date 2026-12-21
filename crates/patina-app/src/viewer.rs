@@ -95,6 +95,12 @@ pub struct StartOptions {
     /// accent colour, files opened from Finder. Only the Mac binary sets it
     /// (AppKit wants the main thread, which tests do not run on).
     pub mac_native: bool,
+    /// Draw only the slide canvas: no menu bar, rail, toolbar, side
+    /// panels, Home or project pages. The page around the canvas (the
+    /// HTML shell in `web-shell/`) draws those and drives the viewer through
+    /// `window.patina`. Set by the browser build when the canvas carries
+    /// `data-shell="html"`.
+    pub shell: bool,
 }
 
 /// Where Help > Patina Help goes.
@@ -6989,6 +6995,20 @@ impl ViewerApp {
     }
 
     /// Refresh [`Self::page_state`], if an embedding asked for it.
+    /// The frame in shell mode: the canvas alone, and the annotation
+    /// dialogs it opens (class picker, rename). Everything else is HTML.
+    fn shell_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        self.state.side_width = 0.0;
+        self.state.overview_screen = None;
+        self.annotation_dialogs(ctx);
+        if self.state.slide.is_some() {
+            egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+        } else {
+            egui::CentralPanel::no_frame().show(ui, |_| {});
+            self.idle_frames = self.idle_frames.saturating_add(1);
+        }
+    }
+
     fn publish_page_state(&self) {
         let Some(page) = &self.page else { return };
         let commands: Vec<serde_json::Value> = self
@@ -7014,12 +7034,38 @@ impl ViewerApp {
             "browser": project.is_some_and(|p| p.browser),
             "view": s.slide.as_ref().and_then(|sl| sl.viewport).map(|v| [v.center.x, v.center.y, v.zoom]),
         });
-        let text = serde_json::json!({ "place": place, "commands": commands }).to_string();
-        if let Ok(mut p) = page.lock()
-            && *p != text
-        {
-            *p = text;
+        // What a page drawing its own panels needs to know has changed,
+        // so it re-reads annotations or the tool only then.
+        let slide = s.slide.as_ref().map(|sl| {
+            serde_json::json!({
+                "tool": s.tool.name(),
+                "annotations": sl.annotations.len(),
+                "selected": sl.annotations.selected_ids(),
+                "undo": sl.annotations.undo_label(),
+                "redo": sl.annotations.redo_label(),
+                "detections": sl.detections.len(),
+            })
+        });
+        let text = serde_json::json!({
+            "place": place,
+            "mode": s.current_mode().id(),
+            "slide": slide,
+            "commands": commands,
+        })
+        .to_string();
+        let changed = match page.lock() {
+            Ok(mut p) if *p != text => {
+                *p = text;
+                true
+            }
+            _ => false,
+        };
+        #[cfg(target_arch = "wasm32")]
+        if changed {
+            crate::web::page_changed();
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = changed;
     }
 
     pub fn agent_channel(&mut self) -> AgentSender {
@@ -9070,150 +9116,160 @@ impl eframe::App for ViewerApp {
         self.state.nav.follow(shown);
         let place = self.state.current_place();
         self.state.nav.observe(place);
-        if self.options.mac_chrome {
-            self.title_bar(ui, frame);
+        if self.options.shell {
+            self.shell_ui(ui, &ctx);
         } else {
-            self.menu_bar(ui);
-        }
-        {
-            use crate::nav::Place;
-            let st = &self.state;
-            let rail = crate::nav::RailState {
-                place,
-                blocked: Place::ALL
-                    .into_iter()
-                    .filter_map(|p| st.place_blocked(p).map(|why| (p, why)))
-                    .collect(),
-                #[cfg(target_arch = "wasm32")]
-                absent: vec![Place::Catalog],
-                #[cfg(not(target_arch = "wasm32"))]
-                absent: Vec::new(),
-                waiting: st.work_waiting(),
-                help: st.help.is_some(),
-            };
-            if let Some(crate::nav::RailAction::Settings) =
-                crate::nav::rail(ui, &rail, &mut self.pending)
-            {
-                self.settings = true;
-            }
-        }
-        if let Some(around) = self.state.help {
-            let page = if around {
-                crate::help::getting_around()
+            if self.options.mac_chrome {
+                self.title_bar(ui, frame);
             } else {
-                crate::help::page(self.state.current_place(), self.state.current_mode())
-            };
-            if crate::help::panel(ui, &page, &mut self.pending) {
-                self.state.help = None;
+                self.menu_bar(ui);
             }
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        let catalog_open = self.state.catalog.open;
-        #[cfg(target_arch = "wasm32")]
-        let catalog_open = false;
-        if !catalog_open {
-            self.case_bar(ui);
-        }
-        self.state.side_width = 0.0;
-        self.state.overview_screen = None;
-        #[cfg(not(target_arch = "wasm32"))]
-        if !catalog_open {
-            crate::catalog::job_strip(ui, &mut self.state.catalog);
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some((touched, detections)) = self.state.catalog.finished_layers.take() {
-            if let Some(Ok(m) | Err(m)) = self.state.catalog.browse.message.clone() {
-                self.state.notice = Some(m);
-            }
-            if let Some(open) = self.state.open_project_slide_id()
-                && touched.contains(&open)
             {
-                self.state.sync_open_annotations(&open);
-                if detections {
-                    self.state.sync_open_detections(&open);
+                use crate::nav::Place;
+                let st = &self.state;
+                let rail = crate::nav::RailState {
+                    place,
+                    blocked: Place::ALL
+                        .into_iter()
+                        .filter_map(|p| st.place_blocked(p).map(|why| (p, why)))
+                        .collect(),
+                    #[cfg(target_arch = "wasm32")]
+                    absent: vec![Place::Catalog],
+                    #[cfg(not(target_arch = "wasm32"))]
+                    absent: Vec::new(),
+                    waiting: st.work_waiting(),
+                    help: st.help.is_some(),
+                };
+                if let Some(crate::nav::RailAction::Settings) =
+                    crate::nav::rail(ui, &rail, &mut self.pending)
+                {
+                    self.settings = true;
                 }
             }
-            if let Some(p) = self.state.project.as_mut() {
-                p.dirty = true;
-            }
-        }
-        if catalog_open {
-            // The Data catalog takes the whole window until closed.
-            #[cfg(not(target_arch = "wasm32"))]
-            self.catalog_screen(ui);
-        } else if place == crate::nav::Place::Home && self.state.slide.is_some()
-            || self.state.nav.home
-        {
-            // Home over an open slide or project, which stay open.
-            self.start_screen(ui);
-            self.idle_frames = self.idle_frames.saturating_add(1);
-        } else if place == crate::nav::Place::Work {
-            let st = &self.state;
-            let local = st.library.as_ref().map(|l| &l.work);
-            let servers: Vec<(String, String, Option<&patina_core::work::MyWork>)> = st
-                .servers
-                .entries
-                .iter()
-                .filter(|e| e.store.is_some())
-                .map(|e| (e.url.clone(), e.label(), e.work.as_ref()))
-                .collect();
-            crate::workflows_ui::work_page(ui, local, &servers, &mut self.pending);
-            self.idle_frames = self.idle_frames.saturating_add(1);
-        } else if self.state.project_browser_visible() {
-            let st = &mut self.state;
-            if let Some(p) = &mut st.project {
-                let url = p.server_url.clone();
-                let progress = match &url {
-                    Some(u) => st
-                        .servers
-                        .find(u)
-                        .and_then(|e| e.progress.as_ref())
-                        .map(|g| (u.as_str(), g)),
-                    None => st
-                        .workflow_windows
-                        .local_progress
-                        .as_ref()
-                        .map(|g| ("local", g)),
+            if let Some(around) = self.state.help {
+                let page = if around {
+                    crate::help::getting_around()
+                } else {
+                    crate::help::page(self.state.current_place(), self.state.current_mode())
                 };
-                crate::project_ui::browser(ui, p, &st.project_tabs, progress, &mut self.pending);
+                if crate::help::panel(ui, &page, &mut self.pending) {
+                    self.state.help = None;
+                }
             }
-            let busy = self
-                .state
-                .project
-                .as_ref()
-                .is_some_and(|p| p.busy() || p.dirty);
-            self.idle_frames = if busy {
-                0
-            } else {
-                self.idle_frames.saturating_add(1)
-            };
-            if busy {
-                ctx.request_repaint_after(std::time::Duration::from_millis(50));
-            }
-        } else {
-            // The drawing tools mean nothing on the start screen. In the
-            // Mac layout they are in the title bar.
-            if self.state.slide.is_some() && (!self.options.mac_chrome || self.tools_below) {
-                self.toolbar(ui);
-            }
-            self.status_bar(ui);
-            self.measurement_panel(ui);
-            self.slides_drawer(ui);
-            self.annotation_panel(ui);
             #[cfg(not(target_arch = "wasm32"))]
-            if let Some(sess) = &self.state.study {
-                crate::study_ui::panel(ui, sess, &mut self.pending);
+            let catalog_open = self.state.catalog.open;
+            #[cfg(target_arch = "wasm32")]
+            let catalog_open = false;
+            if !catalog_open {
+                self.case_bar(ui);
             }
-            self.notes_panel(ui);
-            self.gating_panel(ui);
-            self.explore_panel(ui);
-            self.side_panel(ui);
-            self.annotation_dialogs(&ctx);
-            if self.state.slide.is_none() {
+            self.state.side_width = 0.0;
+            self.state.overview_screen = None;
+            #[cfg(not(target_arch = "wasm32"))]
+            if !catalog_open {
+                crate::catalog::job_strip(ui, &mut self.state.catalog);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some((touched, detections)) = self.state.catalog.finished_layers.take() {
+                if let Some(Ok(m) | Err(m)) = self.state.catalog.browse.message.clone() {
+                    self.state.notice = Some(m);
+                }
+                if let Some(open) = self.state.open_project_slide_id()
+                    && touched.contains(&open)
+                {
+                    self.state.sync_open_annotations(&open);
+                    if detections {
+                        self.state.sync_open_detections(&open);
+                    }
+                }
+                if let Some(p) = self.state.project.as_mut() {
+                    p.dirty = true;
+                }
+            }
+            if catalog_open {
+                // The Data catalog takes the whole window until closed.
+                #[cfg(not(target_arch = "wasm32"))]
+                self.catalog_screen(ui);
+            } else if place == crate::nav::Place::Home && self.state.slide.is_some()
+                || self.state.nav.home
+            {
+                // Home over an open slide or project, which stay open.
                 self.start_screen(ui);
                 self.idle_frames = self.idle_frames.saturating_add(1);
+            } else if place == crate::nav::Place::Work {
+                let st = &self.state;
+                let local = st.library.as_ref().map(|l| &l.work);
+                let servers: Vec<(String, String, Option<&patina_core::work::MyWork>)> = st
+                    .servers
+                    .entries
+                    .iter()
+                    .filter(|e| e.store.is_some())
+                    .map(|e| (e.url.clone(), e.label(), e.work.as_ref()))
+                    .collect();
+                crate::workflows_ui::work_page(ui, local, &servers, &mut self.pending);
+                self.idle_frames = self.idle_frames.saturating_add(1);
+            } else if self.state.project_browser_visible() {
+                let st = &mut self.state;
+                if let Some(p) = &mut st.project {
+                    let url = p.server_url.clone();
+                    let progress = match &url {
+                        Some(u) => st
+                            .servers
+                            .find(u)
+                            .and_then(|e| e.progress.as_ref())
+                            .map(|g| (u.as_str(), g)),
+                        None => st
+                            .workflow_windows
+                            .local_progress
+                            .as_ref()
+                            .map(|g| ("local", g)),
+                    };
+                    crate::project_ui::browser(
+                        ui,
+                        p,
+                        &st.project_tabs,
+                        progress,
+                        &mut self.pending,
+                    );
+                }
+                let busy = self
+                    .state
+                    .project
+                    .as_ref()
+                    .is_some_and(|p| p.busy() || p.dirty);
+                self.idle_frames = if busy {
+                    0
+                } else {
+                    self.idle_frames.saturating_add(1)
+                };
+                if busy {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
             } else {
-                egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+                // The drawing tools mean nothing on the start screen. In the
+                // Mac layout they are in the title bar.
+                if self.state.slide.is_some() && (!self.options.mac_chrome || self.tools_below) {
+                    self.toolbar(ui);
+                }
+                self.status_bar(ui);
+                self.measurement_panel(ui);
+                self.slides_drawer(ui);
+                self.annotation_panel(ui);
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(sess) = &self.state.study {
+                    crate::study_ui::panel(ui, sess, &mut self.pending);
+                }
+                self.notes_panel(ui);
+                self.gating_panel(ui);
+                self.explore_panel(ui);
+                self.side_panel(ui);
+                self.annotation_dialogs(&ctx);
+                if self.state.slide.is_none() {
+                    self.start_screen(ui);
+                    self.idle_frames = self.idle_frames.saturating_add(1);
+                } else {
+                    egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+                }
             }
         }
         self.url_dialog(&ctx);
