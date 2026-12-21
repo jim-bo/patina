@@ -287,18 +287,23 @@ jobs:
           trunk --version
         env:
           TRUNK_VERSION: "0.22.2"
-      - name: Build the browser version
-        working-directory: crates/patina-app
-        run: trunk build --release
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # The wasm viewer and the HTML shell around it (web-shell/, at
+      # /app/shell/).
+      - name: Build the browser version
+        run: scripts/build-web.sh
       - name: Install Playwright's Chromium
         run: |
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
       - name: Browser end to end
         run: timeout 600 node e2e/web.mjs target/release/patina crates/patina-app/dist
+      # The HTML shell: Home, project grid, viewer toolbar and panels, timed
+      # against /app/ on a throttled link.
+      - name: HTML shell end to end
+        run: timeout 900 node e2e/shell/shell.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
       # Layout at laptop and phone sizes on synthetic data at real scale
       # (e2e/layout/run.mjs): clipped, off-screen and overlapping text,
       # plus a few flows. Not blocking yet: it reports known phone layout

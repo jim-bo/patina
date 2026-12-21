@@ -146,7 +146,7 @@ try {
   await page.locator("#patina").focus();
   await page.keyboard.press("F6");
   check(await page.evaluate(() => document.getElementById("patina-a11y").contains(document.activeElement)), "F6 does not reach the controls");
-  await nav.locator("summary", { hasText: "View" }).focus();
+  await nav.locator("summary", { hasText: /^View$/ }).focus();
   await page.keyboard.press("Enter");
   const zoomIn = nav.getByRole("button", { name: "Zoom in" });
   check(await zoomIn.isVisible(), "View menu shows no Zoom in button");

@@ -1427,6 +1427,45 @@ pub fn app_routes(server: Arc<Server>, dir: PathBuf) -> Router {
         .route("/app/index.html", get(frame))
         .with_state(server)
         .route_service("/app/{*rest}", svc)
+        .layer(axum::middleware::from_fn(app_cache))
+}
+
+/// How long browsers keep the browser build's files. Files whose names
+/// carry a content hash (trunk's `patina-<hash>_bg.wasm`, the shell's
+/// `assets/index-<hash>.js`) never change, so they are kept for a year and
+/// not asked about again: the 5 MB viewer downloads once per release, and
+/// the shell can fetch it in the background on Home knowing it stays
+/// cached. Everything else (`index.html`, `patina.js`) is checked each time.
+async fn app_cache(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let hashed = hashed_asset(req.uri().path());
+    let mut res = next.run(req).await;
+    if res.status().is_success() && !res.headers().contains_key(header::CACHE_CONTROL) {
+        let v = if hashed {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        };
+        res.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static(v));
+    }
+    res
+}
+
+/// True for a file with a build hash in its name: anything in the shell's
+/// `assets/` folder (Vite names every file there by its content), and
+/// trunk's files, whose stem ends in `-` and 16 hex digits, as in
+/// `patina-9d549413c5c794ef_bg.wasm`.
+fn hashed_asset(path: &str) -> bool {
+    if path.starts_with("/app/shell/assets/") {
+        return true;
+    }
+    let name = path.rsplit('/').next().unwrap_or("");
+    let stem = name.split('.').next().unwrap_or("");
+    let stem = stem.strip_suffix("_bg").unwrap_or(stem);
+    let Some((_, hash)) = stem.rsplit_once('-') else {
+        return false;
+    };
+    hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// The documentation site (`mdbook build` output) at `/docs/`.
@@ -1617,5 +1656,22 @@ mod tests {
         let s = Site::new(good, false).unwrap();
         let (css, _) = s.file("vars.css").unwrap();
         assert!(String::from_utf8_lossy(&css).contains("--accent: #8a4b2a"));
+    }
+}
+
+#[cfg(test)]
+mod app_cache_tests {
+    use super::hashed_asset;
+
+    #[test]
+    fn build_hashes_are_recognised() {
+        assert!(hashed_asset("/app/patina-9d549413c5c794ef_bg.wasm"));
+        assert!(hashed_asset("/app/patina-a7732476efa20d58.js"));
+        assert!(hashed_asset("/app/shell/assets/index-C5C6F9Yc.js"));
+        assert!(hashed_asset("/app/shell/assets/index-DYyutkqu.css"));
+        assert!(!hashed_asset("/app/patina.js"));
+        assert!(!hashed_asset("/app/index.html"));
+        assert!(!hashed_asset("/app/shell/"));
+        assert!(!hashed_asset("/app/look-ahead.js"));
     }
 }

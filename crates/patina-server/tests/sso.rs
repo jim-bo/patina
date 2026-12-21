@@ -678,14 +678,15 @@ fn keycloak_browser_and_device_sign_in() {
     let d = tempfile::tempdir().unwrap();
     let t = kc_server(d.path(), vec![mapped(&kc)]);
 
-    // The browser build: ends at / with the HttpOnly session cookie.
+    // The browser build: ends at / with the HttpOnly session cookie, and /
+    // sends someone signed in on to their Home page.
     let mut b = Browser::new();
     let p = b.get(&format!(
         "{}/api/v1/auth/oidc/kc/authorize?client=web",
         t.url
     ));
     let p = b.keycloak_login(p, "alice", "alice-password");
-    assert_eq!(p.url, format!("{}/", t.url));
+    assert_eq!(p.url, format!("{}/home", t.url));
     let session = b.cookie(&t.url, "patina_session").expect("session cookie");
     let me: Value = ureq::get(&format!("{}/api/v1/me", t.url))
         .header("Cookie", &format!("patina_session={session}"))
