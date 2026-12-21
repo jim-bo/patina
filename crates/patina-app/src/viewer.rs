@@ -2927,6 +2927,19 @@ impl Viewer for State {
         let _ = (later, slide);
         // For the server's home page ("Continue", "Recent slides"); a
         // failure here is not the person's problem.
+        // The browser sends it in the background, as nothing waits on it.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(p) = &self.project
+            && let Some(o) = &p.open
+        {
+            let (store, id, slide) = (p.store.clone(), p.id.clone(), o.slide.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Err(e) = store.slide_opened(&id, &slide).await {
+                    log::debug!("could not record the open: {e}");
+                }
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(p) = &self.project
             && let Some(o) = &p.open
             && let Err(e) = crate::loader::block_on(p.store.slide_opened(&p.id, &o.slide))
