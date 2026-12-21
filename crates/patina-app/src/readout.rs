@@ -38,12 +38,19 @@ pub fn locate(source: &dyn TileSource, level: u32, x: f64, y: f64) -> Option<(Ti
 
 /// Read a tile with every channel, decoding JPEG and PNG tiles to RGBA.
 pub fn read_raw(source: &dyn TileSource, key: TileKey) -> Result<Tile, String> {
+    block_on(read_raw_async(source, key))
+}
+
+/// [`read_raw`] as a future: in the browser its read is a `fetch`, so the
+/// page keeps drawing while a full-resolution tile (megabytes for a
+/// multiplex image) comes in.
+pub async fn read_raw_async(source: &dyn TileSource, key: TileKey) -> Result<Tile, String> {
     let info = source.info();
     let tile = if info.channels.is_rgb() {
-        block_on(source.tile(key))
+        source.tile(key).await
     } else {
         let all: Vec<u32> = (0..info.channels.count() as u32).collect();
-        block_on(source.tile_channels(key, &all))
+        source.tile_channels(key, &all).await
     }
     .map_err(|e| e.to_string())?;
     Ok(match tile.data {
