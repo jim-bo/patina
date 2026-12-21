@@ -4,7 +4,7 @@
 //
 //   node e2e/perf/pan-bench.mjs URL TOKEN PROJECT SLIDE [--mbps 50] [--rtt 40]
 //     [--zooms 0.04,0.12,0.5] [--speed 600] [--width 1440 --height 900 --dpr 2]
-//     [--dist crates/patina-app/dist]
+//     [--dist crates/patina-app/dist] [--gpu [--headed]]
 //
 // --dist serves the viewer from a local web build (trunk build) in place
 // of the site's own, so a change can be measured against the site's data
@@ -44,9 +44,14 @@ const link =
         headers: { authorization: `Bearer ${token}` },
       }).then((r) => r.json());
 
-const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
-});
+// --gpu: the installed Google Chrome with its real GPU (on a Mac, for frame
+// times worth reading); otherwise Playwright's Chromium on a software GPU.
+const gpu = rest.includes("--gpu");
+const browser = await chromium.launch(
+  gpu
+    ? { channel: "chrome", headless: !rest.includes("--headed") }
+    : { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] },
+);
 try {
   const context = await browser.newContext({
     viewport: { width: Number(opt("width", "1440")), height: Number(opt("height", "900")) },
