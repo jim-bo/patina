@@ -500,7 +500,10 @@ fn chunk_geometry(
             let ring = d.outline();
             let n = ring.len();
             for j in 0..n {
-                fills.push(FillVertex { pos: c, colour: col });
+                fills.push(FillVertex {
+                    pos: c,
+                    colour: col,
+                });
                 fills.push(FillVertex {
                     pos: ring[j],
                     colour: col,
@@ -640,7 +643,10 @@ mod tests {
         let side = (n as f32).sqrt().ceil() as usize;
         let mut items = Vec::new();
         for k in 0..n {
-            let (x, y) = ((k % side) as f32 * step + 5.0, (k / side) as f32 * step + 5.0);
+            let (x, y) = (
+                (k % side) as f32 * step + 5.0,
+                (k / side) as f32 * step + 5.0,
+            );
             let ring = |r: f32| -> Vec<[f32; 2]> {
                 (0..16)
                     .map(|j| {
@@ -689,8 +695,15 @@ mod tests {
         filter.hidden_classes.insert("Tumor".into());
         let sources = detection_sources(&dets);
         let mut colours = Vec::new();
-        let (s, f) =
-            chunk_geometry(&dets, &[], &filter, Some(&sources), true, (0, 0), &mut colours);
+        let (s, f) = chunk_geometry(
+            &dets,
+            &[],
+            &filter,
+            Some(&sources),
+            true,
+            (0, 0),
+            &mut colours,
+        );
         assert!(s.is_empty() && f.is_empty());
     }
 

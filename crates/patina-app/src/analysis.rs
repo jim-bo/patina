@@ -2101,7 +2101,9 @@ mod tests {
                 let t = std::time::Instant::now();
                 let _ = ctx.run_ui(Default::default(), |ui| {
                     let painter = ui.ctx().layer_painter(egui::LayerId::background());
-                    paint(&painter, &dets, &classes, &vp, screen, true, 1.0, &filter, None);
+                    paint(
+                        &painter, &dets, &classes, &vp, screen, true, 1.0, &filter, None,
+                    );
                 });
                 times.push(t.elapsed().as_secs_f64() * 1000.0);
             }

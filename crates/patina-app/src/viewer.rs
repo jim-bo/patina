@@ -181,7 +181,8 @@ enum Deferred {
 /// Commands that open a project or slide: in the browser they wait for
 /// the server without holding up the page, so the view keeps moving.
 fn defers(id: &str) -> bool {
-    cfg!(target_arch = "wasm32") && matches!(
+    cfg!(target_arch = "wasm32")
+        && matches!(
             id,
             "server.open-project" | "project.open-slide" | "workflow.tasks"
         )
@@ -2061,7 +2062,10 @@ impl State {
             match result.and_then(|b| {
                 b.map(|b| {
                     patina_core::Detections::decode(&b).map(|d| {
-                        (d, (!read_only).then(|| patina_core::Detections::fingerprint(&b)))
+                        (
+                            d,
+                            (!read_only).then(|| patina_core::Detections::fingerprint(&b)),
+                        )
                     })
                 })
                 .transpose()
@@ -9387,9 +9391,8 @@ impl eframe::App for ViewerApp {
                     self.invoke_ui(id, &args);
                     continue;
                 }
-                let (r, missed) = patina_remote::http::deferring(|| {
-                    self.invoke(id, &args, Source::User)
-                });
+                let (r, missed) =
+                    patina_remote::http::deferring(|| self.invoke(id, &args, Source::User));
                 if missed {
                     // The rest wait their turn behind it.
                     self.deferred = Some(Deferred::Ui((id, args)));
