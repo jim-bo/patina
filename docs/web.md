@@ -20,7 +20,8 @@ patina serve --web crates/patina-app/dist
 patina-server --data /srv/patina --web /opt/patina/web --tls-cert cert.pem --tls-key key.pem ...
 ```
 
-The viewer is at `/app/`. The server's own pages are around it: a landing
+The viewer is at `/app/`. An HTML shell around it is at `/app/shell/`
+(see below). The server's own pages are around it: a landing
 page at `/` and a sign-in page at `/sign-in`, which a deployer brands from
 `server.toml` and a theme folder ([site.md](site.md)). A link from before
 the viewer moved (`/#sign-in=...`) is forwarded to `/app/`.
@@ -29,6 +30,22 @@ Without `--web`, the server looks for `PATINA_WEB_DIR`, then a `web/` folder
 next to its own binary; `--no-web` turns the browser version off. During
 development `trunk serve` is not needed: rebuild with `trunk build` and
 reload.
+
+## The HTML shell (`/app/shell/`)
+
+Patina is moving the browser version's outer UI to HTML: Home, the project
+pages, the toolbar and the side panels are a Svelte app in `web-shell/`,
+and the slide canvas stays the Rust viewer. Home and the project pages need
+no WebAssembly, so they show at once; the viewer loads on the first slide
+and keeps running while you browse. The canvas runs in shell mode
+(`<canvas data-shell="html">`), drawing the slide and nothing else, and
+every button runs a registry command through `window.patina`. While this
+is being built, `/app/` stays the egui version.
+
+`scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
+under `shell/`); it needs Node 22 besides trunk. See
+[web-shell/README.md](../web-shell/README.md) for working on the shell and
+`e2e/shell/shell.mjs` for its end-to-end check.
 
 ## Signing in
 

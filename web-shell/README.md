@@ -1,9 +1,10 @@
-# web-shell (spike)
+# web-shell
 
-An HTML shell around Patina's wasm slide canvas, to try out moving the
-browser version's outer UI (Home, project pages, toolbar, side panels) to a
-web framework while the slide canvas stays Rust. **Exploratory: not wired
-into CI, releases or the view-only site.**
+The HTML shell around Patina's wasm slide canvas: the browser version's
+outer UI (Home, project pages, toolbar, side panels) in Svelte, while the
+slide canvas stays Rust. Built by `scripts/build-web.sh` into the server's
+web folder and served at `/app/shell/`; `/app/` stays the egui version
+until the shell covers it. Not in the view-only site yet.
 
 * Svelte 5 + Vite, plain JavaScript, no other runtime dependencies.
 * Served by Patina's server at `/app/shell/`, next to the wasm build at
@@ -18,10 +19,8 @@ into CI, releases or the view-only site.**
 ## Try it
 
 ```sh
-(cd crates/patina-app && trunk build --release)
-(cd web-shell && npm ci && npm run build)
-mkdir -p /tmp/web && cp -r crates/patina-app/dist/. /tmp/web && cp -r web-shell/dist /tmp/web/shell
-cargo run -p patina-app -- serve --web /tmp/web
+scripts/build-web.sh
+cargo run -p patina-app -- serve --web crates/patina-app/dist
 # open the printed link, with /app/ changed to /app/shell/
 ```
 

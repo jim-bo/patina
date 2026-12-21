@@ -111,6 +111,24 @@ jobs:
       - run: cargo check -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown
       - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
 
+  # The HTML shell around the browser viewer (web-shell/, Svelte) compiles.
+  web-shell:
+    name: web shell build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-shell/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web-shell
+      - run: npm run build
+        working-directory: web-shell
+
   test:
     name: test (all crates but the app)
     needs: changes
@@ -170,7 +188,7 @@ jobs:
   # job above passed or was skipped for a docs-only change.
   ok:
     name: checks passed
-    needs: [changes, lint, licences, wasm, test, worker]
+    needs: [changes, lint, licences, wasm, web-shell, test, worker]
     if: always()
     runs-on: ubuntu-latest
     steps:

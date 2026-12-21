@@ -171,6 +171,10 @@ jobs:
         with:
           shared-key: release-server
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The HTML shell around the viewer (web-shell/) builds with npm.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install trunk and mdbook
         run: |
           mkdir -p "$HOME/.local/bin"

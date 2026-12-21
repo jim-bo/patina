@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds the Linux x86_64 server bundle: patina-server, the browser build
-# (web/) and the documentation site (docs/), which the server finds next to
+# with its HTML shell (web/) and the documentation site (docs/), which the server finds next to
 # itself and serves at / and /docs/.
 #
 #   packaging/server/build-server.sh VERSION OUT_DIR
 #
-# Needs trunk and mdbook on PATH and the wasm32-unknown-unknown target. Build
+# Needs trunk, mdbook and Node 22 (npm) on PATH and the wasm32-unknown-unknown target. Build
 # on the oldest Ubuntu you want to support (CI uses 22.04), because the
 # binary links against the build machine's glibc.
 set -euo pipefail
@@ -19,7 +19,7 @@ NAME="patina-server-$VERSION-linux-$ARCH"
 
 cd "$ROOT"
 cargo build --profile dist --locked -p patina-server
-(cd crates/patina-app && trunk build --release)
+scripts/build-web.sh
 mdbook build
 
 mkdir -p "$OUT" "$WORK/$NAME"
