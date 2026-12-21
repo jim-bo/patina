@@ -88,13 +88,17 @@ pub fn block_on<F: std::future::Future>(f: F) -> F::Output {
     {
         // Only in-memory sources exist in the browser so far; they finish in
         // one poll. Remote sources will use `wasm_bindgen_futures`.
-        let mut f = std::pin::pin!(f);
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        loop {
-            if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-                return v;
+        // Store calls inside make synchronous requests here: a `fetch`
+        // could never finish while this waits.
+        patina_remote::http::blocking(|| {
+            let mut f = std::pin::pin!(f);
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            loop {
+                if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+                    return v;
+                }
             }
-        }
+        })
     }
 }
 
@@ -300,6 +304,8 @@ mod web {
     /// frames are slow anyway (a busy machine), up to half the time between
     /// frames, so tiles keep up.
     const DECODE_BUDGET_MS: f64 = 8.0;
+    /// Tiles decoded off the main thread handed to the GPU per frame.
+    const UPLOADS_PER_FRAME: usize = 6;
     const DECODE_BUDGET_MAX_MS: f64 = 50.0;
 
     /// One fetched response: its content type and body.
@@ -458,8 +464,14 @@ mod web {
                 decoded += 1;
             }
             let mut inner = self.inner.borrow_mut();
-            out.append(&mut inner.done);
-            if !inner.wanted.is_empty() || !inner.arrived.is_empty() {
+            // Tiles decoded in the worker: a few a frame, so their uploads
+            // to the GPU don't stall the frame either.
+            let take = inner
+                .done
+                .len()
+                .min(UPLOADS_PER_FRAME.saturating_sub(decoded));
+            out.extend(inner.done.drain(..take));
+            if !inner.wanted.is_empty() || !inner.arrived.is_empty() || !inner.done.is_empty() {
                 self.ctx.request_repaint();
             }
             out
@@ -474,6 +486,11 @@ mod web {
             displays: Arc<Vec<ChannelDisplay>>,
         ) {
             self.inner.borrow_mut().in_flight.insert(key);
+            let size = self
+                .source
+                .info()
+                .tile_bounds(key)
+                .map(|(_, _, w, h)| (w, h));
             let n = urls.len();
             let parts: Rc<RefCell<Vec<Option<Fetched>>>> = Rc::new(RefCell::new(vec![None; n]));
             for (i, url) in urls.into_iter().enumerate() {
@@ -495,15 +512,28 @@ mod web {
                             .map(Option::unwrap)
                             .collect::<Result<Vec<_>, _>>()
                     };
+                    // The browser decodes the images in a worker where it
+                    // can; the tile then only waits for its turn to upload.
+                    let decoded = match &all {
+                        Ok(parts) if off_thread_decoder().is_some() => {
+                            Some(decode_parts_off_thread(size, parts.clone(), &displays).await)
+                        }
+                        _ => None,
+                    };
                     let mut inner = inner.borrow_mut();
                     inner.read += 1;
                     inner.in_flight.remove(&key);
-                    inner.arrived.push_back(Arrived {
-                        key,
-                        generation,
-                        displays,
-                        parts: all,
-                    });
+                    match decoded {
+                        Some(Ok(Some(tile))) => inner.done.push((key, generation, Ok(tile))),
+                        // Not something the worker decodes, or it failed:
+                        // decode here, as without a worker.
+                        Some(Ok(None) | Err(_)) | None => inner.arrived.push_back(Arrived {
+                            key,
+                            generation,
+                            displays,
+                            parts: all,
+                        }),
+                    }
                     ctx.request_repaint();
                 });
             }
@@ -574,6 +604,121 @@ mod web {
         decode_for_gpu(tile, displays)
     }
 
+    /// The page's off-thread image decoder (`window.patinaDecodeImage`,
+    /// web/patina.js), if it has one.
+    fn off_thread_decoder() -> Option<js_sys::Function> {
+        use wasm_bindgen::JsCast;
+        let window = web_sys::window()?;
+        js_sys::Reflect::get(&window, &"patinaDecodeImage".into())
+            .ok()?
+            .dyn_into::<js_sys::Function>()
+            .ok()
+    }
+
+    /// An image decoded by the page's worker: width, height and its planes
+    /// (one grey plane, or RGBA with every half-size mip).
+    async fn decode_off_thread(
+        bytes: &[u8],
+        grey: bool,
+    ) -> Result<(u32, u32, Vec<Vec<u8>>), String> {
+        use wasm_bindgen::JsCast;
+        let f = off_thread_decoder().ok_or("no decoder")?;
+        let arr = js_sys::Uint8Array::from(bytes);
+        let promise: js_sys::Promise = f
+            .call2(&wasm_bindgen::JsValue::NULL, &arr, &grey.into())
+            .map_err(|e| format!("{e:?}"))?
+            .dyn_into()
+            .map_err(|e| format!("{e:?}"))?;
+        let v = wasm_bindgen_futures::JsFuture::from(promise)
+            .await
+            .map_err(|e| format!("decode: {e:?}"))?;
+        let get = |k: &str| js_sys::Reflect::get(&v, &k.into()).map_err(|e| format!("{e:?}"));
+        let w = get("width")?.as_f64().ok_or("no width")? as u32;
+        let h = get("height")?.as_f64().ok_or("no height")? as u32;
+        let mips = js_sys::Array::from(&get("mips")?)
+            .iter()
+            .map(|m| js_sys::Uint8Array::new(&m).to_vec())
+            .collect();
+        Ok((w, h, mips))
+    }
+
+    /// [`decode_parts`] with the images decoded in the page's worker: view
+    /// tiles' channel JPEGs and RGB JPEG or PNG tiles. `Ok(None)` for parts
+    /// it leaves to [`decode_parts`] (raw planes).
+    async fn decode_parts_off_thread(
+        size: Option<(u32, u32)>,
+        parts: Vec<Part>,
+        displays: &[ChannelDisplay],
+    ) -> Result<Option<TileImage>, String> {
+        size.ok_or("tile out of range")?;
+        let mut merged: Option<Planes> = None;
+        for (ctype, bytes) in parts {
+            let tile = match ctype.as_deref() {
+                Some(patina_core::wire::VIEW_MIME) => {
+                    let v =
+                        patina_core::wire::ViewTile::decode(&bytes).map_err(|e| e.to_string())?;
+                    let mut planes = Vec::with_capacity(v.channels.len());
+                    for ch in &v.channels {
+                        let (_, _, mut m) = decode_off_thread(&ch.jpeg, true).await?;
+                        planes.push(m.pop().unwrap_or_default());
+                    }
+                    let planes = std::cell::RefCell::new(planes.into_iter());
+                    v.to_tile(|_| {
+                        planes.borrow_mut().next().ok_or_else(|| {
+                            patina_core::PatinaError::Backend("missing plane".into())
+                        })
+                    })
+                    .map_err(|e| e.to_string())?
+                }
+                Some(patina_core::wire::CHANNELS_MIME) => return Ok(None),
+                _ => {
+                    let (w, h, mips) = decode_off_thread(&bytes, false).await?;
+                    if mips
+                        .first()
+                        .is_none_or(|m| m.len() != w as usize * h as usize * 4)
+                    {
+                        return Err(format!("tile buffer does not match {w}x{h}"));
+                    }
+                    return Ok(Some(TileImage::Rgba(crate::decode::Decoded {
+                        width: w,
+                        height: h,
+                        mips,
+                    })));
+                }
+            };
+            let (w, h) = (tile.width, tile.height);
+            let TileData::Channels {
+                pixel_type,
+                channels,
+                planes,
+            } = tile.data
+            else {
+                return Err("expected channel planes".into());
+            };
+            match &mut merged {
+                None => merged = Some((w, h, pixel_type, channels, planes)),
+                Some((mw, mh, mt, mc, mp)) => {
+                    if (*mw, *mh, *mt) != (w, h, pixel_type) {
+                        return Err("channel tiles of different sizes".into());
+                    }
+                    mc.extend(channels);
+                    mp.extend(planes);
+                }
+            }
+        }
+        let (w, h, pixel_type, channels, planes) = merged.ok_or("empty tile")?;
+        let tile = Tile {
+            width: w,
+            height: h,
+            data: TileData::Channels {
+                pixel_type,
+                channels,
+                planes,
+            },
+        };
+        decode_for_gpu(tile, displays).map(Some)
+    }
+
     /// A greyscale JPEG's bytes.
     fn grey_jpeg(bytes: &[u8]) -> patina_core::Result<Vec<u8>> {
         image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
@@ -588,6 +733,9 @@ pub struct Job<T> {
     rx: std::sync::mpsc::Receiver<T>,
     #[cfg(target_arch = "wasm32")]
     work: Option<WebWork<T>>,
+    /// Where an async job (`spawn_async`) leaves its result.
+    #[cfg(target_arch = "wasm32")]
+    done: Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -610,6 +758,17 @@ impl<T: Send + 'static> Job<T> {
         Self { rx }
     }
 
+    /// A job made of store calls: on a thread here, and in the browser
+    /// without holding up the page at all (its calls are `fetch`es).
+    /// `make` builds the work's future where it runs.
+    #[allow(dead_code)]
+    pub fn spawn_async<F: std::future::Future<Output = T>>(
+        ctx: &egui::Context,
+        make: impl FnOnce() -> F + Send + 'static,
+    ) -> Self {
+        Self::spawn(ctx, move || block_on(make()))
+    }
+
     /// The result, once, when it is ready.
     pub fn take(&mut self) -> Option<T> {
         self.rx.try_recv().ok()
@@ -629,10 +788,36 @@ impl<T> Job<T> {
                 frame: ctx.cumulative_frame_nr(),
                 f: Box::new(f),
             }),
+            done: None,
+        }
+    }
+
+    /// A job made of store calls, run as a task of the page: its calls are
+    /// `fetch`es, so the page keeps drawing while they are out.
+    pub fn spawn_async<F: std::future::Future<Output = T> + 'static>(
+        ctx: &egui::Context,
+        make: impl FnOnce() -> F + 'static,
+    ) -> Self
+    where
+        T: 'static,
+    {
+        let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let (out, ctx) = (slot.clone(), ctx.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let v = make().await;
+            *out.borrow_mut() = Some(v);
+            ctx.request_repaint();
+        });
+        Self {
+            work: None,
+            done: Some(slot),
         }
     }
 
     pub fn take(&mut self) -> Option<T> {
+        if let Some(d) = &self.done {
+            return d.borrow_mut().take();
+        }
         let w = self.work.as_ref()?;
         if w.ctx.cumulative_frame_nr() <= w.frame {
             w.ctx.request_repaint();

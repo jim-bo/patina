@@ -470,6 +470,43 @@ impl ServerStore {
         self.raw(method, path, body).map(|_| ())
     }
 
+    // The same three, for the store's async methods: in the browser they
+    // don't hold up the page (see `Agent::call_async`).
+
+    async fn req_a<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<T> {
+        let bytes = self.raw_a(method, path, body).await?;
+        parse(&bytes)
+    }
+
+    pub(crate) async fn raw_a(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Vec<u8>> {
+        let url = format!("{}/api/v1{path}", self.base);
+        Ok(self
+            .agent
+            .call_async(
+                method,
+                &url,
+                Some(&self.token),
+                body.map(|b| b.to_string().into_bytes()),
+                "application/json",
+            )
+            .await?
+            .body)
+    }
+
+    async fn unit_a(&self, method: &str, path: &str, body: Option<Value>) -> Result<()> {
+        self.raw_a(method, path, body).await.map(|_| ())
+    }
+
     fn absolute(&self, uri: &mut String) {
         if uri.starts_with('/') {
             *uri = format!("{}{uri}", self.base);
@@ -823,8 +860,9 @@ impl ProjectStore for ServerStore {
     }
 
     async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>> {
-        let mut v: Vec<SlideRef> =
-            self.req("GET", &format!("{}/slides", Self::p(project)), None)?;
+        let mut v: Vec<SlideRef> = self
+            .req_a("GET", &format!("{}/slides", Self::p(project)), None)
+            .await?;
         for s in &mut v {
             self.absolute(&mut s.uri);
         }
@@ -836,11 +874,12 @@ impl ProjectStore for ServerStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<AnnotationSet> {
-        self.req(
+        self.req_a(
             "GET",
             &format!("{}/annotations", Self::s(project, slide)),
             None,
         )
+        .await
     }
 
     async fn save_annotations(
@@ -850,11 +889,13 @@ impl ProjectStore for ServerStore {
         features: Value,
         base_revision: u64,
     ) -> Result<u64> {
-        let r: Saved = self.req(
-            "PUT",
-            &format!("{}/annotations", Self::s(project, slide)),
-            Some(json!({ "features": features, "base_revision": base_revision })),
-        )?;
+        let r: Saved = self
+            .req_a(
+                "PUT",
+                &format!("{}/annotations", Self::s(project, slide)),
+                Some(json!({ "features": features, "base_revision": base_revision })),
+            )
+            .await?;
         Ok(r.revision)
     }
 
@@ -866,11 +907,13 @@ impl ProjectStore for ServerStore {
         base_revision: u64,
         via: Option<&str>,
     ) -> Result<u64> {
-        let r: Saved = self.req(
-            "PUT",
-            &format!("{}/annotations", Self::s(project, slide)),
-            Some(json!({ "features": features, "base_revision": base_revision, "via": via })),
-        )?;
+        let r: Saved = self
+            .req_a(
+                "PUT",
+                &format!("{}/annotations", Self::s(project, slide)),
+                Some(json!({ "features": features, "base_revision": base_revision, "via": via })),
+            )
+            .await?;
         Ok(r.revision)
     }
 
@@ -880,16 +923,19 @@ impl ProjectStore for ServerStore {
         name: Option<String>,
         description: Option<String>,
     ) -> Result<ProjectInfo> {
-        let p: ServerProject = self.req(
-            "PATCH",
-            &Self::p(project),
-            Some(json!({ "name": name, "description": description })),
-        )?;
+        let p: ServerProject = self
+            .req_a(
+                "PATCH",
+                &Self::p(project),
+                Some(json!({ "name": name, "description": description })),
+            )
+            .await?;
         Ok(p.info)
     }
 
     async fn list_datasets(&self, project: &ProjectId) -> Result<Vec<Dataset>> {
-        self.req("GET", &format!("{}/datasets", Self::p(project)), None)
+        self.req_a("GET", &format!("{}/datasets", Self::p(project)), None)
+            .await
     }
 
     async fn create_dataset(
@@ -898,11 +944,12 @@ impl ProjectStore for ServerStore {
         name: &str,
         description: &str,
     ) -> Result<Dataset> {
-        self.req(
+        self.req_a(
             "POST",
             &format!("{}/datasets", Self::p(project)),
             Some(json!({ "name": name, "description": description })),
         )
+        .await
     }
 
     async fn update_dataset(
@@ -912,19 +959,21 @@ impl ProjectStore for ServerStore {
         name: Option<String>,
         description: Option<String>,
     ) -> Result<Dataset> {
-        self.req(
+        self.req_a(
             "PATCH",
             &format!("{}/datasets/{}", Self::p(project), seg(dataset)),
             Some(json!({ "name": name, "description": description })),
         )
+        .await
     }
 
     async fn delete_dataset(&self, project: &ProjectId, dataset: &DatasetId) -> Result<()> {
-        self.unit(
+        self.unit_a(
             "DELETE",
             &format!("{}/datasets/{}", Self::p(project), seg(dataset)),
             None,
         )
+        .await
     }
 
     async fn register_slides(
@@ -933,15 +982,17 @@ impl ProjectStore for ServerStore {
         req: &patina_core::setup::RegisterRequest,
     ) -> Result<patina_core::setup::RegisterResult> {
         patina_core::setup::check_request(req)?;
-        self.req(
+        self.req_a(
             "POST",
             &format!("{}/slides/register", Self::p(project)),
             Some(serde_json::to_value(req).map_err(|e| PatinaError::Backend(e.to_string()))?),
         )
+        .await
     }
 
     async fn phi_states(&self, project: &ProjectId) -> Result<Vec<patina_core::setup::PhiStatus>> {
-        self.req("GET", &format!("{}/phi", Self::p(project)), None)
+        self.req_a("GET", &format!("{}/phi", Self::p(project)), None)
+            .await
     }
 
     async fn set_phi(
@@ -951,11 +1002,13 @@ impl ProjectStore for ServerStore {
         state: &str,
         reason: &str,
     ) -> Result<usize> {
-        let c: Count = self.req(
-            "PUT",
-            &format!("{}/phi", Self::p(project)),
-            Some(json!({ "slides": slides, "state": state, "reason": reason })),
-        )?;
+        let c: Count = self
+            .req_a(
+                "PUT",
+                &format!("{}/phi", Self::p(project)),
+                Some(json!({ "slides": slides, "state": state, "reason": reason })),
+            )
+            .await?;
         Ok(c.count)
     }
 
@@ -964,11 +1017,13 @@ impl ProjectStore for ServerStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<std::collections::BTreeMap<String, String>> {
-        let v: serde_json::Value = self.req(
-            "GET",
-            &format!("{}/review/values?slide={}", Self::p(project), seg(slide)),
-            None,
-        )?;
+        let v: serde_json::Value = self
+            .req_a(
+                "GET",
+                &format!("{}/review/values?slide={}", Self::p(project), seg(slide)),
+                None,
+            )
+            .await?;
         Ok(serde_json::from_value(v["values"].clone()).unwrap_or_default())
     }
 
@@ -979,11 +1034,13 @@ impl ProjectStore for ServerStore {
         verdict: patina_core::review_sheet::Verdict,
         note: Option<String>,
     ) -> Result<Option<String>> {
-        let v: serde_json::Value = self.req(
-            "POST",
-            &format!("{}/review/second-check", Self::p(project)),
-            Some(json!({ "slide": slide, "verdict": verdict, "note": note })),
-        )?;
+        let v: serde_json::Value = self
+            .req_a(
+                "POST",
+                &format!("{}/review/second-check", Self::p(project)),
+                Some(json!({ "slide": slide, "verdict": verdict, "note": note })),
+            )
+            .await?;
         Ok(v["phi"].as_str().map(str::to_owned))
     }
 
@@ -992,11 +1049,12 @@ impl ProjectStore for ServerStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<serde_json::Value> {
-        self.req(
+        self.req_a(
             "POST",
             &format!("{}/review/copy", Self::p(project)),
             Some(json!({ "slide": slide })),
         )
+        .await
     }
 
     async fn sign_off_phi(
@@ -1005,11 +1063,13 @@ impl ProjectStore for ServerStore {
         slide: &SlideId,
         note: Option<String>,
     ) -> Result<String> {
-        let v: serde_json::Value = self.req(
-            "POST",
-            &format!("{}/review/sign-off", Self::p(project)),
-            Some(json!({ "slide": slide, "note": note })),
-        )?;
+        let v: serde_json::Value = self
+            .req_a(
+                "POST",
+                &format!("{}/review/sign-off", Self::p(project)),
+                Some(json!({ "slide": slide, "note": note })),
+            )
+            .await?;
         Ok(v["phi"].as_str().unwrap_or_default().to_owned())
     }
 
@@ -1019,11 +1079,12 @@ impl ProjectStore for ServerStore {
         slides: &[SlideId],
         note: Option<String>,
     ) -> Result<serde_json::Value> {
-        self.req(
+        self.req_a(
             "POST",
             &format!("{}/review/sign-off-clean", Self::p(project)),
             Some(json!({ "slides": slides, "note": note })),
         )
+        .await
     }
 
     async fn link_slides(
@@ -1032,11 +1093,13 @@ impl ProjectStore for ServerStore {
         dataset: &DatasetId,
         slides: &[SlideId],
     ) -> Result<usize> {
-        let c: Count = self.req(
-            "POST",
-            &format!("{}/datasets/{}/link", Self::p(project), seg(dataset)),
-            Some(json!({ "slides": slides })),
-        )?;
+        let c: Count = self
+            .req_a(
+                "POST",
+                &format!("{}/datasets/{}/link", Self::p(project), seg(dataset)),
+                Some(json!({ "slides": slides })),
+            )
+            .await?;
         Ok(c.count)
     }
 
@@ -1046,25 +1109,29 @@ impl ProjectStore for ServerStore {
         dataset: &DatasetId,
         slides: &[SlideId],
     ) -> Result<usize> {
-        let c: Count = self.req(
-            "POST",
-            &format!("{}/datasets/{}/unlink", Self::p(project), seg(dataset)),
-            Some(json!({ "slides": slides })),
-        )?;
+        let c: Count = self
+            .req_a(
+                "POST",
+                &format!("{}/datasets/{}/unlink", Self::p(project), seg(dataset)),
+                Some(json!({ "slides": slides })),
+            )
+            .await?;
         Ok(c.count)
     }
 
     async fn add_slide(&self, project: &ProjectId, slide: NewSlide) -> Result<SlideId> {
-        let c: Created = self.req(
-            "POST",
-            &format!("{}/slides", Self::p(project)),
-            Some(serde_json::to_value(&slide).map_err(http_err)?),
-        )?;
+        let c: Created = self
+            .req_a(
+                "POST",
+                &format!("{}/slides", Self::p(project)),
+                Some(serde_json::to_value(&slide).map_err(http_err)?),
+            )
+            .await?;
         Ok(c.id)
     }
 
     async fn get_slide(&self, project: &ProjectId, slide: &SlideId) -> Result<Slide> {
-        let mut s: Slide = self.req("GET", &Self::s(project, slide), None)?;
+        let mut s: Slide = self.req_a("GET", &Self::s(project, slide), None).await?;
         self.absolute(&mut s.uri);
         Ok(s)
     }
@@ -1073,13 +1140,14 @@ impl ProjectStore for ServerStore {
         let path = format!("{}/slides/query", Self::p(project));
         let mut v: Vec<Slide> = if self.anonymous {
             // A view-only site holds one answer, every slide; filter here.
-            query.apply(self.req("GET", &path, None)?)
+            query.apply(self.req_a("GET", &path, None).await?)
         } else {
-            self.req(
+            self.req_a(
                 "POST",
                 &path,
                 Some(serde_json::to_value(query).map_err(http_err)?),
-            )?
+            )
+            .await?
         };
         for s in &mut v {
             self.absolute(&mut s.uri);
@@ -1093,26 +1161,31 @@ impl ProjectStore for ServerStore {
         slide: &SlideId,
         update: SlideUpdate,
     ) -> Result<Slide> {
-        let mut s: Slide = self.req(
-            "PATCH",
-            &Self::s(project, slide),
-            Some(serde_json::to_value(&update).map_err(http_err)?),
-        )?;
+        let mut s: Slide = self
+            .req_a(
+                "PATCH",
+                &Self::s(project, slide),
+                Some(serde_json::to_value(&update).map_err(http_err)?),
+            )
+            .await?;
         self.absolute(&mut s.uri);
         Ok(s)
     }
 
     async fn remove_slides(&self, project: &ProjectId, slides: &[SlideId]) -> Result<usize> {
-        let c: Count = self.req(
-            "POST",
-            &format!("{}/slides/remove", Self::p(project)),
-            Some(json!({ "slides": slides })),
-        )?;
+        let c: Count = self
+            .req_a(
+                "POST",
+                &format!("{}/slides/remove", Self::p(project)),
+                Some(json!({ "slides": slides })),
+            )
+            .await?;
         Ok(c.count)
     }
 
     async fn list_tags(&self, project: &ProjectId) -> Result<Vec<Tag>> {
-        self.req("GET", &format!("{}/tags", Self::p(project)), None)
+        self.req_a("GET", &format!("{}/tags", Self::p(project)), None)
+            .await
     }
 
     async fn update_tag(
@@ -1127,19 +1200,21 @@ impl ProjectStore for ServerStore {
         if let Some(c) = colour {
             body["colour"] = c.map_or(Value::Null, Value::String);
         }
-        self.req(
+        self.req_a(
             "PATCH",
             &format!("{}/tags/{}", Self::p(project), seg(tag)),
             Some(body),
         )
+        .await
     }
 
     async fn delete_tag(&self, project: &ProjectId, tag: &str) -> Result<()> {
-        self.unit(
+        self.unit_a(
             "DELETE",
             &format!("{}/tags/{}", Self::p(project), seg(tag)),
             None,
         )
+        .await
     }
 
     async fn tag_slides(
@@ -1149,11 +1224,12 @@ impl ProjectStore for ServerStore {
         add: &[String],
         remove: &[String],
     ) -> Result<()> {
-        self.unit(
+        self.unit_a(
             "POST",
             &format!("{}/tags/apply", Self::p(project)),
             Some(json!({ "slides": slides, "add": add, "remove": remove })),
         )
+        .await
     }
 
     async fn set_metadata(
@@ -1163,11 +1239,12 @@ impl ProjectStore for ServerStore {
         source: &str,
         pairs: &[(String, String)],
     ) -> Result<()> {
-        self.unit(
+        self.unit_a(
             "POST",
             &format!("{}/metadata/set", Self::p(project)),
             Some(json!({ "slides": slides, "source": source, "pairs": pairs })),
         )
+        .await
     }
 
     async fn remove_metadata(
@@ -1177,11 +1254,13 @@ impl ProjectStore for ServerStore {
         source: Option<&str>,
         keys: &[String],
     ) -> Result<usize> {
-        let c: Count = self.req(
-            "POST",
-            &format!("{}/metadata/remove", Self::p(project)),
-            Some(json!({ "slides": slides, "source": source, "keys": keys })),
-        )?;
+        let c: Count = self
+            .req_a(
+                "POST",
+                &format!("{}/metadata/remove", Self::p(project)),
+                Some(json!({ "slides": slides, "source": source, "keys": keys })),
+            )
+            .await?;
         Ok(c.count)
     }
 
@@ -1191,11 +1270,12 @@ impl ProjectStore for ServerStore {
         source: &str,
         rows: &[(SlideId, Vec<(String, String)>)],
     ) -> Result<()> {
-        self.unit(
+        self.unit_a(
             "PUT",
             &format!("{}/metadata/sources/{}", Self::p(project), seg(source)),
             Some(json!({ "rows": rows })),
         )
+        .await
     }
 
     async fn load_display(
@@ -1203,7 +1283,8 @@ impl ProjectStore for ServerStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<Option<DisplaySettings>> {
-        self.req("GET", &format!("{}/display", Self::s(project, slide)), None)
+        self.req_a("GET", &format!("{}/display", Self::s(project, slide)), None)
+            .await
     }
 
     async fn save_display(
@@ -1212,23 +1293,28 @@ impl ProjectStore for ServerStore {
         slides: &[SlideId],
         settings: Option<&DisplaySettings>,
     ) -> Result<()> {
-        self.unit(
+        self.unit_a(
             "PUT",
             &format!("{}/display", Self::p(project)),
             Some(json!({ "slides": slides, "settings": settings })),
         )
+        .await
     }
 
     async fn slide_opened(&self, project: &ProjectId, slide: &SlideId) -> Result<()> {
-        self.unit("POST", &format!("{}/opened", Self::s(project, slide)), None)
+        self.unit_a("POST", &format!("{}/opened", Self::s(project, slide)), None)
+            .await
     }
 
     async fn thumbnail(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<Vec<u8>>> {
-        match self.raw(
-            "GET",
-            &format!("{}/thumbnail", Self::s(project, slide)),
-            None,
-        ) {
+        match self
+            .raw_a(
+                "GET",
+                &format!("{}/thumbnail", Self::s(project, slide)),
+                None,
+            )
+            .await
+        {
             Ok(png) => Ok(Some(png)),
             Err(PatinaError::NotFound(_)) => Ok(None),
             Err(e) => Err(e),
@@ -1253,11 +1339,14 @@ impl ProjectStore for ServerStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<Option<Vec<u8>>> {
-        match self.raw(
-            "GET",
-            &format!("{}/detections", Self::s(project, slide)),
-            None,
-        ) {
+        match self
+            .raw_a(
+                "GET",
+                &format!("{}/detections", Self::s(project, slide)),
+                None,
+            )
+            .await
+        {
             // The server answers 204 when there are none (older ones 404).
             Ok(data) if data.is_empty() => Ok(None),
             Ok(data) => Ok(Some(data)),
@@ -1289,11 +1378,14 @@ impl ProjectStore for ServerStore {
         slide: &SlideId,
         part: DetectionPart,
     ) -> Result<Option<Vec<u8>>> {
-        match self.raw(
-            "GET",
-            &format!("{}/detections?{}", Self::s(project, slide), part.query()),
-            None,
-        ) {
+        match self
+            .raw_a(
+                "GET",
+                &format!("{}/detections?{}", Self::s(project, slide), part.query()),
+                None,
+            )
+            .await
+        {
             Ok(data) if data.is_empty() => Ok(None),
             Ok(data) => Ok(Some(data)),
             // Older servers and snapshots have no parts.
@@ -1322,20 +1414,24 @@ impl ProjectStore for ServerStore {
     }
 
     async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {
-        self.req("GET", &format!("{}/trash", Self::p(project)), None)
+        self.req_a("GET", &format!("{}/trash", Self::p(project)), None)
+            .await
     }
 
     async fn relink(&self, project: &ProjectId, from: &str, to: &str) -> Result<usize> {
-        let c: Count = self.req(
-            "POST",
-            &format!("{}/relink", Self::p(project)),
-            Some(json!({ "from": from, "to": to })),
-        )?;
+        let c: Count = self
+            .req_a(
+                "POST",
+                &format!("{}/relink", Self::p(project)),
+                Some(json!({ "from": from, "to": to })),
+            )
+            .await?;
         Ok(c.count)
     }
 
     async fn access(&self, project: &ProjectId) -> Result<Access> {
-        self.req("GET", &format!("{}/access", Self::p(project)), None)
+        self.req_a("GET", &format!("{}/access", Self::p(project)), None)
+            .await
     }
 
     async fn annotation_revisions(
@@ -1343,11 +1439,12 @@ impl ProjectStore for ServerStore {
         project: &ProjectId,
         slide: &SlideId,
     ) -> Result<Vec<RevisionInfo>> {
-        self.req(
+        self.req_a(
             "GET",
             &format!("{}/annotations/revisions", Self::s(project, slide)),
             None,
         )
+        .await
     }
 
     async fn annotations_at(
@@ -1356,7 +1453,7 @@ impl ProjectStore for ServerStore {
         slide: &SlideId,
         revision: u64,
     ) -> Result<AnnotationSet> {
-        self.req(
+        self.req_a(
             "GET",
             &format!(
                 "{}/annotations/revisions/{revision}",
@@ -1364,6 +1461,7 @@ impl ProjectStore for ServerStore {
             ),
             None,
         )
+        .await
     }
 }
 

@@ -109,6 +109,30 @@ impl Agent {
         Ok(r)
     }
 
+    /// [`Agent::call`] without blocking the browser's page: there it is a
+    /// `fetch`, except inside [`blocking`] (code that waits for the reply
+    /// on the page's thread), where it stays a synchronous request. Native
+    /// builds just call.
+    pub async fn call_async(
+        &self,
+        method: &str,
+        url: &str,
+        token: Option<&str>,
+        body: Option<Vec<u8>>,
+        content_type: &str,
+    ) -> Result<Reply> {
+        #[cfg(target_arch = "wasm32")]
+        if BLOCKING.get() == 0 {
+            let token = token.filter(|t| !t.is_empty());
+            let r = fetch_reply(method, url, token, body.as_deref(), content_type).await?;
+            if !(200..300).contains(&r.status) {
+                return Err(status_error(r.status, &String::from_utf8_lossy(&r.body)));
+            }
+            return Ok(r);
+        }
+        self.call(method, url, token, body.as_deref(), content_type)
+    }
+
     /// One call whose reply is returned whatever its status, for
     /// protocols with their own error bodies (OAuth).
     pub fn call_any(
@@ -219,6 +243,68 @@ impl Agent {
             body,
         })
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static BLOCKING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Run `f`, which waits on the page's thread for calls to finish (a
+/// `block_on`): [`Agent::call_async`] inside it makes synchronous requests,
+/// as a `fetch` could never finish there.
+pub fn blocking<T>(f: impl FnOnce() -> T) -> T {
+    #[cfg(target_arch = "wasm32")]
+    {
+        BLOCKING.set(BLOCKING.get() + 1);
+        let out = f();
+        BLOCKING.set(BLOCKING.get() - 1);
+        out
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    f()
+}
+
+/// One call with `fetch`, the page's cookie riding along.
+#[cfg(target_arch = "wasm32")]
+async fn fetch_reply(
+    method: &str,
+    url: &str,
+    token: Option<&str>,
+    body: Option<&[u8]>,
+    content_type: &str,
+) -> Result<Reply> {
+    use wasm_bindgen::JsCast;
+    let js = |e: wasm_bindgen::JsValue| http_err(format!("{e:?}"));
+    let window = web_sys::window().ok_or_else(|| http_err("no window"))?;
+    let init = web_sys::RequestInit::new();
+    init.set_method(method);
+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+    let headers = web_sys::Headers::new().map_err(js)?;
+    if let Some(t) = token {
+        headers
+            .set("Authorization", &format!("Bearer {t}"))
+            .map_err(js)?;
+    }
+    headers.set(CSRF_HEADER, "1").map_err(js)?;
+    if let Some(b) = body {
+        headers.set("Content-Type", content_type).map_err(js)?;
+        init.set_body(&js_sys::Uint8Array::from(b));
+    }
+    init.set_headers(&headers);
+    let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str_and_init(url, &init))
+        .await
+        .map_err(|_| http_err(format!("could not reach {url}")))?;
+    let resp: web_sys::Response = resp.dyn_into().map_err(js)?;
+    let content_type = resp.headers().get("content-type").ok().flatten();
+    let buf = wasm_bindgen_futures::JsFuture::from(resp.array_buffer().map_err(js)?)
+        .await
+        .map_err(js)?;
+    Ok(Reply {
+        status: resp.status(),
+        content_type,
+        body: js_sys::Uint8Array::new(&buf).to_vec(),
+    })
 }
 
 /// The page's origin, such as `https://patina.example.org`: where the
