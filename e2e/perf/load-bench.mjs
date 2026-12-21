@@ -7,11 +7,13 @@
 //
 //   node e2e/perf/load-bench.mjs URL TOKEN PROJECT SLIDE [--seconds 60]
 //     [--mbps 0] [--rtt 0] [--dist crates/patina-app/dist] [--gpu [--headed]]
-//     [--width 1440 --height 900 --dpr 2]
+//     [--width 1440 --height 900 --dpr 2] [--home]
 //
 // URL, TOKEN, --dist and --gpu are as for pan-bench.mjs. Function names
 // need a build with data-wasm-opt="0" in index.html (--dist). The report
 // says when the cells arrived, so a stall can be matched to a loading step.
+// With --home, Home is opened at the end and the frames for 5 s after are
+// reported as `home` (as clicking Home over an open slide).
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -29,6 +31,7 @@ const seconds = Number(opt("seconds", "60"));
 const mbps = Number(opt("mbps", "0"));
 const rtt = Number(opt("rtt", "0"));
 const gpu = rest.includes("--gpu");
+const home = rest.includes("--home");
 
 const link =
   token === "-"
@@ -81,7 +84,7 @@ try {
   await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
   await cdp.send("Profiler.start");
   const report = await page.evaluate(
-    async ({ project, slide, seconds }) => {
+    async ({ project, slide, seconds, home }) => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const t0 = performance.now();
       const long = [];
@@ -158,6 +161,32 @@ try {
         }
         requestAnimationFrame(frame);
       });
+      // Home over the open slide, timed like the moves.
+      let homeReport = null;
+      if (home) {
+        const hd = [];
+        const ht0 = performance.now();
+        let hprev = ht0;
+        let answered = null;
+        patina.run("go.home", {}).then(() => (answered = +((performance.now() - ht0) / 1000).toFixed(2)));
+        await new Promise((resolve) => {
+          function f(now) {
+            hd.push(+(now - hprev).toFixed(1));
+            hprev = now;
+            if (now - ht0 > 5000) return resolve();
+            requestAnimationFrame(f);
+          }
+          requestAnimationFrame(f);
+        });
+        events.push(["home", +((ht0 - t0) / 1000).toFixed(2)]);
+        homeReport = {
+          answered_s: answered,
+          first_frame_ms: hd[0],
+          worst_ms: Math.max(...hd),
+          over_50ms: hd.filter((d) => d > 50).length,
+          frozen_ms: Math.round(hd.filter((d) => d > 50).reduce((a, d) => a + d, 0)),
+        };
+      }
       obs.disconnect();
       const s = await patina.state();
       const ds = dts.map((d) => d[1]).sort((a, b) => a - b);
@@ -178,9 +207,10 @@ try {
         worst_frames: [...dts].sort((a, b) => b[1] - a[1]).slice(0, 15),
         long_tasks: long.sort((a, b) => b.ms - a.ms).slice(0, 20),
         events,
+        home: homeReport,
       };
     },
-    { project, slide, seconds },
+    { project, slide, seconds, home },
   );
   const { profile } = await cdp.send("Profiler.stop");
   // Main-thread tasks from the profile: runs of busy samples. For each

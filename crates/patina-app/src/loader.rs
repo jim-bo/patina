@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use patina_core::{ChannelDisplay, TileKey, TileSource};
 
-use crate::decode::{Decoded, TileImage, decode, decode_for_gpu};
+use crate::decode::{TileImage, decode_for_gpu};
 
 /// A finished tile: its key, the display generation it was read for
 /// (see [`TileLoader::set_displays`]) and the pixels or an error.
@@ -44,16 +44,6 @@ pub fn load(
     decode_for_gpu(tile, displays)
 }
 
-/// Read one tile and blend it to RGBA on the CPU, without mips (for the
-/// overview and other one-off images).
-pub fn load_rgba(
-    source: &dyn TileSource,
-    key: TileKey,
-    displays: &[ChannelDisplay],
-) -> Result<Decoded, String> {
-    decode(read(source, key, displays)?, false, displays)
-}
-
 fn read(
     source: &dyn TileSource,
     key: TileKey,
@@ -61,10 +51,19 @@ fn read(
 ) -> Result<patina_core::Tile, String> {
     // Local sources do their blocking work inside the future; polling it
     // here keeps that work on the calling (worker) thread.
+    block_on(read_async(source, key, displays))
+}
+
+/// [`read`] as a future, for work that runs as a task of the page.
+pub async fn read_async(
+    source: &dyn TileSource,
+    key: TileKey,
+    displays: &[ChannelDisplay],
+) -> Result<patina_core::Tile, String> {
     if source.info().channels.is_rgb() {
-        block_on(source.tile(key))
+        source.tile(key).await
     } else {
-        block_on(source.tile_channels(key, &visible_channels(displays)))
+        source.tile_channels(key, &visible_channels(displays)).await
     }
     .map_err(|e| e.to_string())
 }
@@ -761,7 +760,6 @@ impl<T: Send + 'static> Job<T> {
     /// A job made of store calls: on a thread here, and in the browser
     /// without holding up the page at all (its calls are `fetch`es).
     /// `make` builds the work's future where it runs.
-    #[allow(dead_code)]
     pub fn spawn_async<F: std::future::Future<Output = T>>(
         ctx: &egui::Context,
         make: impl FnOnce() -> F + Send + 'static,

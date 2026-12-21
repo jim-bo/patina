@@ -276,17 +276,19 @@ struct Listing {
 
 /// Read the project's lists from the store.
 async fn read_listing(store: Arc<dyn ProjectStore>, id: ProjectId) -> patina_core::Result<Listing> {
-    let info = store
-        .list_projects()
-        .await?
-        .into_iter()
-        .find(|p| p.id == id);
+    // Every read is made before any error counts: in the browser, opening a
+    // project then starts them all at once (`http::deferring`).
+    let projects = store.list_projects().await;
+    let slides = store.query_slides(&id, &SlideQuery::default()).await;
+    let datasets = store.list_datasets(&id).await;
+    let tags = store.list_tags(&id).await;
+    let access = store.access(&id).await;
     Ok(Listing {
-        info,
-        slides: store.query_slides(&id, &SlideQuery::default()).await?,
-        datasets: store.list_datasets(&id).await?,
-        tags: store.list_tags(&id).await?,
-        access: store.access(&id).await?,
+        info: projects?.into_iter().find(|p| p.id == id),
+        slides: slides?,
+        datasets: datasets?,
+        tags: tags?,
+        access: access?,
     })
 }
 

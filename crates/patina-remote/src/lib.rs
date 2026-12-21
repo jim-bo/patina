@@ -111,8 +111,14 @@ impl HttpSource {
         url
     }
 
-    fn get_image(&self, url: &str, width: u32, height: u32) -> Result<Tile> {
-        let (ctype, bytes) = store::call_get(&self.agent, url, self.token.as_deref())?;
+    /// Read an image. In the browser this is a `fetch` unless the caller
+    /// is waiting on it synchronously ([`http::blocking`]).
+    async fn get_image(&self, url: &str, width: u32, height: u32) -> Result<Tile> {
+        let r = self
+            .agent
+            .call_async("GET", url, self.token.as_deref(), None, "")
+            .await?;
+        let (ctype, bytes) = (r.content_type, r.body);
         if ctype.as_deref() == Some(patina_core::wire::CHANNELS_MIME) {
             return patina_core::wire::decode_channels(&bytes);
         }
@@ -150,12 +156,13 @@ impl TileSource for HttpSource {
                 row: key.row,
             })?;
         let url = format!("{}/tiles/{}/{}/{}", self.base, key.level, key.col, key.row);
-        self.get_image(&url, w, h)
+        self.get_image(&url, w, h).await
     }
 
     async fn associated(&self, name: &str) -> Result<Tile> {
         // Size is unknown until decoded; the viewer reads it from the image.
         self.get_image(&format!("{}/associated/{name}", self.base), 0, 0)
+            .await
     }
 
     async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
@@ -171,7 +178,7 @@ impl TileSource for HttpSource {
                 col: key.col,
                 row: key.row,
             })?;
-        self.get_image(&self.tile_path(key, channels), w, h)
+        self.get_image(&self.tile_path(key, channels), w, h).await
     }
 
     async fn precomputed_stats(&self) -> Option<Vec<ChannelStats>> {
@@ -180,13 +187,19 @@ impl TileSource for HttpSource {
         if self.info.channels.is_rgb() || !self.base.contains("/api/v1/images/") {
             return None;
         }
-        self.stats
-            .get_or_init(|| {
-                let url = format!("{}/stats", self.base);
-                let (_, bytes) = store::call_get(&self.agent, &url, self.token.as_deref()).ok()?;
-                serde_json::from_slice(&bytes).ok()
-            })
-            .clone()
+        if let Some(s) = self.stats.get() {
+            return s.clone();
+        }
+        let url = format!("{}/stats", self.base);
+        let got: Option<Vec<ChannelStats>> = match self
+            .agent
+            .call_async("GET", &url, self.token.as_deref(), None, "")
+            .await
+        {
+            Ok(r) => serde_json::from_slice(&r.body).ok(),
+            Err(_) => None,
+        };
+        self.stats.get_or_init(|| got).clone()
     }
 
     fn tile_url(&self, key: TileKey, channels: &[u32]) -> Option<String> {
