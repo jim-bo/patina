@@ -919,14 +919,6 @@ pub fn paint(
         vis.max.x as f32,
         vis.max.y as f32,
     ];
-    let mut idx = dets.in_rect(rect);
-    if !filter.is_empty() {
-        let sources = detection_sources(dets);
-        idx.retain(|&i| filter.shows(dets, &sources, i));
-    }
-    let alpha = |c: [u8; 3], a: f32| {
-        Color32::from_rgba_unmultiplied(c[0], c[1], c[2], (a * opacity * 255.0) as u8)
-    };
     // Screen points per slide pixel.
     let scale = vp.zoom as f32;
     // With cells selected (Explore), the rest fade so the selection
@@ -935,8 +927,10 @@ pub fn paint(
     // One cell (a click) is highlighted without fading the others, as a
     // plain detection selection always was.
     let fade = if cells.count() > 1 { 0.35 } else { 1.0 };
-    if idx.len() > MAX_OUTLINES || scale < 0.02 {
-        paint_density(painter, dets, classes, vp, screen, &idx, fade, opacity);
+    // Too many to outline: the density map. Counted, not listed, so a
+    // zoomed-out frame does not touch every cell.
+    if scale < 0.02 || dets.more_in_rect_than(rect, MAX_OUTLINES) {
+        paint_density(painter, dets, classes, vp, screen, filter, fade, opacity);
         // Selected cells on top.
         if !cells.is_empty() {
             let mut top = egui::Mesh::default();
@@ -954,6 +948,14 @@ pub fn paint(
         }
         return;
     }
+    let mut idx = dets.in_rect(rect);
+    if !filter.is_empty() {
+        let sources = detection_sources(dets);
+        idx.retain(|&i| filter.shows(dets, &sources, i));
+    }
+    let alpha = |c: [u8; 3], a: f32| {
+        Color32::from_rgba_unmultiplied(c[0], c[1], c[2], (a * opacity * 255.0) as u8)
+    };
     let selected = dets.selected();
     // Every outline goes into one mesh of thin quads: far cheaper than a
     // path per cell, which egui would tessellate with feathering.
@@ -1029,11 +1031,274 @@ fn ring_quads(mesh: &mut egui::Mesh, ring: &[Pos2], width: f32, col: Color32) {
     }
 }
 
-/// Size of a density square, in points.
+/// Smallest side of a density square, in points; squares are 1-2 times
+/// this, as their side in slide pixels is a power of two.
 const DENSITY_CELL: f32 = 6.0;
+/// Density grids kept, one per square size, so zooming back and forth does
+/// not count the cells again.
+const DENSITY_GRIDS: usize = 4;
+/// Up to this many squares over the cells' extent, they are counted into
+/// an array (16 bytes a square) rather than a hash map.
+const DENSE_SQUARES: usize = 1 << 21;
 
-/// Too many detections to outline: count them into squares of the
-/// screen and shade each by its count, in the mean colour of its cells.
+/// One square of a density grid: its row and column (in squares of the
+/// grid's side), how many cells fall in it and their summed colour.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Square {
+    row: i32,
+    col: i32,
+    n: u32,
+    rgb: [u32; 3],
+}
+
+/// What a density grid was counted from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DensityKey {
+    /// The detections (their address, generation and count).
+    dets: usize,
+    generation: u64,
+    len: usize,
+    /// The filter and the class colours, hashed.
+    filter: u64,
+    colours: u64,
+    /// Side of a square, as a power of two of slide pixels.
+    side_log2: i32,
+}
+
+/// Detections counted into squares of the slide: the non-empty squares,
+/// row by row. Counted once per detections, filter, colours and square
+/// size, so a frame only draws the squares in view. The squares belong to
+/// the slide, not the screen, so they stay put while the view pans.
+struct DensityGrid {
+    key: DensityKey,
+    side: f32,
+    squares: Vec<Square>,
+    /// Each row and the index of its first square.
+    rows: Vec<(i32, usize)>,
+    /// The fullest square's count.
+    max: u32,
+    /// The classes the cells have, to notice a colour change.
+    classes: Vec<Option<String>>,
+}
+
+thread_local! {
+    static DENSITY: std::cell::RefCell<Vec<Arc<DensityGrid>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A fast hash for square keys (FxHash's step).
+#[derive(Default)]
+struct FxHasher(u64);
+
+impl std::hash::Hasher for FxHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(u64::from(b));
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+fn hash_of(v: &impl std::hash::Hash) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    v.hash(&mut h);
+    h.finish()
+}
+
+/// The colours the classes in `names` are drawn in, hashed.
+fn colours_hash(dets: &Detections, classes: &[PathClass], names: &[Option<String>]) -> u64 {
+    let cs: Vec<[u8; 3]> = names
+        .iter()
+        .map(|c| det_color(dets, classes, c.as_deref()))
+        .collect();
+    hash_of(&cs)
+}
+
+impl DensityGrid {
+    /// Count the shown detections into squares `2^side_log2` slide pixels
+    /// a side.
+    fn build(
+        dets: &Detections,
+        classes: &[PathClass],
+        filter: &DetectionFilter,
+        mut key: DensityKey,
+    ) -> Self {
+        let side = (key.side_log2 as f32).exp2();
+        let sources = if filter.is_empty() {
+            Vec::new()
+        } else {
+            detection_sources(dets)
+        };
+        // Each shown cell's square and colour. Cells of one class tend to
+        // come together, so the last class's colour is reused before the
+        // class is looked up.
+        let mut colours: std::collections::HashMap<Option<&str>, [u8; 3]> = Default::default();
+        let mut last: Option<(Option<&str>, [u8; 3])> = None;
+        let mut cells: Vec<(i32, i32, [u8; 3])> = Vec::with_capacity(dets.len());
+        let (mut r0, mut r1, mut c0, mut c1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
+        for (i, d) in dets.items().iter().enumerate() {
+            if !filter.shows(dets, &sources, i) {
+                continue;
+            }
+            let p = dets.centroid(i);
+            let (row, col) = ((p[1] / side).floor() as i32, (p[0] / side).floor() as i32);
+            let class = d.class.as_deref();
+            let c = match last {
+                Some((l, c)) if l == class => c,
+                _ => {
+                    let c = *colours
+                        .entry(class)
+                        .or_insert_with(|| det_color(dets, classes, class));
+                    last = Some((class, c));
+                    c
+                }
+            };
+            (r0, r1, c0, c1) = (r0.min(row), r1.max(row), c0.min(col), c1.max(col));
+            cells.push((row, col, c));
+        }
+        let mut squares: Vec<Square> = Vec::new();
+        let span = |a: i32, b: i32| (i64::from(b) - i64::from(a) + 1).max(0) as usize;
+        let (h, w) = (span(r0, r1), span(c0, c1));
+        if h.saturating_mul(w) <= DENSE_SQUARES {
+            // Few enough squares over the cells' extent: count into an
+            // array, already in row order.
+            let mut n = vec![0u32; h * w];
+            let mut rgb = vec![[0u32; 3]; h * w];
+            for &(row, col, c) in &cells {
+                let at = (row - r0) as usize * w + (col - c0) as usize;
+                n[at] += 1;
+                for k in 0..3 {
+                    rgb[at][k] += u32::from(c[k]);
+                }
+            }
+            for (at, &count) in n.iter().enumerate() {
+                if count > 0 {
+                    squares.push(Square {
+                        row: r0 + (at / w) as i32,
+                        col: c0 + (at % w) as i32,
+                        n: count,
+                        rgb: rgb[at],
+                    });
+                }
+            }
+        } else {
+            let mut at: std::collections::HashMap<
+                u64,
+                usize,
+                std::hash::BuildHasherDefault<FxHasher>,
+            > = Default::default();
+            for &(row, col, c) in &cells {
+                let k = (u64::from(row as u32) << 32) | u64::from(col as u32);
+                let j = *at.entry(k).or_insert_with(|| {
+                    squares.push(Square {
+                        row,
+                        col,
+                        n: 0,
+                        rgb: [0; 3],
+                    });
+                    squares.len() - 1
+                });
+                let q = &mut squares[j];
+                q.n += 1;
+                for k in 0..3 {
+                    q.rgb[k] += u32::from(c[k]);
+                }
+            }
+            squares.sort_unstable_by_key(|q| (q.row, q.col));
+        }
+        let mut rows: Vec<(i32, usize)> = Vec::new();
+        for (i, q) in squares.iter().enumerate() {
+            if rows.last().is_none_or(|r| r.0 != q.row) {
+                rows.push((q.row, i));
+            }
+        }
+        let mut names: Vec<Option<String>> = colours.keys().map(|c| c.map(str::to_owned)).collect();
+        names.sort();
+        key.colours = colours_hash(dets, classes, &names);
+        Self {
+            key,
+            side,
+            max: squares.iter().map(|q| q.n).max().unwrap_or(0),
+            squares,
+            rows,
+            classes: names,
+        }
+    }
+
+    /// The squares that touch the slide rectangle `[x0, y0, x1, y1]`.
+    fn visible(&self, r: [f32; 4]) -> impl Iterator<Item = &Square> {
+        let cell = |v: f32| (v / self.side).floor() as i32;
+        let (r0, r1, c0, c1) = (cell(r[1]), cell(r[3]), cell(r[0]), cell(r[2]));
+        let first = self.rows.partition_point(|&(row, _)| row < r0);
+        self.rows[first..]
+            .iter()
+            .enumerate()
+            .take_while(move |(_, (row, _))| *row <= r1)
+            .flat_map(move |(k, &(_, start))| {
+                let end = self
+                    .rows
+                    .get(first + k + 1)
+                    .map_or(self.squares.len(), |r| r.1);
+                let row = &self.squares[start..end];
+                let from = row.partition_point(|q| q.col < c0);
+                row[from..].iter().take_while(move |q| q.col <= c1)
+            })
+    }
+}
+
+/// The density grid for these detections, filter and square size: the
+/// one kept from an earlier frame, or a new one.
+fn density_grid(
+    dets: &Detections,
+    classes: &[PathClass],
+    filter: &DetectionFilter,
+    side_log2: i32,
+) -> Arc<DensityGrid> {
+    let mut key = DensityKey {
+        dets: std::ptr::from_ref(dets) as usize,
+        generation: dets.generation(),
+        len: dets.len(),
+        filter: hash_of(&(&filter.hidden_sources, &filter.hidden_classes)),
+        colours: 0,
+        side_log2,
+    };
+    DENSITY.with_borrow_mut(|kept| {
+        // The class colours, checked once a frame over the few classes.
+        let same = |g: &DensityGrid, k: &DensityKey| {
+            g.key.dets == k.dets && g.key.generation == k.generation && g.key.len == k.len
+        };
+        if let Some(g) = kept.iter().find(|g| same(g, &key)) {
+            key.colours = colours_hash(dets, classes, &g.classes);
+            // Other detections, or new colours: count again.
+            kept.retain(|g| same(g, &key) && g.key.colours == key.colours);
+        } else {
+            kept.clear();
+        }
+        if let Some(i) = kept
+            .iter()
+            .position(|g| g.key.side_log2 == side_log2 && g.key.filter == key.filter)
+        {
+            let g = kept.remove(i);
+            kept.push(g.clone());
+            return g;
+        }
+        let g = Arc::new(DensityGrid::build(dets, classes, filter, key));
+        if kept.len() >= DENSITY_GRIDS {
+            kept.remove(0);
+        }
+        kept.push(g.clone());
+        g
+    })
+}
+
+/// Too many detections to outline: shade squares of the slide by how many
+/// cells they hold, in the mean colour of those cells.
 #[allow(clippy::too_many_arguments)]
 fn paint_density(
     painter: &egui::Painter,
@@ -1041,53 +1306,35 @@ fn paint_density(
     classes: &[PathClass],
     vp: &Viewport,
     screen: Rect,
-    idx: &[usize],
+    filter: &DetectionFilter,
     fade: f32,
     opacity: f32,
 ) {
-    let (x0, y0) = (screen.min.x as f32, screen.min.y as f32);
-    let cols = ((screen.width() as f32 / DENSITY_CELL).ceil() as usize).max(1);
-    let rows = ((screen.height() as f32 / DENSITY_CELL).ceil() as usize).max(1);
-    let mut count = vec![0u32; cols * rows];
-    let mut rgb = vec![[0u32; 3]; cols * rows];
-    // Class colours, looked up once per class rather than per cell.
-    let mut colors: std::collections::HashMap<Option<&str>, [u8; 3]> = Default::default();
-    for &i in idx {
-        let p = to_screen(vp, screen, dets.centroid(i));
-        let (cx, cy) = ((p.x - x0) / DENSITY_CELL, (p.y - y0) / DENSITY_CELL);
-        if cx < 0.0 || cy < 0.0 {
-            continue;
-        }
-        let (cx, cy) = (cx as usize, cy as usize);
-        if cx >= cols || cy >= rows {
-            continue;
-        }
-        let class = dets.items()[i].class.as_deref();
-        let c = *colors
-            .entry(class)
-            .or_insert_with(|| det_color(dets, classes, class));
-        let at = cy * cols + cx;
-        count[at] += 1;
-        for k in 0..3 {
-            rgb[at][k] += u32::from(c[k]);
-        }
-    }
-    let max = count.iter().copied().max().unwrap_or(0);
-    if max == 0 {
+    // Squares 1-2 times DENSITY_CELL points a side, a power of two of
+    // slide pixels, so a grid serves a range of zooms.
+    let side_log2 = (f64::from(DENSITY_CELL) / vp.zoom).log2().ceil() as i32;
+    let grid = density_grid(dets, classes, filter, side_log2);
+    if grid.max == 0 {
         return;
     }
+    let vis = vp.visible_slide_rect(screen);
+    let rect = [
+        vis.min.x as f32,
+        vis.min.y as f32,
+        vis.max.x as f32,
+        vis.max.y as f32,
+    ];
+    let max = grid.max as f32;
+    let side = grid.side;
     let mut mesh = egui::Mesh::default();
-    for (at, &n) in count.iter().enumerate() {
-        if n == 0 {
-            continue;
-        }
-        let c = rgb[at].map(|v| (v / n) as u8);
+    for q in grid.visible(rect) {
+        let c = q.rgb.map(|v| (v / q.n) as u8);
         // Square root, so sparse areas still show against dense ones.
-        let a = (0.1 + 0.45 * (n as f32 / max as f32).sqrt()) * fade * opacity;
-        let (cx, cy) = ((at % cols) as f32, (at / cols) as f32);
-        let r = ERect::from_min_size(
-            egui::pos2(x0 + cx * DENSITY_CELL, y0 + cy * DENSITY_CELL),
-            egui::vec2(DENSITY_CELL, DENSITY_CELL),
+        let a = (0.1 + 0.45 * (q.n as f32 / max).sqrt()) * fade * opacity;
+        let (x, y) = (q.col as f32 * side, q.row as f32 * side);
+        let r = ERect::from_min_max(
+            to_screen(vp, screen, [x, y]),
+            to_screen(vp, screen, [x + side, y + side]),
         );
         mesh.add_colored_rect(
             r,
@@ -1718,6 +1965,134 @@ pub fn region_name(v: &dyn Viewer) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cells(points: &[([f32; 2], Option<&str>)]) -> Detections {
+        let mut d = Detections::new();
+        d.append(
+            &[],
+            points
+                .iter()
+                .map(|(p, class)| {
+                    let [x, y] = *p;
+                    (
+                        patina_api::Detection {
+                            nucleus: vec![
+                                [x - 2.0, y - 2.0],
+                                [x + 2.0, y - 2.0],
+                                [x + 2.0, y + 2.0],
+                                [x - 2.0, y + 2.0],
+                            ],
+                            class: class.map(str::to_owned),
+                            ..Default::default()
+                        },
+                        Vec::new(),
+                    )
+                })
+                .collect(),
+        );
+        d
+    }
+
+    /// The density map counts cells into squares of the slide once, and a
+    /// frame finds the squares in view: the same counts a frame-by-frame
+    /// count would give, at any view.
+    #[test]
+    fn density_squares_belong_to_the_slide() {
+        let mut pts = Vec::new();
+        for i in 0..400 {
+            let f = i as f32;
+            pts.push((
+                [(f * 37.0) % 3000.0, (f * 91.0) % 2000.0],
+                if i % 3 == 0 { Some("Tumor") } else { None },
+            ));
+        }
+        let dets = cells(&pts);
+        let classes = vec![PathClass::new("Tumor", [200, 0, 0])];
+        let filter = DetectionFilter::default();
+        let g = density_grid(&dets, &classes, &filter, 7);
+        assert_eq!(g.side, 128.0);
+        assert_eq!(g.squares.iter().map(|q| q.n).sum::<u32>(), 400);
+        // Every view: the squares listed are exactly those that hold cells
+        // in it, with the right counts.
+        for r in [
+            [0.0f32, 0.0, 3000.0, 2000.0],
+            [300.0, 200.0, 900.0, 700.0],
+            [1000.5, 1000.5, 1001.5, 1001.5],
+            [-100.0, -100.0, 50.0, 50.0],
+        ] {
+            let mut want = std::collections::BTreeMap::new();
+            for (p, _) in &pts {
+                let (row, col) = ((p[1] / 128.0).floor() as i32, (p[0] / 128.0).floor() as i32);
+                let (r0, r1) = ((r[1] / 128.0).floor() as i32, (r[3] / 128.0).floor() as i32);
+                let (c0, c1) = ((r[0] / 128.0).floor() as i32, (r[2] / 128.0).floor() as i32);
+                if (r0..=r1).contains(&row) && (c0..=c1).contains(&col) {
+                    *want.entry((row, col)).or_insert(0u32) += 1;
+                }
+            }
+            let got: std::collections::BTreeMap<_, _> =
+                g.visible(r).map(|q| ((q.row, q.col), q.n)).collect();
+            assert_eq!(got, want, "{r:?}");
+        }
+        // The same grid comes back while nothing changes...
+        assert!(Arc::ptr_eq(&g, &density_grid(&dets, &classes, &filter, 7)));
+        // ...and a new one for a new class colour or a hidden class.
+        let red = vec![PathClass::new("Tumor", [0, 200, 0])];
+        let g2 = density_grid(&dets, &red, &filter, 7);
+        assert!(!Arc::ptr_eq(&g, &g2));
+        let hide = DetectionFilter {
+            hidden_classes: ["Tumor".to_owned()].into(),
+            ..Default::default()
+        };
+        let g3 = density_grid(&dets, &red, &hide, 7);
+        assert_eq!(g3.squares.iter().map(|q| q.n).sum::<u32>(), 400 - 134);
+    }
+
+    /// How long a zoomed-out frame of ORION's size spends on the cell
+    /// layer (443,514 cells). `cargo test -p patina-app --release --lib
+    /// density_frame_time -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn density_frame_time() {
+        let mut pts = Vec::new();
+        let mut seed = 1u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32
+        };
+        let names = ["A", "B", "C", "D", "E"];
+        for i in 0..443_514 {
+            pts.push(([next() * 36_000.0, next() * 40_000.0], Some(names[i % 5])));
+        }
+        let dets = cells(&pts);
+        let classes: Vec<_> = names
+            .iter()
+            .map(|n| PathClass::new(n, [100, 150, 200]))
+            .collect();
+        let ctx = egui::Context::default();
+        let screen = Rect::from_min_max(Vec2::new(85.0, 55.0), Vec2::new(1262.0, 1268.0));
+        let filter = DetectionFilter::default();
+        for zoom in [0.02, 0.04, 0.08] {
+            let mut times = Vec::new();
+            for k in 0..30 {
+                let vp = Viewport {
+                    center: Vec2::new(18_000.0 + f64::from(k) * 40.0 / zoom, 20_000.0),
+                    zoom,
+                };
+                let t = std::time::Instant::now();
+                let _ = ctx.run_ui(Default::default(), |ui| {
+                    let painter = ui.ctx().layer_painter(egui::LayerId::background());
+                    paint(&painter, &dets, &classes, &vp, screen, true, 1.0, &filter);
+                });
+                times.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            let first = times[0];
+            times.sort_by(f64::total_cmp);
+            println!(
+                "zoom {zoom}: first frame {first:.1} ms, median {:.2} ms",
+                times[15]
+            );
+        }
+    }
 
     struct Fake(&'static str);
     impl Detector for Fake {

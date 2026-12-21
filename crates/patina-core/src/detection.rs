@@ -461,6 +461,55 @@ impl Detections {
         out
     }
 
+    /// Whether more than `limit` detections may touch the rectangle, as
+    /// [`Detections::in_rect`] would count them, without listing them:
+    /// whole grid cells inside the rectangle count at once, so this is
+    /// cheap for a zoomed-out view where listing would touch every cell.
+    pub fn more_in_rect_than(&self, r: [f32; 4], limit: usize) -> bool {
+        if self.items.len() <= limit {
+            return false;
+        }
+        let pad = self.reach;
+        let (a, b) = (
+            cell_of([r[0] - pad, r[1] - pad]),
+            cell_of([r[2] + pad, r[3] + pad]),
+        );
+        let mut n = 0usize;
+        let mut add = |(gx, gy): (i32, i32), list: &Vec<u32>| {
+            // A grid cell well inside the rectangle: all of it counts.
+            let inside = gx as f32 * GRID - pad >= r[0]
+                && (gx + 1) as f32 * GRID + pad <= r[2]
+                && gy as f32 * GRID - pad >= r[1]
+                && (gy + 1) as f32 * GRID + pad <= r[3];
+            n += if inside {
+                list.len()
+            } else {
+                list.iter()
+                    .filter(|&&i| overlaps(&self.bounds[i as usize], &r))
+                    .count()
+            };
+            n > limit
+        };
+        if i64::from(b.0 - a.0 + 1) * i64::from(b.1 - a.1 + 1) > self.grid.len() as i64 {
+            for (&k, list) in &self.grid {
+                if k.0 >= a.0 && k.0 <= b.0 && k.1 >= a.1 && k.1 <= b.1 && add(k, list) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for gy in a.1..=b.1 {
+            for gx in a.0..=b.0 {
+                if let Some(list) = self.grid.get(&(gx, gy))
+                    && add((gx, gy), list)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// The detection whose outline contains `p`; the smallest when several
     /// do.
     pub fn hit_test(&self, p: [f32; 2]) -> Option<usize> {
@@ -1327,6 +1376,42 @@ mod tests {
 
     fn square(x: f32, y: f32, s: f32) -> Ring {
         vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s]]
+    }
+
+    /// `more_in_rect_than` agrees with counting `in_rect`, for views from
+    /// a few cells to the whole slide.
+    #[test]
+    fn counting_in_a_rectangle_matches_listing() {
+        let mut d = Detections::new();
+        let mut rows = Vec::new();
+        let mut seed = 7u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32
+        };
+        for _ in 0..5000 {
+            let (x, y) = (next() * 20_000.0, next() * 15_000.0);
+            rows.push((
+                Detection {
+                    nucleus: square(x, y, 12.0),
+                    ..Default::default()
+                },
+                Vec::new(),
+            ));
+        }
+        d.append(&[], rows);
+        for r in [
+            [0.0, 0.0, 20_000.0, 15_000.0],
+            [-500.0, -500.0, 30_000.0, 30_000.0],
+            [1000.0, 2000.0, 5000.0, 4000.0],
+            [7000.3, 7000.7, 7600.1, 7300.9],
+            [100.0, 100.0, 140.0, 140.0],
+        ] {
+            let n = d.in_rect(r).len();
+            for limit in [0, n.saturating_sub(1), n, n + 1, 10_000] {
+                assert_eq!(d.more_in_rect_than(r, limit), n > limit, "{r:?} {limit}");
+            }
+        }
     }
 
     fn sample() -> Detections {
