@@ -532,10 +532,29 @@ impl OpenSlide {
         let values = match &self.readout_tile {
             Some((k, t)) if *k == key => readout::sample(t, col, row),
             _ => {
-                if self.readout_job.as_ref().map(|(k, _)| *k) != Some(key) {
-                    let s = self.source.clone();
-                    let job = Job::spawn(ctx, move || readout::read_raw(s.as_ref(), key));
-                    self.readout_job = Some((key, job));
+                // One read at a time, and only once the pointer rests: a
+                // full-resolution tile with every channel is megabytes, so
+                // reading one for each tile the pointer crosses would keep
+                // the network (and, read synchronously, the page) busy.
+                let (resting, rest_for) = ctx.input(|i| {
+                    let t = i.pointer.time_since_last_movement();
+                    // The desktop reads on a worker thread from local
+                    // files, at once.
+                    let rested = !cfg!(target_arch = "wasm32") || t >= READOUT_REST;
+                    (rested && !i.pointer.any_down(), t)
+                });
+                if self.readout_job.is_none() {
+                    if resting {
+                        let s = self.source.clone();
+                        let job = Job::spawn_async(ctx, move || async move {
+                            readout::read_raw_async(s.as_ref(), key).await
+                        });
+                        self.readout_job = Some((key, job));
+                    } else {
+                        ctx.request_repaint_after(std::time::Duration::from_secs_f32(
+                            (READOUT_REST - rest_for).max(0.02),
+                        ));
+                    }
                 }
                 None
             }
@@ -567,6 +586,9 @@ fn spawn_overview(
         overview::build_overview_async(s.as_ref(), &d).await
     })
 }
+
+/// Seconds the pointer rests before the pixel values under it are read.
+const READOUT_REST: f32 = 0.25;
 
 /// Rolling frame-time statistics for the status bar.
 #[derive(Default)]
@@ -5010,7 +5032,7 @@ impl ViewerApp {
                     .on_hover_text(details.join("\n"));
                 if s.loader.busy() {
                     ui.separator();
-                    ui.spinner();
+                    ui.spinner().on_hover_text("Loading image tiles");
                 }
                 // Where this slide's changes stand: a short "Saved" after
                 // each autosave, "Saving…", offline with what waits, or
