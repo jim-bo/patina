@@ -104,6 +104,61 @@ test. On a multichannel slide `--bench` also times channel toggles and pans
 with every channel shown; see the performance gate in
 [multiplex.md](multiplex.md#performance-gate).
 
+## Testing in a cloud session
+
+A cloud session (Claude Code on the web, a CI runner) has a few CPU cores,
+no GPU and a fresh checkout. Three pieces make it ready to test the app's
+layout and function in minutes:
+
+**Set-up.** `bash scripts/dev-setup.sh` installs what is missing (the Rust
+toolchain named by `rust-version`, with wasm32, rustfmt and clippy; trunk;
+Mesa's software Vulkan and Xvfb; Playwright if Node cannot load it; the
+Python packages for the OME fixtures), then builds the app, the server and
+the browser bundle without debug info, and makes the synthetic data. It is
+idempotent; `--tools` stops after the tools. Used as a cloud environment's
+setup script, its result is cached, so new sessions start with warm builds.
+
+**Synthetic data.** `node scripts/make-synthetic-data.mjs` fills a server
+data folder in `test-data/synthetic/` with data at the size and mess of
+real use, through the server's API: a 100,000 x 70,000 20-channel slide with
+about 490,000 cells (ORION scale) and 300 annotations, a 50,000 x 50,000 H&E
+slide with 150,000 cells, 60 more slides with long names, tags and
+metadata, and 41 projects whose names run from one letter to several lines,
+with accents and CJK, over two groups and two users. It takes about ten
+seconds and is cached: it runs again only when the plan or the generator
+changes. `seed.json` beside it has the logins and ids.
+
+The slides are `patina:synthetic?size=WxH[&channels=N][&tile=T]` URIs,
+which the app and server open like files: every pixel is computed, so they
+take no disk and need no download. The cells and annotations come from
+`SyntheticSource::detections` and `::annotations` (written by
+`cargo run -p patina-core --example synthetic_data`), and the cells sit
+exactly where the picture draws nuclei.
+
+**Layout run.** `node e2e/layout/run.mjs` starts `patina-server` on a copy of
+that data with the browser build and walks the key screens at laptop and
+phone sizes (`--sizes laptop,wide,tablet,phone`): landing, sign-in, Home,
+the project browser, the viewer on both big slides with every side panel
+shut and then open, and the HTML shell at `/app/shell/` when the build has
+one. On every HTML screen it runs [e2e/layout/lint.mjs](https://github.com/jim-bo/patina/blob/main/e2e/layout/lint.mjs),
+which reports sideways scrolling and text that is clipped, off-screen or
+drawn over other text as errors, and small tap targets and ellipses as
+warnings. The wasm canvas cannot be read that way, so viewer screens are
+checked through `window.patina` and a screenshot. Then it runs a few flows
+once: open the 490,000-cell slide, hide and show a channel, annotate and
+see it saved on the server, the address bar and reload, what a group
+member can see, and sign out. `--quick` skips the big slide.
+
+Results go to `e2e-out/layout/`: a PNG per screen and size, `report.md`,
+`report.json` and `index.html`, a contact sheet of every screenshot with its
+problems. It exits 1 on any layout error or failed flow. With a debug build
+(`target/debug`, `trunk build`) the whole run takes about two minutes.
+`node e2e/layout/lint.mjs` alone runs the lint's self-test in a second.
+
+The full checks run it on the release build (not yet blocking: see
+full.yml). Frame rates and pan timings on software rendering mean little;
+measure those on real hardware ([multiplex.md](multiplex.md#performance-gate)).
+
 ## 4. Pixel comparison with OpenSlide
 
 [scripts/compare-openslide.py](https://github.com/jim-bo/patina/blob/main/scripts/compare-openslide.py) reads the

@@ -299,6 +299,13 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Browser end to end
         run: timeout 600 node e2e/web.mjs target/release/patina crates/patina-app/dist
+      # Layout at laptop and phone sizes on synthetic data at real scale
+      # (e2e/layout/run.mjs): clipped, off-screen and overlapping text,
+      # plus a few flows. Not blocking yet: it reports known phone layout
+      # problems; make it blocking once those are fixed.
+      - name: Layout at laptop and phone sizes
+        continue-on-error: true
+        run: timeout 900 node e2e/layout/run.mjs --server target/release/patina-server --web crates/patina-app/dist --sizes laptop,tablet,phone
       - name: Run the automation script
         run: |
           target/release/patina-server --demo &
