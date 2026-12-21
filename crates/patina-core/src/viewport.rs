@@ -221,8 +221,15 @@ impl Viewport {
         let span = ts * ds;
         let c0 = ((vis.min.x / span).floor().max(0.0) as u64).saturating_sub(margin);
         let r0 = ((vis.min.y / span).floor().max(0.0) as u64).saturating_sub(margin);
-        let c1 = ((vis.max.x / span).ceil().max(0.0) as u64 + margin).min(cols);
-        let r1 = ((vis.max.y / span).ceil().max(0.0) as u64 + margin).min(rows);
+        // Saturating: a zero-sized or squeezed canvas (side panels wider
+        // than a phone's window) gives a vast visible rect, and `as u64`
+        // then saturates to u64::MAX.
+        let c1 = ((vis.max.x / span).ceil().max(0.0) as u64)
+            .saturating_add(margin)
+            .min(cols);
+        let r1 = ((vis.max.y / span).ceil().max(0.0) as u64)
+            .saturating_add(margin)
+            .min(rows);
         let mut out = Vec::new();
         for row in r0..r1 {
             for col in c0..c1 {
@@ -303,6 +310,18 @@ mod tests {
         assert!(r.min.y <= 0.0 && r.max.y >= 2048.0);
         // 4096 px across 800 px needs about 5x downsample: level 1 (4x).
         assert_eq!(v.level(&info(), 1.0), 1);
+    }
+
+    #[test]
+    fn a_squeezed_canvas_does_not_overflow() {
+        // Side panels wider than a phone's window leave the canvas a
+        // sliver; the zoom that fits a slide into it is then tiny and the
+        // visible rect vast (the panic the layout run found).
+        let i = info();
+        let mut v = Viewport::fit(&i, screen());
+        v.zoom = 1e-300;
+        let _ = v.visible_tiles(&i, 0, screen());
+        let _ = v.prefetch_tiles(&i, 0, screen(), 1);
     }
 
     #[test]
