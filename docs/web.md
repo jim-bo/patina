@@ -239,6 +239,13 @@ comes first in the page.
   throttled network and reports time to settle, bytes, frame times and
   main-thread time; `zoom-bench.js` is the in-page part, which also runs
   in a real browser (paste it, then `await patinaZoomBench()`).
+  `pan-bench.js` / `pan-bench.mjs` measure panning the same way: at each
+  zoom the view moves at hand speed over new ground, then over the same
+  ground again, then with cells hidden, and every frame is timed, so a
+  stutter can be put down to tiles arriving or to the cell layer. Run
+  `pan-bench.js` in a real browser for frame times
+  (`await patinaPanBench({ zooms: [0.02, 0.04, 0.12] })`); headless
+  Chromium draws on a software GPU.
 - Slides with no detections answer `204 No Content`, not 404, so the
   browser console stays clean.
 
