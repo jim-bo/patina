@@ -917,6 +917,13 @@ fn details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 }
 
+/// A value in a details grid: one line, cut to the panel with the whole
+/// of it on hover, so a long name can't push the panel's contents out of
+/// view. (egui shows the whole of a cut label on hover.)
+fn value(ui: &mut Ui, text: &str) -> egui::Response {
+    ui.add(egui::Label::new(text).truncate())
+}
+
 pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     ui.heading(if p.library_view { "Library" } else { "Project" });
     if p.library_view {
@@ -927,21 +934,20 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
         .num_columns(2)
         .show(ui, |ui| {
             ui.label("Name");
-            ui.label(&p.info.name);
+            value(ui, &p.info.name);
             ui.end_row();
             if p.is_remote() {
                 ui.label("Server");
-                ui.label(&p.source)
-                    .on_hover_text(p.server_url.clone().unwrap_or_default());
+                value(ui, &p.source).on_hover_text(p.server_url.clone().unwrap_or_default());
                 ui.end_row();
                 if let Some(g) = &p.access.group {
                     ui.label("Group");
                     let level = p.access.level.map_or("", |l| l.as_str());
-                    ui.label(format!("{g} ({level})"));
+                    value(ui, &format!("{g} ({level})"));
                     ui.end_row();
                 }
                 ui.label("Owner");
-                ui.label(&p.access.owner);
+                value(ui, &p.access.owner);
                 ui.end_row();
             }
             if p.in_library && !p.library_view {
@@ -954,7 +960,7 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
                 let name = std::path::Path::new(path)
                     .file_name()
                     .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                ui.label(name).on_hover_text(path);
+                value(ui, &name).on_hover_text(path);
                 ui.end_row();
             }
             ui.label("Slides");
@@ -964,11 +970,14 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
             ui.label(p.datasets.len().to_string());
             ui.end_row();
             ui.label("Created");
-            ui.label(format!(
-                "{} by {}",
-                p.info.details.created_at.get(..10).unwrap_or(""),
-                p.info.details.created_by
-            ));
+            value(
+                ui,
+                &format!(
+                    "{} by {}",
+                    p.info.details.created_at.get(..10).unwrap_or(""),
+                    p.info.details.created_by
+                ),
+            );
             ui.end_row();
         });
     if !p.info.description.is_empty() {
@@ -1872,6 +1881,8 @@ pub fn sources(
                 ui.weak(RichText::new(format!("{} to accept", t.title)).small());
             } else if let Some(e) = &s.error {
                 ui.colored_label(crate::theme::tokens::ERROR, RichText::new(e).small());
+            } else if s.store.as_ref().is_some_and(|st| st.is_anonymous()) {
+                ui.weak(RichText::new("View-only site").small());
             } else if s.store.is_some() {
                 ui.weak(RichText::new(format!("Signed in as {}", s.login)).small());
             } else {
@@ -1906,8 +1917,6 @@ fn waiting_note(ui: &mut Ui, w: &crate::servers::Waiting) {
     });
 }
 
-/// A server's projects, with the group, level and owner of each, and
-/// controls to open, create and sign out.
 /// The parts of the server's Home page (`/home`) that the projects list
 /// below doesn't show: the slide to continue with, recent slides and
 /// reader studies. The same model as the web page, so the app's Home and
@@ -1927,7 +1936,10 @@ fn server_home(
     };
     if let Some(c) = &home.continue_with {
         let b = ui
-            .add(egui::Button::new(format!("Continue with {}", c.slide_name)))
+            .add(crate::theme::primary_button(format!(
+                "Continue with {}",
+                c.slide_name
+            )))
             .on_hover_text(format!(
                 "{} · last opened {}",
                 c.project_name,
@@ -1975,11 +1987,60 @@ fn server_home(
     }
 }
 
+/// A server's Home: who is signed in, the slide to carry on with, My
+/// work, and the projects as cards to open, with a field to start one.
 pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
-    ui.add_space(16.0);
-    ui.horizontal(|ui| {
-        ui.heading(server.label());
-        ui.weak(&server.url);
+    // One centred column with room either side on a wide window, edge to
+    // edge on a narrow one (a phone), so nothing is squeezed or cut.
+    let full = ui.available_width();
+    let width = full.min(HOME_MAX_WIDTH) - 2.0 * HOME_MARGIN.min(full * 0.04);
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add_space(20.0);
+            ui.horizontal_top(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.set_max_width(width);
+                    server_home_page(ui, server, pending);
+                });
+            });
+            ui.add_space(24.0);
+        });
+    if let Some(p) = &server.progress {
+        crate::work_ui::progress_window(ui.ctx(), &server.url, p, pending);
+    }
+}
+
+/// The widest the Home column grows, and the space kept either side.
+const HOME_MAX_WIDTH: f32 = 1120.0;
+const HOME_MARGIN: f32 = 24.0;
+/// Project cards: the narrowest a card gets before the grid drops a
+/// column, and the gap between cards.
+const CARD_MIN_WIDTH: f32 = 220.0;
+const CARD_GAP: f32 = 16.0;
+
+/// The cover's height for a card this wide: a landscape picture, not so
+/// tall that a phone shows one card a screen.
+fn cover_height(card_width: f32) -> f32 {
+    (card_width * 0.6).clamp(130.0, 200.0)
+}
+
+fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
+    let read_only = server.store.as_ref().is_some_and(|s| s.read_only());
+    let anonymous = server.store.as_ref().is_some_and(|s| s.is_anonymous());
+    // Who and where: the server's name, and on the right who is signed in.
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(server.label()).size(24.0).strong())
+            .on_hover_text(&server.url);
+        ui.add_space(8.0);
+        ui.weak(
+            server
+                .url
+                .trim_start_matches("https://")
+                .trim_start_matches("http://"),
+        );
     });
     if let Some(w) = &server.waiting {
         ui.horizontal(|ui| {
@@ -2008,13 +2069,21 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         crate::terms_ui::terms(ui, server, t, pending);
         return;
     }
-    ui.horizontal(|ui| {
-        ui.label(format!("Signed in as {}", server.login));
-        if !server.local && ui.button("Sign out").clicked() {
-            pending.push(("server.sign-out", json!({ "server": server.url })));
+    ui.horizontal_wrapped(|ui| {
+        if anonymous {
+            // A published site: nobody signs in, and nothing changes.
+            ui.weak(
+                "View-only: look at these slides and their annotations; nothing you do is saved.",
+            );
+        } else {
+            ui.weak(format!("Signed in as {}", server.login));
+            if !server.local && ui.small_button("Sign out").clicked() {
+                pending.push(("server.sign-out", json!({ "server": server.url })));
+            }
         }
     });
-    ui.add_space(12.0);
+    ui.add_space(16.0);
+
     if let Some(home) = &server.home {
         server_home(ui, &server.url, home, pending);
     }
@@ -2025,103 +2094,408 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         ui.add_space(16.0);
     }
 
-    // New project: name kept in egui's memory between frames.
-    let id = new_project_name_id(&server.url);
-    let mut name: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
-    ui.horizontal(|ui| {
-        let label = ui.label("New project");
-        let r = ui
-            .add(egui::TextEdit::singleline(&mut name).hint_text("Name"))
-            .labelled_by(label.id);
-        let go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            | ui.add_enabled(!name.trim().is_empty(), egui::Button::new("Create"))
-                .clicked();
-        if go && !name.trim().is_empty() {
-            // The name stays until the project is made (the viewer clears
-            // it then), so a refusal does not lose what was typed.
-            pending.push((
-                "server.new-project",
-                json!({ "server": server.url, "name": name.trim() }),
-            ));
+    // Projects, with the controls that act on the list beside the heading.
+    let filter_id = ui.make_persistent_id(("home-filter", &server.url));
+    let mut filter: String = ui.data_mut(|d| d.get_temp(filter_id).unwrap_or_default());
+    // On a narrow window (a phone) the new project field gets a line of
+    // its own rather than wrapping word by word.
+    let inline = ui.available_width() >= 640.0;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Projects").size(17.0).strong());
+        if !server.projects.is_empty() {
+            ui.weak(server.projects.len().to_string());
+        }
+        ui.add_space(12.0);
+        if server.projects.len() > 8 {
+            ui.add(
+                egui::TextEdit::singleline(&mut filter)
+                    .hint_text("Filter projects")
+                    .desired_width(180.0),
+            );
+        }
+        if !read_only && inline {
+            new_project_field(ui, server, pending);
         }
     });
-    ui.data_mut(|d| d.insert_temp(id, name));
-    ui.add_space(12.0);
+    if !read_only && !inline {
+        ui.horizontal(|ui| new_project_field(ui, server, pending));
+    }
+    ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
+    ui.add_space(10.0);
 
     if server.projects.is_empty() {
         ui.weak("No projects you can see yet.");
+        if !read_only {
+            ui.weak(
+                "Name one above to start your own, or ask the server's administrator \
+                 to add you to a group whose projects you should see.",
+            );
+        }
         return;
     }
+    // Most recently opened first, where the server says; otherwise its order.
+    let opened = |id: &str| {
+        server
+            .home
+            .as_ref()
+            .and_then(|h| h.projects.iter().find(|p| p.id == id))
+            .and_then(|p| p.last_opened.clone())
+    };
+    let needle = filter.trim().to_lowercase();
+    let mut shown: Vec<&patina_remote::store::ServerProject> = server
+        .projects
+        .iter()
+        .filter(|p| {
+            needle.is_empty()
+                || p.info.name.to_lowercase().contains(&needle)
+                || p.info.description.to_lowercase().contains(&needle)
+        })
+        .collect();
+    shown.sort_by_key(|p| std::cmp::Reverse(opened(&p.info.id)));
+    if shown.is_empty() {
+        ui.weak("No projects match.");
+        return;
+    }
+
     let setup_id = ui.scope_id().with(("workflow-setup", &server.url));
     let mut setup: Option<crate::work_ui::Setup> = None;
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        egui::Grid::new(("server-projects", &server.url))
-            .num_columns(5)
-            .striped(true)
-            .spacing([16.0, 6.0])
-            .show(ui, |ui| {
-                ui.strong("Project");
-                ui.strong("Group");
-                ui.strong("Level");
-                ui.strong("Owner");
-                ui.label("");
-                ui.end_row();
-                for p in &server.projects {
-                    ui.vertical(|ui| {
-                        ui.label(&p.info.name).on_hover_text(&p.info.description);
-                        if let Some(at) = &p.expires_at {
-                            ui.small(expires_note(at)).on_hover_text(
-                                "A personal project on this server is deleted when \
-                                 nobody has opened it for a while. Opening it starts \
-                                 the count again.",
-                            );
-                        }
-                    });
-                    ui.label(&p.group.name);
-                    ui.label(p.group.level.as_str());
-                    ui.label(&p.owner);
-                    ui.horizontal(|ui| {
-                        if ui.button("Open").clicked() {
-                            pending.push((
-                                "server.open-project",
-                                json!({ "server": server.url, "project": p.info.id }),
-                            ));
-                        }
-                        if p.access.allows(Action::Organise)
-                            && ui
-                                .button("Set up review…")
-                                .on_hover_text(
-                                    "Hand this project's cases out to reviewers for PHI review",
-                                )
-                                .clicked()
-                        {
-                            setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
-                        }
-                        if p.access.allows(Action::Organise)
-                            && ui
-                                .button("Progress…")
-                                .on_hover_text(
-                                    "How far this project's review has got, case by case",
-                                )
-                                .clicked()
-                        {
-                            pending.push((
-                                "workflow.progress",
-                                json!({ "server": server.url, "project": p.info.id }),
-                            ));
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
-    });
+    let width = ui.available_width();
+    let cols = (((width + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)).floor() as usize).max(1);
+    let card_w = (width - CARD_GAP * (cols - 1) as f32) / cols as f32;
+    let organiser = shown.iter().any(|p| p.access.allows(Action::Organise));
+    let card_h = cover_height(card_w) + 96.0 + if organiser { 32.0 } else { 0.0 };
+    for row in shown.chunks(cols) {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = CARD_GAP;
+            for p in row {
+                let cover = Covers::get(ui.ctx(), server, &p.info.id);
+                let slides = server
+                    .home
+                    .as_ref()
+                    .and_then(|h| h.projects.iter().find(|h| h.id == p.info.id))
+                    .map(|h| h.slides)
+                    .or(cover.as_ref().map(|c| c.slides));
+                project_card(
+                    ui,
+                    server,
+                    p,
+                    egui::vec2(card_w, card_h),
+                    cover.and_then(|c| c.texture),
+                    slides,
+                    &mut setup,
+                    pending,
+                );
+            }
+        });
+        ui.add_space(CARD_GAP);
+    }
     if setup.is_some() {
         ui.data_mut(|d| d.insert_temp(setup_id, setup.clone()));
     }
     crate::work_ui::setup_dialog(ui.ctx(), setup_id, &server.url, pending);
-    if let Some(p) = &server.progress {
-        crate::work_ui::progress_window(ui.ctx(), &server.url, p, pending);
+}
+
+/// The name of a new project and Create, kept in egui's memory between
+/// frames.
+fn new_project_field(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
+    let id = new_project_name_id(&server.url);
+    let mut name: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    let label = ui.label("New project");
+    let r = ui
+        .add(
+            egui::TextEdit::singleline(&mut name)
+                .hint_text("Name")
+                .desired_width(180.0),
+        )
+        .labelled_by(label.id);
+    let go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+        | ui.add_enabled(!name.trim().is_empty(), egui::Button::new("Create"))
+            .clicked();
+    if go && !name.trim().is_empty() {
+        // The name stays until the project is made (the viewer clears it
+        // then), so a refusal does not lose what was typed.
+        pending.push((
+            "server.new-project",
+            json!({ "server": server.url, "name": name.trim() }),
+        ));
     }
+    ui.data_mut(|d| d.insert_temp(id, name));
+}
+
+/// What the signed-in person may do in a project, in words.
+fn access_words(p: &patina_remote::store::ServerProject, login: &str) -> &'static str {
+    if !login.is_empty() && p.owner == login {
+        "Yours"
+    } else if p.access.allows(Action::Organise) {
+        "You can edit"
+    } else if p.access.allows(Action::Annotate) {
+        "You can annotate"
+    } else {
+        "View only"
+    }
+}
+
+/// One project on Home: its first slide as a cover, its name, size and
+/// description. A click anywhere opens it.
+#[allow(clippy::too_many_arguments)]
+fn project_card(
+    ui: &mut Ui,
+    server: &crate::servers::ServerEntry,
+    p: &patina_remote::store::ServerProject,
+    size: egui::Vec2,
+    cover: Option<egui::TextureHandle>,
+    slides: Option<usize>,
+    setup: &mut Option<crate::work_ui::Setup>,
+    pending: &mut Vec<Edit>,
+) {
+    use crate::theme::tokens;
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let name = p.info.name.clone();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &name));
+    let mut hover = p.info.name.clone();
+    if !p.info.description.is_empty() {
+        hover += &format!("\n\n{}", p.info.description);
+    }
+    hover += &format!(
+        "\n\nGroup {} ({}) · owner {}",
+        p.group.name,
+        p.group.level.as_str(),
+        p.owner
+    );
+    let response = response
+        .on_hover_text(hover)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let painter = ui.painter_at(rect);
+    let round = 8.0;
+    painter.rect_filled(rect, round, tokens::BG_RAISED);
+    let stroke = if response.hovered() {
+        egui::Stroke::new(1.5, crate::theme::accent())
+    } else {
+        egui::Stroke::new(1.0, tokens::BORDER)
+    };
+    // The cover: the slide whole, on the canvas colour, as in the viewer.
+    let cover_rect = egui::Rect::from_min_size(
+        rect.min,
+        egui::vec2(rect.width(), cover_height(rect.width())),
+    );
+    painter.rect_filled(
+        cover_rect,
+        egui::CornerRadius {
+            nw: round as u8,
+            ne: round as u8,
+            sw: 0,
+            se: 0,
+        },
+        tokens::BG_CANVAS,
+    );
+    match &cover {
+        Some(t) => {
+            let inner = cover_rect.shrink(8.0);
+            let s = t.size_vec2();
+            let scale = (inner.width() / s.x).min(inner.height() / s.y);
+            let img = egui::Rect::from_center_size(inner.center(), s * scale);
+            painter.image(
+                t.id(),
+                img,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        None => {
+            painter.text(
+                cover_rect.center(),
+                egui::Align2::CENTER_CENTER,
+                crate::icons::MICROSCOPE,
+                egui::FontId::new(32.0, egui::FontFamily::Name(crate::icons::FAMILY.into())),
+                tokens::TEXT_WEAK,
+            );
+        }
+    }
+    painter.rect_stroke(rect, round, stroke, egui::StrokeKind::Inside);
+
+    // Name (two lines at most), then a line of facts, then the description.
+    let text = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + 12.0, cover_rect.bottom() + 10.0),
+        egui::pos2(rect.right() - 12.0, rect.bottom() - 8.0),
+    );
+    let wrap = text.width();
+    let clamp = |s: &str, size: f32, colour: Color32, rows: usize| {
+        let mut job = egui::text::LayoutJob::single_section(
+            s.to_owned(),
+            egui::TextFormat::simple(egui::FontId::proportional(size), colour),
+        );
+        job.wrap = egui::text::TextWrapping {
+            max_width: wrap,
+            max_rows: rows,
+            break_anywhere: false,
+            overflow_character: Some('…'),
+        };
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let mut y = text.top();
+    let title = clamp(&p.info.name, 15.0, tokens::TEXT, 2);
+    let title_h = title.size().y;
+    painter.galley(egui::pos2(text.left(), y), title, tokens::TEXT);
+    y += title_h + 4.0;
+    let mut facts = Vec::new();
+    if let Some(n) = slides {
+        facts.push(format!("{n} slide{}", if n == 1 { "" } else { "s" }));
+    }
+    facts.push(access_words(p, &server.login).to_owned());
+    if let Some(at) = &p.expires_at {
+        facts.push(expires_note(at));
+    }
+    let facts = clamp(&facts.join(" · "), 12.0, tokens::TEXT_SECONDARY, 1);
+    let facts_h = facts.size().y;
+    painter.galley(egui::pos2(text.left(), y), facts, tokens::TEXT_SECONDARY);
+    y += facts_h + 4.0;
+    if !p.info.description.is_empty() {
+        let rows = if title_h > 24.0 { 1 } else { 2 };
+        let d = clamp(&p.info.description, 12.0, tokens::TEXT_WEAK, rows);
+        painter.galley(egui::pos2(text.left(), y), d, tokens::TEXT_WEAK);
+    }
+
+    // An owner's actions, along the bottom: they sit over the card, so a
+    // click on one doesn't also open the project.
+    if p.access.allows(Action::Organise) {
+        let row = egui::Rect::from_min_max(
+            egui::pos2(text.left(), rect.bottom() - 34.0),
+            egui::pos2(text.right(), rect.bottom() - 6.0),
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
+            ui.horizontal(|ui| {
+                if ui
+                    .small_button("Set up review…")
+                    .on_hover_text("Hand this project's cases out to reviewers for PHI review")
+                    .clicked()
+                {
+                    *setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
+                }
+                if ui
+                    .small_button("Progress…")
+                    .on_hover_text("How far this project's review has got, case by case")
+                    .clicked()
+                {
+                    pending.push((
+                        "workflow.progress",
+                        json!({ "server": server.url, "project": p.info.id }),
+                    ));
+                }
+            });
+        });
+    }
+    if response.clicked() {
+        pending.push((
+            "server.open-project",
+            json!({ "server": server.url, "project": p.info.id }),
+        ));
+    }
+}
+
+/// A project's cover on Home: a slide's thumbnail, and how many slides
+/// the project holds.
+#[derive(Clone)]
+struct Cover {
+    slides: usize,
+    texture: Option<egui::TextureHandle>,
+}
+
+/// What a cover job hands back: the slide count and the picture.
+type CoverResult = (usize, Option<egui::ColorImage>);
+
+/// Covers read so far on one server, and the one being read.
+#[derive(Default)]
+struct CoverCache {
+    done: std::collections::HashMap<String, Cover>,
+    job: Option<(String, crate::loader::Job<CoverResult>)>,
+}
+
+thread_local! {
+    /// Home's covers by server, on the UI thread.
+    static COVERS: std::cell::RefCell<std::collections::HashMap<String, CoverCache>> =
+        Default::default();
+}
+
+/// Read covers one project at a time, off the UI thread, so Home draws at
+/// once and the pictures arrive as they are made.
+struct Covers;
+
+impl Covers {
+    /// The cover of `project`, once read; starts reading it when nothing
+    /// else is being read.
+    fn get(
+        ctx: &egui::Context,
+        server: &crate::servers::ServerEntry,
+        project: &str,
+    ) -> Option<Cover> {
+        COVERS.with_borrow_mut(|all| {
+            let cache = all.entry(server.url.clone()).or_default();
+            if let Some((id, job)) = &mut cache.job
+                && let Some((slides, image)) = job.take()
+            {
+                let texture = image.map(|ci| {
+                    ctx.load_texture(
+                        format!("cover-{}-{id}", server.url),
+                        ci,
+                        egui::TextureOptions::LINEAR,
+                    )
+                });
+                cache.done.insert(id.clone(), Cover { slides, texture });
+                cache.job = None;
+                ctx.request_repaint();
+            }
+            if let Some(c) = cache.done.get(project) {
+                return Some(c.clone());
+            }
+            if cache.job.is_none()
+                && let Some(store) = server.store.clone()
+            {
+                let id = project.to_owned();
+                let job = crate::loader::Job::spawn(ctx, {
+                    let id = id.clone();
+                    move || read_cover(store.as_ref(), &id)
+                });
+                cache.job = Some((id, job));
+            }
+            None
+        })
+    }
+}
+
+/// A project's slide count and a picture for it: a thumbnail the server
+/// keeps if it has one, otherwise one made from the first brightfield slide
+/// (an RGB overview is a few small tiles), otherwise from the first slide.
+fn read_cover(store: &patina_remote::ServerStore, project: &str) -> CoverResult {
+    use crate::loader::block_on;
+    use patina_core::project::ProjectStore;
+    let project = project.to_owned();
+    let slides = block_on(store.list_slides(&project)).unwrap_or_default();
+    let decode = |png: &[u8]| {
+        let img = image::load_from_memory(png).ok()?.to_rgba8();
+        let (w, h) = img.dimensions();
+        Some(egui::ColorImage::from_rgba_unmultiplied(
+            [w as usize, h as usize],
+            &img,
+        ))
+    };
+    let first = &slides[..slides.len().min(4)];
+    for s in first {
+        if let Ok(Some(png)) = block_on(store.thumbnail(&project, &s.id)) {
+            return (slides.len(), decode(&png));
+        }
+    }
+    let sources: Vec<_> = first
+        .iter()
+        .filter_map(|s| crate::project::open_uri(&s.uri).ok())
+        .collect();
+    let pick = sources
+        .iter()
+        .find(|src| !matches!(src.info().channels, patina_core::Channels::Multi { .. }))
+        .or(sources.first());
+    let image = pick
+        .and_then(|src| crate::project::thumbnail_png(src.as_ref()).ok())
+        .and_then(|png| decode(&png));
+    (slides.len(), image)
 }
 
 /// "Deleted if unused after 30 Dec" for a personal project's `expires_at`.

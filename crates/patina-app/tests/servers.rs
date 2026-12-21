@@ -981,3 +981,106 @@ fn home_shows_the_servers_continue_and_recent_slides() {
     assert_eq!(state["project"]["name"], "Biopsies", "{state}");
     assert_eq!(run(&mut h, "go.where", json!({}))["place"], "viewer");
 }
+
+/// The app's Home on a server: projects as cards in a grid that fits the
+/// window (no column squeezed to a letter a line), each opening its
+/// project on a click; and a project's details panel keeps long names
+/// inside it.
+#[test]
+fn home_lays_projects_out_as_cards_that_fit() {
+    let lab = lab(PermissionLevel::ReadOnly);
+    for (name, description) in [
+        (
+            "ORION colorectal cancer: 19-plex immunofluorescence and H&E",
+            "One section imaged twice: 19-channel Orion immunofluorescence with its cell marker table, and the H&E registered to it.",
+        ),
+        (
+            "TCGA uveal melanoma: 177,000 nuclei",
+            "Nuclei found by the TCGA nuclei challenge.",
+        ),
+        ("Annotation tour", ""),
+    ] {
+        lab.alice
+            .create_project(name, description, Some("lab"))
+            .unwrap();
+    }
+    let shots = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from);
+    let shot = |h: &mut Harness<'_, ViewerApp>, name: &str| {
+        if let Some(out) = &shots {
+            std::fs::create_dir_all(out).unwrap();
+            h.render().unwrap().save(out.join(name)).unwrap();
+        }
+    };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 720.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe({
+            let config = lab.config.path().to_path_buf();
+            move |cc| {
+                ViewerApp::new(
+                    cc,
+                    StartOptions {
+                        config_dir: Some(config),
+                        ..Default::default()
+                    },
+                )
+            }
+        });
+    settle(&mut h);
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": lab.server.url, "login": "bob", "password": PASSWORD }),
+    );
+    settle(&mut h);
+    h.run_steps(8);
+    let card = |h: &Harness<'_, ViewerApp>, name: &str| h.get_by_label(name).rect();
+    let orion = card(
+        &h,
+        "ORION colorectal cancer: 19-plex immunofluorescence and H&E",
+    );
+    let tour = card(&h, "Annotation tour");
+    shot(&mut h, "home-wide.png");
+    assert!(
+        orion.width() >= 220.0,
+        "cards keep a readable width: {orion:?}"
+    );
+    assert_eq!(
+        orion.top(),
+        tour.top(),
+        "the cards share a row at 1280 wide"
+    );
+
+    // A phone-wide window: one card a row, as wide as the window allows.
+    h.set_size(egui::vec2(400.0, 800.0));
+    h.run_steps(4);
+    let orion = card(
+        &h,
+        "ORION colorectal cancer: 19-plex immunofluorescence and H&E",
+    );
+    let tour = card(&h, "Annotation tour");
+    assert!(tour.top() > orion.bottom(), "one card a row when narrow");
+    shot(&mut h, "home-narrow.png");
+
+    // A click on a card opens its project; its details stay in the panel.
+    h.set_size(egui::vec2(1269.0, 694.0));
+    h.run_steps(2);
+    h.get_by_label("ORION colorectal cancer: 19-plex immunofluorescence and H&E")
+        .click();
+    settle(&mut h);
+    let state = h.state().state_json();
+    assert_eq!(
+        state["project"]["name"], "ORION colorectal cancer: 19-plex immunofluorescence and H&E",
+        "{state}"
+    );
+    shot(&mut h, "project-details.png");
+    let window = 1269.0;
+    for label in ["Import metadata from CSV…", "Relink moved slides…"] {
+        let r = h.get_by_label(label).rect();
+        assert!(
+            r.left() >= window * 0.5 && r.right() <= window,
+            "{label} is inside the details panel: {r:?}"
+        );
+    }
+}
