@@ -1530,6 +1530,14 @@ impl State {
         if !p.is_remote() {
             return;
         }
+        // In the browser the check is a blocking request on the page's only
+        // thread, which stalls panning for a round trip every SYNC_EVERY
+        // seconds. Someone who can only view (the view-only site) has no
+        // edits to merge, so they get others' changes on reopening.
+        #[cfg(target_arch = "wasm32")]
+        if !self.ann_pushed && !p.access.allows(patina_core::Action::Annotate) {
+            return;
+        }
         let Some(open) = &p.open else { return };
         let pushed = std::mem::take(&mut self.ann_pushed);
         if !pushed && now - self.ann_poll_at < SYNC_EVERY {

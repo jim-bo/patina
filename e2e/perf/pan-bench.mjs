@@ -4,6 +4,12 @@
 //
 //   node e2e/perf/pan-bench.mjs URL TOKEN PROJECT SLIDE [--mbps 50] [--rtt 40]
 //     [--zooms 0.04,0.12,0.5] [--speed 600] [--width 1440 --height 900 --dpr 2]
+//     [--dist crates/patina-app/dist]
+//
+// --dist serves the viewer from a local web build (trunk build) in place
+// of the site's own, so a change can be measured against the site's data
+// before it is deployed. Build with data-wasm-opt="0" in index.html to keep
+// function names in the profile.
 //
 // Headless Chromium draws on a software GPU, so its frame times are slower
 // than a laptop's; the split of main-thread time (wasm, js, gc) is not.
@@ -11,7 +17,7 @@
 // URL is the server, TOKEN an API token (for a one-time sign-in link), or
 // - for a site anyone can view, such as https://patina.bio.
 // e2e/perf/orion-server.sh starts a server with the ORION slide.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -46,6 +52,17 @@ try {
     viewport: { width: Number(opt("width", "1440")), height: Number(opt("height", "900")) },
     deviceScaleFactor: Number(opt("dpr", "2")),
   });
+  const dist = opt("dist", "");
+  if (dist) {
+    const types = { js: "text/javascript", wasm: "application/wasm", html: "text/html", css: "text/css" };
+    await context.route(`${url}/app/**`, (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/app\/?/, "") || "index.html";
+      const file = `${dist}/${path}`;
+      if (!existsSync(file)) return route.continue();
+      const ext = path.split(".").pop();
+      return route.fulfill({ body: readFileSync(file), contentType: types[ext] || "application/octet-stream" });
+    });
+  }
   const page = await context.newPage();
   page.on("pageerror", (e) => console.error("page error:", String(e)));
   await page.goto(url + link.path);
