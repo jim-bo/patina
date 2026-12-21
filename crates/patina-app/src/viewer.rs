@@ -171,6 +171,23 @@ fn start_mcp_http(
 /// An automation command and where to send its reply (socket clients).
 type AutoJob = (Cmd, Option<Sender<String>>);
 
+/// A command waiting, in the browser, for the replies its reads need; it
+/// runs again once they are here (see `patina_remote::http::deferring`).
+enum Deferred {
+    Auto(AutoJob, Source),
+    Ui(annotate::Edit),
+}
+
+/// Commands that open a project or slide: in the browser they wait for
+/// the server without holding up the page, so the view keeps moving.
+fn defers(id: &str) -> bool {
+    cfg!(target_arch = "wasm32")
+        && matches!(
+            id,
+            "server.open-project" | "project.open-slide" | "workflow.tasks"
+        )
+}
+
 /// Sends automation commands, each with a channel for its reply, to the
 /// viewer (see [`ViewerApp::agent_channel`]).
 pub type AgentSender = Sender<(Cmd, Option<Sender<String>>)>;
@@ -367,20 +384,24 @@ impl OpenSlide {
         let overview_job = spawn_overview(ctx, &source, &displays);
         let stats_job = (!source.info().channels.is_rgb()).then(|| {
             let s = source.clone();
-            Job::spawn(ctx, move || {
-                block_on(patina_core::channel_stats(s.as_ref())).map_err(|e| e.to_string())
+            Job::spawn_async(ctx, move || async move {
+                patina_core::channel_stats(s.as_ref())
+                    .await
+                    .map_err(|e| e.to_string())
             })
         });
         let s2 = source.clone();
-        let assoc_job = Job::spawn(ctx, move || {
-            ["label", "macro"]
-                .into_iter()
-                .filter(|n| s2.info().associated.iter().any(|a| a == n))
-                .map(|n| {
-                    let d = overview::associated(s2.as_ref(), n).map(|d| overview::shrink(d, 512));
-                    (n.to_owned(), d)
-                })
-                .collect()
+        let assoc_job = Job::spawn_async(ctx, move || async move {
+            let mut out = Vec::new();
+            for n in ["label", "macro"] {
+                if s2.info().associated.iter().any(|a| a == n) {
+                    let d = overview::associated_async(s2.as_ref(), n)
+                        .await
+                        .map(|d| overview::shrink(d, 512));
+                    out.push((n.to_owned(), d));
+                }
+            }
+            out
         });
         Self {
             loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
@@ -542,7 +563,9 @@ fn spawn_overview(
     displays: &[ChannelDisplay],
 ) -> Job<Result<Decoded, String>> {
     let (s, d) = (source.clone(), displays.to_vec());
-    Job::spawn(ctx, move || overview::build_overview(s.as_ref(), &d))
+    Job::spawn_async(ctx, move || async move {
+        overview::build_overview_async(s.as_ref(), &d).await
+    })
 }
 
 /// Rolling frame-time statistics for the status bar.
@@ -683,6 +706,8 @@ struct State {
     saved_at: Option<f64>,
     slide: Option<OpenSlide>,
     renderer: Option<TileRenderer>,
+    /// Cell outlines kept on the GPU (see `outlines`).
+    outlines: Option<crate::outlines::OutlineGpu>,
     adjust: DisplayAdjust,
     hidden: HashSet<Layer>,
     /// Detection panels the person had open that a slide without
@@ -2031,10 +2056,17 @@ impl State {
             if open.slide != slide || s.detections.generation() != open.saved_detections {
                 return;
             }
+            // Where nothing is saved back, no save of ours can come back
+            // to tell apart; hashing every byte would only hold up the page.
+            let read_only = !p.access.allows(patina_core::Action::Annotate);
             match result.and_then(|b| {
                 b.map(|b| {
-                    patina_core::Detections::decode(&b)
-                        .map(|d| (d, patina_core::Detections::fingerprint(&b)))
+                    patina_core::Detections::decode(&b).map(|d| {
+                        (
+                            d,
+                            (!read_only).then(|| patina_core::Detections::fingerprint(&b)),
+                        )
+                    })
                 })
                 .transpose()
             }) {
@@ -2042,7 +2074,7 @@ impl State {
                     d.bump_generation_past(s.detections.generation());
                     s.detections = d;
                     open.saved_detections = s.detections.generation();
-                    open.detections_fingerprint = Some(fingerprint);
+                    open.detections_fingerprint = fingerprint;
                     Ok(true)
                 }
                 Ok(None) => Ok(false),
@@ -2773,12 +2805,15 @@ impl Viewer for State {
         let slide = slide.to_owned();
         let record =
             crate::loader::block_on(store.get_slide(&id, &slide)).map_err(|e| e.to_string())?;
-        let source = p
-            .open_slide(&record.uri)
-            .map_err(|e| format!("Could not open {}: {e}", record.name))?;
-        let saved = crate::loader::block_on(store.load_annotations(&id, &slide))
-            .map_err(|e| e.to_string())?;
+        // Every read before any error counts, and before anything changes:
+        // in the browser this runs again until all their replies are here
+        // (`http::deferring`), so they are started together.
+        let source = p.open_slide(&record.uri);
+        let saved = crate::loader::block_on(store.load_annotations(&id, &slide));
         let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
+        let notes = crate::loader::block_on(store.load_notes(&id, &slide));
+        let source = source.map_err(|e| format!("Could not open {}: {e}", record.name))?;
+        let saved = saved.map_err(|e| e.to_string())?;
         // The browser fetches detections after the slide shows: the page
         // would otherwise wait on them with nothing drawn.
         #[cfg(target_arch = "wasm32")]
@@ -2819,7 +2854,7 @@ impl Viewer for State {
         if let Some(d) = detections {
             s.detections = d;
         }
-        match crate::loader::block_on(store.load_notes(&id, &slide)) {
+        match notes {
             Ok(Some(json)) => match patina_core::notes::NoteSet::decode(&json) {
                 Ok(set) => s.notes.set = set,
                 Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
@@ -2892,6 +2927,19 @@ impl Viewer for State {
         let _ = (later, slide);
         // For the server's home page ("Continue", "Recent slides"); a
         // failure here is not the person's problem.
+        // The browser sends it in the background, as nothing waits on it.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(p) = &self.project
+            && let Some(o) = &p.open
+        {
+            let (store, id, slide) = (p.store.clone(), p.id.clone(), o.slide.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Err(e) = store.slide_opened(&id, &slide).await {
+                    log::debug!("could not record the open: {e}");
+                }
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(p) = &self.project
             && let Some(o) = &p.open
             && let Err(e) = crate::loader::block_on(p.store.slide_opened(&p.id, &o.slide))
@@ -3992,6 +4040,8 @@ pub struct ViewerApp {
     idle_frames: u32,
     /// Commands from the canvas, toolbar and panels, run after the frame's UI.
     pending: Vec<annotate::Edit>,
+    /// An opening command waiting for the server (browser only).
+    deferred: Option<Deferred>,
     /// Running without a window (`--headless`): the driver renders frames.
     headless: bool,
     /// Set by the `quit` command; the headless driver stops on it.
@@ -4033,6 +4083,10 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         patina_phi::register_versions();
         let renderer = cc.wgpu_render_state.as_ref().map(TileRenderer::new);
+        let outlines = cc
+            .wgpu_render_state
+            .as_ref()
+            .map(crate::outlines::OutlineGpu::new);
         if renderer.is_none() {
             log::error!("Patina needs the wgpu renderer; slides cannot be drawn");
         }
@@ -4076,6 +4130,7 @@ impl ViewerApp {
                 saved_at: None,
                 slide: None,
                 renderer,
+                outlines,
                 adjust: options.adjust.unwrap_or_default().clamped(),
                 hidden,
                 put_away: Vec::new(),
@@ -4184,6 +4239,7 @@ impl ViewerApp {
             auto: Automation::default(),
             idle_frames: 0,
             pending: Vec::new(),
+            deferred: None,
             headless: options.headless,
             quit: false,
             about: false,
@@ -6819,6 +6875,7 @@ impl ViewerApp {
                 !st.hidden.contains(&Layer::DetectionFill),
                 st.draw.opacity,
                 &st.det_filter,
+                st.outlines.as_mut(),
             );
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
@@ -7549,6 +7606,9 @@ impl ViewerApp {
         if let Some(rx) = &self.auto.rx {
             self.auto.queue.extend(rx.try_iter());
         }
+        if !self.poll_deferred(ctx) {
+            return;
+        }
         loop {
             if let Some(((cmd, _), started)) = &self.auto.current {
                 let now = ctx.input(|i| i.time);
@@ -7638,6 +7698,19 @@ impl ViewerApp {
                     } else {
                         Source::Script
                     };
+                    if let Cmd::Run(id, _) = &cmd
+                        && defers(id)
+                    {
+                        let (result, missed) =
+                            patina_remote::http::deferring(|| self.execute(&cmd, source));
+                        if missed {
+                            self.deferred = Some(Deferred::Auto((cmd, reply), source));
+                            break;
+                        }
+                        patina_remote::http::forget();
+                        self.finish(ctx, &cmd, reply, result);
+                        continue;
+                    }
                     let result = self.execute(&cmd, source);
                     self.finish(ctx, &cmd, reply, result);
                 }
@@ -7646,6 +7719,45 @@ impl ViewerApp {
         if self.auto.active() {
             ctx.request_repaint();
         }
+    }
+
+    /// Run the waiting opening command again once its replies are here.
+    /// True when nothing is waiting any more, so other commands may run.
+    fn poll_deferred(&mut self, ctx: &egui::Context) -> bool {
+        if self.deferred.is_none() {
+            return true;
+        }
+        if patina_remote::http::in_flight() > 0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            return false;
+        }
+        match self.deferred.take().expect("checked") {
+            Deferred::Auto((cmd, reply), source) => {
+                let (result, missed) =
+                    patina_remote::http::deferring(|| self.execute(&cmd, source));
+                if missed {
+                    self.deferred = Some(Deferred::Auto((cmd, reply), source));
+                    ctx.request_repaint();
+                    return false;
+                }
+                patina_remote::http::forget();
+                self.finish(ctx, &cmd, reply, result);
+            }
+            Deferred::Ui((id, args)) => {
+                let (r, missed) =
+                    patina_remote::http::deferring(|| self.invoke(id, &args, Source::User));
+                if missed {
+                    self.deferred = Some(Deferred::Ui((id, args)));
+                    ctx.request_repaint();
+                    return false;
+                }
+                patina_remote::http::forget();
+                if let Err(e) = r {
+                    self.state.notice = Some(e);
+                }
+            }
+        }
+        true
     }
 
     fn finish(
@@ -9285,8 +9397,26 @@ impl eframe::App for ViewerApp {
         self.shortcuts(&ctx, typing);
         #[cfg(target_os = "macos")]
         self.native_menu_frame(&ctx);
-        for (id, args) in std::mem::take(&mut self.pending) {
-            self.invoke_ui(id, &args);
+        if self.poll_deferred(&ctx) {
+            let mut list = std::mem::take(&mut self.pending).into_iter();
+            while let Some((id, args)) = list.next() {
+                if !defers(id) {
+                    self.invoke_ui(id, &args);
+                    continue;
+                }
+                let (r, missed) =
+                    patina_remote::http::deferring(|| self.invoke(id, &args, Source::User));
+                if missed {
+                    // The rest wait their turn behind it.
+                    self.deferred = Some(Deferred::Ui((id, args)));
+                    self.pending.extend(list);
+                    break;
+                }
+                patina_remote::http::forget();
+                if let Err(e) = r {
+                    self.state.notice = Some(e);
+                }
+            }
         }
         let now = ctx.input(|i| i.time);
         if let Some(n) = self.state.notice.take() {

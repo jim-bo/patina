@@ -908,6 +908,7 @@ pub fn paint(
     fill: bool,
     opacity: f32,
     filter: &DetectionFilter,
+    gpu: Option<&mut crate::outlines::OutlineGpu>,
 ) {
     if dets.is_empty() {
         return;
@@ -946,6 +947,25 @@ pub fn paint(
             }
             painter.add(top);
         }
+        return;
+    }
+    // Outlines kept on the GPU between frames; Explore's faded selection
+    // recolours every cell, so it is drawn here as before.
+    if let Some(gpu) = gpu
+        && cells.count() <= 1
+    {
+        gpu.paint(painter, dets, classes, vp, screen, fill, opacity, filter);
+        let mut top = egui::Mesh::default();
+        let line =
+            |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
+        for i in dets.selected().into_iter().chain(cells.iter()) {
+            let d = &dets.items()[i];
+            if d.is_cell() {
+                ring_quads(&mut top, &line(&d.cell), 2.0, SELECTED);
+            }
+            ring_quads(&mut top, &line(&d.nucleus), 2.0, SELECTED);
+        }
+        painter.add(top);
         return;
     }
     let mut idx = dets.in_rect(rect);
@@ -2081,7 +2101,9 @@ mod tests {
                 let t = std::time::Instant::now();
                 let _ = ctx.run_ui(Default::default(), |ui| {
                     let painter = ui.ctx().layer_painter(egui::LayerId::background());
-                    paint(&painter, &dets, &classes, &vp, screen, true, 1.0, &filter);
+                    paint(
+                        &painter, &dets, &classes, &vp, screen, true, 1.0, &filter, None,
+                    );
                 });
                 times.push(t.elapsed().as_secs_f64() * 1000.0);
             }

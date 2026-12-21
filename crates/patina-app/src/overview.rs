@@ -3,7 +3,7 @@
 use patina_core::{ChannelDisplay, SlideInfo, TileKey, TileSource};
 
 use crate::decode::{Decoded, decode};
-use crate::loader::{block_on, load_rgba};
+use crate::loader::{block_on, read_async};
 
 /// Longest edge of the overview image, in pixels.
 pub const OVERVIEW_PX: u32 = 320;
@@ -40,10 +40,21 @@ pub fn build_overview(
     source: &dyn TileSource,
     displays: &[ChannelDisplay],
 ) -> Result<Decoded, String> {
+    block_on(build_overview_async(source, displays))
+}
+
+/// [`build_overview`] as a future: in the browser its reads are `fetch`es,
+/// so the page keeps drawing while they are out.
+pub async fn build_overview_async(
+    source: &dyn TileSource,
+    displays: &[ChannelDisplay],
+) -> Result<Decoded, String> {
     let info = source.info();
     let Some(level) = overview_level(info) else {
         if info.associated.iter().any(|a| a == "thumbnail") {
-            return associated(source, "thumbnail").map(|d| shrink(d, OVERVIEW_PX));
+            return associated_async(source, "thumbnail")
+                .await
+                .map(|d| shrink(d, OVERVIEW_PX));
         }
         return Err("slide too large for an overview and has no thumbnail".into());
     };
@@ -55,7 +66,7 @@ pub fn build_overview(
     for row in 0..rows {
         for col in 0..cols {
             let key = TileKey::new(level, col, row);
-            let mut d = load_rgba(source, key, displays)?;
+            let mut d = decode(read_async(source, key, displays).await?, false, displays)?;
             d.mips.truncate(1);
             let img = image::RgbaImage::from_raw(d.width, d.height, d.mips.swap_remove_first())
                 .ok_or("bad tile buffer")?;
@@ -88,8 +99,8 @@ impl SwapRemoveFirst for Vec<Vec<u8>> {
 }
 
 /// Read an associated image such as `label` or `macro`.
-pub fn associated(source: &dyn TileSource, name: &str) -> Result<Decoded, String> {
-    let tile = block_on(source.associated(name)).map_err(|e| e.to_string())?;
+pub async fn associated_async(source: &dyn TileSource, name: &str) -> Result<Decoded, String> {
+    let tile = source.associated(name).await.map_err(|e| e.to_string())?;
     decode(tile, false, &[])
 }
 

@@ -258,6 +258,38 @@ pub struct Session {
     pub opener: Option<Opener>,
     /// The server connection, for server projects: analysis can run there.
     pub server: Option<Arc<patina_remote::ServerStore>>,
+    /// A reload of the project's lists under way (browser: never blocks).
+    refreshing: Option<Job<patina_core::Result<Listing>>>,
+    /// Thumbnails on their way from the store (browser: never blocks).
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    thumb_loads: HashMap<SlideId, Job<Option<Vec<u8>>>>,
+}
+
+/// What [`Session::refresh`] reads from the store.
+struct Listing {
+    info: Option<ProjectInfo>,
+    slides: Vec<Slide>,
+    datasets: Vec<Dataset>,
+    tags: Vec<Tag>,
+    access: patina_core::Access,
+}
+
+/// Read the project's lists from the store.
+async fn read_listing(store: Arc<dyn ProjectStore>, id: ProjectId) -> patina_core::Result<Listing> {
+    // Every read is made before any error counts: in the browser, opening a
+    // project then starts them all at once (`http::deferring`).
+    let projects = store.list_projects().await;
+    let slides = store.query_slides(&id, &SlideQuery::default()).await;
+    let datasets = store.list_datasets(&id).await;
+    let tags = store.list_tags(&id).await;
+    let access = store.access(&id).await;
+    Ok(Listing {
+        info: projects?.into_iter().find(|p| p.id == id),
+        slides: slides?,
+        datasets: datasets?,
+        tags: tags?,
+        access: access?,
+    })
 }
 
 /// What the browser calls things: a project's datasets, or the library's
@@ -339,6 +371,8 @@ impl Session {
             server_url: None,
             opener: None,
             server: None,
+            refreshing: None,
+            thumb_loads: HashMap::new(),
         };
         s.refresh();
         Ok(s)
@@ -353,21 +387,30 @@ impl Session {
     /// Reload slides, datasets and tags from the store.
     pub fn refresh(&mut self) {
         self.dirty = false;
-        let r = (|| -> patina_core::Result<()> {
-            if let Some(p) = block_on(self.store.list_projects())?
-                .into_iter()
-                .find(|p| p.id == self.id)
-            {
-                self.info = p;
+        let r = block_on(read_listing(self.store.clone(), self.id.clone()));
+        self.apply_listing(r);
+    }
+
+    /// Reload in the background; [`Session::poll`] takes the lists in.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub fn refresh_in_background(&mut self, ctx: &egui::Context) {
+        self.dirty = false;
+        let (store, id) = (self.store.clone(), self.id.clone());
+        self.refreshing = Some(Job::spawn_async(ctx, move || read_listing(store, id)));
+    }
+
+    fn apply_listing(&mut self, r: patina_core::Result<Listing>) {
+        match r {
+            Ok(l) => {
+                if let Some(p) = l.info {
+                    self.info = p;
+                }
+                self.slides = l.slides;
+                self.datasets = l.datasets;
+                self.tags = l.tags;
+                self.access = l.access;
             }
-            self.slides = block_on(self.store.query_slides(&self.id, &SlideQuery::default()))?;
-            self.datasets = block_on(self.store.list_datasets(&self.id))?;
-            self.tags = block_on(self.store.list_tags(&self.id))?;
-            self.access = block_on(self.store.access(&self.id))?;
-            Ok(())
-        })();
-        if let Err(e) = r {
-            self.last_error = Some(e.to_string());
+            Err(e) => self.last_error = Some(e.to_string()),
         }
         // Drop thumbnails of slides that went or lost theirs.
         let keep: std::collections::HashSet<&str> = self
@@ -472,7 +515,21 @@ impl Session {
         *budget -= 1;
         let png = match local {
             Some(png) => png.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
             None => block_on(self.store.thumbnail(&self.id, &slide.id)).ok()??,
+            // The browser asks in the background and shows it once here.
+            #[cfg(target_arch = "wasm32")]
+            None => {
+                let job = self.thumb_loads.entry(slide.id.clone()).or_insert_with(|| {
+                    let (store, id, sid) = (self.store.clone(), self.id.clone(), slide.id.clone());
+                    Job::spawn_async(ctx, move || async move {
+                        store.thumbnail(&id, &sid).await.ok().flatten()
+                    })
+                });
+                let png = job.take()?;
+                self.thumb_loads.remove(&slide.id);
+                png?
+            }
         };
         let img = image::load_from_memory(&png).ok()?.to_rgba8();
         let (w, h) = img.dimensions();
@@ -512,7 +569,18 @@ impl Session {
             }
             self.dirty = true;
         }
+        if let Some(r) = self.refreshing.as_mut().and_then(Job::take) {
+            self.refreshing = None;
+            self.apply_listing(r);
+        }
         if self.dirty {
+            // The browser reloads without holding up the page; the lists
+            // shown meanwhile are the ones from before.
+            #[cfg(target_arch = "wasm32")]
+            if self.refreshing.is_none() {
+                self.refresh_in_background(ctx);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
             self.refresh();
         }
         // Reading new slides records their details and a thumbnail, which
@@ -529,8 +597,11 @@ impl Session {
                     && patina_phi::record::status(s).is_none()
                     && crate::phi::is_local_file(&s.uri)
             };
+            // In the browser every slide is the server's, which makes its
+            // own thumbnails; reading tiles here would hold up the page.
             #[cfg(target_arch = "wasm32")]
-            let check_phi = |_: &Slide| false;
+            let todo: Vec<(SlideId, String, bool)> = Vec::new();
+            #[cfg(not(target_arch = "wasm32"))]
             let todo: Vec<(SlideId, String, bool)> = self
                 .slides
                 .iter()

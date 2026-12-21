@@ -39,6 +39,7 @@ mod multiplex_ui;
 mod nav;
 mod notes;
 mod objects;
+mod outlines;
 mod overview;
 mod palette;
 #[cfg(not(target_arch = "wasm32"))]

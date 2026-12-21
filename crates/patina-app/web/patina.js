@@ -492,6 +492,97 @@
     }
   });
 
+  // ---- tile decoding off the main thread ----
+  //
+  // window.patinaDecodeImage(bytes, grey): a JPEG or PNG tile decoded by
+  // the browser's own decoder in a worker, so a screenful of tiles
+  // arriving at once never stalls panning or zooming. Resolves to
+  // {width, height, mips}: for grey, one plane of width*height bytes (the
+  // first colour channel); otherwise RGBA rows for the full size and each
+  // half size down to 1x1 (box filter, as decode.rs's `half`). The viewer
+  // falls back to decoding itself where workers or OffscreenCanvas are
+  // missing.
+  const decodeSource = `
+    function half(src, w, h) {
+      const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1);
+      const out = new Uint8Array(nw * nh * 4);
+      let o = 0;
+      for (let y = 0; y < nh; y++) {
+        const y0 = Math.min(2 * y, h - 1) * w, y1 = Math.min(2 * y + 1, h - 1) * w;
+        for (let x = 0; x < nw; x++) {
+          const x0 = Math.min(2 * x, w - 1), x1 = Math.min(2 * x + 1, w - 1);
+          const a = (y0 + x0) * 4, b = (y0 + x1) * 4, c = (y1 + x0) * 4, d = (y1 + x1) * 4;
+          for (let k = 0; k < 4; k++) out[o++] = (src[a + k] + src[b + k] + src[c + k] + src[d + k] + 2) >> 2;
+        }
+      }
+      return out;
+    }
+    onmessage = async (ev) => {
+      const { id, bytes, grey } = ev.data;
+      try {
+        const bmp = await createImageBitmap(new Blob([bytes]), {
+          colorSpaceConversion: "none",
+          premultiplyAlpha: "none",
+        });
+        const w = bmp.width, h = bmp.height;
+        const ctx = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(bmp, 0, 0);
+        bmp.close();
+        const rgba = new Uint8Array(ctx.getImageData(0, 0, w, h).data.buffer);
+        let mips;
+        if (grey) {
+          const g = new Uint8Array(w * h);
+          for (let i = 0; i < g.length; i++) g[i] = rgba[i * 4];
+          mips = [g];
+        } else {
+          mips = [rgba];
+          let cw = w, ch = h;
+          while (cw > 1 || ch > 1) {
+            mips.push(half(mips[mips.length - 1], cw, ch));
+            cw = Math.max(1, cw >> 1);
+            ch = Math.max(1, ch >> 1);
+          }
+        }
+        postMessage({ id, width: w, height: h, mips }, mips.map((m) => m.buffer));
+      } catch (e) {
+        postMessage({ id, error: String(e) });
+      }
+    };
+  `;
+  const decoders = [];
+  const decoding = new Map();
+  let decodeSeq = 0;
+  function decoder() {
+    if (!decoders.length) {
+      const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+      const src = URL.createObjectURL(new Blob([decodeSource], { type: "text/javascript" }));
+      for (let i = 0; i < n; i++) {
+        const w = new Worker(src);
+        w.busy = 0;
+        w.onmessage = (ev) => {
+          w.busy--;
+          const p = decoding.get(ev.data.id);
+          decoding.delete(ev.data.id);
+          if (!p) return;
+          if (ev.data.error) p.reject(new Error(ev.data.error));
+          else p.resolve(ev.data);
+        };
+        decoders.push(w);
+      }
+    }
+    return decoders.reduce((a, b) => (b.busy < a.busy ? b : a));
+  }
+  if (typeof Worker === "function" && typeof OffscreenCanvas === "function" && typeof createImageBitmap === "function") {
+    window.patinaDecodeImage = (bytes, grey) =>
+      new Promise((resolve, reject) => {
+        const id = ++decodeSeq;
+        decoding.set(id, { resolve, reject });
+        const w = decoder();
+        w.busy++;
+        w.postMessage({ id, bytes, grey: !!grey }, [bytes.buffer]);
+      });
+  }
+
   // ---- start ----
 
   async function connect(b) {
