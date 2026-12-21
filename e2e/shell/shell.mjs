@@ -224,6 +224,40 @@ try {
     };
   }
 
+  // ---- the shell when someone spends a moment on Home first ----
+  // The viewer downloads and compiles in the background from Home, so the
+  // first slide opens without that wait; a second visit takes the wasm
+  // from the browser's cache (the server marks it immutable).
+  {
+    const { page, bytes } = await freshPage();
+    const t0 = performance.now();
+    await page.goto(`${origin}/app/shell/#sign-in=${await signInCode()}`);
+    await page.getByRole("link", { name: /^Shell spike/ }).waitFor({ timeout: 60000 });
+    await waitFor(page, () => performance.getEntriesByType("resource").some((e) => e.name.endsWith("_bg.wasm") && e.responseEnd > 0));
+    const preloaded = ms(t0);
+    await page.getByRole("link", { name: /^Shell spike/ }).click();
+    const t1 = performance.now();
+    await page.getByRole("link", { name: "Synthetic H&E" }).click();
+    await waitFor(page, () => window.patina?.page?.()?.place?.slide_name);
+    await page.evaluate(() => window.patina.call("wait"));
+    const slideFromClick = ms(t1);
+    const firstBytes = bytes();
+
+    const t2 = performance.now();
+    await page.reload();
+    await waitFor(page, () => window.patina?.page?.()?.place?.slide_name);
+    await page.evaluate(() => window.patina.call("wait"));
+    const reloadSlide = ms(t2);
+    const reloadBytes = bytes() - firstBytes;
+    check(reloadBytes < 2e6, `the reload downloaded ${MB(reloadBytes)} MB: the wasm was not cached`);
+    results.shell_preloaded = {
+      wasm_preloaded_ms: preloaded,
+      slide_from_click_ms: slideFromClick,
+      reload_slide_ms: reloadSlide,
+      reload_bytes_mb: MB(reloadBytes),
+    };
+  }
+
   // ---- phone ----
   {
     const { page } = await freshPage({ width: 390, height: 844 });

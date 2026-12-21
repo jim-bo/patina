@@ -18,6 +18,8 @@ export const viewer = $state({
   page: null,
   /// Milliseconds from asking for the viewer to its first frame.
   startMs: null,
+  /// Milliseconds the background download and compile took.
+  preloadMs: null,
 });
 
 let starting = null;
@@ -61,6 +63,34 @@ async function fetchWasm(url) {
   return new Response(stream, { headers: { "content-type": "application/wasm" } });
 }
 
+let preload = null;
+
+/// Download and compile the viewer in the background, without starting
+/// it: the shell calls this as soon as Home has drawn, so that by the time
+/// someone opens a slide the wasm is ready. The browser compiles while it
+/// downloads, off the main thread, and the server marks the hashed file as
+/// immutable, so later visits take it from the cache. Skipped when the
+/// browser asks to save data.
+export function preloadViewer() {
+  if (preload) return preload;
+  if (navigator.connection?.saveData) return null;
+  const t0 = performance.now();
+  preload = (async () => {
+    const { js, wasm } = await findBuild();
+    const [glue, module] = await Promise.all([
+      import(/* @vite-ignore */ js),
+      WebAssembly.compileStreaming(fetchWasm(wasm)),
+    ]);
+    viewer.preloadMs = Math.round(performance.now() - t0);
+    return { glue, module };
+  })().catch((e) => {
+    console.warn("Patina: could not preload the viewer", e);
+    preload = null;
+    return null;
+  });
+  return preload;
+}
+
 /// Start the viewer on `canvas` (once). Resolves to window.patina.
 export function startViewer(canvas) {
   if (starting) return starting;
@@ -68,10 +98,13 @@ export function startViewer(canvas) {
   viewer.status = "loading";
   const t0 = performance.now();
   starting = (async () => {
-    const { js, wasm } = await findBuild();
+    const ready = (await preloadViewer()) ?? (await (async () => {
+      const { js, wasm } = await findBuild();
+      return { glue: await import(/* @vite-ignore */ js), module: fetchWasm(wasm) };
+    })());
     await loadScript("/app/patina.js");
-    const bindings = await import(/* @vite-ignore */ js);
-    await bindings.default({ module_or_path: fetchWasm(wasm) });
+    const bindings = ready.glue;
+    await bindings.default({ module_or_path: ready.module });
     window.wasmBindings = bindings;
     dispatchEvent(new CustomEvent("TrunkApplicationStarted"));
     const patina = await window.patina.ready;

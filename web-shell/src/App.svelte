@@ -8,6 +8,7 @@
   import Home from "./pages/Home.svelte";
   import Project from "./pages/Project.svelte";
   import Viewer from "./pages/Viewer.svelte";
+  import { preloadViewer } from "./lib/viewer.svelte.js";
 
   let me = $state(null);
   let projects = $state([]);
@@ -23,6 +24,10 @@
       await takeSignInCode();
       me = await api("/me");
       projects = await api("/projects");
+      // Once the page has drawn, fetch and compile the viewer in the
+      // background so the first slide opens without the wait.
+      const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 300));
+      idle(() => preloadViewer());
     } catch (e) {
       if (e instanceof SignInNeeded) goToSignIn();
       else failed = String(e.message || e);
