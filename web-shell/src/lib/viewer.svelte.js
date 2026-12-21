@@ -152,5 +152,10 @@ export async function openSlide(project, slide, view) {
   const cur = patina.page()?.place || {};
   if (cur.slide !== slide || cur.browser) await run("project.open-slide", { slide });
   await patina.call("wait", {});
+  // Opening finishes in the background on the web: set the view once the
+  // slide is drawn.
+  for (let i = 0; i < 600 && !(patina.page()?.slide && patina.page()?.place?.view); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
   if (view) await run("view.set", { center: [view[0], view[1]], zoom: view[2] });
 }
