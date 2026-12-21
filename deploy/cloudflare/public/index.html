@@ -289,6 +289,7 @@
 
 <script type="module">
 import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas, slideOverlay } from "./look/look.js";
+import { track, trackOnce } from "./track.js";
 {
   const $ = (id) => document.getElementById(id);
   const enc = encodeURIComponent;
@@ -406,14 +407,33 @@ import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas, slideOverlay }
     open.textContent = small.matches ? "Full screen" : "Open in the viewer";
     open.hidden = false;
     hint.textContent = small.matches ? "Pinch to zoom" : `Drag · ${zoomHint}`;
+    open.addEventListener("click", () =>
+      track("hero_open", { project: pick.p.id, slide: pick.s.id, where: "front", detail: small.matches ? "look" : "app" }),
+    );
     try {
       await viewer.open(imageId(pick.s.uri));
       await viewer.focusTissue(4).catch(() => {});
+      // Count a visitor zooming the hero, and zooming it close.
+      const start = viewer.scale;
+      const ids = { project: pick.p.id, slide: pick.s.id, where: "front" };
+      viewer.onPaint = () => {
+        if (viewer.scale > start * 1.5) trackOnce("hero_zoom", "", ids);
+        if (viewer.scale >= 0.5) trackOnce("deep_zoom", pick.s.id, ids);
+      };
       slideOverlay("", pick.p.id, pick.s.id).then((o) => o && viewer.setOverlay(o));
       live.style.backgroundImage = "none";
     } catch {
       viewer.destroy();
     }
+  }
+
+  // Count which example people open, and which download they pick.
+  $("gallery").addEventListener("click", (e) => {
+    const a = e.target.closest("a.slide");
+    if (a) track("showcase_open", { project: a.dataset.project, slide: a.dataset.slide, where: "front", detail: small.matches ? "look" : "app" });
+  });
+  for (const a of document.querySelectorAll('a[href$="/releases/latest"]')) {
+    a.addEventListener("click", () => track("download", { where: "front", detail: "mac" }));
   }
 
   small.addEventListener("change", () => {

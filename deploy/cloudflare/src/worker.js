@@ -14,6 +14,10 @@
 //                one instance per image, asked for tiles not cached yet
 //   TILE_ORIGIN  optional, instead: a patina-server with [slides]
 //                public_tiles on, asked for tiles not cached yet
+//   EVENTS       optional: a Workers Analytics Engine dataset for usage
+//                counts (src/usage.js); without it nothing is counted
+
+import { postEvent, record } from "./usage.js";
 
 const FORMAT = 1;
 const MANIFEST_TTL_MS = 30_000;
@@ -135,6 +139,7 @@ async function tile(request, env, ctx, m, match, url) {
       headers: {
         "content-type": tileType(hit.httpMetadata?.contentType, bytes),
         "cache-control": TILE_CACHE,
+        "x-patina-tile": "stored",
       },
     });
   }
@@ -163,7 +168,7 @@ async function tile(request, env, ctx, m, match, url) {
   const bytes = await res.arrayBuffer();
   ctx.waitUntil(env.TILES.put(key, bytes, { httpMetadata: { contentType: type } }));
   return new Response(request.method === "HEAD" ? null : bytes, {
-    headers: { "content-type": type, "cache-control": TILE_CACHE },
+    headers: { "content-type": type, "cache-control": TILE_CACHE, "x-patina-tile": "rendered" },
   });
 }
 
@@ -172,9 +177,15 @@ async function api(request, env, ctx) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   // The viewer notes which slides were opened, for a server's home page;
   // a view-only site keeps nothing, and that is not an error.
-  if (request.method === "POST" && /^\/api\/v1\/projects\/[^/]+\/slides\/[^/]+\/opened$/.test(path)) {
+  // It is counted, though, as the full viewer opening a slide.
+  const opened = path.match(/^\/api\/v1\/projects\/([^/]+)\/slides\/([^/]+)\/opened$/);
+  if (request.method === "POST" && opened) {
+    const id = (s) => decodeURIComponent(s).slice(0, 80);
+    record(env, request, "viewer_open", { project: id(opened[1]), slide: id(opened[2]), where: "app" });
     return new Response(null, { status: 204 });
   }
+  // Usage events from the front page and the quick look (src/usage.js).
+  if (request.method === "POST" && path === "/api/v1/events") return postEvent(request, env);
   if (request.method !== "GET" && request.method !== "HEAD") {
     return error(405, "read_only", "This site is view-only: you can look, but not change anything", {
       allow: "GET, HEAD",
@@ -190,8 +201,13 @@ async function api(request, env, ctx) {
     // no R2 read.
     const edge = typeof caches !== "undefined" && request.method === "GET" ? caches.default : null;
     const cached = edge && (await edge.match(request));
-    if (cached) return cached;
+    const full = t[2] === "0" && request.method === "GET";
+    if (cached) {
+      if (full) record(env, request, "full_res_tile", { detail: "edge" });
+      return cached;
+    }
     const res = await tile(request, env, ctx, m, t, url);
+    if (full && res.status === 200) record(env, request, "full_res_tile", { detail: res.headers.get("x-patina-tile") ?? "" });
     if (edge && res.status === 200) ctx.waitUntil(edge.put(request, res.clone()));
     return res;
   }
