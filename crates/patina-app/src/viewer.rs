@@ -1719,14 +1719,6 @@ impl State {
             open.dirty_since = None;
             return;
         }
-        let since = *open.dirty_since.get_or_insert(now);
-        if !force && now - since < 1.0 {
-            return;
-        }
-        let mut error = None;
-        let mut merged_note = None;
-        let mut offline = None;
-        let mut replaced_note = None;
         // Where the user may not annotate (a read-only group, a view-only
         // site) there is nothing to save: the annotation guard already put
         // back any change, so what moved is only selection and the like.
@@ -1737,6 +1729,29 @@ impl State {
                 return;
             }
         }
+        // Likewise detections and display settings this user may not save:
+        // they are not waiting to be saved, so the status bar must not say
+        // "Saving…" for them (it did for ever on the view-only site).
+        let may_annotate = p.access.allows(patina_core::Action::Annotate);
+        let may_organise = p.access.allows(patina_core::Action::Organise);
+        if !may_annotate {
+            open.saved_detections = det_generation;
+        }
+        if (!may_organise || !display_changed)
+            && generation == open.saved_generation
+            && det_generation == open.saved_detections
+        {
+            open.dirty_since = None;
+            return;
+        }
+        let since = *open.dirty_since.get_or_insert(now);
+        if !force && now - since < 1.0 {
+            return;
+        }
+        let mut error = None;
+        let mut merged_note = None;
+        let mut offline = None;
+        let mut replaced_note = None;
         if generation != open.saved_generation {
             let features = patina_core::geojson::export(&s.annotations);
             match crate::loader::block_on(p.store.save_annotations_via(
