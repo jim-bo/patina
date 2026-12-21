@@ -1061,8 +1061,8 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
     })
 }
 
-/// Browser sign-in: a login and password, or a one-time code from a
-/// sign-in link.
+/// Browser sign-in: a login and password, a one-time code from a
+/// sign-in link, or (`guest`, on a server with `[guests]`) a new guest.
 #[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct SessionLogin {
     #[serde(default)]
@@ -1071,6 +1071,9 @@ pub(crate) struct SessionLogin {
     password: String,
     #[serde(default)]
     code: Option<String>,
+    /// Try the server as a new guest instead of signing in.
+    #[serde(default)]
+    guest: bool,
     #[serde(default)]
     client: String,
 }
@@ -1208,6 +1211,7 @@ pub(crate) async fn session_login(
         )));
     }
     let user = match &b.code {
+        None if b.guest => st.new_guest(peer.map(|p| p.ip()))?,
         Some(code) => {
             let id = st.codes.remove(&auth::token_hash(code)).ok_or_else(|| {
                 ApiError::unauthorized("this sign-in link has expired or was used")
