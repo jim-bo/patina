@@ -194,6 +194,13 @@ pub fn open_uri(uri: &str) -> patina_core::Result<Arc<dyn TileSource>> {
     match uri {
         DEMO_URI => Ok(Arc::new(SyntheticSource::demo())),
         DEMO_MULTIPLEX_URI => Ok(Arc::new(SyntheticSource::demo_multiplex())),
+        uri if uri.starts_with(patina_core::SYNTHETIC_URI) => SyntheticSource::from_uri(uri)
+            .map(|s| Arc::new(s) as Arc<dyn TileSource>)
+            .ok_or_else(|| {
+                patina_core::PatinaError::Unsupported(format!(
+                    "{uri}: a synthetic slide is patina:synthetic?size=WxH[&channels=N][&tile=T]"
+                ))
+            }),
         path => patina_slide::open(path),
     }
 }
@@ -807,7 +814,11 @@ impl Server {
                 .allows(uri, false)
                 .map_err(ApiError::forbidden);
         }
-        if uri == DEMO_URI || uri == DEMO_MULTIPLEX_URI || user.admin {
+        if uri == DEMO_URI
+            || uri == DEMO_MULTIPLEX_URI
+            || SyntheticSource::is_synthetic_uri(uri)
+            || user.admin
+        {
             return Ok(());
         }
         let p = Path::new(uri)

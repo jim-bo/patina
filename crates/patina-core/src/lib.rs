@@ -67,7 +67,7 @@ pub use project::{
     TrashEntry,
 };
 pub use source::{LevelInfo, SlideInfo, Tile, TileData, TileFormat, TileKey, TileSource, WithInfo};
-pub use synthetic::SyntheticSource;
+pub use synthetic::{SYNTHETIC_URI, SyntheticCell, SyntheticSource};
 pub use transform::{DisplacementField, PointPair, Transform};
 pub use viewport::{Rect, Vec2, Viewport, VisibleTile};
 pub use views::{ChannelView, ViewChannel, minerva_views};

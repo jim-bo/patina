@@ -45,6 +45,9 @@ pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
         DEMO_MOVED_URI => return Ok(Arc::new(SyntheticSource::demo_moved())),
         _ => {}
     }
+    if let Some(s) = SyntheticSource::from_uri(uri) {
+        return Ok(Arc::new(s));
+    }
     // Object storage first: an https:// URL on S3 or GCS is a slide to
     // stream, not a Patina server.
     if is_stream_url(uri) {
@@ -607,6 +610,7 @@ fn scan_slide(
     };
     let reader = match uri {
         DEMO_URI | DEMO_MULTIPLEX_URI | DEMO_MOVED_URI => "synthetic".to_owned(),
+        u if SyntheticSource::is_synthetic_uri(u) => "synthetic".to_owned(),
         _ => info.vendor.clone().unwrap_or_else(|| "unknown".into()),
     };
     block_on(store.update_slide(
