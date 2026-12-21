@@ -44,7 +44,7 @@ is being built, `/app/` stays the egui version.
 
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
-[web-shell/README.md](../web-shell/README.md) for working on the shell and
+[web-shell/README.md](https://github.com/jim-bo/patina/blob/main/web-shell/README.md) for working on the shell and
 `e2e/shell/shell.mjs` for its end-to-end check.
 
 ## Signing in
