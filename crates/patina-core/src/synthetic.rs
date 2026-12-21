@@ -568,7 +568,14 @@ impl SyntheticSource {
                         .to_owned(),
                 );
             }
-            a.author = Some(if i.is_multiple_of(5) { "agent" } else { "synthetic" }.to_owned());
+            a.author = Some(
+                if i.is_multiple_of(5) {
+                    "agent"
+                } else {
+                    "synthetic"
+                }
+                .to_owned(),
+            );
             set.add(a);
             i += 1;
         }
