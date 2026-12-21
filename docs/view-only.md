@@ -202,6 +202,8 @@ itself. A live server with `[server] read_only` now also lets
 | `GET /api/v1/catalog?q=...` | The published catalog entries whose text holds every word of the query |
 | `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 under `tiles/`, else from the tile server (the image's container, or `TILE_ORIGIN`), then kept in R2 |
 | `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in |
+| `POST /api/v1/events` | 204; a usage count from the front page or the quick look (below) |
+| `POST /api/v1/projects/{p}/slides/{s}/opened` | 204; counted as the web viewer opening that slide |
 | `POST`, `PUT`, `PATCH`, `DELETE` | 405 `read_only` |
 | Anything else under `/api/` | 404 in the server's error shape |
 | Every other path | A static file from `public/` |
@@ -254,6 +256,52 @@ once a release has published the `ghcr.io/jim-bo/patina-server` image.
 `SNAPSHOT_DIR` pointing at a `publish-static` folder they also serve every
 path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
 patina-server --test publish` writes one.
+
+## Usage counts
+
+Two things count visitors, and neither sets a cookie, keeps an IP address
+or gives anyone an id, so the site needs no consent banner.
+
+- **Cloudflare Web Analytics** counts page views, visits, referrers,
+  countries and page speed. Turn it on for the zone in the dashboard
+  (Analytics & Logs > Web Analytics, automatic setup): Cloudflare then adds
+  its beacon to every HTML page the site serves, the front page, `/look/`,
+  `/app/` and `/docs/` included, so the pages carry no snippet of their
+  own. The site sends no Content-Security-Policy; one added later must
+  allow `static.cloudflareinsights.com` (script) and
+  `cloudflareinsights.com` (connect).
+- **Usage events** count what Web Analytics cannot: which example slides
+  are opened, and how. `public/track.js` sends them with `sendBeacon` to
+  `POST /api/v1/events`, and the Worker writes one row each to the
+  Workers Analytics Engine dataset `patina_usage` (the `EVENTS` binding in
+  `wrangler.jsonc`; remove it to count nothing). A row holds the event,
+  the project and slide, the page (`front`, `look` or `app`), a detail,
+  the visitor's country and `phone` or `desktop`; nothing else from the
+  request is kept. Browsers that send Do Not Track or Global Privacy
+  Control send no events, and robots are skipped.
+
+| Event | When |
+| --- | --- |
+| `showcase_open` | A gallery card on the front page is opened (detail: `look` on phones, `app` elsewhere) |
+| `hero_open` | The front page hero's open button |
+| `hero_zoom` | The hero slide is zoomed in (once a page) |
+| `download` | A "Download for Mac" button |
+| `quicklook_open` | The quick look shows a slide (detail: `first`, or `next` for the arrows) |
+| `deep_zoom` | The quick look or the hero is zoomed to half the scanned size or closer (once a slide) |
+| `view_pick` | A channel view button in the quick look |
+| `full_viewer` | The quick look's "open the full viewer" link |
+| `viewer_open` | The web viewer opens a slide (from its `opened` note) |
+| `full_res_tile` | A full-resolution tile is served, to any page (detail: `edge`, `stored` or `rendered` by the tile server) |
+
+Analytics Engine keeps rows for three months. To read them, make an API
+token with **Account Analytics: Read** and run
+
+```sh
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... deploy/cloudflare/scripts/usage.sh 7 slide
+```
+
+for the last 7 days by slide (or by `day`, `page`, `country`, `device`
+or `detail`).
 
 ## Not built yet
 

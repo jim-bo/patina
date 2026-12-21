@@ -34,6 +34,10 @@
   "exports": {
     "TileServer": { "type": "durable-object", "storage": "sqlite" }
   },
+  // Usage counts (src/usage.js): which slides are opened and how. No
+  // cookies or visitor ids; read them with scripts/usage.sh. Remove this
+  // block to count nothing.
+  "analytics_engine_datasets": [{ "binding": "EVENTS", "dataset": "patina_usage" }],
   "vars": {
     // Instead of the container: a patina-server with [slides]
     // public_tiles = true to ask for tiles not cached yet.

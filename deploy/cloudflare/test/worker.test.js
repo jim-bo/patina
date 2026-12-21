@@ -243,6 +243,59 @@ test("tiles not cached come from the image's own container", async () => {
   assert.equal(asked.length, 1);
 });
 
+class Dataset {
+  constructor() {
+    this.points = [];
+  }
+  writeDataPoint(p) {
+    this.points.push(p);
+  }
+}
+
+const UA = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/605.1" };
+const post = (path, body, headers = UA) => get(path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers });
+
+test("usage events are counted without naming the visitor", async () => {
+  env.EVENTS = new Dataset();
+  const r = await post("/api/v1/events", { event: "showcase_open", project: "p1", slide: "s1", where: "front", detail: "look", ip: "1.2.3.4" });
+  assert.equal(r.status, 204);
+  assert.deepEqual(env.EVENTS.points, [
+    { indexes: ["showcase_open"], blobs: ["showcase_open", "p1", "s1", "front", "", "phone", "look"], doubles: [1] },
+  ]);
+  // The full viewer's "opened" note counts too.
+  assert.equal((await post(`${P}/slides/s9/opened`, "")).status, 204);
+  assert.deepEqual(env.EVENTS.points[1].blobs, ["viewer_open", "p1", "s9", "app", "", "phone", ""]);
+});
+
+test("odd, unknown, large or robot events are dropped, still with a 204", async () => {
+  env.EVENTS = new Dataset();
+  for (const body of ["not json", "null", { event: "steal" }, { event: "hero_zoom", pad: "x".repeat(2000) }]) {
+    assert.equal((await post("/api/v1/events", body)).status, 204);
+  }
+  await post("/api/v1/events", { event: "hero_zoom" }, { "user-agent": "Googlebot/2.1" });
+  assert.equal(env.EVENTS.points.length, 0);
+  // Fields that aren't ids are blanked rather than stored.
+  await post("/api/v1/events", { event: "deep_zoom", project: "<script>", slide: 7, where: "elsewhere", detail: "A B" });
+  assert.deepEqual(env.EVENTS.points[0].blobs, ["deep_zoom", "", "", "", "", "phone", ""]);
+  // Only POST: a GET is not found, other methods stay read-only.
+  assert.equal((await get("/api/v1/events")).status, 404);
+  assert.equal((await get("/api/v1/events", { method: "PUT", body: "{}" })).status, 405);
+});
+
+test("a site without the dataset counts nothing", async () => {
+  assert.equal((await post("/api/v1/events", { event: "hero_zoom" })).status, 204);
+  assert.equal((await post(`${P}/slides/s1/opened`, "")).status, 204);
+});
+
+test("full-resolution tiles are counted, with where they came from", async () => {
+  env.EVENTS = new Dataset();
+  await env.TILES.put(`tiles/${IMAGE}/0/0/0`, new Uint8Array([0xff, 0xd8]));
+  await env.TILES.put(`tiles/${IMAGE}/3/0/0`, new Uint8Array([0xff, 0xd8]));
+  assert.equal((await get(`/api/v1/images/${IMAGE}/tiles/0/0/0`, { headers: UA })).status, 200);
+  assert.equal((await get(`/api/v1/images/${IMAGE}/tiles/3/0/0`, { headers: UA })).status, 200);
+  assert.deepEqual(env.EVENTS.points.map((p) => p.blobs), [["full_res_tile", "", "", "", "", "phone", "stored"]]);
+});
+
 test("a real snapshot", { skip: !process.env.SNAPSHOT_DIR && "set SNAPSHOT_DIR to a publish-static folder" }, async () => {
   const dir = process.env.SNAPSHOT_DIR;
   const bucket = new Bucket();
