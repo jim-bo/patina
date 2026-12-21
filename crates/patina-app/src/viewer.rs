@@ -6777,6 +6777,9 @@ impl ViewerApp {
 
         painter.add(renderer.paint_callback(screen_e, &quads, st.adjust));
         // Nothing to draw yet: say so, rather than show a black canvas.
+        // A canvas still showing this is not settled, even when no tile is
+        // wanted yet (the first frames after a slide opens).
+        let drew_nothing = quads.is_empty() && s.failed.is_empty();
         if quads.is_empty() {
             let text = if !s.failed.is_empty() {
                 "This slide's tiles could not be read; the status bar says why."
@@ -6902,7 +6905,8 @@ impl ViewerApp {
         } else {
             compare::PanesFrame { loaded: true }
         };
-        let all_loaded = all_loaded && overlay_loaded && compare_lens_loaded && panes.loaded;
+        let all_loaded =
+            all_loaded && !drew_nothing && overlay_loaded && compare_lens_loaded && panes.loaded;
         let dt = ctx.input(|i| i.unstable_dt);
         if self.options.bench {
             self.bench_frame(&ctx, all_loaded, holes, dt);
