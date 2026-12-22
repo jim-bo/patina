@@ -1,0 +1,14 @@
+<script>
+  // The slide's annotations: click to select one and go to it.
+  import { ui, selectedIds, pick, featureName, featureClass, classColor, area } from "../lib/shell.svelte.js";
+  let { done = () => {} } = $props();
+  const sel = $derived(selectedIds());
+</script>
+{#if ui.features.length}
+  <ul class="anns" aria-label="Annotations">
+    {#each ui.features as f (f.id)}
+      <li><button aria-pressed={sel.has(f.id)} onclick={(e) => { pick(f, { add: e.shiftKey || e.metaKey || e.ctrlKey }); done(); }}>
+        <i class="dot" style:background={classColor(featureClass(f))}></i><span>{featureName(f)}</span><small>{area(f)}</small></button></li>
+    {/each}
+  </ul>
+{:else}<p class="empty">Nothing drawn yet. Pick a shape in Annotate and drag on the slide.</p>{/if}

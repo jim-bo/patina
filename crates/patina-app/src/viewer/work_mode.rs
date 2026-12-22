@@ -3,6 +3,7 @@
 //! another project when it has to) and moving on after a sign-off.
 
 use patina_api::{Value, Viewer, json};
+use patina_core::PatinaError;
 use patina_core::work::{MyWork, Role};
 
 use super::State;
@@ -28,12 +29,7 @@ impl State {
                     .map(|l| l.work.clone())
                     .ok_or_else(|| "this computer has no slide library".to_owned())
             }
-            Some(s) => {
-                let e = self.servers.refresh(s)?;
-                e.work
-                    .clone()
-                    .ok_or_else(|| format!("{} gave no My work", e.label()))
-            }
+            Some(s) => self.servers.refresh_work(s),
         }
     }
 
@@ -53,7 +49,20 @@ impl State {
         if same {
             // Read the slides again: another reviewer, an agent or a
             // server job (a check run again) may have changed them.
-            self.project_changed();
+            // Only this case's, as a large project takes seconds.
+            let mut slides = vec![slide.to_owned()];
+            if let Some(m) = &self.review_mode
+                && let Some(i) = m.position(project, slide)
+            {
+                slides = m.cases[i]
+                    .item
+                    .case
+                    .slides
+                    .iter()
+                    .map(|s| s.id.clone())
+                    .collect();
+            }
+            self.slides_changed(&slides);
         } else {
             match server.as_deref() {
                 Some(s) => self.open_server_project(s, project)?,
@@ -143,8 +152,14 @@ impl State {
             .ok_or("no project is open")?;
         let note = opt(args, "note").map(str::to_owned);
         let mut out = crate::loader::block_on(store.approve_case_phi(&p, &case, &slides, note))
-            .map_err(|e| e.to_string())?;
-        self.project_changed();
+            .map_err(|e| match e {
+                // The refusal names each slide and why: show it as it is.
+                PatinaError::Backend(m) => m
+                    .strip_prefix("server answered 400: ")
+                    .map_or_else(|| m.clone(), str::to_owned),
+                e => e.to_string(),
+            })?;
+        self.slides_changed(&slides);
         let n = out["signed"].as_u64().unwrap_or(0);
         let took = match out["accepted"].as_u64().unwrap_or(0) {
             0 => String::new(),
@@ -495,6 +510,9 @@ impl State {
                     self.case_view = None;
                 } else if self.case_view.is_none() {
                     self.show_case_view(None)?;
+                }
+                if let (Some(v), Some(on)) = (&mut self.case_view, args["all_channels"].as_bool()) {
+                    v.set_all_channels(on);
                 }
                 Ok(json!({ "showing": show, "view": self.case_view_json() }))
             }

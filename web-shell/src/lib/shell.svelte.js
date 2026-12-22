@@ -1,0 +1,159 @@
+// What the viewer's HTML around the canvas shares: the task, which cards
+// and sheets are open, and what it has read from the viewer (annotations,
+// classes, the cells' summary, the project's slides). Parts read and set
+// it directly; every change to the slide itself still goes through a
+// registry command, as an agent's would.
+import { viewer, run } from "./viewer.svelte.js";
+
+export const TASKS = [
+  ["look", "Look", "eye"],
+  ["annotate", "Annotate", "pen"],
+  ["cells", "Cells", "cells"],
+  ["compare", "Compare", "compare"],
+  ["review", "Review", "review"],
+];
+export const TITLE = {
+  look: "On this slide",
+  annotate: "Annotations",
+  cells: "Cells",
+  compare: "Compare two slides",
+  review: "Check annotations",
+};
+// The viewer mode each task runs in. Annotate is its own mode once the
+// viewer knows it; until then it is the slide mode.
+const MODE = { look: "slide", annotate: "annotate", cells: "explore", compare: "compare", review: "slide" };
+
+export const TOOLS = [
+  { id: "move", name: "Move", key: "M", icon: "move" },
+  { id: "rectangle", name: "Rectangle", key: "R", icon: "rect" },
+  { id: "ellipse", name: "Ellipse", key: "E", icon: "ellipse" },
+  { id: "polygon", name: "Polygon", key: "P", icon: "polygon" },
+  { id: "brush", name: "Brush", key: "B", icon: "free" },
+  { id: "points", name: "Points", key: ".", icon: "point" },
+];
+
+const phoneQuery = matchMedia("(max-width: 720px)");
+
+export const ui = $state({
+  task: "look",
+  phone: phoneQuery.matches,
+  /// The left card (laptop) is open.
+  card: true,
+  /// The slides strip (laptop) or menu (phone) is open.
+  film: !phoneQuery.matches,
+  map: true,
+  /// The phone's sheet is open.
+  sheet: false,
+  palette: false,
+  notice: null,
+  /// Read from the viewer:
+  features: [],
+  classes: [],
+  slides: [],
+  summary: null,
+  project: null,
+  /// Verdicts given in Review this session, by annotation id, until saved
+  /// on the annotation.
+  verdicts: {},
+});
+phoneQuery.addEventListener("change", (e) => {
+  ui.phone = e.matches;
+  ui.film = !e.matches;
+  ui.sheet = false;
+});
+
+// Keys for effects to depend on. page() is a new object on every change
+// (even a pan), so an effect that reads it directly re-runs all the time;
+// these change only when what they name changes.
+const slideKey = $derived(viewer.page?.place?.slide ?? null);
+const modeKey = $derived(viewer.page?.mode ?? null);
+const cellsKey = $derived(`${slideKey}|${viewer.page?.slide?.detections ?? 0}|${viewer.page?.slide?.cells_rev ?? 0}`);
+const selectionKey = $derived(`${cellsKey}|${viewer.page?.slide?.cells_selected ?? 0}`);
+export const keys = {
+  get slide() { return slideKey; },
+  get mode() { return modeKey; },
+  get cells() { return cellsKey; },
+  get cellSelection() { return selectionKey; },
+};
+
+export function say(e) {
+  ui.notice = String(e?.message || e);
+  setTimeout(() => (ui.notice = null), 4000);
+}
+/// Run a command; show its error, if any, and resolve to its value (or
+/// undefined when it failed).
+export const act = (id, args) => run(id, args).catch(say);
+
+export const slideState = () => viewer.page?.slide;
+export const selectedIds = () => new Set(viewer.page?.slide?.selected ?? []);
+export const selectedFeature = () => {
+  const ids = viewer.page?.slide?.selected ?? [];
+  return ids.length === 1 ? ui.features.find((f) => f.id === ids[0]) : null;
+};
+export const hasCells = () => (viewer.page?.slide?.detections ?? 0) > 0;
+export const multichannel = () => (viewer.page?.slide?.display?.channels?.length ?? 0) > 0;
+
+let noAnnotateMode = false;
+
+export async function setTask(id) {
+  if (ui.phone && id === ui.task && ui.sheet) {
+    ui.sheet = false;
+    return;
+  }
+  ui.task = id;
+  ui.card = true;
+  if (ui.phone) ui.sheet = true;
+  const want = MODE[id];
+  const now = viewer.page?.mode;
+  if (now === want) return;
+  if (id === "compare") return; // Compare starts when a second slide is picked.
+  // Leaving Compare closes the second pane; Annotate falls back to the
+  // slide mode on viewers that don't have it.
+  if (want === "annotate" && noAnnotateMode) return void (now !== "slide" && run("view.mode", { mode: "slide" }).catch(() => {}));
+  await run("view.mode", { mode: want }).catch(() => {
+    if (want === "annotate") noAnnotateMode = true;
+    return want === "slide" ? null : run("view.mode", { mode: "slide" }).catch(() => {});
+  });
+}
+
+/// The colour of a class, as the slide draws it.
+export function classColor(name) {
+  const c = ui.summary?.colors?.[name ?? ""] ?? ui.classes.find((k) => k.name === name)?.color;
+  if (Array.isArray(c)) return `rgb(${c.slice(0, 3).join(",")})`;
+  return c ?? "#a8aab2";
+}
+
+export function featureName(f) {
+  return f.properties?.name || f.properties?.classification?.name || shapeName(f);
+}
+function shapeName(f) {
+  const t = f.properties?.patina?.shape ?? f.geometry?.type ?? "";
+  return { Polygon: "Polygon", MultiPolygon: "Region", LineString: "Line", Point: "Point", MultiPoint: "Points" }[t] ?? (t || "Annotation");
+}
+export const featureClass = (f) => f.properties?.classification?.name ?? null;
+export function area(f) {
+  const m = f.properties?.patina?.measurements ?? f.properties?.patina ?? {};
+  const um = m.area_um2 ?? m["area_µm2"];
+  if (um) return um >= 1e6 ? `${(um / 1e6).toFixed(2)} mm²` : `${Math.round(um).toLocaleString()} µm²`;
+  return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
+}
+
+/// The middle of a feature's bounds, in slide pixels.
+export function centre(f) {
+  const pts = [];
+  const walk = (c) => (typeof c[0] === "number" ? pts.push(c) : c.forEach(walk));
+  walk(f.geometry?.coordinates ?? []);
+  if (!pts.length) return null;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
+/// Select an annotation and bring it into view.
+export async function pick(f, { add = false, go = true } = {}) {
+  await act("objects.select", { ids: [f.id], toggle: add });
+  const c = centre(f);
+  if (c && go && !add) await act("view.set", { center: c });
+}
+
+// For tests and the console: the shell's state, read-only by convention.
+window.patinaShell = ui;

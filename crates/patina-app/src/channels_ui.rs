@@ -10,7 +10,7 @@
 //! displays; the viewer applies the result through the same calls the
 //! commands use.
 
-use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
+use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use patina_core::{ChannelDisplay, ChannelInfo, ChannelStats, PixelType, RangePreset};
 
 use crate::readout::format_value;
@@ -50,18 +50,9 @@ fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
-/// Black or white, whichever reads better on `c`.
-fn text_on(c: [u8; 3]) -> Color32 {
-    let l = 0.299 * f32::from(c[0]) + 0.587 * f32::from(c[1]) + 0.114 * f32::from(c[2]);
-    if l > 140.0 {
-        Color32::BLACK
-    } else {
-        Color32::WHITE
-    }
-}
-
-/// Draw the panel. Returns a range preset if one of its buttons was
-/// pressed; the caller runs the matching command.
+/// Draw the panel: a row with a histogram and range slider for each channel
+/// that is on, and the rest as chips to switch on. Returns a range preset
+/// if one of its buttons was pressed; the caller runs the matching command.
 pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
     let n = p.displays.len();
     if n == 0 {
@@ -70,24 +61,6 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
     *p.selected = (*p.selected).min(n - 1);
     let mut preset = None;
 
-    ui.horizontal(|ui| {
-        let all = p.displays.iter().all(|d| d.visible);
-        let any = p.displays.iter().any(|d| d.visible);
-        let mut on = all;
-        let r = ui
-            .add(egui::Checkbox::new(&mut on, "").indeterminate(any && !all))
-            .on_hover_text("Show or hide every listed channel");
-        if r.changed() {
-            let f = p.filter.to_lowercase();
-            for (d, info) in p.displays.iter_mut().zip(p.infos) {
-                if info.name.to_lowercase().contains(&f) {
-                    d.visible = on;
-                }
-            }
-        }
-        ui.strong("Channels");
-        ui.weak(format!("{n} × {:?}", p.pixel_type));
-    });
     if !p.views.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.weak("Views");
@@ -107,61 +80,28 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
                 }
             }
         });
-    }
-    if n > FILTER_ABOVE {
-        ui.add(
-            egui::TextEdit::singleline(p.filter)
-                .hint_text("Filter channels")
-                .desired_width(f32::INFINITY),
-        );
+        ui.add_space(4.0);
     }
 
-    let sel = *p.selected;
-    match p.stats.and_then(|s| s.get(sel)) {
-        Some(st) => histogram(ui, st, &p.displays[sel], &p.infos[sel].label(sel)),
-        None if p.stats_loading => {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.weak("Reading channel statistics…");
-            });
-        }
-        None => {}
+    ui.spacing_mut().item_spacing.y = 5.0;
+    let on: Vec<usize> = (0..n).filter(|&i| p.displays[i].visible).collect();
+    if on.is_empty() {
+        ui.weak("No channel is on. Pick one below.");
     }
-
-    // Markers first, then masks and labels (segmentation outputs and
-    // region masks) in a group of their own, closed unless one is shown.
-    let filter = p.filter.to_lowercase();
-    let shown: Vec<usize> = (0..n)
-        .filter(|&i| filter.is_empty() || p.infos[i].name.to_lowercase().contains(&filter))
-        .collect();
-    let (masks, markers): (Vec<usize>, Vec<usize>) = shown
-        .iter()
-        .partition(|&&i| patina_core::is_mask_channel(&p.infos[i].name));
-    let cols = Columns::measure(ui, p.infos, &shown);
-    let any_mask_on = masks.iter().any(|&i| p.displays[i].visible);
-    let mut row = |ui: &mut egui::Ui, i: usize| {
+    for &i in &on {
         let st = p.stats.and_then(|s| s.get(i));
-        let d = &mut p.displays[i];
-        if channel_row(ui, &cols, i, &p.infos[i], d, p.pixel_type, st, i == sel) {
+        if channel_row(ui, i, &p.infos[i], &mut p.displays[i], p.pixel_type, st) {
             *p.selected = i;
         }
-    };
-    ui.spacing_mut().item_spacing.y = 3.0;
-    for &i in &markers {
-        row(ui, i);
     }
-    if !masks.is_empty() {
-        egui::CollapsingHeader::new(format!("Masks and labels ({})", masks.len()))
-            .id_salt("channel-masks")
-            .default_open(any_mask_on || markers.is_empty())
-            .show(ui, |ui| {
-                for &i in &masks {
-                    row(ui, i);
-                }
-            });
+    if p.stats_loading {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.weak("Reading channel statistics…");
+        });
     }
-
     ui.horizontal(|ui| {
+        ui.weak("Ranges");
         for pr in RangePreset::ALL {
             let tip = match pr {
                 RangePreset::Auto => {
@@ -175,192 +115,229 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
             }
         }
     });
+
+    // The channels that are off, as chips: markers first, then masks and
+    // labels (segmentation outputs and region masks).
+    let off: Vec<usize> = (0..n).filter(|&i| !p.displays[i].visible).collect();
+    if off.is_empty() {
+        return preset;
+    }
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Add a channel").strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(
+                    egui::Button::new(RichText::new("Show all").small()).frame_when_inactive(false),
+                )
+                .on_hover_text("Turn on every channel listed")
+                .clicked()
+            {
+                let f = p.filter.to_lowercase();
+                for (d, info) in p.displays.iter_mut().zip(p.infos) {
+                    if info.name.to_lowercase().contains(&f) {
+                        d.visible = true;
+                    }
+                }
+            }
+        });
+    });
+    if n > FILTER_ABOVE {
+        ui.add(
+            egui::TextEdit::singleline(p.filter)
+                .hint_text("Filter channels")
+                .desired_width(f32::INFINITY),
+        );
+    }
+    let filter = p.filter.to_lowercase();
+    let (masks, markers): (Vec<usize>, Vec<usize>) = off
+        .iter()
+        .filter(|&&i| filter.is_empty() || p.infos[i].name.to_lowercase().contains(&filter))
+        .partition(|&&i| patina_core::is_mask_channel(&p.infos[i].name));
+    let mut chips = |ui: &mut egui::Ui, list: &[usize]| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(5.0);
+            for &i in list {
+                if chip(ui, i, &p.infos[i], &p.displays[i]).clicked() {
+                    p.displays[i].visible = true;
+                    *p.selected = i;
+                }
+            }
+        });
+    };
+    chips(ui, &markers);
+    if !masks.is_empty() {
+        egui::CollapsingHeader::new(format!("Masks and labels ({})", masks.len()))
+            .id_salt("channel-masks")
+            .default_open(markers.is_empty())
+            .show(ui, |ui| chips(ui, &masks));
+    }
     preset
 }
 
-/// Column widths shared by every channel row, so names, fields and
-/// sliders line up whatever the names.
-struct Columns {
-    name: f32,
-    field: f32,
-    slider: f32,
-    height: f32,
+fn channel_tip(i: usize, info: &ChannelInfo, what: &str) -> String {
+    let mut tip = format!("Channel {}: {what}", i + 1);
+    if i < 9 {
+        tip += &format!(" (key {})", i + 1);
+    }
+    if let Some(nm) = info.emission_nm {
+        tip += &format!("\nEmission {nm:.0} nm");
+    }
+    tip
 }
 
-impl Columns {
-    const GAP: f32 = 6.0;
+/// A channel that is off: a dot of its colour and its name.
+fn chip(ui: &mut egui::Ui, i: usize, info: &ChannelInfo, d: &ChannelDisplay) -> egui::Response {
+    let label = info.label(i);
+    // Room on the left for the dot, painted below (the font has no round
+    // bullet).
+    let r = ui
+        .add(egui::Button::new(
+            RichText::new(format!("    {label}")).color(ui.visuals().weak_text_color()),
+        ))
+        .on_hover_text(channel_tip(i, info, "click to show"));
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, false, &label)
+    });
+    ui.painter().circle_filled(
+        Pos2::new(r.rect.left() + 11.0, r.rect.center().y),
+        4.0,
+        rgb(d.color),
+    );
+    r
+}
 
-    fn measure(ui: &egui::Ui, infos: &[ChannelInfo], shown: &[usize]) -> Self {
-        let font = egui::TextStyle::Button.resolve(ui.style());
-        let widest = ui.fonts_mut(|f| {
-            shown
-                .iter()
-                .map(|&i| {
-                    f.layout_no_wrap(infos[i].label(i), font.clone(), Color32::WHITE)
-                        .size()
-                        .x
-                })
-                .fold(0.0f32, f32::max)
-        });
-        // A little short of the full width: rows that come out even a
-        // fraction wider than the panel make it creep wider every frame.
-        let avail = ui.available_width() - 4.0;
-        // Wide enough for five digits; a field narrower than its text grows
-        // past the column and the panel creeps wider every frame.
-        let field = 56.0;
-        // Room for the colour dot and padding; long names truncate.
-        let name = (widest + 30.0).clamp(84.0, (avail * 0.42).max(84.0));
-        let slider = (avail - name - 2.0 * field - 3.0 * Self::GAP).max(40.0);
-        Self {
-            name,
-            field,
-            slider,
-            height: ui.spacing().interact_size.y,
+/// The colours to pick from, then any other.
+fn colour_menu(ui: &mut egui::Ui, d: &mut ChannelDisplay) -> bool {
+    let mut touched = false;
+    for (name, c) in NAMED {
+        let mut job = egui::text::LayoutJob::default();
+        for (text, color) in [("■ ", Some(rgb(c))), (name, None)] {
+            let mut t = RichText::new(text);
+            if let Some(c) = color {
+                t = t.color(c);
+            }
+            t.append_to(
+                &mut job,
+                ui.style(),
+                egui::FontSelection::Default,
+                egui::Align::Center,
+            );
+        }
+        if ui.button(job).clicked() {
+            d.color = c;
+            touched = true;
+            ui.close();
         }
     }
+    ui.separator();
+    ui.menu_button("Custom colour", |ui| {
+        let mut c = rgb(d.color);
+        if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque) {
+            d.color = [c.r(), c.g(), c.b()];
+            touched = true;
+        }
+    });
+    touched
 }
 
-/// One channel row. Returns true if the row was interacted with, so it
-/// becomes the selected channel.
-#[allow(clippy::too_many_arguments)]
+/// One channel that is on: its name and range, over a slider standing on
+/// its histogram. Returns true if the row was changed, so it becomes the
+/// selected channel.
 fn channel_row(
     ui: &mut egui::Ui,
-    cols: &Columns,
     index: usize,
     info: &ChannelInfo,
     d: &mut ChannelDisplay,
     pixel_type: PixelType,
     stats: Option<&ChannelStats>,
-    selected: bool,
 ) -> bool {
     let mut touched = false;
-    let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = Columns::GAP;
-        // The name button carries the colour: filled when the channel is
-        // on, a dot of the colour on a plain button when it is off.
-        let (fill, text) = if d.visible {
-            (rgb(d.color), text_on(d.color))
-        } else {
-            (
-                ui.visuals().widgets.inactive.bg_fill,
-                ui.visuals().weak_text_color(),
-            )
-        };
-        let mut tip = format!("Channel {}: click to show or hide", index + 1);
-        if index < 9 {
-            tip += &format!(" (key {})", index + 1);
-        }
-        if let Some(nm) = info.emission_nm {
-            tip += &format!("\nEmission {nm:.0} nm");
-        }
-        tip += "\nRight-click to change the colour";
-        // Room on the left for a dot of the channel colour, painted below
-        // (egui's font has no round bullet).
-        let b = ui
-            .add_sized(
-                [cols.name, cols.height],
-                egui::Button::new(RichText::new(format!("    {}", info.label(index))).color(text))
-                    .fill(fill)
-                    .truncate(),
-            )
-            .on_hover_text(tip);
-        // Screen readers (and tests) get the bare name, not the padding.
-        let label = info.label(index);
-        b.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &label));
-        let dot = if d.visible {
-            text.gamma_multiply(0.55)
-        } else {
-            rgb(d.color)
-        };
-        ui.painter()
-            .circle_filled(Pos2::new(b.rect.left() + 11.0, b.rect.center().y), 4.0, dot);
-        if b.clicked() {
-            d.visible = !d.visible;
-            touched = true;
-        }
-        b.context_menu(|ui| {
-            for (name, c) in NAMED {
-                let mut job = egui::text::LayoutJob::default();
-                RichText::new("■ ").color(rgb(c)).append_to(
-                    &mut job,
-                    ui.style(),
-                    egui::FontSelection::Default,
-                    egui::Align::Center,
-                );
-                RichText::new(name).append_to(
-                    &mut job,
-                    ui.style(),
-                    egui::FontSelection::Default,
-                    egui::Align::Center,
-                );
-                if ui.button(job).clicked() {
-                    d.color = c;
-                    touched = true;
-                    ui.close();
-                }
-            }
-            ui.separator();
-            ui.menu_button("Custom colour", |ui| {
-                let mut c = rgb(d.color);
-                if egui::color_picker::color_picker_color32(
+    let (lo, hi) = slider_bounds(d, pixel_type, stats);
+    let label = info.label(index);
+    ui.push_id(("channel", index), |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            let sw = ui
+                .add_sized(
+                    [16.0, 16.0],
+                    egui::Button::new("").fill(rgb(d.color)).corner_radius(5.0),
+                )
+                .on_hover_text("Change the colour");
+            let what = format!("Colour of {label}");
+            sw.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &what)
+            });
+            egui::Popup::menu(&sw).show(|ui| touched |= colour_menu(ui, d));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let speed =
+                    f64::from((hi - lo) / 500.0).max(if is_float(pixel_type) { 1e-4 } else { 1.0 });
+                let decimals = if is_float(pixel_type) { 3 } else { 0 };
+                let mut field = |ui: &mut egui::Ui, v: &mut f32, tip: &str| {
+                    touched |= ui
+                        .add_sized(
+                            [54.0, 20.0],
+                            egui::DragValue::new(v)
+                                .speed(speed)
+                                .max_decimals(decimals)
+                                .min_decimals(decimals),
+                        )
+                        .on_hover_text(tip)
+                        .changed();
+                };
+                field(
                     ui,
-                    &mut c,
-                    egui::color_picker::Alpha::Opaque,
-                ) {
-                    d.color = [c.r(), c.g(), c.b()];
-                    touched = true;
-                }
+                    &mut d.max,
+                    "Display maximum: drag or double-click to type",
+                );
+                field(
+                    ui,
+                    &mut d.min,
+                    "Display minimum: drag or double-click to type",
+                );
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    // The name switches the channel off, as its chip
+                    // switched it on.
+                    let mut tip = channel_tip(index, info, "click to hide");
+                    tip += "\nRight-click to change the colour";
+                    if let Some(st) = stats {
+                        tip += &format!(
+                            "\nmin {}, max {}, mean {:.1}, sd {:.1}",
+                            format_value(st.min),
+                            format_value(st.max),
+                            st.mean,
+                            st.std_dev
+                        );
+                    }
+                    let b = ui
+                        .add(
+                            egui::Button::new(RichText::new(&label).strong())
+                                .frame_when_inactive(false)
+                                .truncate(),
+                        )
+                        .on_hover_text(tip);
+                    b.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::accesskit::Role::Button,
+                            true,
+                            true,
+                            &label,
+                        )
+                    });
+                    if b.clicked() {
+                        d.visible = false;
+                        touched = true;
+                    }
+                    b.context_menu(|ui| touched |= colour_menu(ui, d));
+                });
             });
         });
-
-        let (lo, hi) = slider_bounds(d, pixel_type, stats);
-        let speed = f64::from((hi - lo) / 500.0).max(if is_float(pixel_type) { 1e-4 } else { 1.0 });
-        let decimals = if is_float(pixel_type) { 3 } else { 0 };
-        fn field(v: &mut f32, speed: f64, decimals: usize) -> egui::DragValue<'_> {
-            egui::DragValue::new(v)
-                .speed(speed)
-                .max_decimals(decimals)
-                .min_decimals(decimals)
-        }
-        touched |= ui
-            .add_sized(
-                [cols.field, cols.height],
-                field(&mut d.min, speed, decimals),
-            )
-            .on_hover_text("Display minimum: drag or double-click to type")
-            .changed();
-        touched |= range_slider(
-            ui,
-            cols.slider,
-            cols.height,
-            &mut d.min,
-            &mut d.max,
-            lo,
-            hi,
-            d.color,
-        )
-        .changed();
-        touched |= ui
-            .add_sized(
-                [cols.field, cols.height],
-                field(&mut d.max, speed, decimals),
-            )
-            .on_hover_text("Display maximum: drag or double-click to type")
-            .changed();
-        if d.max <= d.min {
-            d.max = d.min + if is_float(pixel_type) { 1e-3 } else { 1.0 };
-        }
+        let width = ui.available_width();
+        touched |=
+            range_slider(ui, width, &mut d.min, &mut d.max, (lo, hi), d.color, stats).changed();
     });
-    // Mark the selected row (the one the histogram shows) with a painted
-    // outline: a frame stroke would make the row wider than the panel and
-    // the panel would creep wider every frame.
-    if selected {
-        ui.painter().rect_stroke(
-            row.response.rect.expand(1.0),
-            3.0,
-            Stroke::new(1.0, ui.visuals().selection.stroke.color),
-            StrokeKind::Inside,
-        );
+    if d.max <= d.min {
+        d.max = d.min + if is_float(pixel_type) { 1e-3 } else { 1.0 };
     }
     touched
 }
@@ -382,21 +359,24 @@ fn slider_bounds(d: &ChannelDisplay, t: PixelType, stats: Option<&ChannelStats>)
     if hi > lo { (lo, hi) } else { (lo, lo + 1.0) }
 }
 
-/// A slider with handles for min and max over a track that is black below
-/// min, ramps to the channel colour between them, and is full colour above.
-#[allow(clippy::too_many_arguments)]
+/// A slider with handles for min and max. The channel's histogram (log
+/// scale) stands on the track, and the track ramps from black to the
+/// channel's colour between the handles.
 fn range_slider(
     ui: &mut egui::Ui,
     width: f32,
-    height: f32,
     min: &mut f32,
     max: &mut f32,
-    lo: f32,
-    hi: f32,
+    (lo, hi): (f32, f32),
     color: [u8; 3],
+    stats: Option<&ChannelStats>,
 ) -> egui::Response {
-    let (rect, mut resp) =
-        ui.allocate_exact_size(Vec2::new(width, height), Sense::click_and_drag());
+    const HIST: f32 = 20.0;
+    const HANDLE: f32 = 6.5;
+    let (full, mut resp) =
+        ui.allocate_exact_size(Vec2::new(width, HIST + 16.0), Sense::click_and_drag());
+    // Room at the ends for half a handle.
+    let rect = full.shrink2(Vec2::new(HANDLE + 0.5, 0.0));
     let to_x = |v: f32| rect.left() + ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * rect.width();
     let to_v = |x: f32| lo + ((x - rect.left()) / rect.width()).clamp(0.0, 1.0) * (hi - lo);
 
@@ -422,10 +402,37 @@ fn range_slider(
         }
     }
 
-    let track = Rect::from_center_size(rect.center(), Vec2::new(rect.width(), 8.0));
-    let painter = ui.painter_at(rect.expand(2.0));
-    let (x0, x1) = (to_x(*min), to_x(*max));
+    let painter = ui.painter_at(full.expand(2.0));
     let c = rgb(color);
+    let track = Rect::from_min_max(
+        Pos2::new(rect.left(), rect.top() + HIST + 5.0),
+        Pos2::new(rect.right(), rect.top() + HIST + 9.0),
+    );
+    let (x0, x1) = (to_x(*min), to_x(*max));
+    if let Some(st) = stats {
+        let peak = st.bins.iter().copied().max().unwrap_or(0).max(1) as f32;
+        let norm = (1.0 + peak).ln();
+        let span = (st.hist_hi - st.hist_lo) / st.bins.len().max(1) as f32;
+        for (i, &count) in st.bins.iter().enumerate() {
+            if count == 0 {
+                continue;
+            }
+            let a = to_x(st.hist_lo + i as f32 * span);
+            let b = to_x(st.hist_lo + (i + 1) as f32 * span).max(a + 1.0);
+            let h = (1.0 + count as f32).ln() / norm * HIST;
+            // Dim outside the range on show.
+            let shown = b >= x0 && a <= x1;
+            painter.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(a, rect.top() + HIST - h),
+                    Pos2::new(b, rect.top() + HIST),
+                ),
+                0.0,
+                c.gamma_multiply(if shown { 0.55 } else { 0.18 }),
+            );
+        }
+    }
+    painter.rect_filled(track, 2.0, ui.visuals().widgets.inactive.bg_fill);
     let mut mesh = egui::Mesh::default();
     let mut quad = |a: f32, b: f32, ca: Color32, cb: Color32| {
         if b <= a {
@@ -439,80 +446,21 @@ fn range_slider(
         mesh.add_triangle(i, i + 1, i + 2);
         mesh.add_triangle(i, i + 2, i + 3);
     };
-    quad(track.left(), x0, Color32::BLACK, Color32::BLACK);
-    quad(x0, x1, Color32::BLACK, c);
+    quad(x0, x1, c.gamma_multiply(0.25), c);
     quad(x1, track.right(), c, c);
     painter.add(mesh);
-    painter.rect_stroke(
-        track,
-        1.0,
-        Stroke::new(1.0, ui.visuals().widgets.inactive.bg_stroke.color),
-        StrokeKind::Outside,
-    );
-    let handle_color = if resp.hovered() || resp.dragged() {
-        ui.visuals().widgets.hovered.fg_stroke.color
+    let ring = if resp.hovered() || resp.dragged() {
+        c
     } else {
-        ui.visuals().widgets.inactive.fg_stroke.color
+        ui.visuals().panel_fill
     };
     for x in [x0, x1] {
-        let h = Rect::from_center_size(
-            Pos2::new(x, rect.center().y),
-            Vec2::new(5.0, (height - 2.0).min(16.0)),
-        );
-        painter.rect_filled(h, 1.5, handle_color);
-        painter.rect_stroke(h, 1.5, Stroke::new(1.0, Color32::BLACK), StrokeKind::Inside);
+        let at = Pos2::new(x, track.center().y);
+        painter.circle(at, HANDLE, Color32::WHITE, Stroke::new(2.5, ring));
     }
     resp.on_hover_text(format!(
         "{} – {}: drag a handle to set the display range",
         format_value(*min),
         format_value(*max)
     ))
-}
-
-/// Histogram of one channel on a log scale, with the display range marked,
-/// and its statistics underneath.
-fn histogram(ui: &mut egui::Ui, st: &ChannelStats, d: &ChannelDisplay, name: &str) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 64.0), Sense::hover());
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 2.0, ui.visuals().extreme_bg_color);
-    let peak = st.bins.iter().copied().max().unwrap_or(0).max(1) as f32;
-    let norm = (1.0 + peak).ln();
-    let bw = rect.width() / st.bins.len() as f32;
-    let fill = rgb(d.color).gamma_multiply(0.85);
-    for (i, &count) in st.bins.iter().enumerate() {
-        if count == 0 {
-            continue;
-        }
-        let h = (1.0 + count as f32).ln() / norm * (rect.height() - 2.0);
-        let x = rect.left() + i as f32 * bw;
-        painter.rect_filled(
-            Rect::from_min_max(
-                Pos2::new(x, rect.bottom() - h),
-                Pos2::new(x + bw.max(1.0), rect.bottom()),
-            ),
-            0.0,
-            fill,
-        );
-    }
-    let span = st.hist_hi - st.hist_lo;
-    let to_x = |v: f32| rect.left() + ((v - st.hist_lo) / span).clamp(0.0, 1.0) * rect.width();
-    let line = Stroke::new(1.5, ui.visuals().strong_text_color());
-    for v in [d.min, d.max] {
-        let x = to_x(v);
-        painter.line_segment(
-            [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-            line,
-        );
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.strong(name);
-        ui.weak(format!(
-            "min {}  max {}  mean {:.1}  sd {:.1}",
-            format_value(st.min),
-            format_value(st.max),
-            st.mean,
-            st.std_dev
-        ));
-    });
 }

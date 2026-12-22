@@ -30,6 +30,7 @@ use crate::wand::WandReader;
 
 mod compare;
 mod work_mode;
+mod workspace;
 
 /// Most tile textures kept on the GPU. 512 x 512 RGBA with mipmaps is about
 /// 1.4 MB each, so this is roughly 540 MB at worst.
@@ -53,9 +54,9 @@ pub struct StartOptions {
     pub adjust: Option<DisplayAdjust>,
     /// Hide the side panel on start.
     pub no_panel: bool,
-    /// Start with both side panels collapsed to their rails, so a slide
-    /// opens on the whole canvas. The desktop app and the browser set it;
-    /// the default (off) keeps the panels open, as tests expect.
+    /// Start with the slide's details folded, so the card has room for the
+    /// layers and channels. The desktop app and the browser set it; the
+    /// default (off) keeps them open, as tests expect.
     pub panels_collapsed: bool,
     /// Save a screenshot here once every visible tile has loaded, then quit.
     /// Used by CI and for documentation.
@@ -772,6 +773,18 @@ struct State {
     /// frame. `[left, top, right, bottom]` in points.
     insets: [f64; 4],
     cover: [f64; 4],
+    /// The selected annotation's card covers this much on the right. Kept
+    /// apart so that selecting a shape does not refit the slide, while
+    /// going to one still lands beside the card.
+    cover_details: f64,
+    /// The task chosen, for those nothing else tells apart: Look,
+    /// Annotate and Cells.
+    task: crate::nav::Mode,
+    /// The project's slides show along the bottom.
+    strip: bool,
+    /// The first layout has been made: a window too narrow for the card
+    /// and the slide side by side starts with the card folded.
+    laid_out: bool,
     ppp: f64,
     frame: u64,
     want_open_file: bool,
@@ -1913,7 +1926,7 @@ impl State {
                     open.revision = rev;
                     open.saved_generation = generation;
                     open.saved_features = feature_list(&features);
-                    p.dirty = true;
+                    p.stale.push(open.slide.clone());
                 }
                 // Someone else saved since this slide was loaded (N56):
                 // merge their changes with ours and save again, rather
@@ -1929,7 +1942,7 @@ impl State {
                     ) {
                         Ok(note) => {
                             self.ann_via = None;
-                            p.dirty = true;
+                            p.stale.push(open.slide.clone());
                             merged_note = Some(note);
                         }
                         Err(e) => error = Some(format!("Could not save annotations: {e}")),
@@ -1961,7 +1974,7 @@ impl State {
                                 .to_owned(),
                         );
                     }
-                    p.dirty = true;
+                    p.stale.push(open.slide.clone());
                 }
                 Err(e) => {
                     open.saved_detections = det_generation;
@@ -2834,6 +2847,26 @@ impl Viewer for State {
         self.adjust = adjust.clamped();
     }
 
+    fn drawing_class(&self) -> Option<String> {
+        self.draw.picked_class.clone()
+    }
+
+    fn set_drawing_class(&mut self, class: Option<String>) {
+        self.draw.picked_class = class;
+    }
+
+    fn hidden_cell_classes(&self) -> Vec<String> {
+        self.det_filter.hidden_classes.iter().cloned().collect()
+    }
+
+    fn set_cell_class_shown(&mut self, class: &str, shown: bool) {
+        if shown {
+            self.det_filter.hidden_classes.remove(class);
+        } else {
+            self.det_filter.hidden_classes.insert(class.to_owned());
+        }
+    }
+
     fn layer_visible(&self, layer: Layer) -> bool {
         !self.hidden.contains(&layer)
     }
@@ -2894,7 +2927,7 @@ impl Viewer for State {
     }
 
     fn clear_canvas(&self) -> Rect {
-        self.clear()
+        self.clear().inset([0.0, 0.0, self.cover_details, 0.0])
     }
 
     fn set_insets(&mut self, insets: [f64; 4]) {
@@ -3269,20 +3302,13 @@ impl Viewer for State {
     fn project_changed(&mut self) {
         let Some(p) = &mut self.project else { return };
         p.refresh();
-        // My work counts the library projects' cases: keep it current
-        // (bug 44, N28).
-        #[cfg(not(target_arch = "wasm32"))]
-        if !p.is_remote()
-            && let Some(l) = &mut self.library
-        {
-            l.refresh_work();
-        }
-        // Pixel size or channel names of the open slide may have changed.
-        if let (Some(o), Some(s)) = (&p.open, &mut self.slide)
-            && let Some(rec) = p.slides.iter().find(|r| r.id == o.slide)
-        {
-            s.apply_record(rec);
-        }
+        self.records_changed();
+    }
+
+    fn slides_changed(&mut self, slides: &[String]) {
+        let Some(p) = &mut self.project else { return };
+        p.refresh_slides(slides);
+        self.records_changed();
     }
 
     fn sync_open_detections(&mut self, slide: &str) {
@@ -4361,9 +4387,6 @@ pub struct ViewerApp {
     /// Choices from the native menu bar, run after the frame's UI.
     #[cfg(target_os = "macos")]
     menu_actions: Vec<crate::macos::MenuAction>,
-    /// The Mac title bar is too narrow for the drawing tools: they get a
-    /// row of their own under it.
-    tools_below: bool,
     /// Where the browser build's page reads what is open and which commands
     /// can run, as JSON; see [`ViewerApp::page_state`].
     page: Option<PageState>,
@@ -4419,7 +4442,10 @@ impl ViewerApp {
         if !prefs.overview_visible() {
             hidden.insert(Layer::Overview);
         }
-        if options.no_panel || options.headless || options.panels_collapsed {
+        if options.panels_collapsed {
+            hidden.insert(Layer::SlidePanel);
+        }
+        if options.no_panel || options.headless || options.shell {
             hidden.insert(Layer::SlidePanel);
             hidden.insert(Layer::AdjustPanel);
             hidden.insert(Layer::AnnotationPanel);
@@ -4445,6 +4471,10 @@ impl ViewerApp {
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
                 insets: [0.0; 4],
                 cover: [0.0; 4],
+                cover_details: 0.0,
+                task: Default::default(),
+                strip: false,
+                laid_out: false,
                 ppp: 1.0,
                 frame: 0,
                 want_open_file: false,
@@ -4563,7 +4593,6 @@ impl ViewerApp {
             native_menu: None,
             #[cfg(target_os = "macos")]
             menu_actions: Vec::new(),
-            tools_below: false,
             page: None,
             #[cfg(not(target_arch = "wasm32"))]
             agent_tx: None,
@@ -5018,20 +5047,9 @@ impl ViewerApp {
                     &mut self.pending,
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let compact = ui.available_width() < 190.0;
+                    crate::nav::find_anything(ui, compact, &mut self.pending);
                     self.agent_badge(ui);
-                    let st = &self.state;
-                    if st.current_place() == crate::nav::Place::Viewer {
-                        // Right-aligned, so a long breadcrumb never pushes
-                        // the modes off the window.
-                        ui.horizontal(|ui| {
-                            crate::nav::mode_switch(
-                                ui,
-                                st.current_mode(),
-                                |m| st.mode_blocked(m),
-                                &mut self.pending,
-                            );
-                        });
-                    }
                 });
             });
         });
@@ -5097,8 +5115,7 @@ impl ViewerApp {
     /// The Mac layout's title bar, in place of the menu bar and toolbar:
     /// one 52 pt band, as in Finder or Preview, under the window's
     /// transparent native title bar. The traffic lights sit at its left,
-    /// then the drawing tools; the slide's name and the project browser
-    /// button are at the right. Dragging its background moves the window
+    /// then back, forward and the breadcrumb; the search is at the right. Dragging its background moves the window
     /// and a double-click zooms it, as on a native title bar.
     fn title_bar(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         /// Unified toolbar height (Finder, Mail, Preview).
@@ -5108,7 +5125,6 @@ impl ViewerApp {
         /// Room kept for the three buttons.
         const LIGHTS_ROOM: f32 = 78.0;
         let ctx = ui.ctx().clone();
-        self.tools_below = false;
         let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
         frame.set_traffic_lights_position(&ctx, egui::Rangef::new(0.0, HEIGHT), LIGHTS_LEFT);
         let panel_frame = egui::Frame::new()
@@ -5143,78 +5159,10 @@ impl ViewerApp {
                         self.state.nav.can_go_forward(),
                         &mut self.pending,
                     );
-                    let st = &mut self.state;
-                    if st.current_place() == crate::nav::Place::Viewer {
-                        ui.add_space(12.0);
-                        // The tools get what the mode switcher and badge at
-                        // the right leave (their width from the last
-                        // frame), and are cut there rather than drawn under
-                        // them. Too narrow even without their words, they go
-                        // to a row of their own under the title bar.
-                        let right: f32 = ctx
-                            .data(|d| d.get_temp(egui::Id::unique(TITLEBAR_RIGHT)))
-                            .unwrap_or(330.0);
-                        let room = (ui.available_width() - right - 16.0).max(0.0);
-                        self.tools_below = annotate::toolbar_compact_width(&ctx, st.tool)
-                            .is_some_and(|w| w > room);
-                    }
-                    let st = &mut self.state;
-                    if st.current_place() == crate::nav::Place::Viewer && !self.tools_below {
-                        let layers = [
-                            !st.hidden.contains(&Layer::Annotations),
-                            !st.hidden.contains(&Layer::AnnotationFill),
-                            !st.hidden.contains(&Layer::AnnotationNames),
-                        ];
-                        let classes: Vec<_> = st
-                            .slide
-                            .as_ref()
-                            .map(|s| s.annotations.classes().to_vec())
-                            .unwrap_or_default();
-                        let right: f32 = ctx
-                            .data(|d| d.get_temp(egui::Id::unique(TITLEBAR_RIGHT)))
-                            .unwrap_or(330.0);
-                        let room = (ui.available_width() - right - 16.0).max(0.0);
-                        let h = ui.available_height();
-                        let edits = ui
-                            .allocate_ui_with_layout(
-                                egui::vec2(room, h),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.set_max_width(room);
-                                    let clip = ui.clip_rect().intersect(ui.max_rect());
-                                    ui.set_clip_rect(clip);
-                                    annotate::toolbar(
-                                        ui,
-                                        st.tool,
-                                        st.selection_mode,
-                                        &mut st.draw,
-                                        layers,
-                                        true,
-                                        &classes,
-                                    )
-                                },
-                            )
-                            .inner;
-                        self.pending.extend(edits);
-                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let compact = ui.available_width() < 190.0;
+                        crate::nav::find_anything(ui, compact, &mut self.pending);
                         self.agent_badge(ui);
-                        let st = &self.state;
-                        if st.current_place() == crate::nav::Place::Viewer {
-                            ui.add_space(8.0);
-                            // Right to left: lay the switcher out in its own
-                            // left-to-right row.
-                            ui.horizontal(|ui| {
-                                crate::nav::mode_switch(
-                                    ui,
-                                    st.current_mode(),
-                                    |m| st.mode_blocked(m),
-                                    &mut self.pending,
-                                );
-                            });
-                        }
-                        let used = ui.min_rect().width();
-                        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TITLEBAR_RIGHT), used));
                     });
                 });
             });
@@ -5285,211 +5233,6 @@ impl ViewerApp {
         self.settings = open;
     }
 
-    fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let ppp = self.state.ppp;
-        let mean = self.stats.mean_ms();
-        let gpu_tiles = self.state.renderer.as_ref().map_or(0, TileRenderer::len);
-        let Some(s) = &self.state.slide else { return };
-        let mut pick_conflicts = false;
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let info = s.info();
-                ui.label(format!("{} × {} px", info.width(), info.height()));
-                // What a pathologist reads first: the magnification. The
-                // renderer's numbers (level, tiles, frame time) move to a
-                // hover so they are there for bug reports but not in the way.
-                let mut details = Vec::new();
-                if let Some(v) = &s.viewport {
-                    let level = v.level(info, ppp);
-                    let screen_zoom = v.zoom * ppp;
-                    ui.separator();
-                    match info.microns_per_pixel.filter(|m| *m > 0.0) {
-                        Some(mpp) => {
-                            let mag = 10.0 * screen_zoom / mpp;
-                            ui.label(format!("{}×", format_mag(mag))).on_hover_text(format!(
-                                "Equivalent objective magnification (40× is 0.25 µm per pixel). Zoom {:.1}%",
-                                screen_zoom * 100.0
-                            ));
-                        }
-                        None => {
-                            ui.label(format!("zoom {:.1}%", screen_zoom * 100.0));
-                        }
-                    }
-                    details.push(format!(
-                        "Pyramid level {level} of {} (downsample {:.1})",
-                        info.levels.len(),
-                        info.levels[level as usize].downsample
-                    ));
-                }
-                if mean > 0.0 {
-                    details.push(format!(
-                        "{mean:.1} ms per frame (time to build and draw, idle time not counted)"
-                    ));
-                }
-                let mut tiles = format!("{gpu_tiles} tiles on GPU");
-                if let Some(c) = s.source.cache_stats() {
-                    tiles += &format!(
-                        ", {} cached ({:.0} of {:.0} MB)",
-                        c.tiles,
-                        c.used_bytes as f64 / 1e6,
-                        c.budget_bytes as f64 / 1e6
-                    );
-                }
-                details.push(tiles);
-                ui.separator();
-                ui.label(crate::icons::icon(crate::icons::INFO).weak())
-                    .on_hover_text(details.join("\n"));
-                if s.loader.busy() {
-                    ui.separator();
-                    ui.spinner().on_hover_text("Loading image tiles");
-                }
-                // Where this slide's changes stand: a short "Saved" after
-                // each autosave, "Saving…", offline with what waits, or
-                // conflicts to settle (live sync).
-                let sync = self.state.sync_status();
-                let now = ui.input(|i| i.time);
-                match sync.as_ref().and_then(|v| v["state"].as_str()) {
-                    Some("conflict") => {
-                        ui.separator();
-                        let n = sync.as_ref().map_or(0, |v| v["conflicts"].as_u64().unwrap_or(0));
-                        let r = ui
-                            .add(egui::Button::new(
-                                egui::RichText::new(format!(
-                                    "{n} shape{} in conflict",
-                                    if n == 1 { "" } else { "s" }
-                                ))
-                                .color(crate::theme::tokens::WARNING),
-                            ).frame(false))
-                            .on_hover_text(
-                                "Someone else changed these shapes at the same time. Both versions are kept: delete the one you don't want, or mark them settled. Click to select them.",
-                            );
-                        if r.clicked() {
-                            pick_conflicts = true;
-                        }
-                    }
-                    Some("offline") => {
-                        ui.separator();
-                        let n = sync.as_ref().map_or(0, |v| v["waiting"].as_u64().unwrap_or(0));
-                        ui.colored_label(
-                            crate::theme::tokens::WARNING,
-                            format!("Offline, {n} change{} waiting", if n == 1 { "" } else { "s" }),
-                        )
-                        .on_hover_text("The server did not answer. Changes are kept here and saved when it does.");
-                    }
-                    Some("saving") => {
-                        ui.separator();
-                        ui.weak("Saving…");
-                    }
-                    _ => {
-                        if let Some(t) = self.state.saved_at.filter(|t| now - t < 4.0) {
-                            ui.separator();
-                            ui.weak("Saved").on_hover_text("Changes are saved to the project as you work.");
-                            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(4.0 - (now - t)));
-                        }
-                    }
-                }
-                if let Some(a) = &self.state.analysis {
-                    ui.separator();
-                    let (done, total) = a.progress.counts();
-                    ui.add(
-                        egui::ProgressBar::new(a.progress.fraction())
-                            .desired_width(160.0)
-                            .text(format!("{} {done}/{total} tiles", a.label)),
-                    );
-                    if ui.button("Cancel").clicked() {
-                        a.progress.cancel();
-                    }
-                } else if !s.detections.is_empty() {
-                    ui.separator();
-                    ui.label(format!("{} detections", s.detections.len()));
-                } else if self.state.detections_loading() {
-                    ui.separator();
-                    ui.label("Loading detections…");
-                }
-                if self.state.measurements_loading() {
-                    ui.separator();
-                    ui.label("Loading measurements…");
-                }
-                if let Some(e) = &s.first_error {
-                    ui.separator();
-                    ui.colored_label(crate::theme::tokens::ERROR, format!("tile error: {e}"));
-                }
-                // Brightfield values fit on this row. The row stays the same
-                // either way, so the canvas never jumps as the pointer
-                // enters and leaves it.
-                if let (Some(r), true) = (&self.state.readout, s.info().channels.is_rgb()) {
-                    ui.separator();
-                    readout_line(ui, r, s);
-                }
-            });
-            // Multichannel values get a row of their own, always shown.
-            if !s.info().channels.is_rgb() {
-                ui.horizontal(|ui| match &self.state.readout {
-                    Some(r) => readout_line(ui, r, s),
-                    None => {
-                        ui.weak("Point at the slide to read channel values");
-                    }
-                });
-            }
-        });
-        if pick_conflicts {
-            self.state.select_conflicts();
-        }
-    }
-
-    fn side_panel(&mut self, ui: &mut egui::Ui) {
-        let show_slide = self.state.layer_visible(Layer::SlidePanel);
-        let show_adjust = self.state.layer_visible(Layer::AdjustPanel);
-        let reviewing = self.state.review.is_some() || self.state.sheet_wanted();
-        if self.state.slide.is_none() {
-            return;
-        }
-        if !(show_slide || show_adjust || reviewing) {
-            // Collapsed: a slim rail keeps the way back in sight.
-            if !self.options.headless && panel_rail(ui, "side-rail", PanelSide::Right) {
-                self.state.set_layer_visible(Layer::AdjustPanel, true);
-                self.state.set_layer_visible(Layer::SlidePanel, true);
-            }
-            return;
-        }
-        let mut collapse = false;
-        let multi = self
-            .state
-            .slide
-            .as_ref()
-            .is_some_and(|s| !s.info().channels.is_rgb());
-        let side = egui::Panel::right("side")
-            .resizable(true)
-            // Channel rows need more room than brightfield controls.
-            .default_size(if multi { 340.0 } else { 280.0 })
-            // A long slide name or path must not take the canvas (N43).
-            .max_size((ui.available_width() * 0.5).max(360.0))
-            .show(ui, |ui| {
-                // Review mode needs its section, so it keeps the panel open.
-                if !reviewing {
-                    collapse = collapse_button(ui, PanelSide::Right);
-                }
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    if reviewing {
-                        self.review_section(ui);
-                        ui.separator();
-                    }
-                    if show_adjust {
-                        self.adjust_section(ui);
-                        ui.separator();
-                    }
-                    if show_slide {
-                        self.slide_section(ui);
-                    }
-                });
-            });
-        self.state.side_width = side.response.rect.width();
-        if collapse {
-            self.state.set_layer_visible(Layer::AdjustPanel, false);
-            self.state.set_layer_visible(Layer::SlidePanel, false);
-        }
-    }
-
     /// Review mode's case bar across the top, and its summary when it is
     /// asked for or nothing is left ([`crate::review_mode`]).
     fn case_bar(&mut self, ui: &mut egui::Ui) {
@@ -5551,7 +5294,6 @@ impl ViewerApp {
     }
 
     fn adjust_section(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Display");
         self.channel_section(ui);
         // Brightfield: the slide's colour histogram, from the overview,
         // as QuPath shows above its sliders.
@@ -5944,6 +5686,24 @@ impl ViewerApp {
             });
             ui.add_space(4.0);
         }
+        // Writing can be in one channel only, and a slide opens with some
+        // switched off.
+        let hidden = self.state.slide.as_ref().map_or_else(Vec::new, |s| {
+            patina_core::hidden_channels(&s.info.channels, &s.displays)
+        });
+        if let Some(note) = patina_core::hidden_note(&hidden) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                ui.colored_label(WARNING, note).on_hover_text(format!(
+                    "Writing in a channel that is switched off can't be seen. Not shown: {}",
+                    hidden.join(", ")
+                ));
+                if ui.button("Show every channel").clicked() {
+                    run = Some(("image.show-all-channels", serde_json::json!({})));
+                }
+            });
+            ui.add_space(4.0);
+        }
         if !sheet.checked {
             ui.label("This slide has not been checked for PHI yet.");
             if ui.button("Check for PHI").clicked() {
@@ -6107,12 +5867,33 @@ impl ViewerApp {
         }
         let values = self.state.sheet_values(slide);
         let open_key = sheet.next_open().map(|i| i.key.clone());
+        // Answered one: the next question comes into sight.
+        let next_id = ui.make_persistent_id(("sheet-next", slide.id.as_str()));
+        let next_moved = ui
+            .data(|d| d.get_temp::<Option<String>>(next_id))
+            .is_some_and(|k| k != open_key);
+        ui.data_mut(|d| d.insert_temp(next_id, open_key.clone()));
         let textures: Vec<(String, egui::TextureHandle)> = self
             .state
             .slide
             .as_ref()
             .map(|s| s.associated.clone())
             .unwrap_or_default();
+        // The questions scroll on their own, so the outcome, the note and
+        // Sign off stay in sight below them, however short the window is.
+        // Signed off, there is nothing to press: the whole sheet scrolls.
+        let foot_id = ui.make_persistent_id("sheet-foot");
+        let foot: f32 = ui.data(|d| d.get_temp(foot_id)).unwrap_or(170.0);
+        let room = if sheet.signed_off.is_none() {
+            (ui.clip_rect().bottom() - ui.cursor().top() - foot - 10.0).max(200.0)
+        } else {
+            f32::INFINITY
+        };
+        egui::ScrollArea::vertical()
+            .id_salt(("sheet-items", slide.id.as_str()))
+            .max_height(room)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
         for section in Section::ALL {
             let items: Vec<_> = sheet.section(section).collect();
             let open_n = items.iter().filter(|i| i.answer.is_none()).count();
@@ -6155,14 +5936,38 @@ impl ViewerApp {
                 continue;
             }
             let active = open_n > 0;
-            egui::CollapsingHeader::new(section.question())
-                // Open when the slide is shown if anything is left to
-                // answer. Answering the last item does not fold it away:
-                // what is below would jump under the pointer. It folds the
-                // next time the slide opens.
-                .id_salt(("sheet-section", section.number(), slide.id.as_str(), self.state.sheet_epoch))
-                .default_open(active)
-                .show(ui, |ui| {
+            // Open when the slide is shown if anything is left to answer.
+            // Answering the last item does not fold it away: what is below
+            // would jump under the pointer. It folds the next time the
+            // slide opens.
+            let id = ui.make_persistent_id((
+                "sheet-section",
+                section.number(),
+                slide.id.as_str(),
+                self.state.sheet_epoch,
+            ));
+            let mut fold = egui::collapsing_header::CollapsingState::load_with_default_open(
+                ui.ctx(),
+                id,
+                active,
+            );
+            // Not a CollapsingHeader: its title never wraps, and a long
+            // question would push the sheet past the edge of its card.
+            let head = ui.horizontal_top(|ui| {
+                let caret = if fold.is_open() {
+                    crate::icons::CARET_DOWN
+                } else {
+                    crate::icons::CARET_RIGHT
+                };
+                let caret = egui::Label::new(crate::icons::icon(caret));
+                let caret = ui.add(caret.sense(egui::Sense::click()));
+                let title = egui::Label::new(section.question()).wrap();
+                caret | ui.add(title.sense(egui::Sense::click()))
+            });
+            if head.inner.clicked() {
+                fold.toggle(ui);
+            }
+            fold.show_body_indented(&head.response, ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(crate::icons::icon(crate::icons::INFO).color(ACCENT));
                         ui.label(egui::RichText::new(section.guidance()).small().color(ACCENT));
@@ -6177,7 +5982,7 @@ impl ViewerApp {
                                 ui.visuals().widgets.noninteractive.bg_stroke.color
                             },
                         ));
-                        frame.show(ui, |ui| {
+                        let shown = frame.show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal_wrapped(|ui| {
                                 ui.strong(item.number(sheet));
@@ -6266,9 +6071,15 @@ impl ViewerApp {
                                 }
                             });
                         });
+                        if current && next_moved {
+                            // Just far enough to be whole, if it is not.
+                            ui.scroll_to_rect(shown.response.rect.expand(6.0), None);
+                        }
                     }
                 });
         }
+            });
+        let foot_top = ui.cursor().top();
         ui.separator();
         // Lines that come and go as items are answered keep their height
         // until the slide is opened again, so Sign off does not move under
@@ -6293,9 +6104,15 @@ impl ViewerApp {
             });
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Outcome so far:");
-            ui.label(&o.summary);
+        ui.scope(|ui| {
+            // Two lines of room even for a short outcome, so the longer one
+            // the last answer brings does not push Sign off down.
+            let line = ui.text_style_height(&egui::TextStyle::Body);
+            ui.set_min_height(2.0 * line + ui.spacing().item_spacing.y);
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("Outcome so far:");
+                ui.label(&o.summary);
+            });
         });
         // The same glass can be in another image of the case.
         let related = self.same_glass(slide, sheet);
@@ -6462,6 +6279,8 @@ impl ViewerApp {
                 }
             }
         });
+        let foot = ui.cursor().top() - foot_top;
+        ui.data_mut(|d| d.insert_temp(foot_id, foot));
         run
     }
 
@@ -6472,13 +6291,12 @@ impl ViewerApp {
         let Some(s) = &self.state.slide else { return };
         let info = s.info();
         let blind = self.state.review.as_ref().is_some_and(|r| r.blind);
-        ui.heading("Slide");
         egui::Grid::new("slide-info").num_columns(2).show(ui, |ui| {
             ui.label("Name");
             if blind {
                 ui.weak("hidden (blind review)");
             } else {
-                ui.label(&info.name);
+                ui.add(egui::Label::new(&info.name).truncate());
             }
             ui.end_row();
             ui.label("Size");
@@ -6548,7 +6366,7 @@ impl ViewerApp {
         #[cfg(target_arch = "wasm32")]
         if let Some(server) = self.state.servers.entries.first() {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::project_ui::server_projects(ui, server, &mut self.pending);
+                crate::home_ui::server_projects(ui, server, &mut self.pending);
             });
             self.idle_frames = self.idle_frames.saturating_add(1);
             return;
@@ -6560,7 +6378,7 @@ impl ViewerApp {
                 .resizable(false)
                 .default_size(220.0)
                 .show(ui, |ui| {
-                    choose = crate::project_ui::sources(
+                    choose = crate::home_ui::sources(
                         ui,
                         &st.servers,
                         st.start_source.as_deref(),
@@ -6573,7 +6391,7 @@ impl ViewerApp {
             let source = st.start_source.as_deref().and_then(|u| st.servers.find(u));
             if let Some(server) = source {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    crate::project_ui::server_projects(ui, server, &mut self.pending);
+                    crate::home_ui::server_projects(ui, server, &mut self.pending);
                 });
                 self.idle_frames = self.idle_frames.saturating_add(1);
                 return;
@@ -6582,17 +6400,18 @@ impl ViewerApp {
         egui::CentralPanel::default().show(ui, |ui| {
             let st = &self.state;
             let open = st.slide.as_ref().map(|s| {
-                if st.review.as_ref().is_some_and(|r| r.blind) {
+                let name = if st.review.as_ref().is_some_and(|r| r.blind) {
                     "the open slide".to_owned()
                 } else {
                     s.info().name.clone()
-                }
+                };
+                (name, s.overview.clone())
             });
-            crate::project_ui::start_screen(
+            crate::home_ui::start_screen(
                 ui,
                 st.library.as_ref(),
                 &st.recent_slides,
-                open.as_deref(),
+                open,
                 &mut self.pending,
             );
         });
@@ -6974,6 +6793,7 @@ impl ViewerApp {
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
+        let shell = self.options.shell;
         let ctx = ui.ctx().clone();
         // With several panes the main slide is pane 0, the first cell.
         let multi = self.state.compare.pane_count() > 1;
@@ -7069,11 +6889,12 @@ impl ViewerApp {
             _ => {}
         }
 
-        // The overview takes clicks before the canvas does.
+        // The overview takes clicks before the canvas does. A page drawing
+        // its own HTML around the canvas draws its own overview.
         let overview_rect = s
             .overview
             .as_ref()
-            .filter(|_| !st.hidden.contains(&Layer::Overview))
+            .filter(|_| !st.hidden.contains(&Layer::Overview) && !shell)
             .map(|t| {
                 let bar = !st.hidden.contains(&Layer::ScaleBar) && info.microns_per_pixel.is_some();
                 overview_rect(
@@ -7081,6 +6902,7 @@ impl ViewerApp {
                     t.size_vec2(),
                     st.prefs.overview_corner(),
                     bar,
+                    st.compare.pane_count() == 1,
                 )
             });
         st.overview_screen = overview_rect.map(to_rect);
@@ -7474,7 +7296,7 @@ impl ViewerApp {
         if self.state.download.is_some() {
             return false;
         }
-        self.idle_frames >= 3
+        self.idle_frames >= 3 && !crate::home_ui::covers_busy()
     }
 
     /// The current view, for tests.
@@ -7645,6 +7467,15 @@ impl ViewerApp {
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),
                 "detections": sl.detections.len(),
+                // Bumped when cells are added, removed or re-classified,
+                // so a cell table or gating panel knows to re-read.
+                "cells_rev": sl.detections.generation(),
+                "cell": sl.detections.selected(),
+                "cells_selected": sl.detections.cell_selection().count(),
+                "size": [sl.info().width(), sl.info().height()],
+                "mpp": sl.info().microns_per_pixel,
+                "hidden_cells": s.det_filter.hidden_classes,
+                "draw_class": s.draw.picked_class,
                 "display": self.display_json(sl),
             })
         });
@@ -7761,42 +7592,14 @@ impl ViewerApp {
         }))
     }
 
-    /// The toolbar under the menu bar.
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
+    /// Compare's list of the project's slides: drag one onto a pane, or
+    /// click it to fill the first empty pane.
+    fn slides_list(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
-        let layers = [
-            !st.hidden.contains(&Layer::Annotations),
-            !st.hidden.contains(&Layer::AnnotationFill),
-            !st.hidden.contains(&Layer::AnnotationNames),
-        ];
-        let has_slide = st.slide.is_some();
-        egui::Panel::top("toolbar").show(ui, |ui| {
-            let classes: Vec<_> = st
-                .slide
-                .as_ref()
-                .map(|s| s.annotations.classes().to_vec())
-                .unwrap_or_default();
-            let edits = annotate::toolbar(
-                ui,
-                st.tool,
-                st.selection_mode,
-                &mut st.draw,
-                layers,
-                has_slide,
-                &classes,
-            );
-            self.pending.extend(edits);
-        });
-    }
-
-    /// Compare mode's drawer of the project's slides: drag one onto a pane,
-    /// or click it to fill the first empty pane.
-    fn slides_drawer(&mut self, ui: &mut egui::Ui) {
-        let st = &self.state;
-        if st.current_mode() != crate::nav::Mode::Compare {
+        let Some(p) = &mut st.project else {
+            ui.weak("Open a project to compare its slides.");
             return;
-        }
-        let Some(p) = &st.project else { return };
+        };
         let empty = st
             .compare
             .panes
@@ -7804,189 +7607,148 @@ impl ViewerApp {
             .position(Option::is_none)
             .map_or(1, |i| i + 1);
         let pending = &mut self.pending;
-        egui::Panel::left("slides-drawer")
-            .resizable(true)
-            .default_size(200.0)
-            .min_size(150.0)
-            .max_size(360.0)
-            .show(ui, |ui| {
-                ui.add_space(4.0);
-                ui.strong("Slides");
-                ui.weak("Drag onto a pane, or click to open in the next empty pane.");
-                ui.add_space(4.0);
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for &i in &p.visible {
-                        let s = &p.slides[i];
-                        let payload = crate::nav::DraggedSlide {
-                            id: s.id.to_string(),
-                        };
-                        let r = ui.add(
-                            egui::Button::selectable(false, s.name.as_str())
-                                .truncate()
-                                .sense(egui::Sense::click_and_drag()),
-                        );
-                        if r.drag_started() {
-                            r.dnd_set_drag_payload(payload);
+        let ctx = ui.ctx().clone();
+        ui.strong("Slides");
+        ui.weak("Drag onto a pane, or click to open in the next empty pane.");
+        let slides: Vec<_> = p.visible.iter().map(|&i| p.slides[i].clone()).collect();
+        let row = 40.0;
+        let mut budget = 2;
+        egui::ScrollArea::vertical()
+            .id_salt("compare-slides")
+            .max_height(280.0)
+            .show_rows(ui, row, slides.len(), |ui, range| {
+                for s in &slides[range] {
+                    let payload = crate::nav::DraggedSlide {
+                        id: s.id.to_string(),
+                    };
+                    let tex = p.thumbnail(&ctx, s, &mut budget);
+                    let r = ui.add_sized(
+                        [ui.available_width(), row],
+                        egui::Button::selectable(false, "").sense(egui::Sense::click_and_drag()),
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &s.name)
+                    });
+                    let pic = ERect::from_min_size(
+                        r.rect.min + EVec2::new(4.0, 4.0),
+                        EVec2::new(42.0, row - 8.0),
+                    );
+                    match &tex {
+                        Some(t) => {
+                            let size = t.size_vec2();
+                            let k = (pic.width() / size.x).min(pic.height() / size.y);
+                            let at = ERect::from_center_size(pic.center(), size * k);
+                            egui::Image::new((t.id(), size))
+                                .corner_radius(3.0)
+                                .paint_at(ui, at);
                         }
-                        if r.clicked() {
-                            pending.push((
-                                "compare.open",
-                                serde_json::json!({ "pane": empty, "slide": s.id.to_string() }),
-                            ));
+                        None => {
+                            ui.painter()
+                                .rect_filled(pic, 4.0, crate::theme::tokens::BG_SUNKEN);
                         }
-                        r.on_hover_text(format!(
-                            "{}: drag onto a pane, or click for pane {empty}",
-                            s.name
+                    }
+                    // Painted, not a label: the button has the name already.
+                    let left = pic.right() + 8.0;
+                    let galley = egui::WidgetText::from(s.name.as_str()).into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Truncate),
+                        r.rect.right() - 6.0 - left,
+                        egui::TextStyle::Button,
+                    );
+                    let at = Pos2::new(left, r.rect.center().y - galley.size().y / 2.0);
+                    ui.painter().galley(at, galley, ui.visuals().text_color());
+                    if r.drag_started() {
+                        r.dnd_set_drag_payload(payload);
+                    }
+                    if r.clicked() {
+                        pending.push((
+                            "compare.open",
+                            serde_json::json!({ "pane": empty, "slide": s.id.to_string() }),
                         ));
                     }
-                });
+                    r.on_hover_text(format!(
+                        "{}: drag onto a pane, or click for pane {empty}",
+                        s.name
+                    ));
+                }
             });
+        if budget == 0 {
+            ctx.request_repaint();
+        }
     }
 
-    /// The annotation panel on the left, as in QuPath's analysis pane.
-    fn annotation_panel(&mut self, ui: &mut egui::Ui) {
+    /// The slide's layers, each with its legend, in the task card.
+    fn layer_cards(&mut self, ui: &mut egui::Ui, show: annotate::Show) {
         let st = &mut self.state;
         let pending_values = st.measurements_pending();
         let Some(s) = &st.slide else { return };
-        if st.hidden.contains(&Layer::AnnotationPanel) {
-            // Collapsed: a slim rail keeps the way back in sight.
-            if !self.options.headless && panel_rail(ui, "annotations-rail", PanelSide::Left) {
-                st.set_layer_visible(Layer::AnnotationPanel, true);
+        let generation = (s.detections.generation(), s.detections.len());
+        if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
+            let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
+            st.det_summary = Some((generation, layers));
+        }
+        let detections = st
+            .det_summary
+            .as_ref()
+            .map(|d| d.1.clone())
+            .unwrap_or_default();
+        let info = st.draw.info_layer.clone().and_then(|id| {
+            let key = (
+                id.clone(),
+                generation.0,
+                generation.1,
+                s.annotations.generation(),
+            );
+            if st.layer_info.as_ref().map(|l| &l.0) != Some(&key) {
+                let rec = crate::layer_info::record(
+                    Some(&s.annotations),
+                    Some(&s.detections),
+                    s.annotations.classes(),
+                    &id,
+                )?;
+                st.layer_info = Some((key, rec));
             }
-            return;
-        }
-        let mpp = s.info().microns_per_pixel;
-        let mut collapse = false;
-        egui::Panel::left("annotations")
-            .resizable(true)
-            .default_size(240.0)
-            .min_size(180.0)
-            .max_size(420.0)
-            .show(ui, |ui| {
-                collapse = collapse_button(ui, PanelSide::Left);
-                let generation = (s.detections.generation(), s.detections.len());
-                if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
-                    let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
-                    st.det_summary = Some((generation, layers));
-                }
-                let detections = st
-                    .det_summary
-                    .as_ref()
-                    .map(|d| d.1.clone())
-                    .unwrap_or_default();
-                let info = st.draw.info_layer.clone().and_then(|id| {
-                    let key = (
-                        id.clone(),
-                        generation.0,
-                        generation.1,
-                        s.annotations.generation(),
-                    );
-                    if st.layer_info.as_ref().map(|l| &l.0) != Some(&key) {
-                        let rec = crate::layer_info::record(
-                            Some(&s.annotations),
-                            Some(&s.detections),
-                            s.annotations.classes(),
-                            &id,
-                        )?;
-                        st.layer_info = Some((key, rec));
-                    }
-                    st.layer_info.as_ref().map(|l| l.1.clone())
-                });
-                let mut layers = annotate::LayerList {
-                    hidden: &mut st.hidden,
-                    filter: &mut st.det_filter,
-                    detections,
-                    has_measurements: !s.detections.columns().is_empty() || pending_values,
-                    info,
-                };
-                let edits = annotate::panel(ui, &s.annotations, &mut st.draw, mpp, &mut layers);
-                self.pending.extend(edits);
-            });
-        if collapse {
-            st.set_layer_visible(Layer::AnnotationPanel, false);
-        }
+            st.layer_info.as_ref().map(|l| l.1.clone())
+        });
+        let mut layers = annotate::LayerList {
+            hidden: &mut st.hidden,
+            filter: &mut st.det_filter,
+            detections,
+            has_measurements: !s.detections.columns().is_empty() || pending_values,
+            info,
+        };
+        let edits = annotate::layers(ui, &s.annotations, &mut st.draw, &mut layers, show);
+        self.pending.extend(edits);
     }
 
-    /// The multiplex gating panel, on the right.
-    fn gating_panel(&mut self, ui: &mut egui::Ui) {
+    /// Markers, gates and phenotypes, in the Cells card.
+    fn gating_section(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
-        if st.hidden.contains(&Layer::GatingPanel) {
-            return;
-        }
         let names = st.channel_names();
         let measuring = st.measure.as_ref().map(|m| m.progress.fraction());
         let Some(s) = &st.slide else { return };
-        egui::Panel::right("gating")
-            .resizable(true)
-            .default_size(340.0)
-            .min_size(240.0)
-            .show(ui, |ui| {
-                ui.heading("Gating");
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    let edits = crate::multiplex_ui::panel(
-                        ui,
-                        &s.detections,
-                        &names,
-                        &mut st.gating_ui,
-                        measuring,
-                    );
-                    self.pending.extend(edits);
-                });
-            });
+        let edits =
+            crate::multiplex_ui::panel(ui, &s.detections, &names, &mut st.gating_ui, measuring);
+        self.pending.extend(edits);
     }
 
-    /// The Notes panel: agents' notes, findings and questions, on the right.
-    fn notes_panel(&mut self, ui: &mut egui::Ui) {
+    /// Selections, populations and plots, in the Cells card.
+    fn explore_section(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
-        if st.hidden.contains(&Layer::NotesPanel) {
-            return;
-        }
-        let follow = st.follow_agent;
-        let Some(s) = &mut st.slide else { return };
-        let mpp = s.info.microns_per_pixel;
-        let mut collapse = false;
-        egui::Panel::right("notes")
-            .resizable(true)
-            .default_size(340.0)
-            .min_size(260.0)
-            .show(ui, |ui| {
-                collapse = collapse_button(ui, PanelSide::Right);
-                crate::notes::panel(ui, &mut s.notes, mpp, follow, &mut self.pending);
-            });
-        if collapse {
-            st.set_layer_visible(Layer::NotesPanel, false);
-        }
-    }
-
-    /// The Explore panel, on the right.
-    fn explore_panel(&mut self, ui: &mut egui::Ui) {
-        let st = &mut self.state;
-        if st.hidden.contains(&Layer::ExplorePanel) {
-            return;
-        }
         let Some(s) = &st.slide else { return };
         let view_rect = s.viewport.map(|vp| {
             let r = vp.slide_rect_under(st.clear(), st.screen);
             [r.min.x, r.min.y, r.max.x, r.max.y]
         });
-        egui::Panel::right("explore")
-            .resizable(true)
-            .default_size(380.0)
-            .min_size(280.0)
-            .show(ui, |ui| {
-                ui.heading("Explore");
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    let edits = crate::explore_ui::panel(
-                        ui,
-                        &s.detections,
-                        &s.explore,
-                        s.annotations.classes(),
-                        &mut st.explore_ui,
-                        view_rect,
-                    );
-                    self.pending.extend(edits);
-                });
-            });
+        let edits = crate::explore_ui::panel(
+            ui,
+            &s.detections,
+            &s.explore,
+            s.annotations.classes(),
+            &mut st.explore_ui,
+            view_rect,
+        );
+        self.pending.extend(edits);
     }
 
     /// The measurement table, under the canvas.
@@ -9325,9 +9087,6 @@ pub(crate) struct RecentItem {
 }
 
 const RECENT_PROJECTS: usize = 5;
-/// Memory key for the width the Mac title bar's right end (mode switcher,
-/// agent badge) took last frame.
-const TITLEBAR_RIGHT: &str = "titlebar-right-width";
 const RECENT_SLIDES: usize = 10;
 
 fn menu_group(id: &str) -> &str {
@@ -9549,6 +9308,7 @@ fn overview_rect(
     image: EVec2,
     corner: crate::prefs::Corner,
     scale_bar: bool,
+    zoom_bar: bool,
 ) -> ERect {
     use crate::prefs::Corner;
     const MARGIN: f32 = 12.0;
@@ -9565,7 +9325,9 @@ fn overview_rect(
     let y = match corner {
         Corner::TopLeft | Corner::TopRight => screen.min.y + MARGIN,
         Corner::BottomLeft if scale_bar => screen.max.y - size.y - MARGIN - 48.0,
-        Corner::BottomLeft | Corner::BottomRight => screen.max.y - size.y - MARGIN,
+        Corner::BottomLeft => screen.max.y - size.y - MARGIN,
+        Corner::BottomRight if !zoom_bar => screen.max.y - size.y - MARGIN,
+        Corner::BottomRight => screen.max.y - size.y - MARGIN - 4.0 - workspace::ZOOM_ROOM,
     };
     ERect::from_min_size(Pos2::new(x, y), size)
 }
@@ -10048,29 +9810,23 @@ impl eframe::App for ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.series_screen(ui);
             } else {
-                // The drawing tools mean nothing on the start screen. In the
-                // Mac layout they are in the title bar.
-                if self.state.slide.is_some() && (!self.options.mac_chrome || self.tools_below) {
-                    self.toolbar(ui);
-                }
-                self.status_bar(ui);
                 self.measurement_panel(ui);
-                self.slides_drawer(ui);
-                self.annotation_panel(ui);
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(sess) = &self.state.study {
                     crate::study_ui::panel(ui, sess, &mut self.pending);
                 }
-                self.notes_panel(ui);
-                self.gating_panel(ui);
-                self.explore_panel(ui);
-                self.side_panel(ui);
                 self.annotation_dialogs(&ctx);
                 if self.state.slide.is_none() {
                     self.start_screen(ui);
                     self.idle_frames = self.idle_frames.saturating_add(1);
                 } else {
-                    egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
+                    // The slide, and the cards floating over it.
+                    egui::CentralPanel::no_frame().show(ui, |ui| {
+                        let full = ui.max_rect();
+                        self.state.plan_cover(self.options.headless, full.width());
+                        self.canvas(ui);
+                        self.cards(ui, full);
+                    });
                 }
             }
         }
@@ -10193,6 +9949,26 @@ impl eframe::App for ViewerApp {
 }
 
 impl State {
+    /// After the open project's records were read again: what else shows
+    /// them follows.
+    fn records_changed(&mut self) {
+        let Some(p) = &self.project else { return };
+        // My work counts the library projects' cases: keep it current
+        // (bug 44, N28).
+        #[cfg(not(target_arch = "wasm32"))]
+        if !p.is_remote()
+            && let Some(l) = &mut self.library
+        {
+            l.refresh_work();
+        }
+        // Pixel size or channel names of the open slide may have changed.
+        if let (Some(o), Some(s)) = (&p.open, &mut self.slide)
+            && let Some(rec) = p.slides.iter().find(|r| r.id == o.slide)
+        {
+            s.apply_record(rec);
+        }
+    }
+
     /// Say when a workflow other than PHI review sends a slide back to the
     /// person (a gate found it outside the run's limits), once per slide,
     /// from My work as last read on this computer and each server.
@@ -10322,28 +10098,34 @@ impl State {
         Ok(r)
     }
 
-    /// A project's workflow runs in full (other than PHI review when
-    /// `skip_phi`) and its slides, from a server or the library.
+    /// A project's workflow runs in full and its slides, from a server or
+    /// the library. For the checks of `one` slide: only the runs other than
+    /// PHI review, and from a server only that slide.
     fn workflow_runs(
         &self,
         server: &str,
         project: &str,
-        skip_phi: bool,
+        one: Option<&str>,
     ) -> Result<(Vec<Value>, Vec<patina_core::Slide>, String), String> {
         #[cfg(not(target_arch = "wasm32"))]
         if server == crate::local_workflows::LOCAL {
             let l = self.library.as_ref().ok_or("no slide library")?;
             let (mut full, slides, name) = crate::local_workflows::full(&l.store, project)?;
-            if skip_phi {
+            if one.is_some() {
                 full.retain(|w| w["template"] != patina_core::workflow::PHI_REVIEW);
             }
             return Ok((full, slides, name));
         }
         let store = self.servers.store(server)?;
-        let list = store.workflows(project, None).map_err(|e| e.to_string())?;
+        let list = match one {
+            // Every slide opened asks this: no progress counts.
+            Some(_) => store.workflows_brief(project),
+            None => store.workflows(project, None),
+        }
+        .map_err(|e| e.to_string())?;
         let mut full = Vec::new();
         for w in list.as_array().into_iter().flatten() {
-            if skip_phi && w["template"] == patina_core::workflow::PHI_REVIEW {
+            if one.is_some() && w["template"] == patina_core::workflow::PHI_REVIEW {
                 continue;
             }
             if let Some(id) = w["id"].as_str() {
@@ -10354,12 +10136,22 @@ impl State {
                 );
             }
         }
-        let slides = crate::loader::block_on(patina_core::ProjectStore::query_slides(
-            store.as_ref(),
-            &project.to_owned(),
-            &Default::default(),
-        ))
-        .map_err(|e| e.to_string())?;
+        let pid = project.to_owned();
+        let found = one.and_then(|s| {
+            let id = s.to_owned();
+            let read = patina_core::ProjectStore::get_slide(store.as_ref(), &pid, &id);
+            crate::loader::block_on(read).ok()
+        });
+        let slides = match found {
+            Some(s) => vec![s],
+            // Every slide, or one asked for by its name.
+            None => crate::loader::block_on(patina_core::ProjectStore::query_slides(
+                store.as_ref(),
+                &pid,
+                &Default::default(),
+            ))
+            .map_err(|e| e.to_string())?,
+        };
         let name = self
             .servers
             .find(server)
@@ -10369,7 +10161,7 @@ impl State {
     }
 
     fn load_tasks(&mut self, server: &str, project: &str, slide: &str) -> Result<Value, String> {
-        let (full, slides, _) = self.workflow_runs(server, project, true)?;
+        let (full, slides, _) = self.workflow_runs(server, project, Some(slide))?;
         let s = slides
             .iter()
             .find(|s| s.id == slide || s.name == slide)
@@ -10399,7 +10191,7 @@ impl State {
         project: &str,
         docked: Option<bool>,
     ) -> Result<Value, String> {
-        let (full, _, name) = self.workflow_runs(server, project, false)?;
+        let (full, _, name) = self.workflow_runs(server, project, None)?;
         let mut p = crate::work_ui::Progress::new(project, &name, &full);
         let out = serde_json::json!({ "project": project, "workflows": full });
         let slot = if server == "local" {
@@ -10419,116 +10211,6 @@ impl State {
         Ok(out)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{enclosing_zarr, scale_bar_length};
-    use std::path::Path;
-
-    #[test]
-    fn files_inside_a_zarr_open_the_zarr() {
-        let z = Path::new("/data/cycif.ome.zarr");
-        assert_eq!(enclosing_zarr(&z.join("zarr.json")), z);
-        assert_eq!(enclosing_zarr(&z.join("0/c/0/0/0")), z);
-        assert_eq!(enclosing_zarr(z), z);
-        let svs = Path::new("/data/CMU-1.svs");
-        assert_eq!(enclosing_zarr(svs), svs);
-    }
-
-    #[test]
-    fn scale_bar_picks_round_lengths() {
-        // 0.5 µm per point: 120 points is 60 µm, so 50 µm.
-        assert_eq!(scale_bar_length(0.5, 120.0), (50.0, "50 µm".into()));
-        // 20 µm per point: 2400 µm, so 2 mm.
-        assert_eq!(scale_bar_length(20.0, 120.0), (2000.0, "2 mm".into()));
-        assert_eq!(scale_bar_length(0.004, 120.0).1, "200 nm");
-    }
-}
-
-/// Which edge of the window a side panel sits on.
-#[derive(Clone, Copy, PartialEq)]
-enum PanelSide {
-    Left,
-    Right,
-}
-
-impl PanelSide {
-    fn what(self) -> &'static str {
-        match self {
-            PanelSide::Left => "annotations and classes",
-            PanelSide::Right => "display and slide details",
-        }
-    }
-}
-
-/// The slim strip a collapsed side panel leaves at the edge of the canvas,
-/// with a button that opens it again. True when the button was clicked.
-fn panel_rail(ui: &mut egui::Ui, id: &'static str, side: PanelSide) -> bool {
-    let panel = match side {
-        PanelSide::Left => egui::Panel::left(id),
-        PanelSide::Right => egui::Panel::right(id),
-    };
-    let icon = match side {
-        PanelSide::Left => crate::icons::CARET_DOUBLE_RIGHT,
-        PanelSide::Right => crate::icons::CARET_DOUBLE_LEFT,
-    };
-    let mut open = false;
-    panel
-        .resizable(false)
-        .exact_size(RAIL_WIDTH)
-        .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(2, 6)))
-        .show(ui, |ui| {
-            // The whole rail is the button, so it is easy to hit.
-            let rect = ui.max_rect();
-            let resp = ui
-                .interact(rect, ui.scope_id().with("rail"), Sense::click())
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(format!("Show the {} panel", side.what()));
-            if resp.hovered() {
-                ui.painter().rect_filled(
-                    rect.expand(2.0),
-                    0.0,
-                    ui.visuals().widgets.hovered.weak_bg_fill,
-                );
-            }
-            ui.vertical_centered(|ui| {
-                let b = ui
-                    .add(
-                        egui::Button::new(crate::icons::icon(icon))
-                            .min_size(EVec2::new(RAIL_WIDTH - 4.0, 26.0)),
-                    )
-                    .on_hover_text(format!("Show the {} panel", side.what()));
-                open = b.clicked();
-            });
-            open |= resp.clicked();
-        });
-    open
-}
-
-/// The button at the top of an open side panel that collapses it. True
-/// when it was clicked.
-fn collapse_button(ui: &mut egui::Ui, side: PanelSide) -> bool {
-    let (layout, icon) = match side {
-        PanelSide::Left => (
-            egui::Layout::right_to_left(egui::Align::Center),
-            crate::icons::CARET_DOUBLE_LEFT,
-        ),
-        PanelSide::Right => (
-            egui::Layout::left_to_right(egui::Align::Center),
-            crate::icons::CARET_DOUBLE_RIGHT,
-        ),
-    };
-    let row = EVec2::new(ui.available_width(), 24.0);
-    ui.allocate_ui_with_layout(row, layout, |ui| {
-        ui.add(egui::Button::new(crate::icons::icon(icon)).min_size(EVec2::new(26.0, 22.0)))
-            .on_hover_text(format!("Hide the {} panel", side.what()))
-            .clicked()
-    })
-    .inner
-}
-
-/// How wide a collapsed side panel's rail is, in points.
-const RAIL_WIDTH: f32 = 24.0;
 
 /// Getting around: the rail's places ([`crate::nav`]).
 impl State {
@@ -10654,10 +10336,12 @@ impl State {
             Mode::Figure
         } else if self.compare.pane_count() > 1 {
             Mode::Compare
-        } else if !self.hidden.contains(&Layer::ExplorePanel) {
+        } else if !self.hidden.contains(&Layer::ExplorePanel)
+            || !self.hidden.contains(&Layer::GatingPanel)
+        {
             Mode::Explore
         } else {
-            Mode::Slide
+            self.task
         }
     }
 
@@ -10674,12 +10358,20 @@ impl State {
             Mode::Review if self.project.is_none() => {
                 Some("Review mode works through cases in a project: open one from Home or Work")
             }
+            Mode::Review
+                if self.library.is_none()
+                    && self
+                        .project
+                        .as_ref()
+                        .is_some_and(|p| p.server_url.is_none()) =>
+            {
+                Some("Review works through cases in your slide library or on a server")
+            }
             _ => None,
         }
     }
 
-    /// Leave the current mode and enter `m`. Each mode keeps one panel on
-    /// the right, so the others' panels close.
+    /// Leave the current task and enter `m`, showing its card.
     fn set_mode(&mut self, m: crate::nav::Mode) -> Result<Value, String> {
         use crate::nav::Mode;
         if let Some(why) = self.mode_blocked(m) {
@@ -10689,6 +10381,8 @@ impl State {
             self.go_place(crate::nav::Place::Viewer)?;
         }
         let was = self.current_mode();
+        // Picking a task is asking for its card.
+        self.hidden.remove(&Layer::AnnotationPanel);
         if was != m {
             match was {
                 Mode::Review => {
@@ -10701,22 +10395,26 @@ impl State {
                 Mode::Figure => {
                     crate::figure::run(self, "mode", &serde_json::json!({"close": true}))?;
                 }
+                // Leaving Annotate puts the tool down.
+                Mode::Annotate => self.set_tool(Tool::Move),
                 _ => {}
             }
         }
-        // One panel on the right per mode.
+        self.task = match m {
+            Mode::Annotate | Mode::Explore => m,
+            _ => Mode::Slide,
+        };
         for l in [Layer::ExplorePanel, Layer::GatingPanel] {
             self.hidden.insert(l);
         }
         match m {
-            Mode::Slide => {}
+            Mode::Slide | Mode::Annotate => {}
             Mode::Compare => {
                 if self.compare.pane_count() < 2 {
                     self.compare_op_inner("layout", &serde_json::json!({"rows": 1, "cols": 2}))?;
                 }
             }
             Mode::Explore => {
-                self.hidden.insert(Layer::SlidePanel);
                 self.hidden.remove(&Layer::ExplorePanel);
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -10894,9 +10592,10 @@ impl State {
 
     /// Cases waiting in My work, here and on the servers.
     fn work_waiting(&self) -> usize {
-        // A step whose case is listed is counted with its case.
+        // Finished cases stay listed but wait for nothing. A step whose
+        // case is listed is counted with its case.
         let count = |w: &patina_core::work::MyWork| {
-            w.items.len()
+            w.counts.open_cases
                 + w.tasks
                     .iter()
                     .filter(|t| {
@@ -10957,4 +10656,29 @@ fn reads_measurements(id: &str) -> bool {
         .iter()
         .any(|p| id.starts_with(p))
         || matches!(id, "layers.describe" | "objects.get" | "objects.properties")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{enclosing_zarr, scale_bar_length};
+    use std::path::Path;
+
+    #[test]
+    fn files_inside_a_zarr_open_the_zarr() {
+        let z = Path::new("/data/cycif.ome.zarr");
+        assert_eq!(enclosing_zarr(&z.join("zarr.json")), z);
+        assert_eq!(enclosing_zarr(&z.join("0/c/0/0/0")), z);
+        assert_eq!(enclosing_zarr(z), z);
+        let svs = Path::new("/data/CMU-1.svs");
+        assert_eq!(enclosing_zarr(svs), svs);
+    }
+
+    #[test]
+    fn scale_bar_picks_round_lengths() {
+        // 0.5 µm per point: 120 points is 60 µm, so 50 µm.
+        assert_eq!(scale_bar_length(0.5, 120.0), (50.0, "50 µm".into()));
+        // 20 µm per point: 2400 µm, so 2 mm.
+        assert_eq!(scale_bar_length(20.0, 120.0), (2000.0, "2 mm".into()));
+        assert_eq!(scale_bar_length(0.004, 120.0).1, "200 nm");
+    }
 }

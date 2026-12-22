@@ -43,7 +43,7 @@
 use crate::error::ErrorBody;
 use std::sync::Arc;
 
-use axum::extract::{Path as UrlPath, State};
+use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -272,22 +272,35 @@ async fn notes_for(st: &Server, user: &crate::db::User) -> Vec<work::NotesItem> 
     out
 }
 
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ListQuery {
+    /// Leave out each workflow's `summary`, which takes reading every slide.
+    #[serde(default)]
+    brief: bool,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{p}/workflows",
     tag = "work",
     summary = "A project's review workflows",
-    params(("p" = String, Path, description = "Project id")),
+    params(("p" = String, Path, description = "Project id"), ListQuery),
     responses((status = 200, body = Vec<serde_json::Value>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn list(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
+    Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<Vec<Value>>> {
     let (_, _, h) = st.visible(&c.user, &p)?;
     let mut out = Vec::new();
     for w in st.db.workflows(&p)? {
+        if q.brief {
+            out.push(json!(w));
+            continue;
+        }
         let r = rows(&st, &h, &w).await?;
         out.push(listed(&w, &r));
     }

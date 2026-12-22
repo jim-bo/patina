@@ -412,3 +412,32 @@ fn slides_carry_their_notes_counts() {
         vec![a]
     );
 }
+
+/// One slide is looked up on its own, still only within its project, and
+/// the short list names the same slides as the full one.
+#[test]
+fn a_slide_is_found_only_in_its_project() {
+    let store = LocalStore::library_in_memory("tester").unwrap();
+    let p = store.create_project("Nodes", "").unwrap().id;
+    let q = store.create_project("Biopsies", "").unwrap().id;
+    let a = add(&store, &p, "/data/a.svs");
+    let b = add(&store, &p, "/data/b.svs");
+    let c = add(&store, &q, "/data/c.svs");
+    assert_eq!(block_on(store.get_slide(&p, &a)).unwrap().id, a);
+    assert!(matches!(
+        block_on(store.get_slide(&p, &c)),
+        Err(PatinaError::NotFound(_))
+    ));
+    assert!(block_on(store.load_annotations(&p, &b)).is_ok());
+    assert!(matches!(
+        block_on(store.load_annotations(&q, &b)),
+        Err(PatinaError::NotFound(_))
+    ));
+    assert_eq!(block_on(store.get_slide(&lib(), &c)).unwrap().id, c);
+
+    let short = block_on(store.list_slides(&p)).unwrap();
+    let full = block_on(store.query_slides(&p, &scope(Scope::All))).unwrap();
+    assert_eq!(short, full.iter().map(|s| s.as_ref()).collect::<Vec<_>>());
+    assert_eq!(short[1].uri, "/data/b.svs");
+    assert_eq!(block_on(store.list_slides(&lib())).unwrap().len(), 3);
+}

@@ -31,7 +31,8 @@ For live reloading, run `npm run dev` in this folder against a running
 `node e2e/shell/shell.mjs` runs the end-to-end check and times today's
 `/app/` against the shell on a throttled link (`MBPS`, `LATENCY_MS`).
 `node e2e/shell/sign-in.mjs` checks sign-in (password, guest), the terms of
-use, Home and the Layers tray at laptop and phone sizes on a
+use, Home and the viewer's tasks, cards, Find anything, channels, cell
+detection, table and gating at laptop and phone sizes on a
 `patina-server` with passwords, guests and terms.
 
 ## Layout
@@ -46,5 +47,7 @@ use, Home and the Layers tray at laptop and phone sizes on a
 | `src/pages/Terms.svelte` | the server's terms of use, accepted once per version |
 | `src/pages/Home.svelte` | Continue, project cards with covers, recent slides (`GET /api/v1/home`) |
 | `src/pages/Project.svelte` | slide grid with thumbnails and a filter |
-| `src/pages/DisplayPanel.svelte` | channels (on/off, colour, range sliders, presets, channel views) or brightness, contrast and gamma |
-| `src/pages/Viewer.svelte` | modes, tools, view toggles, undo; the Layers tray (cells, annotations, classes) and slides to compare |
+| `src/pages/Viewer.svelte` | the viewer's layout: canvas, task tabs, the left card, details, slides strip, overview and zoom; on a phone the task dock and sheets |
+| `src/lib/shell.svelte.js` | what the viewer's parts share: the task, open cards and sheets, annotations, classes, the cells' summary |
+| `src/parts/*.svelte` | panel contents that don't know where they sit: Annotations, CellTypes, Channels, Details, Slides, Compare, Explore, Gating, CellTable, Classify, Detect, Review, Palette (Find anything), Tools, History, Zoom, Overview |
+| `src/viewer.css` | the viewer's look (dark, teal accent), nested under `.vw`; follows `mockups/viewer` |

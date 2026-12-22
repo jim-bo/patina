@@ -25,7 +25,6 @@ pub const INFO: &str = "\u{e2ce}";
 pub const WARNING: &str = "\u{e4e0}";
 pub const CHECK: &str = "\u{e182}";
 pub const CARET_DOUBLE_LEFT: &str = "\u{e128}";
-pub const CARET_DOUBLE_RIGHT: &str = "\u{e12a}";
 pub const CARET_DOWN: &str = "\u{e136}";
 pub const CARET_LEFT: &str = "\u{e138}";
 pub const CARET_RIGHT: &str = "\u{e13a}";
@@ -36,6 +35,25 @@ pub const DATABASE: &str = "\u{e1de}";
 pub const LIST_CHECKS: &str = "\u{eadc}";
 pub const GEAR: &str = "\u{e270}";
 pub const QUESTION: &str = "\u{e3e8}";
+pub const MAGNIFYING_GLASS: &str = "\u{e30c}";
+pub const PLUS: &str = "\u{e3d4}";
+pub const MINUS: &str = "\u{e32a}";
+pub const CLOSE: &str = "\u{e4f6}";
+pub const STACK: &str = "\u{e466}";
+pub const PENCIL: &str = "\u{e3b4}";
+pub const COLUMNS: &str = "\u{e546}";
+pub const MAP: &str = "\u{e31a}";
+pub const FIT: &str = "\u{e1d0}";
+pub const CHECK_CIRCLE: &str = "\u{e184}";
+pub const TRASH: &str = "\u{e4a6}";
+pub const UNDO: &str = "\u{e08a}";
+pub const REDO: &str = "\u{e08c}";
+pub const LOCK: &str = "\u{e2fa}";
+pub const LOCK_OPEN: &str = "\u{e306}";
+pub const CELLS: &str = "\u{e192}";
+pub const TABLE: &str = "\u{e476}";
+pub const EYE_SLASH: &str = "\u{e224}";
+pub const IMAGES: &str = "\u{e836}";
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(FAMILY.into()))
@@ -44,6 +62,21 @@ fn font(size: f32) -> FontId {
 /// An icon on its own, a little larger than body text.
 pub fn icon(code: &str) -> RichText {
     RichText::new(code).font(font(16.0))
+}
+
+/// A frameless button of one icon: `name` for screen readers and tests,
+/// `tip` on hover.
+pub fn button(ui: &mut egui::Ui, code: &str, name: &str, tip: &str) -> egui::Response {
+    let r = ui
+        .add(
+            egui::Button::new(icon(code))
+                .frame_when_inactive(false)
+                .min_size(egui::vec2(26.0, 26.0)),
+        )
+        .on_hover_text(tip);
+    let on = r.enabled();
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, on, name));
+    r
 }
 
 /// An icon followed by a label, in the widget's own text colour (which

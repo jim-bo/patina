@@ -105,6 +105,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `detections.export-geojson` | Export detections as GeoJSON… | yes |  | desktop only | Write the detections as QuPath-compatible GeoJSON cells with measurements. |
 | `detections.import-geojson` | Import detections… | yes |  | desktop only | Add cells or detections from GeoJSON written by QuPath or Patina. |
 | `detections.clear` | Clear detections | yes |  |  | Delete all detections, or those inside the selected annotation. |
+| `detections.show-class` | Show a cell class | yes |  |  | Show or hide the cells of one class on the slide, as the layer legend does. |
 
 ## `edit`
 
@@ -478,6 +479,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `stats.scatter` | Scatter points | yes | yes |  | Two measurements of an even sample of the cells, for drawing a scatter plot, with each point's class and whether it is in the cell selection. |
 | `stats.summary` | Summarise cells | yes | yes |  | Statistics of the cells in a scope (slide, view, lens, annotation, selection, population or any query): count, class counts, and per measurement the mean, standard deviation, quantiles, minimum and maximum, optionally per class. |
 | `stats.histogram` | Histogram of a measurement | yes | yes |  | A histogram of one measurement over a scope, with the selected cells counted separately (highlighted). |
 | `stats.class-means` | Class by measurement means | yes | yes |  | Mean of each measurement per class over a scope, and the same as z-scores across classes: the data of the heatmap plot. |
@@ -524,6 +526,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `tools.wand` | Wand |  |  |  | Wand tool: like the brush, but grows into nearby pixels of similar colour so it snaps to tissue edges. Hold Alt to erase. |
 | `tools.points` | Points |  |  |  | Points tool: click to add points, such as cell counts. |
 | `tools.selection-mode` | Selection mode |  |  |  | Turn selection mode on or off: the rectangle, ellipse, polygon, brush and wand tools select the annotations whose centre lies inside the shape, and line tools select what they cross, instead of drawing. |
+| `tools.class` | Class for new shapes | yes |  |  | Pick the class that new shapes get, as the toolbar's class picker does. |
 
 ## `view`
 
@@ -547,7 +550,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
 | `view.insets` | Set covered edges | yes |  |  | Say how much of the canvas's edges a page's own panels cover, in screen points (CSS pixels in a browser); sides left out are 0. Fitting the slide, going to an annotation, region or cell, the compare panes, the overview map and the scale bar then use the uncovered part. Kept for this window until set again. |
-| `view.mode` | Viewer mode | yes |  |  | Switch what the Viewer does with the open slide: slide (one slide with its tools), compare (linked panes side by side, with the project's slides in a drawer to drag into panes), explore (cell selection, populations and plots), figure (Figure mode) or review (review mode over the cases handed to you). Leaving a mode closes its panes and panel; each mode keeps one panel on the right. go.where reports the mode. |
+| `view.mode` | Viewer mode | yes |  |  | Switch what the Viewer does with the open slide, as its task tabs do: slide (Look: annotations, cells and channels), annotate (drawing tools, classes and the list of shapes), explore (Cells: types, gates, selections, populations and plots), compare (linked panes side by side, with the project's slides to drag into them), review (work through the cases handed to you) or figure (Figure mode). Leaving a mode closes its panes and panels. go.where reports the mode. |
 | `view.detections` | Show detections |  |  |  | Show or hide detected nuclei and cells. |
 | `view.fill-detections` | Fill detections |  |  |  | Fill detections with their class colour. |
 | `view.measurements` | Measurement table |  |  |  | Show or hide the measurement table of the detections. |
@@ -566,7 +569,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `work.previous-case` | Previous case | yes |  |  | Open the previous case in review mode's bar (wrapping), at its first slide that needs you. |
 | `work.next-slide` | Next slide in case | yes |  |  | Open the open case's next slide (wrapping). |
 | `work.previous-slide` | Previous slide in case | yes |  |  | Open the open case's previous slide (wrapping). |
-| `work.case-view` | Case view | yes |  |  | Show every slide of review mode's open case on one screen: overviews with the boxes on them, the agent's tier, and whether each slide is signed off, ready to approve, or in the way and why. Clicking one opens it. Next and previous case keep the view. Returns what the tiles say (loading while they are read). |
+| `work.case-view` | Case view | yes |  |  | Show every slide of review mode's open case on one screen: overviews with the boxes on them, the agent's tier, and whether each slide is signed off, ready to approve, or in the way and why. Clicking one opens it. Next and previous case keep the view. Returns what the tiles say (loading while they are read), with the channels each picture leaves out (channels_not_shown): writing can be in one channel only. |
 | `work.approve-case` | Approve case | yes |  |  | Sign off every slide of the open case not signed off yet, each as deidentified, taking the suggestions on unanswered items as the person's answers, then open the next case. All or nothing: refused, naming each slide in the way, while an item is unanswered or unsure, something must be removed, a slide waits for a second look or was flagged by an agent (tier look or text), or a file changed since its check; and until every slide has been on screen, opened or in the case view, which it then shows. A person's to do. |
 | `work.open-case` | Open a case in review mode | yes |  |  | Open one of review mode's cases in place, as clicking it in the case bar does: its first slide that needs you, or slide. |
 | `work.stay` | Stay on the slide just finished | yes |  |  | Go back to the slide review mode moved on from after a sign-off. |

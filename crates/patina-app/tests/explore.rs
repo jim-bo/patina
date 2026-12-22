@@ -411,6 +411,13 @@ fn drag(h: &mut Harness<'_, ViewerApp>, points: &[Pos2]) {
     h.run_steps(3);
 }
 
+/// Where a plot is, scrolled into view in the Cells card.
+fn plot(h: &mut Harness<'_, ViewerApp>, name: &str) -> egui::Rect {
+    h.get_by_label(name).scroll_to_me();
+    h.run_steps(30);
+    h.get_by_label(name).rect()
+}
+
 #[test]
 fn brushing_in_plots_selects_cells_everywhere() {
     let mut h = harness();
@@ -429,7 +436,7 @@ fn brushing_in_plots_selects_cells_everywhere() {
     assert_eq!(run(&mut h, "explore.state", json!({}))["panel"], true);
 
     // Lasso the whole scatter: every plotted cell.
-    let r = h.get_by_label(&format!("Scatter plot {scatter}")).rect();
+    let r = plot(&mut h, &format!("Scatter plot {scatter}"));
     let inset = r.shrink(6.0);
     drag(
         &mut h,
@@ -445,7 +452,7 @@ fn brushing_in_plots_selects_cells_everywhere() {
     assert!(all > n * 9 / 10, "lasso over the whole plot: {all} of {n}");
 
     // Drag across the right half of the histogram: the high CD8 cells.
-    let r = h.get_by_label(&format!("Histogram plot {hist}")).rect();
+    let r = plot(&mut h, &format!("Histogram plot {hist}"));
     drag(
         &mut h,
         &[
@@ -526,4 +533,93 @@ fn detection_panels_make_way_on_a_slide_without_cells() {
     assert!(cells(&mut h) > 0);
     h.run_steps(2);
     assert!(!hidden(&mut h).contains("MeasurementPanel"));
+}
+
+/// What the web page's own panels use: scatter points with the selection,
+/// hiding one cell class, and the class new shapes get.
+#[test]
+fn page_panels_scatter_hide_a_class_and_pick_the_drawing_class() {
+    let mut h = harness();
+    let n = cells(&mut h);
+    let (x, y) = ("Cell: CD3 mean", "Cell: CD8 mean");
+
+    // Every cell when there are few; an even sample when asked for fewer.
+    let all = run(&mut h, "stats.scatter", json!({"x": x, "y": y}));
+    assert_eq!(all["x"].as_array().unwrap().len(), n, "{}", all["step"]);
+    assert_eq!(all["step"], 1);
+    let some = run(&mut h, "stats.scatter", json!({"x": x, "y": y, "max": 50}));
+    assert!(some["x"].as_array().unwrap().len() <= 50);
+    assert_eq!(
+        some["class"].as_array().unwrap().len(),
+        some["x"].as_array().unwrap().len()
+    );
+    assert!(
+        fails(&mut h, "stats.scatter", json!({"x": "No such", "y": y})).contains("no measurement")
+    );
+
+    // A box on the plot selects those cells; the scatter marks them.
+    let vals = |k: &str| -> Vec<f64> {
+        all[k]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap_or(f64::NAN))
+            .collect()
+    };
+    let (xs, ys) = (vals("x"), vals("y"));
+    let mut sorted = xs.clone();
+    sorted.sort_by(f64::total_cmp);
+    let mid = sorted[sorted.len() / 2];
+    let top = f64::from(f32::MAX);
+    let picked = run(
+        &mut h,
+        "selection.set",
+        json!({"query": {"kind": "lasso", "x": x, "y": y, "points": [[mid, -1.0], [top, -1.0], [top, top], [mid, top]]}}),
+    );
+    let want = xs
+        .iter()
+        .zip(&ys)
+        .filter(|(a, b)| **a >= mid && b.is_finite())
+        .count();
+    assert!(
+        picked["count"].as_u64().unwrap().abs_diff(want as u64) <= 2,
+        "{picked} vs {want}"
+    );
+    let marked = run(&mut h, "stats.scatter", json!({"x": x, "y": y}));
+    assert_eq!(
+        marked["selected"].as_array().unwrap().len() as u64,
+        picked["count"].as_u64().unwrap()
+    );
+    assert_eq!(marked["selected_cells"], picked["count"]);
+
+    // Hide one class of cells, then show it again.
+    let summary = run(&mut h, "detections.summary", json!({}));
+    let class = summary["classes"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .next()
+        .unwrap()
+        .clone();
+    assert!(
+        summary["colors"][&class].as_str().unwrap().starts_with('#'),
+        "{summary}"
+    );
+    let r = run(&mut h, "detections.show-class", json!({"class": class}));
+    assert_eq!(r["shown"], false);
+    assert_eq!(r["hidden"], json!([class]));
+    let r = run(
+        &mut h,
+        "detections.show-class",
+        json!({"class": class, "shown": true}),
+    );
+    assert_eq!(r["hidden"], json!([]));
+
+    // The class new shapes get.
+    assert_eq!(
+        run(&mut h, "tools.class", json!({"class": "Tumor"}))["class"],
+        "Tumor"
+    );
+    assert!(fails(&mut h, "tools.class", json!({"class": "Not a class"})).contains("no class"));
+    assert_eq!(run(&mut h, "tools.class", json!({}))["class"], Value::Null);
 }

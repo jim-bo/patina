@@ -399,6 +399,10 @@ fn slide_arg(v: &dyn Viewer, ctx: &Ctx, arg: &Value) -> Result<Slide, String> {
         .map(str::to_owned)
         .or_else(|| v.open_project_slide_id())
         .ok_or("open a project slide first")?;
+    // By its id (the open slide, a case's slides): one record to read.
+    if let Ok(s) = block_on(ctx.0.get_slide(&ctx.1, &want)) {
+        return Ok(s);
+    }
     let all = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
     let mut hits = all.into_iter().filter(|s| s.id == want || s.name == want);
     let s = hits.next().ok_or_else(|| format!("no slide {want}"))?;
@@ -459,7 +463,7 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         &[sheet::answers_pair(&new)],
     ))
     .map_err(e)?;
-    v.project_changed();
+    v.slides_changed(std::slice::from_ref(&s.id));
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     Ok(sheet_reply(v, &s, &built))
 }
@@ -497,7 +501,7 @@ fn suggest_items(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         &[sheet::suggestions_pair(&new)],
     ))
     .map_err(e)?;
-    v.project_changed();
+    v.slides_changed(std::slice::from_ref(&s.id));
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     Ok(sheet_reply(v, &s, &built))
 }
@@ -543,7 +547,7 @@ fn triage(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         )
         .map_err(e)?;
     }
-    v.project_changed();
+    v.slides_changed(&pairs.keys().cloned().collect::<Vec<_>>());
     Ok(json!({ "slides": found.len(), "case": req.case }))
 }
 
@@ -569,7 +573,7 @@ fn accept_suggestions(v: &mut dyn Viewer, args: &Value) -> Result<Value, String>
             &[sheet::answers_pair(&new)],
         ))
         .map_err(e)?;
-        v.project_changed();
+        v.slides_changed(std::slice::from_ref(&s.id));
     }
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     let mut out = sheet_reply(v, &s, &built);
@@ -658,7 +662,7 @@ fn sign_off(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     // The store reads the boxes from saved annotations.
     v.save_open_annotations();
     let state = block_on(ctx.0.sign_off_phi(&ctx.1, &s.id, note)).map_err(e)?;
-    v.project_changed();
+    v.slides_changed(std::slice::from_ref(&s.id));
     // Review mode's bar says what happened and where it went next.
     if !v.in_work_mode() {
         v.notify(format!(
@@ -691,7 +695,7 @@ fn second_look(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
             .set_metadata(&ctx.1, std::slice::from_ref(&s.id), SOURCE, &pairs),
     )
     .map_err(e)?;
-    v.project_changed();
+    v.slides_changed(std::slice::from_ref(&s.id));
     if !v.in_work_mode() {
         v.notify(format!(
             "Sent {} for a second look; its answers so far are kept",
@@ -723,7 +727,7 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     // Checked here first for a plain message; the store checks again.
     sheet::second_check(&s, &v.actor(), v.now(), verdict, note.clone())?;
     let status = block_on(ctx.0.second_check_phi(&ctx.1, &s.id, verdict, note)).map_err(e)?;
-    v.project_changed();
+    v.slides_changed(std::slice::from_ref(&s.id));
     if !v.in_work_mode() {
         v.notify(match verdict {
             sheet::Verdict::Confirm => {
@@ -813,7 +817,7 @@ fn save_note(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         &[(KEY_NOTE.to_owned(), note.clone())],
     ))
     .map_err(e)?;
-    v.project_changed();
+    v.slides_changed(std::slice::from_ref(&s.id));
     Ok(json!({ "slide": s.id, "note": note }))
 }
 

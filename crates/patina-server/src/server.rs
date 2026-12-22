@@ -2146,8 +2146,10 @@ pub(crate) async fn delete_project(
 /// Point a slide at its URL on this server (its image's, when linked);
 /// the file path stays private.
 fn public_slide(st: &Server, project: &str, mut s: Slide) -> Slide {
-    let links = st.db.image_links(project).unwrap_or_default();
-    s.uri = st.client_slide_url(&links, project, &s.id);
+    s.uri = match st.db.image_of(project, &s.id) {
+        Ok(Some(image)) => image_url(&image),
+        _ => slide_url(project, &s.id),
+    };
     s
 }
 
@@ -2278,7 +2280,7 @@ pub(crate) async fn add_slide(
     }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let id = h.store.add_slide(&p_id(&h), b.clone()).await?;
-    st.sync_images(&p, &h).await?;
+    st.db.link_images(&p, &[(id.clone(), b.uri.clone())])?;
     st.audit(
         &c.user,
         "slide_add",
@@ -2595,7 +2597,12 @@ pub(crate) async fn register_slides_all(
         }
     })
     .await?;
-    st.sync_images(&p, &h).await?;
+    let added: Vec<(String, String)> = r
+        .slides
+        .iter()
+        .filter_map(|s| Some((s.id.clone()?, s.path.trim().to_owned())))
+        .collect();
+    st.db.link_images(&p, &added)?;
     if r.dataset_created
         && let Some(d) = &r.dataset
     {

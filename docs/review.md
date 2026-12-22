@@ -12,7 +12,7 @@ shared by copying the `.patina` file, and be read by scripts.
 
 ## The PHI decision sheet
 
-Cases to review are listed on My work, at the top of the start screen, and
+Cases to review are listed on My work, on Home and under Work, and
 **Continue** opens the next slide with its sheet ([workflows.md](workflows.md)).
 On a slide the PHI check ([phi.md](phi.md)) has flagged, the review panel
 opens by itself, whether or not a review is running, and shows the
@@ -46,7 +46,8 @@ Text read on the label and macro stays masked, since the images themselves
 are shown. Each section carries a line of guidance. Marks are numbered the same way
 on the slide ("4.2 Pen mark") and in the sheet, with the answer beside the
 number once given; **Show** zooms to the box and selects it. `Candidate`
-boxes imported from another detector (below) are marks too.
+boxes that a person, an agent or another detector drew (below) are marks
+too, titled "Area marked for review".
 
 Under the sections, **Outcome so far** says what the answers mean, for
 example "Contains PHI. A de-identified copy will strip 3 metadata fields,
@@ -113,6 +114,11 @@ case's, on each of its slides that is not signed off). A later call
 replaces an earlier one, and the audit log keeps both; once a slide is
 signed off its triage no longer changes. A reason should say what kind of
 writing there is and where, never copy it.
+
+Writing can be in one fluorescence channel only, and a slide opens with its
+autofluorescence and blank channels off and at most six others on. Under the
+triage the sheet names the channels that are off, with **Show every
+channel**; `get_region` names them to an agent.
 
 On a server the agent needs no Patina window for this. `get_region` gives
 it any part of a slide as a picture, and the server records every region

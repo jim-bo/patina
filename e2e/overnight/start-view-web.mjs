@@ -33,8 +33,8 @@ const SIZES = [
   [1600, 1000],
   [800, 1000],
 ];
-const RAIL = 24;
-const PANELS = ["AnnotationPanel", "SlidePanel", "AdjustPanel"];
+// The rail of places.
+const RAIL = 68;
 
 const server = spawn(bin, ["serve", "--data", data, "--web", dist, "--addr", `127.0.0.1:${port}`], {
   stdio: ["ignore", "pipe", "inherit"],
@@ -86,17 +86,19 @@ async function waitFor(page, fn, arg, timeout = 60000) {
 }
 /// The same checks as start_view.py, on the browser's `state.get`.
 function checkView(st, label, w) {
-  const [cx0, cy0, cx1, cy1] = st.canvas;
+  // The part of the canvas no card covers.
+  const [cx0, cy0, cx1, cy1] = st.clear;
+  const [x0, y0, x1, y1] = st.canvas;
   const [cw, ch] = [cx1 - cx0, cy1 - cy0];
   const z = st.zoom;
   const [dw, dh] = [st.width * z, st.height * z];
-  const offX = (st.width / 2 - st.center[0]) * z;
-  const offY = (st.height / 2 - st.center[1]) * z;
+  const offX = (st.width / 2 - st.center[0]) * z + (x0 + x1 - cx0 - cx1) / 2;
+  const offY = (st.height / 2 - st.center[1]) * z + (y0 + y1 - cy0 - cy1) / 2;
   check(Math.abs(offX) <= 2 && Math.abs(offY) <= 2, `${label}: slide centred (off by ${offX.toFixed(0)}, ${offY.toFixed(0)} pt)`);
   check(dw <= cw + 1 && dh <= ch + 1, `${label}: whole slide on screen (${dw.toFixed(0)}x${dh.toFixed(0)} in ${cw.toFixed(0)}x${ch.toFixed(0)})`);
   const fill = Math.max(dw / cw, dh / ch);
   check(fill >= 0.9, `${label}: slide fills the canvas along its long side (${Math.round(fill * 100)}%)`);
-  check(cw >= w - 2 * RAIL - 4, `${label}: canvas ${cw.toFixed(0)} pt of a ${w} pt window`);
+  check(x1 - x0 >= w - RAIL - 4, `${label}: canvas ${(x1 - x0).toFixed(0)} pt of a ${w} pt window`);
   const r = st.overview_rect;
   if (r) {
     check(r[0] >= cx0 - 1 && r[1] >= cy0 - 1 && r[2] <= cx1 + 1 && r[3] <= cy1 + 1, `${label}: overview inside the canvas`);
@@ -132,7 +134,7 @@ try {
       await page.waitForTimeout(500);
       const st = await page.evaluate(() => window.patina.state());
       const hidden = st.hidden_layers || [];
-      check(PANELS.every((p) => hidden.includes(p)), `${label}: side panels start collapsed`);
+      check(hidden.includes("SlidePanel"), `${label}: the slide's details start folded`);
       checkView(st, label, w);
       await page.screenshot({ path: join(out, `start-view-web-${name}-${w}x${h}.png`) });
     }

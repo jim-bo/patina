@@ -581,6 +581,80 @@ fn register(r: &mut Registry) {
         .describe("Show or hide the density maps over the slide."),
     );
 
+    r.add(
+        Command::with_args(
+            "stats.scatter",
+            "Scatter points",
+            Menu::Analyze,
+            json!({"type": "object", "required": ["x", "y"], "properties": {
+                "x": {"type": "string", "description": "Measurement across"},
+                "y": {"type": "string", "description": "Measurement up"},
+                "max": {"type": "integer", "description": "Most points to return, evenly spread over the cells (default 6000, at most 50000)"}
+            }}),
+            |v, args| {
+                let d = need(v)?;
+                let col = |k: &str| {
+                    let n = args[k].as_str().ok_or(format!("{k} is required"))?;
+                    d.column_index(n).ok_or(format!("no measurement {n:?}"))
+                };
+                let (cx, cy) = (col("x")?, col("y")?);
+                let max = args["max"].as_u64().unwrap_or(6000).clamp(1, 50_000) as usize;
+                let n = d.len();
+                let step = n.div_ceil(max).max(1);
+                let sel = d.cell_selection();
+                let mut classes: Vec<String> = Vec::new();
+                let (mut xs, mut ys, mut cl, mut picked) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+                for (k, i) in (0..n).step_by(step).enumerate() {
+                    let (x, y) = (d.value(i, cx), d.value(i, cy));
+                    xs.push(if x.is_finite() { Value::from(x) } else { Value::Null });
+                    ys.push(if y.is_finite() { Value::from(y) } else { Value::Null });
+                    let c = d.get(i).and_then(|x| x.class.clone()).unwrap_or_default();
+                    let at = classes.iter().position(|k| *k == c).unwrap_or_else(|| {
+                        classes.push(c);
+                        classes.len() - 1
+                    });
+                    cl.push(at);
+                    if sel.len() == n && sel.contains(i) {
+                        picked.push(k);
+                    }
+                }
+                Ok(json!({
+                    "x": xs, "y": ys, "class": cl, "classes": classes,
+                    "selected": picked, "cells": n, "step": step,
+                    "selected_cells": if sel.len() == n { sel.count() } else { 0 },
+                }))
+            },
+        )
+        .needs_slide()
+        .read_only()
+        .hidden()
+        .describe(
+            "Two measurements of an even sample of the cells, for drawing a scatter plot, with \
+             each point's class and whether it is in the cell selection.",
+        ),
+    );
+    r.add(
+        Command::with_args(
+            "detections.show-class",
+            "Show a cell class",
+            Menu::View,
+            json!({"type": "object", "required": ["class"], "properties": {
+                "class": {"type": "string", "description": "Class name; empty for cells with no class"},
+                "shown": {"type": "boolean", "description": "Default: flip it"}
+            }}),
+            |v, args| {
+                let c = args["class"].as_str().ok_or("class is required")?;
+                let hidden = v.hidden_cell_classes().iter().any(|h| h == c);
+                let shown = args["shown"].as_bool().unwrap_or(hidden);
+                v.set_cell_class_shown(c, shown);
+                Ok(json!({"class": c, "shown": shown, "hidden": v.hidden_cell_classes()}))
+            },
+        )
+        .needs_slide()
+        .hidden()
+        .describe("Show or hide the cells of one class on the slide, as the layer legend does."),
+    );
+
     // ---- selection ----
     r.add(
         Command::with_args(

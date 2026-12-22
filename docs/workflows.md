@@ -2,7 +2,7 @@
 
 A PHI review is a lot of slides and usually more than one person. A
 **workflow** says who reviews which cases of a project; each person's
-**My work** list, at the top of the start screen, shows the cases that are
+**My work** list, on Home and under Work, shows the cases that are
 theirs, how far each has got and what to open next. Opening a case's slide
 opens its PHI decision sheet ([review.md](review.md#the-phi-decision-sheet)),
 and signing slides off is what moves a case along.
@@ -26,7 +26,7 @@ Then one row per case:
 | Case | The case name |
 | Project | The project, and the workflow's name on a server |
 | Slides | One dot per slide coloured by stage (grey: waiting for the check, blue: to review, amber: second look, green: signed off), and signed off / total |
-| Found | The PHI check's findings across the case |
+| Found | The PHI check's findings across the case, and the riskiest tier an agent's triage gave it (**Agent: Writing**) |
 | Stage | The case's stage: the earliest of its slides that is not signed off, and the due date |
 | Continue | Opens the next slide to review (second looks first) with its decision sheet, in [review mode](review-mode.md): a bar of every case along the top, and the next slide opens after each sign-off; a finished case has **Open** |
 
@@ -281,7 +281,7 @@ each slide only the run's check opens beside it; the PHI decision sheet
 stays shut even when the slide was PHI-checked when it was added. Saving
 the check moves on to the next slide that needs you, as a sign-off does
 (**Move on when done** turns that off). Outside review mode a check opens
-clear of the side panel, so it never covers the PHI decision sheet.
+clear of the cards, so it never covers the PHI decision sheet.
 
 When a gate sends a slide back, the viewer says so ("1 slide sent back to
 you by Slide QC, outside its limits: thin.svs") once, when My work is next

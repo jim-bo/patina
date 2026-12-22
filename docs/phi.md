@@ -205,6 +205,9 @@ the default rules treat as possible identifiers.
   for every slide) checks again and returns a job; poll
   `GET /api/v1/jobs/{id}`. The MCP tool is `phi_check`. It needs the right
   to annotate.
+- A check reads several slides at once (half the server's cores, at most
+  eight). If the server stops part way, it goes on with the slides it had
+  not come to when it starts again.
 - OCR reads labels once the models are in the server's model folder, as
   `ocrs` beside the detectors. An administrator downloads them with
   `POST /api/v1/analysis/models/download` and `{"models": ["ocrs"]}` (or

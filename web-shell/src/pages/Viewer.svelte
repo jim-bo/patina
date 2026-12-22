@@ -1,65 +1,48 @@
 <script>
-  // The viewer: an HTML toolbar (modes, tools, view toggles, undo) and an
-  // HTML side panel (annotations and classes, or slides to compare) around
-  // the Rust canvas. Every button runs a registry command through
-  // window.patina, and greys out with the viewer's own reason when it
-  // cannot run, as the desktop menus do.
+  // The viewer: Patina's Rust canvas fills the window, and the HTML around
+  // it floats on top. Five tasks (Look, Annotate, Cells, Compare, Review)
+  // decide what the one card on the left holds; the selected annotation's
+  // details float on the right; the project's slides run along the bottom;
+  // overview and zoom sit bottom right; "Find anything" (Ctrl/Cmd+K) top
+  // right stands in for menus. On a phone the tasks sit along the bottom,
+  // each opening a sheet over the lower part of the slide.
+  //
+  // Everything that changes the slide runs a registry command through
+  // window.patina, so agents, the desktop app and this page share one set
+  // of actions. Panel contents live in ../parts and don't know where they
+  // are placed.
+  import { untrack } from "svelte";
   import { route, href, replaceView } from "../lib/router.svelte.js";
-  import { api, thumbnail } from "../lib/api.js";
+  import { api } from "../lib/api.js";
+  import { session, signOut, displayName } from "../lib/session.svelte.js";
   import { viewer, startViewer, openSlide, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import DisplayPanel from "./DisplayPanel.svelte";
+  import { ui, act, say, TASKS, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import Icon from "../parts/Icon.svelte";
+  import Eye from "../parts/Eye.svelte";
+  import Tools from "../parts/Tools.svelte";
+  import History from "../parts/History.svelte";
+  import Zoom from "../parts/Zoom.svelte";
+  import Overview from "../parts/Overview.svelte";
+  import Annotations from "../parts/Annotations.svelte";
+  import CellTypes from "../parts/CellTypes.svelte";
+  import Channels from "../parts/Channels.svelte";
+  import Details from "../parts/Details.svelte";
+  import Slides from "../parts/Slides.svelte";
+  import Compare from "../parts/Compare.svelte";
+  import Explore from "../parts/Explore.svelte";
+  import Gating from "../parts/Gating.svelte";
+  import CellTable from "../parts/CellTable.svelte";
+  import Classify from "../parts/Classify.svelte";
+  import Review from "../parts/Review.svelte";
+  import Detect from "../parts/Detect.svelte";
+  import Palette from "../parts/Palette.svelte";
 
   let { projects } = $props();
   let canvas;
-  let features = $state([]);
-  let classes = $state([]);
-  let slides = $state([]);
-  let tab = $state("layers");
-  // Open beside the slide on a laptop; on a phone it is a sheet that
-  // starts closed, so the slide gets the screen.
-  const narrow = () => matchMedia("(max-width: 720px)").matches;
-  let panelOpen = $state(!narrow());
-  // A one-time pointer to the closed panel, for people who have not found
-  // their annotations and cell layers yet.
-  const HINT = "patina.shell.layers-hint-seen";
-  let hintSeen = $state(localStorage.getItem(HINT) === "1");
-  function seen() {
-    hintSeen = true;
-    localStorage.setItem(HINT, "1");
-  }
-  function togglePanel() {
-    panelOpen = !panelOpen;
-    seen();
-  }
-  let notice = $state(null);
+  let stage = $state({ w: 0, h: 0 });
   let opening = $state(false);
-
-  const MODES = [
-    ["slide", "Slide"],
-    ["compare", "Compare"],
-    ["explore", "Explore"],
-    ["review", "Review"],
-  ];
-  // Each tool's glyph stands alone when the window is narrow; the name is
-  // always its accessible label and tooltip.
-  const TOOLS = [
-    ["move", "Move", "M", "✥"],
-    ["rectangle", "Rectangle", "R", "▭"],
-    ["ellipse", "Ellipse", "E", "○"],
-    ["polygon", "Polygon", "P", "⬠"],
-    ["brush", "Brush", "B", "✎"],
-    ["points", "Points", ".", "⁘"],
-  ];
-  const TOGGLES = [
-    ["view.overview", "Overview"],
-    ["view.scale-bar", "Scale bar"],
-  ];
-
-  function say(e) {
-    notice = String(e?.message || e);
-    setTimeout(() => (notice = null), 4000);
-  }
-  const act = (id, args) => run(id, args).catch(say);
+  let acctOpen = $state(false);
+  let open = $state({ ann: true, cells: true, image: true });
 
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
@@ -73,31 +56,60 @@
       .finally(() => (opening = false));
   });
 
-  // The project's slides, for the Compare tab and the slide's name.
+  // The project's slides, for the strip, Compare and the slide's name.
   $effect(() => {
     const p = route.project;
     if (!p) return;
-    api(`/projects/${encodeURIComponent(p)}/slides`).then((s) => (slides = s)).catch(() => {});
+    api(`/projects/${encodeURIComponent(p)}/slides`).then((s) => (ui.slides = s)).catch(() => {});
   });
-  // The project's name for the slide, else the file's own.
-  const slideName = $derived(slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? "");
+  const project = $derived(projects.find((p) => p.id === route.project));
+  const slideName = $derived(ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? "");
   $effect(() => {
-    const el = document.getElementById("crumb-slide");
-    if (el) el.textContent = slideName || "Slide";
     document.title = slideName ? `${slideName} – Patina` : "Patina";
   });
 
-  // Re-read annotations only when the viewer says they changed.
+  // Re-read annotations and classes only when the viewer says they changed.
   const s = $derived(viewer.page?.slide);
-  const changeKey = $derived(s ? `${s.annotations}|${s.undo}|${s.redo}|${s.selected?.join(",")}` : "");
+  const annKey = $derived(s ? `${route.slide}|${s.annotations}|${s.undo}|${s.redo}|${s.selected?.join(",")}` : "");
+  // (Each effect below depends on its key alone: page() is a new object on
+  // every change, so reading it directly would re-run them as you pan.)
   $effect(() => {
-    changeKey;
-    if (viewer.status !== "ready" || !s) {
-      features = [];
+    if (!annKey || viewer.status !== "ready") {
+      ui.features = [];
       return;
     }
-    run("objects.get").then((fc) => (features = fc.features || [])).catch(() => {});
-    run("objects.classes").then((c) => (classes = c)).catch(() => {});
+    run("objects.get").then((fc) => (ui.features = fc.features || [])).catch(() => {});
+    run("objects.classes").then((c) => (ui.classes = c)).catch(() => {});
+  });
+  // The cells' summary (classes, colours, measurements) when they change.
+  const cellKey = $derived(s ? `${route.slide}|${s.detections}|${s.cells_rev}` : "");
+  $effect(() => {
+    if (!cellKey || !untrack(() => s?.detections)) {
+      ui.summary = null;
+      return;
+    }
+    // Measurements may still be on their way when the cells arrive: try
+    // again a few times.
+    let tries = 0, gone = false;
+    const read = () =>
+      run("detections.summary")
+        .then((r) => !gone && (ui.summary = r))
+        .catch((e) => {
+          if (gone) return;
+          if (++tries < 30) setTimeout(read, 1000);
+          else console.warn("Patina: could not read the cells", e);
+        });
+    read();
+    return () => (gone = true);
+  });
+  // Gating is for slides with markers.
+  let markers = $state(false);
+  const markerKey = $derived(`${route.slide}|${(s?.detections ?? 0) > 0}|${multichannel()}`);
+  $effect(() => {
+    markerKey;
+    markers = false;
+    if (!untrack(() => s?.detections && multichannel())) return;
+    run("multiplex.markers").then((r) => (markers = (r.markers ?? []).length > 0)).catch(() => {});
   });
 
   // The view in the address bar, for reload and shared links.
@@ -106,187 +118,175 @@
     if (v && route.name === "viewer" && !opening) replaceView(v);
   });
 
-  const selected = $derived(new Set(s?.selected ?? []));
-  const cells = $derived(s?.detections ?? 0);
-  const layerCount = $derived(features.length + (cells ? 1 : 0));
+  // Which task the viewer is in: the tabs, and Compare whenever the viewer
+  // shows a second pane.
+  const now = $derived(viewer.page?.mode === "compare" ? "compare" : ui.task);
+  const tool = $derived(s?.tool ?? "move");
+  const drawing = $derived(tool !== "move");
+  const sel = $derived(selectedFeature());
+  const details = $derived(!!sel && now !== "compare");
 
-  function centre(f) {
-    const pts = [];
-    const walk = (c) => (typeof c[0] === "number" ? pts.push(c) : c.forEach(walk));
-    walk(f.geometry?.coordinates ?? []);
-    if (!pts.length) return null;
-    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-    return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  // Tell the canvas which part of it the floating cards cover, so fit and
+  // zoom-to-annotation centre in the part you can see.
+  const pad = $derived(
+    ui.phone
+      ? { left: 0, right: 0, top: 60, bottom: ui.sheet ? stage.h * 0.47 : 74 }
+      : { left: ui.card ? 312 : 0, right: details ? 312 : 0, top: now === "annotate" ? 118 : 64, bottom: ui.film ? 80 : 60 },
+  );
+  $effect(() => {
+    const p = { ...pad };
+    if (viewer.status === "ready") run("view.insets", p).catch(() => {});
+  });
+
+  function key(e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      e.stopPropagation();
+      ui.palette = !ui.palette;
+    }
   }
-
-  async function pick(f, e) {
-    await act("objects.select", { ids: [f.id], toggle: e.shiftKey || e.metaKey || e.ctrlKey });
-    const c = centre(f);
-    if (c && !e.shiftKey) await act("view.set", { center: c });
-  }
-
-  const featureName = (f) => f.properties?.name || f.properties?.classification?.name || f.geometry?.type || "Annotation";
-  const featureColor = (f) => {
-    const c = f.properties?.classification?.color ?? f.properties?.color;
-    return Array.isArray(c) ? `rgb(${c.join(",")})` : "#888";
+  const closeAcct = (e) => {
+    if (!e.target.closest?.(".acct")) acctOpen = false;
   };
-  const area = (f) => {
-    const m = f.properties?.patina?.measurements ?? f.properties?.patina ?? {};
-    const um = m.area_um2 ?? m["area_µm2"];
-    if (um) return um >= 1e6 ? `${(um / 1e6).toFixed(2)} mm²` : `${Math.round(um).toLocaleString()} µm²`;
-    return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
-  };
-  const rgb = (c) => (Array.isArray(c) ? `rgb(${c.slice(0, 3).join(",")})` : "#888");
+
+  const sections = $derived([
+    ["ann", "Annotations", `${ui.features.length}`, "view.annotations"],
+    ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
+    ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}` : "", null],
+  ]);
+  const drawClass = $derived(s?.draw_class ?? null);
+  const toolName = $derived({ rectangle: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", brush: "Brush", points: "Points", line: "Line", polyline: "Polyline", wand: "Wand" }[tool] ?? tool);
 </script>
 
-<div class={["viewer", { "panel-closed": !panelOpen }]}>
-  <div class="toolbar" role="toolbar" aria-label="Viewer">
-    <div class="seg modes" role="tablist" aria-label="Mode">
-      {#each MODES as [id, label]}
-        <button role="tab" aria-selected={viewer.page?.mode === id} onclick={() => act("view.mode", { mode: id })}>{label}</button>
-      {/each}
+<svelte:window onkeydowncapture={key} onclick={closeAcct} />
+
+{#snippet body()}
+  {#if now === "look"}
+    {#each sections as [id, name, count, toggle] (id)}
+      <div class="sec">
+        <div class="sechead">
+          <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
+          {#if toggle}<Eye on={isOn(toggle)} label={name.toLowerCase()} flip={() => act(toggle)} />{/if}
+        </div>
+        {#if open[id]}{#if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+      </div>
+    {/each}
+  {:else}
+    <div class="pad">
+      {#if now === "annotate"}
+        {#if ui.phone}<Tools labels skipMove />{/if}
+        <h3>New shapes are labelled</h3>
+        <div class="chips" role="group" aria-label="Class for new shapes">
+          <button aria-pressed={!drawClass} onclick={() => act("tools.class", { class: "" })}>No class</button>
+          {#each ui.classes as c (c.name)}<button aria-pressed={drawClass === c.name} onclick={() => act("tools.class", { class: c.name })}><i class="dot" style:background={`rgb(${c.color.slice(0, 3).join(",")})`}></i>{c.name}</button>{/each}
+        </div>
+        <div class="sechead drawn"><h3>Drawn so far <small>{ui.features.length}</small></h3>{#if ui.phone}<History />{/if}<Eye on={isOn("view.annotations")} label="annotations" flip={() => act("view.annotations")} /></div>
+        <Annotations done={() => ui.phone && (ui.sheet = false)} />
+      {:else if now === "cells"}
+        {#if hasCells()}
+          <CellTypes />
+          {#if markers}<Gating />{/if}
+          <h3>Plot two measurements</h3>
+          <Explore />
+          <CellTable />
+          <Classify />
+          <h3>Find more cells</h3>
+          <Detect {stage} />
+        {:else}
+          <p class="empty">No cells on this slide yet. Find them with a cell detector:</p>
+          <Detect {stage} />
+        {/if}
+      {:else if now === "compare"}
+        <Compare />
+        {#if multichannel()}<h3>Channels</h3><Channels views={false} />{/if}
+      {:else}
+        <Review />
+      {/if}
     </div>
+  {/if}
+{/snippet}
 
-    <!-- Everything after the modes scrolls sideways rather than squeeze them. -->
-    <div class="tools">
-      <div class="seg" aria-label="Tools" role="group">
-        {#each TOOLS as [id, label, key, glyph]}
-          <button aria-pressed={s?.tool === id} aria-disabled={!!reason(`tools.${id}`)} aria-label={label} title={reason(`tools.${id}`) ?? `${label} (${key})`}
-            onclick={() => !reason(`tools.${id}`) && act(`tools.${id}`)}><span class="glyph" aria-hidden="true">{glyph}</span><span class="label">{label}</span></button>
-        {/each}
-      </div>
-
-      <div class="seg" role="group" aria-label="Zoom">
-        <button aria-label="Zoom out" title="Zoom out (−)" onclick={() => act("view.zoom-out")}>−</button>
-        <button title="Fit the slide (0)" onclick={() => act("view.fit")}>Fit</button>
-        <button aria-label="Zoom in" title="Zoom in (+)" onclick={() => act("view.zoom-in")}>+</button>
-      </div>
-
-      <div class="seg" role="group" aria-label="History">
-        <button aria-disabled={!s?.undo} aria-label="Undo" title={s?.undo ? `Undo ${s.undo}` : "Nothing to undo"} onclick={() => act("edit.undo")}><span class="glyph" aria-hidden="true">↶</span><span class="label">Undo</span></button>
-        <button aria-disabled={!s?.redo} aria-label="Redo" title={s?.redo ? `Redo ${s.redo}` : "Nothing to redo"} onclick={() => act("edit.redo")}><span class="glyph" aria-hidden="true">↷</span><span class="label">Redo</span></button>
-      </div>
-
-      <div class="seg" role="group" aria-label="Show">
-        {#each TOGGLES as [id, label]}
-          <button aria-pressed={isOn(id)} aria-disabled={!!reason(id)} title={reason(id) ?? undefined} onclick={() => act(id)}>{label}</button>
-        {/each}
-      </div>
+<div class="vw">
+  <div class={["app", "canvas", "both", { phone: ui.phone }]}>
+    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
+      <canvas bind:this={canvas} id="patina" aria-label="Slide viewer" tabindex="0"></canvas>
     </div>
-
-  </div>
-
-<div class="stage">
-    <canvas bind:this={canvas} id="patina" aria-label="Slide viewer" tabindex="0"></canvas>
     {#if viewer.status === "loading"}
-      <div class="loading" role="status">
-        Loading the viewer… {(viewer.loaded / 1e6).toFixed(1)} MB
-      </div>
+      <div class="loading" role="status">Loading the viewer… {(viewer.loaded / 1e6).toFixed(1)} MB</div>
     {:else if viewer.status === "failed"}
       <div class="loading error" role="alert">The viewer could not start: {viewer.error}</div>
     {:else if opening}
-      <div class="loading subtle" role="status">Opening {slideName || "slide"}…</div>
+      <div class="busy" role="status">Opening {slideName || "slide"}…</div>
     {/if}
-    {#if notice}<div class="toast" role="status">{notice}</div>{/if}
-    {#if !panelOpen && !hintSeen && viewer.status === "ready" && viewer.page?.mode === "slide"}
-      <div class="hint" role="note">
-        <p>Annotations, cell layers and classes are under <strong>Layers</strong>.</p>
-        <div class="row">
-          <button class="primary" onclick={() => { panelOpen = true; seen(); }}>Show layers</button>
-          <button class="ghost" onclick={seen}>Got it</button>
+    {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
+
+    <header class="float where">
+      <a class="brandmark" href={href.home()} title="Home" aria-label="Home"><i class="mark"></i></a>
+      <button class="slidename" aria-expanded={ui.film} title="Slides in this project" onclick={() => (ui.film = !ui.film)}>
+        <span><small>{project?.name ?? "Project"}</small><strong>{slideName || "Slide"}</strong></span><Icon name={ui.film ? "up" : "down"} size={16} />
+      </button>
+    </header>
+    <div class="float actions">
+      <button class="find" aria-label="Find anything" title="Find anything (Ctrl+K)" onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>⌘K</kbd>{/if}</button>
+      {#if session.me}
+        <div class="acct">
+          <button aria-haspopup="menu" aria-expanded={acctOpen} aria-label="Account: {displayName()}" title={displayName()} onclick={() => (acctOpen = !acctOpen)}><span class="avatar" aria-hidden="true">{displayName().slice(0, 1).toUpperCase()}</span></button>
+          {#if acctOpen}
+            <ul class="menu" role="menu">
+              <li role="none"><a role="menuitem" href={href.home()}>Home</a></li>
+              {#if route.project}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
+              <li role="none"><a role="menuitem" href="/app/">Classic web viewer</a></li>
+              <li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>
+            </ul>
+          {/if}
         </div>
-      </div>
-    {/if}
-  </div>
-
-  {#if !panelOpen}
-    <button class="strip" aria-controls="side" aria-expanded="false" onclick={togglePanel} title="Show the layers panel">
-      <span>Layers</span><span class="badge">{layerCount}</span>
-    </button>
-  {/if}
-
-  <aside id="side" class="side" hidden={!panelOpen} aria-label="Side panel">
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={tab === "layers"} onclick={() => (tab = "layers")}>Layers</button>
-      <button role="tab" aria-selected={tab === "display"} onclick={() => (tab = "display")}>Display</button>
-      <button role="tab" aria-selected={tab === "slides"} onclick={() => (tab = "slides")}>Slides</button>
-      <button class="ghost close" aria-label="Hide the layers panel" title="Hide" onclick={togglePanel}>×</button>
+      {/if}
     </div>
 
-    {#if tab === "layers"}
-      {#if cells}
-        <section aria-labelledby="cells-h">
-          <div class="layer-head">
-            <h2 id="cells-h">Cells <span class="muted">{cells.toLocaleString()}</span></h2>
-            <button class="small" aria-pressed={isOn("view.detections")} aria-disabled={!!reason("view.detections")}
-              title={reason("view.detections") ?? "Show or hide the cells"} onclick={() => act("view.detections")}>
-              {isOn("view.detections") ? "Shown" : "Hidden"}
-            </button>
-          </div>
+    {#if !ui.phone}
+      <nav class="float modes tasktabs" aria-label="Task">
+        {#each TASKS as [id, n, icon]}<button aria-pressed={now === id} onclick={() => setTask(id)}><Icon name={icon} size={17} />{n}</button>{/each}
+      </nav>
+      {#if now === "annotate"}<div class="float subbar"><Tools /><i class="bar"></i><History /></div>{/if}
+      {#if ui.card}
+        <section class="float card left" aria-label={TITLE[now]}>
+          <div class="head"><h2>{TITLE[now]}</h2>
+            {#if now === "cells" && hasCells()}<Eye on={isOn("view.detections")} label="cells" flip={() => act("view.detections")} />{/if}
+            <button class="icon" aria-label="Fold this card" title="Fold" onclick={() => (ui.card = false)}><Icon name="left" /></button></div>
+          {#key now}<div class="scroll">{@render body()}</div>{/key}
+        </section>
+      {:else}
+        <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{TITLE[now]} <small>{ui.features.length} annotations{hasCells() ? ", cells" : ""}</small></button>
+      {/if}
+      {#if details}<section class="float card right" aria-label="Selected annotation"><div class="scroll pad"><Details close /></div></section>{/if}
+      {#if ui.film}
+        <div class="float filmstrip" aria-label="Slides in this project"><Slides strip /><button class="icon" aria-label="Hide the slides" title="Hide" onclick={() => (ui.film = false)}><Icon name="down" /></button></div>
+      {:else}
+        <button class="float filmstrip shut" onclick={() => (ui.film = true)}><Icon name="up" size={14} />Slides</button>
+      {/if}
+      <div class="float corner">
+        {#if ui.map}<Overview width={140} {stage} />{/if}
+        <div class="line"><Zoom /><button class="icon" aria-pressed={ui.map} aria-label="Overview map" title="Overview map" onclick={() => (ui.map = !ui.map)}><Icon name="map" /></button></div>
+      </div>
+      {#if drawing}<div class="stage-tip" role="status">Drawing: {toolName}{drawClass ? `, labelled ${drawClass}` : ""}. Press Esc or pick Move to stop.</div>{/if}
+    {:else}
+      {#if ui.film}<div class="float slidemenu"><Slides compare done={() => (ui.film = false)} /></div>{/if}
+      {#if !drawing && (ui.sheet || details)}
+        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? TITLE[now] : "Selected"}>
+          <button class="grab" aria-label="Close panel" onclick={() => { if (!ui.sheet) act("objects.select", { ids: [] }); ui.sheet = false; }}></button>
+          <div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad"><Details /></div>{/if}</div>
         </section>
       {/if}
-
-      <section aria-labelledby="ann-h">
-        <div class="layer-head">
-          <h2 id="ann-h">Annotations <span class="muted">{features.length}</span></h2>
-          <button class="small" aria-pressed={isOn("view.annotations")} aria-disabled={!!reason("view.annotations")}
-            title={reason("view.annotations") ?? "Show or hide the annotations"} onclick={() => act("view.annotations")}>
-            {isOn("view.annotations") ? "Shown" : "Hidden"}
-          </button>
-        </div>
-        {#if features.length === 0}
-          <p class="muted">None yet. Pick a drawing tool above and draw on the slide.</p>
+      <nav class="float dock" aria-label="Task">
+        {#if drawing}
+          <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
-          <ul class="list" role="listbox" aria-multiselectable="true" aria-label="Annotations">
-            {#each features as f (f.id)}
-              <li role="option" aria-selected={selected.has(f.id)}>
-                <button onclick={(e) => pick(f, e)}>
-                  <span class="swatch" style:background={featureColor(f)}></span>
-                  <span class="grow">{featureName(f)}</span>
-                  <span class="muted small">{area(f)}</span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-          <div class="row">
-            <button aria-disabled={!selected.size} onclick={() => selected.size && act("edit.delete")}>Delete selected</button>
-            <button onclick={() => act("objects.select", { ids: [] })} aria-disabled={!selected.size}>Clear selection</button>
-          </div>
+          {#each TASKS as [id, n, icon]}
+            <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && ui.features.length}<em>{ui.features.length}</em>{/if}<span>{n}</span></button>
+          {/each}
         {/if}
-      </section>
-
-      <section aria-labelledby="cls-h">
-        <h2 id="cls-h">Classes</h2>
-        <p class="muted small">{selected.size ? `Click a class to set it on ${selected.size} selected.` : "Select annotations to classify them."}</p>
-        <ul class="chips">
-          {#each classes as c (c.name)}
-            <li>
-              <button aria-disabled={!selected.size} onclick={() => selected.size && act("objects.set-class", { class: c.name })}>
-                <span class="swatch" style:background={rgb(c.color)}></span>{c.name}
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {:else if tab === "display"}
-      <DisplayPanel {act} slideKey={route.slide} />
-    {:else}
-      <section aria-labelledby="sl-h">
-        <h2 id="sl-h">Slides in this project</h2>
-        <ul class="slides">
-          {#each slides as sl (sl.id)}
-            <li class={{ current: sl.id === route.slide }}>
-              <a href={href.slide(route.project, sl.id)}>
-                <img src={thumbnail(route.project, sl.id)} alt="" loading="lazy" />
-                <span class="grow">{sl.name}</span>
-              </a>
-              {#if sl.id !== route.slide}
-                <button class="small" onclick={() => act("compare.open", { slide: sl.id })}>Compare</button>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
+      </nav>
     {/if}
-  </aside>
+    {#if ui.palette}<Palette />{/if}
+  </div>
 </div>

@@ -10,12 +10,13 @@
 #[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use patina_core::project::ProjectStore;
+use patina_core::project::{ProjectStore, SlideQuery};
 use patina_core::{Action, JobStatus, Progress};
 use patina_phi::images::{Ocrs, TextReader};
 use patina_phi::{Options, Rules};
@@ -25,7 +26,7 @@ use serde_json::{Value, json};
 
 use crate::db::User;
 use crate::error::{ApiError, ApiResult};
-use crate::jobs::JobSpec;
+use crate::jobs::{Job, JobSpec, Work};
 use crate::server::{Caller, Server, St, p_id};
 
 /// `[phi]` in the server's config file.
@@ -92,6 +93,14 @@ fn reader(models: &Path) -> Option<Arc<Ocrs>> {
     r.clone()
 }
 
+/// Slides a check reads at once: half the cores, so the server stays
+/// quick to answer, and few enough to hold in memory.
+fn readers() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, |n| n.get() / 2)
+        .clamp(1, 8)
+}
+
 impl Server {
     /// Mark slides added from public dataset `dataset` as `public_source`
     /// (never over a status already set), recorded and audited as the
@@ -145,6 +154,7 @@ impl Server {
         project: &str,
         slides: Vec<(String, String)>,
     ) -> JobStatus {
+        let ids: Vec<&str> = slides.iter().map(|(id, _)| id.as_str()).collect();
         let spec = JobSpec {
             kind: "phi_check".into(),
             user: user.login.clone(),
@@ -155,30 +165,89 @@ impl Server {
                 slides.len(),
                 if slides.len() == 1 { "" } else { "s" }
             ),
+            // Enough to start again after a restart.
+            task: Some(json!({ "slides": ids })),
             ..Default::default()
         };
-        let (server, login, proj) = (self.clone(), user.login.clone(), project.to_owned());
-        let job = self.jobs.submit(
-            spec,
-            Box::new(move |pr: &Progress| {
-                pr.set_total(slides.len());
-                let mut out = Vec::new();
-                for (id, uri) in &slides {
-                    if pr.cancelled() {
-                        return Err(patina_core::analysis::CANCELLED.into());
-                    }
-                    pr.set_message("Checking for PHI");
-                    out.push(match server.phi_check_one(&login, &proj, id, uri) {
-                        Ok(v) => v,
-                        Err(e) => json!({ "slide": id, "error": e }),
+        let work = self.phi_work(user.login.clone(), project.to_owned(), slides);
+        self.jobs.submit(spec, work).status()
+    }
+
+    /// The work of a check the server was running when it stopped: the
+    /// slides it had not come to yet.
+    pub(crate) fn phi_work_again(self: &Arc<Self>, job: &Job) -> Option<Work> {
+        let project = job.spec.project.clone()?;
+        let user = self.db.user_by_login(&job.spec.user).ok()?;
+        let want: std::collections::HashSet<&str> = job.spec.task.as_ref()?["slides"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let (_, _, h) = self.visible(&user, &project).ok()?;
+        let all = block_on(h.store.query_slides(&p_id(&h), &SlideQuery::default())).ok()?;
+        let left = all
+            .into_iter()
+            .filter(|s| want.contains(s.id.as_str()))
+            // Both are UTC times written the same way.
+            .filter(|s| {
+                !s.metadata.iter().any(|kv| {
+                    kv.source == patina_phi::record::SOURCE
+                        && kv.key == patina_phi::record::KEY_CHECKED
+                        && kv.value > job.created
+                })
+            })
+            .map(|s| (s.id, s.uri))
+            .collect();
+        Some(self.phi_work(user.login, project, left))
+    }
+
+    fn phi_work(
+        self: &Arc<Self>,
+        login: String,
+        project: String,
+        slides: Vec<(String, String)>,
+    ) -> Work {
+        let server = self.clone();
+        Box::new(move |pr: &Progress| {
+            pr.set_total(slides.len());
+            pr.set_message("Checking for PHI");
+            // Once for the job: compiling the rules takes longer than
+            // checking a small file.
+            let rules = server.config().phi.load_rules();
+            // Reading a slide keeps one core busy, so several are read at
+            // once; results are stored one at a time.
+            let next = AtomicUsize::new(0);
+            let out: Vec<Mutex<Value>> = slides.iter().map(|_| Mutex::default()).collect();
+            std::thread::scope(|s| {
+                for _ in 0..readers().min(slides.len()) {
+                    s.spawn(|| {
+                        while !pr.cancelled()
+                            && let i = next.fetch_add(1, Ordering::Relaxed)
+                            && let Some((id, uri)) = slides.get(i)
+                        {
+                            let r = rules
+                                .as_ref()
+                                .map_err(String::clone)
+                                .and_then(|rules| {
+                                    server.phi_check_one(&login, &project, id, uri, rules)
+                                })
+                                .unwrap_or_else(|e| json!({ "slide": id, "error": e }));
+                            *out[i].lock().expect("check result") = r;
+                            pr.step();
+                        }
                     });
-                    pr.step();
                 }
-                let flagged = out.iter().filter(|r| r["status"] == "flagged").count();
-                Ok(json!({ "checked": out.len(), "flagged": flagged, "slides": out }))
-            }),
-        );
-        job.status()
+            });
+            if pr.cancelled() {
+                return Err(patina_core::analysis::CANCELLED.into());
+            }
+            let out: Vec<Value> = out
+                .into_iter()
+                .map(|v| v.into_inner().expect("check result"))
+                .collect();
+            let flagged = out.iter().filter(|r| r["status"] == "flagged").count();
+            Ok(json!({ "checked": out.len(), "flagged": flagged, "slides": out }))
+        })
     }
 
     /// Check one slide file and keep the result.
@@ -188,17 +257,17 @@ impl Server {
         project: &str,
         slide: &str,
         uri: &str,
+        rules: &Rules,
     ) -> Result<Value, String> {
         // A file on this server, or a slide it streams from a public bucket.
         if !patina_slide::is_stream_url(uri) && !Path::new(uri).exists() {
             return Err("not a file on this server".into());
         }
-        let rules = self.config().phi.load_rules()?;
         let reader = reader(&self.models_dir());
         let report = patina_phi::check_with(
             Path::new(uri),
             &Options {
-                rules: &rules,
+                rules,
                 reader: reader.as_deref().map(|r| r as &dyn TextReader),
                 overview: true,
             },

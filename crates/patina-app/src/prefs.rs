@@ -11,9 +11,9 @@ use serde_json::{Map, Value};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Corner {
     TopLeft,
-    #[default]
     TopRight,
     BottomLeft,
+    #[default]
     BottomRight,
 }
 
@@ -226,7 +226,7 @@ mod tests {
     fn overview_choices_survive_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         let mut p = Prefs::load(Some(dir.path()));
-        assert_eq!(p.overview_corner(), Corner::TopRight);
+        assert_eq!(p.overview_corner(), Corner::BottomRight);
         assert!(p.overview_visible());
         p.set_overview_corner(Corner::BottomLeft);
         p.set_overview_visible(false);

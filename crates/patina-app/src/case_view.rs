@@ -56,9 +56,20 @@ struct Picture {
     texture: egui::TextureHandle,
     /// The slide's full-resolution size.
     size: egui::Vec2,
+    left_out: LeftOut,
 }
 
-type Read = Result<(Decoded, egui::Vec2), String>;
+/// What a picture leaves out of a multichannel slide.
+struct LeftOut {
+    /// Channels it does not show, by name.
+    hidden: Vec<String>,
+    /// The slide opens with some channels switched off, so showing every
+    /// channel makes another picture.
+    differs: bool,
+}
+
+/// The pixels, the slide's full-resolution size and the channels left out.
+type Read = Result<(Decoded, egui::Vec2, LeftOut), String>;
 
 struct Tile {
     slide: SlideId,
@@ -73,6 +84,8 @@ struct Tile {
 pub struct CaseView {
     pub project: String,
     pub case: String,
+    /// Draw every channel, also those a slide opens with switched off.
+    all_channels: bool,
     tiles: Vec<Tile>,
 }
 
@@ -126,7 +139,7 @@ async fn read_facts(
     Ok(facts_of(&s, &set.features))
 }
 
-async fn read_picture(source: Result<Arc<dyn TileSource>, String>) -> Read {
+async fn read_picture(source: Result<Arc<dyn TileSource>, String>, all_channels: bool) -> Read {
     let source = source?;
     let info = source.info();
     let mut displays = patina_core::ChannelDisplay::defaults(&info.channels);
@@ -138,15 +151,21 @@ async fn read_picture(source: Result<Arc<dyn TileSource>, String>) -> Read {
             c.apply_preset(patina_core::RangePreset::Auto, *pixel_type, Some(st));
         }
     }
+    let differs = displays.iter().any(|d| !d.visible);
+    if all_channels {
+        displays.iter_mut().for_each(|d| d.visible = true);
+    }
+    let hidden = patina_core::hidden_channels(&info.channels, &displays);
     let size = egui::vec2(info.width() as f32, info.height() as f32);
     let d = overview::build_overview_at(source.as_ref(), &displays, TILE_PX).await?;
-    Ok((d, size))
+    Ok((d, size, LeftOut { hidden, differs }))
 }
 
 impl CaseView {
     /// The view of `e`'s case, keeping the pictures `old` has of the same
     /// slides; what the tiles say is read afresh.
     pub fn new(e: &Entry, project: &Session, old: Option<CaseView>) -> Self {
+        let all_channels = old.as_ref().is_some_and(|o| o.all_channels);
         let mut old = old
             .filter(|o| o.project == e.key.project)
             .map(|o| o.tiles)
@@ -180,8 +199,29 @@ impl CaseView {
         Self {
             project: e.key.project.clone(),
             case: e.key.case.clone(),
+            all_channels,
             tiles,
         }
+    }
+
+    /// Draw every channel of each slide, or only those it opens with.
+    /// Pictures that would differ are read again.
+    pub fn set_all_channels(&mut self, on: bool) {
+        if self.all_channels == on {
+            return;
+        }
+        self.all_channels = on;
+        for t in &mut self.tiles {
+            if !matches!(&t.picture, Some(Ok(p)) if !p.left_out.differs) {
+                t.picture = None;
+                t.picture_job = None;
+            }
+        }
+    }
+
+    /// Slides whose picture leaves channels out.
+    fn with_hidden(&self) -> usize {
+        self.tiles.iter().filter(|t| !t.hidden().is_empty()).count()
     }
 
     /// Take what has loaded and start the next reads. True while any is
@@ -194,9 +234,10 @@ impl CaseView {
             }
             if let Some(r) = t.picture_job.as_mut().and_then(Job::take) {
                 t.picture_job = None;
-                t.picture = Some(r.map(|(d, size)| Picture {
+                t.picture = Some(r.map(|(d, size, left_out)| Picture {
                     texture: overview::texture(ctx, &format!("case-{}", t.slide), &d),
                     size,
+                    left_out,
                 }));
             }
         }
@@ -214,15 +255,16 @@ impl CaseView {
                 free -= 1;
             }
         }
+        let all = self.all_channels;
         for t in &mut self.tiles {
             if free > 0 && t.picture.is_none() && t.picture_job.is_none() {
                 let (opener, uri) = (project.opener.clone(), t.uri.clone());
                 t.picture_job = Some(Job::spawn_async(ctx, move || async move {
-                    read_picture(match &opener {
+                    let source = match &opener {
                         Some(f) => f(&uri),
                         None => crate::project::open_uri(&uri),
-                    })
-                    .await
+                    };
+                    read_picture(source, all).await
                 }));
                 free -= 1;
             }
@@ -284,6 +326,7 @@ impl CaseView {
             "ready": ready,
             "message": text,
             "loading": self.loading(),
+            "all_channels": self.all_channels,
             "slides": self.tiles.iter().map(|t| {
                 let f = t.facts.as_ref().and_then(|f| f.as_ref().ok());
                 json!({
@@ -294,6 +337,7 @@ impl CaseView {
                     "blocked": f.and_then(|f| f.blocked.clone()),
                     "tier": f.and_then(|f| f.triage.as_ref()).map(|t| t.tier),
                     "picture": matches!(t.picture, Some(Ok(_))),
+                    "channels_not_shown": t.hidden(),
                     "error": match (&t.facts, &t.picture) {
                         (Some(Err(e)), _) | (_, Some(Err(e))) => Some(e),
                         _ => None,
@@ -301,6 +345,16 @@ impl CaseView {
                 })
             }).collect::<Vec<_>>(),
         })
+    }
+}
+
+impl Tile {
+    /// Channels its picture leaves out, by name.
+    fn hidden(&self) -> &[String] {
+        match &self.picture {
+            Some(Ok(p)) => &p.left_out.hidden,
+            _ => &[],
+        }
     }
 }
 
@@ -361,6 +415,27 @@ pub fn show(
         } else {
             tokens::TEXT_SECONDARY
         }));
+        // Writing can be in one channel only, so say what is left out.
+        let n = v.with_hidden();
+        if n > 0 || v.all_channels {
+            ui.separator();
+            let mut on = v.all_channels;
+            let r = ui.checkbox(&mut on, "Show every channel").on_hover_text(
+                "Draws each slide with all its channels on, also background channels such as AF1. Writing can be in one channel only.",
+            );
+            if r.changed() {
+                pending.push(("work.case-view", json!({ "show": true, "all_channels": on })));
+            }
+            if n > 0 {
+                ui.colored_label(
+                    tokens::WARNING,
+                    format!(
+                        "{n} slide{} with channels not shown",
+                        if n == 1 { "" } else { "s" }
+                    ),
+                );
+            }
+        }
     });
     // The case bar has the agent's line; the whole of a long one is here.
     if let Some(s) = &e.item.case.triage_summary
@@ -432,10 +507,13 @@ fn tile(
     let (text, colour) = says(t, stage);
     let facts = t.facts.as_ref().and_then(|f| f.as_ref().ok());
     let triage = facts.and_then(|f| f.triage.as_ref());
-    let label = match triage {
+    let mut label = match triage {
         Some(a) => format!("Open {}: {text} · agent: {}", t.name, a.tier.label()),
         None => format!("Open {}: {text}", t.name),
     };
+    if let Some(note) = patina_core::hidden_note(t.hidden()) {
+        label += &format!(" · {note}");
+    }
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     if ui.is_rect_visible(rect) {
         let p = ui.painter_at(rect);
@@ -507,6 +585,19 @@ fn tile(
             p.rect_filled(bg, 4.0, ui.visuals().panel_fill);
             p.galley(bg.min + egui::vec2(5.0, 2.0), g, Color32::WHITE);
         }
+        if let Some(note) = patina_core::hidden_note(t.hidden()) {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                note,
+                egui::FontId::proportional(11.0),
+                tokens::WARNING,
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(area.width() - 10.0);
+            let g = p.layout_job(job);
+            let size = g.size() + egui::vec2(10.0, 4.0);
+            let bg = Rect::from_min_size(area.left_bottom() - egui::vec2(0.0, size.y), size);
+            p.rect_filled(bg, 4.0, ui.visuals().panel_fill);
+            p.galley(bg.min + egui::vec2(5.0, 2.0), g, Color32::WHITE);
+        }
         let line = |y: f32, text: &str, size: f32, c: Color32| {
             let mut job = egui::text::LayoutJob::simple_singleline(
                 text.to_owned(),
@@ -530,6 +621,12 @@ fn tile(
         ui.colored_label(colour, &text);
         if let Some(a) = triage {
             ui.label(format!("Agent: {}. {}", a.tier.label(), a.why));
+        }
+        if !t.hidden().is_empty() {
+            ui.colored_label(
+                tokens::WARNING,
+                format!("Channels not shown: {}", t.hidden().join(", ")),
+            );
         }
         if let Some(Err(e)) = &t.picture {
             ui.colored_label(tokens::ERROR, e);

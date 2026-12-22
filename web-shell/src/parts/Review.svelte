@@ -1,0 +1,58 @@
+<script>
+  // Review: step through the slide's annotations one at a time, each
+  // brought into view. When a slide review is running (slides tagged for
+  // review, checked for pen marks and text), decide this slide too.
+  import { viewer, run } from "../lib/viewer.svelte.js";
+  import { ui, act, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
+  import Icon from "./Icon.svelte";
+
+  const list = $derived(ui.features);
+  const sel = $derived(selectedIds());
+  const i = $derived(list.findIndex((f) => sel.has(f.id)));
+  const f = $derived(i >= 0 ? list[i] : null);
+  const step = (d) => list.length && pick(list[(i + d + list.length) % list.length]);
+
+  let status = $state(null);
+  const refresh = () => run("review.status").then((s) => (status = s)).catch(() => (status = null));
+  $effect(() => {
+    keys.slide;
+    refresh();
+  });
+  const running = $derived(!!status && (status.queue ?? status.total ?? 0) > 0);
+  const DECISIONS = [["clear", "Clear"], ["pen-mark", "Pen mark only"], ["text", "Text"], ["unsure", "Not sure"]];
+  async function decide(d) {
+    await act("review.decide", { decision: d });
+    refresh();
+  }
+</script>
+<div class="review">
+  <div class="line">
+    <button class="icon" aria-label="Previous annotation" disabled={!list.length} onclick={() => step(-1)}><Icon name="left" /></button>
+    <strong>{f ? `Annotation ${i + 1} of ${list.length}` : list.length ? `${list.length} annotations` : "No annotations"}</strong>
+    <button class="icon" aria-label="Next annotation" disabled={!list.length} onclick={() => step(1)}><Icon name="right" /></button>
+  </div>
+  {#if list.length}
+    <div class="steps" aria-hidden="true">{#each list as x (x.id)}<i class={{ now: sel.has(x.id), yes: !!featureClass(x) }}></i>{/each}</div>
+  {/if}
+  {#if f}
+    <p class="ask"><b>{featureName(f)}</b> is labelled <b>{featureClass(f) ?? "with no class"}</b>.</p>
+    <p class="facts">Is it right? Change its class on the right, or redraw it, then go on.</p>
+  {:else if list.length}
+    <button class="primary" onclick={() => step(0)}>Start with the first</button>
+  {:else}
+    <p class="facts">Draw annotations in Annotate, then step through them here.</p>
+  {/if}
+
+  {#if running}
+    <h3>Slide review</h3>
+    <p class="facts">{status.position ? `Slide ${status.position} of ${status.queue ?? status.total}` : ""}{status.remaining != null ? ` · ${status.remaining} left` : ""}</p>
+    <div class="verdict">
+      {#each DECISIONS as [d, n]}<button aria-pressed={status.decision === d} onclick={() => decide(d)}>{n}</button>{/each}
+    </div>
+    <div class="line">
+      <button class="quiet" onclick={() => act("review.previous").then(refresh)}>Previous slide</button>
+      <span class="grow"></span>
+      <button class="quiet" onclick={() => act("review.next-undecided").then(refresh)}>Next undecided</button>
+    </div>
+  {/if}
+</div>

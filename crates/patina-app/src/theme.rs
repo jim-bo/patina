@@ -22,28 +22,35 @@ pub mod tokens {
     use egui::Color32;
 
     /// Behind everything: panels, menu bar, status bar.
-    pub const BG_APP: Color32 = Color32::from_rgb(0x16, 0x19, 0x1d);
+    pub const BG_APP: Color32 = Color32::from_rgb(0x18, 0x1a, 0x1c);
     /// Raised surfaces: dialogs, menus, tooltips, toasts.
-    pub const BG_RAISED: Color32 = Color32::from_rgb(0x1e, 0x22, 0x28);
+    pub const BG_RAISED: Color32 = Color32::from_rgb(0x1f, 0x22, 0x24);
     /// Sunken surfaces: text fields, histograms, table stripes.
-    pub const BG_SUNKEN: Color32 = Color32::from_rgb(0x0f, 0x11, 0x14);
+    pub const BG_SUNKEN: Color32 = Color32::from_rgb(0x10, 0x12, 0x13);
     /// The slide canvas around the image.
-    pub const BG_CANVAS: Color32 = Color32::from_rgb(0x0b, 0x0c, 0x0e);
+    pub const BG_CANVAS: Color32 = Color32::from_rgb(0x0d, 0x0f, 0x10);
     /// Controls at rest, under the pointer, and pressed.
-    pub const CONTROL: Color32 = Color32::from_rgb(0x26, 0x2b, 0x32);
-    pub const CONTROL_HOVER: Color32 = Color32::from_rgb(0x30, 0x36, 0x3f);
-    pub const CONTROL_ACTIVE: Color32 = Color32::from_rgb(0x3a, 0x41, 0x4c);
+    pub const CONTROL: Color32 = Color32::from_rgb(0x28, 0x2b, 0x2e);
+    pub const CONTROL_HOVER: Color32 = Color32::from_rgb(0x34, 0x38, 0x3c);
+    pub const CONTROL_ACTIVE: Color32 = Color32::from_rgb(0x40, 0x45, 0x4a);
     /// Hairlines between areas.
-    pub const BORDER: Color32 = Color32::from_rgb(0x2b, 0x30, 0x38);
+    pub const BORDER: Color32 = Color32::from_rgb(0x34, 0x38, 0x3c);
 
-    pub const TEXT: Color32 = Color32::from_rgb(0xe8, 0xea, 0xed);
+    pub const TEXT: Color32 = Color32::from_rgb(0xee, 0xf0, 0xf1);
     /// Labels and secondary text: still well above 4.5:1 on `BG_APP`.
-    pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xae, 0xb4, 0xbc);
-    pub const TEXT_WEAK: Color32 = Color32::from_rgb(0x80, 0x87, 0x91);
+    pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xba, 0xbf, 0xc3);
+    pub const TEXT_WEAK: Color32 = Color32::from_rgb(0x96, 0x9c, 0xa1);
 
     /// The one accent: selection, the primary button, focus.
-    pub const ACCENT: Color32 = Color32::from_rgb(0x4c, 0x8d, 0xff);
-    pub const ACCENT_BG: Color32 = Color32::from_rgb(0x1f, 0x3b, 0x66);
+    /// Neutral greys around it, so it is the only colour that is not the
+    /// slide's.
+    pub const ACCENT: Color32 = Color32::from_rgb(0x8c, 0xc9, 0xb9);
+    /// The accent filled in, under white text: the main button.
+    pub const ACCENT_STRONG: Color32 = Color32::from_rgb(0x2f, 0x7d, 0x6d);
+    /// Behind what is selected.
+    pub const ACCENT_BG: Color32 = Color32::from_rgb(0x24, 0x45, 0x3e);
+    /// Text on the accent itself (the chosen task).
+    pub const ON_ACCENT: Color32 = Color32::from_rgb(0x0c, 0x1a, 0x17);
     pub const WARNING: Color32 = Color32::from_rgb(0xe3, 0xa0, 0x08);
     pub const ERROR: Color32 = Color32::from_rgb(0xf8, 0x51, 0x49);
     /// Done: an answered item, a signed-off slide.
@@ -51,8 +58,10 @@ pub mod tokens {
     pub const SUCCESS: Color32 = Color32::from_rgb(0x3f, 0xb9, 0x50);
 
     /// Corner radii: controls, then windows and popups.
-    pub const RADIUS: u8 = 5;
-    pub const RADIUS_LARGE: u8 = 9;
+    pub const RADIUS: u8 = 6;
+    pub const RADIUS_LARGE: u8 = 10;
+    /// The cards that float over the slide.
+    pub const RADIUS_CARD: u8 = 12;
 
     /// Type sizes in points.
     pub const TEXT_SIZE: f32 = 13.5;
@@ -62,9 +71,8 @@ pub mod tokens {
 
 use tokens::*;
 
-/// The accent in use: [`tokens::ACCENT`] unless the Mac app took the one
-/// chosen in System Settings ([`use_system_look`]), or the browser build
-/// took the server's `[site] accent` from its page.
+/// The accent in use: [`tokens::ACCENT`] unless the browser build took the
+/// server's `[site] accent` from its page.
 static SYSTEM_ACCENT: OnceLock<Color32> = OnceLock::new();
 
 /// The accent colour: selection, the primary button, focus, links.
@@ -140,16 +148,14 @@ pub fn readable_on_dark(c: Color32) -> Color32 {
     out
 }
 
-/// The Mac app's look: San Francisco, the system font, for text, and the
-/// accent colour chosen in System Settings. Only the windowed Mac app calls
-/// it; tests, headless runs and other systems keep Inter and the Patina blue,
-/// so their snapshots do not depend on the computer.
+/// The Mac app's look: San Francisco, the system font, for text. The accent
+/// stays Patina's own on every system, so the app and the web version look
+/// alike and no bright system colour sits beside the slide. Only the
+/// windowed Mac app calls it; tests, headless runs and other systems keep
+/// Inter, so their snapshots do not depend on the computer.
 #[cfg(target_os = "macos")]
 pub fn use_system_look(ctx: &egui::Context) {
     patina_macos::use_dark_appearance();
-    if let Some([r, g, b]) = patina_macos::accent_color() {
-        let _ = SYSTEM_ACCENT.set(Color32::from_rgb(r, g, b));
-    }
     // SF Pro ships with macOS for use by apps on it; it may not be bundled,
     // so it is read from the system at run time.
     let sf = std::fs::read("/System/Library/Fonts/SFNS.ttf")
@@ -290,7 +296,8 @@ fn visuals() -> egui::Visuals {
 /// Rerun, so it stands out from Cancel.
 pub fn primary_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
     let text: egui::WidgetText = text.into();
-    egui::Button::new(text.color(Color32::WHITE)).fill(accent())
+    let fill = SYSTEM_ACCENT.get().copied().unwrap_or(ACCENT_STRONG);
+    egui::Button::new(text.color(Color32::WHITE)).fill(fill)
 }
 
 #[cfg(test)]
@@ -338,6 +345,8 @@ mod tests {
         let a = readable_on_dark(Color32::from_rgb(0x10, 0x20, 0x40));
         assert!(contrast(a, BG_APP) >= 3.0);
         assert!(contrast(Color32::WHITE, a) >= 4.5);
+        assert!(contrast(Color32::WHITE, ACCENT_STRONG) >= 4.5);
+        assert!(contrast(ON_ACCENT, ACCENT) >= 7.0);
         // The default accent is left alone.
         assert_eq!(readable_on_dark(ACCENT), ACCENT);
     }

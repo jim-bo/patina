@@ -709,6 +709,8 @@ fn a_case_is_seen_whole_and_approved_with_one_key() {
     );
     run(&mut h, "project.close", json!({}));
     settle(&mut h);
+    // My work says what the agent saw, beside the check's findings.
+    assert!(h.query_by_label("Agent: Pen mark").is_some());
 
     run(&mut h, "work.enter", json!({ "case": "A" }));
     settle(&mut h);
@@ -828,4 +830,77 @@ fn a_case_is_seen_whole_and_approved_with_one_key() {
     shot(&mut h, "case-approved.png");
     let s = run(&mut h, "review.sheet", json!({"slide": id("s1")}));
     assert_eq!(s["items"][0]["answer"], "keep", "{s}");
+}
+
+/// Writing can be in one channel only, so the case view and the decision
+/// sheet say which channels a slide opens with switched off, and show them
+/// all on one click.
+#[test]
+fn channels_that_are_not_shown_are_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Alpha" }));
+    // A slide opens with six channels on.
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({"paths": ["patina:synthetic?size=1024x1024&channels=8", "patina:synthetic?size=1024x1024"]}),
+    );
+    settle(&mut h);
+    let list = run(&mut h, "project.list-slides", json!({}));
+    let ids: Vec<Value> = list["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].clone())
+        .collect();
+    for (source, pairs) in [("user", json!({"Case": "A"})), ("phi", phi_pairs())] {
+        run(
+            &mut h,
+            "project.set-metadata",
+            json!({ "slides": ids, "source": source, "pairs": pairs }),
+        );
+    }
+    run(&mut h, "work.enter", json!({ "case": "A" }));
+    settle(&mut h);
+    run(&mut h, "work.case-view", json!({"show": true}));
+    settle(&mut h);
+    let hidden = |h: &mut Harness<'_, ViewerApp>| -> Vec<usize> {
+        let v = run(h, "work.case-view", json!({"show": true}))["view"].clone();
+        assert_eq!(v["loading"], false, "{v}");
+        let slides = v["slides"].as_array().unwrap();
+        slides
+            .iter()
+            .map(|s| s["channels_not_shown"].as_array().unwrap().len())
+            .collect()
+    };
+    let mut n = hidden(&mut h);
+    n.sort_unstable();
+    assert_eq!(n, [0, 2]);
+    assert!(
+        h.query_by_label("1 slide with channels not shown")
+            .is_some()
+    );
+    shot(&mut h, "case-view-channels.png");
+    h.get_by_label("Show every channel").click();
+    h.run_steps(3);
+    settle(&mut h);
+    assert_eq!(hidden(&mut h), [0, 0]);
+    h.get_by_label("Show every channel").click();
+    h.run_steps(3);
+    settle(&mut h);
+    assert_eq!(hidden(&mut h).iter().sum::<usize>(), 2);
+
+    // Opened on its own, the slide's sheet says the same.
+    h.get_by_label_contains("2 channels not shown").click();
+    h.run_steps(3);
+    settle(&mut h);
+    assert!(h.query_by_label("PHI review").is_some());
+    assert!(h.query_by_label_contains("2 channels not shown").is_some());
+    shot(&mut h, "sheet-channels.png");
+    h.get_by_label("Show every channel").click();
+    h.run_steps(3);
+    settle(&mut h);
+    assert!(h.query_by_label_contains("channels not shown").is_none());
 }

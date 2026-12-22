@@ -6,10 +6,12 @@
 
 use egui::{Color32, RichText, Ui};
 use patina_api::json;
+use patina_core::review_triage::Tier;
 use patina_core::work::{CaseRow, MyWork, Stage, Summary, WorkItem, Workflow};
 use patina_core::workflow::{RunGrid, TaskState};
 
 use crate::annotate::Edit;
+use crate::review_mode::tier_colour;
 use crate::theme::tokens;
 
 pub(crate) fn stage_colour(s: Stage) -> Color32 {
@@ -375,7 +377,7 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
         dots(ui, &item.case);
         ui.weak(format!("{}/{}", case.done, case.total));
     });
-    ui.label(if !item.template.is_empty() {
+    let found = if !item.template.is_empty() {
         // Other workflows find no PHI; their measurements are on the
         // slide's check.
         String::new()
@@ -387,7 +389,25 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
             case.findings,
             if case.findings == 1 { "" } else { "s" }
         )
-    });
+    };
+    // What an agent flagged counts as found too, even where the check
+    // saw nothing.
+    match case
+        .tier
+        .filter(|t| item.template.is_empty() && *t != Tier::None)
+    {
+        Some(t) => {
+            ui.horizontal(|ui| {
+                if case.findings > 0 {
+                    ui.label(found);
+                }
+                ui.colored_label(tier_colour(t), format!("Agent: {}", t.label()));
+            });
+        }
+        None => {
+            ui.label(found);
+        }
+    }
     let second = item.role == patina_core::work::Role::SecondCheck;
     let mut stage = if second {
         format!(

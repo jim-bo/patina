@@ -1,0 +1,47 @@
+<script>
+  // Find anything: one search over what you can do (every command the
+  // viewer has that needs no further input), the project's slides, the
+  // slide's annotations and the five tasks. Ctrl/Cmd+K opens it.
+  import { viewer, reason } from "../lib/viewer.svelte.js";
+  import { route, href } from "../lib/router.svelte.js";
+  import { ui, act, TASKS, setTask, pick, featureName } from "../lib/shell.svelte.js";
+  import Icon from "./Icon.svelte";
+
+  let q = $state(""), at = $state(0), box, opener;
+  const commands = (window.patina?.tools?.() ?? [])
+    .filter((t) => t.command && !(t.inputSchema?.required ?? []).length)
+    .map((t) => ({ group: t.menu || "Other", name: t.title || t.command, hint: t.description, id: t.command }));
+  const all = $derived([
+    ...TASKS.map(([id, n]) => ({ group: "Tasks", name: n, run: () => setTask(id) })),
+    ...ui.slides.map((s) => ({ group: "Slides", name: s.name, run: () => (location.hash = href.slide(route.project, s.id).replace(/^#/, "")) })),
+    ...ui.features.map((f) => ({ group: "Annotations", name: featureName(f), run: () => pick(f) })),
+    ...commands.map((c) => ({ ...c, run: () => act(c.id), off: reason(c.id) })),
+    { group: "Go", name: "Home", run: () => (location.hash = "/") },
+  ]);
+  const words = $derived(q.trim().toLowerCase().split(/\s+/).filter(Boolean));
+  const hits = $derived(
+    (words.length ? all.filter((c) => words.every((w) => `${c.group} ${c.name} ${c.id ?? ""}`.toLowerCase().includes(w))) : all.filter((c) => c.group !== "Annotations" && c.group !== "Slides")).slice(0, 80),
+  );
+  $effect(() => { opener = document.activeElement; box.focus(); return () => opener?.focus?.({ preventScroll: true }); });
+  $effect(() => { q; at = 0; });
+  function go(c) { if (c.off) return; ui.palette = false; c.run(); }
+  function key(e) {
+    if (e.key === "Escape") { ui.palette = false; return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      at = (at + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % Math.max(1, hits.length);
+      requestAnimationFrame(() => document.querySelector(".palette [aria-selected=true]")?.scrollIntoView({ block: "nearest" }));
+    } else if (e.key === "Enter" && hits[at]) go(hits[at]);
+  }
+</script>
+<div class="veil" role="presentation" onclick={(e) => e.target === e.currentTarget && (ui.palette = false)}>
+  <div class="palette" role="dialog" aria-label="Find anything">
+    <label><Icon name="search" /><input bind:this={box} bind:value={q} onkeydown={key} placeholder="Search commands, slides and annotations" autocomplete="off" aria-label="Find anything" /><button class="icon" aria-label="Close" onclick={() => (ui.palette = false)}><Icon name="close" /></button></label>
+    <ul role="listbox" aria-label="Results">
+      {#each hits as c, i}
+        {#if !i || hits[i - 1].group !== c.group}<li class="group" role="presentation">{c.group}</li>{/if}
+        <li role="option" aria-selected={i === at} aria-disabled={!!c.off}><button tabindex="-1" title={c.off ?? c.hint ?? ""} onclick={() => go(c)}><span>{c.name}</span>{#if c.off}<small>{c.off}</small>{/if}</button></li>
+      {:else}<li class="empty">Nothing matches "{q}".</li>{/each}
+    </ul>
+  </div>
+</div>

@@ -198,7 +198,8 @@ impl Server {
 
     /// Start again the jobs this server was running when it last stopped:
     /// cell detection runs again from the start (its results replace the
-    /// region's, so nothing is doubled); other jobs fail with a note.
+    /// region's, so nothing is doubled), a PHI check goes on with the slides
+    /// it had not come to; other jobs fail with a note.
     pub(crate) fn resume_jobs(self: &Arc<Self>) {
         let st = self.clone();
         self.jobs.resume(|job| st.rebuild_job(job));
@@ -206,6 +207,11 @@ impl Server {
 
     fn rebuild_job(self: &Arc<Self>, job: &Job) -> Option<crate::jobs::Work> {
         let spec = &job.spec;
+        if spec.kind == "phi_check" {
+            let work = self.phi_work_again(job)?;
+            log::info!("starting job {} again after the restart", job.id);
+            return Some(work);
+        }
         if spec.kind != "detect" {
             return None;
         }

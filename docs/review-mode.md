@@ -47,8 +47,8 @@ server as well as the library.
 └────────────────────────────────────────────────────────────┴─────────────────────────┘
 ```
 
-The bar is a panel across the top of the window, above the slide and the
-side panel, so it never covers either:
+The bar is a panel across the top of the window, above the slide and
+everything floating over it, so it never covers either:
 
 - **Row 1**: the workflow's name, *case N of M*, the open case (and its
   project when the mode spans projects), [**Case view**](#the-case-view),
@@ -89,6 +89,10 @@ name and whether it is ready to approve above them. Each tile shows:
 - the boxes on it: `Candidate` (the PHI check's, a detector's or an agent's)
   in amber, `Redact` in red;
 - the agent's tier, with its reason on hover;
+- the channels its picture leaves out. A fluorescence slide opens with its
+  autofluorescence and blank channels off, and with at most six others on, so
+  writing in one of the rest can't be seen. **Show every channel** above the
+  tiles (`all_channels`) draws them all, and stays on from case to case;
 - signed off, ready (and how many suggestions stand), or why it is in the
   way of approving the case.
 
@@ -116,6 +120,8 @@ named with its reason, if any slide:
 - joined the case after it was shown to you;
 - was put in a risky tier by an agent (`look` or `text`):
   open it and sign it off on its own, then approve the rest.
+
+Channels that were not shown don't stop an approval; the view only says so.
 
 Every slide not signed off yet must also have been on your screen in this
 review: opened, or shown whole in the case view with its picture loaded. If

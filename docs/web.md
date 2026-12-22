@@ -47,19 +47,29 @@ it as a guest" where `[guests]` is on (`POST /api/v1/auth/session` with
 for them next, once per version. The account menu at the top right signs
 out.
 
-In the viewer the side panel is **Layers** (cells, annotations and
-classes), **Display** (each channel's on/off, colour and display range,
-Auto / Min/Max / Full range and saved channel views on a multichannel
-slide; brightness, contrast and gamma on a brightfield one) and **Slides**
-(the project's slides, to switch or compare). On a
-laptop it opens beside the slide; closed, it stays a labelled tab down the
-right edge with a count. On a phone it is a sheet under the slide that
-starts closed, with a bar along the bottom and a one-time pointer to it.
-The mode tabs always show whole; the tools scroll sideways, and show only
-their symbols, when the window is narrow. The canvas runs in shell mode
-(`<canvas data-shell="html">`), drawing the slide and nothing else, and
-every button runs a registry command through `window.patina`. While this
-is being built, `/app/` stays the egui version.
+In the viewer the slide fills the window and everything else floats on
+it. Five task tabs sit at the top: **Look** (the annotations, the cells by
+class, and the channels or colour), **Annotate** (the drawing tools under
+the tabs, the class new shapes get, and what has been drawn), **Cells**
+(the cells by class, marker gating with histograms and phenotypes, a plot
+of two measurements to pick cells from, the measurement table, classifying
+by one measurement, and finding cells with a detector), **Compare** (a
+second slide beside or above this one, moving together or on its own) and
+**Review** (stepping through the annotations, and deciding the slide when
+a slide review is running). The task's contents are in one card on the
+left; the selected annotation's name, class, size and the cells inside it
+float on the right. The project's slides run along the bottom, the
+overview and zoom sit bottom right, and **Find anything** (Ctrl+K or ⌘K)
+at the top right searches every command, slide and annotation. The canvas
+is told which edges the cards cover (`view.insets`), so fitting and going
+to an annotation centre in the part you can see.
+
+On a phone the slide gets the screen: the five tasks are along the bottom,
+each opening a sheet over the lower part of the slide; tap the task again
+to close it. The canvas runs in shell mode (`<canvas data-shell="html">`),
+drawing the slide and nothing else, and every button runs a registry
+command through `window.patina`. While this is being built, `/app/` stays
+the egui version.
 
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
