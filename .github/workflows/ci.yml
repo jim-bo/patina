@@ -181,9 +181,10 @@ jobs:
           [ "$(cat "$RUNNER_TEMP/services.exit")" = 0 ]
       - name: Test every crate but the app
         run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --no-fail-fast
-      # nextest does not run documentation examples; only this crate has any.
+      # nextest does not run documentation examples. Asked of the same crates
+      # as above: a different set changes features, and compiles afresh.
       - name: Documentation examples
-        run: cargo test --profile ci --doc -p patina-api
+        run: cargo test --profile ci --workspace --exclude patina-app --doc
 
   # The view-only site's Worker (deploy/cloudflare): plain Node tests
   # against an in-memory R2 bucket, no packages.
