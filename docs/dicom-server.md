@@ -144,7 +144,8 @@ into a project's archive. It fetches them from IDC's own public copy
   series' collection, licence and DOI, for citing.
 - **Checked:** `scripts/ohif-check/run.sh idc:<StudyInstanceUID>` pulls a
   study and then runs the OHIF and dicomweb-client checks on it. A
-  six-series LIDC chest CT (583 files, 309 MB) came through whole, and OHIF
+  six-series chest CT from COVID-19-NY-SBU (583 files, 309 MB) came
+  through whole, and OHIF
   showed every series.
 
 ```toml
