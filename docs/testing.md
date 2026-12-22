@@ -181,12 +181,16 @@ OpenSlide reads them as RGB.
 **Every pull request and every push to main** runs
 [ci.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/ci.yml), Linux only, no GPU and no release
 build: fmt and clippy over the whole workspace, dependency licences, the
-wasm32 check, and `cargo test` for every crate except patina-app (its tests
+wasm32 check, and the tests of every crate except patina-app (its tests
 are mostly UI/GPU, and building it for tests is the slowest compile in the
 workspace; clippy still compiles it on every PR). Its last job,
 **`checks passed`**, is the one check required on main and the one
 auto-merge waits for. A docs-only PR skips the build and `checks passed`
-still reports success.
+still reports success. The tests run with
+[cargo-nextest](https://nexte.st), all crates side by side and each test in
+its own process; `cargo test` runs the same tests, more slowly. Orthanc and
+Slurm, which a few tests need, are installed while the tests compile
+(`scripts/ci-test-services.sh`).
 
 **The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), add all of
 patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
@@ -234,7 +238,7 @@ tested, their site is down") and checks the rest; a slide that is gone or has
 changed still fails. The slides are never committed or published.
 
 **Build cache.** Only runs on main save rust-cache caches, and only for
-ci.yml's three Rust jobs; full and weekly runs save none. The repository
+ci.yml's three Rust jobs and the site's deploy; full and weekly runs save none. The repository
 has 10 GB of Actions cache, and when every job saved one they evicted each
 other and PRs built from cold (about 14 min instead of 2). After each CI
 run on main, [cache-tidy.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/cache-tidy.yml)

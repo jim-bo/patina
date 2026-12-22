@@ -1,6 +1,11 @@
 # Deploy the view-only site (docs/view-only.md) to Cloudflare: the
-# Worker, the web viewer and the docs as static assets, and optionally the
-# tile server container. Run it by hand from the Actions tab.
+# Worker, the web viewer and the docs as static assets, and the tile server
+# when it changed. Run it by hand from the Actions tab.
+#
+# Kept short: compiled dependencies are kept between runs, a viewer whose
+# code did not change is not built again, and the tile server is left
+# running unless its image or its files changed (a restart breaks the tiles
+# it has yet to make for some minutes).
 #
 # Needs repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts, Workers
 # R2 Storage, Containers: Edit; for a custom domain also Zone: Workers
@@ -19,7 +24,7 @@ on:
         description: Also serve the site on these hostnames, comma-separated, such as patina.bio,view.patina.bio (Custom Domains in the same account; empty for workers.dev only)
         default: view.patina.bio
       tile_server:
-        description: Deploy the tile server container (needs a published ghcr.io/jim-bo/patina-server image)
+        description: Use the tile server, and deploy it if it changed (needs a published ghcr.io/jim-bo/patina-server image)
         type: boolean
         default: false
 
@@ -41,7 +46,8 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: false
+          shared-key: view-only-web
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -54,9 +60,26 @@ jobs:
       - name: Test the Worker
         run: npm test
         working-directory: deploy/cloudflare
-      - name: Build the web viewer and the docs
+      # The finished wasm viewer, under a hash of everything it is built
+      # from: a change to only the shell, the docs' pages or the Worker
+      # skips the compile.
+      - name: Hash the viewer's code
+        id: wasm
+        run: echo "hash=$(scripts/wasm-inputs.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: viewer
+        with:
+          path: crates/patina-app/dist
+          key: web-viewer-${{ steps.wasm.outputs.hash }}
+      - name: Build the web viewer
+        run: scripts/build-web.sh ${{ steps.viewer.outputs.cache-hit == 'true' && '--shell-only' || '' }}
+      - uses: actions/cache/save@v4
+        if: steps.viewer.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        with:
+          path: crates/patina-app/dist
+          key: web-viewer-${{ steps.wasm.outputs.hash }}
+      - name: Build the docs and lay out the site
         run: |
-          scripts/build-web.sh
           mdbook build
           rm -rf deploy/cloudflare/public/docs
           deploy/cloudflare/scripts/app.sh crates/patina-app/dist deploy/cloudflare/public/app
@@ -67,7 +90,15 @@ jobs:
           node scripts/config.mjs --bucket "${{ inputs.bucket }}" \
             ${{ inputs.domain && format('--domain {0}', inputs.domain) || '' }} \
             ${{ inputs.tile_server && ' ' || '--no-tiles' }}
-      - name: Deploy
+      - name: Deploy the tile server if it changed
+        if: inputs.tile_server
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_LOG: debug
+        run: node scripts/tiles.mjs
+      - name: Deploy the site
         working-directory: deploy/cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -75,6 +106,13 @@ jobs:
           # Wrangler's own log says why a Cloudflare API call failed.
           WRANGLER_LOG: debug
         run: npx --yes wrangler deploy --config wrangler.generated.json
+      # Not done until people get the new site and zoomed-in tiles.
+      - name: Check the live site
+        if: inputs.domain != ''
+        working-directory: deploy/cloudflare
+        env:
+          DOMAIN: ${{ inputs.domain }}
+        run: node scripts/check-live.mjs "https://${DOMAIN%%,*}" ${{ inputs.tile_server && '--tiles' || '' }}
       - name: Show Wrangler's log
         if: failure()
         run: tail -n 200 "$HOME"/.config/.wrangler/logs/*.log || true

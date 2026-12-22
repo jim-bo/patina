@@ -1,4 +1,4 @@
-# The tile server behind the view-only site (src/container.js): the
+# The tile server behind the view-only site (container.js): the
 # released server image, run as `patina-server tiles-only`. It needs no
 # data folder; HOME (/data) holds only the streaming block cache.
 FROM ghcr.io/jim-bo/patina-server:latest
