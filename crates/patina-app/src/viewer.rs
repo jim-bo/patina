@@ -367,7 +367,7 @@ struct OpenSlide {
     readout_tile: Option<(TileKey, Tile)>,
     readout_job: Option<(TileKey, Job<Result<Tile, String>>)>,
     loader: TileLoader,
-    failed: HashSet<TileKey>,
+    failed: crate::loader::FailedTiles,
     /// Tiles on screen are waiting for channels that were just shown.
     channels_loading: bool,
     viewport: Option<Viewport>,
@@ -445,7 +445,7 @@ impl OpenSlide {
             displays_edited: false,
             readout_tile: None,
             readout_job: None,
-            failed: HashSet::new(),
+            failed: Default::default(),
             channels_loading: false,
             viewport: None,
             auto_fit: None,
@@ -467,6 +467,30 @@ impl OpenSlide {
     /// details.
     fn apply_record(&mut self, slide: &patina_core::Slide) {
         self.info = slide.apply_to(self.source.info());
+    }
+
+    /// Hand tiles that finished loading to the renderer, and note the ones
+    /// that failed: they are tried again after a while.
+    fn take_tiles(&mut self, renderer: &mut TileRenderer, ctx: &egui::Context, frame: u64) {
+        self.failed.tick(ctx.input(|i| i.time));
+        for (key, generation, result) in self.loader.drain() {
+            match result {
+                Ok(d) => {
+                    self.failed.loaded(&key);
+                    renderer.upload(key, &d, frame, generation);
+                }
+                Err(e) => {
+                    log::warn!("tile {key:?}: {e}");
+                    self.first_error.get_or_insert(e);
+                    self.failed.failed(key);
+                }
+            }
+        }
+        if self.failed.is_empty() {
+            self.first_error = None;
+        } else if let Some(d) = self.failed.next_try() {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(d));
+        }
     }
 
     /// Blend tiles with new channel displays. The renderer re-blends tiles
@@ -6860,16 +6884,7 @@ impl ViewerApp {
         // Re-blend multichannel tiles on the GPU after a display change,
         // then upload tiles that finished loading.
         renderer.set_displays(s.generation, &s.displays);
-        for (key, generation, result) in s.loader.drain() {
-            match result {
-                Ok(d) => renderer.upload(key, &d, frame, generation),
-                Err(e) => {
-                    log::warn!("tile {key:?}: {e}");
-                    s.first_error.get_or_insert(e);
-                    s.failed.insert(key);
-                }
-            }
-        }
+        s.take_tiles(renderer, &ctx, frame);
 
         let info = s.info().clone();
         let mut fresh = false;
@@ -7109,7 +7124,7 @@ impl ViewerApp {
                 {
                     holes += 1;
                 }
-                if s.failed.contains(&t.key) {
+                if s.failed.waiting(&t.key) {
                     continue;
                 }
                 if level == target {
@@ -7135,7 +7150,7 @@ impl ViewerApp {
             wanted.extend(
                 vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN)
                     .into_iter()
-                    .filter(|k| !renderer.is_current(k, generation) && !s.failed.contains(k)),
+                    .filter(|k| !renderer.is_current(k, generation) && !s.failed.waiting(k)),
             );
             // A tile whose planes lack a newly shown channel reads only that.
             let wanted = wanted
