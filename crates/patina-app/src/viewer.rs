@@ -10874,7 +10874,7 @@ fn reads_measurements(id: &str) -> bool {
 
 /// The app icon for About, decoded the first time and then kept.
 fn app_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    let id = egui::Id::new("app-icon");
+    let id = egui::Id::unique("app-icon");
     if let Some(t) = ctx.data(|d| d.get_temp(id)) {
         return Some(t);
     }
