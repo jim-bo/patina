@@ -345,6 +345,41 @@ fn serves_the_web_bundle_with_safe_headers() {
     assert_eq!(r.json()["name"], "Test");
 }
 
+#[test]
+fn app_is_the_html_shell_when_the_build_has_one() {
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(
+        web.path().join("index.html"),
+        "<!doctype html><title>Patina</title><p>classic</p>",
+    )
+    .unwrap();
+    std::fs::create_dir(web.path().join("shell")).unwrap();
+    std::fs::write(
+        web.path().join("shell/index.html"),
+        "<!doctype html><title>Patina</title><p>shell</p>",
+    )
+    .unwrap();
+    let root = web.path().to_path_buf();
+    let t = start(move |d| Config {
+        web_dir: Some(root),
+        ..plain(d)
+    });
+    let body = |path: &str| {
+        let r = send("GET", &format!("{}{path}", t.url), &[], None);
+        assert_eq!(r.status, 200, "{path}");
+        String::from_utf8_lossy(&r.body).into_owned()
+    };
+    // /app/ is the shell, as is /app/index.html (the shell looks for the
+    // wasm there first); the classic viewer moved.
+    assert!(body("/app/").contains("shell"));
+    assert!(body("/app/index.html").contains("shell"));
+    assert!(body("/app/shell/").contains("shell"));
+    let classic = body("/app/classic.html");
+    assert!(classic.contains("classic"), "{classic}");
+    let r = send("GET", &format!("{}/app/", t.url), &[], None);
+    assert_eq!(r.header("cache-control"), Some("no-cache"));
+}
+
 fn mcp(t: &T, token: &str, body: Value) -> Value {
     let auth = format!("Bearer {token}");
     let r = send(

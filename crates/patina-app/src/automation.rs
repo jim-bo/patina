@@ -59,6 +59,11 @@ pub enum Cmd {
     Layer(patina_api::Layer, bool),
     /// A registry command with JSON arguments (`{}` when none are given).
     Run(String, serde_json::Value),
+    /// A registry command the person ran from the page's own controls (the
+    /// HTML shell's buttons, `window.patina.act`): recorded as theirs, as a
+    /// menu or toolbar click is, so it may do what only a person does
+    /// (review an agent's finding, pause an agent).
+    RunAsPerson(String, serde_json::Value),
     Key(Key, Modifiers),
     Click(f32, f32),
     Drag(f32, f32, f32, f32),

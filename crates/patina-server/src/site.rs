@@ -1411,22 +1411,46 @@ pub fn routes(server: Arc<Server>) -> Router {
         .with_state(server)
 }
 
-/// The browser build at `/app/`: `/app/x` is the build folder's `x`, and
-/// `/app/` itself is its `index.html` in the site's frame ([`app_index`]).
+/// The browser build at `/app/`: `/app/x` is the build folder's `x`.
+/// Where the build holds the HTML shell (`shell/index.html`, from
+/// `scripts/build-web.sh`), `/app/` is the shell, which signs in, shows
+/// Home and draws the viewer's panels itself, and the classic viewer
+/// (trunk's `index.html`, drawn wholly in egui) is `/app/classic.html`.
+/// Without the shell, `/app/` is the classic viewer. Either way the classic
+/// page is served in the site's frame ([`app_index`]).
 pub fn app_routes(server: Arc<Server>, dir: PathBuf) -> Router {
     let index = dir.join("index.html");
+    let shell = dir.join("shell").join("index.html");
     let svc = folder_service("/app", dir);
     let frame = move |st: State<Arc<Server>>, headers: HeaderMap| {
         let index = index.clone();
         async move { app_index(st, headers, index) }
     };
+    let front = if shell.is_file() {
+        get(move || {
+            let shell = shell.clone();
+            async move { shell_index(&shell) }
+        })
+    } else {
+        get(frame.clone())
+    };
     Router::new()
         .route("/app", get(|| async { redirect("/app/", &[]) }))
-        .route("/app/", get(frame.clone()))
-        .route("/app/index.html", get(frame))
+        .route("/app/", front.clone())
+        .route("/app/index.html", front)
+        .route("/app/classic.html", get(frame))
         .with_state(server)
         .route_service("/app/{*rest}", svc)
         .layer(axum::middleware::from_fn(app_cache))
+}
+
+/// The HTML shell's page, as `/app/`. Its scripts and styles live under
+/// `/app/shell/`, so the same file works at either address.
+fn shell_index(path: &std::path::Path) -> Response {
+    match std::fs::read(path) {
+        Ok(b) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], b).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// How long browsers keep the browser build's files. Files whose names

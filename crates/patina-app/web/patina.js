@@ -68,6 +68,13 @@
     tools: () => (bindings ? parse(bindings.patina_tools()) : []),
     call,
     run: async (id, args = {}) => unwrap(await call(toolName(id), args)),
+    /// Run command `id` as the person, for a page's own controls (the HTML
+    /// shell): recorded as theirs, so it may do what only a person does,
+    /// such as accepting an agent's finding. Agents use run.
+    act: async (id, args = {}) => {
+      await ready;
+      return unwrap(parse(await bindings.patina_act(id, JSON.stringify(args ?? {}))));
+    },
     state: async () => unwrap(await call("state_get", {})),
     page: () => pageState(),
   };
