@@ -5854,6 +5854,12 @@ impl ViewerApp {
         }
         let values = self.state.sheet_values(slide);
         let open_key = sheet.next_open().map(|i| i.key.clone());
+        // Answered one: the next question comes into sight.
+        let next_id = ui.make_persistent_id(("sheet-next", slide.id.as_str()));
+        let next_moved = ui
+            .data(|d| d.get_temp::<Option<String>>(next_id))
+            .is_some_and(|k| k != open_key);
+        ui.data_mut(|d| d.insert_temp(next_id, open_key.clone()));
         let textures: Vec<(String, egui::TextureHandle)> = self
             .state
             .slide
@@ -5963,7 +5969,7 @@ impl ViewerApp {
                                 ui.visuals().widgets.noninteractive.bg_stroke.color
                             },
                         ));
-                        frame.show(ui, |ui| {
+                        let shown = frame.show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal_wrapped(|ui| {
                                 ui.strong(item.number(sheet));
@@ -6052,6 +6058,10 @@ impl ViewerApp {
                                 }
                             });
                         });
+                        if current && next_moved {
+                            // Just far enough to be whole, if it is not.
+                            ui.scroll_to_rect(shown.response.rect.expand(6.0), None);
+                        }
                     }
                 });
         }
