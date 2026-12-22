@@ -7,6 +7,7 @@
   import { api } from "./lib/api.js";
   import { route, href, classicViewer } from "./lib/router.svelte.js";
   import { session, begin, signOut, displayName, viewOnly } from "./lib/session.svelte.js";
+  import logo from "./logo.svg";
   import SignIn from "./pages/SignIn.svelte";
   import Terms from "./pages/Terms.svelte";
   import Home from "./pages/Home.svelte";
@@ -50,7 +51,7 @@
 <svelte:window onclick={closeMenu} />
 
 <header class="top" hidden={ready && route.name === "viewer"}>
-  <a class="brand" href={viewOnly() ? "/" : href.home()} title={viewOnly() ? "Patina's front page" : "Home"}>Patina</a>
+  <a class="brand" href={viewOnly() ? "/" : href.home()} title={viewOnly() ? "Patina's front page" : "Home"}><img src={logo} alt="Patina" width="81" height="22"></a>
   {#if ready}
     <nav class="crumbs" aria-label="Breadcrumb">
       <a href={href.home()} aria-current={route.name === "home" ? "page" : undefined}>Home</a>

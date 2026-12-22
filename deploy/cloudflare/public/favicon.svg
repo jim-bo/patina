@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2f7d6d"/><circle cx="12" cy="13" r="5" fill="#cfe9e2"/><circle cx="20.5" cy="19" r="6" fill="#8cc9b9"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Patina">
+<title>Patina</title>
+<style>@media(prefers-color-scheme:dark){.s{fill:#C98248}.a{fill:#A3DACB}.b{fill:#6FB8A4}.c{fill:#EDBB80}}</style>
+<g transform="translate(4 2)">
+<path class="s" fill="#B8703A" d="M0 0H6V28H0Z"/>
+<path class="a" fill="#64A694" d="M8 0H14A10 10 0 0 1 17.74 0.73Q19.17 1.44 18.23 2.73L16.08 5.69Q15.61 6.34 14.85 6.09A4 4 0 0 0 14 6H8Z"/>
+<path class="b" fill="#2F7D6D" d="M17.46 6.69L19.6 3.73C20.23 2.86 21.02 2.81 21.67 3.58A10 10 0 0 1 21.67 16.42C21.02 17.19 20.23 17.14 19.6 16.27L17.46 13.31C17.2 12.95 17.2 12.46 17.45 12.02A4 4 0 0 0 17.45 7.98C17.2 7.54 17.2 7.05 17.46 6.69Z"/>
+<path class="c" fill="#E0A766" d="M8 20H14A10 10 0 0 0 17.74 19.27Q19.17 18.56 18.23 17.27L16.08 14.31Q15.61 13.66 14.85 13.91A4 4 0 0 1 14 14H8Z"/>
+</g>
+</svg>

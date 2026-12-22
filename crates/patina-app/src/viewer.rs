@@ -6796,6 +6796,13 @@ impl ViewerApp {
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
+                if let Some(icon) = app_icon(ui.ctx()) {
+                    ui.add(
+                        egui::Image::new(&icon)
+                            .fit_to_exact_size(egui::Vec2::splat(96.0))
+                            .alt_text("Patina logo"),
+                    );
+                }
                 ui.label(egui::RichText::new("Patina").size(22.0).strong());
                 ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                 ui.add_space(6.0);
@@ -10863,6 +10870,25 @@ fn reads_measurements(id: &str) -> bool {
         .iter()
         .any(|p| id.starts_with(p))
         || matches!(id, "layers.describe" | "objects.get" | "objects.properties")
+}
+
+/// The app icon for About, decoded the first time and then kept.
+fn app_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique("app-icon");
+    if let Some(t) = ctx.data(|d| d.get_temp(id)) {
+        return Some(t);
+    }
+    let img = image::load_from_memory(crate::APP_ICON).ok()?;
+    // At most 96 points, so 256 pixels is sharp on every screen.
+    let img = img.thumbnail(256, 256).to_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    let t = ctx.load_texture(
+        "app-icon",
+        egui::ColorImage::from_rgba_unmultiplied(size, &img),
+        egui::TextureOptions::LINEAR,
+    );
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    Some(t)
 }
 
 #[cfg(test)]

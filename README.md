@@ -1,5 +1,10 @@
 # Patina
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-with-name/patina-beside-color-on-dark.svg">
+  <img src="brand/logo-with-name/patina-beside-color-on-light.svg" alt="Patina logo: a copper letter P with a bowl of green cells" height="80">
+</picture>
+
 Patina is an open-source whole-slide image viewer and annotator for digital
 pathology, written in Rust. It aims to do what QuPath does for viewing and
 annotating slides, in a single fast binary for macOS, Windows and Linux.

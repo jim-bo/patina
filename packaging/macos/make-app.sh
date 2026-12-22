@@ -28,13 +28,18 @@ sed -e "s/@VERSION@/$VERSION/" -e "s/@SHORT_VERSION@/$SHORT/" \
   "$ROOT/packaging/macos/Info.plist.in" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"
 
-# Icon: an .icns made from the 1024 px PNG.
+# Icon: an .icns made from the 1024 px PNG, and from the simpler drawing
+# (patina-small.png, 64 px) up to 64 px, where the logo's cells would blur.
+icon() {
+  local src=patina.png
+  if [ "$1" -le 64 ]; then src=patina-small.png; fi
+  sips -z "$1" "$1" "$ROOT/packaging/icons/$src" --out "$2" >/dev/null
+}
 ICONSET="$WORK/Patina.iconset"
 mkdir -p "$ICONSET"
 for size in 16 32 128 256 512; do
-  sips -z $size $size "$ROOT/packaging/icons/patina.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
-  double=$((size * 2))
-  sips -z $double $double "$ROOT/packaging/icons/patina.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+  icon $size "$ICONSET/icon_${size}x${size}.png"
+  icon $((size * 2)) "$ICONSET/icon_${size}x${size}@2x.png"
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Patina.icns"
 rm -rf "$WORK"

@@ -7,7 +7,8 @@ header.top.app { display: flex; align-items: center; gap: 16px; padding: 6px 16p
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header.top.app .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none;
   font-weight: 650; }
-header.top.app .logo { height: 24px; width: auto; }
+/* color-scheme: the logo picks its colours for a dark page. */
+header.top.app .logo { height: 24px; width: auto; color-scheme: dark; }
 header.top.app nav { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 13px; }
 header.top.app nav a { color: #aeb4bc; text-decoration: none; }
 header.top.app nav a:hover { color: #e8eaed; }
