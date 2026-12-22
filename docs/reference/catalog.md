@@ -112,6 +112,8 @@ safe: the same URL is the same slide.
 
 ### Keep a local copy
 
+![TCGA-CHOL with 6 of 11 chosen files on disk, the download's speed and time left, and Pause and Delete copy](../screenshots/local-copy.png)
+
 Browse now, fill in behind: slides open straight away by streaming while the
 study downloads in the background, and each one is read from your disk as
 soon as its file is there. When it finishes, the whole study is on your disk
