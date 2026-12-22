@@ -294,7 +294,8 @@ fn query_schema() -> Value {
                     "key": {"type": "string"},
                     "op": {"enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"]},
                     "value": {"type": "string"}
-                }, "required": ["key", "op"]}}
+                }, "required": ["key", "op"]}},
+                "notes_to_review": {"type": "boolean", "description": "Only slides with agent findings to review or questions to answer"}
             }},
             "sort_by": {"type": "string", "description": "name, added, or a metadata key"},
             "descending": {"type": "boolean"}

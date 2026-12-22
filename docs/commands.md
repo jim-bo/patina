@@ -166,6 +166,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `file.open-path` | Open slide by path or URL | yes |  | desktop only | Open a slide file (SVS, NDPI, MRXS, OME-TIFF, DICOM...) or a patina-server URL. |
 | `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
 | `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
+| `file.export-notes` | Export agent notes… | yes |  | desktop only | Export the open slide's agent notes as a markdown report or as GeoJSON. |
+| `file.import-notes` | Import agent notes… | yes |  | desktop only | Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped. |
 
 ## `go`
 
@@ -268,7 +270,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `notes.list` | List notes | yes | yes |  | The open slide's notes and sessions: earlier sessions' findings, the person's replies to your questions, and which findings they accepted or rejected. |
 | `notes.focus` | Show where the agent is looking | yes |  |  | Draw a labelled box on the slide where you are looking now, without moving the person's view. It fades after 10 seconds; nothing is saved. |
 | `notes.end` | End notes session | yes |  |  | End your notes session on the open slide, with a closing summary. |
-| `notes.review` | Review a finding | yes |  |  | Accept or reject an agent's finding (a person only). |
+| `notes.review` | Review a finding | yes |  |  | Accept, amend, reject or make an annotation of an agent's finding (a person only). |
+| `notes.report` | Agent notes report | yes | yes |  | The open slide's notes as a markdown report: each session's summary, findings with their review, and questions with answers. |
 | `notes.ask` | Ask the person | yes |  |  | Ask the person watching a question in the Notes panel (with a pin when anchored) and wait for their answer: returns answer (their words, or null if they have not answered within timeout; ask again later with notes_wait or notes_list). Ask when the answer changes what you do next, not for things you can check yourself. |
 | `notes.wait` | Wait for the person | yes | yes |  | Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes. |
 | `notes.control` | Pause or stop an agent | yes |  |  | Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused. |
