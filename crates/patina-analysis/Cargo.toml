@@ -43,5 +43,12 @@ rayon = "1"
 candle-core = { version = "0.11", features = ["accelerate"] }
 candle-nn = { version = "0.11", features = ["accelerate"] }
 
+[features]
+# Run StarDist and Cellpose-SAM on an NVIDIA GPU (PATINA_DEVICE=cuda, or the
+# worker's --device cuda). Needs the CUDA toolkit to build.
+cuda = ["candle-core/cuda", "candle-nn/cuda"]
+# The same on Apple GPUs.
+metal = ["candle-core/metal", "candle-nn/metal"]
+
 [lints]
 workspace = true

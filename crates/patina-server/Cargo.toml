@@ -56,6 +56,13 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "termios", "process"] }
 
+[features]
+# Workers and the server run StarDist and Cellpose-SAM on an NVIDIA GPU
+# (--device cuda, or PATINA_DEVICE=cuda). Needs the CUDA toolkit to build.
+cuda = ["patina-analysis/cuda"]
+# The same on Apple GPUs.
+metal = ["patina-analysis/metal"]
+
 [dev-dependencies]
 # A fake viewer for the relay tests.
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

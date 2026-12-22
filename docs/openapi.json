@@ -13604,6 +13604,13 @@
               "type": "string"
             },
             "description": "The detectors it has; empty for any."
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where its networks run: `cpu`, `cuda:0`, `metal:0`."
           }
         }
       },

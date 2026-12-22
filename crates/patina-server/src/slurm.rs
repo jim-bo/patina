@@ -75,7 +75,7 @@ pub(crate) fn run(
         if live.len() < slurm.max_jobs && !(opts.once && claimed > 0) {
             let got = client.post_json(
                 "/api/v1/worker/claim",
-                &json!({ "name": opts.name, "locations": locations, "kinds": ["detect"], "detectors": detectors }),
+                &json!({ "name": opts.name, "locations": locations, "kinds": ["detect"], "detectors": detectors, "device": opts.device }),
             )?;
             let job = &got["job"];
             if !job.is_null() {
@@ -127,6 +127,7 @@ fn submit(opts: &WorkerOptions, slurm: &SlurmOptions, job: &Value) -> Result<Bat
         "ca_cert": opts.ca_cert,
         "storage": slurm.storage,
         "models": slurm.models,
+        "device": opts.device,
         "job": job,
     });
     write_private(&file, details.to_string().as_bytes())?;
@@ -277,6 +278,9 @@ pub fn exec(file: &Path) -> Result<(), String> {
     let job = &d["job"];
     let id = job["id"].as_str().unwrap_or_default().to_owned();
     let result = (|| {
+        if let Some(dev) = d["device"].as_str() {
+            patina_analysis::device::choose(dev)?;
+        }
         let storage = PathBuf::from(d["storage"].as_str().ok_or("no storage file")?);
         let locations = patina_slide::locations::load_file(&storage).map_err(|e| e.to_string())?;
         patina_slide::locations::set(locations);

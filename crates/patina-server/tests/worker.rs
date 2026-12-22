@@ -203,6 +203,7 @@ fn a_worker_near_the_data_runs_the_job() {
         poll: Duration::from_millis(50),
         ca_cert: None,
         locations: Vec::new(),
+        device: "cpu".into(),
         slurm: None,
     };
     let grid: Vec<Arc<dyn Detector>> = vec![Arc::new(Grid)];
@@ -238,6 +239,7 @@ fn a_worker_near_the_data_runs_the_job() {
     let d = Detections::decode(&bytes).unwrap();
     assert_eq!(d.len(), 16);
     assert_eq!(d.runs[0]["worker"], "gpu-1");
+    assert_eq!(d.runs[0]["device"], "cpu", "the run says where it ran");
 
     // A second job waits, and is still there after a restart.
     let queued = alice
@@ -306,6 +308,7 @@ fn a_worker_near_the_data_runs_the_job() {
     .unwrap();
     assert_eq!(workers["workers"][0]["name"], "svc-worker/gpu-1");
     assert_eq!(workers["workers"][0]["live"], true);
+    assert_eq!(workers["workers"][0]["device"], "cpu");
     let there = alice
         .start_analysis(
             &p,
