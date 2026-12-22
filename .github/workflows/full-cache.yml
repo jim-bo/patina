@@ -63,8 +63,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CACHES: repos/${{ github.repository }}/actions/caches
-          KEY: v0-rust-${{ github.job == 'tests' && 'full-tests' || 'full-release' }}-${{ runner.os }}-
+          KIND: ${{ github.job == 'tests' && 'full-tests' || 'full-release' }}
         run: |
+          # rust-cache names the system as uname does: Linux, Darwin.
+          KEY="v0-rust-$KIND-$(uname -s)-"
           gh api -X GET "$CACHES" -f key="$KEY" -f ref="$GITHUB_REF" \
             --jq '.actions_caches[] | "\(.id) \(.key)"' | while read -r id key; do
             echo "deleting $key"
