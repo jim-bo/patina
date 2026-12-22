@@ -128,9 +128,10 @@ fn page() -> String {
     writeln!(
         out,
         "Patina's Data catalog lists {} public datasets: {} pathology slides and {} \
-         CT, MR and PET scans, {} in all. Patina does not host or copy any of \
-         it. Slides stream from the bucket their publisher keeps, and a scan is \
-         fetched when you open it.\n",
+         CT, MR and PET scans, {} in all. By default, slides stream from the \
+         bucket their publisher keeps, and a scan is fetched when you open it. You \
+         can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of \
+         a whole study on your own disk or server.\n",
         all.len(),
         thousands(sum(|e| e.slides)),
         thousands(sum(|e| e.scans)),
