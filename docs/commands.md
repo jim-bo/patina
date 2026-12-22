@@ -276,7 +276,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `notes.wait` | Wait for the person | yes | yes |  | Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes. |
 | `notes.control` | Pause or stop an agent | yes |  |  | Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused. |
 | `notes.follow` | Follow the agent's view | yes |  |  | Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead. |
-| `notes.trail` | Show the agent's trail | yes | yes |  | Show or hide where the agent has looked on this slide while taking notes. |
+| `notes.trail` | Show the agent's trail | yes | yes |  | Show or hide where agents have looked on this slide: outlines of where one looked while taking notes, and on a server a shade over every region agents have seen, stronger the finer the zoom. Off until asked for. On a server it returns the number of views and the coverage at each zoom. |
 | `notes.panel` | Notes panel | yes |  |  | Show or hide the Notes panel. |
 
 ## `objects`
@@ -566,6 +566,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `work.previous-case` | Previous case | yes |  |  | Open the previous case in review mode's bar (wrapping), at its first slide that needs you. |
 | `work.next-slide` | Next slide in case | yes |  |  | Open the open case's next slide (wrapping). |
 | `work.previous-slide` | Previous slide in case | yes |  |  | Open the open case's previous slide (wrapping). |
+| `work.case-view` | Case view | yes |  |  | Show every slide of review mode's open case on one screen: overviews with the boxes on them, the agent's tier, and whether each slide is signed off, ready to approve, or in the way and why. Clicking one opens it. Next and previous case keep the view. Returns what the tiles say (loading while they are read). |
+| `work.approve-case` | Approve case | yes |  |  | Sign off every slide of the open case not signed off yet, each as deidentified, taking the suggestions on unanswered items as the person's answers, then open the next case. All or nothing: refused, naming each slide in the way, while an item is unanswered or unsure, something must be removed, a slide waits for a second look or was flagged by an agent (tier look or text), or a file changed since its check; and until every slide has been on screen, opened or in the case view, which it then shows. A person's to do. |
 | `work.open-case` | Open a case in review mode | yes |  |  | Open one of review mode's cases in place, as clicking it in the case bar does: its first slide that needs you, or slide. |
 | `work.stay` | Stay on the slide just finished | yes |  |  | Go back to the slide review mode moved on from after a sign-off. |
 | `work.auto-advance` | Move on after sign-off | yes |  |  | Turn moving on after a sign-off on or off (on unless turned off; kept between sessions). Off, the slide stays open after Sign off and Send for a second look. |

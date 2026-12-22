@@ -42,6 +42,36 @@ pub fn covered(views: &[View], areas: &[[f64; 4]], downsample: f64) -> f64 {
     (seen / total).clamp(0.0, 1.0)
 }
 
+/// A slide as a grid of cells, each with the finest zoom (smallest
+/// downsample) its centre was seen at: row by row, `None` where nobody
+/// looked. The long edge has `long` cells. Returns (columns, rows, cells).
+pub fn finest_grid(
+    views: &[View],
+    width: f64,
+    height: f64,
+    long: usize,
+) -> (usize, usize, Vec<Option<f64>>) {
+    let cell = (width.max(height) / long.max(1) as f64).max(1.0);
+    let n = |len: f64| ((len / cell).ceil() as usize).max(1);
+    let (cols, rows) = (n(width), n(height));
+    let mut out = vec![None; cols * rows];
+    // The cells whose centre lies in [from, from + len).
+    let span = |from: f64, len: f64, most: usize| {
+        let i = |x: f64| (((x / cell) - 0.5).ceil().max(0.0) as usize).min(most);
+        i(from)..i(from + len)
+    };
+    for v in views {
+        let [x, y, w, h] = v.rect;
+        for row in span(y, h, rows) {
+            for col in span(x, w, cols) {
+                let c: &mut Option<f64> = &mut out[row * cols + col];
+                *c = Some(c.map_or(v.downsample, |d| d.min(v.downsample)));
+            }
+        }
+    }
+    (cols, rows, out)
+}
+
 /// The area of the union of `rects` inside `clip`.
 fn union_area(rects: &[[f64; 4]], clip: [f64; 4]) -> f64 {
     // Clipped to corners; empty ones dropped.
@@ -85,6 +115,25 @@ mod tests {
 
     fn v(rect: [f64; 4], downsample: f64) -> View {
         View { rect, downsample }
+    }
+
+    #[test]
+    fn the_grid_keeps_the_finest_zoom_and_shows_gaps() {
+        let views = [
+            v([0.0, 0.0, 200.0, 100.0], 8.0),
+            v([0.0, 0.0, 100.0, 100.0], 2.0),
+            v([50.0, 0.0, 100.0, 50.0], 4.0),
+        ];
+        let (cols, rows, g) = finest_grid(&views, 400.0, 100.0, 8);
+        assert_eq!((cols, rows), (8, 2));
+        let some = |x: &[f64]| x.iter().map(|d| Some(*d)).collect::<Vec<_>>();
+        assert_eq!(g[..4], some(&[2.0, 2.0, 4.0, 8.0]));
+        assert_eq!(g[4..8], [None; 4]);
+        assert_eq!(g[8..12], some(&[2.0, 2.0, 8.0, 8.0]));
+        // A view past the edge is cut off, not wrapped.
+        let (_, _, g) = finest_grid(&[v([350.0, 50.0, 500.0, 500.0], 1.0)], 400.0, 100.0, 8);
+        assert_eq!(g.iter().flatten().count(), 1);
+        assert_eq!(g[15], Some(1.0));
     }
 
     #[test]

@@ -12,13 +12,13 @@ pub const OVERVIEW_PX: u32 = 320;
 const MAX_TILES: u64 = 64;
 
 /// The level to build the overview from: the coarsest level that is still
-/// at least [`OVERVIEW_PX`] on its long edge, or failing that the finest level
+/// at least `px` on its long edge, or failing that the finest level
 /// cheap enough to read whole.
-fn overview_level(info: &SlideInfo) -> Option<u32> {
+fn overview_level(info: &SlideInfo, px: u32) -> Option<u32> {
     let cheap = |l: u32| info.tile_grid(l).is_some_and(|(c, r)| c * r <= MAX_TILES);
     let big_enough = |l: u32| {
         let lv = &info.levels[l as usize];
-        lv.width.max(lv.height) >= u64::from(OVERVIEW_PX)
+        lv.width.max(lv.height) >= u64::from(px)
     };
     let levels = (0..info.levels.len() as u32).rev();
     let mut best = None;
@@ -49,12 +49,21 @@ pub async fn build_overview_async(
     source: &dyn TileSource,
     displays: &[ChannelDisplay],
 ) -> Result<Decoded, String> {
+    build_overview_at(source, displays, OVERVIEW_PX).await
+}
+
+/// An overview at most `px` on its long edge.
+pub async fn build_overview_at(
+    source: &dyn TileSource,
+    displays: &[ChannelDisplay],
+    px: u32,
+) -> Result<Decoded, String> {
     let info = source.info();
-    let Some(level) = overview_level(info) else {
+    let Some(level) = overview_level(info, px) else {
         if info.associated.iter().any(|a| a == "thumbnail") {
             return associated_async(source, "thumbnail")
                 .await
-                .map(|d| shrink(d, OVERVIEW_PX));
+                .map(|d| shrink(d, px));
         }
         return Err("slide too large for an overview and has no thumbnail".into());
     };
@@ -84,7 +93,7 @@ pub async fn build_overview_async(
             height: h,
             mips: vec![canvas.into_raw()],
         },
-        OVERVIEW_PX,
+        px,
     ))
 }
 

@@ -529,6 +529,25 @@ fn what_was_looked_at_is_on_record() {
     let v = tool("viewed_regions", &ids[0], json!({"downsample": 6}));
     assert_eq!(ok(&v)["coverage"][0]["slide"], 1.0);
 
+    // The same as a grid, for drawing: the left half seen closer.
+    let grid = |n: usize| {
+        ureq::get(format!(
+            "{}/api/v1/projects/{p}/slides/{}/views?grid={n}",
+            t.url, ids[0]
+        ))
+        .header("authorization", format!("Bearer {}", alice.token()))
+        .call()
+    };
+    let text = grid(6).unwrap().body_mut().read_to_string().unwrap();
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        (&v["grid"]["cols"], &v["grid"]["rows"]),
+        (&json!(6), &json!(4))
+    );
+    let cells = v["grid"]["downsample"].as_array().unwrap();
+    assert!(cells[0].as_f64() < cells[5].as_f64(), "{v}");
+    assert!(grid(0).is_err() && grid(5000).is_err());
+
     // A tile an agent reads counts; one a viewer reads does not.
     let r = tool("get_tile", &ids[0], json!({"level": 0, "col": 0, "row": 0}));
     assert_eq!(r["content"][0]["type"], "image", "{r}");

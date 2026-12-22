@@ -580,6 +580,13 @@ impl ServerStore {
         self.req("GET", "/my-work", None)
     }
 
+    /// `GET .../slides/{s}/views`: where agents have looked, as cells
+    /// (`grid` along the long edge) with the finest zoom of each.
+    pub fn slide_views(&self, project: &str, slide: &str, grid: usize) -> Result<Value> {
+        let base = Self::s(project, slide);
+        self.req("GET", &format!("{base}/views?grid={grid}"), None)
+    }
+
     /// `GET /projects/{p}/workflows`, or one workflow in full.
     pub fn workflows(&self, project: &str, workflow: Option<&str>) -> Result<Value> {
         let base = format!("{}/workflows", Self::p(project));
@@ -1141,6 +1148,21 @@ impl ProjectStore for ServerStore {
             "POST",
             &format!("{}/review/sign-off-clean", Self::p(project)),
             Some(json!({ "slides": slides, "note": note })),
+        )
+        .await
+    }
+
+    async fn approve_case_phi(
+        &self,
+        project: &ProjectId,
+        case: &str,
+        slides: &[SlideId],
+        note: Option<String>,
+    ) -> Result<serde_json::Value> {
+        self.req_a(
+            "POST",
+            &format!("{}/review/approve-case", Self::p(project)),
+            Some(json!({ "case": case, "slides": slides, "note": note })),
         )
         .await
     }

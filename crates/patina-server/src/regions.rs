@@ -24,7 +24,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use patina_analysis::image::{Bands, Image, read_region};
-use patina_core::coverage::{covered, edge_band};
+use patina_core::coverage::{covered, edge_band, finest_grid};
 use patina_core::histogram::RangePreset;
 use patina_core::project::ProjectStore;
 use patina_core::{
@@ -656,7 +656,11 @@ pub(crate) struct ViewsQuery {
     downsample: Option<f64>,
     channel: Option<String>,
     since: Option<String>,
+    grid: Option<usize>,
 }
+
+/// Most cells along the long edge of a `grid`.
+const GRID_MAX: usize = 512;
 
 /// Which regions of a slide were looked at, by whom, when and at what
 /// zoom, and the share of the slide and of its edge they cover at each
@@ -666,7 +670,7 @@ pub(crate) struct ViewsQuery {
     path = "/api/v1/projects/{p}/slides/{s}/views",
     tag = "pixels",
     summary = "The regions of a slide that were looked at, and how much of it they cover",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("um_per_px" = Option<f64>, Query, description = "Coverage at this many microns per pixel or finer"), ("downsample" = Option<f64>, Query, description = "The same as level-0 pixels per pixel"), ("channel" = Option<String>, Query, description = "Count only views that showed this channel (name or index)"), ("since" = Option<String>, Query, description = "Count only views at or after this time (RFC 3339, UTC)")),
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("um_per_px" = Option<f64>, Query, description = "Coverage at this many microns per pixel or finer"), ("downsample" = Option<f64>, Query, description = "The same as level-0 pixels per pixel"), ("channel" = Option<String>, Query, description = "Count only views that showed this channel (name or index)"), ("since" = Option<String>, Query, description = "Count only views at or after this time (RFC 3339, UTC)"), ("grid" = Option<usize>, Query, description = "Also return the slide as cells, this many along its long edge (1 to 512), each with the finest downsample it was seen at, or null")),
     responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn slide_views(
@@ -714,6 +718,10 @@ pub(crate) async fn slide_views(
             })
         }
     };
+    if q.grid.is_some_and(|n| !(1..=GRID_MAX).contains(&n)) {
+        return Err(ApiError::bad(format!("grid is 1 to {GRID_MAX}")));
+    }
+    let long = q.grid;
     let mut rows = st.db.views(&p, &slide.id)?;
     if let Some(since) = &q.since {
         rows.retain(|r| r.at.as_str() >= since.as_str());
@@ -729,9 +737,13 @@ pub(crate) async fn slide_views(
     let (w, h) = (info.width() as f64, info.height() as f64);
     let band = w.min(h) * EDGE;
     let views: Vec<_> = rows.iter().map(ViewRow::view).collect();
-    let coverage = tokio::task::spawn_blocking(move || {
+    let (coverage, grid) = tokio::task::spawn_blocking(move || {
+        let grid = long.map(|n| {
+            let (cols, rows, cells) = finest_grid(&views, w, h, n);
+            json!({ "cols": cols, "rows": rows, "downsample": cells })
+        });
         let (whole, edge) = ([[0.0, 0.0, w, h]], edge_band(w, h, band));
-        zooms
+        let coverage = zooms
             .iter()
             .map(|&ds| {
                 json!({
@@ -741,7 +753,8 @@ pub(crate) async fn slide_views(
                     "edge": covered(&views, &edge, ds),
                 })
             })
-            .collect::<Value>()
+            .collect::<Value>();
+        (coverage, grid)
     })
     .await
     .map_err(ApiError::internal)?;
@@ -755,14 +768,18 @@ pub(crate) async fn slide_views(
             v
         })
         .collect();
-    Ok(Json(json!({
+    let mut out = json!({
         "slide": { "id": slide.id, "name": slide.name, "width": w, "height": h },
         "scan_um_per_px": um,
         "edge_band_px": band,
         "coverage": coverage,
         "total": total,
         "views": listed,
-    })))
+    });
+    if let Some(g) = grid {
+        out["grid"] = g;
+    }
+    Ok(Json(out))
 }
 
 pub(crate) fn routes() -> Router<Arc<Server>> {

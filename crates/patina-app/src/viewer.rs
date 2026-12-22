@@ -925,6 +925,9 @@ struct State {
     /// Review mode, while the person works through a workflow's cases
     /// ([`crate::review_mode`]).
     review_mode: Option<crate::review_mode::ReviewMode>,
+    /// Every slide of the open case on one screen, over the slide
+    /// ([`crate::case_view`]); only in review mode.
+    case_view: Option<crate::case_view::CaseView>,
     /// The right-hand panel's width last frame, so messages keep clear of
     /// the decision sheet.
     side_width: f32,
@@ -2660,6 +2663,21 @@ impl crate::notes::NotesHost for State {
     fn add_annotation(&mut self, args: &serde_json::Value) -> Result<String, String> {
         let v = crate::objects::add(self, args)?;
         Ok(v["id"].as_str().unwrap_or_default().to_owned())
+    }
+
+    fn agent_views(&self) -> Result<Option<serde_json::Value>, String> {
+        let Some((p, server)) = self
+            .project
+            .as_ref()
+            .and_then(|p| Some((p, p.server.as_ref()?)))
+        else {
+            return Ok(None);
+        };
+        let Some(open) = &p.open else { return Ok(None) };
+        server
+            .slide_views(&p.id, &open.slide, crate::notes::LOOKED_CELLS)
+            .map(Some)
+            .map_err(|e| e.to_string())
     }
 
     fn request_notes_file(&mut self, kind: &'static str) {
@@ -4490,6 +4508,7 @@ impl ViewerApp {
                 review: None,
                 review_note: ReviewNote::default(),
                 review_mode: None,
+                case_view: None,
                 side_width: 0.0,
                 overview_screen: None,
                 sheet_epoch: 0,
@@ -5497,11 +5516,38 @@ impl ViewerApp {
                     m,
                     open.as_ref().map(|(p, s)| (p.as_str(), s.as_str())),
                     auto,
+                    st.case_view.is_some(),
                     &notes,
                     &mut self.pending,
                 );
             });
         crate::review_mode::summary_window(ui.ctx(), m, &mut self.pending);
+    }
+
+    /// The open case's slides side by side, in place of the slide.
+    fn case_view(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        let (Some(v), Some(m), Some(p)) = (&mut st.case_view, &mut st.review_mode, &mut st.project)
+        else {
+            return;
+        };
+        let loading = v.poll(ui.ctx(), p);
+        let mut shown = Vec::new();
+        if let Some(e) = m.entry(&v.project, &v.case) {
+            egui::CentralPanel::default().show(ui, |ui| {
+                shown = crate::case_view::show(ui, v, e, p, &mut self.pending);
+            });
+        }
+        let project = &v.project;
+        m.seen
+            .extend(shown.into_iter().map(|s| (project.clone(), s)));
+        if loading {
+            self.idle_frames = 0;
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        } else {
+            self.idle_frames = self.idle_frames.saturating_add(1);
+        }
     }
 
     fn adjust_section(&mut self, ui: &mut egui::Ui) {
@@ -5839,6 +5885,28 @@ impl ViewerApp {
                     ui.weak(format!("{}, {}", a.describe(), short_time(&a.at)));
                 }
                 ui.weak("A suggestion only: it answers nothing below.");
+                // A server records where agents looked; a library doesn't.
+                if self.state.project.as_ref().is_some_and(|p| p.is_remote()) {
+                    let mut on = self
+                        .state
+                        .slide
+                        .as_ref()
+                        .is_some_and(|s| s.notes.show_trail);
+                    let steps: Vec<String> = crate::notes::LOOKED_STEPS
+                        .iter()
+                        .map(|s| s.2.to_owned())
+                        .collect();
+                    if ui
+                        .checkbox(&mut on, "Show where agents looked")
+                        .on_hover_text(format!(
+                            "Shades every part of the slide an agent has seen, darkest where it zoomed in most ({}). No shade: nobody looked.",
+                            steps.join("; ")
+                        ))
+                        .changed()
+                    {
+                        run = Some(("notes.trail", serde_json::json!({ "on": on })));
+                    }
+                }
             });
             ui.add_space(4.0);
         }
@@ -7260,7 +7328,7 @@ impl ViewerApp {
             &opts,
         );
         if !st.hidden.contains(&Layer::Notes)
-            && (!s.notes.set.notes.is_empty() || s.notes.focus.is_some())
+            && (!s.notes.set.notes.is_empty() || s.notes.focus.is_some() || s.notes.show_trail)
         {
             let to_screen = |p: [f64; 2]| {
                 let q = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
@@ -9875,6 +9943,8 @@ impl eframe::App for ViewerApp {
                     .collect();
                 crate::workflows_ui::work_page(ui, local, &servers, &mut self.pending);
                 self.idle_frames = self.idle_frames.saturating_add(1);
+            } else if self.state.case_view_open() {
+                self.case_view(ui);
             } else if self.state.project_browser_visible() {
                 let st = &mut self.state;
                 if let Some(p) = &mut st.project {

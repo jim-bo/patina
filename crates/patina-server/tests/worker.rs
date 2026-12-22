@@ -141,7 +141,9 @@ fn a_worker_near_the_data_runs_the_job() {
     std::fs::create_dir(share.path().join("case 1")).unwrap();
     svs(&share.path().join("case 1/a.svs"));
     let toml = format!(
-        "[[storage]]\nname = \"archive\"\nkind = \"posix\"\nroot = {:?}\njobs = \"worker\"\n",
+        "[[storage]]\nname = \"archive\"\nkind = \"posix\"\nroot = {:?}\njobs = \"worker\"\n\
+         [[storage]]\nname = \"share\"\nkind = \"posix\"\nroot = {:?}\njobs = \"auto\"\n",
+        share.path().display().to_string(),
         share.path().display().to_string()
     );
     let file: patina_server::oidc::ServerFile = toml::from_str(&toml).unwrap();
@@ -250,6 +252,32 @@ fn a_worker_near_the_data_runs_the_job() {
         ("done", &done.result)
     );
     assert_eq!(alice.job(&queued.id).unwrap().state, "queued");
+
+    // A location set to auto: with no worker heard from since the
+    // restart, detection runs on the server (which has the detector too).
+    run.server.add_detector(Arc::new(Grid));
+    let s2 = pollster::block_on(alice.add_slide(
+        &p,
+        NewSlide {
+            name: "a again".into(),
+            uri: "loc://share/case 1/a.svs".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let here = alice
+        .start_analysis(
+            &p,
+            &s2,
+            json!({ "detector": "grid", "rect": [0, 0, 128, 128] }),
+        )
+        .unwrap();
+    let here = wait(&alice, &here, "done");
+    assert_eq!(here.worker, None);
+    assert!(
+        here.placement.as_deref().unwrap().contains("no worker"),
+        "{here:?}"
+    );
     let svc = login(&run.url, "svc-worker");
     patina_server::worker::run(
         &worker_opts(&run.url, svc.token().into(), "gpu-1"),
@@ -263,4 +291,43 @@ fn a_worker_near_the_data_runs_the_job() {
         again.result["total"], 64,
         "the whole slide replaced the first region"
     );
+
+    // Now a worker that reaches it has asked, so the next job goes to it.
+    let admin = login(&run.url, "admin");
+    let workers: serde_json::Value = serde_json::from_str(
+        &ureq::get(format!("{}/api/v1/workers", run.url))
+            .header("authorization", format!("Bearer {}", admin.token()))
+            .call()
+            .unwrap()
+            .body_mut()
+            .read_to_string()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(workers["workers"][0]["name"], "svc-worker/gpu-1");
+    assert_eq!(workers["workers"][0]["live"], true);
+    let there = alice
+        .start_analysis(
+            &p,
+            &s2,
+            json!({ "detector": "grid", "rect": [0, 0, 128, 128] }),
+        )
+        .unwrap();
+    assert_eq!(there.state, "queued");
+    assert!(
+        there
+            .placement
+            .as_deref()
+            .unwrap()
+            .contains("svc-worker/gpu-1"),
+        "{there:?}"
+    );
+    patina_server::worker::run(
+        &worker_opts(&run.url, svc.token().into(), "gpu-1"),
+        &grid,
+        &stop,
+    )
+    .unwrap();
+    let there = wait(&alice, &there, "done");
+    assert_eq!(there.worker.as_deref(), Some("svc-worker/gpu-1"));
 }
