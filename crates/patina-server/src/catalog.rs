@@ -16,6 +16,10 @@
 //! server's slide folders: their URLs come from the server's own catalog,
 //! not from the caller. Slides are not checked for PHI unless the load asks
 //! (`phi_check`); otherwise they are marked `public_source`.
+//!
+//! An administrator can keep a study on the server's own storage
+//! ([`keep`], [`patina_catalog::copies`]): it downloads in the background,
+//! and slides already loaded from it are read there once their file is in.
 
 #[allow(unused_imports)]
 use crate::error::ErrorBody;
@@ -284,11 +288,11 @@ pub(crate) async fn load(
     let (entry, lock, picked, layers) = chosen(&st, &id, &body).await?;
     let rows: Vec<LockRow> = picked
         .into_iter()
-        .filter(|r| r.action == "stream")
+        .filter(patina_catalog::copies::opens)
         .collect();
     if rows.is_empty() {
         return Err(ApiError::bad(format!(
-            "{id}: none of those slides can be streamed (download them with `patina catalog fetch`)"
+            "{id}: none of those slides can be streamed (an administrator can keep a copy of them on the server first: catalog_keep_copy)"
         )));
     }
     Ok(Json(st.start_catalog_load(
@@ -445,10 +449,170 @@ impl Server {
     }
 }
 
+/// Which of a dataset's files to keep on the server, and where.
+#[derive(Deserialize, Serialize, Default, utoipa::ToSchema)]
+pub(crate) struct KeepBody {
+    /// Slide names or file keys; the whole study when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    slides: Vec<String>,
+    /// Terms such as `organ:ovary objective:>=40`.
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    where_: Option<String>,
+    /// Words to find in any field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    filter: Option<String>,
+    /// Layer ids whose files come too; every layer when left out, none when
+    /// empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layers: Option<Vec<String>>,
+    /// The folder to keep it in, inside a shared-folder storage location
+    /// the server can write to (`loc://archive/public`); the study gets its
+    /// own folder there. Left out: the server's data folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, utoipa::ToSchema)]
+pub(crate) struct PauseBody {
+    /// Pause the download, or carry on (trying failed files again).
+    paused: bool,
+}
+
+/// Copies fill the server's disk, so they are its administrators' affair.
+fn copies_admin(c: &Caller) -> ApiResult<()> {
+    if c.user.admin {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "only an administrator may see or change the studies kept on the server",
+        ))
+    }
+}
+
+/// The studies kept on the server.
+#[utoipa::path(
+    get,
+    path = "/api/v1/catalog/copies",
+    tag = "catalog",
+    summary = "The catalog studies kept on the server's own storage, and how far each download is (administrators)",
+    responses((status = 200, description = "copies: id, folder, state (checking, downloading, waiting, paused, incomplete, complete), files, files_done, bytes, bytes_done, waiting_for, failed and errors", body = Object), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not an administrator", body = ErrorBody))
+)]
+pub(crate) async fn copies(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
+    copies_admin(&c)?;
+    st.copies.refresh();
+    Ok(Json(
+        json!({"copies": st.copies.statuses(), "problem": st.copies.problem()}),
+    ))
+}
+
+/// Keep a study on the server.
+#[utoipa::path(
+    post,
+    path = "/api/v1/catalog/{id}/copy",
+    tag = "catalog",
+    summary = "Keep a copy of a catalog study (or some of its slides) on the server, downloading in the background (administrators)",
+    params(("id" = String, Path, description = "Dataset id")),
+    request_body = Option<KeepBody>,
+    responses((status = 200, description = "The copy, as GET /api/v1/catalog/copies lists it", body = Object), (status = 400, description = "It does not fit, or the folder cannot be used", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not an administrator", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn keep(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    body: Option<Json<KeepBody>>,
+) -> ApiResult<Json<Value>> {
+    copies_admin(&c)?;
+    let body = body.map(|b| b.0).unwrap_or_default();
+    let folder = match &body.folder {
+        None => std::path::absolute(st.config().data_dir.join("catalog-copies"))
+            .map_err(ApiError::internal)?,
+        Some(url) => match patina_slide::locations::resolve(url) {
+            Ok(patina_slide::locations::Resolved::File(p)) => p,
+            Ok(_) => {
+                return Err(ApiError::bad(format!(
+                    "{url}: a copy needs a shared folder, not a bucket"
+                )));
+            }
+            Err(e) => return Err(ApiError::bad(e.to_string())),
+        },
+    };
+    let (entry, lock) = st.entry_and_lock(&id).await?;
+    let args = serde_json::to_value(&body).map_err(ApiError::internal)?;
+    let picked = api::choose(&entry, &lock, &args).map_err(ApiError::bad)?;
+    let layers = api::pick_layers(&entry, &args).map_err(ApiError::bad)?;
+    let s = st.clone();
+    let status = tokio::task::spawn_blocking(move || {
+        let rows = patina_catalog::copies::rows_for(&entry, &lock, &picked, &layers);
+        s.copies.keep(&entry, &lock, &rows, &folder)
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(ApiError::bad)?;
+    let status = json!(status);
+    st.audit(&c.user, "catalog_keep_copy", None, None, status.clone());
+    Ok(Json(status))
+}
+
+/// Pause or carry on with a copy.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/catalog/{id}/copy",
+    tag = "catalog",
+    summary = "Pause the download of a study kept on the server, or carry on with it (administrators)",
+    params(("id" = String, Path, description = "Dataset id")),
+    request_body = PauseBody,
+    responses((status = 200, body = Object), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not an administrator", body = ErrorBody), (status = 404, description = "No copy of it", body = ErrorBody))
+)]
+pub(crate) async fn pause_copy(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Json(b): Json<PauseBody>,
+) -> ApiResult<Json<Value>> {
+    copies_admin(&c)?;
+    let s = st
+        .copies
+        .pause(&id, b.paused)
+        .map_err(ApiError::not_found)?;
+    let what = json!({"id": id, "paused": b.paused});
+    st.audit(&c.user, "catalog_pause_copy", None, None, what);
+    Ok(Json(json!(s)))
+}
+
+/// Delete a copy.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/catalog/{id}/copy",
+    tag = "catalog",
+    summary = "Delete a study kept on the server: its files go and its slides stream again (administrators)",
+    params(("id" = String, Path, description = "Dataset id")),
+    responses((status = 200, body = Object), (status = 400, description = "Its folder is not there", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not an administrator", body = ErrorBody), (status = 404, description = "No copy of it", body = ErrorBody))
+)]
+pub(crate) async fn delete_copy(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    copies_admin(&c)?;
+    let Some(s) = st.copies.status(&id) else {
+        return Err(ApiError::not_found(format!(
+            "there is no local copy of {id}"
+        )));
+    };
+    st.copies.remove(&id, true).map_err(ApiError::bad)?;
+    st.audit(&c.user, "catalog_delete_copy", None, None, json!(s));
+    Ok(Json(json!({"deleted": id})))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     Router::new()
         .route("/api/v1/catalog", get(search))
+        .route("/api/v1/catalog/copies", get(copies))
         .route("/api/v1/catalog/{id}", get(show))
+        .route(
+            "/api/v1/catalog/{id}/copy",
+            post(keep).patch(pause_copy).delete(delete_copy),
+        )
         .route("/api/v1/catalog/{id}/slides", get(slides))
         .route("/api/v1/catalog/{id}/croissant", get(croissant))
         .route("/api/v1/projects/{p}/catalog/{id}/plan", post(plan))

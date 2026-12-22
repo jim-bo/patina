@@ -1272,3 +1272,102 @@ fn open_an_htan_multiplex_slide_live() {
             .unwrap();
     }
 }
+
+/// "Keep a local copy": files already in the folder are found, slides keep
+/// their published address in the project and open from the copy, and the
+/// dataset page shows how it stands. The files are made here, with the size
+/// a group's own lock gives, so nothing is downloaded.
+#[test]
+fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
+    use egui_kittest::kittest::Queryable;
+    let config = temp_dir("copy");
+    let disk = temp_dir("copy-disk");
+    std::fs::create_dir_all(config.join("catalog")).unwrap();
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog/ours.toml"),
+        "schema = 1\nid = \"ours\"\nversion = \"1\"\ntitle = \"Our study\"\nlicence = \"CC0-1.0\"\nterms = \"none\"\nslides = 2\n\n[source]\nadapter = \"s3\"\nbucket = \"patina-no-such-bucket\"\nprefix = \"\"\n\n[[files]]\nmatch = \"wsi/{name}.tif\"\nrole = \"slide\"\nslide = \"{name}\"\n",
+    )
+    .unwrap();
+    // A slide any reader opens, twice.
+    let slide = disk.join("slide.tif");
+    let mut page = patina_phi::synth::Page::grey(512, 256, Vec::new());
+    page.tile = Some(256);
+    patina_phi::synth::write_tiff(&slide, &[page]).unwrap();
+    let size = std::fs::metadata(&slide).unwrap().len();
+    let mut lock = String::from(
+        "# patina-lock 1\n# catalog ours 1\n# source s3://patina-no-such-bucket/\n# resolved 2026-12-22T00:00:00Z\n# checksums none\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\n",
+    );
+    std::fs::create_dir_all(disk.join("ours/wsi")).unwrap();
+    for (n, action) in [("a", "stream"), ("b", "download")] {
+        lock.push_str(&format!(
+            "wsi/{n}.tif\ts3://patina-no-such-bucket/wsi/{n}.tif\t{size}\t\tcase-{n}\t{n}\tslide\ttumor\tH&E\tCC0-1.0\t{action}\n"
+        ));
+        std::fs::copy(&slide, disk.join(format!("ours/wsi/{n}.tif"))).unwrap();
+    }
+    std::fs::write(config.join("catalog-locks/ours@1.lock.tsv"), &lock).unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    // Before the copy: only the slide that streams can be added.
+    let added = run(&mut h, "catalog.add-to-project", json!({"id": "ours"}));
+    assert_eq!(added["added"], 1, "{added}");
+    let id = added["ids"][0].as_str().unwrap().to_owned();
+    let e = fails(&mut h, "catalog.keep-copy", json!({"id": "ours"}));
+    assert!(e.contains("which folder"), "{e}");
+
+    let kept = run(
+        &mut h,
+        "catalog.keep-copy",
+        json!({"id": "ours", "folder": disk.display().to_string()}),
+    );
+    assert_eq!(kept["files"], 2, "{kept}");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let copy = loop {
+        let c = run(&mut h, "catalog.copies", json!({}))["copies"][0].clone();
+        if c["state"] == "complete" {
+            break c;
+        }
+        assert!(std::time::Instant::now() < end, "{c}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert_eq!(copy["files_done"], 2);
+
+    // The same project slide, at the same address, opens with no network;
+    // so does the one that cannot stream.
+    run(&mut h, "project.open-slide", json!({"slide": id}));
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["width"], 512, "{st}");
+    let added = run(&mut h, "catalog.add-to-project", json!({"id": "ours"}));
+    assert_eq!(added["added"], 2, "{added}");
+    assert_eq!(added["ids"][0], id, "still the same slide");
+    run(&mut h, "catalog.open", json!({"id": "ours", "slide": "b"}));
+
+    run(&mut h, "catalog.browse", json!({"id": "ours"}));
+    h.run_steps(4);
+    h.get_by_label_contains("Complete: 2 files");
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from) {
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("copy-complete.png"))
+            .unwrap();
+    }
+    // Deleting asks first, then leaves nothing of it behind.
+    h.get_by_label("Delete copy…").click();
+    h.run_steps(3);
+    h.get_by_label("Delete files").click();
+    h.run_steps(3);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while disk.join("ours").exists() && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(!disk.join("ours").exists());
+    assert_eq!(
+        run(&mut h, "catalog.copies", json!({}))["copies"],
+        json!([])
+    );
+}

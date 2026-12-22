@@ -9,7 +9,9 @@
 //! size and checksum, written as a TSV lock file so a study can be
 //! reproduced and drift between two resolves is visible ([`Lock::diff`]).
 //! Slides in a lock are then streamed in place (`patina_slide::open_url`)
-//! or fetched whole with a size-then-checksum check ([`fetch`]).
+//! or fetched whole with a size-then-checksum check ([`fetch`]). A study can
+//! also be kept on a disk, filled in behind while its slides stream
+//! ([`copies`]).
 //!
 //! The format is described in `docs/reference/catalog.md`. Schema version
 //! [`SCHEMA`] is the one this crate reads.
@@ -21,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod api;
 pub mod apply;
+pub mod copies;
 pub mod croissant;
 pub(crate) mod fetch;
 pub mod health;
@@ -34,8 +37,10 @@ pub mod table;
 pub mod cli;
 
 pub use apply::{Ctl, layers_onto, views_onto};
+pub use copies::{Copies, CopyState, CopyStatus};
 pub use fetch::{
-    FetchOutcome, bytes_needed, check_space, destination, fetch, fetch_unless, free_space,
+    FetchError, FetchOutcome, Watch, bytes_needed, check_space, complete, destination, fetch,
+    fetch_unless, fetch_watched, free_space,
 };
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};

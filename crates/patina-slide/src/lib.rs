@@ -16,7 +16,8 @@
 //! cache, read with Patina's own TIFF and DICOM readers. TIFF, BigTIFF,
 //! SVS, OME-TIFF, plain pyramidal TIFF and DICOM WSI series ([`DicomSlide`],
 //! an `s3://` folder per series as the Imaging Data Commons keeps them)
-//! stream; other formats must be downloaded first.
+//! stream; other formats must be downloaded first. A slide whose URL has a
+//! local copy is read from that instead ([`copies`]).
 //!
 //! The plan keeps an openslide-rs backend as a fallback behind a Cargo
 //! feature if wsi-rs mis-reads a format; it is not written yet.
@@ -26,6 +27,7 @@ use std::sync::Arc;
 
 use patina_core::{PatinaError, Result, TileSource};
 
+pub mod copies;
 mod dicom;
 pub mod locations;
 mod ome_tiff;
@@ -36,6 +38,7 @@ pub mod stream;
 mod tiff;
 mod wsi;
 
+pub use copies::CopySource;
 pub use dicom::ann::{AnnotationGroup, BulkAnnotations, Measurement, read_annotations};
 pub use dicom::{DicomSlide, is_dicom};
 pub use ome_tiff::OmeTiffSlide;
@@ -118,15 +121,36 @@ pub fn open_url(url: &str) -> Result<Arc<dyn TileSource>> {
     if url.ends_with('/') {
         return open_dicom_folder(url);
     }
-    open_source(Arc::new(HttpSource::open(url)?))
+    let copy = copies::find(url).filter(|p| p.is_file());
+    let src = open_source(Arc::new(CopySource::open_with(url, copy.as_deref())?));
+    match (src, copy) {
+        // A format that does not stream can still be read from its copy.
+        (Err(PatinaError::Unsupported(_)), Some(file)) => open(file),
+        (src, _) => src,
+    }
 }
 
 /// Files of one DICOM series opened side by side.
 pub(crate) const OPEN_AT_ONCE: usize = 24;
 
-/// Stream a DICOM series from a bucket folder.
+/// The URLs of a series' files: from its local copy when all of it is
+/// there, else by listing the bucket.
+fn series_files(url: &str) -> Result<Vec<String>> {
+    let Some(dir) = copies::find(url).filter(|p| p.is_dir()) else {
+        return list_prefix(url);
+    };
+    let mut files: Vec<String> = std::fs::read_dir(&dir)?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .map(|n| format!("{url}{n}"))
+        .collect();
+    files.sort();
+    Ok(files)
+}
+
+/// Stream a DICOM series from a bucket folder, or read its local copy.
 pub fn open_dicom_folder(url: &str) -> Result<Arc<dyn TileSource>> {
-    let files: Vec<String> = list_prefix(url)?
+    let files: Vec<String> = series_files(url)?
         .into_iter()
         .filter(|u| u.to_lowercase().ends_with(".dcm"))
         .collect();
@@ -140,7 +164,7 @@ pub fn open_dicom_folder(url: &str) -> Result<Arc<dyn TileSource>> {
         let opened = std::thread::scope(|s| {
             let handles: Vec<_> = some
                 .iter()
-                .map(|f| s.spawn(move || HttpSource::open(f)))
+                .map(|f| s.spawn(move || CopySource::open(f)))
                 .collect();
             handles
                 .into_iter()

@@ -15,6 +15,53 @@ use sha2::{Digest, Sha256};
 
 use crate::lock::LockRow;
 
+/// Why a fetch did not finish, so a long download can tell what is worth
+/// trying again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FetchError {
+    /// Asked to stop.
+    Stopped,
+    /// The connection failed or the source is down: later may work.
+    Network(String),
+    /// Writing here failed: the disk is full, read-only or gone.
+    Disk(String),
+    /// This file cannot be had as the lock describes it.
+    File(String),
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Stopped => f.write_str("stopped"),
+            Self::Network(e) | Self::Disk(e) | Self::File(e) => f.write_str(e),
+        }
+    }
+}
+
+impl FetchError {
+    /// An answer from the source: a refusal (4xx) is about the file, except
+    /// being asked to slow down; anything else is the connection's fault.
+    fn from_source(e: String) -> Self {
+        let refused = e
+            .split("http status: 4")
+            .nth(1)
+            .is_some_and(|rest| !rest.starts_with("29") && !rest.starts_with("08"));
+        if refused {
+            Self::File(e)
+        } else {
+            Self::Network(e)
+        }
+    }
+}
+
+/// How a fetch is watched: whether to stop, and bytes as they land
+/// (including those of a partial file it carries on from).
+#[derive(Clone, Copy)]
+pub struct Watch<'a> {
+    pub stop: &'a (dyn Fn() -> bool + Sync),
+    pub bytes: &'a (dyn Fn(u64) + Sync),
+}
+
 /// What [`fetch`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FetchOutcome {
@@ -160,6 +207,28 @@ pub fn check_space(need: u64, dir: &Path) -> Result<Option<u64>, String> {
     }
 }
 
+/// Whether all of `row` is at `path`, by size: a file has its final name
+/// only once its checksum was checked, and a folder is whole when its files
+/// add up and none is partial.
+pub fn complete(row: &LockRow, path: &Path) -> bool {
+    if !row.key.ends_with('/') {
+        return std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == row.size);
+    }
+    let Ok(rd) = std::fs::read_dir(path) else {
+        return false;
+    };
+    let mut have = 0;
+    for f in rd.flatten() {
+        if f.file_name().to_string_lossy().ends_with(".part") {
+            return false;
+        }
+        have += f
+            .metadata()
+            .map_or(0, |m| if m.is_file() { m.len() } else { 0 });
+    }
+    have > 0 && have == row.size
+}
+
 /// Check a local file against a lock row: size, then checksum.
 pub fn verify(path: &Path, row: &LockRow) -> Result<String, String> {
     let size = std::fs::metadata(path)
@@ -207,25 +276,37 @@ pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
     fetch_unless(row, dir, &|| false)
 }
 
-/// [`fetch`], giving up between the files of a folder once `stop` says so.
-/// What was fetched stays, so fetching again picks up the rest.
+/// [`fetch`], giving up once `stop` says so. What was fetched stays, so
+/// fetching again picks up the rest.
 pub fn fetch_unless(
     row: &LockRow,
     dir: &Path,
     stop: &(dyn Fn() -> bool + Sync),
 ) -> Result<FetchOutcome, String> {
-    let dest = destination(row, dir).ok_or_else(|| format!("bad key {:?}", row.key))?;
+    let w = Watch {
+        stop,
+        bytes: &|_| {},
+    };
+    fetch_watched(row, dir, w).map_err(|e| e.to_string())
+}
+
+/// [`fetch`], watched by `w`.
+pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOutcome, FetchError> {
+    let dest =
+        destination(row, dir).ok_or_else(|| FetchError::File(format!("bad key {:?}", row.key)))?;
     if row.key.ends_with('/') {
-        return fetch_folder(row, &dest, stop);
+        return fetch_folder(row, &dest, w);
     }
+    let disk = |p: &Path, e: std::io::Error| FetchError::Disk(format!("{}: {e}", p.display()));
     let name = dest
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| disk(dir, e))?;
     if dest.exists()
         && let Ok(checked) = verify(&dest, row)
     {
+        (w.bytes)(row.size);
         return Ok(FetchOutcome {
             path: dest,
             downloaded: false,
@@ -234,14 +315,16 @@ pub fn fetch_unless(
     }
     let part = dir.join(format!("{name}.part"));
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-    let url = https(&row.url)?;
+    let url = https(&row.url).map_err(FetchError::File)?;
     let agent = download_agent();
     let mut req = agent.get(&url);
     let resume = have > 0 && have < row.size;
     if resume {
         req = req.header("Range", &format!("bytes={have}-"));
     }
-    let resp = req.call().map_err(|e| format!("{url}: {e}"))?;
+    let resp = req
+        .call()
+        .map_err(|e| FetchError::from_source(format!("{url}: {e}")))?;
     let status = resp.status().as_u16();
     let append = resume && status == 206;
     let mut out = OpenOptions::new()
@@ -250,14 +333,40 @@ pub fn fetch_unless(
         .append(append)
         .truncate(!append)
         .open(&part)
-        .map_err(|e| format!("{}: {e}", part.display()))?;
+        .map_err(|e| disk(&part, e))?;
     let mut body = resp
         .into_body()
         .into_with_config()
         .limit(row.size.saturating_add(1))
         .reader();
-    std::io::copy(&mut body, &mut out).map_err(|e| format!("{url}: {e}"))?;
-    out.flush().map_err(|e| e.to_string())?;
+    if append {
+        (w.bytes)(have);
+    }
+    let mut got = if append { have } else { 0 };
+    let mut buf = vec![0u8; 256 << 10];
+    loop {
+        if (w.stop)() {
+            return Err(FetchError::Stopped);
+        }
+        let n = match body.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(FetchError::Network(format!("{url}: {e}"))),
+        };
+        got += n as u64;
+        if got > row.size {
+            drop(out);
+            let _ = std::fs::remove_file(&part);
+            return Err(FetchError::File(format!(
+                "{url}: longer than the {} bytes the lock says (changed since it was listed)",
+                row.size
+            )));
+        }
+        out.write_all(&buf[..n]).map_err(|e| disk(&part, e))?;
+        (w.bytes)(n as u64);
+    }
+    out.sync_all().map_err(|e| disk(&part, e))?;
     drop(out);
     let checked = match verify(&part, row) {
         Ok(c) => c,
@@ -267,10 +376,10 @@ pub fn fetch_unless(
             if !e.contains("bytes, the lock says") {
                 let _ = std::fs::remove_file(&part);
             }
-            return Err(e);
+            return Err(FetchError::File(e));
         }
     };
-    std::fs::rename(&part, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    std::fs::rename(&part, &dest).map_err(|e| disk(&dest, e))?;
     Ok(FetchOutcome {
         path: dest,
         downloaded: true,
@@ -282,48 +391,33 @@ pub fn fetch_unless(
 /// against the lock, and fetch each file into `dest`, checked by its MD5
 /// when S3 gives one. A folder fetched before (its files add up to the
 /// lock's size, none partial) is kept without asking the source again.
-fn fetch_folder(
-    row: &LockRow,
-    dest: &Path,
-    stop: &(dyn Fn() -> bool + Sync),
-) -> Result<FetchOutcome, String> {
-    if let Ok(rd) = std::fs::read_dir(dest) {
-        let files: Vec<_> = rd.flatten().collect();
-        let partial = files
-            .iter()
-            .any(|e| e.file_name().to_string_lossy().ends_with(".part"));
-        let have: u64 = files
-            .iter()
-            .filter_map(|e| e.metadata().ok())
-            .filter(|m| m.is_file())
-            .map(|m| m.len())
-            .sum();
-        if !partial && have == row.size && have > 0 {
-            return Ok(FetchOutcome {
-                path: dest.to_path_buf(),
-                downloaded: false,
-                checked: "size (fetched before)".into(),
-            });
-        }
+fn fetch_folder(row: &LockRow, dest: &Path, w: Watch<'_>) -> Result<FetchOutcome, FetchError> {
+    if complete(row, dest) {
+        (w.bytes)(row.size);
+        return Ok(FetchOutcome {
+            path: dest.to_path_buf(),
+            downloaded: false,
+            checked: "size (fetched before)".into(),
+        });
     }
-    let rest = row
-        .url
-        .strip_prefix("s3://")
-        .ok_or_else(|| format!("{}: only s3:// folders can be fetched", row.url))?;
+    let rest = row.url.strip_prefix("s3://").ok_or_else(|| {
+        FetchError::File(format!("{}: only s3:// folders can be fetched", row.url))
+    })?;
     let (bucket, prefix) = rest
         .split_once('/')
-        .ok_or_else(|| format!("{}: no folder", row.url))?;
+        .ok_or_else(|| FetchError::File(format!("{}: no folder", row.url)))?;
     // Some folders have an empty object standing for the folder itself.
-    let objects: Vec<crate::Object> = crate::list_s3(bucket, prefix)?
+    let objects: Vec<crate::Object> = crate::list_s3(bucket, prefix)
+        .map_err(FetchError::from_source)?
         .into_iter()
         .filter(|o| !o.key.ends_with('/'))
         .collect();
     let total: u64 = objects.iter().map(|o| o.size).sum();
     if total != row.size {
-        return Err(format!(
+        return Err(FetchError::File(format!(
             "{}: {total} bytes at the source, the lock says {} (changed since it was listed)",
             row.url, row.size
-        ));
+        )));
     }
     let one = |o: &crate::Object| {
         let checksum = if o.etag.len() == 32 && o.etag.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -338,18 +432,18 @@ fn fetch_folder(
             checksum,
             ..row.clone()
         };
-        fetch(&file, dest).map(|f| f.downloaded)
+        fetch_watched(&file, dest, w).map(|f| f.downloaded)
     };
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
-    let work = || -> Result<bool, String> {
+    let work = || -> Result<bool, FetchError> {
         let mut downloaded = false;
         while !failed.load(Ordering::Relaxed) {
             let Some(o) = objects.get(next.fetch_add(1, Ordering::Relaxed)) else {
                 break;
             };
-            let got = if stop() {
-                Err("stopped".to_owned())
+            let got = if (w.stop)() {
+                Err(FetchError::Stopped)
             } else {
                 one(o)
             };
@@ -364,7 +458,7 @@ fn fetch_folder(
             .into_iter()
             .map(|w| {
                 w.join()
-                    .unwrap_or_else(|_| Err("a download thread failed".into()))
+                    .unwrap_or_else(|_| Err(FetchError::File("a download thread failed".into())))
             })
             .collect::<Vec<_>>()
     }) {
