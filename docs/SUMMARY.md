@@ -43,6 +43,7 @@
 
 - [Driving Patina from an AI agent (MCP)](mcp.md)
 - [Agent notes](notes.md)
+- [Claude Code](claude-code.md)
 
 # Reference
 

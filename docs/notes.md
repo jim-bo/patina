@@ -128,3 +128,9 @@ agent that has finished its turn does not see new notes until it is asked to loo
 
 A note's text is up to 4 KB, a question has up to 8 options, a session holds up to 2,000 notes
 and a slide up to 10,000.
+
+## Claude Code
+
+`patina claude-code install` adds a skill that tells Claude Code how to read a slide with these
+tools, and `--mirror` adds an optional hook that copies Claude's chat text into its session as
+narration (refused for the PHI profile). See [Claude Code](claude-code.md).
