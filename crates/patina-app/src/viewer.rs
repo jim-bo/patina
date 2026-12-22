@@ -6373,7 +6373,7 @@ impl ViewerApp {
         #[cfg(target_arch = "wasm32")]
         if let Some(server) = self.state.servers.entries.first() {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::project_ui::server_projects(ui, server, &mut self.pending);
+                crate::home_ui::server_projects(ui, server, &mut self.pending);
             });
             self.idle_frames = self.idle_frames.saturating_add(1);
             return;
@@ -6385,7 +6385,7 @@ impl ViewerApp {
                 .resizable(false)
                 .default_size(220.0)
                 .show(ui, |ui| {
-                    choose = crate::project_ui::sources(
+                    choose = crate::home_ui::sources(
                         ui,
                         &st.servers,
                         st.start_source.as_deref(),
@@ -6398,7 +6398,7 @@ impl ViewerApp {
             let source = st.start_source.as_deref().and_then(|u| st.servers.find(u));
             if let Some(server) = source {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    crate::project_ui::server_projects(ui, server, &mut self.pending);
+                    crate::home_ui::server_projects(ui, server, &mut self.pending);
                 });
                 self.idle_frames = self.idle_frames.saturating_add(1);
                 return;
@@ -6407,17 +6407,18 @@ impl ViewerApp {
         egui::CentralPanel::default().show(ui, |ui| {
             let st = &self.state;
             let open = st.slide.as_ref().map(|s| {
-                if st.review.as_ref().is_some_and(|r| r.blind) {
+                let name = if st.review.as_ref().is_some_and(|r| r.blind) {
                     "the open slide".to_owned()
                 } else {
                     s.info().name.clone()
-                }
+                };
+                (name, s.overview.clone())
             });
-            crate::project_ui::start_screen(
+            crate::home_ui::start_screen(
                 ui,
                 st.library.as_ref(),
                 &st.recent_slides,
-                open.as_deref(),
+                open,
                 &mut self.pending,
             );
         });
@@ -7302,7 +7303,7 @@ impl ViewerApp {
         if self.state.download.is_some() {
             return false;
         }
-        self.idle_frames >= 3
+        self.idle_frames >= 3 && !crate::home_ui::covers_busy()
     }
 
     /// The current view, for tests.

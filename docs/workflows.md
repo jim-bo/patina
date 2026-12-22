@@ -2,7 +2,7 @@
 
 A PHI review is a lot of slides and usually more than one person. A
 **workflow** says who reviews which cases of a project; each person's
-**My work** list, at the top of the start screen, shows the cases that are
+**My work** list, on Home and under Work, shows the cases that are
 theirs, how far each has got and what to open next. Opening a case's slide
 opens its PHI decision sheet ([review.md](review.md#the-phi-decision-sheet)),
 and signing slides off is what moves a case along.

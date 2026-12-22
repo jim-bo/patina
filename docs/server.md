@@ -291,8 +291,9 @@ server added automatically when it is running on this computer. **Sign in
 to a server…** asks for the address, then offers the server's single
 sign-on providers and a login and password ([sign-in.md](sign-in.md)); the
 server is remembered in `servers.json` in the settings folder and its
-sign-in token in the system's credential store, the password is not. Choosing a server lists the projects you may see, with
-their group, level and owner, and lets you create one. A new project goes
+sign-in token in the system's credential store, the password is not. Choosing a server shows the projects you may see as
+cards, with a picture, the number of slides and what you may do in each
+(point at one for its group, level and owner), and lets you create one. A new project goes
 in your group if you are in one. An administrator in no group gets the
 server's only group, or on a fresh server with no groups, a private group
 of their own (named after their login) that they own; with several groups
