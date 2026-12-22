@@ -5673,6 +5673,24 @@ impl ViewerApp {
             });
             ui.add_space(4.0);
         }
+        // Writing can be in one channel only, and a slide opens with some
+        // switched off.
+        let hidden = self.state.slide.as_ref().map_or_else(Vec::new, |s| {
+            patina_core::hidden_channels(&s.info.channels, &s.displays)
+        });
+        if let Some(note) = patina_core::hidden_note(&hidden) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                ui.colored_label(WARNING, note).on_hover_text(format!(
+                    "Writing in a channel that is switched off can't be seen. Not shown: {}",
+                    hidden.join(", ")
+                ));
+                if ui.button("Show every channel").clicked() {
+                    run = Some(("image.show-all-channels", serde_json::json!({})));
+                }
+            });
+            ui.add_space(4.0);
+        }
         if !sheet.checked {
             ui.label("This slide has not been checked for PHI yet.");
             if ui.button("Check for PHI").clicked() {

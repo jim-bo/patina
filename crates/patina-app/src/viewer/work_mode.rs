@@ -503,6 +503,9 @@ impl State {
                 } else if self.case_view.is_none() {
                     self.show_case_view(None)?;
                 }
+                if let (Some(v), Some(on)) = (&mut self.case_view, args["all_channels"].as_bool()) {
+                    v.set_all_channels(on);
+                }
                 Ok(json!({ "showing": show, "view": self.case_view_json() }))
             }
             "approve-case" => self.approve_case(args),
