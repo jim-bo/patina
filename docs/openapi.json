@@ -2603,6 +2603,64 @@
         }
       }
     },
+    "/api/v1/worker/jobs/{id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: a job this worker claimed, for the batch job a launcher started",
+        "operationId": "claimed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The worker's name, as it claimed the job",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/worker/jobs/{id}/report": {
       "post": {
         "tags": [
@@ -13993,6 +14051,13 @@
               "null"
             ],
             "description": "Where its networks run: `cpu`, `cuda:0`, `metal:0`."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The compute target it serves (`[[jobs.compute]]`); needed when the\nserver lists any."
           }
         }
       },

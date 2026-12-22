@@ -82,7 +82,7 @@ covers data and the viewer. Each window opens a WebSocket to the server
 | `list_viewers` | your connected windows and tabs: id, name, kind, what is open |
 | `viewer_tools` | the tools one viewer offers, with their schemas |
 | `viewer_call` | run one of them (`view_set`, `objects_add`, figure commands, ...) and return its result, images included |
-| `viewer_screenshot` | look at the window's canvas, or a region of the slide (`[x, y, width, height]`) |
+| `viewer_screenshot` | look at the window's canvas, a region of the slide (`[x, y, width, height]`), or with `window: true` [the whole app window](#seeing-what-the-person-sees) |
 | `open_in_viewer` | open one of the server's slides in the window, at a region (`[x, y, width, height]`) if given |
 | `start_viewer` | open Patina on this computer when no window is connected, and wait for it to join |
 
@@ -193,7 +193,7 @@ ignored. A command that takes no arguments refuses any.
 | `state_get` | Slide name, size, pixel size, levels, viewport centre and zoom, the visible slide region, channels, hidden layers, tool, selection, undo and redo labels |
 | `file_open_path`, `file_demo` | Open a slide file or server URL, or the generated demo slide |
 | `view_set` | Fit a slide `region` `[x0, y0, x1, y1]` or an `annotation` id, or set `center` and `zoom` |
-| `screenshot` | The canvas as a PNG image, after every visible tile has loaded. With `region` it fits that region, captures it and puts the view back |
+| `screenshot` | The canvas as a PNG image, after every visible tile has loaded. With `region` it fits that region, captures it and puts the view back; with `window: true` it is [the whole app window](#seeing-what-the-person-sees) |
 | `wait` | Return once every visible tile has loaded |
 | `objects_get` | Annotations as QuPath-compatible GeoJSON, with measurements (area, perimeter, length in px and µm) under `properties.patina`. Filter with `ids`, `selected_only` or `bbox` |
 | `objects_add` | Add from a GeoJSON `geometry`, a `rectangle` or an `ellipse` (`[x, y, w, h]`), with `name`, `class`, `color`, `locked`, `description`, `owner`, `visible` |
@@ -234,7 +234,37 @@ logged the same way.
 `--headless` runs the real viewer inside an offscreen egui harness with the
 wgpu renderer, the one the UI tests use, so screenshots look exactly like the
 window. It hides the cards and the overview map so the canvas gets the
-whole frame; read their contents with `state_get` instead.
+whole frame; read their contents with `state_get` instead. A `window: true`
+screenshot therefore shows the headless window as it is, without them.
+
+## Seeing what the person sees
+
+`screenshot` (and `viewer_screenshot`) with `window: true` returns the whole
+app window: the bars, side panels, open menus, dialogs and messages, at the
+size the person has it, on any screen (Home, My work, a project's slides, the
+slide). No slide needs to be open, and nothing is moved, opened or closed for
+it. The longest edge is 1568 pixels unless `max_size` says otherwise (up to
+4096), as PNG, or JPEG when the PNG would be over 1.5 MB. The text part gives:
+
+- `scale`: image pixels per window point;
+- `canvas`: the part of the slide no panel covers, `[x0, y0, x1, y1]` in the image, and
+  `region`, the slide pixels it shows (both null when no slide is on screen);
+- `settled`: false when tiles or a server were still loading after 5
+  seconds, when the picture is taken anyway.
+
+What differs from the person's screen:
+
+- **PHI.** The decision sheet shows the person real metadata values, which
+  agents never get ([review.md](review.md)). In the picture they are masked,
+  and label and macro images are covered. The person may see that flicker for
+  a moment. Names of projects, cases, slides and files do show; agents read
+  those through the other tools as well. So does anything on the slide itself.
+- **The system's own parts** are not in it: the Mac menu bar, the window's
+  buttons, file pickers and other apps. While a file picker is open, calls
+  wait until it closes.
+- **In the browser**, where the panels are HTML around the canvas, a page may
+  not photograph itself, so Patina draws a copy of the page. It has no hover
+  or focus highlights, and a browser that refuses it gets an error saying so.
 
 ## Not yet
 

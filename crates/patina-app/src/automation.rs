@@ -75,10 +75,13 @@ pub enum Cmd {
     Screenshot(std::path::PathBuf),
     /// The canvas as a base64 PNG, optionally after fitting a slide region
     /// (`[x0, y0, x1, y1]`, level-0 pixels); the view is restored after.
-    /// `max_size` caps the long edge in pixels (0 = no limit).
+    /// `max_size` caps the long edge in pixels (0 = no limit). With
+    /// `window`, everything in the window as the person sees it (menus,
+    /// panels and dialogs included), whether or not a slide is open.
     Capture {
         region: Option<[f64; 4]>,
         max_size: u32,
+        window: bool,
     },
     /// `notes_ask` (with `question` once posted) or `notes_wait`: done when
     /// the person answers or does something, or after `timeout` seconds.
@@ -259,6 +262,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
             Cmd::Capture {
                 region,
                 max_size: 1024,
+                window: false,
             }
         }
         "state" => Cmd::State,
@@ -398,7 +402,8 @@ mod tests {
             parse("capture 0 0 10 10").unwrap().unwrap(),
             Cmd::Capture {
                 region: Some([0.0, 0.0, 10.0, 10.0]),
-                max_size: 1024
+                max_size: 1024,
+                window: false,
             }
         );
         assert!(parse("frobnicate").is_err());

@@ -1,0 +1,101 @@
+# Institutional compute: where it stands (paused 2026-12-22)
+
+A handover note for whoever picks up the compute work next. The design is
+in the [common compute interface doc](https://claude.ai/artifact/PdPMXXwWks7fUHxhPUaHaE),
+and the wider plan is in the [institutional integration plan](https://claude.ai/artifact/HP5REJBrdpniKK1LsMRYxj).
+The implementer's guide is [docs/compute.md](../compute.md).
+
+## Built
+
+| Step | What | PR |
+|---|---|---|
+| I1, I2 | Storage locations (`loc://`, posix and S3 with SigV4), tested against Versity S3 Gateway | 181 |
+| I3 | Durable jobs (`jobs.db`), the worker claim/lease protocol, `patina-server worker` | 186 |
+| I4 | Slurm through `sbatch` (`worker --slurm`), one-node test cluster in CI | 186 |
+| I5 | Placement: `jobs = "server" \| "worker" \| "auto"`, `GET /api/v1/workers` | 201 |
+| GPU | `--device cpu\|cuda[:N]\|metal`, `cuda`/`metal` features. Only type-checked against CUDA 12.0; never run on a GPU | 208 |
+| C1 | `Launcher` trait and `drive()`; Slurm is one launcher; `worker --processes` is a second; conformance tests in `tests/launchers.rs` | 222 |
+| C2 | `worker exec --job ID` with only environment variables, and `GET /api/v1/worker/jobs/{id}` | 222 |
+| C3 | `[[jobs.compute]]` targets (`reaches`, `allows` data classes, `accounts`, `rank`, `overflow_after`) and `worker --target` | 222 |
+
+## Decisions so far
+
+- The site's own GPU cluster layer will be built by the owner with their
+  institution's AI, against docs/compute.md and the conformance tests. We
+  have no access to that cluster.
+- GCP is the first cloud: the only one with personal credentials today. The
+  sandbox project is `google-agentic`.
+- Access to it is meant to be a service account key saved as the environment
+  variable `GCP_SA_KEY_JSON` in the project's cloud environment settings
+  (never pasted into chat, never in a file in the repo). A session started
+  after the key is saved can use it.
+- Nothing that costs money runs without the owner's OK. Only public slides go
+  to the cloud.
+
+## Paused
+
+The owner paused all Cloud Run and Google Cloud work on 2026-12-22, including
+writing the launcher against recorded API answers. As of then the service
+account had not been created.
+
+## Left to do
+
+- C4 GCP launchers: Cloud Run jobs first, then Cloud Batch.
+- C5 Kubernetes, C6 AWS Batch, C7 Azure, C8 GA4GH TES.
+- C9 short-lived per-job tokens.
+- A CUDA build of the server image.
+- slurmrestd, and study rules in placement (both wait on answers: which
+  cluster, and where study approvals live).
+
+What needs a live GCP test, and why a mock is not enough:
+
+| Part | Needs |
+|---|---|
+| Cloud Run job starts the image and claims its job | Cloud Run and Artifact Registry APIs, and a Patina server the job can reach over HTTPS |
+| GPU job on Cloud Run (L4) | Cloud Run GPU quota in one region |
+| Cloud Batch, including Spot preemption | Batch and Compute Engine APIs, and GPU quota |
+| Token only in the environment | Secret Manager and service accounts |
+| Private `gs://` reads | One bucket with a public slide copied in |
+
+## Setting up the service account
+
+The steps suggested on 2026-12-22 (below) grant **project-wide** admin on
+Cloud Run, Secret Manager, Artifact Registry and Cloud Storage. That is
+broader than needed. Prefer one of these instead:
+
+- **A separate, empty project** just for these tests, with a budget alert.
+  Project-wide roles are then harmless, because there is nothing else in it.
+- **Or tighter roles in `google-agentic`.** The owner creates the secret,
+  the bucket and the Artifact Registry repository first, and the test
+  account gets only:
+  - `roles/run.developer` and `roles/batch.jobsEditor` on the project;
+  - `roles/iam.serviceAccountUser` on one runtime service account only, not
+    on the project;
+  - `roles/secretmanager.secretAccessor` on the one secret;
+  - `roles/storage.objectAdmin` on the one bucket;
+  - `roles/artifactregistry.reader` on the one repository;
+  - `roles/logging.viewer`.
+
+The broad version, for reference:
+
+```sh
+P=google-agentic
+SA=patina-tests@$P.iam.gserviceaccount.com
+gcloud config set project $P
+gcloud services enable run.googleapis.com batch.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com compute.googleapis.com logging.googleapis.com
+gcloud iam service-accounts create patina-tests
+for r in run.admin batch.jobsEditor iam.serviceAccountUser secretmanager.admin artifactregistry.admin storage.admin logging.viewer; do
+  gcloud projects add-iam-policy-binding $P --member=serviceAccount:$SA --role=roles/$r
+done
+gcloud iam service-accounts keys create patina-tests-key.json --iam-account=$SA
+```
+
+Then:
+
+1. Save the key file's contents as `GCP_SA_KEY_JSON` in the cloud
+   environment's settings.
+2. Delete the file.
+3. Set a budget alert of about $20.
+
+The cloud container already reaches `*.googleapis.com`, and gcloud is
+installed in it.

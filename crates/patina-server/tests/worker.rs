@@ -105,6 +105,7 @@ fn serve(data: &std::path::Path) -> Running {
             },
             jobs: patina_server::worker::JobsConfig {
                 workers: vec!["svc-worker".into()],
+                ..Default::default()
             },
             ..Config::default()
         })
@@ -204,7 +205,8 @@ fn a_worker_near_the_data_runs_the_job() {
         ca_cert: None,
         locations: Vec::new(),
         device: "cpu".into(),
-        slurm: None,
+        target: None,
+        launch: None,
     };
     let grid: Vec<Arc<dyn Detector>> = vec![Arc::new(Grid)];
     let stop = AtomicBool::new(false);

@@ -252,6 +252,27 @@ test("tiles not cached come from the image's own container", async () => {
   assert.equal(asked.length, 1);
 });
 
+test("a lost connection to the tile server is tried once more", async () => {
+  const path = `/api/v1/images/${IMAGE}/tiles/0/0/0`;
+  let asked = 0;
+  let down = 1;
+  env.TILE_SERVER = {
+    getByName: () => ({
+      fetch: async () => {
+        if (asked++ < down) throw new Error("Network connection lost.");
+        return new Response(new Uint8Array([0xff, 0xd8, 9]), { headers: { "content-type": "image/jpeg" } });
+      },
+    }),
+  };
+  assert.equal((await get(path)).status, 200);
+  assert.equal(asked, 2);
+  env.TILES.objects.clear();
+  asked = 0;
+  down = 9;
+  assert.equal((await get(path)).status, 500);
+  assert.equal(asked, 2);
+});
+
 class Dataset {
   constructor() {
     this.points = [];

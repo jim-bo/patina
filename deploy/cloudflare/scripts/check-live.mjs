@@ -1,0 +1,67 @@
+// After a deploy: is the new site live, and do tiles work? Waits up to two
+// minutes for each.
+//
+//   node scripts/check-live.mjs https://patina.bio [--tiles]
+//
+// Compares the live /app/ page with public/app/index.html, which names this
+// build's files. --tiles also asks for a full-resolution tile at a random
+// place of a published slide, so most likely one the tile server must make.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const site = process.argv[2].replace(/\/$/, "");
+const built = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "app");
+const get = (path) => fetch(site + path, { headers: { "cache-control": "no-cache" }, signal: AbortSignal.timeout(60_000) });
+const getJson = async (path) => (await get(path)).json();
+const start = Date.now();
+
+async function until(what, check) {
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    let why;
+    try {
+      why = await check();
+    } catch (e) {
+      why = String(e);
+    }
+    if (!why) return console.log(`${what}: yes, after ${Math.round((Date.now() - start) / 1000)} s`);
+    if (Date.now() > deadline) {
+      console.log(`::error::${what}: no (${why})`);
+      process.exit(1);
+    }
+    console.log(`${what}: not yet (${why})`);
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
+// Cloudflare may add its analytics beacon to the pages it serves, so look
+// for the files each page names rather than compare the text.
+for (const page of ["index.html", "classic.html"]) {
+  const names = readFileSync(join(built, page), "utf8").match(/[\w./-]+-[\w-]{8,}\.(js|css)/g) ?? [];
+  await until(`this build's /app/${page} is live`, async () => {
+    const live = await (await get(`/app/${page === "index.html" ? "" : page}`)).text();
+    const missing = names.filter((n) => !live.includes(n));
+    return missing.length ? `no ${missing[0]}` : null;
+  });
+}
+
+if (process.argv.includes("--tiles")) {
+  const images = [];
+  for (const p of await getJson("/api/v1/projects")) {
+    for (const s of await getJson(`/api/v1/projects/${p.id}/slides`)) {
+      const id = /\/images\/([0-9a-f]{20})/.exec(s.uri ?? "")?.[1];
+      if (id) images.push(id);
+    }
+  }
+  const id = images[Math.floor(Math.random() * images.length)];
+  const info = await getJson(`/api/v1/images/${id}/info`);
+  const { width, height } = info.levels[0];
+  // The middle half, away from the slide's edges.
+  const at = (n) => Math.floor((n / info.tile_size) * (0.25 + Math.random() / 2));
+  await until("the tile server makes tiles", async () => {
+    const r = await get(`/api/v1/images/${id}/tiles/0/${at(width)}/${at(height)}?enc=view`);
+    if (r.ok) return void (await r.arrayBuffer());
+    return `${r.status} ${await r.text()}`;
+  });
+}

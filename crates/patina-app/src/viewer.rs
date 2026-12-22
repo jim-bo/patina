@@ -216,6 +216,8 @@ struct Automation {
     input: VecDeque<Vec<egui::Event>>,
     rx: Option<Receiver<AutoJob>>,
     shot_requested: bool,
+    /// Whether everything had loaded when the picture was asked for.
+    shot_settled: bool,
     shot_done: Arc<AtomicBool>,
     shot_image: Arc<std::sync::Mutex<Option<egui::ColorImage>>>,
     /// The view to go back to after a region capture.
@@ -243,6 +245,11 @@ type NotesFound = (String, Option<String>);
 const SYNC_EVERY: f64 = 10.0;
 /// Seconds between tries to save while the server is out of reach.
 const RETRY_EVERY: f64 = 5.0;
+/// Seconds a picture of the whole window waits for loading to finish: after
+/// that it shows the app as it is, since a busy app is worth seeing too.
+const WINDOW_SHOT_WAIT: f64 = 5.0;
+/// Pictures of the window larger than this are sent as JPEG.
+const PNG_MAX_BYTES: usize = 3 << 19;
 
 /// The features of an annotation set, as saved.
 fn features_of(a: &patina_core::Annotations) -> Vec<Value> {
@@ -367,7 +374,7 @@ struct OpenSlide {
     readout_tile: Option<(TileKey, Tile)>,
     readout_job: Option<(TileKey, Job<Result<Tile, String>>)>,
     loader: TileLoader,
-    failed: HashSet<TileKey>,
+    failed: crate::loader::FailedTiles,
     /// Tiles on screen are waiting for channels that were just shown.
     channels_loading: bool,
     viewport: Option<Viewport>,
@@ -445,7 +452,7 @@ impl OpenSlide {
             displays_edited: false,
             readout_tile: None,
             readout_job: None,
-            failed: HashSet::new(),
+            failed: Default::default(),
             channels_loading: false,
             viewport: None,
             auto_fit: None,
@@ -467,6 +474,30 @@ impl OpenSlide {
     /// details.
     fn apply_record(&mut self, slide: &patina_core::Slide) {
         self.info = slide.apply_to(self.source.info());
+    }
+
+    /// Hand tiles that finished loading to the renderer, and note the ones
+    /// that failed: they are tried again after a while.
+    fn take_tiles(&mut self, renderer: &mut TileRenderer, ctx: &egui::Context, frame: u64) {
+        self.failed.tick(ctx.input(|i| i.time));
+        for (key, generation, result) in self.loader.drain() {
+            match result {
+                Ok(d) => {
+                    self.failed.loaded(&key);
+                    renderer.upload(key, &d, frame, generation);
+                }
+                Err(e) => {
+                    log::warn!("tile {key:?}: {e}");
+                    self.first_error.get_or_insert(e);
+                    self.failed.failed(key);
+                }
+            }
+        }
+        if self.failed.is_empty() {
+            self.first_error = None;
+        } else if let Some(d) = self.failed.next_try() {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(d));
+        }
     }
 
     /// Blend tiles with new channel displays. The renderer re-blends tiles
@@ -962,6 +993,10 @@ struct State {
     /// person reviewing: (slide id, location -> value). Read once per slide.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     sheet_values: std::cell::RefCell<Option<(String, std::collections::BTreeMap<String, String>)>>,
+    /// The frame being drawn is for an agent's picture of the window: real
+    /// PHI values are masked and label and macro images covered, as in
+    /// everything else an agent can read.
+    for_agent: bool,
 }
 
 /// The PHI check's findings for a slide in the review panel: what it
@@ -1024,10 +1059,26 @@ fn phi_findings(ui: &mut egui::Ui, slide: &patina_core::Slide) {
 
 /// An associated image (label, macro), as wide as the panel.
 #[cfg(not(target_arch = "wasm32"))]
-fn associated_image(ui: &mut egui::Ui, tex: &egui::TextureHandle) {
+fn associated_image(ui: &mut egui::Ui, tex: &egui::TextureHandle, for_agent: bool) {
     let w = ui.available_width();
     let size = tex.size_vec2();
-    ui.image((tex.id(), size * (w / size.x.max(1.0))));
+    slide_photo(ui, tex, size * (w / size.x.max(1.0)), for_agent);
+}
+
+/// A label or macro image at `size`; in a picture for an agent, a plain box
+/// of the same size, since these can show a name or an accession number.
+fn slide_photo(ui: &mut egui::Ui, tex: &egui::TextureHandle, size: egui::Vec2, for_agent: bool) {
+    if !for_agent {
+        ui.image((tex.id(), size));
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 2.0, ui.visuals().faint_bg_color);
+    ui.put(
+        rect,
+        egui::Label::new(egui::RichText::new("Covered for agents").small().weak()),
+    );
 }
 
 /// "2026-12-14 10:00" from an RFC 3339 time.
@@ -4609,6 +4660,7 @@ impl ViewerApp {
                 overview_screen: None,
                 sheet_epoch: 0,
                 sheet_values: Default::default(),
+                for_agent: false,
                 compare: compare::CompareState::default(),
                 detectors: Vec::new(),
                 analysis: None,
@@ -5627,7 +5679,7 @@ impl ViewerApp {
             for (name, tex) in &s.associated {
                 ui.add_space(4.0);
                 ui.strong(capitalise(name));
-                associated_image(ui, tex);
+                associated_image(ui, tex, self.state.for_agent);
             }
             if s.assoc_job.is_some() {
                 ui.spinner();
@@ -5931,7 +5983,12 @@ impl ViewerApp {
         if sheet.signed_off.is_none() {
             ui.weak("Each answer is saved as you click it; come back any time to finish.");
         }
-        let values = self.state.sheet_values(slide);
+        let mut values = self.state.sheet_values(slide);
+        if self.state.for_agent {
+            for v in values.values_mut() {
+                *v = patina_phi::detect::mask(v);
+            }
+        }
         let open_key = sheet.next_open().map(|i| i.key.clone());
         // Answered one: the next question comes into sight.
         let next_id = ui.make_persistent_id(("sheet-next", slide.id.as_str()));
@@ -6112,7 +6169,7 @@ impl ViewerApp {
                             if let Some(name) = item.key.strip_prefix("image:")
                                 && let Some((_, tex)) = textures.iter().find(|(n, _)| n == name)
                             {
-                                associated_image(ui, tex);
+                                associated_image(ui, tex, self.state.for_agent);
                             }
                             ui.horizontal_wrapped(|ui| {
                                 for &a in &item.choices {
@@ -6418,7 +6475,7 @@ impl ViewerApp {
             let w = ui.available_width().min(260.0);
             let size = tex.size_vec2();
             let scale = (w / size.x.max(1.0)).min(180.0 / size.y.max(1.0));
-            ui.image((tex.id(), size * scale));
+            slide_photo(ui, tex, size * scale, self.state.for_agent);
         }
         if s.assoc_job.is_some() {
             ui.spinner();
@@ -6918,16 +6975,7 @@ impl ViewerApp {
         // Re-blend multichannel tiles on the GPU after a display change,
         // then upload tiles that finished loading.
         renderer.set_displays(s.generation, &s.displays);
-        for (key, generation, result) in s.loader.drain() {
-            match result {
-                Ok(d) => renderer.upload(key, &d, frame, generation),
-                Err(e) => {
-                    log::warn!("tile {key:?}: {e}");
-                    s.first_error.get_or_insert(e);
-                    s.failed.insert(key);
-                }
-            }
-        }
+        s.take_tiles(renderer, &ctx, frame);
 
         let info = s.info().clone();
         let mut fresh = false;
@@ -7167,7 +7215,7 @@ impl ViewerApp {
                 {
                     holes += 1;
                 }
-                if s.failed.contains(&t.key) {
+                if s.failed.waiting(&t.key) {
                     continue;
                 }
                 if level == target {
@@ -7193,7 +7241,7 @@ impl ViewerApp {
             wanted.extend(
                 vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN)
                     .into_iter()
-                    .filter(|k| !renderer.is_current(k, generation) && !s.failed.contains(k)),
+                    .filter(|k| !renderer.is_current(k, generation) && !s.failed.waiting(k)),
             );
             // A tile whose planes lack a newly shown channel reads only that.
             let wanted = wanted
@@ -7651,12 +7699,14 @@ impl ViewerApp {
         self.quit
     }
 
-    /// Crop a window image to the canvas, shrink it to `max_size` on its
-    /// long edge and return it as base64 PNG with the slide region it shows.
+    /// Crop a window image to the canvas (unless `window`), shrink it to
+    /// `max_size` on its long edge and return it as base64 with the slide
+    /// region it shows.
     fn encode_capture(
         &self,
         img: &egui::ColorImage,
         max_size: u32,
+        window: bool,
     ) -> Result<serde_json::Value, String> {
         use base64::Engine;
         let [w, h] = img.size;
@@ -7671,31 +7721,64 @@ impl ViewerApp {
         let y0 = ((c.min.y * k).max(0.0) as u32).min(h as u32 - 1);
         let cw = ((c.width() * k) as u32).clamp(1, w as u32 - x0);
         let ch = ((c.height() * k) as u32).clamp(1, h as u32 - y0);
-        let mut out = image::imageops::crop_imm(&full, x0, y0, cw, ch).to_image();
-        let long = cw.max(ch);
+        let mut out = if window {
+            full
+        } else {
+            image::imageops::crop_imm(&full, x0, y0, cw, ch).to_image()
+        };
+        let (ow, oh) = out.dimensions();
+        let long = ow.max(oh);
+        let mut shrink = 1.0;
         if max_size > 0 && long > max_size {
-            let s = f64::from(max_size) / f64::from(long);
+            shrink = f64::from(max_size) / f64::from(long);
             out = image::imageops::resize(
                 &out,
-                ((f64::from(cw) * s) as u32).max(1),
-                ((f64::from(ch) * s) as u32).max(1),
+                ((f64::from(ow) * shrink) as u32).max(1),
+                ((f64::from(oh) * shrink) as u32).max(1),
                 image::imageops::FilterType::Triangle,
             );
         }
-        let mut png = Vec::new();
-        out.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .map_err(|e| e.to_string())?;
+        let mut mime = "image/png";
+        let mut data = Vec::new();
+        out.write_to(
+            &mut std::io::Cursor::new(&mut data),
+            image::ImageFormat::Png,
+        )
+        .map_err(|e| e.to_string())?;
+        // A window full of tissue makes a PNG too big for some clients.
+        if window && data.len() > PNG_MAX_BYTES {
+            data.clear();
+            mime = "image/jpeg";
+            let rgb = image::DynamicImage::ImageRgba8(out.clone()).to_rgb8();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 90)
+                .encode_image(&rgb)
+                .map_err(|e| e.to_string())?;
+        }
         let region = self.state.viewport().map(|vp| {
             let r = vp.slide_rect_under(self.state.clear(), self.state.screen);
             [r.min.x, r.min.y, r.max.x, r.max.y]
         });
-        Ok(serde_json::json!({
-            "mime_type": "image/png",
-            "data": base64::engine::general_purpose::STANDARD.encode(&png),
+        // A slide can be open behind Home, My work or the project's slides.
+        let covered = window
+            && !self.options.shell
+            && self.state.current_place() != crate::nav::Place::Viewer;
+        let region = region.filter(|_| !covered);
+        let mut v = serde_json::json!({
+            "mime_type": mime,
+            "data": base64::engine::general_purpose::STANDARD.encode(&data),
             "width": out.width(),
             "height": out.height(),
             "region": region,
-        }))
+        });
+        if window {
+            v["scale"] = (k * shrink).into();
+            v["settled"] = self.auto.shot_settled.into();
+            // Where the slide is in the picture, when one shows.
+            v["canvas"] = serde_json::json!(region.map(|_| {
+                [x0, y0, x0 + cw, y0 + ch].map(|p| (f64::from(p) * shrink).round() as u32)
+            }));
+        }
+        Ok(v)
     }
 
     /// Compare's list of the project's slides: drag one onto a pane, or
@@ -8147,8 +8230,17 @@ impl ViewerApp {
                     }
                     Cmd::Sleep(ms) => (now - started) * 1000.0 >= *ms,
                     Cmd::Screenshot(_) | Cmd::Capture { .. } => {
-                        if !self.auto.shot_requested && self.is_settled() {
+                        let window = matches!(cmd, Cmd::Capture { window: true, .. });
+                        let settled = self.is_settled();
+                        let late = window && now - started >= WINDOW_SHOT_WAIT;
+                        if window && !settled {
+                            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+                        }
+                        if !self.auto.shot_requested && (settled || late) {
                             self.auto.shot_requested = true;
+                            self.auto.shot_settled = settled;
+                            // From this frame until the picture arrives.
+                            self.state.for_agent = window;
                             self.auto.shot_done.store(false, Ordering::Relaxed);
                             if self.headless {
                                 // The headless driver renders and delivers.
@@ -8176,15 +8268,21 @@ impl ViewerApp {
                 }
                 if matches!(cmd, Cmd::Screenshot(_) | Cmd::Capture { .. }) {
                     self.auto.shot_requested = false;
+                    if std::mem::take(&mut self.state.for_agent) {
+                        ctx.request_repaint();
+                    }
                     let image = self.auto.shot_image.lock().expect("lock").take();
                     result = match (&cmd, image) {
                         (_, None) => Err("no screenshot arrived".to_owned()),
                         (Cmd::Screenshot(path), Some(img)) => {
                             save_screenshot(path, &img).map(|()| serde_json::Value::Null)
                         }
-                        (Cmd::Capture { max_size, .. }, Some(img)) => {
-                            self.encode_capture(&img, *max_size)
-                        }
+                        (
+                            Cmd::Capture {
+                                max_size, window, ..
+                            },
+                            Some(img),
+                        ) => self.encode_capture(&img, *max_size, *window),
                         _ => unreachable!(),
                     };
                     if let Some(vp) = self.auto.restore.take() {
@@ -8259,8 +8357,7 @@ impl ViewerApp {
                     };
                     self.auto.current = Some(((cmd, reply), now));
                 }
-                Cmd::Capture { region, .. } if !self.state.has_slide() => {
-                    let _ = region;
+                Cmd::Capture { window: false, .. } if !self.state.has_slide() => {
                     self.finish(ctx, &cmd, reply, Err("no slide open".into()));
                 }
                 Cmd::Wait | Cmd::Sleep(_) | Cmd::Screenshot(_) | Cmd::Capture { .. } => {

@@ -343,7 +343,7 @@ fn plan_tiles(
                     continue;
                 }
             }
-            if s.failed.contains(&t.key) {
+            if s.failed.waiting(&t.key) {
                 continue;
             }
             if level == target {
@@ -359,7 +359,7 @@ fn plan_tiles(
     wanted.extend(
         vp.prefetch_tiles(info, target, screen, PREFETCH_MARGIN)
             .into_iter()
-            .filter(|k| !renderer.is_current(k, s.generation) && !s.failed.contains(k)),
+            .filter(|k| !renderer.is_current(k, s.generation) && !s.failed.waiting(k)),
     );
     Plan {
         draw,
@@ -372,16 +372,7 @@ fn plan_tiles(
 fn pump(s: &mut OpenSlide, renderer: &mut TileRenderer, ctx: &egui::Context, frame: u64) {
     s.poll_jobs(ctx);
     renderer.set_displays(s.generation, &s.displays);
-    for (key, generation, result) in s.loader.drain() {
-        match result {
-            Ok(d) => renderer.upload(key, &d, frame, generation),
-            Err(e) => {
-                log::warn!("tile {key:?}: {e}");
-                s.first_error.get_or_insert(e);
-                s.failed.insert(key);
-            }
-        }
-    }
+    s.take_tiles(renderer, ctx, frame);
 }
 
 /// Request tiles, waiting for statistics on multichannel slides as the

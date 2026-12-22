@@ -166,9 +166,32 @@ most, since each level holds a file per channel; deeper zooms come from
 the tile server, which takes a few seconds to make a tile nobody has
 viewed yet (the Worker keeps each one in R2 after that).
 `--multichannel-levels N` sets their own limit instead (`all` for every
-level: ORION CRC33_01 is about 190,000 files, some 5 GB). The "Publish
+level: ORION CRC33_01 is about 190,000 files, some 5 GB; to fill in deep
+levels, warming up, below, is the better way). The "Publish
 view-only snapshot" workflow takes it as an input. The Worker keeps view tiles apart from raw ones in R2 and
 in the edge cache (the `enc=view` query is part of the key).
+
+### Warming up the tiles
+
+The **Warm up view-only tiles** workflow makes every tile the live slides
+still lack, down to full resolution and for every channel, and stores them
+in R2, so visitors never wait for the tile server on those slides. It runs
+only when someone starts it from the Actions tab; publishing and deploying
+never start it. The site stays up while it runs and its snapshot is not
+touched.
+
+Tick **dry_run** first to see how many tiles each slide lacks. The five
+showcase slides have about 254,000 tiles, some 6 to 7 GB, of which a
+publish renders about 7,400. Tiles already in R2 are skipped, and new ones
+are uploaded 2,000 at a time, so a run that is cancelled or reaches GitHub's
+6-hour limit is finished by running it again. A tile that fails four times
+is left out and listed at the end, and the run is marked failed; running it
+again makes only those. Run it again too after the showcase gains a slide.
+
+It fills R2, which every visitor's tiles come from, and not the copies each
+Cloudflare data centre keeps for its own visitors: those fill as people
+look. `deploy/cloudflare/scripts/warm.mjs` does the work, with the same
+server image as the site's tile server.
 
 ## The tile server
 
@@ -180,8 +203,12 @@ it refuses a URI that is not the image's own (the id is a hash of it) or
 not from a public dataset. It is meant to sit where only the Worker can
 reach it.
 
-On Cloudflare it runs as a Container (`deploy/cloudflare/Dockerfile`,
-`src/container.js`), one instance per image id so each keeps its slide
+On Cloudflare it runs as a Container in a Worker of its own, `patina-tiles`
+(`deploy/cloudflare/tiles/`), which has no address and is reached only
+through the site Worker's `TILE_SERVER` binding. It is apart so that
+deploying the site leaves it running: a deploy restarts a Worker's Durable
+Objects, and tiles not made yet fail until their containers answer again.
+There is one instance per image id so each keeps its slide
 open, asleep after 10 minutes without a request. The first tile after a
 quiet spell waits a few seconds while it starts; every tile it makes is
 kept in R2, so each is made once. `TILE_INSTANCE` picks its size
@@ -244,9 +271,11 @@ To deploy:
    which needs Docker on the machine that deploys and the
    `ghcr.io/jim-bo/patina-server` image published (a release tag) and
    public. Or set `TILE_ORIGIN` to a `patina-server` with
-   `[slides] public_tiles = true` instead, or remove the container blocks
-   from `wrangler.jsonc` to serve rendered tiles only.
-4. `npx wrangler deploy` from `deploy/cloudflare/`.
+   `[slides] public_tiles = true` instead, or remove the
+   `durable_objects` block from `wrangler.jsonc` to serve rendered tiles
+   only.
+4. `node scripts/tiles.mjs` (the tile server, when it changed), then
+   `npx wrangler deploy`, both from `deploy/cloudflare/`.
 5. In the Cloudflare dashboard, set a Workers spending limit and a rate
    limiting rule on `/api/*`.
 
@@ -261,6 +290,14 @@ and the docs into `public/`, and deploys. It needs two repository secrets,
 `CLOUDFLARE_API_TOKEN` (with Workers Scripts, Workers R2 Storage and
 Containers edit rights) and `CLOUDFLARE_ACCOUNT_ID`. Tick **tile_server**
 once a release has published the `ghcr.io/jim-bo/patina-server` image.
+
+It is quick because it skips what has not changed. The compiled web viewer
+is kept under a hash of the code it is built from
+(`scripts/wasm-inputs.sh`), and compiled dependencies are kept between
+runs. The tile server is deployed only when its image or the files in
+`tiles/` changed (`scripts/tiles.mjs` compares a fingerprint with the live
+one). It ends by checking the live site (`scripts/check-live.mjs`): the new
+pages are served, and the tile server makes a tile.
 
 ### Setting it up, start to finish
 

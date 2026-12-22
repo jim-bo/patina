@@ -184,15 +184,21 @@ results fails the Patina job, with the end of its log. `--max-jobs` (default
 4) caps how many batch jobs are submitted at once.
 
 `scripts/slurm-test-cluster.sh` starts a one-node Slurm cluster on an Ubuntu
-computer, and `PATINA_TEST_SLURM=1 cargo test -p patina-server --test slurm`
-runs a job through it. CI does both.
+computer, and `PATINA_TEST_SLURM=1 cargo test -p patina-server --test launchers`
+runs the launcher conformance tests through it. CI does both.
+
+`--processes` works the same way without a batch system: each job runs as a
+child process of the worker (inside a container, with `--wrap-with "docker run
+..."`). Slurm and child processes are two launchers; how to add one for
+another batch system or cloud, and how to say which compute may run which
+data (`[[jobs.compute]]`), is in [compute.md](compute.md).
 
 For GPU nodes, build the worker with `--features cuda` and add `--device
 cuda` (passed on to each batch job), `--gres gpu:1` in `--sbatch-args`, and
 `--nv` in an Apptainer `--wrap-with`; see
 [analysis.md](analysis.md#on-a-gpu).
 
-The protocol is in [`crates/patina-server/src/worker.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-server/src/worker.rs)
+The protocol is described in [compute.md](compute.md) and is in [`crates/patina-server/src/worker.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-server/src/worker.rs)
 and the API reference (`/api/v1/worker/...`).
 
 ## Not yet

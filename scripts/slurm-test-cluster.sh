@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # A one-node Slurm cluster on this computer, for the `--slurm` worker test
-# (crates/patina-server/tests/slurm.rs). Ubuntu or Debian, with sudo.
-# Afterwards: PATINA_TEST_SLURM=1 cargo test -p patina-server --test slurm
+# (crates/patina-server/tests/launchers.rs). Ubuntu or Debian, with sudo.
+# Afterwards: PATINA_TEST_SLURM=1 cargo test -p patina-server --test launchers
 set -euo pipefail
+# The packages start their services before there is a configuration, and
+# the install waits a minute or more for them to give up. This keeps them
+# from starting; the daemons are started below.
+if [ ! -e /usr/sbin/policy-rc.d ]; then
+  printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+  sudo chmod +x /usr/sbin/policy-rc.d
+  trap 'sudo rm -f /usr/sbin/policy-rc.d' EXIT
+fi
 sudo apt-get update -qq
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq slurm-wlm munge >/dev/null
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends slurm-wlm munge >/dev/null
 host=$(hostname -s)
 cpus=$(nproc)
 mem=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 - 512 ))
