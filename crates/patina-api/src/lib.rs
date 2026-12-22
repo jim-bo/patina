@@ -269,6 +269,32 @@ pub trait Viewer {
         Rect::from_min_size(patina_core::Vec2::new(0.0, 0.0), 1024.0, 768.0)
     }
 
+    /// The part of the canvas that no card covers: where fitting the slide
+    /// or going to a region or a cell puts it.
+    fn clear_canvas(&self) -> Rect {
+        self.canvas()
+    }
+
+    /// The slide region a person sees: what the uncovered part of the
+    /// canvas shows, in level-0 pixels.
+    fn seen_region(&self) -> Option<Rect> {
+        self.viewport()
+            .map(|vp| vp.slide_rect_under(self.clear_canvas(), self.canvas()))
+    }
+
+    /// Bring a slide point to the middle of the uncovered canvas.
+    fn look_at(&mut self, p: patina_core::Vec2) {
+        if let Some(mut vp) = self.viewport() {
+            vp.look_at(p, self.canvas(), self.clear_canvas());
+            self.set_viewport(vp);
+        }
+    }
+
+    /// Say how much of the canvas's edges, `[left, top, right, bottom]` in
+    /// screen points, something outside the viewer covers (a web page's
+    /// own panels).
+    fn set_insets(&mut self, _insets: [f64; 4]) {}
+
     /// The open slide's annotations; `None` with no slide open.
     fn annotations(&self) -> Option<&Annotations> {
         None

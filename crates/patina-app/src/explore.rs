@@ -158,7 +158,7 @@ pub fn scope_query(v: &dyn Viewer, scope: &Value) -> Result<CellQuery, String> {
         "slide" | "all" => Ok(CellQuery::All),
         "view" => {
             let vp = v.viewport().ok_or("no slide open")?;
-            let r = vp.visible_slide_rect(v.canvas());
+            let r = vp.slide_rect_under(v.clear_canvas(), v.canvas());
             Ok(CellQuery::Rect {
                 rect: [r.min.x, r.min.y, r.max.x, r.max.y],
             })
@@ -496,10 +496,7 @@ fn center_on_selection(v: &mut dyn Viewer) {
         sy += f64::from(c[1]);
     }
     let n = sel.count() as f64;
-    if let Some(mut vp) = v.viewport() {
-        vp.center = patina_core::Vec2::new(sx / n, sy / n);
-        v.set_viewport(vp);
-    }
+    v.look_at(patina_core::Vec2::new(sx / n, sy / n));
 }
 
 fn show_panel(v: &mut dyn Viewer) {

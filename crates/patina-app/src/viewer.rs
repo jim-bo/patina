@@ -767,6 +767,11 @@ struct State {
     layer_info: Option<((String, u64, usize, u64), Value)>,
     /// Last canvas rect in points, and the display scale.
     screen: Rect,
+    /// How much of the canvas's edges is covered: by a page's own panels
+    /// (`view.insets`), and by the cards floating over the canvas this
+    /// frame. `[left, top, right, bottom]` in points.
+    insets: [f64; 4],
+    cover: [f64; 4],
     ppp: f64,
     frame: u64,
     want_open_file: bool,
@@ -2466,7 +2471,7 @@ impl State {
         let cursor = self.readout.as_ref().map(
             |r| serde_json::json!({ "x": r.x, "y": r.y, "level": r.level, "values": r.values }),
         );
-        serde_json::json!({
+        let mut state = serde_json::json!({
             "slide": info.name,
             "width": info.width(),
             "height": info.height(),
@@ -2515,7 +2520,11 @@ impl State {
             } else {
                 serde_json::Value::Null
             },
-        })
+        });
+        // The part of the canvas no card or page panel covers.
+        let r = self.clear();
+        state["clear"] = serde_json::json!([r.min.x, r.min.y, r.max.x, r.max.y]);
+        state
     }
 
     fn project_json(&self) -> serde_json::Value {
@@ -2544,15 +2553,30 @@ impl State {
         })
     }
 
+    /// The part of `canvas` nothing covers.
+    fn clear_of(&self, canvas: Rect) -> Rect {
+        canvas.inset(std::array::from_fn(|i| self.insets[i].max(self.cover[i])))
+    }
+
+    /// The uncovered part of the open slide's own canvas. With compare
+    /// panes the panes already keep clear of what covers the window.
+    fn clear(&self) -> Rect {
+        if self.compare.pane_count() > 1 {
+            self.screen
+        } else {
+            self.clear_of(self.screen)
+        }
+    }
+
     fn with_viewport(&mut self, f: impl FnOnce(&mut Viewport, &SlideInfo, Rect, f64)) {
-        let (screen, ppp) = (self.screen, self.ppp);
+        let (screen, ppp, clear) = (self.screen, self.ppp, self.clear());
         if let Some(s) = &mut self.slide {
             let info = s.info().clone();
             let vp = s
                 .viewport
-                .get_or_insert_with(|| Viewport::fit(&info, screen));
+                .get_or_insert_with(|| Viewport::fit_clear(&info, screen, clear));
             f(vp, &info, screen, ppp);
-            vp.clamp_to_slide(&info);
+            vp.clamp_clear(&info, screen, clear);
         }
     }
 }
@@ -2644,7 +2668,7 @@ impl crate::notes::NotesHost for State {
 
     fn visible_region(&self) -> Option<([f64; 4], f64)> {
         let vp = self.slide.as_ref()?.viewport?;
-        let r = vp.visible_slide_rect(self.screen);
+        let r = vp.slide_rect_under(self.clear(), self.screen);
         Some(([r.min.x, r.min.y, r.max.x, r.max.y], vp.zoom))
     }
 }
@@ -2754,23 +2778,27 @@ impl Viewer for State {
     }
 
     fn zoom_by(&mut self, factor: f64) {
-        self.with_viewport(|vp, info, screen, _| vp.zoom_at(screen.center(), factor, info, screen));
+        let mid = self.clear().center();
+        self.with_viewport(|vp, info, screen, _| vp.zoom_at(mid, factor, info, screen));
     }
 
     fn zoom_to_fit(&mut self) {
-        self.with_viewport(|vp, info, screen, _| *vp = Viewport::fit(info, screen));
+        let clear = self.clear();
+        self.with_viewport(|vp, info, screen, _| {
+            *vp = Viewport::fit_clear(info, screen, clear);
+        });
         // Fitted on purpose: stay fitted while the canvas changes size,
         // until the view is moved.
-        let screen = self.screen;
         if let Some(s) = &mut self.slide {
-            s.auto_fit = s.viewport.map(|vp| (screen, vp));
+            s.auto_fit = s.viewport.map(|vp| (clear, vp));
         }
     }
 
     fn zoom_to_native(&mut self) {
+        let mid = self.clear().center();
         self.with_viewport(|vp, info, screen, ppp| {
             let factor = (1.0 / ppp) / vp.zoom;
-            vp.zoom_at(screen.center(), factor, info, screen);
+            vp.zoom_at(mid, factor, info, screen);
         });
     }
 
@@ -2845,6 +2873,15 @@ impl Viewer for State {
 
     fn canvas(&self) -> Rect {
         self.screen
+    }
+
+    fn clear_canvas(&self) -> Rect {
+        self.clear()
+    }
+
+    fn set_insets(&mut self, insets: [f64; 4]) {
+        self.insets = insets;
+        self.ctx.request_repaint();
     }
 
     fn annotations(&self) -> Option<&Annotations> {
@@ -4388,6 +4425,8 @@ impl ViewerApp {
                 det_summary: None,
                 layer_info: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
+                insets: [0.0; 4],
+                cover: [0.0; 4],
                 ppp: 1.0,
                 frame: 0,
                 want_open_file: false,
@@ -6809,7 +6848,10 @@ impl ViewerApp {
         };
         let (full_response, painter) = ui.allocate_painter(ui.available_size(), sense);
         painter.rect_filled(full_response.rect, 0.0, crate::theme::tokens::BG_CANVAS);
-        let pane_rects = self.compare_layout(full_response.rect);
+        // Panes sit side by side in the uncovered part; one slide alone
+        // fills the canvas, under whatever floats over it.
+        let clear_e = to_erect(self.state.clear_of(to_rect(full_response.rect)));
+        let pane_rects = self.compare_layout(if multi { clear_e } else { full_response.rect });
         let response = if multi {
             ui.interact(
                 pane_rects[0],
@@ -6826,6 +6868,7 @@ impl ViewerApp {
         st.ppp = f64::from(ctx.pixels_per_point());
         st.frame += 1;
         let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
+        let clear = st.clear();
 
         let Some(s) = &mut st.slide else {
             self.idle_frames = self.idle_frames.saturating_add(1);
@@ -6867,7 +6910,7 @@ impl ViewerApp {
         let info = s.info().clone();
         let mut fresh = false;
         let mut vp = *s.viewport.get_or_insert_with(|| {
-            let mut v = Viewport::fit(&info, screen);
+            let mut v = Viewport::fit_clear(&info, screen, clear);
             if let Some(z) = self.options.zoom.take() {
                 v.zoom *= z;
             } else {
@@ -6876,16 +6919,16 @@ impl ViewerApp {
             v
         });
         if fresh {
-            s.auto_fit = Some((screen, vp));
+            s.auto_fit = Some((clear, vp));
         }
         // Still the opening fit, on a canvas of another size: fit again.
         // Any other view (panned, zoomed, set by a command) ends it.
         match s.auto_fit {
             Some((_, fit)) if vp != fit => s.auto_fit = None,
-            Some((r, _)) if r != screen => {
-                vp = Viewport::fit(&info, screen);
-                vp.clamp_to_slide(&info);
-                s.auto_fit = Some((screen, vp));
+            Some((r, _)) if r != clear => {
+                vp = Viewport::fit_clear(&info, screen, clear);
+                vp.clamp_clear(&info, screen, clear);
+                s.auto_fit = Some((clear, vp));
             }
             _ => {}
         }
@@ -6897,7 +6940,12 @@ impl ViewerApp {
             .filter(|_| !st.hidden.contains(&Layer::Overview))
             .map(|t| {
                 let bar = !st.hidden.contains(&Layer::ScaleBar) && info.microns_per_pixel.is_some();
-                overview_rect(screen_e, t.size_vec2(), st.prefs.overview_corner(), bar)
+                overview_rect(
+                    to_erect(clear),
+                    t.size_vec2(),
+                    st.prefs.overview_corner(),
+                    bar,
+                )
             });
         st.overview_screen = overview_rect.map(to_rect);
         let mut overview_dragging = false;
@@ -7064,7 +7112,7 @@ impl ViewerApp {
                 self.bench.dir = 1.0;
             }
         }
-        vp.clamp_to_slide(&info);
+        vp.clamp_clear(&info, screen, clear);
         s.viewport = Some(vp);
         if fresh && let Some(a) = &mut s.auto_fit {
             a.1 = vp;
@@ -7245,7 +7293,7 @@ impl ViewerApp {
             );
         }
         if !st.hidden.contains(&Layer::ScaleBar) {
-            draw_scale_bar(&painter, screen_e, &info, &vp);
+            draw_scale_bar(&painter, to_erect(clear), &info, &vp);
         }
         let hover_pos = hover;
         let compare_lens_loaded = self.compare_paint_pane0_extras(&painter, screen_e, hover_pos);
@@ -7544,7 +7592,8 @@ impl ViewerApp {
             .ok_or("screenshot buffer has the wrong size")?;
         // The image may be in physical pixels; scale the canvas rect to it.
         let k = w as f64 / self.state.ctx.content_rect().width().max(1.0) as f64;
-        let c = self.state.screen;
+        // The uncovered part: cards floating over the canvas hide the slide.
+        let c = self.state.clear();
         let x0 = ((c.min.x * k).max(0.0) as u32).min(w as u32 - 1);
         let y0 = ((c.min.y * k).max(0.0) as u32).min(h as u32 - 1);
         let cw = ((c.width() * k) as u32).clamp(1, w as u32 - x0);
@@ -7564,7 +7613,7 @@ impl ViewerApp {
         out.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .map_err(|e| e.to_string())?;
         let region = self.state.viewport().map(|vp| {
-            let r = vp.visible_slide_rect(self.state.screen);
+            let r = vp.slide_rect_under(self.state.clear(), self.state.screen);
             [r.min.x, r.min.y, r.max.x, r.max.y]
         });
         Ok(serde_json::json!({
@@ -7781,7 +7830,7 @@ impl ViewerApp {
         }
         let Some(s) = &st.slide else { return };
         let view_rect = s.viewport.map(|vp| {
-            let r = vp.visible_slide_rect(st.screen);
+            let r = vp.slide_rect_under(st.clear(), st.screen);
             [r.min.x, r.min.y, r.max.x, r.max.y]
         });
         egui::Panel::right("explore")
@@ -8361,9 +8410,9 @@ impl ViewerApp {
             }
             Cmd::Zoom(f) => {
                 need(st)?;
-                let f = *f;
-                st.with_viewport(|vp, info, screen, _| {
-                    vp.zoom = Viewport::fit(info, screen).zoom * f;
+                let (f, clear) = (*f, st.clear());
+                st.with_viewport(|vp, info, _, _| {
+                    vp.zoom = Viewport::fit(info, clear).zoom * f;
                 });
             }
             Cmd::ZoomBy(f) => {

@@ -45,6 +45,21 @@ impl Rect {
         self.max.y - self.min.y
     }
 
+    /// The part left when `[left, top, right, bottom]` is taken off the
+    /// edges. Never inside out: what is taken off is cut back so at least a
+    /// fifth of each side stays.
+    pub fn inset(&self, by: [f64; 4]) -> Self {
+        let keep = |lo: f64, hi: f64, a: f64, b: f64| {
+            let (a, b) = (a.max(0.0), b.max(0.0));
+            let room = (hi - lo).max(0.0) * 0.8;
+            let k = if a + b > room { room / (a + b) } else { 1.0 };
+            (lo + a * k, hi - b * k)
+        };
+        let (x0, x1) = keep(self.min.x, self.max.x, by[0], by[2]);
+        let (y0, y1) = keep(self.min.y, self.max.y, by[1], by[3]);
+        Self::from_min_max(Vec2::new(x0, y0), Vec2::new(x1, y1))
+    }
+
     pub fn center(&self) -> Vec2 {
         Vec2::new(
             (self.min.x + self.max.x) / 2.0,
@@ -85,6 +100,28 @@ impl Viewport {
             center: Vec2::new(w / 2.0, h / 2.0),
             zoom: zoom.max(f64::MIN_POSITIVE),
         }
+    }
+
+    /// Show the whole slide inside `clear`, the part of `screen` that
+    /// nothing covers (cards float over the rest).
+    pub fn fit_clear(info: &SlideInfo, screen: Rect, clear: Rect) -> Self {
+        let mut v = Self::fit(info, clear);
+        v.look_at(v.center, screen, clear);
+        v
+    }
+
+    /// Bring slide point `p` to the middle of `clear`, a part of `screen`.
+    pub fn look_at(&mut self, p: Vec2, screen: Rect, clear: Rect) {
+        let (a, b) = (screen.center(), clear.center());
+        self.center = Vec2::new(p.x - (b.x - a.x) / self.zoom, p.y - (b.y - a.y) / self.zoom);
+    }
+
+    /// The slide region (level-0 pixels) under `part` of `screen`.
+    pub fn slide_rect_under(&self, part: Rect, screen: Rect) -> Rect {
+        Rect::from_min_max(
+            self.screen_to_slide(part.min, screen),
+            self.screen_to_slide(part.max, screen),
+        )
     }
 
     /// The smallest zoom allowed: a quarter of the fit zoom.
@@ -138,6 +175,22 @@ impl Viewport {
     pub fn clamp_to_slide(&mut self, info: &SlideInfo) {
         self.center.x = self.center.x.clamp(0.0, info.width() as f64);
         self.center.y = self.center.y.clamp(0.0, info.height() as f64);
+    }
+
+    /// [`Viewport::clamp_to_slide`] for a canvas partly covered: the middle
+    /// of `clear` stays over the slide, so a narrow slide can sit beside
+    /// the cards rather than under them.
+    pub fn clamp_clear(&mut self, info: &SlideInfo, screen: Rect, clear: Rect) {
+        let p = self.screen_to_slide(clear.center(), screen);
+        let q = Vec2::new(
+            p.x.clamp(0.0, info.width() as f64),
+            p.y.clamp(0.0, info.height() as f64),
+        );
+        // Left untouched when already inside: rounding would make a view
+        // that has not moved look moved.
+        if q != p {
+            self.look_at(q, screen, clear);
+        }
     }
 
     /// Level-0 pixels per device pixel. `pixels_per_point` is the display
@@ -310,6 +363,25 @@ mod tests {
         assert!(r.min.y <= 0.0 && r.max.y >= 2048.0);
         // 4096 px across 800 px needs about 5x downsample: level 1 (4x).
         assert_eq!(v.level(&info(), 1.0), 1);
+    }
+
+    #[test]
+    fn fit_clear_centres_in_the_uncovered_part() {
+        let clear = screen().inset([300.0, 0.0, 0.0, 100.0]);
+        assert_eq!(
+            clear,
+            Rect::from_min_size(Vec2::new(300.0, 0.0), 500.0, 500.0)
+        );
+        let v = Viewport::fit_clear(&info(), screen(), clear);
+        let mid = v.slide_to_screen(Vec2::new(2048.0, 1024.0), screen());
+        assert!((mid.x - 550.0).abs() < 1e-6 && (mid.y - 250.0).abs() < 1e-6);
+        let r = v.slide_rect_under(clear, screen());
+        assert!(r.min.x <= 0.0 && r.max.x >= 4096.0);
+        // Nothing covered: the plain fit.
+        let all = Viewport::fit_clear(&info(), screen(), screen());
+        assert_eq!(all, Viewport::fit(&info(), screen()));
+        // Covering everything still leaves a part to fit into.
+        assert!(screen().inset([900.0, 0.0, 900.0, 0.0]).width() > 100.0);
     }
 
     #[test]
