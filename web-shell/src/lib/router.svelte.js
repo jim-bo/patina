@@ -75,13 +75,9 @@ function parse() {
   if (parts[0] === "catalog" || asked) {
     route.dataset = asked?.dataset ?? parts[1] ?? null;
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
-<<<<<<< HEAD
     route.query = query ?? "";
     if (!route.dataset) datasetFilters = route.query;
-    route.project = route.slide = route.study = route.series = route.view = null;
-=======
     route.project = route.slide = route.scan = route.series = route.view = null;
->>>>>>> origin/main
     route.name = "catalog";
     return;
   }
