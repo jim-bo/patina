@@ -1,0 +1,24 @@
+[package]
+name = "patina-dicom-codecs"
+description = "Pure-Rust decoders for the DICOM compressions DICOM-rs needs C libraries for or does not read: JPEG-LS and 12-bit JPEG."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dicom-core = "0.10"
+dicom-dictionary-std = "0.10"
+dicom-object = "0.10"
+# From the same project as the JPEG 2000 decoder wsi-rs uses, so j2k-jpeg
+# and j2k-core are already in the build. Both were checked against
+# libjpeg-turbo and CharLS on real CT: see docs/dicom-server.md.
+j2k-core = "0.13.1"
+j2k-jpeg = "0.13.1"
+j2k-jpegls = "0.15"
+thiserror.workspace = true
+
+[lints]
+workspace = true

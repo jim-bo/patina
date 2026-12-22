@@ -10,11 +10,9 @@ publish.workspace = true
 
 [features]
 default = []
-# JPEG-LS (CharLS) and JPEG 2000 (OpenJPEG) through C libraries. The R0
-# spike (spikes/r0-dicom-toolkits) found these decode every lossless CT
-# exactly, but they need a C/C++ toolchain and do not build for wasm32, so
-# they are off until desktop and server builds turn them on.
-c-codecs = ["dicom-pixeldata/charls", "dicom-pixeldata/openjpeg-sys"]
+# JPEG 2000 through OpenJPEG, a C library. It does not build for wasm32;
+# the server turns it on, and so the desktop app has it too.
+c-codecs = ["dicom-pixeldata/openjpeg-sys"]
 
 [dependencies]
 # DICOM-rs, chosen in the R0 spike: exact on every series it supports.
@@ -23,11 +21,14 @@ dicom-object = "0.10"
 dicom-core = "0.10"
 dicom-dictionary-std = "0.10"
 dicom-pixeldata = { version = "0.10", default-features = false, features = ["native"] }
+# JPEG-LS and 12-bit JPEG, in pure Rust.
+patina-dicom-codecs.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 log.workspace = true
 
 [dev-dependencies]
+j2k-jpegls = "0.15"
 tempfile = "3"
 serde_json.workspace = true
 
