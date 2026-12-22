@@ -6,6 +6,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina serve [--help]   run a Patina server on this computer (one account)
        patina catalog [--help] public datasets: list, resolve to a lock file, fetch
        patina phi [--help]     check slides for PHI (metadata, file names, label images)
+       patina claude-code [--help] add the Claude Code skill (and the optional mirror hook)
 
   SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
                         or a project file (*.patina), imported into the slide library
@@ -75,6 +76,13 @@ fn main() -> eframe::Result {
     // `patina catalog`: public datasets (list, show, resolve, fetch).
     if std::env::args().nth(1).as_deref() == Some("catalog") {
         std::process::exit(patina_catalog::cli::main(
+            std::env::args().skip(2).collect(),
+        ));
+    }
+
+    // `patina claude-code`: the Claude Code kit for agent notes.
+    if std::env::args().nth(1).as_deref() == Some("claude-code") {
+        std::process::exit(patina_app::claude_kit::main(
             std::env::args().skip(2).collect(),
         ));
     }
