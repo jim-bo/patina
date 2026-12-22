@@ -259,6 +259,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
       - run: cargo build --release -p patina-app -p patina-server
+      - run: cargo build --release -p patina-core --example synthetic_data
       # The browser build, served by `patina serve` and driven in headless
       # Chromium (e2e/web.mjs): sign-in link, cookie session, window.patina,
       # WebMCP, the accessible layer, viewing and saving to the server.
@@ -292,6 +293,11 @@ jobs:
       # sizes.
       - name: HTML shell sign-in and tray
         run: timeout 600 node e2e/shell/sign-in.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # The view-only site (patina.bio) as deployed: a published snapshot,
+      # the Worker, and /app/ laid out by deploy/cloudflare/scripts/app.sh,
+      # at laptop and phone sizes.
+      - name: View-only site end to end
+        run: timeout 600 node e2e/shell/view-only.mjs target/release/patina-server crates/patina-app/dist target/release/examples/synthetic_data
       # Layout at laptop and phone sizes on synthetic data at real scale
       # (e2e/layout/run.mjs): clipped, off-screen and overlapping text,
       # plus a few flows. Not blocking yet: it reports known phone layout

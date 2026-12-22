@@ -1,0 +1,322 @@
+// The view-only site (patina.bio), end to end, as it is deployed: a
+// snapshot from `patina-server publish-static`, the real Worker
+// (deploy/cloudflare/src/worker.js) answering it from a folder instead of
+// R2, and /app/ laid out by deploy/cloudflare/scripts/app.sh, so /app/ is
+// the HTML shell and the classic viewer is /app/classic.html.
+//
+// It checks that a visitor, with no account: lands on Home with the
+// projects, opens a slide from the front page and from a link made for the
+// classic viewer (#project=P&slide=S), sees only what can be used without
+// changing anything (Look, Cells, Compare; no Annotate, Review, cell
+// detector, renaming or deleting), reads an annotation's details, the
+// cells and their classes, opens the classic viewer, and that the phone
+// layout works too. No request may be refused as a change.
+//
+//   scripts/build-web.sh
+//   node e2e/shell/view-only.mjs [target/debug/patina-server] [crates/patina-app/dist] [synthetic_data example]
+//
+// Writes screenshots to e2e-out/view-only-*.png.
+import { spawn, execFileSync } from "node:child_process";
+import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const bin = process.argv[2] || "target/debug/patina-server";
+const dist = process.argv[3] || "crates/patina-app/dist";
+const synth = process.argv[4] || "target/debug/examples/synthetic_data";
+const out = "e2e-out";
+mkdirSync(out, { recursive: true });
+const failures = [];
+const check = (ok, msg) => {
+  if (!ok) {
+    failures.push(msg);
+    console.error(`FAILED: ${msg}`);
+  }
+};
+
+// ---- a server with one project: an H&E slide with annotations, and a
+// multiplex slide with cells ----
+const data = mkdtempSync(join(tmpdir(), "patina-view-only-"));
+writeFileSync(join(data, "server.toml"), "[slides]\npublic_tiles = true\n");
+const PASSWORD = "admin-password";
+const run = (args, env = {}) => execFileSync(bin, ["--data", data, ...args], { env: { ...process.env, ...env }, stdio: "inherit" });
+run(["user", "add", "ada", "--name", "Ada", "--admin"], { PATINA_PASSWORD: PASSWORD });
+const port = 7800 + Math.floor(Math.random() * 400);
+const origin = `http://127.0.0.1:${port}`;
+const server = spawn(bin, ["--data", data, "--addr", `127.0.0.1:${port}`, "--name", "Examples"], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
+process.on("exit", () => server.kill());
+await new Promise((ok, fail) => {
+  let buf = "";
+  server.stdout.on("data", (d) => {
+    buf += d;
+    if (buf.includes("Patina server on")) ok();
+  });
+  server.on("exit", (c) => fail(new Error(`patina-server exited with ${c}`)));
+  setTimeout(() => fail(new Error("patina-server did not start")), 30000);
+});
+const login = await (
+  await fetch(`${origin}/api/v1/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ login: "ada", password: PASSWORD, client: "e2e" }),
+  })
+).json();
+async function api(method, path, body, type = "application/json") {
+  const r = await fetch(origin + "/api/v1" + path, {
+    method,
+    headers: { authorization: `Bearer ${login.token}`, "content-type": type },
+    body: body === undefined ? undefined : type === "application/json" ? JSON.stringify(body) : body,
+  });
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+  return r.status === 204 ? null : r.json();
+}
+const MIF = "patina:synthetic?size=8000x6000&channels=6";
+const project = await api("POST", "/projects", { name: "Examples", description: "Two generated slides." });
+const pid = project.id ?? project.info?.id;
+const he = await api("POST", `/projects/${pid}/slides`, { name: "Synthetic H&E", uri: "patina:demo" });
+const mif = await api("POST", `/projects/${pid}/slides`, { name: "Synthetic multiplex", uri: MIF });
+const sid = (s) => s.id ?? s.slide?.id;
+const syn = mkdtempSync(join(tmpdir(), "patina-view-only-syn-"));
+execFileSync(synth, [MIF, syn, "--annotations", "3"], { stdio: "inherit" });
+await api("PUT", `/projects/${pid}/slides/${sid(mif)}/detections`, readFileSync(join(syn, "detections.bin")), "application/octet-stream");
+await api("PUT", `/projects/${pid}/slides/${sid(mif)}/annotations`, {
+  features: JSON.parse(readFileSync(join(syn, "annotations.json"), "utf8")),
+  base_revision: 0,
+});
+await api("PUT", `/projects/${pid}/slides/${sid(he)}/annotations`, {
+  base_revision: 0,
+  features: { type: "FeatureCollection", features: [
+    {
+      type: "Feature",
+      id: "11111111-1111-4111-8111-111111111111",
+      geometry: { type: "Polygon", coordinates: [[[2000, 2000], [9000, 2000], [9000, 7000], [2000, 7000], [2000, 2000]]] },
+      properties: { name: "Tumour region", classification: { name: "Tumor" } },
+    },
+  ] },
+});
+
+// ---- the snapshot, and the site ----
+const snap = mkdtempSync(join(tmpdir(), "patina-view-only-snap-"));
+run(["publish-static", "--out", snap, "--project", pid]);
+const site = mkdtempSync(join(tmpdir(), "patina-view-only-site-"));
+cpSync("deploy/cloudflare/public", site, { recursive: true });
+execFileSync("deploy/cloudflare/scripts/app.sh", [dist, join(site, "app")], { stdio: "inherit" });
+
+// R2, from a folder: what the Worker reads. Tiles not in it come from the
+// tile server (below), and are kept in memory as R2 would keep them.
+function folderBucket(dir) {
+  const kept = new Map();
+  return {
+    async get(key) {
+      if (kept.has(key)) {
+        const { bytes, type } = kept.get(key);
+        return { httpMetadata: { contentType: type }, arrayBuffer: async () => bytes, text: async () => new TextDecoder().decode(bytes), body: new Blob([bytes]).stream() };
+      }
+      const p = join(dir, key);
+      if (!key || key.includes("..") || !existsSync(p) || !statSync(p).isFile()) return null;
+      const b = readFileSync(p);
+      return {
+        httpMetadata: {},
+        arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length),
+        text: async () => b.toString("utf8"),
+        body: Readable.toWeb(createReadStream(p)),
+      };
+    },
+    async put(key, bytes, opts) {
+      kept.set(key, { bytes, type: opts?.httpMetadata?.contentType });
+    },
+  };
+}
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".png": "image/png", ".json": "application/json" };
+const assets = {
+  async fetch(request) {
+    let path = decodeURIComponent(new URL(request.url).pathname);
+    if (path.endsWith("/")) path += "index.html";
+    const p = resolve(site, "." + path);
+    if (!p.startsWith(resolve(site)) || !existsSync(p) || !statSync(p).isFile()) return new Response("not found", { status: 404 });
+    return new Response(readFileSync(p), { headers: { "content-type": TYPES[extname(p)] ?? "application/octet-stream" } });
+  },
+};
+const worker = (await import(pathToFileURL(resolve("deploy/cloudflare/src/worker.js")).href)).default;
+const bucket = folderBucket(snap);
+// The tile server container, played by the server itself: generated
+// slides are not public, so it is asked as the administrator.
+const tileServer = {
+  getByName: () => ({
+    fetch: (r) => {
+      const u = new URL(r.url);
+      return fetch(origin + u.pathname + u.search, { headers: { authorization: `Bearer ${login.token}` } });
+    },
+  }),
+};
+const env = { SNAPSHOT: bucket, TILES: bucket, ASSETS: assets, TILE_SERVER: tileServer };
+const ctx = { waitUntil: (p) => p?.catch?.(() => {}) };
+const refused = [];
+const sitePort = port + 400;
+const siteOrigin = `http://127.0.0.1:${sitePort}`;
+const http = createServer(async (req, res) => {
+  try {
+    const body = req.method === "GET" || req.method === "HEAD" ? undefined : Readable.toWeb(req);
+    const request = new Request(siteOrigin + req.url, { method: req.method, headers: req.headers, body, duplex: "half" });
+    const r = await worker.fetch(request, env, ctx);
+    if (r.status === 405) refused.push(`${req.method} ${req.url}`);
+    const headers = Object.fromEntries(r.headers);
+    res.writeHead(r.status, headers);
+    if (r.body) for await (const chunk of r.body) res.write(chunk);
+    res.end();
+  } catch (e) {
+    res.writeHead(500);
+    res.end(String(e));
+  }
+});
+await new Promise((ok) => http.listen(sitePort, "127.0.0.1", ok));
+process.on("exit", () => http.close());
+
+// ---- the browser ----
+const browser = await chromium.launch({
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+});
+let last = null;
+async function freshPage(viewport = { width: 1280, height: 800 }) {
+  const context = await browser.newContext({ viewport, ...(viewport.width < 600 ? { isMobile: true, hasTouch: true } : {}) });
+  const page = await context.newPage();
+  last = page;
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("response", (r) => r.status() >= 400 && console.error(`[${r.status()}] ${r.request().method()} ${r.url().replace(siteOrigin, "")}`));
+  page.on("console", (m) => {
+    if (m.type() === "error" || process.env.VERBOSE) console.error(`[page ${m.type()}] ${m.text()}`);
+  });
+  return { context, page, errors };
+}
+async function waitFor(page, fn, arg, timeout = 120000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    try {
+      const v = await page.evaluate(fn, arg);
+      if (v) return v;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("timed out");
+}
+const shot = (page, name) => page.screenshot({ path: join(out, `view-only-${name}.png`) });
+const taskNames = (page) => page.locator('nav[aria-label="Task"] button').evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") || b.textContent.trim()));
+const H = sid(he);
+const M = sid(mif);
+
+try {
+  // ---- the front page links each slide to the new viewer ----
+  {
+    const { page, context } = await freshPage();
+    await page.goto(`${siteOrigin}/`);
+    const card = page.locator(`#gallery a.slide[data-slide="${M}"]`);
+    await card.waitFor({ timeout: 30000 });
+    const link = await card.getAttribute("href");
+    check(link === `/app/#/projects/${pid}/slides/${M}`, `the front page links to ${link}`);
+    await context.close();
+  }
+
+  // ---- Home, then a project, then a slide, with no sign-in ----
+  {
+    const { page, context, errors } = await freshPage();
+    await page.goto(`${siteOrigin}/app/`);
+    await page.getByRole("link", { name: /^Examples/ }).waitFor({ timeout: 30000 });
+    check(!(await page.getByRole("heading", { name: /Sign in/ }).count()), "a view-only site asks to sign in");
+    check(await page.getByText(/view only/).isVisible(), "Home does not say the site is view only");
+    await shot(page, "home");
+    await page.getByRole("link", { name: /^Examples/ }).click();
+    await page.getByRole("link", { name: "Synthetic H&E" }).click();
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, H);
+    check(JSON.stringify(await taskNames(page)) === JSON.stringify(["Look", "Cells", "Compare"]), `tasks are ${await taskNames(page)}`);
+    const card = page.locator("section.card.left");
+    await card.getByRole("button", { name: /Tumour region/ }).waitFor({ timeout: 30000 });
+    await shot(page, "viewer");
+    // An annotation's details: read, not edited.
+    await card.getByRole("button", { name: /Tumour region/ }).click();
+    const right = page.locator("section.card.right");
+    await right.getByRole("heading", { name: "Tumour region" }).waitFor({ timeout: 10000 });
+    check(!(await right.getByLabel("Name").count()), "the name can be edited on a view-only site");
+    check(!(await right.getByRole("button", { name: /Delete/ }).count()), "an annotation can be deleted on a view-only site");
+    check(await right.getByText("Tumor").isVisible(), "the details do not show the class");
+    // The menu: no sign out, the classic viewer and the front page.
+    await page.getByRole("button", { name: "Menu" }).click();
+    check(!(await page.getByRole("menuitem", { name: /Sign out/ }).count()), "the menu offers Sign out");
+    check((await page.getByRole("menuitem", { name: "Classic web viewer" }).getAttribute("href")) === "/app/classic.html", "the classic viewer link is wrong");
+    check(await page.getByRole("menuitem", { name: "About Patina" }).isVisible(), "no way back to the front page");
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+
+  // ---- a link made for the classic viewer, to the multiplex slide with
+  // cells ----
+  {
+    const { page, context, errors } = await freshPage();
+    await page.goto(`${siteOrigin}/app/#project=${pid}&slide=${M}&view=4000,3000,0.1`);
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
+    check(page.url().endsWith(`#/projects/${pid}/slides/${M}?view=4000,3000,0.1`) || page.url().includes(`#/projects/${pid}/slides/${M}`), `the old link went to ${page.url()}`);
+    await waitFor(page, () => window.patina.page().slide.detections > 100, undefined, 120000);
+    await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Cells", exact: true }).click();
+    const card = page.locator("section.card.left");
+    await card.locator("ul.types").waitFor({ timeout: 30000 });
+    check(!(await card.getByText("Find more cells").count()), "a view-only site offers the cell detector");
+    await page.waitForTimeout(1500);
+    await shot(page, "cells");
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+
+  // ---- the classic viewer is still there ----
+  {
+    const { page, context } = await freshPage();
+    await page.goto(`${siteOrigin}/app/classic.html#project=${pid}&slide=${H}`);
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, H);
+    check(!(await page.locator("nav[aria-label='Task']").count()), "classic.html shows the shell");
+    await shot(page, "classic");
+    await context.close();
+  }
+
+  // ---- phone ----
+  {
+    const { page, context, errors } = await freshPage({ width: 390, height: 844 });
+    await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${H}`);
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, H);
+    const dock = page.locator("nav.dock");
+    await dock.waitFor();
+    check(JSON.stringify(await taskNames(page)) === JSON.stringify(["Look", "Cells", "Compare"]), `phone tasks are ${await taskNames(page)}`);
+    await dock.getByRole("button", { name: "Look" }).click();
+    await page.locator("section.sheet").waitFor({ timeout: 10000 });
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the phone page scrolls sideways");
+    await page.waitForTimeout(1000);
+    await shot(page, "phone");
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+
+  check(refused.length === 0, `the site refused changes: ${refused.join(", ")}`);
+} catch (e) {
+  failures.push(String(e?.stack || e));
+  console.error(e);
+  if (last) {
+    console.error("at", last.url());
+    console.error(await last.evaluate(() => JSON.stringify({ place: window.patina?.page?.()?.place, mode: window.patina?.page?.()?.mode, text: document.body.innerText.slice(0, 400) })).catch(String));
+    await shot(last, "failed").catch(() => {});
+  }
+} finally {
+  await browser.close();
+}
+if (failures.length) {
+  console.error(`view-only site: ${failures.length} failed`);
+  process.exit(1);
+}
+console.log("view-only site: ok");
+process.exit(0);

@@ -12,11 +12,11 @@
   // of actions. Panel contents live in ../parts and don't know where they
   // are placed.
   import { untrack } from "svelte";
-  import { route, href, replaceView } from "../lib/router.svelte.js";
+  import { route, href, replaceView, classicViewer } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
-  import { session, signOut, displayName } from "../lib/session.svelte.js";
+  import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, openSlide, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, act, say, TASKS, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, act, say, tasks, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
   import Tools from "../parts/Tools.svelte";
@@ -190,8 +190,12 @@
           <Explore />
           <CellTable />
           <Classify />
-          <h3>Find more cells</h3>
-          <Detect {stage} />
+          {#if !viewOnly()}
+            <h3>Find more cells</h3>
+            <Detect {stage} />
+          {/if}
+        {:else if viewOnly()}
+          <p class="empty">No cells on this slide.</p>
         {:else}
           <p class="empty">No cells on this slide yet. Find them with a cell detector:</p>
           <Detect {stage} />
@@ -228,15 +232,20 @@
     </header>
     <div class="float actions">
       <button class="find" aria-label="Find anything" title="Find anything (Ctrl+K)" onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>⌘K</kbd>{/if}</button>
-      {#if session.me}
+      {#if session.me || viewOnly()}
         <div class="acct">
-          <button aria-haspopup="menu" aria-expanded={acctOpen} aria-label="Account: {displayName()}" title={displayName()} onclick={() => (acctOpen = !acctOpen)}><span class="avatar" aria-hidden="true">{displayName().slice(0, 1).toUpperCase()}</span></button>
+          {#if session.me}
+            <button aria-haspopup="menu" aria-expanded={acctOpen} aria-label="Account: {displayName()}" title={displayName()} onclick={() => (acctOpen = !acctOpen)}><span class="avatar" aria-hidden="true">{displayName().slice(0, 1).toUpperCase()}</span></button>
+          {:else}
+            <button aria-haspopup="menu" aria-expanded={acctOpen} aria-label="Menu" title="Menu" onclick={() => (acctOpen = !acctOpen)}><Icon name="menu" /></button>
+          {/if}
           {#if acctOpen}
             <ul class="menu" role="menu">
               <li role="none"><a role="menuitem" href={href.home()}>Home</a></li>
               {#if route.project}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
-              <li role="none"><a role="menuitem" href="/app/">Classic web viewer</a></li>
-              <li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>
+              <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
+              {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>{/if}
+              {#if viewOnly()}<li role="none"><a role="menuitem" href="/">About Patina</a></li>{/if}
             </ul>
           {/if}
         </div>
@@ -245,7 +254,7 @@
 
     {#if !ui.phone}
       <nav class="float modes tasktabs" aria-label="Task">
-        {#each TASKS as [id, n, icon]}<button aria-pressed={now === id} onclick={() => setTask(id)}><Icon name={icon} size={17} />{n}</button>{/each}
+        {#each tasks() as [id, n, icon]}<button aria-pressed={now === id} onclick={() => setTask(id)}><Icon name={icon} size={17} />{n}</button>{/each}
       </nav>
       {#if now === "annotate"}<div class="float subbar"><Tools /><i class="bar"></i><History /></div>{/if}
       {#if ui.card}
@@ -281,7 +290,7 @@
         {#if drawing}
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
-          {#each TASKS as [id, n, icon]}
+          {#each tasks() as [id, n, icon]}
             <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && ui.features.length}<em>{ui.features.length}</em>{/if}<span>{n}</span></button>
           {/each}
         {/if}

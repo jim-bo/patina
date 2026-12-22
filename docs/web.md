@@ -69,13 +69,16 @@ each opening a sheet over the lower part of the slide; tap the task again
 to close it. The canvas runs in shell mode (`<canvas data-shell="html">`),
 drawing the slide and nothing else, and every button runs a registry
 command through `window.patina`. While this is being built, `/app/` stays
-the egui version.
+the egui version on a Patina server. On a view-only site such as
+patina.bio the shell is `/app/` itself and the egui version is
+`/app/classic.html`; nobody signs in there, and only Look, Cells and
+Compare are offered (see [A view-only site](view-only.md)).
 
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
 [web-shell/README.md](https://github.com/jim-bo/patina/blob/main/web-shell/README.md) for working on the shell and
-`e2e/shell/shell.mjs` and `e2e/shell/sign-in.mjs` for its end-to-end
-checks.
+`e2e/shell/shell.mjs`, `e2e/shell/sign-in.mjs` and
+`e2e/shell/view-only.mjs` for its end-to-end checks.
 
 ## Signing in
 

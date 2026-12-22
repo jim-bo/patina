@@ -5,7 +5,7 @@
   // visit to a slide and stays mounted, hidden, while you browse.
   import { onMount } from "svelte";
   import { api } from "./lib/api.js";
-  import { route, href } from "./lib/router.svelte.js";
+  import { route, href, classicViewer } from "./lib/router.svelte.js";
   import { session, begin, signOut, displayName } from "./lib/session.svelte.js";
   import SignIn from "./pages/SignIn.svelte";
   import Terms from "./pages/Terms.svelte";
@@ -77,7 +77,7 @@
           {#if session.me.terms}
             <li role="none"><a role="menuitem" href="/terms" target="_blank" rel="noopener">{session.me.terms.title}</a></li>
           {/if}
-          <li role="none"><a role="menuitem" href="/app/">Classic web viewer</a></li>
+          <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
           <li role="none"><button role="menuitem" onclick={signOut}>Sign out</button></li>
         </ul>
       {/if}

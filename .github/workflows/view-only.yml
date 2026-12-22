@@ -56,10 +56,10 @@ jobs:
         working-directory: deploy/cloudflare
       - name: Build the web viewer and the docs
         run: |
-          (cd crates/patina-app && trunk build --release)
+          scripts/build-web.sh
           mdbook build
-          rm -rf deploy/cloudflare/public/app deploy/cloudflare/public/docs
-          cp -r crates/patina-app/dist deploy/cloudflare/public/app
+          rm -rf deploy/cloudflare/public/docs
+          deploy/cloudflare/scripts/app.sh crates/patina-app/dist deploy/cloudflare/public/app
           cp -r target/book deploy/cloudflare/public/docs
       - name: Configure
         working-directory: deploy/cloudflare

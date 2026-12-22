@@ -75,11 +75,24 @@ project has several slides, the title names the slide's part of the project
 name ("ORION colorectal cancer: H&E"). A multiplex slide's picture is drawn
 from its channels. The live slide zooms with Ctrl or ⌘ and the scroll wheel
 (or a trackpad pinch), so plain scrolling moves the page past it. A card opens its
-slide in the web viewer with the viewer's own address,
-`/app/#project=ID&slide=ID` (see [the browser build](web.md)).
+slide in the web viewer, `/app/#/projects/ID/slides/ID`, on a laptop or a
+phone alike.
 
-Phones, and small tablets, get the quick look instead
-(`public/look/`, `/look/#PROJECT/SLIDE`): a small pan-and-zoom viewer with
+`/app/` on the site is the HTML shell around the wasm viewer (see [the
+browser build](web.md)), laid out by `deploy/cloudflare/scripts/app.sh`:
+the shell's page is `/app/index.html`, and trunk's page, the classic
+viewer drawn wholly in egui, moves to `/app/classic.html` (the shell's
+menu links to it). On a view-only site the shell asks nobody to sign in
+and offers only what changes nothing: the Look, Cells and Compare tasks,
+without Annotate, Review, the cell detector, or renaming and deleting
+annotations. Links made for the classic viewer
+(`/app/#project=ID&slide=ID&view=X,Y,ZOOM`) open the same slide in the
+shell. `e2e/shell/view-only.mjs` checks all of this against a local copy of
+the site: a published snapshot served by the Worker itself.
+
+The quick look (`public/look/`, `/look/#PROJECT/SLIDE`), which the front
+page gave phones before the viewer had a phone layout, still answers its
+old links: a small pan-and-zoom viewer with
 no dependencies, with buttons for the project's other slides. It reads the
 same tiles as the web viewer and draws a coarser level where a finer tile
 is not on the site. A multiplex slide shows up to four channels, picked by
@@ -90,7 +103,7 @@ draws the slide's annotations and, for a slide with detections, a density
 map of where the cells are: `publish-static` writes
 `{slide}/detections/density` (cell counts on a grid of about 200 squares
 across), since a phone cannot load a whole detections file. One button
-hides them. The web viewer itself is not built for phone screens yet.
+hides them.
 
 ### Without a computer of your own
 
@@ -111,7 +124,8 @@ description. Multiplex slides are saved with the quick look's four
 channels as their display, so the web viewer opens them the same way
 rather than with every channel on.
 
-Shared links (`/app/#project=ID&slide=ID`, `/look/#ID/ID`) hold those
+Shared links (`/app/#/projects/ID/slides/ID`, the older
+`/app/#project=ID&slide=ID`, `/look/#ID/ID`) hold those
 ids, so they keep working from one publish to the next. The project is
 made with the id in the list; a slide's id is its place in the order the
 project's slides were added, and the run stops before publishing if a

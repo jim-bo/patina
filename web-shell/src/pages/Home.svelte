@@ -4,7 +4,7 @@
   // /api/v1/home, so it shows before any wasm loads.
   import { api, thumbnail } from "../lib/api.js";
   import { href } from "../lib/router.svelte.js";
-  import { session, displayName, isGuest } from "../lib/session.svelte.js";
+  import { session, displayName, isGuest, viewOnly } from "../lib/session.svelte.js";
 
   let { projects } = $props();
   let home = $state(null);
@@ -12,6 +12,8 @@
   let filter = $state("");
 
   $effect(() => {
+    // A view-only site keeps no one's recent slides.
+    if (viewOnly()) return;
     api("/home")
       .then((h) => (home = h))
       .catch(() => (home = null));
@@ -57,7 +59,7 @@
   <div class="hello">
     <h1>Home</h1>
     <p class="muted">
-      {[session.server?.name ?? home?.server, displayName() && `signed in as ${displayName()}`, isGuest() && "guest account"]
+      {[session.server?.name ?? home?.server, displayName() && `signed in as ${displayName()}`, isGuest() && "guest account", viewOnly() && "view only: look at anything, change nothing"]
         .filter(Boolean)
         .join(" · ")}
     </p>
