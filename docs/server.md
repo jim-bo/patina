@@ -404,7 +404,7 @@ with `get_tile` are recorded too. `GET .../slides/{s}/views` (MCP
 and of a band along its edge (5% of the shorter side, where writing often
 is), that was seen at each zoom or finer. `um_per_px` or `downsample` asks
 for one zoom, `channel` counts only views that showed that channel, and
-`since` only later ones. Looking at a slide in the desktop app or a browser
+`since` (a time with `Z` or an offset) only later ones. Looking at a slide in the desktop app or a browser
 is not recorded, so this measures what an agent was shown, not what a
 person has seen.
 

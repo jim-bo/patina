@@ -344,7 +344,7 @@ can be finished in the desktop viewer and the other way round.
 | --- | --- | --- |
 | `GET /api/v1/projects/{p}/review?tag=` | `review_status` | Every queue slide in order with its decision, note, who and when; counts per decision; the next undecided slide |
 | `POST .../review/start` | `review_start` | `tag`, `reshuffle`: fix the queue order (slides with a place keep it, new ones follow by name) |
-| `POST .../review/decide` | `review_decide` | `slide` (id, or a name unique in the queue), `decision`, optional `note` and `tag`; returns the queue with the next undecided slide |
+| `POST .../review/decide` | `review_decide` | `slide` (id, or a name unique in the queue), `decision`, optional `note` and `tag`; returns the queue with the next undecided slide (over `/mcp`: the counts and the next slide only) |
 | `GET .../review/export?tag=` | `review_export` | `csv`: the decisions as above; `redactions`: the `Redact` regions as one FeatureCollection |
 | `POST .../review/candidates` | `review_import_candidates` | `slides`: slide id or name to GeoJSON (a FeatureCollection, a Feature or a list); replaces each slide's earlier `Candidate` boxes |
 | `GET .../review/sheet?slide=` | `review_sheet` | One slide's decision sheet, as `review.sheet` returns it |

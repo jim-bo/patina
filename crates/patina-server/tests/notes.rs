@@ -256,7 +256,19 @@ fn agents_post_notes_through_the_server_mcp() {
     );
     assert!(!err, "{out}");
     let id = out["applied"]["id"].as_str().unwrap().to_owned();
-    let note = &out["notes"]["notes"][0];
+    // Just this note: list_notes has everyone's.
+    assert!(out.get("notes").is_none(), "{out}");
+    let list = |lab: &Lab| {
+        mcp(
+            lab,
+            "alice",
+            "list_notes",
+            json!({"project": lab.project, "slide": lab.slide}),
+        )
+        .1
+    };
+    let listed = list(&lab);
+    let note = &listed["notes"][0];
     assert_eq!(note["session"], session.as_str());
     assert_eq!(note["anchor"]["rect"], json!([100.0, 200.0, 150.0, 240.0]));
     assert_eq!(note["author"], "Claude Code");
@@ -277,6 +289,17 @@ fn agents_post_notes_through_the_server_mcp() {
         with(json!({"text": "x", "region": [0, 0, 10, 10], "point": [1, 1]})),
     );
     assert!(err, "{out}");
+    // Nobody would see a pin off the slide.
+    let (err, out) = mcp(
+        &lab,
+        "alice",
+        "post_note",
+        with(json!({"text": "x", "region": [9e8, 0, 10, 10]})),
+    );
+    assert!(
+        err && out.to_string().contains("outside the slide"),
+        "{out}"
+    );
     let (err, out) = mcp(
         &lab,
         "alice",
@@ -284,7 +307,8 @@ fn agents_post_notes_through_the_server_mcp() {
         with(json!({"id": id, "confidence": null, "text": "Atypical cells, two foci"})),
     );
     assert!(!err, "{out}");
-    assert!(out["notes"]["notes"][0]["confidence"].is_null(), "{out}");
+    let listed = list(&lab);
+    assert!(listed["notes"][0]["confidence"].is_null(), "{listed}");
     let (err, out) = mcp(
         &lab,
         "alice",
@@ -326,7 +350,7 @@ fn a_person_pauses_an_agent_and_it_waits_for_them() {
     assert!(!err, "{out}");
     let question = out["applied"]["id"].as_str().unwrap().to_owned();
     let session = out["applied"]["session"].as_str().unwrap().to_owned();
-    let rev = out["notes"]["rev"].as_u64().unwrap();
+    let rev = out["rev"].as_u64().unwrap();
 
     // Nothing yet: the wait times out.
     let (err, out) = mcp(

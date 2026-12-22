@@ -12,8 +12,11 @@ only, not for diagnosis.
   most 20,000 files. If it finds several series, the largest opens and the
   others are in the list at the top left. A single file opens its own series.
 - Slices are put in order by their position in the patient, not by file name
-  or instance number. Scout and localizer images that share the series are
-  left out.
+  or instance number.
+- A series that holds several orientations or image sizes (axial, coronal and
+  sagittal reformats, say) shows as one entry for each in the list. Up to three
+  images of another orientation or size, usually scouts, are left out; the
+  corner of the view says how many.
 - DICOM whole-slide images (pathology) still open as slides.
 
 ## Moving around

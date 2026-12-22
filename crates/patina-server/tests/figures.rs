@@ -548,7 +548,7 @@ fn an_agent_builds_and_exports_a_figure_from_project_slides() {
     let e = call(&t, carol.token(), "list_figures", json!({"project": p}));
     assert_eq!(e["isError"], true, "{e}");
     let e = err(&call(&t, carol.token(), "export_figure", fig(json!({}))));
-    assert!(e.starts_with("project "), "{e}");
+    assert!(e.starts_with("not found: project "), "{e}");
 
     // A panel shows only a slide of its own project: ids are the
     // project's, and the figure is read through the project.

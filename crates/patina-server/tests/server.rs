@@ -460,7 +460,11 @@ fn a_server_project_organises_like_a_local_one() {
     assert!(b!(alice.list_datasets(&p)).unwrap().is_empty());
 
     // Thumbnails and display settings.
-    assert_eq!(b!(alice.thumbnail(&p, &s)).unwrap(), None);
+    // The server makes one when the app has not yet.
+    let made = b!(alice.thumbnail(&p, &s)).unwrap().unwrap();
+    let img = image::load_from_memory(&made).unwrap();
+    assert_eq!(img.width().max(img.height()), 256);
+    assert!(b!(alice.get_slide(&p, &s)).unwrap().has_thumbnail);
     let png = b"\x89PNG\r\n\x1a\nnot really".to_vec();
     b!(alice.set_thumbnail(&p, &s, &png)).unwrap();
     assert_eq!(b!(alice.thumbnail(&p, &s)).unwrap(), Some(png));

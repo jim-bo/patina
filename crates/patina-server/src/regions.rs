@@ -36,7 +36,7 @@ use serde_json::{Value, json};
 
 use crate::db::ViewRow;
 use crate::error::{ApiError, ApiResult};
-use crate::server::{AGENT_HEADER, Caller, Server, St, open_cached, p_id};
+use crate::server::{AGENT_HEADER, Caller, Handle, Server, St, open_cached, p_id};
 
 /// Longest side of a picture when `max_size` is left out.
 pub const DEFAULT_SIZE: u32 = 1024;
@@ -190,10 +190,10 @@ fn read_averaged(
     let (w, h) = (w as usize, h as usize);
     if (w * k) as f64 * (h * k) as f64 * nch as f64 > MAX_SAMPLES {
         return Err(ApiError::bad(format!(
-            "this slide has no smaller pyramid level to read this from ({} is the nearest, and the picture needs {ds:.1}x): ask for a smaller region{}",
+            "this slide has no smaller pyramid level to read this from ({} is the nearest, and the picture needs {ds:.1}x): ask for a smaller region or a smaller max_size{}",
             format_args!("{:.1}x", level.downsample),
             if nch > 1 && !info.channels.is_rgb() {
-                " or fewer channels"
+                ", or fewer channels"
             } else {
                 ""
             }
@@ -535,6 +535,99 @@ fn render(
     Ok((out, ds, channels))
 }
 
+/// Longest side of a thumbnail the server makes, as the app's.
+const THUMB_PX: u32 = 256;
+/// How long a request waits for its turn to make a thumbnail.
+const THUMB_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// A slide's thumbnail: the stored one, or else one made now and stored, so
+/// a project nobody opened in the app has covers too. `None` when the slide
+/// can't be read at that size, or too many are being made. Only a few are
+/// made at once, and a slide that failed is not tried again for a while.
+pub(crate) async fn thumbnail(
+    st: &Arc<Server>,
+    h: &Handle,
+    slide: &str,
+) -> ApiResult<Option<Vec<u8>>> {
+    let pid = p_id(h);
+    if let Some(png) = h.store.thumbnail(&pid, &slide.to_owned()).await? {
+        return Ok(Some(png));
+    }
+    let slide = h.store.get_slide(&pid, &slide.to_owned()).await?;
+    if st.thumbs.failed.contains_key(&slide.uri) {
+        return Ok(None);
+    }
+    let Ok(Ok(_turn)) = tokio::time::timeout(THUMB_WAIT, st.thumbs.turns.acquire()).await else {
+        return Ok(None);
+    };
+    // Someone else may have made it while this one waited.
+    if let Some(png) = h.store.thumbnail(&pid, &slide.id).await? {
+        return Ok(Some(png));
+    }
+    let made = async {
+        let (uri, src) = open_cached(st, slide.uri.clone()).await?;
+        let info = src.info().clone();
+        let saved = h.store.load_display(&pid, &slide.id).await?;
+        let saved = if info.channels.is_rgb() {
+            Saved::Rgb(saved.map_or(DisplayAdjust::IDENTITY, |d| d.adjust))
+        } else {
+            Saved::Channels(saved.map(|d| d.channels))
+        };
+        let names = channel_names(&slide, &info);
+        let body = RegionBody {
+            region: None,
+            annotation: None,
+            max_size: Some(THUMB_PX),
+            channels: None,
+            contrast: Contrast::Saved,
+            format: Some(Encoding::Png),
+        };
+        let whole = [0.0, 0.0, info.width() as f64, info.height() as f64];
+        let st = st.clone();
+        let (out, ..) = tokio::task::spawn_blocking(move || {
+            render(&st, &uri, src.as_ref(), &names, saved, whole, &body)
+        })
+        .await
+        .map_err(ApiError::internal)??;
+        base64::engine::general_purpose::STANDARD
+            .decode(out["file_base64"].as_str().unwrap_or_default())
+            .map_err(ApiError::internal)
+    }
+    .await;
+    match made {
+        Ok(png) => {
+            // One it can't keep is still good to show.
+            if let Err(e) = h.store.set_thumbnail(&pid, &slide.id, &png).await {
+                log::warn!("keeping the thumbnail of slide {}: {e}", slide.id);
+            }
+            Ok(Some(png))
+        }
+        Err(e) => {
+            log::info!("no thumbnail for slide {}: {e:?}", slide.id);
+            st.thumbs.failed.insert(slide.uri, ());
+            Ok(None)
+        }
+    }
+}
+
+/// Thumbnails being made: turns, and the slides (by URI) that failed.
+pub(crate) struct Thumbs {
+    turns: tokio::sync::Semaphore,
+    failed: moka::sync::Cache<String, ()>,
+}
+
+impl Default for Thumbs {
+    fn default() -> Self {
+        Self {
+            turns: tokio::sync::Semaphore::new(2),
+            failed: moka::sync::Cache::builder()
+                .max_capacity(10_000)
+                .time_to_live(std::time::Duration::from_secs(600))
+                .build(),
+        }
+    }
+}
+
 /// Microns per level-0 pixel: the project's own setting, else the file's.
 fn scan_um(slide: &Slide, info: &SlideInfo) -> Option<f64> {
     slide.pixel_size.map(|p| p[0]).or(info.microns_per_pixel)
@@ -718,12 +811,20 @@ pub(crate) async fn slide_views(
             })
         }
     };
+    let since = match &q.since {
+        None => None,
+        Some(s) => Some(patina_core::time::parse_time(s).ok_or_else(|| {
+            ApiError::bad(format!(
+                "since is a time such as 2026-12-22T15:04:05Z or 2026-12-22T10:04:05-05:00, not {s:?}"
+            ))
+        })?),
+    };
     if q.grid.is_some_and(|n| !(1..=GRID_MAX).contains(&n)) {
         return Err(ApiError::bad(format!("grid is 1 to {GRID_MAX}")));
     }
     let long = q.grid;
     let mut rows = st.db.views(&p, &slide.id)?;
-    if let Some(since) = &q.since {
+    if let Some(since) = since.map(patina_core::time::rfc3339) {
         rows.retain(|r| r.at.as_str() >= since.as_str());
     }
     if let Some(i) = channel {

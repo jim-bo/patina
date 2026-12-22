@@ -91,7 +91,7 @@ pub struct Job {
 
 fn state_name(s: &str) -> &'static str {
     match s {
-        "running" => "running",
+        "running" | "cancelling" => "running",
         "done" => "done",
         "failed" => "failed",
         "cancelled" => "cancelled",
@@ -223,6 +223,10 @@ impl Jobs {
             progress.set_total(r.total);
             progress.set_done(r.done);
             progress.set_message(r.message.clone());
+            // Cancelled, but not stopped yet when the server went down.
+            if r.state == "cancelling" {
+                progress.cancel();
+            }
             let live = matches!(state, "queued" | "running");
             let job = Arc::new(Job {
                 id: r.id,
@@ -263,6 +267,11 @@ impl Jobs {
     pub fn resume(self: &Arc<Self>, rebuild: impl Fn(&Job) -> Option<Work>) {
         let list = std::mem::take(&mut *self.interrupted.lock().expect("jobs"));
         for job in list {
+            if job.progress.cancelled() {
+                finish(&job, Instant::now(), Err(CANCELLED.into()));
+                self.save(&job);
+                continue;
+            }
             match rebuild(&job) {
                 Some(work) => {
                     {
@@ -428,13 +437,16 @@ impl Jobs {
         )
     }
 
-    /// Cancel a job. A queued worker job is cancelled at once; anything
-    /// running stops at its next check (a worker hears at its next report).
+    /// Cancel a job. A queued job is cancelled at once; anything running
+    /// stops at its next check (a worker hears at its next report).
     pub fn cancel(&self, job: &Job) {
         job.cancel();
-        if job.remote && job.state() == "queued" {
+        if job.state() == "queued" {
             finish(job, Instant::now(), Err(CANCELLED.into()));
             self.finished(job);
+        } else if job.state() == "running" {
+            // Kept, so a restart before the job stops does not forget it.
+            self.save(job);
         }
     }
 
@@ -636,6 +648,10 @@ fn worker(jobs: Weak<Jobs>) {
             q.pop_front()
         };
         let Some((job, work)) = next else { continue };
+        if job.is_finished() {
+            // Cancelled while it waited.
+            continue;
+        }
         run(&job, work, &jobs);
         if let Some(j) = jobs.upgrade() {
             j.finished(&job);
@@ -678,6 +694,8 @@ fn finish(job: &Job, t0: Instant, result: Result<Value, String>) {
     match result {
         Ok(v) => {
             st.state = "done";
+            // A worker's last report can be from well before the end.
+            job.progress.set_done(job.progress.counts().1);
             st.result = v;
         }
         Err(e) if e == CANCELLED => st.state = "cancelled",
@@ -795,18 +813,13 @@ impl Store {
     fn save(&self, job: &Job) {
         let st = job.status();
         let attempts = job.state.lock().expect("job state").attempts;
-        let state = if st.state == "cancelling" {
-            "running"
-        } else {
-            st.state.as_str()
-        };
         self.with("save a job", |c| {
             c.execute(
                 "UPDATE job SET state = ?2, finished = ?3, seconds = ?4, done = ?5, total = ?6,
                  message = ?7, result = ?8, error = ?9, worker = ?10, attempts = ?11 WHERE id = ?1",
                 params![
                     job.id,
-                    state,
+                    st.state,
                     st.finished,
                     st.seconds,
                     st.done as i64,
@@ -1120,6 +1133,31 @@ mod tests {
             jobs.complete(&c.id, "w1", Ok(Value::Null)).is_err(),
             "only once"
         );
+    }
+
+    #[test]
+    fn a_restart_does_not_forget_a_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("jobs.db");
+        let (a, b) = {
+            let jobs = Jobs::open(1, &db).unwrap();
+            let a = jobs.submit_remote(remote_spec("archive"));
+            let b = jobs.submit_remote(remote_spec("archive"));
+            jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+            jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+            jobs.cancel(&a);
+            (a.id.clone(), b.id.clone())
+        };
+        let jobs = Jobs::open(1, &db).unwrap();
+        assert_eq!(jobs.get(&a).unwrap().status().state, "cancelling");
+        assert_eq!(jobs.get(&b).unwrap().status().state, "running");
+        // The worker, still going, is told to stop.
+        assert!(jobs.report(&a, "w1", 1, 4, None).unwrap());
+        assert!(!jobs.report(&b, "w1", 1, 4, None).unwrap());
+        // Its last report was at 1 of 4; done is done.
+        jobs.complete(&b, "w1", Ok(Value::Null)).unwrap();
+        let s = jobs.get(&b).unwrap().status();
+        assert_eq!((s.done, s.total), (4, 4));
     }
 
     #[test]

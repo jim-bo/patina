@@ -576,6 +576,14 @@ fn what_was_looked_at_is_on_record() {
         json!({"since": "2999-01-01T00:00:00Z"}),
     );
     assert_eq!(ok(&v)["total"], 0);
+    // An offset is taken into account, and anything else is refused, not
+    // read as "nothing seen since".
+    let now = patina_core::time::now_secs().unwrap();
+    let east = patina_core::time::rfc3339(now + 9 * 3600 - 600).replace('Z', "+09:00");
+    let v = tool("viewed_regions", &ids[1], json!({"since": east}));
+    assert_eq!(ok(&v)["total"], 1);
+    let v = tool("viewed_regions", &ids[1], json!({"since": "yesterday"}));
+    assert_eq!(v["isError"], true, "{v}");
 
     // Each look is in the audit log, and the record can't be changed.
     let log = t.server.db.audit_log(Some(&p), None, 100).unwrap();
