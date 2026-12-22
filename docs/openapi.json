@@ -4444,6 +4444,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "grid",
+            "in": "query",
+            "description": "Also return the slide as cells, this many along its long edge (1 to 512), each with the finest downsample it was seen at, or null",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -4520,6 +4530,85 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SignOffCleanBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/review/approve-case": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Sign off every slide of a case in one step (a person's step)",
+        "operationId": "approve_case",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveCaseBody"
               }
             }
           },
@@ -12790,6 +12879,31 @@
           "agent": {
             "type": "boolean",
             "description": "An agent answers, not a person (the MCP tool `answer_step` always\nsays so). Only steps a template opens to agents\n(`sign_off = \"any\"`) take it; the record says an agent answered."
+          }
+        }
+      },
+      "ApproveCaseBody": {
+        "type": "object",
+        "required": [
+          "case",
+          "slides"
+        ],
+        "properties": {
+          "case": {
+            "type": "string"
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The case's slides as the person was shown them, by id (at most\n1000). Refused when the case holds others now."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

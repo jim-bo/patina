@@ -1142,6 +1142,7 @@ pub fn sign_off(
     ));
     // A new sign-off starts any second check afresh.
     pairs.push((KEY_SECOND.to_owned(), String::new()));
+    pairs.push((crate::case_approval::KEY_APPROVED.to_owned(), String::new()));
     Ok((o.status, pairs))
 }
 

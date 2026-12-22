@@ -602,6 +602,169 @@ fn a_missing_rules_file_stops_the_server() {
     patina_server::oidc::ServerFile::load(&f).unwrap();
 }
 
+/// Approve case: a person takes the agent's suggestions and signs off the
+/// whole case in one call, or nothing at all; an agent never can.
+#[test]
+fn a_person_approves_a_whole_case_and_an_agent_never() {
+    use patina_core::project::ProjectStore;
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let paths: Vec<String> = ["A1.ome.zarr", "A2.ome.zarr", "A3.ome.zarr"]
+        .iter()
+        .map(|n| tiny_zarr(&root, n))
+        .collect();
+    let roots = vec![root.clone()];
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: roots,
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let at = alice.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "T", "group": "lab"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let slides: Vec<Value> = paths
+        .iter()
+        .map(|p| json!({"path": p, "case": "A"}))
+        .collect();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": slides}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    let clean = json!({"checked_at": "2026-12-18T10:00:00Z", "findings": [], "regions": []});
+    let marked = json!({"checked_at": "2026-12-18T10:00:00Z",
+        "findings": [{"location": "image/overview/ink[0]", "kind": "pen-mark", "severity": "low"}],
+        "regions": [{"image": "slide", "kind": "ink", "bbox": [1, 1, 5, 5], "excerpt": ""}]});
+    let report = |id: &String, r: &Value| {
+        pollster::block_on(alice.set_metadata(
+            &p,
+            std::slice::from_ref(id),
+            "phi",
+            &[("PHI report".to_owned(), r.to_string())],
+        ))
+        .unwrap();
+    };
+    for (id, r) in ids.iter().zip([&clean, &clean, &marked]) {
+        report(id, r);
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let approve = |slides: &[String], as_agent: bool| -> (u16, Value) {
+        let mut req = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!("{}/api/v1/projects/{p}/review/approve-case", t.url))
+            .header("authorization", format!("Bearer {at}"))
+            .header("content-type", "application/json");
+        if as_agent {
+            req = req.header("x-patina-agent", "1");
+        }
+        let body = json!({"case": "A", "slides": slides}).to_string();
+        let mut resp = agent.run(req.body(body).unwrap()).unwrap();
+        let bytes = resp.body_mut().read_to_vec().unwrap();
+        (
+            resp.status().as_u16(),
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    };
+    let certified = || {
+        pollster::block_on(ProjectStore::phi_states(&alice, &p))
+            .unwrap()
+            .iter()
+            .filter(|s| s.phi == "deidentified")
+            .count()
+    };
+
+    // The pen mark has no answer and no suggestion: nothing is signed off.
+    let (code, v) = approve(&ids, false);
+    assert_eq!(code, 400, "{v}");
+    assert!(v.to_string().contains("needs an answer"), "{v}");
+    // A slide the person was not shown is refused too.
+    let (code, v) = approve(&ids[..2], false);
+    assert_eq!(code, 400, "{v}");
+    assert!(v.to_string().contains("not shown"), "{v}");
+    assert_eq!(certified(), 0);
+
+    let suggest = |answer: &str| {
+        ok(&call(
+            &t,
+            at,
+            "suggest_answers",
+            json!({"project": p, "slide": ids[2], "suggestions": [
+                {"key": "mark:phi-0", "answer": answer, "why": "a small ring"}
+            ]}),
+        ))
+        .clone()
+    };
+    // Something to remove: not for one key.
+    suggest("redact");
+    let (code, v) = approve(&ids, false);
+    assert_eq!(code, 400, "{v}");
+    suggest("pen_mark");
+    assert_eq!(approve(&ids, true).0, 403);
+    assert_eq!(certified(), 0);
+
+    // A file changed since its check stops the case.
+    let mut moved = clean.clone();
+    moved["file"] =
+        serde_json::to_value(patina_phi::fingerprint(std::path::Path::new(&paths[0]))).unwrap();
+    report(&ids[0], &moved);
+    let attrs = std::path::Path::new(&paths[0]).join(".zattrs");
+    let before = std::fs::read(&attrs).unwrap();
+    std::fs::write(&attrs, b"{}").unwrap();
+    let (code, v) = approve(&ids, false);
+    assert_eq!(code, 400, "{v}");
+    assert!(v.to_string().contains("changed"), "{v}");
+    assert_eq!(certified(), 0);
+    std::fs::write(&attrs, before).unwrap();
+    report(&ids[0], &clean);
+
+    let (code, v) = approve(&ids, false);
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(
+        (&v["signed"], &v["accepted"]),
+        (&json!(3), &json!(1)),
+        "{v}"
+    );
+    assert_eq!(certified(), 3);
+    let log = call(&t, at, "audit_log", json!({"project": p})).to_string();
+    assert_eq!(log.matches("case_approval").count(), 3, "{log}");
+    // Again: all signed off already.
+    let (_, v) = approve(&ids, false);
+    assert_eq!(
+        (&v["signed"], &v["already_signed_off"]),
+        (&json!(0), &json!(3))
+    );
+}
+
 /// Triage over MCP: an agent suggests answers (which stay suggestions)
 /// and may not sign off; a person signs off the slides with nothing found
 /// in one call, and the slide with a finding is left for its own sheet.

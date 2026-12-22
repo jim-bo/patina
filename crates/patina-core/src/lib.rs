@@ -17,6 +17,7 @@ pub mod analysis;
 pub mod annotation;
 pub mod args;
 pub mod cache;
+pub mod case_approval;
 pub mod channels;
 pub mod coverage;
 pub mod detection;

@@ -131,6 +131,9 @@ as signer and in the audit log. Slides with any finding, not checked,
 checked under older rules, already signed off, or that an agent's triage
 put above `none` are skipped with the reason. It is a person's step: agents are refused.
 
+A whole case with nothing to remove can be signed off with one key: see
+[Approve case](review-mode.md#approve-case).
+
 Sign-off is the only way a person sets `deidentified`, and only a person
 signs off: agents and scripts can read the sheet (`review.sheet`, and
 `review_sheet` on a server) but `review.answer`, `review.sign-off` and
@@ -349,6 +352,7 @@ can be finished in the desktop viewer and the other way round.
 | `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
 | `POST .../review/suggest` | `suggest_answers` | `slide`, `suggestions`: `{key, answer, why}`; suggested answers the reviewer accepts or overrules; audited as `review_suggest` |
 | `POST .../review/triage` | `suggest_triage` | `slides`: `{slide, tier, why}` (at most 200), `case` with `summary`, optional `case_tier`; `agent`, `model`, optional `prompt_version`; all or nothing; audited as `review_triage` per slide and `review_case_triage` |
+| `POST .../review/approve-case` | (none) | `case`, `slides` (as the person was shown them), optional `note`: take the standing suggestions and sign off every slide of the case, or none; refused to agents; each audited as `review_sign_off` with `case_approval: true` |
 | `POST .../review/sign-off-clean` | (none) | `slides` (at most 1000), optional `note`: sign off those whose check found nothing; refused to agents; each audited as `review_sign_off` with `clean: true` |
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
 | `POST .../review/copy` | (none) | `slide`: make a de-identified copy of a signed-off slide in the server's data folder and add it to the project as `deidentified`; needs the right to organise; audited as `review_copy`. The reply names the file, never the folder |
