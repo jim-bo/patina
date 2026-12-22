@@ -591,12 +591,12 @@ fn home_shows_what_to_do_next() {
     assert!(b.contains("Biopsies") && b.contains("Recent slides"));
     assert!(b.contains(&format!("/home/thumbnails/{}/{}", p.info.id, slides[1])));
     assert!(page.header("content-security-policy").is_some());
-    // A slide with no thumbnail yet gets a placeholder; strangers get nothing.
+    // The server makes a cover the app has not made; strangers get nothing.
     let th = get(
         &format!("{}/home/thumbnails/{}/{}", t.url, p.info.id, slides[1]),
         Some(&cookies),
     );
-    assert_eq!(th.header("content-type"), Some("image/svg+xml"));
+    assert_eq!(th.header("content-type"), Some("image/png"));
     let bobs = sign_in(&t, "bob");
     let th = get(
         &format!("{}/home/thumbnails/{}/{}", t.url, p.info.id, slides[1]),

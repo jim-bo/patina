@@ -484,7 +484,7 @@ fn stores_retrieves_and_guards_a_study() {
     );
     assert_eq!(r.status, 404);
 
-    // Metadata: DICOM JSON, one object per instance, no pixel data.
+    // Metadata: DICOM JSON, one object per instance, Pixel Data by reference.
     let r = send(
         "GET",
         &url(
@@ -504,7 +504,13 @@ fn stores_retrieves_and_guards_a_study() {
         assert_eq!(first(m, "0020000D"), STUDY);
         assert_eq!(first(m, "0020000E"), SERIES_A);
         assert_eq!(first(m, "00080060"), "CT");
-        assert!(m.get("7FE00010").is_none());
+        let pixels = &m["7FE00010"];
+        assert!(pixels.get("InlineBinary").is_none());
+        let uri = pixels["BulkDataURI"].as_str().unwrap();
+        assert!(
+            uri.starts_with("http://") && uri.ends_with("/bulk/7fe00010"),
+            "{uri}"
+        );
     }
 
     // Frames and rendered images, as viewers ask for them.
@@ -568,6 +574,54 @@ fn stores_retrieves_and_guards_a_study() {
         .status,
         406
     );
+    // Bulk data: what the metadata's BulkDataURI points at.
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("{inst}/bulk/7FE00010")),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(split(&r.content_type, &r.body), frames);
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("{inst}/bulk/00100020")),
+        Some(&alice),
+        Some("application/octet-stream"),
+        None,
+    );
+    assert_eq!(r.content_type, "application/octet-stream");
+    assert_eq!(
+        String::from_utf8_lossy(&r.body).trim_end_matches(['\0', ' ']),
+        "PHANTOM-001"
+    );
+    for (rest, accept, status) in [
+        ("bulk/7fe0", None, 400),
+        ("bulk/00431028", None, 404),
+        ("bulk/7fe00010", Some("image/png"), 406),
+    ] {
+        let r = send(
+            "GET",
+            &url(&lab, &lab.project, &format!("{inst}/{rest}")),
+            Some(&alice),
+            accept,
+            None,
+        );
+        assert_eq!(r.status, status, "{rest}");
+    }
+    assert_eq!(
+        send(
+            "GET",
+            &url(&lab, &lab.other, &format!("{inst}/bulk/7fe00010")),
+            Some(&alice),
+            None,
+            None
+        )
+        .status,
+        404
+    );
+
     let r = send(
         "GET",
         &url(&lab, &lab.project, &format!("{inst}/rendered")),
@@ -715,8 +769,8 @@ fn stores_retrieves_and_guards_a_study() {
 }
 
 /// The parts of an Orthanc or Patina metadata answer that should agree:
-/// every attribute with a value, by SOP Instance UID. Binary values are
-/// left out (Orthanc sends large ones as BulkDataURI, Patina inline). DS
+/// every attribute with a value, by SOP Instance UID, and every binary
+/// one by where its BulkDataURI points under the instance. DS
 /// and IS values are compared as numbers: Patina writes JSON numbers, as
 /// DICOMweb plugin 1.16 does, while plugin 1.22 writes the strings.
 fn comparable(items: &Value) -> BTreeMap<String, BTreeMap<String, Value>> {
@@ -729,12 +783,20 @@ fn comparable(items: &Value) -> BTreeMap<String, BTreeMap<String, Value>> {
                 .as_object()
                 .unwrap()
                 .iter()
-                .filter(|(_, a)| a.get("Value").is_some())
-                .map(|(t, a)| (t.clone(), as_numbers(a.clone())))
+                .filter(|(_, a)| a.get("Value").is_some() || a.get("BulkDataURI").is_some())
+                .map(|(t, a)| match a["BulkDataURI"].as_str() {
+                    Some(uri) => (t.clone(), Value::String(bulk_path(uri).to_owned())),
+                    None => (t.clone(), as_numbers(a.clone())),
+                })
                 .collect();
             (first(m, "00080018"), attrs)
         })
         .collect()
+}
+
+/// A BulkDataURI from `studies/` on, the same on both servers.
+fn bulk_path(uri: &str) -> &str {
+    &uri[uri.find("/studies/").expect("an absolute WADO-RS URL") + 1..]
 }
 
 fn as_numbers(mut a: Value) -> Value {
@@ -829,6 +891,29 @@ fn answers_as_orthanc_does() {
                 assert!(
                     theirs.contains_key(tag),
                     "{rest}: {sop}: only Patina has {tag}"
+                );
+            }
+            // The bulk data the references point at.
+            for path in ours.values().filter_map(Value::as_str) {
+                let ours = send(
+                    "GET",
+                    &url(&lab, &lab.project, path),
+                    Some(&alice),
+                    None,
+                    None,
+                );
+                let theirs = send(
+                    "GET",
+                    &format!("{orthanc}/dicom-web/{path}"),
+                    None,
+                    None,
+                    None,
+                );
+                assert_eq!((ours.status, theirs.status), (200, 200), "{path}");
+                assert_eq!(
+                    split(&ours.content_type, &ours.body),
+                    split(&theirs.content_type, &theirs.body),
+                    "{path}"
                 );
             }
         }

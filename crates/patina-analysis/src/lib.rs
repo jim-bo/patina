@@ -31,6 +31,7 @@ pub mod compartments;
 pub mod cpsam;
 pub mod detect;
 pub mod detect_cellpose;
+pub mod device;
 pub mod fetch;
 pub mod image;
 pub mod measure;

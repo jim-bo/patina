@@ -226,13 +226,16 @@ impl SeriesView {
             .is_ok_and(|s| s.iter().all(Option::is_some))
     }
 
+    /// Why the slice on screen could not be read, if it could not.
     fn failed(&self) -> Option<String> {
-        self.loaded.slots.lock().ok().and_then(|s| {
-            s.iter().find_map(|x| match x {
-                Some(Err(e)) => Some(e.clone()),
+        self.loaded
+            .slots
+            .lock()
+            .ok()
+            .and_then(|s| match s.get(self.index) {
+                Some(Some(Err(e))) => Some(e.clone()),
                 _ => None,
             })
-        })
     }
 
     pub fn set_index(&mut self, k: i64) {
@@ -319,6 +322,7 @@ impl SeriesView {
                 "label": x.label(),
                 "modality": x.modality,
                 "description": x.description,
+                "plane": x.plane(),
                 "slices": x.slices.len(),
                 "series_instance_uid": x.series_instance_uid,
             })).collect::<Vec<_>>(),
@@ -552,27 +556,9 @@ impl SeriesView {
         // Input: wheel for slices, Ctrl/Cmd+wheel or right drag to zoom,
         // left drag for window/level, middle or Shift+left drag to pan.
         let n = self.len();
-        if resp.hovered() {
-            let (scroll, zoom, cmd) = ui.input(|i| {
-                (
-                    i.smooth_scroll_delta().y,
-                    i.zoom_delta(),
-                    i.modifiers.command,
-                )
-            });
-            if zoom != 1.0 {
-                self.zoom = (self.zoom * zoom).clamp(0.1, 32.0);
-            } else if !cmd && scroll != 0.0 {
-                self.scroll += scroll;
-                while self.scroll >= SCROLL_PER_SLICE {
-                    self.scroll -= SCROLL_PER_SLICE;
-                    self.set_index(self.index as i64 - 1);
-                }
-                while self.scroll <= -SCROLL_PER_SLICE {
-                    self.scroll += SCROLL_PER_SLICE;
-                    self.set_index(self.index as i64 + 1);
-                }
-            }
+        // Keys work wherever the pointer is (just after a click on a window
+        // preset, say), unless something else has the keyboard.
+        if ui.ctx().memory(|m| m.focused().is_none()) {
             let keys = ui.input(|i| {
                 let k = |key| i.key_pressed(key);
                 (
@@ -593,6 +579,28 @@ impl SeriesView {
             }
             if keys.3 {
                 self.set_index(n as i64 - 1);
+            }
+        }
+        if resp.hovered() {
+            let (scroll, zoom, cmd) = ui.input(|i| {
+                (
+                    i.smooth_scroll_delta().y,
+                    i.zoom_delta(),
+                    i.modifiers.command,
+                )
+            });
+            if zoom != 1.0 {
+                self.zoom = (self.zoom * zoom).clamp(0.1, 32.0);
+            } else if !cmd && scroll != 0.0 {
+                self.scroll += scroll;
+                while self.scroll >= SCROLL_PER_SLICE {
+                    self.scroll -= SCROLL_PER_SLICE;
+                    self.set_index(self.index as i64 - 1);
+                }
+                while self.scroll <= -SCROLL_PER_SLICE {
+                    self.scroll += SCROLL_PER_SLICE;
+                    self.set_index(self.index as i64 + 1);
+                }
             }
         }
         let shift = ui.input(|i| i.modifiers.shift);
@@ -663,6 +671,9 @@ impl SeriesView {
         if !s.description.is_empty() {
             tl.push(s.description.clone());
         }
+        if s.several {
+            tl.push(s.plane().to_owned());
+        }
         if !s.body_part.is_empty() {
             tl.push(s.body_part.clone());
         }
@@ -681,6 +692,9 @@ impl SeriesView {
             bl.push(format!("Thick: {t:.1} mm"));
         }
         bl.push(format!("{} × {}", s.cols, s.rows));
+        if s.skipped > 0 {
+            bl.push(format!("{} other images not shown", s.skipped));
+        }
         put(
             view.left_bottom() + Vec2::new(pad, -pad),
             egui::Align2::LEFT_BOTTOM,
@@ -709,8 +723,14 @@ impl SeriesView {
             let unit = if s.modality == "CT" { " HU" } else { "" };
             tr.push(format!("{v:.0}{unit}  ({x}, {y})"));
         }
-        if loaded < s.slices.len() {
+        if !self.done() {
             tr.push(format!("Loading {loaded} / {}", s.slices.len()));
+        } else if loaded < s.slices.len() {
+            tr.push(format!(
+                "{} of {} slices could not be read",
+                s.slices.len() - loaded,
+                s.slices.len()
+            ));
         }
         put(
             view.right_top() + Vec2::new(-pad, pad),
