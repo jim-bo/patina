@@ -145,6 +145,9 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 
   .strip { display: flex; gap: 6px; overflow-x: auto; flex: 1; } .strip button { display: flex; align-items: center; gap: 10px; padding: 5px 14px 5px 5px; border-radius: 9px; text-align: left; white-space: nowrap; } .strip button:hover { background: var(--raise); } .strip .now button { background: var(--acc-bg); } .strip img { width: 48px; height: 48px; }
   /* Shell additions */
+  /* (Home's project cards share the name .card: undo what they set.) */
+  .app .float.card { padding: 0; gap: 0; height: auto; border: 0; text-decoration: none; }
+  .app .float.card:hover { border: 0; }
   .app.both.canvas .card.right.float { max-height: calc(100% - 300px); }
   .anns span { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .strip img, .slides img { background: var(--raise); }
