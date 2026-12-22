@@ -45,6 +45,10 @@ ordinary tissue. The other 50 slides gave the same result as before. The
 writing here comes from a different generator than the one that check was tuned
 on, but it was tuned on tissue from the same 16 patients.
 
+After #239 was changed because of those false alarms (`3a281cc`), all 5
+planted multiplex slides are still flagged and none of the 5 clean ones is.
+That second score is not independent: these slides prompted the change.
+
 ## Limits
 
 - The writing is drawn: handwriting fonts, warped, with ink that lets light
