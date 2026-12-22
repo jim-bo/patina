@@ -6293,9 +6293,15 @@ impl ViewerApp {
             });
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Outcome so far:");
-            ui.label(&o.summary);
+        ui.scope(|ui| {
+            // Two lines of room even for a short outcome, so the longer one
+            // the last answer brings does not push Sign off down.
+            let line = ui.text_style_height(&egui::TextStyle::Body);
+            ui.set_min_height(2.0 * line + ui.spacing().item_spacing.y);
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("Outcome so far:");
+                ui.label(&o.summary);
+            });
         });
         // The same glass can be in another image of the case.
         let related = self.same_glass(slide, sheet);
@@ -10894,9 +10900,10 @@ impl State {
 
     /// Cases waiting in My work, here and on the servers.
     fn work_waiting(&self) -> usize {
-        // A step whose case is listed is counted with its case.
+        // Finished cases stay listed but wait for nothing. A step whose
+        // case is listed is counted with its case.
         let count = |w: &patina_core::work::MyWork| {
-            w.items.len()
+            w.counts.open_cases
                 + w.tasks
                     .iter()
                     .filter(|t| {

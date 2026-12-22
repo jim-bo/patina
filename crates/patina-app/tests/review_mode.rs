@@ -709,6 +709,8 @@ fn a_case_is_seen_whole_and_approved_with_one_key() {
     );
     run(&mut h, "project.close", json!({}));
     settle(&mut h);
+    // My work says what the agent saw, beside the check's findings.
+    assert!(h.query_by_label("Agent: Pen mark").is_some());
 
     run(&mut h, "work.enter", json!({ "case": "A" }));
     settle(&mut h);
