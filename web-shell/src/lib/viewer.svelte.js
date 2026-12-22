@@ -36,12 +36,18 @@ function loadScript(src) {
 
 /// Where trunk put the wasm and its loader: read from the wasm build's own
 /// index.html, so the shell needs no build step of its own to find them.
+/// trunk's page is /app/classic.html, /app/ being this shell (or /app/ on
+/// a server from before the shell was the default).
 async function findBuild() {
-  const html = await (await fetch("/app/index.html", { credentials: "same-origin" })).text();
-  const js = html.match(/from '([^']+\.js)'/)?.[1];
-  const wasm = html.match(/module_or_path: '([^']+\.wasm)'/)?.[1];
-  if (!js || !wasm) throw new Error("no wasm build at /app/");
-  return { js, wasm };
+  for (const page of ["/app/classic.html", "/app/index.html"]) {
+    const r = await fetch(page, { credentials: "same-origin" });
+    if (!r.ok) continue;
+    const html = await r.text();
+    const js = html.match(/from '([^']+\.js)'/)?.[1];
+    const wasm = html.match(/module_or_path: '([^']+\.wasm)'/)?.[1];
+    if (js && wasm) return { js, wasm };
+  }
+  throw new Error("no wasm build at /app/");
 }
 
 /// The wasm as a streaming Response that counts bytes as they arrive, so
@@ -129,8 +135,10 @@ export function startViewer(canvas) {
   return starting;
 }
 
-/// Run a registry command by id; resolves to its value or throws.
-export const run = (id, args = {}) => window.patina.run(id, args);
+/// Run a registry command by id, as the person (this page's controls are
+/// theirs); resolves to its value or throws. A viewer from before
+/// window.patina.act runs it as a script would.
+export const run = (id, args = {}) => (window.patina.act ? window.patina.act(id, args) : window.patina.run(id, args));
 
 /// Why `id` cannot run now, or null.
 export function reason(id) {

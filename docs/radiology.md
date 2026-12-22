@@ -61,9 +61,6 @@ screenshot chest-lung.png
 
 ## What does not work yet
 
-- JPEG-LS and JPEG 2000 compressed series need the `c-codecs` feature of
-  `patina-radiology` (off for now; see `spikes/r0-dicom-toolkits`).
-- 12-bit lossy JPEG (some older scanners and NLST) does not decode.
 - Colour images (ultrasound, screenshots) and multi-frame (enhanced) objects:
   only the first frame of a multi-frame file shows.
 - No MPR, measurements, SEG or SR yet; those are later steps of the plan.

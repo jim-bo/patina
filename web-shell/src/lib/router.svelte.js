@@ -5,6 +5,18 @@
 export const route = $state({ name: "home", project: null, slide: null, view: null });
 
 function parse() {
+  // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
+  // shared from patina.bio, open the same slide here.
+  if (/^#project=/.test(location.hash)) {
+    const q = new URLSearchParams(location.hash.slice(1));
+    const p = q.get("project");
+    const s = q.get("slide");
+    const v = q.get("view");
+    let to = "#/";
+    if (p) to = `#/projects/${encodeURIComponent(p)}`;
+    if (p && s) to += `/slides/${encodeURIComponent(s)}${v ? `?view=${v}` : ""}`;
+    history.replaceState(null, "", location.pathname + location.search + to);
+  }
   const [path, query] = location.hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(query || "");
@@ -20,6 +32,10 @@ export const href = {
   project: (p) => `#/projects/${encodeURIComponent(p)}`,
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
 };
+
+/// The classic web viewer, drawn wholly in egui: /app/ is this shell, on a
+/// Patina server and on a view-only site alike.
+export const classicViewer = () => "/app/classic.html";
 
 /// Keep the view in the address without a history entry per pan.
 export function replaceView(view) {

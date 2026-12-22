@@ -14,6 +14,9 @@ export const session = $state({
 });
 
 const user = () => session.me?.user;
+/// A view-only site (`patina-server publish-static`, such as patina.bio):
+/// nobody signs in and nothing can be changed.
+export const viewOnly = () => !!(session.server?.anonymous || session.server?.read_only);
 export const displayName = () => user()?.display_name || user()?.login || "";
 export const isGuest = () => (user()?.login ?? "").startsWith("guest-");
 
@@ -22,6 +25,11 @@ const here = () => location.pathname + location.search + location.hash;
 
 /// Settle the stage from /me. Called at start and after every sign-in.
 async function refresh() {
+  if (session.server?.anonymous) {
+    session.me = null;
+    session.stage = "ready";
+    return;
+  }
   try {
     session.me = await api("/me");
   } catch (e) {

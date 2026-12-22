@@ -14,8 +14,8 @@
 //!
 //! Decoding uses DICOM-rs, chosen in the R0 spike
 //! (`spikes/r0-dicom-toolkits`). Its pure-Rust decoders cover uncompressed,
-//! JPEG baseline and JPEG lossless; JPEG-LS and JPEG 2000 need the
-//! `c-codecs` feature. 12-bit lossy JPEG fails in DICOM-rs today.
+//! JPEG baseline and JPEG lossless; `patina-dicom-codecs` adds JPEG-LS and
+//! 12-bit lossy JPEG. JPEG 2000 needs the `c-codecs` feature.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -680,6 +680,13 @@ fn stored_values(
     )
 }
 
+fn decode_error(path: &Path, e: &dicom_pixeldata::Error) -> Error {
+    let why = std::error::Error::source(e)
+        .map(|s| format!(" ({s})"))
+        .unwrap_or_default();
+    Error::Decode(path.to_owned(), format!("{e}{why}"))
+}
+
 /// Decode slice `index` of `series` to modality values.
 pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
     use dicom_pixeldata::PixelDecoder;
@@ -690,12 +697,20 @@ pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
     let path = &slice.path;
     let obj =
         dicom_object::open_file(path).map_err(|e| Error::Decode(path.clone(), e.to_string()))?;
-    let px = obj.decode_pixel_data().map_err(|e| {
-        let why = std::error::Error::source(&e)
-            .map(|s| format!(" ({s})"))
-            .unwrap_or_default();
-        Error::Decode(path.clone(), format!("{e}{why}"))
-    })?;
+    let native;
+    let px = match obj.decode_pixel_data() {
+        Ok(px) => px,
+        // JPEG-LS and 12-bit JPEG, which DICOM-rs's Rust codecs do not read.
+        Err(e) => {
+            let frame = patina_dicom_codecs::decode_frame(&obj, 1)
+                .map_err(|e| Error::Decode(path.clone(), e.to_string()))?
+                .ok_or_else(|| decode_error(path, &e))?;
+            native = frame.into_object(&obj);
+            native
+                .decode_pixel_data()
+                .map_err(|e| decode_error(path, &e))?
+        }
+    };
     if px.samples_per_pixel() != 1 {
         return Err(Error::Unsupported(
             "colour images (ultrasound, screenshots) are not supported yet".into(),

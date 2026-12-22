@@ -156,6 +156,9 @@ What a display change costs:
   last frame are re-blended at once; other cached tiles when next drawn.
 - Showing a channel: only that channel is read for each tile on screen, and
   merged with the planes the tile already has.
+- Until a newly shown channel has been read, a tile shows the visible
+  channels it has, so switching channel views changes the picture at once.
+  A tile with none of them keeps its last picture until one arrives.
 - Channel planes are kept for at most 1.5 GB of tiles
   (`PATINA_GPU_CHANNEL_MB` changes it). Tiles past it keep only their blended
   RGBA and are read again after a display change.

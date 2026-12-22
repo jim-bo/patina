@@ -289,7 +289,7 @@ mod web {
     //! the page.
     use super::*;
     use std::cell::RefCell;
-    use std::collections::{HashMap, HashSet, VecDeque};
+    use std::collections::{HashMap, VecDeque};
     use std::rc::Rc;
 
     use patina_core::{PixelType, Tile, TileData, TileFormat};
@@ -299,6 +299,9 @@ mod web {
     /// Tiles in flight at once (a multichannel tile is one request per
     /// channel).
     const IN_FLIGHT: usize = 16;
+    /// Tiles in flight at once including those asked for before the last
+    /// change of visible channels, which no longer count as in flight.
+    const OUTSTANDING: usize = 3 * IN_FLIGHT;
     /// Decoding time per frame, in ms; at least one tile is decoded. When
     /// frames are slow anyway (a busy machine), up to half the time between
     /// frames, so tiles keep up.
@@ -328,7 +331,11 @@ mod web {
         wanted: Vec<TileKey>,
         /// Tiles to fetch only some channels of (see `set_wanted_partial`).
         partial: HashMap<TileKey, Vec<u32>>,
-        in_flight: HashSet<TileKey>,
+        /// Tiles being fetched for the visible channels, and which fetch.
+        in_flight: HashMap<TileKey, u64>,
+        /// Fetches started so far, and how many are still running.
+        fetches: u64,
+        outstanding: usize,
         arrived: VecDeque<Arrived>,
         done: Vec<Loaded>,
         read: u64,
@@ -363,7 +370,7 @@ mod web {
             inner.partial.clear();
             let mut wanted = Vec::with_capacity(keys.len());
             for (k, only) in keys {
-                if inner.in_flight.contains(&k) {
+                if inner.in_flight.contains_key(&k) {
                     continue;
                 }
                 if let Some(cs) = only {
@@ -379,8 +386,15 @@ mod web {
         }
 
         pub fn set_displays(&self, generation: u64, displays: Vec<ChannelDisplay>) {
+            let mut inner = self.inner.borrow_mut();
+            // Other channels on: fetch those now, rather than after what is
+            // in flight for the last ones. That still lands, and the
+            // renderer keeps it.
+            if visible_channels(&self.displays.borrow().1) != visible_channels(&displays) {
+                inner.in_flight.clear();
+            }
+            inner.wanted.clear();
             *self.displays.borrow_mut() = (generation, Arc::new(displays));
-            self.inner.borrow_mut().wanted.clear();
         }
 
         pub fn busy(&self) -> bool {
@@ -403,7 +417,10 @@ mod web {
             loop {
                 let (key, only) = {
                     let mut inner = self.inner.borrow_mut();
-                    if inner.wanted.is_empty() || inner.in_flight.len() >= IN_FLIGHT {
+                    if inner.wanted.is_empty()
+                        || inner.in_flight.len() >= IN_FLIGHT
+                        || inner.outstanding >= OUTSTANDING
+                    {
                         break;
                     }
                     let key = inner.wanted.remove(0);
@@ -484,7 +501,14 @@ mod web {
             generation: u64,
             displays: Arc<Vec<ChannelDisplay>>,
         ) {
-            self.inner.borrow_mut().in_flight.insert(key);
+            let id = {
+                let mut inner = self.inner.borrow_mut();
+                inner.fetches += 1;
+                inner.outstanding += 1;
+                let id = inner.fetches;
+                inner.in_flight.insert(key, id);
+                id
+            };
             let size = self
                 .source
                 .info()
@@ -521,7 +545,10 @@ mod web {
                     };
                     let mut inner = inner.borrow_mut();
                     inner.read += 1;
-                    inner.in_flight.remove(&key);
+                    inner.outstanding -= 1;
+                    if inner.in_flight.get(&key) == Some(&id) {
+                        inner.in_flight.remove(&key);
+                    }
                     match decoded {
                         Some(Ok(Some(tile))) => inner.done.push((key, generation, Ok(tile))),
                         // Not something the worker decodes, or it failed:

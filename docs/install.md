@@ -18,8 +18,11 @@ this computer (`patina serve`), and the shared server (`patina-server`).
 
 ## Build from source
 
-Rust 1.99 or newer is needed; there is no C library to install, since slides
-are read by the pure-Rust [wsi-rs](https://github.com/frames-sg/wsi-rs).
+Rust 1.99 or newer and a C compiler are needed (on a Mac, the Xcode command
+line tools: `xcode-select --install`). There is no C library or cmake to
+install: slides are read by the pure-Rust
+[wsi-rs](https://github.com/frames-sg/wsi-rs), and the few C libraries Patina
+uses, such as SQLite, are compiled along with it.
 
 ```sh
 git clone https://github.com/jim-bo/patina

@@ -4,7 +4,7 @@
   // slide's annotations and the five tasks. Ctrl/Cmd+K opens it.
   import { viewer, reason } from "../lib/viewer.svelte.js";
   import { route, href } from "../lib/router.svelte.js";
-  import { ui, act, TASKS, setTask, pick, featureName } from "../lib/shell.svelte.js";
+  import { ui, act, tasks, setTask, pick, featureName } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
 
   let q = $state(""), at = $state(0), box, opener;
@@ -12,7 +12,7 @@
     .filter((t) => t.command && !(t.inputSchema?.required ?? []).length)
     .map((t) => ({ group: t.menu || "Other", name: t.title || t.command, hint: t.description, id: t.command }));
   const all = $derived([
-    ...TASKS.map(([id, n]) => ({ group: "Tasks", name: n, run: () => setTask(id) })),
+    ...tasks().map(([id, n]) => ({ group: "Tasks", name: n, run: () => setTask(id) })),
     ...ui.slides.map((s) => ({ group: "Slides", name: s.name, run: () => (location.hash = href.slide(route.project, s.id).replace(/^#/, "")) })),
     ...ui.features.map((f) => ({ group: "Annotations", name: featureName(f), run: () => pick(f) })),
     ...commands.map((c) => ({ ...c, run: () => act(c.id), off: reason(c.id) })),

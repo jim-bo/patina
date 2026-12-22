@@ -1,6 +1,7 @@
 <script>
   // The slide's annotations: click to select one and go to it.
   import { ui, selectedIds, pick, featureName, featureClass, classColor, area } from "../lib/shell.svelte.js";
+  import { viewOnly } from "../lib/session.svelte.js";
   let { done = () => {} } = $props();
   const sel = $derived(selectedIds());
 </script>
@@ -11,4 +12,5 @@
         <i class="dot" style:background={classColor(featureClass(f))}></i><span>{featureName(f)}</span><small>{area(f)}</small></button></li>
     {/each}
   </ul>
+{:else if viewOnly()}<p class="empty">No annotations on this slide.</p>
 {:else}<p class="empty">Nothing drawn yet. Pick a shape in Annotate and drag on the slide.</p>{/if}

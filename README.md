@@ -109,8 +109,8 @@ from the pyramid level on screen.
 
 Patina reads slides with [wsi-rs](https://github.com/frames-sg/wsi-rs), a
 pure-Rust reader for Aperio SVS, Hamamatsu NDPI, MIRAX, Philips TIFF, OME-TIFF,
-DICOM WSI and more, so there is no C library to install. Rust 1.99 or newer is
-needed.
+DICOM WSI and more, so there is no C library or cmake to install. Rust 1.99 or
+newer and a C compiler are needed (on a Mac, the Xcode command line tools).
 
 ### From a server
 

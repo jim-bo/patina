@@ -15,8 +15,12 @@
   const adjust = $derived(display?.adjust ?? { brightness: 0, contrast: 1, gamma: 1 });
 
   let views = $state([]);
+  // Read again when channels are shown, hidden or recoloured, so the view on
+  // screen is the one marked.
+  const shown = $derived(on.map((c) => c.i + c.color).join());
   $effect(() => {
     keys.slide;
+    shown;
     if (!untrack(() => channels.length)) return void (views = []);
     run("channels.views").then((r) => (views = r.views ?? [])).catch(() => (views = []));
   });
@@ -54,7 +58,7 @@
       <li>
         <div class="line">
           <label class="colour" style:background={c.color} title="Change {c.name}'s colour"><input type="color" value={c.color} aria-label="{c.name} colour" onchange={(e) => set(c, { color: e.currentTarget.value })} /></label>
-          <strong>{c.name}</strong><small>{fmt(c.min)} – {fmt(c.max)}</small>
+          <strong title={c.name}>{c.name}</strong><small>{fmt(c.min)} – {fmt(c.max)}</small>
           <button class="quiet" title="Set {c.name}'s range automatically" onclick={() => set(c, { range: "auto" })}>Auto</button>
           <button class="icon" aria-label="Hide {c.name}" title="Hide {c.name}" onclick={() => set(c, { visible: false })}><Icon name="eye" /></button>
         </div>

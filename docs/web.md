@@ -31,7 +31,7 @@ next to its own binary; `--no-web` turns the browser version off. During
 development `trunk serve` is not needed: rebuild with `trunk build` and
 reload.
 
-## The HTML shell (`/app/shell/`)
+## The HTML shell (`/app/`)
 
 Patina is moving the browser version's outer UI to HTML: sign-in, the
 terms of use, Home, the project pages, the toolbar and the side panels are
@@ -68,14 +68,27 @@ On a phone the slide gets the screen: the five tasks are along the bottom,
 each opening a sheet over the lower part of the slide; tap the task again
 to close it. The canvas runs in shell mode (`<canvas data-shell="html">`),
 drawing the slide and nothing else, and every button runs a registry
-command through `window.patina`. While this is being built, `/app/` stays
-the egui version.
+command through `window.patina`. `/app/` is the shell wherever the build
+has one (`scripts/build-web.sh` makes both); the classic version, drawn
+wholly in egui, is `/app/classic.html`, linked from the account menu, and
+`/app/shell/` still works. On a view-only site such as patina.bio nobody
+signs in, and only Look, Cells and Compare are offered (see [A view-only
+site](view-only.md)).
+
+The Review task also holds the slide's agent notes: what an agent reading
+the slide through Patina's MCP tools said and found, with findings to
+accept, reject, put in your own words or make into an annotation,
+questions to answer, and Pause and Stop for a running agent. Compare
+moves two slides through an alignment the project holds, lays one over
+the other with a see-through slider, and shows it through a lens; making
+an alignment, the PHI decision sheet, slide QC and figures are in the
+Patina app only, not in the browser build.
 
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
 [web-shell/README.md](https://github.com/jim-bo/patina/blob/main/web-shell/README.md) for working on the shell and
-`e2e/shell/shell.mjs` and `e2e/shell/sign-in.mjs` for its end-to-end
-checks.
+`e2e/shell/shell.mjs`, `e2e/shell/sign-in.mjs` and
+`e2e/shell/view-only.mjs` for its end-to-end checks.
 
 ## Signing in
 
@@ -137,6 +150,12 @@ the person watching sees it happen. The tools are the desktop's MCP tools
 ([mcp.md](mcp.md)) less those that need this computer's files
 (`file.open-path`, `project.new`, model downloads and so on; the list is
 `DESKTOP_ONLY` in `crates/patina-app/src/mcp.rs`) and sign-in.
+
+`patina.act("notes.review", { id, decision: "accept" })` runs a command by
+its id as the person instead: the HTML shell's buttons use it, so what
+they do is recorded as the person's and may do what only a person does,
+such as accepting an agent's finding or pausing an agent. Agents use
+`call` and `run`.
 
 ### WebMCP
 

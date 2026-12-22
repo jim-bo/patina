@@ -25,17 +25,17 @@ thiserror.workspace = true
 # The Orthanc backup, over plain HTTP on the same machine or network.
 ureq = { version = "3", default-features = false }
 log.workspace = true
-# 12-bit JPEG (Extended, 1.2.840.10008.1.2.4.51), which DICOM-rs's pure-Rust
-# JPEG decoder does not read: libjpeg-turbo.
-patina-jpeg12 = { workspace = true, optional = true }
+# JPEG-LS and 12-bit JPEG, in pure Rust.
+patina-dicom-codecs.workspace = true
 
 [features]
-# JPEG-LS, JPEG 2000 and 12-bit JPEG decoding through C libraries (CharLS,
-# OpenJPEG, libjpeg-turbo).
-c-codecs = ["dicom-pixeldata/charls", "dicom-pixeldata/openjpeg-sys", "dep:patina-jpeg12"]
+# JPEG 2000 decoding through OpenJPEG: C, built by the system's C compiler
+# with nothing to install. No dependency here may need cmake: the desktop app
+# includes the server, so it would be needed to build Patina at all.
+c-codecs = ["dicom-pixeldata/openjpeg-sys"]
 
 [dev-dependencies]
-patina-jpeg12.workspace = true
+j2k-jpeg = "0.13.1"
 patina-radiology.workspace = true
 tempfile = "3"
 

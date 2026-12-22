@@ -368,6 +368,8 @@ struct OpenSlide {
     readout_job: Option<(TileKey, Job<Result<Tile, String>>)>,
     loader: TileLoader,
     failed: HashSet<TileKey>,
+    /// Tiles on screen are waiting for channels that were just shown.
+    channels_loading: bool,
     viewport: Option<Viewport>,
     /// The canvas and view of the automatic fit when the slide opened.
     /// While the view is still exactly that fit, a canvas that changes size
@@ -444,6 +446,7 @@ impl OpenSlide {
             readout_tile: None,
             readout_job: None,
             failed: HashSet::new(),
+            channels_loading: false,
             viewport: None,
             auto_fit: None,
             first_error: None,
@@ -468,10 +471,15 @@ impl OpenSlide {
 
     /// Blend tiles with new channel displays. The renderer re-blends tiles
     /// whose channel planes it holds on the GPU at once; tiles that lack a
-    /// newly visible channel stay on screen until the loader reads them
-    /// again, so nothing flashes.
+    /// newly visible channel show the others until the loader has read it.
     fn set_displays(&mut self, displays: Vec<ChannelDisplay>) {
         self.generation += 1;
+        // One channel's failed read must not keep a tile from showing others.
+        if crate::loader::visible_channels(&displays)
+            != crate::loader::visible_channels(&self.displays)
+        {
+            self.failed.clear();
+        }
         self.loader.set_displays(self.generation, displays.clone());
         self.displays = displays;
         self.overview_dirty = true;
@@ -7114,6 +7122,9 @@ impl ViewerApp {
         // The coarsest level is tiny and is the fallback for everything else,
         // so load it first, then the screen, then the prefetch ring.
         let all_loaded = missing_coarse.is_empty() && missing_target.is_empty();
+        s.channels_loading = missing_target
+            .iter()
+            .any(|k| renderer.missing_channels(k).is_some());
         if s.stats_job.is_some() {
             // Multichannel slides wait for statistics, which set the first
             // display ranges, rather than blend every tile twice.
@@ -7428,6 +7439,9 @@ impl ViewerApp {
         serde_json::json!({
             "adjust": { "brightness": a.brightness, "contrast": a.contrast, "gamma": a.gamma },
             "channels": channels,
+            // Channels just shown are still being read for the tiles on
+            // screen, which show the others until then.
+            "loading": sl.channels_loading,
             "selected_channel": self.state.selected_channel,
         })
     }
@@ -7472,6 +7486,9 @@ impl ViewerApp {
                 "cells_rev": sl.detections.generation(),
                 "cell": sl.detections.selected(),
                 "cells_selected": sl.detections.cell_selection().count(),
+                // Agent notes: bumped on every change, and the count.
+                "notes_rev": sl.notes.generation,
+                "notes": sl.notes.set.notes.len(),
                 "size": [sl.info().width(), sl.info().height()],
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
@@ -8177,10 +8194,10 @@ impl ViewerApp {
                     self.auto.current = Some(((cmd, reply), 0.0));
                 }
                 cmd => {
-                    let source = if reply.is_some() {
-                        Source::Agent
-                    } else {
-                        Source::Script
+                    let (cmd, source) = match cmd {
+                        Cmd::RunAsPerson(id, args) => (Cmd::Run(id, args), Source::User),
+                        cmd if reply.is_some() => (cmd, Source::Agent),
+                        cmd => (cmd, Source::Script),
                     };
                     if let Cmd::Run(id, _) = &cmd
                         && defers(id)
@@ -8350,6 +8367,9 @@ impl ViewerApp {
             Cmd::Layer(l, on) => st.set_layer_visible(*l, *on),
             Cmd::Run(id, args) => {
                 return self.invoke(id, args, source);
+            }
+            Cmd::RunAsPerson(id, args) => {
+                return self.invoke(id, args, Source::User);
             }
             Cmd::State => return Ok(st.state_json()),
             Cmd::Commands => {

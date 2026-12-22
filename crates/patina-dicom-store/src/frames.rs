@@ -4,12 +4,13 @@
 //! native pixel data split per frame, or each frame's compressed bitstream
 //! from the encapsulated fragments. Otherwise compressed frames are decoded
 //! to native little-endian samples. Decoding uses DICOM-rs's pure-Rust
-//! codecs (JPEG, RLE, deflate); JPEG-LS, JPEG 2000 and 12-bit JPEG need
-//! the `c-codecs` feature.
+//! codecs (JPEG, RLE, deflate) and patina-dicom-codecs (JPEG-LS, 12-bit
+//! JPEG); JPEG 2000 needs the `c-codecs` feature.
 
 use dicom_dictionary_std::tags;
 use dicom_object::DefaultDicomObject;
 use dicom_pixeldata::PixelDecoder;
+use patina_dicom_codecs::{Native, encapsulated_frames};
 
 use crate::{Error, Result, int, open};
 
@@ -59,13 +60,13 @@ pub fn frames(bytes: &[u8], wanted: &[u32], as_stored: bool) -> Result<Frames> {
         });
     }
     if as_stored {
-        let all = encapsulated_frames(&obj, count)?;
+        let all = encapsulated_frames(&obj).map_err(|e| Error::NotDicom(e.to_string()))?;
         return Ok(Frames {
             transfer_syntax: ts,
             compressed: true,
             frames: wanted
                 .iter()
-                .map(|&f| all[f as usize - 1].clone())
+                .map(|&f| all[f as usize - 1].to_vec())
                 .collect(),
         });
     }
@@ -73,7 +74,7 @@ pub fn frames(bytes: &[u8], wanted: &[u32], as_stored: bool) -> Result<Frames> {
     for &f in wanted {
         match obj.decode_pixel_data_frame(f - 1) {
             Ok(d) => out.push(d.data().to_vec()),
-            Err(e) => match jpeg12_frame(&obj, &ts, f, count)? {
+            Err(e) => match decode_frame(&obj, f)? {
                 Some(native) => out.push(native.bytes),
                 None => {
                     return Err(Error::NotDicom(format!(
@@ -128,43 +129,6 @@ fn native_frames(obj: &DefaultDicomObject, count: u32) -> Result<Vec<&[u8]>> {
         .collect())
 }
 
-/// Each frame's bitstream: one fragment per frame, all fragments for a
-/// single frame, or fragments grouped by the Basic Offset Table.
-fn encapsulated_frames(obj: &DefaultDicomObject, count: u32) -> Result<Vec<Vec<u8>>> {
-    let e = pixel_element(obj)?;
-    let fragments = e
-        .value()
-        .fragments()
-        .ok_or_else(|| Error::NotDicom("compressed pixel data is not encapsulated".into()))?;
-    let offsets = e.value().offset_table().unwrap_or(&[]);
-    let count = count as usize;
-    if count == 1 {
-        return Ok(vec![fragments.concat()]);
-    }
-    if fragments.len() == count {
-        return Ok(fragments.to_vec());
-    }
-    if offsets.len() != count {
-        return Err(Error::NotDicom(format!(
-            "{} fragments for {count} frames and no offset table to group them",
-            fragments.len()
-        )));
-    }
-    // Offsets count from the first fragment's item tag; each item has an
-    // 8-byte header.
-    let mut out = vec![Vec::new(); count];
-    let mut at = 0u64;
-    for f in fragments {
-        let frame = offsets
-            .iter()
-            .rposition(|&o| u64::from(o) <= at)
-            .unwrap_or(0);
-        out[frame].extend_from_slice(f);
-        at += 8 + f.len() as u64;
-    }
-    Ok(out)
-}
-
 /// One frame (from 1) as a JPEG or PNG for people to look at: the file's
 /// own window, or one from the pixel values when it has none.
 pub fn rendered(bytes: &[u8], frame: u32, png: bool) -> Result<Vec<u8>> {
@@ -178,12 +142,7 @@ pub fn rendered(bytes: &[u8], frame: u32, png: bool) -> Result<Vec<u8>> {
     let d = match obj.decode_pixel_data_frame(frame - 1) {
         Ok(d) => d,
         Err(e) => {
-            let ts = obj
-                .meta()
-                .transfer_syntax()
-                .trim_end_matches('\0')
-                .to_owned();
-            let native = jpeg12_frame(&obj, &ts, frame, count)?
+            let native = decode_frame(&obj, frame)?
                 .ok_or_else(|| Error::NotDicom(format!("cannot decode frame {frame}: {e}")))?;
             let one = native.into_object(&obj);
             return render(
@@ -226,74 +185,15 @@ fn render(d: &dicom_pixeldata::DecodedPixelData<'_>, frame: u32, png: bool) -> R
     Ok(out.into_inner())
 }
 
-/// One frame decoded to native samples, outside DICOM-rs.
-struct Native {
-    bytes: Vec<u8>,
-    samples_per_pixel: u16,
+/// Frame `f` decoded by patina-dicom-codecs when it is JPEG-LS or 12-bit
+/// JPEG, which DICOM-rs's pure-Rust codecs do not read; `None` for anything
+/// else.
+fn decode_frame(obj: &DefaultDicomObject, f: u32) -> Result<Option<Native>> {
+    patina_dicom_codecs::decode_frame(obj, f)
+        .map_err(|e| Error::NotDicom(format!("cannot decode frame {f}: {e}")))
 }
 
-impl Native {
-    /// `obj` with this frame as its only, native, pixel data, so DICOM-rs
-    /// can window and render it.
-    fn into_object(self, obj: &DefaultDicomObject) -> DefaultDicomObject {
-        use dicom_core::{DataElement, PrimitiveValue, VR};
-        let mut one = obj.clone();
-        one.put(DataElement::new(
-            tags::PIXEL_DATA,
-            VR::OW,
-            PrimitiveValue::from(self.bytes),
-        ));
-        one.put(DataElement::new(
-            tags::NUMBER_OF_FRAMES,
-            VR::IS,
-            PrimitiveValue::from("1"),
-        ));
-        one.put(DataElement::new(
-            tags::SAMPLES_PER_PIXEL,
-            VR::US,
-            PrimitiveValue::from(self.samples_per_pixel),
-        ));
-        if self.samples_per_pixel == 3 {
-            one.put(DataElement::new(
-                tags::PHOTOMETRIC_INTERPRETATION,
-                VR::CS,
-                PrimitiveValue::from("RGB"),
-            ));
-            one.put(DataElement::new(
-                tags::PLANAR_CONFIGURATION,
-                VR::US,
-                PrimitiveValue::from(0u16),
-            ));
-        }
-        one.update_meta(|m| m.transfer_syntax = EXPLICIT_LE.to_owned());
-        one
-    }
-}
-
-/// Frame `f` decoded by libjpeg-turbo when it is 12-bit JPEG, which
-/// DICOM-rs's JPEG decoder refuses; `None` for anything else.
-#[cfg(feature = "c-codecs")]
-fn jpeg12_frame(obj: &DefaultDicomObject, ts: &str, f: u32, count: u32) -> Result<Option<Native>> {
-    // JPEG baseline and extended, whose 12-bit frames DICOM-rs refuses.
-    const JPEG_LOSSY: [&str; 2] = ["1.2.840.10008.1.2.4.50", "1.2.840.10008.1.2.4.51"];
-    if !JPEG_LOSSY.contains(&ts) || int(obj, tags::BITS_ALLOCATED) != Some(16) {
-        return Ok(None);
-    }
-    let all = encapsulated_frames(obj, count)?;
-    let d = patina_jpeg12::decode(&all[f as usize - 1])
-        .map_err(|e| Error::NotDicom(format!("cannot decode frame {f} ({ts}): {e}")))?;
-    Ok(Some(Native {
-        bytes: d.samples.iter().flat_map(|s| s.to_le_bytes()).collect(),
-        samples_per_pixel: d.samples_per_pixel,
-    }))
-}
-
-#[cfg(not(feature = "c-codecs"))]
-fn jpeg12_frame(_: &DefaultDicomObject, _: &str, _: u32, _: u32) -> Result<Option<Native>> {
-    Ok(None)
-}
-
-#[cfg(all(test, feature = "c-codecs"))]
+#[cfg(test)]
 mod tests {
     use dicom_core::value::PixelFragmentSequence;
     use dicom_core::{DataElement, PrimitiveValue, VR};
@@ -309,7 +209,20 @@ mod tests {
         let samples: Vec<u16> = (0..u32::from(w) * u32::from(h))
             .map(|i| (i * 7 % 4000) as u16)
             .collect();
-        let mut jpeg = patina_jpeg12::encode_gray(w.into(), h.into(), &samples, 100).unwrap();
+        let mut jpeg = j2k_jpeg::encode_jpeg_extended12(
+            j2k_jpeg::JpegSamples12::Gray {
+                data: &samples,
+                width: w.into(),
+                height: h.into(),
+            },
+            j2k_jpeg::JpegEncodeOptions {
+                quality: 100,
+                subsampling: j2k_jpeg::JpegSubsampling::Gray,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .data;
         let sos = jpeg.windows(2).position(|m| m == [0xFF, 0xDA]).unwrap();
         jpeg[sos + 8] = 0; // Se, after Ls (2), Ns, Cs, Td/Ta, Ss
         let mut obj = InMemDicomObject::new_empty();

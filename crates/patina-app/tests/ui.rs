@@ -187,7 +187,12 @@ fn multiplex_channels_toggle() {
     snapshot(&mut h, "multiplex");
     let read = st["tiles_read"].as_u64().unwrap();
     let blends = st["gpu_blends"].as_u64().unwrap();
-    assert!(read > 0 && blends >= read, "{read} read, {blends} blended");
+    let tiles = st["gpu_tiles"].as_u64().unwrap();
+    // A tile read twice is blended once: the second read adds nothing.
+    assert!(
+        tiles > 0 && read >= tiles && blends >= tiles,
+        "{tiles} tiles, {read} read, {blends} blended"
+    );
 
     h.state_mut()
         .automate(Cmd::Channel(0, patina_app::Toggle::Off));
