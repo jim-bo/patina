@@ -15,7 +15,7 @@
   import { route, href, replaceView, classicViewer } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
-  import { viewer, startViewer, openSlide, run, reason, isOn } from "../lib/viewer.svelte.js";
+  import { viewer, startViewer, openSlide, openSeries, run, reason, isOn } from "../lib/viewer.svelte.js";
   import { ui, act, say, tasks, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
@@ -36,6 +36,7 @@
   import Review from "../parts/Review.svelte";
   import Detect from "../parts/Detect.svelte";
   import Palette from "../parts/Palette.svelte";
+  import SeriesBar from "../parts/SeriesBar.svelte";
 
   let { projects } = $props();
   let canvas;
@@ -46,11 +47,25 @@
   let slideMenu = $state(false);
   let open = $state({ ann: true, cells: true, image: true });
 
+  // A radiology series (CT, MR, PET) in the slice viewer, rather than a slide.
+  const seriesMode = $derived(!!(route.study || route.radiology));
+
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
-    const { project, slide, view } = route;
+    const { project, slide, view, study, series, radiology, slice } = route;
     opening = true;
+    if (study || radiology) {
+      // The view-only site keeps the slice headers of the IDC series it
+      // links to, so the first slice shows without reading every file.
+      const uuid = radiology?.startsWith("idc:") ? radiology.slice(4) : null;
+      const index = uuid && viewOnly() ? `/radiology/${uuid}.json` : undefined;
+      startViewer(canvas)
+        .then(() => openSeries({ project, study, series, source: radiology, index, slice }))
+        .catch(say)
+        .finally(() => (opening = false));
+      return;
+    }
     startViewer(canvas)
       .then(() => openSlide(project, slide, view))
       .then(() => api(`/projects/${encodeURIComponent(project)}/slides/${encodeURIComponent(slide)}/opened`, { method: "POST" }).catch(() => {}))
@@ -69,7 +84,8 @@
   // view-only site, the front page are one more step away).
   const backTo = $derived(route.project ? href.project(route.project) : href.home());
   const backLabel = $derived(route.project ? `Back to ${project?.name ?? "the project"}` : "Back to Home");
-  const slideName = $derived(ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? "");
+  const seriesName = $derived(viewer.page?.series?.series?.[viewer.page?.series?.current] ?? "");
+  const slideName = $derived(seriesMode ? seriesName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
   });
@@ -135,7 +151,9 @@
   // Tell the canvas which part of it the floating cards cover, so fit and
   // zoom-to-annotation centre in the part you can see.
   const pad = $derived(
-    ui.phone
+    seriesMode
+      ? (ui.phone ? { left: 0, right: 0, top: 64, bottom: 64 } : { left: 0, right: 0, top: stage.w < 1100 ? 150 : 104, bottom: 0 })
+      : ui.phone
       ? { left: 0, right: 0, top: 60, bottom: ui.sheet ? stage.h * 0.47 : 74 }
       : { left: ui.card ? 312 : 0, right: details ? 312 : 0, top: now === "annotate" ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
@@ -227,14 +245,14 @@
     {:else if viewer.status === "failed"}
       <div class="loading error" role="alert">The viewer could not start: {viewer.error}</div>
     {:else if opening}
-      <div class="busy" role="status">Opening {slideName || "slide"}…</div>
+      <div class="busy" role="status">Opening {slideName || (seriesMode ? "study" : "slide")}…</div>
     {/if}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
 
     <header class="float where">
       <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
       <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other slides, and the way out" onclick={() => (slideMenu = !slideMenu)}>
-        <span><small>{project?.name ?? "Project"}</small><strong>{slideName || "Slide"}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
+        <span><small>{project?.name ?? (seriesMode ? "Radiology" : "Project")}</small><strong>{slideName || (seriesMode ? "Study" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
       </button>
     </header>
     <div class="float actions">
@@ -259,6 +277,9 @@
       {/if}
     </div>
 
+    {#if seriesMode}
+      <SeriesBar />
+    {:else}
     {#if slideMenu}
       <div class="float slidemenu" aria-label="Slides and places">
         <nav class="out" aria-label="Go to">
@@ -312,6 +333,7 @@
           {/each}
         {/if}
       </nav>
+    {/if}
     {/if}
     {#if ui.palette}<Palette />{/if}
   </div>

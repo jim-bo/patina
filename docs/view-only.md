@@ -212,8 +212,12 @@ it refuses a URI that is not the image's own (the id is a hash of it) or
 not from a public dataset. It is meant to sit where only the Worker can
 reach it.
 
-On Cloudflare it runs as a Container (`deploy/cloudflare/Dockerfile`,
-`src/container.js`), one instance per image id so each keeps its slide
+On Cloudflare it runs as a Container in a Worker of its own, `patina-tiles`
+(`deploy/cloudflare/tiles/`), which has no address and is reached only
+through the site Worker's `TILE_SERVER` binding. It is apart so that
+deploying the site leaves it running: a deploy restarts a Worker's Durable
+Objects, and tiles not made yet fail until their containers answer again.
+There is one instance per image id so each keeps its slide
 open, asleep after 10 minutes without a request. The first tile after a
 quiet spell waits a few seconds while it starts; every tile it makes is
 kept in R2, so each is made once. `TILE_INSTANCE` picks its size
@@ -276,9 +280,11 @@ To deploy:
    which needs Docker on the machine that deploys and the
    `ghcr.io/jim-bo/patina-server` image published (a release tag) and
    public. Or set `TILE_ORIGIN` to a `patina-server` with
-   `[slides] public_tiles = true` instead, or remove the container blocks
-   from `wrangler.jsonc` to serve rendered tiles only.
-4. `npx wrangler deploy` from `deploy/cloudflare/`.
+   `[slides] public_tiles = true` instead, or remove the
+   `durable_objects` block from `wrangler.jsonc` to serve rendered tiles
+   only.
+4. `node scripts/tiles.mjs` (the tile server, when it changed), then
+   `npx wrangler deploy`, both from `deploy/cloudflare/`.
 5. In the Cloudflare dashboard, set a Workers spending limit and a rate
    limiting rule on `/api/*`.
 
@@ -293,6 +299,14 @@ and the docs into `public/`, and deploys. It needs two repository secrets,
 `CLOUDFLARE_API_TOKEN` (with Workers Scripts, Workers R2 Storage and
 Containers edit rights) and `CLOUDFLARE_ACCOUNT_ID`. Tick **tile_server**
 once a release has published the `ghcr.io/jim-bo/patina-server` image.
+
+It is quick because it skips what has not changed. The compiled web viewer
+is kept under a hash of the code it is built from
+(`scripts/wasm-inputs.sh`), and compiled dependencies are kept between
+runs. The tile server is deployed only when its image or the files in
+`tiles/` changed (`scripts/tiles.mjs` compares a fingerprint with the live
+one). It ends by checking the live site (`scripts/check-live.mjs`): the new
+pages are served, and the tile server makes a tile.
 
 ### Setting it up, start to finish
 

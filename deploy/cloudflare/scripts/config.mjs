@@ -1,5 +1,6 @@
 // Write wrangler.generated.json from wrangler.jsonc for a deploy:
-//   node scripts/config.mjs            with the tile server container
+//   node scripts/config.mjs            using the tile server (tiles/,
+//                                    deployed first: scripts/tiles.mjs)
 //   node scripts/config.mjs --no-tiles without it (rendered and cached
 //                                      tiles only, or TILE_ORIGIN)
 // Options: --bucket NAME (default patina-public), --name WORKER,
@@ -26,10 +27,7 @@ const text = readFileSync(join(here, "wrangler.jsonc"), "utf8")
 const config = JSON.parse(text);
 delete config.$schema;
 if (args.includes("--no-tiles")) {
-  delete config.containers;
   delete config.durable_objects;
-  delete config.exports;
-  config.main = "src/worker.js";
 }
 const bucket = opt("--bucket");
 if (bucket) for (const b of config.r2_buckets) b.bucket_name = bucket;
@@ -42,4 +40,4 @@ if (hosts.length) {
   config.workers_dev ??= true; // keep the workers.dev address too
 }
 writeFileSync(join(here, "wrangler.generated.json"), JSON.stringify(config, null, 2) + "\n");
-console.log(`wrote wrangler.generated.json (${config.containers ? "with" : "without"} the tile server)`);
+console.log(`wrote wrangler.generated.json (${config.durable_objects ? "with" : "without"} the tile server)`);

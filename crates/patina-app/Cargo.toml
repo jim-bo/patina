@@ -41,6 +41,10 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 # Patina servers: on the desktop over ureq, in the browser over the page's
 # own fetch with the session cookie.
 patina-remote.workspace = true
+# Radiology: CT, MR and PET series in the slice viewer, from DICOM files
+# (desktop) or a Patina server's DICOM archive (both).
+patina-radiology.workspace = true
+async-trait.workspace = true
 
 # Native-only: local slide files, remote slides over HTTP, worker threads and
 # the file dialog. The library part of this crate also builds for wasm32 so
@@ -48,8 +52,6 @@ patina-remote.workspace = true
 # synthetic slides.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
-# Radiology: CT, MR and PET series from DICOM files, in the slice viewer.
-patina-radiology.workspace = true
 # Phase 13: public datasets (catalog, lock files) and `patina catalog`.
 patina-catalog.workspace = true
 # Phase 10a: `patina phi`, the local PHI check.

@@ -6,7 +6,7 @@ name: CI
 #     every crate, the app included, in under a minute on a warm cache);
 #   - dependency licences;
 #   - the wasm32 browser build compiles;
-#   - `cargo test` for every crate except patina-app. The app's tests are
+#   - the tests of every crate except patina-app. The app's tests are
 #     mostly kittest/GPU, and compiling it for tests (egui, wgpu) took
 #     14 min cold for 42 unit tests that run in 0.3 s; clippy above already
 #     compiles it. Its tests all run in full.yml.
@@ -158,28 +158,33 @@ jobs:
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
-      # Orthanc with its DICOMweb plugin, the reference the native DICOM
-      # store is compared with (crates/patina-dicom-store/tests/side_by_side.rs).
-      # Ubuntu's packages; the service the package starts is stopped and a
-      # private instance runs on port 8043 with scripts/orthanc-test.json.
-      - name: Start Orthanc
-        shell: bash
+      # Orthanc and a one-node Slurm cluster, which some tests need. Their
+      # downloads take one to six minutes, so they run while the tests
+      # compile; the step after that waits for them.
+      - name: Start Orthanc and Slurm in the background
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q orthanc orthanc-dicomweb
-          sudo systemctl stop orthanc || true
-          Orthanc scripts/orthanc-test.json > "$RUNNER_TEMP/orthanc.log" 2>&1 &
-          for i in $(seq 1 30); do curl -fs http://localhost:8043/system > /dev/null && break; sleep 1; done
-          curl -fs http://localhost:8043/dicom-web/studies > /dev/null
+          (scripts/ci-test-services.sh > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.exit") &
           echo "PATINA_TEST_ORTHANC=http://localhost:8043" >> "$GITHUB_ENV"
-      # A one-node Slurm cluster, for the --slurm worker test.
-      - name: Start a test Slurm cluster
-        run: |
-          scripts/slurm-test-cluster.sh
           echo "PATINA_TEST_SLURM=1" >> "$GITHUB_ENV"
+      # nextest runs every test in its own process and tests of all crates
+      # side by side; `cargo test` runs one crate's file at a time.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
       # The ci profile (Cargo.toml) optimises dependencies; see there.
+      - name: Compile the tests
+        run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --no-run
+      - name: Wait for Orthanc and Slurm
+        run: |
+          for _ in $(seq 600); do [ -f "$RUNNER_TEMP/services.exit" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/services.log"
+          [ "$(cat "$RUNNER_TEMP/services.exit")" = 0 ]
       - name: Test every crate but the app
-        run: cargo test --profile ci --workspace --exclude patina-app
+        run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --no-fail-fast
+      # nextest does not run documentation examples. Asked of the same crates
+      # as above: a different set changes features, and compiles afresh.
+      - name: Documentation examples
+        run: cargo test --profile ci --workspace --exclude patina-app --doc
 
   # The view-only site's Worker (deploy/cloudflare): plain Node tests
   # against an in-memory R2 bucket, no packages.

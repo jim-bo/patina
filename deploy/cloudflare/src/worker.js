@@ -10,7 +10,7 @@
 //   SNAPSHOT     R2 bucket holding current.json, manifests/ and blobs/
 //   TILES        R2 bucket for cached tiles (may be the same bucket)
 //   ASSETS       static assets: /app/ (the web build), /, /docs/
-//   TILE_SERVER  optional: the tile server container (src/container.js),
+//   TILE_SERVER  optional: the tile server container (tiles/),
 //                one instance per image, asked for tiles not cached yet
 //   TILE_ORIGIN  optional, instead: a patina-server with [slides]
 //                public_tiles on, asked for tiles not cached yet
@@ -156,8 +156,10 @@ async function tile(request, env, ctx, m, match, url) {
     res = await fetch(`${origin}${url.pathname}${q}`, { headers });
   } else if (env.TILE_SERVER && uri) {
     // One container per image, so it keeps that slide open.
-    const server = env.TILE_SERVER.getByName(image);
-    res = await server.fetch(new Request(`http://tiles${url.pathname}${q}`, { headers }));
+    const ask = () => env.TILE_SERVER.getByName(image).fetch(new Request(`http://tiles${url.pathname}${q}`, { headers }));
+    // The connection drops when the tile server is redeployed or its host
+    // changes; a second try reaches the new one.
+    res = await ask().catch(ask);
   } else {
     return error(404, "not_found", "this tile is not cached yet");
   }
