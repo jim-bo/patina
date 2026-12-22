@@ -407,8 +407,16 @@ impl Sheet {
                 "Contains PHI. A de-identified copy will {}.",
                 join_and(&parts)
             )
+        } else if total == 0 && self.agent_tier.is_some_and(|t| t >= Tier::Look) {
+            "The check found nothing, but an agent flagged this slide: look at it before you sign off."
+                .to_owned()
         } else if total == 0 {
             "The check found nothing. Signing off certifies the slide as it stands.".to_owned()
+        } else if answered < total {
+            format!(
+                "Not decided yet: {} still to answer.",
+                plural(total - answered, "item")
+            )
         } else {
             "No PHI so far. Signing off certifies the slide as it stands.".to_owned()
         };
@@ -887,8 +895,9 @@ pub fn build_under(
             answer: given.get(&key).copied(),
             key,
             section: Section::Marks,
-            title: "Box from another detector".to_owned(),
-            reason: "An outside detector marked this area for review.".to_owned(),
+            title: "Area marked for review".to_owned(),
+            reason: "A person, an agent or an outside detector marked this area; Patina's own check did not."
+                .to_owned(),
             excerpt: (!name.is_empty()).then(|| name.to_owned()),
             details: format!("Imported Candidate box {id}"),
             also: Vec::new(),
@@ -1630,6 +1639,29 @@ mod tests {
         assert_eq!(
             sign_off(&empty, "alex", None, None).unwrap().0,
             "deidentified"
+        );
+
+        // An agent that saw writing the check missed is not talked over.
+        assert!(
+            empty
+                .outcome()
+                .summary
+                .starts_with("The check found nothing. ")
+        );
+        let mut flagged = empty.clone();
+        flagged.agent_tier = Some(Tier::Text);
+        assert!(
+            flagged
+                .outcome()
+                .summary
+                .contains("an agent flagged this slide")
+        );
+
+        // Nor is an item without an answer called clean.
+        let open = build(&slide(r, &[]), &json!({}));
+        assert_eq!(
+            open.outcome().summary,
+            "Not decided yet: 1 item still to answer."
         );
 
         let unchecked = build(&Slide::default(), &json!({}));

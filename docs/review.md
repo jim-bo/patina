@@ -46,7 +46,8 @@ Text read on the label and macro stays masked, since the images themselves
 are shown. Each section carries a line of guidance. Marks are numbered the same way
 on the slide ("4.2 Pen mark") and in the sheet, with the answer beside the
 number once given; **Show** zooms to the box and selects it. `Candidate`
-boxes imported from another detector (below) are marks too.
+boxes that a person, an agent or another detector drew (below) are marks
+too, titled "Area marked for review".
 
 Under the sections, **Outcome so far** says what the answers mean, for
 example "Contains PHI. A de-identified copy will strip 3 metadata fields,
