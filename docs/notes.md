@@ -10,8 +10,9 @@ Notes are deliberate statements the agent chooses to post, such as "I'm checking
 hidden reasoning.
 
 Notes are kept with the slide in a local project and on a Patina server, where everyone with
-the slide open sees them live. Questions that wait for an answer, Pause/Stop/Follow, and the
-built-in assistant come in later steps.
+the slide open sees them live. It goes both ways: the agent can ask you something and wait for
+the answer, wait for you while you look, and you can pause or stop it. The built-in assistant
+comes later.
 
 ## What the person sees
 
@@ -29,6 +30,15 @@ built-in assistant come in later steps.
   pin for the note. View > Show agent notes hides them.
 - **Focus box**: a labelled box where the agent is looking, from `notes.focus` or when the agent
   moves the view or captures a region. It fades after 10 seconds.
+- **Pause, Resume and Stop** under each agent session. Paused, the agent's next calls to this
+  window wait (up to 100 seconds each) until you resume it, and its notes are refused. Stopped,
+  its calls are refused at once with a message telling it to stop and tell its user; it can't
+  start another session on the slide until you resume it. Reading notes and `notes_wait` still
+  work, so it can wait for you. Only a person can pause, resume or stop.
+- **Follow** (on by default). Off, the agent's view changes no longer move your view: they show
+  as its focus box, and the agent is told so.
+- **Trail**: where the agent has looked on this slide while taking notes, as faint outlines.
+  Kept until the slide closes.
 
 ## Where notes are kept
 
@@ -67,7 +77,11 @@ Every tool acts on the open slide. Coordinates are level-0 slide pixels.
 | `notes_list` | The slide's sessions and notes, filtered by `kind`, `session`, review `status`, or `after` a note id to see what is new, such as the person's replies |
 | `notes_focus` | Show where you are looking (`region`, `point`, `label`), without moving the person's view |
 | `notes_end` | End the session, with an optional closing `summary` |
+| `notes_ask` | Post a question (`text`, `options`, `anchor`) and wait up to `timeout` seconds (default 50, at most 100) for the person's answer. Returns `answer` (`null` if none yet) and `rev` |
+| `notes_wait` | Wait up to `timeout` seconds for the person to reply or ask, review one of your findings, or pause, resume or stop you. Returns what changed and `rev`, to pass as `since` next time; `timed_out` when nothing did |
 | `notes_review` | Accept, reject or clear a finding. A person only; an agent's call is refused |
+| `notes_control` | Pause, resume or stop an agent session. A person only |
+| `notes_follow`, `notes_trail` | Follow on or off (a person only); show the trail |
 | `notes_panel` | Show or hide the Notes panel |
 
 An `anchor` is `"view"` (the current view), `"selection"` (the selected annotations),
@@ -89,6 +103,18 @@ and `slide`, and `agent`, the name people see:
 | `post_note` | Post a note (`text`, `kind`, `confidence`, `class`, `options`, `reply_to`, `session`), placed with `region` `[x, y, width, height]`, `point` `[x, y]` or `polygon` |
 | `update_note` | Change your note until a person reviews it |
 | `end_notes` | End your session, with a `summary` |
+| `wait_for_notes` | Wait up to `timeout` seconds for people to reply, review your findings, or pause, resume or stop your session (`since`, the `rev` a notes tool returned) |
+
+A person can pause or stop a server agent's session from the Notes panel too: its notes are
+refused until they resume it, and `wait_for_notes` reports it.
+
+## Staying on a slide
+
+When you ask an agent to stay on a slide with you ("watch while I look at this"), it loops
+`notes_wait`: each call returns as soon as you reply, ask it something in the panel, review one
+of its findings, or pause or stop it, and otherwise after the timeout. It stops when you stop
+its session, or after 30 idle minutes. This only happens while the agent is running a turn: an
+agent that has finished its turn does not see new notes until it is asked to look again.
 
 ```json
 {"kind": "finding",

@@ -75,6 +75,16 @@ pub enum Cmd {
         region: Option<[f64; 4]>,
         max_size: u32,
     },
+    /// `notes_ask` (with `question` once posted) or `notes_wait`: done when
+    /// the person answers or does something, or after `timeout` seconds.
+    NotesAwait {
+        ask: bool,
+        args: serde_json::Value,
+        timeout: f64,
+        since: u64,
+        /// What the question's post returned.
+        posted: Option<serde_json::Value>,
+    },
     State,
     Commands,
     Quit,

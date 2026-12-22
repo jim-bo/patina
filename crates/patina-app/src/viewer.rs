@@ -194,6 +194,16 @@ fn defers(id: &str) -> bool {
         )
 }
 
+/// Agent calls that go on while a person has paused or stopped the agent.
+fn runs_while_held(cmd: &Cmd) -> bool {
+    match cmd {
+        Cmd::Run(id, _) => crate::notes::runs_while_held(id),
+        Cmd::NotesAwait { ask, .. } => !ask,
+        Cmd::State | Cmd::Commands => true,
+        _ => false,
+    }
+}
+
 /// Sends automation commands, each with a channel for its reply, to the
 /// viewer (see [`ViewerApp::agent_channel`]).
 pub type AgentSender = Sender<(Cmd, Option<Sender<String>>)>;
@@ -211,6 +221,9 @@ struct Automation {
     restore: Option<Viewport>,
     /// Headless: a render was asked for and the driver has not delivered it.
     want_render: bool,
+    /// Since when the next agent call has been held because the person
+    /// paused the agent (Notes panel).
+    held_since: Option<f64>,
 }
 
 impl Automation {
@@ -860,6 +873,9 @@ struct State {
     ann_poll_at: f64,
     /// The server said the open slide's annotations changed: look now.
     ann_pushed: bool,
+    /// An agent's view changes move the person's view (Notes panel,
+    /// "Follow"); off, they only show as the agent's focus box.
+    follow_agent: bool,
     /// Live sync of the open server slide's agent notes, like `ann_poll`:
     /// the stored note set when it is newer than ours.
     notes_poll: Option<crate::loader::Job<Option<NotesFound>>>,
@@ -2533,6 +2549,21 @@ impl crate::notes::NotesHost for State {
             ),
             Err(e) => Stored::Failed(format!("could not save the note: {e}")),
         }
+    }
+
+    fn agent_user(&self) -> String {
+        match self.project_access() {
+            Some(a) => a.user,
+            None => Source::Agent.name().to_owned(),
+        }
+    }
+
+    fn follow(&self) -> bool {
+        self.follow_agent
+    }
+
+    fn set_follow(&mut self, on: bool) {
+        self.follow_agent = on;
     }
 
     fn visible_region(&self) -> Option<([f64; 4], f64)> {
@@ -4306,6 +4337,7 @@ impl ViewerApp {
                 ann_poll: None,
                 ann_poll_at: f64::NEG_INFINITY,
                 ann_pushed: false,
+                follow_agent: true,
                 notes_poll: None,
                 notes_poll_at: f64::NEG_INFINITY,
                 notes_pushed: false,
@@ -4570,6 +4602,22 @@ impl ViewerApp {
             })
         };
         let before = seen(&self.state);
+        if source == Source::Agent
+            && !crate::notes::runs_while_held(id)
+            && let Some((_, why)) = crate::notes::held(&self.state)
+        {
+            self.state.actor = Source::User;
+            return Err(why);
+        }
+        if source == Source::Agent && id == "view.set" && !self.state.follow_agent {
+            // The person turned Follow off: show where the agent looks.
+            crate::notes::agent_looked(&mut self.state, id, args);
+            self.state.actor = Source::User;
+            return Ok(serde_json::json!({
+                "moved": false,
+                "why": "The person turned Follow off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
+            }));
+        }
         let result = c.call(&mut self.state, args);
         if source == Source::Agent && result.is_ok() {
             crate::notes::agent_looked(&mut self.state, id, args);
@@ -7519,6 +7567,7 @@ impl ViewerApp {
         if st.hidden.contains(&Layer::NotesPanel) {
             return;
         }
+        let follow = st.follow_agent;
         let Some(s) = &mut st.slide else { return };
         let mpp = s.info.microns_per_pixel;
         let mut collapse = false;
@@ -7528,7 +7577,7 @@ impl ViewerApp {
             .min_size(260.0)
             .show(ui, |ui| {
                 collapse = collapse_button(ui, PanelSide::Right);
-                crate::notes::panel(ui, &mut s.notes, mpp, &mut self.pending);
+                crate::notes::panel(ui, &mut s.notes, mpp, follow, &mut self.pending);
             });
         if collapse {
             st.set_layer_visible(Layer::NotesPanel, false);
@@ -7763,6 +7812,67 @@ impl ViewerApp {
         }
     }
 
+    /// What a `notes_ask` or `notes_wait` in progress has to report, once
+    /// it has something: the answer, or what the person did.
+    fn notes_await_found(&self, cmd: &Cmd) -> Option<serde_json::Value> {
+        let Cmd::NotesAwait {
+            ask, since, posted, ..
+        } = cmd
+        else {
+            return None;
+        };
+        if *ask {
+            let id = posted.as_ref()?["id"].as_str()?;
+            crate::notes::answer(&self.state, id).or_else(|| {
+                crate::notes::changes(&self.state, *since)
+                    .filter(|c| c["sessions"].as_array().is_some_and(|s| !s.is_empty()))
+            })
+        } else {
+            crate::notes::changes(&self.state, *since)
+        }
+    }
+
+    fn notes_await_timeout(&self, cmd: &Cmd) -> f64 {
+        match cmd {
+            Cmd::NotesAwait { timeout, .. } => *timeout,
+            _ => 0.0,
+        }
+    }
+
+    fn notes_await_result(&self, cmd: &Cmd, waited: f64) -> serde_json::Value {
+        let Cmd::NotesAwait {
+            ask, since, posted, ..
+        } = cmd
+        else {
+            return serde_json::Value::Null;
+        };
+        let waited = (waited * 10.0).round() / 10.0;
+        let found = self.notes_await_found(cmd);
+        if *ask {
+            let mut out = posted.clone().unwrap_or_default();
+            match found {
+                Some(f) if f.get("answer").is_some() => {
+                    out["answer"] = f["answer"].clone();
+                    out["answered_by"] = f["answered_by"].clone();
+                }
+                Some(f) => out["sessions"] = f["sessions"].clone(),
+                None => out["answer"] = serde_json::Value::Null,
+            }
+            out["rev"] = serde_json::json!(crate::notes::rev(&self.state));
+            out["waited"] = serde_json::json!(waited);
+            out
+        } else {
+            let mut out = found.unwrap_or_else(|| {
+                serde_json::json!({
+                    "rev": crate::notes::rev(&self.state).max(*since),
+                    "notes": [], "sessions": [], "timed_out": true,
+                })
+            });
+            out["waited"] = serde_json::json!(waited);
+            out
+        }
+    }
+
     /// Run queued automation commands; called at the start of every frame.
     fn step_automation(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.auto.rx {
@@ -7776,6 +7886,13 @@ impl ViewerApp {
                 let now = ctx.input(|i| i.time);
                 let done = match cmd {
                     Cmd::Wait => self.is_settled(),
+                    Cmd::NotesAwait { .. } => {
+                        let found = self.notes_await_found(cmd).is_some();
+                        if !found {
+                            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+                        }
+                        found || now - started >= self.notes_await_timeout(cmd)
+                    }
                     Cmd::Sleep(ms) => (now - started) * 1000.0 >= *ms,
                     Cmd::Screenshot(_) | Cmd::Capture { .. } => {
                         if !self.auto.shot_requested && self.is_settled() {
@@ -7800,8 +7917,11 @@ impl ViewerApp {
                 if !done {
                     break;
                 }
-                let ((cmd, reply), _) = self.auto.current.take().expect("current command");
+                let ((cmd, reply), started) = self.auto.current.take().expect("current command");
                 let mut result = Ok(serde_json::Value::Null);
+                if matches!(cmd, Cmd::NotesAwait { .. }) {
+                    result = Ok(self.notes_await_result(&cmd, now - started));
+                }
                 if matches!(cmd, Cmd::Screenshot(_) | Cmd::Capture { .. }) {
                     self.auto.shot_requested = false;
                     let image = self.auto.shot_image.lock().expect("lock").take();
@@ -7822,6 +7942,25 @@ impl ViewerApp {
                 self.finish(ctx, &cmd, reply, result);
                 continue;
             }
+            // A person paused or stopped the agent (Notes panel): hold its
+            // calls while paused, refuse them once stopped.
+            if let Some((cmd, reply)) = self.auto.queue.front()
+                && reply.is_some()
+                && !runs_while_held(cmd)
+                && let Some((paused, why)) = crate::notes::held(&self.state)
+            {
+                let now = ctx.input(|i| i.time);
+                let since = *self.auto.held_since.get_or_insert(now);
+                if paused && now - since < crate::notes::WAIT_MAX {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(250));
+                    break;
+                }
+                self.auto.held_since = None;
+                let (cmd, reply) = self.auto.queue.pop_front().expect("front");
+                self.finish(ctx, &cmd, reply, Err(why));
+                continue;
+            }
+            self.auto.held_since = None;
             let Some((cmd, reply)) = self.auto.queue.pop_front() else {
                 break;
             };
@@ -7831,6 +7970,43 @@ impl ViewerApp {
                 self.auto.input.extend(frames);
             }
             match cmd {
+                Cmd::NotesAwait { .. } if !self.state.has_slide() => {
+                    self.finish(ctx, &cmd, reply, Err("no slide open".into()));
+                }
+                Cmd::NotesAwait {
+                    ask, args, timeout, ..
+                } => {
+                    let now = ctx.input(|i| i.time);
+                    let (since, posted) = if ask {
+                        match self.invoke("notes.ask", &args, Source::Agent) {
+                            Ok(v) => (v["rev"].as_u64().unwrap_or(0), Some(v)),
+                            Err(e) => {
+                                let cmd = Cmd::NotesAwait {
+                                    ask,
+                                    args,
+                                    timeout,
+                                    since: 0,
+                                    posted: None,
+                                };
+                                self.finish(ctx, &cmd, reply, Err(e));
+                                continue;
+                            }
+                        }
+                    } else {
+                        let since = args["since"]
+                            .as_u64()
+                            .unwrap_or_else(|| crate::notes::rev(&self.state));
+                        (since, None)
+                    };
+                    let cmd = Cmd::NotesAwait {
+                        ask,
+                        args,
+                        timeout,
+                        since,
+                        posted,
+                    };
+                    self.auto.current = Some(((cmd, reply), now));
+                }
                 Cmd::Capture { region, .. } if !self.state.has_slide() => {
                     let _ = region;
                     self.finish(ctx, &cmd, reply, Err("no slide open".into()));
@@ -8065,7 +8241,8 @@ impl ViewerApp {
             | Cmd::Click(..)
             | Cmd::Drag(..)
             | Cmd::Scroll(..)
-            | Cmd::Hover(..) => unreachable!("multi-frame command"),
+            | Cmd::Hover(..)
+            | Cmd::NotesAwait { .. } => unreachable!("multi-frame command"),
         }
         Ok(serde_json::Value::Null)
     }
