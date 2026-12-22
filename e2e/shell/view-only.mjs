@@ -10,7 +10,8 @@
 // changing anything (Look, Cells, Compare; no Annotate, Review, cell
 // detector, renaming or deleting), reads an annotation's details, the
 // cells and their classes, opens the classic viewer, and that the phone
-// layout works too. No request may be refused as a change.
+// layout works too, and that switching channels shows at once while their
+// tiles are slow to come. No request may be refused as a change.
 //
 //   scripts/build-web.sh
 //   node e2e/shell/view-only.mjs [target/debug/patina-server] [crates/patina-app/dist] [synthetic_data example]
@@ -161,10 +162,19 @@ const tileServer = {
 const env = { SNAPSHOT: bucket, TILES: bucket, ASSETS: assets, TILE_SERVER: tileServer };
 const ctx = { waitUntil: (p) => p?.catch?.(() => {}) };
 const refused = [];
+// Tiles of these channels are held back, as when the tile server still has
+// to render them.
+const held = { channels: new Set(), waiting: [] };
+const release = () => {
+  held.channels.clear();
+  held.waiting.splice(0).forEach((go) => go());
+};
 const sitePort = port + 400;
 const siteOrigin = `http://127.0.0.1:${sitePort}`;
 const http = createServer(async (req, res) => {
   try {
+    const c = req.url.match(/\/tiles\/.*[?&]c=(\d+)/)?.[1];
+    if (c && held.channels.has(+c)) await new Promise((go) => held.waiting.push(go));
     const body = req.method === "GET" || req.method === "HEAD" ? undefined : Readable.toWeb(req);
     const request = new Request(siteOrigin + req.url, { method: req.method, headers: req.headers, body, duplex: "half" });
     const r = await worker.fetch(request, env, ctx);
@@ -271,6 +281,47 @@ try {
     check(!(await card.getByText("Find more cells").count()), "a view-only site offers the cell detector");
     await page.waitForTimeout(1500);
     await shot(page, "cells");
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+
+  // ---- switching channels while their tiles are slow: the picture
+  // follows at once with the channels it has, and the rest fill in ----
+  {
+    const { page, context, errors } = await freshPage();
+    await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${M}`);
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
+    const show = (on) => page.evaluate(async (on) => {
+      for (let i = 0; i < 6; i++) await window.patina.run("image.set-channel", { index: i, visible: on.includes(i) });
+    }, on);
+    const settled = () => waitFor(page, async () => !(await window.patina.state()).tiles_loading);
+    // The middle of the slide, clear of the cards.
+    const picture = async () => (await page.screenshot({ clip: { x: 500, y: 250, width: 400, height: 300 } })).toString("base64");
+    const title = page.locator("section.card.left").getByText(/\d of 6/);
+    // Tiles keep the channels they have loaded, and a slide opens with all
+    // of them: so choose three first, then go somewhere not loaded yet.
+    await settled();
+    await show([0, 1, 2]);
+    await page.evaluate(() => window.patina.run("view.set", { center: [4000, 3000], zoom: 0.8 }));
+    await page.waitForTimeout(500);
+    await settled();
+    await page.waitForTimeout(500);
+    const before = await picture();
+    held.channels = new Set([3, 4, 5]);
+    await show([0, 3]);
+    await show([0, 4, 5]);
+    await page.waitForTimeout(1500);
+    const partial = await picture();
+    check(held.waiting.length > 0, "no tile was held back, so nothing was tested");
+    check(partial !== before, "the picture stays on the old channels while the new ones load");
+    check(/loading/.test(await title.first().textContent()), "nothing says the channels are loading");
+    await shot(page, "channels-loading");
+    release();
+    await settled();
+    await page.waitForTimeout(500);
+    check((await picture()) !== partial, "the new channels never appeared");
+    check(!/loading/.test(await title.first().textContent()), "the channels still say loading");
+    await shot(page, "channels");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
   }
