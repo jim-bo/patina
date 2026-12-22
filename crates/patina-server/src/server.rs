@@ -3765,13 +3765,27 @@ pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, A
 pub(crate) async fn slide_tile(
     State(st): St,
     c: Caller,
+    headers: axum::http::HeaderMap,
     UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
     Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
     let channels = tile_channels_query(q.c.as_deref())?;
     let view = q.view()?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
-    tile_response(&st, uri, source, channels, view, level, col, row, false).await
+    // An agent asks for one tile to look at it: a viewer's tiles come
+    // without the header, by the hundred, and are not recorded.
+    let agent = headers.contains_key(AGENT_HEADER);
+    let info = source.info().clone();
+    if agent && !info.channels.is_rgb() {
+        return Err(ApiError::bad(
+            "a multichannel slide's tiles are raw channel data, not a picture: use get_region, which draws the channels you name",
+        ));
+    }
+    let out = tile_response(&st, uri, source, channels, view, level, col, row, false).await?;
+    if agent {
+        crate::regions::record_tile(&st, &c, (&p, &s), &info, (level, col, row))?;
+    }
+    Ok(out)
 }
 
 /// One tile as JPEG or PNG, through the server's tile cache (keyed by the
@@ -3907,17 +3921,11 @@ pub(crate) async fn image_stats(
     if source.info().channels.is_rgb() {
         return Err(ApiError::not_found("RGB images have no channel statistics"));
     }
-    if let Some(s) = st.channel_stats.get(&uri) {
-        return Ok(Json(s.as_ref().clone()));
-    }
-    let stats = tokio::task::spawn_blocking(move || {
-        pixels::pollster_block_on(patina_core::channel_stats(source.as_ref()))
-    })
-    .await
-    .map_err(ApiError::internal)?
-    .map_err(ApiError::internal)?;
-    st.channel_stats.insert(uri, Arc::new(stats.clone()));
-    Ok(Json(stats))
+    let stats =
+        tokio::task::spawn_blocking(move || crate::regions::stats(&st, &uri, source.as_ref()))
+            .await
+            .map_err(ApiError::internal)??;
+    Ok(Json(stats.as_ref().clone()))
 }
 
 #[utoipa::path(
@@ -4263,6 +4271,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
         .merge(crate::figures::routes())
+        .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),

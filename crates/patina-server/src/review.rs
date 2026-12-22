@@ -44,6 +44,7 @@ use patina_core::review::{
     self as rv, DEFAULT_TAG, Decision, KEY_AT, KEY_BY, KEY_NOTE, KEY_ORDER, SOURCE,
 };
 use patina_core::review_sheet as sheet;
+use patina_core::review_triage;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -429,6 +430,10 @@ pub(crate) struct SlideQueryArg {
 
 /// A project slide by id or name (unique in the project).
 async fn any_slide(h: &Handle, slide: &str) -> ApiResult<Slide> {
+    // By id first: a name means reading the whole project.
+    if let Ok(s) = h.store.get_slide(&p_id(h), &slide.to_owned()).await {
+        return Ok(s);
+    }
     let all = h.store.list_slides(&p_id(h)).await?;
     let mut hits = all.iter().filter(|s| s.id == slide || s.name == slide);
     let s = hits
@@ -445,6 +450,7 @@ async fn any_slide(h: &Handle, slide: &str) -> ApiResult<Slide> {
 async fn sheet_json(h: &Handle, slide: &String) -> ApiResult<Value> {
     let (s, sheet) = sheet::load(&h.store, &p_id(h), slide).await?;
     let mut v = sheet.to_json();
+    review_triage::add_to_sheet(&mut v, &s);
     v["slide"] = json!({ "id": s.id, "name": s.name });
     Ok(v)
 }
@@ -652,6 +658,89 @@ pub(crate) async fn suggest(
         }),
     );
     Ok(Json(sheet_json(&h, &s.id).await?))
+}
+
+/// Record an agent's triage: how risky each slide looks (`none`, `pen`,
+/// `look` or `text`) and why, and a line on their case. The reviewer sees
+/// it on the decision sheet and in the case bar. It answers nothing,
+/// changes no PHI status and signs nothing off; a slide already signed off
+/// takes no more. Nothing is recorded unless the whole request is good.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/triage",
+    tag = "review",
+    summary = "Record an agent's triage of slides and their case, for the reviewer to read",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = review_triage::Request,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn triage(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<review_triage::Request>,
+) -> ApiResult<Json<Value>> {
+    let author = b
+        .author(&c.user.login, Some(db::now()))
+        .map_err(ApiError::bad)?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let pid = p_id(&h);
+    let mut found = Vec::with_capacity(b.slides.len());
+    for x in &b.slides {
+        found.push(any_slide(&h, &x.slide).await?);
+    }
+    let in_case = async |case: &str| -> ApiResult<Vec<Slide>> {
+        let mut all = h.store.query_slides(&pid, &SlideQuery::default()).await?;
+        all.retain(|s| patina_core::work::case_of(s) == case);
+        Ok(all)
+    };
+    let case_slides = match &b.case {
+        Some(case) => in_case(case).await?,
+        None => Vec::new(),
+    };
+    let pairs = b
+        .pairs(&author, &found, &case_slides)
+        .map_err(ApiError::bad)?;
+    for (id, pairs) in &pairs {
+        h.store
+            .set_metadata(&pid, std::slice::from_ref(id), SOURCE, pairs)
+            .await?;
+    }
+    for (x, s) in b.slides.iter().zip(&found) {
+        st.audit(
+            &c.user,
+            "review_triage",
+            Some(&p),
+            Some(&s.id),
+            json!({ "tier": x.tier, "why": x.why, "agent": author.agent, "model": author.model, "prompt_version": author.prompt_version }),
+        );
+    }
+    let mut out = json!({
+        "slides": found.iter().zip(&b.slides).map(|(s, x)| json!({ "slide": s.id, "name": s.name, "tier": x.tier })).collect::<Value>(),
+    });
+    if let Some(case) = &b.case {
+        // As people will see it: never below the riskiest of its slides.
+        let now = in_case(case).await?;
+        let call = review_triage::case_call(&now);
+        let tier = review_triage::case_tier(
+            call.as_ref(),
+            now.iter().filter_map(review_triage::of).map(|t| t.tier),
+        );
+        let missing: Vec<&str> = now
+            .iter()
+            .filter(|s| review_triage::of(s).is_none())
+            .map(|s| s.name.as_str())
+            .collect();
+        st.audit(
+            &c.user,
+            "review_case_triage",
+            Some(&p),
+            Some(case),
+            json!({ "tier": tier, "set": b.case_tier, "summary": b.summary, "agent": author.agent, "model": author.model, "prompt_version": author.prompt_version }),
+        );
+        out["case"] = json!({ "case": case, "tier": tier, "summary": call.map(|c| c.summary), "slides": now.len(), "without_triage": missing });
+    }
+    Ok(Json(out))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -933,6 +1022,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/answer"), post(answer))
         .route(&format!("{base}/sign-off"), post(sign_off))
         .route(&format!("{base}/suggest"), post(suggest))
+        .route(&format!("{base}/triage"), post(triage))
         .route(&format!("{base}/sign-off-clean"), post(sign_off_clean))
         .route(&format!("{base}/second-check"), post(second_check))
         .route(&format!("{base}/copy"), post(make_copy))
