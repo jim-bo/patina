@@ -840,6 +840,34 @@ pub fn build_under(
     }
     items.sort_by_key(|i| i.section);
 
+    // A multichannel slide the ink pass could not read has no boxes, so the
+    // whole slide is the question. No redact answer: with no box there would
+    // be nothing to black out.
+    if let Some(f) = report
+        .findings
+        .iter()
+        .find(|f| f.location == crate::phi_triage::OVERVIEW_UNREAD)
+    {
+        let key = "mark:slide".to_owned();
+        items.push(Item {
+            value: None,
+            answer: given.get(&key).copied(),
+            key,
+            section: Section::Marks,
+            title: "Slide not searched for ink".to_owned(),
+            reason: "The slide's channels could not be read at a size to search. Look over \
+                     the whole slide, and draw a Redact region round any writing before \
+                     answering."
+                .to_owned(),
+            excerpt: None,
+            details: format!("{} ({})", f.location, f.kind),
+            also: Vec::new(),
+            annotation: None,
+            choices: vec![Answer::Keep, Answer::Unsure],
+            suggestion: None,
+        });
+    }
+
     // Marks: the check's boxes, numbered as `patina_phi::record` ids them,
     // then boxes imported from other detectors.
     for (n, r) in report
@@ -1542,6 +1570,24 @@ mod tests {
         );
         assert_eq!(sheet.item("mark:phi-1").unwrap().number(&sheet), "4.2");
         assert_eq!(sheet.outcome().answered, 0);
+    }
+
+    #[test]
+    fn a_slide_that_could_not_be_searched_for_ink_is_a_question() {
+        let r = json!({
+            "checked_at": "2026-12-22T10:00:00Z",
+            "findings": [{"location": "image/overview", "kind": "overview-unread", "severity": "medium"}],
+            "regions": []
+        });
+        let none = json!({"type": "FeatureCollection", "features": []});
+        let sheet = build(&slide(r.clone(), &[]), &none);
+        let item = sheet.item("mark:slide").unwrap();
+        assert_eq!(item.section, Section::Marks);
+        assert!(!item.choices.contains(&Answer::Redact));
+        assert!(sign_off(&sheet, "alex", None, None).is_err());
+        let sheet = build(&slide(r, &[("mark:slide", "keep")]), &none);
+        assert_eq!(sheet.decision(), Decision::Clear);
+        assert!(sign_off(&sheet, "alex", None, None).is_ok());
     }
 
     #[test]

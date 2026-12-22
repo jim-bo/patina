@@ -418,7 +418,7 @@ fn solid_mask(img: &Rgb, test: fn([u8; 3]) -> bool) -> Vec<bool> {
 }
 
 /// A mask grown by `r` pixels (a square of side `2r + 1`).
-fn dilate(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
+pub(crate) fn dilate(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
     let pass = |src: &[bool], len: usize, lines: usize, at: &dyn Fn(usize, usize) -> usize| {
         let mut out = vec![false; src.len()];
         for line in 0..lines {
@@ -445,7 +445,7 @@ fn dilate(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
 
 /// Connected parts (8-connected) of a mask: a label per pixel (0 for none)
 /// and the number of parts.
-fn label(mask: &[bool], w: usize, h: usize) -> (Vec<u32>, usize) {
+pub(crate) fn label(mask: &[bool], w: usize, h: usize) -> (Vec<u32>, usize) {
     let mut labels = vec![0u32; w * h];
     let mut n = 0u32;
     let mut stack = Vec::new();
@@ -474,45 +474,45 @@ fn label(mask: &[bool], w: usize, h: usize) -> (Vec<u32>, usize) {
 
 /// One connected part of the ink.
 #[derive(Debug, Clone, Default)]
-struct Part {
-    id: u32,
+pub(crate) struct Part {
+    pub(crate) id: u32,
     /// Solid ink pixels (before closing).
-    n: usize,
+    pub(crate) n: usize,
     /// Box of the solid ink, inclusive.
-    x0: usize,
-    y0: usize,
-    x1: usize,
-    y1: usize,
+    pub(crate) x0: usize,
+    pub(crate) y0: usize,
+    pub(crate) x1: usize,
+    pub(crate) y1: usize,
     /// Box of the closed part, inclusive.
-    cx0: usize,
-    cy0: usize,
-    cx1: usize,
-    cy1: usize,
+    pub(crate) cx0: usize,
+    pub(crate) cy0: usize,
+    pub(crate) cx1: usize,
+    pub(crate) cy1: usize,
     /// Solid pixels with a 4-neighbour that is not solid.
-    perimeter: usize,
+    pub(crate) perimeter: usize,
     /// Closed (grown) pixels, and those with a 4-neighbour outside: the
     /// outline of the stroke without the texture inside it.
-    closed_n: usize,
-    closed_perimeter: usize,
+    pub(crate) closed_n: usize,
+    pub(crate) closed_perimeter: usize,
     /// Largest enclosed background region, pixels.
-    biggest_hole: usize,
+    pub(crate) biggest_hole: usize,
     /// Enclosed regions the size of a printed character's counter or more.
-    text_holes: usize,
-    fill: f64,
-    ring: bool,
+    pub(crate) text_holes: usize,
+    pub(crate) fill: f64,
+    pub(crate) ring: bool,
     /// Thin and long: a stroke that may be part of a ring.
-    ring_like: bool,
+    pub(crate) ring_like: bool,
     /// Shaped like a joined-up word on its own.
-    wordy: bool,
+    pub(crate) wordy: bool,
 }
 
 impl Part {
-    fn size_px(&self) -> (usize, usize) {
+    pub(crate) fn size_px(&self) -> (usize, usize) {
         (self.x1 + 1 - self.x0, self.y1 + 1 - self.y0)
     }
 }
 
-fn measure(labels: &[u32], n: usize, solid: &[bool], w: usize, h: usize) -> Vec<Part> {
+pub(crate) fn measure(labels: &[u32], n: usize, solid: &[bool], w: usize, h: usize) -> Vec<Part> {
     let mut parts: Vec<Part> = (0..=n)
         .map(|i| Part {
             id: i as u32,
@@ -578,7 +578,7 @@ fn measure(labels: &[u32], n: usize, solid: &[bool], w: usize, h: usize) -> Vec<
 
 /// Enclosed background inside a part: everything in its box that the
 /// outside cannot reach without crossing the part.
-fn holes(p: &mut Part, labels: &[u32], w: usize, h: usize, mm2: f64) {
+pub(crate) fn holes(p: &mut Part, labels: &[u32], w: usize, h: usize, mm2: f64) {
     let (x0, y0) = (p.cx0.saturating_sub(1), p.cy0.saturating_sub(1));
     let (x1, y1) = ((p.cx1 + 1).min(w - 1), (p.cy1 + 1).min(h - 1));
     let (bw, bh) = (x1 + 1 - x0, y1 + 1 - y0);
@@ -664,7 +664,7 @@ fn scanner_band(p: &Part, w: usize, h: usize, short_mm: f64) -> bool {
 }
 
 /// Gap between two parts' boxes, pixels (0 when they overlap).
-fn gap(a: &Part, b: &Part) -> f64 {
+pub(crate) fn gap(a: &Part, b: &Part) -> f64 {
     let dx = (a.x0.max(b.x0) as f64 - a.x1.min(b.x1) as f64 - 1.0).max(0.0);
     let dy = (a.y0.max(b.y0) as f64 - a.y1.min(b.y1) as f64 - 1.0).max(0.0);
     dx.hypot(dy)
