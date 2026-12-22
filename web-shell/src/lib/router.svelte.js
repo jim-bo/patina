@@ -4,11 +4,14 @@
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
 //                                       project's DICOM archive
+//   #/catalog[/DATASET[?page=N]]        the data catalog's slides, on a
+//                                       view-only site that shows them; N
+//                                       from 1
 //   #radiology=SOURCE[&slice=N][&window=W,L] the slice viewer on another series
 //                                       source, such as idc:<CRDC series UUID>,
 //                                       first showing slice N (from 0)
 //                                       through the window W wide, centred on L
-export const route = $state({ name: "home", project: null, slide: null, view: null, study: null, series: null, radiology: null, slice: null, window: null });
+export const route = $state({ name: "home", project: null, slide: null, view: null, study: null, series: null, radiology: null, slice: null, window: null, dataset: null, page: 1 });
 
 function parse() {
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
@@ -42,6 +45,16 @@ function parse() {
   const [path, query] = location.hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(query || "");
+  // A page of a catalog dataset is a project to the viewer; its own page is
+  // the catalog's.
+  const asked = parts[0] === "projects" && !parts[2] ? catalogPage(parts[1]) : null;
+  if (parts[0] === "catalog" || asked) {
+    route.dataset = asked?.dataset ?? parts[1] ?? null;
+    route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
+    route.project = route.slide = route.study = route.series = route.view = null;
+    route.name = "catalog";
+    return;
+  }
   const view = (q.get("view") || "").split(",").map(Number);
   route.view = view.length === 3 && view.every(Number.isFinite) ? view : null;
   route.project = parts[0] === "projects" ? parts[1] ?? null : null;
@@ -51,9 +64,20 @@ function parse() {
   route.name = route.slide || route.study ? "viewer" : route.project ? "project" : "home";
 }
 
+/// The dataset and page (from 1) behind a catalog project's id, else null.
+export function catalogPage(project) {
+  const m = project?.match(/^catalog\.([a-z0-9-]+)\.(\d+)$/);
+  return m && { dataset: m[1], page: Number(m[2]) + 1 };
+}
+
 export const href = {
   home: () => "#/",
-  project: (p) => `#/projects/${encodeURIComponent(p)}`,
+  catalog: (dataset, page = 1) => `#/catalog${dataset ? `/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : ""}`,
+  catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
+  project: (p) => {
+    const c = catalogPage(p);
+    return c ? href.catalog(c.dataset, c.page) : `#/projects/${encodeURIComponent(p)}`;
+  },
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
   study: (p, st) => `#/projects/${encodeURIComponent(p)}/studies/${encodeURIComponent(st)}`,
 };

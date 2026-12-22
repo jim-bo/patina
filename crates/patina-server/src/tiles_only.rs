@@ -152,6 +152,8 @@ pub fn router(tiles: Arc<Tiles>) -> Router {
 
 /// `patina-server tiles-only [--addr HOST:PORT]`.
 pub fn main(addr: SocketAddr) -> Result<(), String> {
+    // Most visitors look at a few tiles: don't read whole files for them.
+    patina_slide::read_frames_on_demand();
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

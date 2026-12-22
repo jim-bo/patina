@@ -46,6 +46,12 @@ for (const page of ["index.html", "classic.html"]) {
   });
 }
 
+await until("the data catalog is live", async () => {
+  const { datasets } = await getJson("/catalog-data/datasets.json");
+  const r = await get(`/api/v1/projects/catalog.${datasets[0].id}.0/slides`);
+  return r.ok && (await r.json()).length ? null : `${r.status} for ${datasets[0].id}`;
+});
+
 if (process.argv.includes("--tiles")) {
   const images = [];
   for (const p of await getJson("/api/v1/projects")) {

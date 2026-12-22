@@ -6,6 +6,10 @@
 // the tile cache: tiles found at TILE_ORIGIN are kept in R2 so each one is
 // fetched once.
 //
+// It also shows the data catalog's open-licence slides (src/catalog.js),
+// from tile packs in R2 (src/packs.js) and, for what those lack, the tile
+// server, within a monthly limit (src/books.js).
+//
 // Bindings (wrangler.jsonc):
 //   SNAPSHOT     R2 bucket holding current.json, manifests/ and blobs/
 //   TILES        R2 bucket for cached tiles (may be the same bucket)
@@ -14,9 +18,19 @@
 //                one instance per image, asked for tiles not cached yet
 //   TILE_ORIGIN  optional, instead: a patina-server with [slides]
 //                public_tiles on, asked for tiles not cached yet
+//   LEDGER       optional: the site's books (src/ledger.js): how long tile
+//                servers ran this month, what is stored, what is viewed.
+//                Without it tile servers start with no limit
+//   RENDER_LIMIT, TILE_LIMIT  optional: rate limits per visitor on tiles to
+//                be made, and on all tiles this data centre has not cached
 //   EVENTS       optional: a Workers Analytics Engine dataset for usage
 //                counts (src/usage.js); without it nothing is counted
 
+import { LEASE_SLACK_MS } from "./books.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogProject, forgetLists } from "./catalog.js";
+import { cleanup } from "./cleanup.js";
+import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
+import { kind, tilePrefix, versions } from "./renderer.js";
 import { postEvent, record } from "./usage.js";
 
 const FORMAT = 1;
@@ -30,9 +44,15 @@ const CHANNELS = /^\d{1,4}(,\d{1,4}){0,63}$/;
 // The manifest in use, kept between requests on one isolate.
 let loaded = null; // { version, manifest, images: Set, checkedAt }
 
-/** For tests: forget the manifest. */
+/** When this isolate last got a lease on a slide's tile server. */
+const leased = new Map();
+
+/** For tests: forget the manifest and everything else kept. */
 export function reset() {
   loaded = null;
+  leased.clear();
+  forgetLists();
+  forgetPacks();
 }
 
 function json(status, body, headers = {}) {
@@ -117,13 +137,78 @@ function tileType(stored, bytes) {
   return "application/octet-stream";
 }
 
-function tileKey(image, level, col, row, channels, enc) {
-  return `tiles/${image}/${level}/${col}/${row}${channels ? `.c${channels}` : ""}${enc ? `.${enc}` : ""}`;
+function tileKey(prefix, image, level, col, row, channels, enc) {
+  return `${prefix}${image}/${level}/${col}/${row}${channels ? `.c${channels}` : ""}${enc ? `.${enc}` : ""}`;
+}
+
+/** The address of an image this site shows, and whether it is one of its
+ * own examples; null for any other image. */
+async function known(env, m, image) {
+  if (m.images.has(image)) return { uri: m.manifest.image_uris?.[image], example: true };
+  const c = await catalogImage(env, image);
+  return c && { uri: c.uri, example: false };
+}
+
+/** The newest pack of `which` ("overview" or "full") for a slide. Whether
+ * its tiles have channels is not known before a pack is open, so both kinds'
+ * versions are looked for. */
+async function pack(env, which, image, uri) {
+  const tried = new Set([...versions(kind(uri, false)), ...versions(kind(uri, true))]);
+  for (const v of [...tried].sort((a, b) => b - a)) {
+    const p = await openPack(env.TILES, packKey(which, v, image));
+    if (p) return p;
+  }
+  return null;
+}
+
+const visitor = (request) => request.headers.get("cf-connecting-ip") ?? "";
+
+/** Null while a visitor is within `limiter`, else the answer to give. */
+async function limited(limiter, request) {
+  if (!limiter || (await limiter.limit({ key: visitor(request) })).success) return null;
+  return error(429, "rate_limited", "Too many requests from your network; try again in a minute", { "retry-after": "60" });
+}
+
+/** Ask the tile server, if the month's limit allows it. Always answers. */
+async function ask(request, env, image, uri, path) {
+  // The tile server has no database: it is told the image's slide URI.
+  const headers = uri ? { "x-patina-uri": uri } : {};
+  if (env.TILE_ORIGIN) return fetch(`${env.TILE_ORIGIN.replace(/\/$/, "")}${path}`, { headers });
+  if (!env.TILE_SERVER || !uri) return error(404, "not_found", "this tile is not cached yet");
+  const over = await limited(env.RENDER_LIMIT, request);
+  if (over) return over;
+  const now = Date.now();
+  if (env.LEDGER && now - (leased.get(image) ?? 0) > LEASE_SLACK_MS) {
+    const lease = await books(env).lease(image);
+    if (!lease.ok) {
+      return lease.why === "busy"
+        ? error(503, "render_busy", "Many slides are being prepared right now; try again in a few minutes", { "retry-after": "120" })
+        : error(503, "render_paused", "This month's budget for preparing close-ups is spent; slides show their zoomed-out views until next month", { "retry-after": "3600" });
+    }
+    leased.set(image, now);
+    if (leased.size > 1000) leased.delete(leased.keys().next().value);
+  }
+  // One container per image, so it keeps that slide open.
+  const go = () => env.TILE_SERVER.getByName(image).fetch(new Request(`http://tiles${path}`, { headers }));
+  // The connection drops when the tile server is redeployed or its host
+  // changes; a second try reaches the new one.
+  return go().catch(go);
+}
+
+const books = (env) => env.LEDGER.getByName("books");
+
+function pixels(request, bytes, type, from) {
+  return new Response(request.method === "HEAD" ? null : bytes, {
+    headers: { "content-type": type, "cache-control": TILE_CACHE, "x-patina-tile": from },
+  });
 }
 
 async function tile(request, env, ctx, m, match, url) {
-  const [, image, level, col, row] = match;
-  if (!m.images.has(image)) return error(404, "not_found", `image ${image}`);
+  const [, image, l, c, r] = match;
+  const [level, col, row] = [l, c, r].map(Number);
+  const it = await known(env, m, image);
+  if (!it) return error(404, "not_found", `image ${image}`);
+  const { uri } = it;
   const channels = url.searchParams.get("c") || "";
   if (channels && !CHANNELS.test(channels)) return error(400, "bad_request", "c takes channel numbers, as 0,3,5");
   // enc=view: multichannel tiles as 8-bit JPEG per channel (a tenth of the
@@ -131,47 +216,94 @@ async function tile(request, env, ctx, m, match, url) {
   let enc = url.searchParams.get("enc") || "";
   if (enc === "raw") enc = "";
   if (enc && enc !== "view") return error(400, "bad_request", "enc takes raw or view");
-  const key = tileKey(image, level, col, row, channels, enc);
-  const hit = await env.TILES.get(key);
-  if (hit) {
-    const bytes = new Uint8Array(await hit.arrayBuffer());
-    return new Response(request.method === "HEAD" ? null : bytes, {
-      headers: {
-        "content-type": tileType(hit.httpMetadata?.contentType, bytes),
-        "cache-control": TILE_CACHE,
-        "x-patina-tile": "stored",
-      },
-    });
+  const over = await limited(env.TILE_LIMIT, request);
+  if (over) return over;
+
+  const kept = async () => {
+    for (const v of versions(kind(uri, !!channels))) {
+      const hit = await env.TILES.get(tileKey(tilePrefix(v), image, level, col, row, channels, enc));
+      if (!hit) continue;
+      const bytes = new Uint8Array(await hit.arrayBuffer());
+      return pixels(request, bytes, tileType(hit.httpMetadata?.contentType, bytes), "stored");
+    }
+    return null;
+  };
+  // Packs hold what the viewer asks for: whole tiles of a plain slide, one
+  // channel at a time (enc=view) of the others.
+  const packed = async () => {
+    const channel = enc === "view" && /^\d+$/.test(channels) ? Number(channels) : null;
+    if (channel === null && (channels || enc)) return null;
+    for (const which of ["overview", "full"]) {
+      const p = await pack(env, which, image, uri);
+      const bytes = p && (await packTile(env.TILES, p, level, col, row, channel));
+      // The slide's file is damaged there: asking the tile server won't help.
+      if (bytes && !bytes.length) return error(404, "not_found", "this tile cannot be read from the slide's file", { "cache-control": API_CACHE });
+      if (bytes) return pixels(request, bytes, tileType(null, bytes), "stored");
+    }
+    return null;
+  };
+  // Where it most likely is first.
+  for (const look of it.example ? [kept, packed] : [packed, kept]) {
+    const res = await look();
+    if (res) return res;
   }
+
   const params = new URLSearchParams();
   if (channels) params.set("c", channels);
   if (enc) params.set("enc", enc);
   const q = params.size ? `?${params.toString().replaceAll("%2C", ",")}` : "";
-  const uri = m.manifest.image_uris?.[image];
-  // The tile server has no database: it is told the image's slide URI.
-  const headers = uri ? { "x-patina-uri": uri } : {};
-  let res;
-  if (env.TILE_ORIGIN) {
-    const origin = env.TILE_ORIGIN.replace(/\/$/, "");
-    res = await fetch(`${origin}${url.pathname}${q}`, { headers });
-  } else if (env.TILE_SERVER && uri) {
-    // One container per image, so it keeps that slide open.
-    const ask = () => env.TILE_SERVER.getByName(image).fetch(new Request(`http://tiles${url.pathname}${q}`, { headers }));
-    // The connection drops when the tile server is redeployed or its host
-    // changes; a second try reaches the new one.
-    res = await ask().catch(ask);
-  } else {
-    return error(404, "not_found", "this tile is not cached yet");
-  }
+  const res = await ask(request, env, image, uri, `${url.pathname}${q}`);
   if (res.status !== 200) {
+    if ([404, 429, 503].includes(res.status) && res.headers.get("content-type") === "application/json") return res;
     return error(res.status === 404 ? 404 : 502, res.status === 404 ? "not_found" : "internal", `tile origin answered ${res.status}`);
   }
   const type = res.headers.get("content-type") ?? "image/jpeg";
   const bytes = await res.arrayBuffer();
+  const [newest] = versions(kind(uri, !!channels));
+  const key = tileKey(tilePrefix(newest), image, level, col, row, channels, enc);
   ctx.waitUntil(env.TILES.put(key, bytes, { httpMetadata: { contentType: type } }));
-  return new Response(request.method === "HEAD" ? null : bytes, {
-    headers: { "content-type": type, "cache-control": TILE_CACHE, "x-patina-tile": "rendered" },
-  });
+  if (env.LEDGER && !it.example) ctx.waitUntil(books(env).stored(image, bytes.byteLength));
+  return pixels(request, bytes, type, "rendered");
+}
+
+/** `/images/{id}/...` of a catalog slide: its info, channel statistics,
+ * thumbnail, and `ready`, which says how far one can zoom in now. */
+async function catalogSlide(request, env, ctx, image, uri, part) {
+  const p = await pack(env, "overview", image, uri);
+  const headers = { "cache-control": API_CACHE };
+  if (part === "info") {
+    if (env.LEDGER && request.method === "GET") ctx.waitUntil(books(env).viewed(image));
+    if (p) return json(200, p.header.info, headers);
+    const res = await ask(request, env, image, uri, `/api/v1/images/${image}/info`);
+    return res.ok ? json(200, await res.json(), headers) : res;
+  }
+  if (part === "stats") return p?.header.stats ? json(200, p.header.stats, headers) : error(404, "not_found", "no channel statistics");
+  if (part === "ready") {
+    const all = p && p.header.levels.length === p.header.info.levels.length;
+    const full = all || !!(await pack(env, "full", image, uri));
+    const state = env.LEDGER ? await books(env).state() : { paused: false };
+    return json(200, { overview: !!p, full, paused: state.paused, until: state.until }, headers);
+  }
+  const bytes = p && (await packThumbnail(env.TILES, p));
+  if (!bytes) return error(404, "not_found", "no thumbnail yet", headers);
+  return pixels(request, bytes, "image/jpeg", "stored");
+}
+
+/** The viewer's questions about the catalog; null when `path` is not one. */
+async function catalog(request, env, ctx, path) {
+  const of = path.match(/^\/api\/v1\/projects\/(catalog\.[^/]+)(\/.*)?$/);
+  const p = of && (await catalogProject(env, decodeURIComponent(of[1])));
+  const slide = path.match(/^\/api\/v1\/(?:images|projects\/catalog\.[^/]+\/slides)\/([0-9a-f]{20})\/(info|stats|thumbnail|ready)$/);
+  if (slide) {
+    const c = await catalogImage(env, slide[1]);
+    if (c) return catalogSlide(request, env, ctx, slide[1], c.uri, slide[2]);
+  }
+  if (!p) return null;
+  const answer = catalogAnswer(p, of[2] ?? "");
+  if (answer === null) return null;
+  const headers = { "cache-control": API_CACHE };
+  if (answer === undefined) return new Response(null, { status: 204, headers });
+  return json(200, answer === JSON_NULL ? null : answer, headers);
 }
 
 async function api(request, env, ctx) {
@@ -219,6 +351,8 @@ async function api(request, env, ctx) {
   // (a snapshot holds one answer per path).
   const entry = (url.search && routes[path + url.search]) || routes[path];
   if (!entry) {
+    const c = await catalog(request, env, ctx, path);
+    if (c) return c;
     // A published project has no review workflows; say so rather than 404,
     // which the viewer would show as an error on every slide it opens.
     const w = path.match(/^\/api\/v1\/projects\/([^/]+)\/workflows$/);
@@ -247,5 +381,19 @@ export default {
     }
     if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
     return env.ASSETS.fetch(request);
+  },
+
+  /** Once a day (`triggers` in wrangler.jsonc): keep R2 within its limits. */
+  async scheduled(_event, env) {
+    if (!env.LEDGER) return;
+    const m = await manifest(env);
+    const done = await cleanup({
+      bucket: env.TILES,
+      ledger: books(env),
+      keep: m.images,
+      overviewGb: Number(env.OVERVIEW_GB || 300),
+      closeupGb: Number(env.CLOSEUP_GB || 100),
+    });
+    console.log(`clean-up: ${JSON.stringify(done)}`);
   },
 };

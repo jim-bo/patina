@@ -25,6 +25,8 @@ pub const SERVER_USAGE: &str = "Usage:
                                                    view-only site (publish-static --help)
   patina-server [--addr HOST:PORT] tiles-only     serve public images' tiles only, with
                                                    no database (behind a view-only site)
+  patina-server pack-tiles --out DIR [options]     pack public slides' tiles for a
+                                                   view-only site (pack-tiles --help)
   patina-server worker --server URL --storage FILE run jobs near the data, for a server
                                                    (worker --help)
   patina-server openapi                            print the API's OpenAPI document
@@ -671,6 +673,13 @@ fn server(args: Vec<String>) -> Result<(), String> {
     // The worker has options of its own.
     if args.first().map(String::as_str) == Some("worker") {
         return crate::worker::main(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("pack-tiles") {
+        if args.iter().any(|a| a == "-h" || a == "--help") {
+            println!("{}", crate::packs::USAGE);
+            return Ok(());
+        }
+        return crate::packs::main(&args[1..]);
     }
     if args.iter().any(|a| a == "-h" || a == "--help") {
         if args.iter().any(|a| a == "publish-static") {

@@ -26,7 +26,7 @@
 //! only looked up once its channel is shown.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use patina_core::{
@@ -95,6 +95,9 @@ struct Elem {
 const ITEM: Tag = (0xFFFE, 0xE000);
 const ITEM_END: Tag = (0xFFFE, 0xE00D);
 const SEQ_END: Tag = (0xFFFE, 0xE0DD);
+/// Per-frame Functional Groups: what follows describes single frames (their
+/// places, their offsets) and can be tens of megabytes in a big level.
+const PER_FRAME: Tag = (0x5200, 0x9230);
 const PIXEL_DATA: Tag = (0x7FE0, 0x0010);
 const UNDEFINED: u32 = 0xFFFF_FFFF;
 
@@ -106,6 +109,8 @@ struct Reader<'a> {
     b: &'a [u8],
     pos: usize,
     explicit: bool,
+    /// Stop at the top level before what describes single frames.
+    brief: bool,
 }
 
 impl Reader<'_> {
@@ -170,7 +175,7 @@ impl Reader<'_> {
             if tag == ITEM_END || tag == SEQ_END {
                 return Ok((out, None));
             }
-            if top && tag == PIXEL_DATA {
+            if top && (tag == PIXEL_DATA || (self.brief && tag >= PER_FRAME)) {
                 return Ok((out, Some(start)));
             }
             let is_seq = &vr == b"SQ" || (!self.explicit && len == UNDEFINED);
@@ -309,15 +314,20 @@ struct Instance {
     encapsulated: bool,
     /// Extended Offset Table, when the file has one.
     eot: Option<Vec<(u64, u32)>>,
+    /// Read without what describes single frames: `sparse`, `data_start`
+    /// and `eot` are not known.
+    brief: bool,
 }
 
 impl Instance {
-    fn read(src: &dyn ByteSource) -> Result<Self> {
+    /// `brief`: stop before what describes single frames, which tells the
+    /// level's size and kind from the first few kilobytes.
+    fn read(src: &dyn ByteSource, brief: bool) -> Result<Self> {
         let len = src.len();
         let mut want = (256u64 << 10).min(len);
         loop {
             let buf = src.read_at(0, want as usize)?;
-            match Self::parse(&buf) {
+            match Self::parse(&buf, brief) {
                 Ok(Some(i)) => return Ok(i),
                 Ok(None) if want < len => want = (want * 4).min(len).min(512 << 20),
                 Ok(None) => return Err(bad(format!("{}: no pixel data", src.location()))),
@@ -330,7 +340,7 @@ impl Instance {
     }
 
     /// `Ok(None)` when `buf` ends before the pixel data.
-    fn parse(buf: &[u8]) -> Result<Option<Self>> {
+    fn parse(buf: &[u8], brief: bool) -> Result<Option<Self>> {
         if !is_dicom(buf) {
             return Err(bad("not a DICOM file (no DICM at byte 128)"));
         }
@@ -339,6 +349,7 @@ impl Instance {
             b: buf,
             pos: 132,
             explicit: true,
+            brief,
         };
         let mut meta = Vec::new();
         loop {
@@ -372,11 +383,12 @@ impl Instance {
         let Some(pixel) = pixel else { return Ok(None) };
         // The Pixel Data header itself.
         r.pos = pixel;
-        let Ok((_, _, plen)) = r.header() else {
+        let Ok((tag, _, plen)) = r.header() else {
             return Ok(None);
         };
-        let encapsulated = plen == UNDEFINED;
-        if encapsulated != (codec != Codec::Native) {
+        let brief = tag != PIXEL_DATA;
+        let encapsulated = codec != Codec::Native;
+        if !brief && encapsulated != (plen == UNDEFINED) {
             return Err(bad(
                 "pixel data encapsulation does not match the transfer syntax",
             ));
@@ -410,7 +422,7 @@ impl Instance {
             })
             .filter(|v| *v > 0.0);
         let organisation = text(&ds, (0x0020, 0x9311)).unwrap_or_default();
-        let sparse = if organisation == "TILED_FULL" || frames == 1 {
+        let sparse = if brief || organisation == "TILED_FULL" || frames == 1 {
             None
         } else {
             let per = items(&ds, (0x5200, 0x9230));
@@ -473,6 +485,7 @@ impl Instance {
             data_start: r.pos as u64,
             encapsulated,
             eot,
+            brief,
         }))
     }
 
@@ -522,6 +535,11 @@ struct FrameIndex {
     state: Mutex<IndexState>,
     grew: Condvar,
 }
+
+/// Walk a level's frames only when one of them is asked for
+/// ([`crate::read_frames_on_demand`]).
+pub(crate) static ON_DEMAND: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Bytes read per step of the walk.
 const WALK_CHUNK: u64 = 8 << 20;
@@ -702,7 +720,7 @@ impl Prefetch<'_> {
 /// Walk the fragments of encapsulated pixel data from `start` (the Basic
 /// Offset Table item), one fragment per frame, adding frames to `index` as
 /// they are found.
-fn walk(src: &dyn ByteSource, start: u64, frames: u64, index: &FrameIndex) -> Result<()> {
+fn walk(src: &dyn ByteSource, start: u64, frames: u64, index: &Arc<FrameIndex>) -> Result<()> {
     let len = src.len();
     let pf = Prefetch {
         src,
@@ -724,7 +742,7 @@ fn walk(src: &dyn ByteSource, start: u64, frames: u64, index: &FrameIndex) -> Re
     })
 }
 
-fn walk_chunks(pf: &Prefetch<'_>, frames: u64, index: &FrameIndex) -> Result<()> {
+fn walk_chunks(pf: &Prefetch<'_>, frames: u64, index: &Arc<FrameIndex>) -> Result<()> {
     // A window of the bytes: `buf` starts at `buf_at`; whole chunks are
     // added at the end and dropped from the front.
     let mut buf: Vec<u8> = Vec::new();
@@ -737,6 +755,10 @@ fn walk_chunks(pf: &Prefetch<'_>, frames: u64, index: &FrameIndex) -> Result<()>
     while count < frames {
         // Make bytes pos..pos+8 present.
         while pos + 8 > buf_at + buf.len() as u64 {
+            // The slide was closed: only this walk still holds the index.
+            if Arc::strong_count(index) == 1 {
+                return Err(bad("the slide was closed"));
+            }
             if next_chunk >= pf.chunks {
                 return Err(bad("pixel data ends without a sequence delimiter"));
             }
@@ -788,6 +810,52 @@ fn walk_chunks(pf: &Prefetch<'_>, frames: u64, index: &FrameIndex) -> Result<()>
     Ok(())
 }
 
+/// The frames a Basic Offset Table points at: each entry is a frame's
+/// offset from the first fragment, so its length is the way to the next one
+/// less the item header; the last frame's own header says how long it is.
+/// `None` when the table cannot be used that way: more or fewer entries than
+/// frames, offsets that wrapped (they are 32-bit), or frames in several
+/// fragments.
+fn table_frames(
+    src: &dyn ByteSource,
+    table_at: u64,
+    first_fragment: u64,
+    frames: u64,
+) -> Option<Vec<(u64, u32)>> {
+    if frames == 0 || first_fragment - table_at != frames * 4 {
+        return None;
+    }
+    let raw = src
+        .read_at(table_at, (first_fragment - table_at) as usize)
+        .ok()?;
+    let offsets: Vec<u64> = raw
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u64::from(u32::from_le_bytes(*b)))
+        .collect();
+    if offsets[0] != 0 || !offsets.windows(2).all(|w| w[1] >= w[0] + 8) {
+        return None;
+    }
+    // The length in the item header of the fragment at `at`.
+    let item = |at: u64| -> Option<u32> {
+        let h = src.read_at(first_fragment + at, 8).ok()?;
+        let tag = (
+            u16::from_le_bytes([h[0], h[1]]),
+            u16::from_le_bytes([h[2], h[3]]),
+        );
+        (tag == ITEM).then(|| u32::from_le_bytes([h[4], h[5], h[6], h[7]]))
+    };
+    let mut out: Vec<(u64, u32)> = offsets
+        .windows(2)
+        .map(|w| (first_fragment + w[0] + 8, (w[1] - w[0] - 8) as u32))
+        .collect();
+    let last = *offsets.last()?;
+    out.push((first_fragment + last + 8, item(last)?));
+    // One fragment per frame, going by the first.
+    (item(0)? == out[0].1).then_some(out)
+}
+
 /// The frame table of one instance: from the file when it has one, from the
 /// side file, or walked in the background.
 fn frame_index(src: &Arc<dyn ByteSource>, inst: &Instance) -> Result<(Arc<FrameIndex>, bool)> {
@@ -816,38 +884,80 @@ fn frame_index(src: &Arc<dyn ByteSource>, inst: &Instance) -> Result<(Arc<FrameI
     if let Some(frames) = load_side(src.as_ref(), inst.frames) {
         return Ok((FrameIndex::known(frames), false));
     }
-    // A Basic Offset Table gives offsets but not lengths, and reading each
-    // item header costs the same as the walk, so walk either way.
+    if let Some(frames) = table_frames(
+        src.as_ref(),
+        inst.data_start + 8,
+        first_fragment,
+        inst.frames,
+    ) {
+        return Ok((FrameIndex::known(frames), false));
+    }
     Ok((FrameIndex::pending(), true))
 }
 
 // ---------------------------------------------------------------------------
 // The slide.
 
-/// One instance and where its frames are.
-struct Level {
-    src: Arc<dyn ByteSource>,
+/// Where an instance's frames are.
+struct Frames {
+    /// The instance, read whole.
     inst: Instance,
     index: Arc<FrameIndex>,
     /// The frames have to be walked, and nobody has asked for one yet.
     unwalked: std::sync::atomic::AtomicBool,
 }
 
+/// One instance, and where its frames are once that is known.
+struct Level {
+    src: Arc<dyn ByteSource>,
+    inst: Instance,
+    frames: OnceLock<std::result::Result<Frames, String>>,
+}
+
 impl Level {
-    /// `needs_walk` says whether the caller has to start the frame walk.
-    fn open(src: Arc<dyn ByteSource>, inst: Instance) -> Result<(Self, bool)> {
-        let (index, needs_walk) = frame_index(&src, &inst)?;
-        let level = Self {
+    fn open(src: Arc<dyn ByteSource>, inst: Instance) -> Self {
+        Self {
             src,
             inst,
-            index,
-            unwalked: false.into(),
-        };
-        Ok((level, needs_walk))
+            frames: OnceLock::new(),
+        }
     }
 
-    fn walk_job(&self) -> Walk {
-        (self.src.clone(), self.inst.clone(), self.index.clone())
+    /// Where the frames are; read from the file on the first call.
+    fn frames(&self) -> Result<&Frames> {
+        self.frames
+            .get_or_init(|| {
+                let read = || {
+                    let inst = if self.inst.brief {
+                        Instance::read(self.src.as_ref(), false)?
+                    } else {
+                        self.inst.clone()
+                    };
+                    let (index, needs_walk) = frame_index(&self.src, &inst)?;
+                    Ok::<_, PatinaError>(Frames {
+                        inst,
+                        index,
+                        unwalked: needs_walk.into(),
+                    })
+                };
+                read().map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .map_err(|e| bad(e.clone()))
+    }
+
+    /// The frame walk, when it is needed and nobody has taken it yet.
+    fn walk_job(&self) -> Result<Option<Walk>> {
+        let f = self.frames()?;
+        Ok(f.unwalked
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+            .then(|| (self.src.clone(), f.inst.clone(), f.index.clone())))
+    }
+
+    /// Bytes `(offset, length)` of frame `n`.
+    fn frame(&self, n: u64) -> Result<(u64, u32)> {
+        start_walks(self.walk_job()?.into_iter().collect())?;
+        self.frames()?.index.get(n)
     }
 }
 
@@ -862,6 +972,10 @@ fn start_walks(walks: Vec<Walk>) -> Result<()> {
         .name("dicom-frames".into())
         .spawn(move || {
             for (src, inst, index) in walks {
+                // Closed before its turn came: nobody holds the index.
+                if Arc::strong_count(&index) == 1 {
+                    continue;
+                }
                 match walk(src.as_ref(), inst.data_start, inst.frames, &index) {
                     Ok(()) => {
                         save_side(src.as_ref(), &index.snapshot());
@@ -977,6 +1091,7 @@ impl DicomSlide {
         if sources.is_empty() {
             return Err(bad(format!("{name}: no DICOM files")));
         }
+        let on_demand = ON_DEMAND.load(std::sync::atomic::Ordering::Relaxed);
         // Headers in parallel: each is a request or two. A multiplexed
         // series can have hundreds of files.
         let mut parsed: Vec<Result<Instance>> = Vec::with_capacity(sources.len());
@@ -984,7 +1099,7 @@ impl DicomSlide {
             std::thread::scope(|s| {
                 let handles: Vec<_> = some
                     .iter()
-                    .map(|src| s.spawn(move || Instance::read(src.as_ref())))
+                    .map(|src| s.spawn(move || Instance::read(src.as_ref(), on_demand)))
                     .collect();
                 parsed.extend(handles.into_iter().map(|h| {
                     h.join()
@@ -1031,11 +1146,13 @@ impl DicomSlide {
         for planes in sorted {
             let mut level = Vec::with_capacity(planes.len());
             for (src, inst) in planes {
-                let (mut l, needs_walk) = Level::open(src, inst)?;
-                if needs_walk && names.is_some() {
-                    l.unwalked = true.into();
-                } else if needs_walk {
-                    walks.push(l.walk_job());
+                let l = Level::open(src, inst);
+                // A multiplexed slide's levels are walked when asked for.
+                if !on_demand {
+                    l.frames()?;
+                    if names.is_none() {
+                        walks.extend(l.walk_job()?);
+                    }
                 }
                 level.push(l);
             }
@@ -1049,9 +1166,9 @@ impl DicomSlide {
             {
                 continue;
             }
-            let (l, needs_walk) = Level::open(src, inst)?;
-            if needs_walk {
-                walks.push(l.walk_job());
+            let l = Level::open(src, inst);
+            if !on_demand {
+                walks.extend(l.walk_job()?);
             }
             associated.push((n, l));
         }
@@ -1096,13 +1213,7 @@ impl DicomSlide {
     }
 
     fn decode(level: &Level, frame: u64) -> Result<Vec<u8>> {
-        if level
-            .unwalked
-            .swap(false, std::sync::atomic::Ordering::AcqRel)
-        {
-            start_walks(vec![level.walk_job()])?;
-        }
-        let (off, len) = level.index.get(frame)?;
+        let (off, len) = level.frame(frame)?;
         let raw = level.src.read_at(off, len as usize)?;
         let i = &level.inst;
         let (w, h) = (i.tile_w as usize, i.tile_h as usize);
@@ -1144,7 +1255,7 @@ impl DicomSlide {
         let i = &level.inst;
         let (w, h) = self.tile_extent(key, i);
         let n = i.pixel_bytes();
-        let Some(frame) = i.frame_at(key.col, key.row) else {
+        let Some(frame) = level.frames()?.inst.frame_at(key.col, key.row) else {
             return Ok(vec![0; w * h * n]);
         };
         let px = Self::decode(level, frame)?;
@@ -1283,7 +1394,7 @@ impl TileSource for DicomSlide {
         let level = &self.level(key)?[0];
         let i = &level.inst;
         let (w, h) = self.tile_extent(key, i);
-        let Some(frame) = i.frame_at(key.col, key.row) else {
+        let Some(frame) = level.frames()?.inst.frame_at(key.col, key.row) else {
             // A sparse level with no frame here: empty glass.
             return Ok(Tile::rgba(w as u32, h as u32, vec![255; w * h * 4]));
         };
@@ -1309,7 +1420,7 @@ impl TileSource for DicomSlide {
             .find(|(n, _)| n == name)
             .ok_or_else(|| PatinaError::NotFound(format!("associated image {name}")))?;
         let i = &level.inst;
-        let (off, len) = level.index.get(0)?;
+        let (off, len) = level.frame(0)?;
         let raw = level.src.read_at(off, len as usize)?;
         let (px, w, h) = match i.codec {
             Codec::Native => (raw, i.tile_w as usize, i.tile_h as usize),
@@ -1631,6 +1742,95 @@ mod tests {
 
     /// Photometric "RGB" to "YBR_FULL_422" (same length), for JPEGs that
     /// are YCbCr.
+    /// Fill in the empty offset table of `file`, whose frames are `frames`.
+    fn with_table(mut file: Vec<u8>, offsets: &[u32]) -> Vec<u8> {
+        let empty = [0xFE, 0xFF, 0x00, 0xE0, 0, 0, 0, 0];
+        let at = file.windows(8).rposition(|w| w == empty).unwrap();
+        let table: Vec<u8> = offsets.iter().flat_map(|o| o.to_le_bytes()).collect();
+        file[at + 4..at + 8].copy_from_slice(&(table.len() as u32).to_le_bytes());
+        file.splice(at + 8..at + 8, table);
+        file
+    }
+
+    #[test]
+    fn a_basic_offset_table_saves_the_walk() {
+        let jpeg = |c: [u8; 3]| {
+            let mut out = Vec::new();
+            jpeg_encoder::Encoder::new(&mut out, 95)
+                .encode(&flat(32, c), 32, 32, jpeg_encoder::ColorType::Rgb)
+                .unwrap();
+            if out.len() % 2 == 1 {
+                out.push(0);
+            }
+            out
+        };
+        let frames = [jpeg([200, 0, 0]), jpeg([0, 200, 0]), jpeg([0, 0, 200])];
+        let file = replace_pi(instance(TS_JPEG_BASELINE, "VOLUME", (96, 32), 32, &frames));
+        let mut at = 0;
+        let offsets: Vec<u32> = frames
+            .iter()
+            .map(|f| {
+                let o = at;
+                at += f.len() as u32 + 8;
+                o
+            })
+            .collect();
+        let read = |bytes: Vec<u8>| {
+            let s = src("a.dcm", bytes);
+            let i = Instance::read(s.as_ref(), false).unwrap();
+            let (index, walk) = frame_index(&s, &i).unwrap();
+            (walk, index.snapshot())
+        };
+        let (walk, found) = read(with_table(file.clone(), &offsets));
+        assert!(!walk);
+        assert_eq!(
+            found.iter().map(|f| f.1 as usize).collect::<Vec<_>>(),
+            frames.iter().map(Vec::len).collect::<Vec<_>>()
+        );
+        let slide =
+            DicomSlide::open_sources("t", vec![src("a.dcm", with_table(file.clone(), &offsets))])
+                .unwrap();
+        let TileData::Rgba8(px) = pollster::block_on(slide.tile(TileKey::new(0, 2, 0)))
+            .unwrap()
+            .data
+        else {
+            panic!("rgba")
+        };
+        assert!(px[2] > 150 && px[0] < 60, "the blue frame: {:?}", &px[..4]);
+        // Offsets that wrapped, or too few of them: walked as before.
+        assert!(read(with_table(file.clone(), &[0, 900, 100])).0);
+        assert!(read(with_table(file, &offsets[..2])).0);
+    }
+
+    #[test]
+    fn a_level_opens_without_reading_about_its_frames() {
+        // An offset table of 1 MB before the pixel data, as in a big level.
+        let mut file = instance(
+            TS_EXPLICIT,
+            "VOLUME",
+            (32, 16),
+            16,
+            &[flat(16, [200, 0, 0]), flat(16, [0, 0, 200])],
+        );
+        let at = file
+            .windows(6)
+            .rposition(|w| w == [0xE0, 0x7F, 0x10, 0x00, b'O', b'B'])
+            .unwrap();
+        let mut table = vec![0xE0, 0x7F, 0x01, 0x00, b'O', b'V', 0, 0];
+        table.extend_from_slice(&(1u32 << 20).to_le_bytes());
+        table.resize(12 + (1 << 20), 0);
+        file.splice(at..at, table);
+        let s = src("a.dcm", file);
+        let brief = Instance::read(s.as_ref(), true).unwrap();
+        let whole = Instance::read(s.as_ref(), false).unwrap();
+        assert!(brief.brief && !whole.brief);
+        assert_eq!((brief.width, brief.frames), (whole.width, whole.frames));
+        assert_eq!(brief.mm_per_px, whole.mm_per_px);
+        let level = Level::open(s.clone(), brief);
+        let (off, len) = level.frame(1).unwrap();
+        assert_eq!(s.read_at(off, len as usize).unwrap(), flat(16, [0, 0, 200]));
+    }
+
     fn replace_pi(mut b: Vec<u8>) -> Vec<u8> {
         let tag = [0x28, 0x00, 0x04, 0x00, b'C', b'S'];
         let i = b.windows(6).position(|w| w == tag).unwrap();

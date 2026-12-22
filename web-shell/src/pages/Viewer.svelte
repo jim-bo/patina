@@ -12,7 +12,7 @@
   // of actions. Panel contents live in ../parts and don't know where they
   // are placed.
   import { untrack } from "svelte";
-  import { route, href, replaceView, classicViewer } from "../lib/router.svelte.js";
+  import { route, href, replaceView, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, openSlide, openSeries, run, reason, isOn } from "../lib/viewer.svelte.js";
@@ -72,6 +72,18 @@
       .then(() => api(`/projects/${encodeURIComponent(project)}/slides/${encodeURIComponent(slide)}/opened`, { method: "POST" }).catch(() => {}))
       .catch(say)
       .finally(() => (opening = false));
+  });
+
+  // A catalog slide whose close-ups are not stored, in a month whose budget
+  // for preparing them is spent: say why zooming in stays blurred.
+  let paused = $state(null);
+  $effect(() => {
+    const slide = catalogPage(route.project) && route.slide;
+    paused = null;
+    if (!slide) return;
+    api(`/images/${slide}/ready`)
+      .then((r) => { if (route.slide === slide && r.paused && !r.full) paused = r; })
+      .catch(() => {});
   });
 
   // On a site that counts usage (patina.bio): where people look.
@@ -279,7 +291,12 @@
       <div class="busy" role="status">Opening {slideName || (seriesMode ? "study" : "slide")}…</div>
     {/if}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
-    {#if usage.notice && !seriesMode && !opening && !(ui.phone && ui.sheet)}
+    {#if paused && !seriesMode && !opening}
+      <section class="float usage" aria-label="Close-ups paused">
+        <p>{paused.overview ? "This slide shows its zoomed-out view only." : "This slide cannot be prepared right now."} This month's budget for preparing close-ups is spent; they are back on {new Date(paused.until).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" })}.</p>
+        <button onclick={() => (paused = null)}>OK</button>
+      </section>
+    {:else if usage.notice && !seriesMode && !opening && !(ui.phone && ui.sheet)}
       <section class="float usage" aria-label="Privacy notice">
         <p>We count which areas of slides people look at, so those can load faster. We don't record who you are. <a href="/privacy/">Privacy and how to turn it off</a></p>
         <button onclick={closeNotice}>OK</button>
@@ -304,6 +321,7 @@
           {#if acctOpen}
             <ul class="menu" role="menu">
               <li role="none"><a role="menuitem" href={href.home()}>{viewOnly() ? "All examples" : "Home"}</a></li>
+              {#if catalogPage(route.project)}<li role="none"><a role="menuitem" href={href.catalog()}>Data catalog</a></li>{/if}
               {#if route.project}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
               <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
               {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>{/if}

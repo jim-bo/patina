@@ -873,6 +873,19 @@ impl ProjectStore for ServerStore {
             .collect())
     }
 
+    async fn project_info(&self, project: &ProjectId) -> Result<Option<ProjectInfo>> {
+        let listed = self.list_projects().await?;
+        if let Some(p) = listed.into_iter().find(|p| p.id == *project) {
+            return Ok(Some(p));
+        }
+        // A view-only site does not list the pages of its data catalog.
+        match self.req::<ServerProject>("GET", &Self::p(project), None) {
+            Ok(p) => Ok(Some(p.info)),
+            Err(PatinaError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>> {
         let mut v: Vec<SlideRef> = self
             .req_a("GET", &format!("{}/slides", Self::p(project)), None)

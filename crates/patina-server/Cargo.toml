@@ -91,6 +91,7 @@ name = "worker"
 path = "tests/worker.rs"
 
 [dev-dependencies]
+async-trait.workspace = true
 # A fake viewer for the relay tests.
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 patina-stats.workspace = true

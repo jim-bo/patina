@@ -5,11 +5,12 @@
   // visit to a slide and stays mounted, hidden, while you browse.
   import { onMount } from "svelte";
   import { api } from "./lib/api.js";
-  import { route, href, classicViewer } from "./lib/router.svelte.js";
+  import { route, href, classicViewer, catalogPage } from "./lib/router.svelte.js";
   import { session, begin, signOut, displayName, viewOnly } from "./lib/session.svelte.js";
   import logo from "./logo.svg";
   import SignIn from "./pages/SignIn.svelte";
   import Terms from "./pages/Terms.svelte";
+  import Catalog from "./pages/Catalog.svelte";
   import Home from "./pages/Home.svelte";
   import Project from "./pages/Project.svelte";
   import Viewer from "./pages/Viewer.svelte";
@@ -42,6 +43,15 @@
     idle(() => preloadViewer());
   });
 
+  // A page of the data catalog is a project the list does not name.
+  $effect(() => {
+    const id = route.project;
+    if (!ready || !catalogPage(id) || projects.some((p) => p.id === id)) return;
+    api(`/projects/${encodeURIComponent(id)}`)
+      .then((p) => (projects = [...projects.filter((q) => q.id !== id), p]))
+      .catch(() => {});
+  });
+
   const project = $derived(projects.find((p) => p.id === route.project));
   const closeMenu = (e) => {
     if (!e.target.closest?.(".account")) menuOpen = false;
@@ -55,6 +65,14 @@
   {#if ready}
     <nav class="crumbs" aria-label="Breadcrumb">
       <a href={href.home()} aria-current={route.name === "home" ? "page" : undefined}>Home</a>
+      {#if route.name === "catalog"}
+        <span aria-hidden="true">/</span>
+        <a href={href.catalog()} aria-current={route.dataset ? undefined : "page"}>Data catalog</a>
+        {#if route.dataset}
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{route.dataset}</span>
+        {/if}
+      {/if}
       {#if route.project}
         <span aria-hidden="true">/</span>
         <a href={href.project(route.project)} aria-current={route.name === "project" ? "page" : undefined}>
@@ -95,7 +113,9 @@
 {:else if session.stage === "terms"}
   <Terms />
 {:else if route.name === "home"}
-  <Home {projects} />
+  <Home projects={projects.filter((p) => !catalogPage(p.id))} />
+{:else if route.name === "catalog"}
+  <Catalog />
 {:else if route.name === "project"}
   <Project id={route.project} {project} />
 {/if}
