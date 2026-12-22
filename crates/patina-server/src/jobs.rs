@@ -1264,8 +1264,10 @@ mod tests {
             let jobs = Jobs::open(1, &db).unwrap();
             let a = jobs.submit_remote(remote_spec("archive"));
             let b = jobs.submit_remote(remote_spec("archive"));
-            jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
-            jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+            jobs.claim("w1", &["archive".into()], &[], &[], None)
+                .unwrap();
+            jobs.claim("w1", &["archive".into()], &[], &[], None)
+                .unwrap();
             jobs.cancel(&a);
             (a.id.clone(), b.id.clone())
         };
