@@ -1927,6 +1927,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dicom-json"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88621928409de14ad64e1cb7c91bf80c73f9fbc1af185c60d0c97666b362e60a"
+dependencies = [
+ "base64 0.23.1",
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-object 0.10.1",
+ "num-traits",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "dicom-object"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5793,6 +5809,7 @@ version = "0.2.0"
 dependencies = [
  "dicom-core 0.10.1",
  "dicom-dictionary-std 0.10.1",
+ "dicom-json",
  "dicom-object 0.10.1",
  "log",
  "patina-radiology",
@@ -5947,9 +5964,11 @@ dependencies = [
  "patina-analysis",
  "patina-catalog",
  "patina-core",
+ "patina-dicom-store",
  "patina-figure",
  "patina-phi",
  "patina-project",
+ "patina-radiology",
  "patina-remote",
  "patina-slide",
  "patina-stats",

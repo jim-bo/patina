@@ -746,6 +746,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         guests: file.guests,
         trusted_proxy: file.server.trusted_proxy,
         read_only: file.server.read_only,
+        dicom: file.dicom,
     };
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);

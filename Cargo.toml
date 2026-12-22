@@ -62,6 +62,7 @@ patina-catalog = { path = "crates/patina-catalog" }
 patina-phi = { path = "crates/patina-phi" }
 patina-figure = { path = "crates/patina-figure" }
 patina-radiology = { path = "crates/patina-radiology" }
+patina-dicom-store = { path = "crates/patina-dicom-store" }
 
 async-trait = "0.1.89"
 thiserror = "2"
