@@ -313,7 +313,7 @@ pages are served, and the tile server makes a tile.
 `npm test` in that folder runs the Worker's tests with Node alone. With
 `SNAPSHOT_DIR` pointing at a `publish-static` folder they also serve every
 path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
-patina-server --test publish` writes one.
+patina-server --test all publish::` writes one.
 
 ## Usage counts
 

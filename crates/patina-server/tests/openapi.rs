@@ -94,7 +94,7 @@ fn repo_file() -> std::path::PathBuf {
 }
 
 /// `docs/openapi.json` is what the server serves. Regenerate it with
-/// `PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test openapi`.
+/// `PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test all openapi::`.
 #[test]
 fn checked_in_document_is_current() {
     let now = patina_server::openapi::spec_json();
@@ -115,7 +115,7 @@ fn checked_in_document_is_current() {
     assert!(
         strip(&old) == strip(&now),
         "docs/openapi.json is out of date: run \
-         PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test openapi"
+         PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test all openapi::"
     );
 }
 

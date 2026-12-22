@@ -75,7 +75,7 @@ The handlers carry `#[utoipa::path]` attributes
 does not. After changing an endpoint, regenerate it with:
 
 ```sh
-PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test openapi
+PATINA_UPDATE_DOCS=1 cargo test -p patina-server --test all openapi::
 ```
 
 Another test calls every documented path on a running server, so a typo in a
