@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-paad"
+version = "idc-v26"
+title = "TCGA-PAAD: pancreatic cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_paad"
+citation = "IDC collection TCGA-PAAD, doi:10.5281/zenodo.12689972"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 466
+scans = 0
+size_bytes = 317122543226
+description = "466 slides from 185 patients. IDC collection TCGA-PAAD."
+organs = ["pancreas"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_paad"
+table = "tcga-paad.tsv"

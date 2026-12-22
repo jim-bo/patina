@@ -1,0 +1,370 @@
+# IDC collection prostate_diagnosis, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+3525171c-a394-4aaf-81ac-21524161dce8	ProstateDx-01-0001	T2W_TSE_COR	3229344	MR			prostate							24
+7bc41006-0b9b-4843-9b72-70344138f5e0	ProstateDx-01-0001	T2W_TSE_AX	10354034	MR			prostate							32
+90adbab4-7543-45a4-8d6c-0b78bec042fc	ProstateDx-01-0001	T1W_TSE_AX	7499866	MR			prostate							36
+f64004d9-89d9-40f1-8612-36bd30b1ee31	ProstateDx-01-0001	AX BLISS_GAD_8	43388246	MR			prostate							256
+63145087-9dbc-4c9e-9f72-275cc985dee9	ProstateDx-01-0002	T2W_TSE_COR	3231778	MR			prostate							24
+c7a2c9c9-bbe6-4a50-b4d9-db3669ac04c2	ProstateDx-01-0002	T2W_TSE_AX	10355824	MR			prostate							32
+b2cfb2fe-7b87-46de-83a9-51c320fe5025	ProstateDx-01-0002	T1W_TSE_AX	7501954	MR			prostate							36
+e9c3b90a-00d3-43f4-96f2-42f9e97b8988	ProstateDx-01-0002	AX BLISS_GAD_8	43401546	MR			prostate							256
+be29f8f8-629b-4122-8029-56ac78a60a5f	ProstateDx-01-0003	T2W_TSE_COR	2691706	MR			prostate							20
+92a427e2-c9c4-46ec-a62b-3a35357bd00d	ProstateDx-01-0003	T2W_TSE_AX	9706786	MR			prostate							30
+ef8c0295-9374-4e20-b5c1-b822f46eecea	ProstateDx-01-0003	T1W_TSE_AX	7501954	MR			prostate							36
+83562c55-ee67-42f3-9153-937fae9cff44	ProstateDx-01-0003	AX BLISS_GAD_8	40674918	MR			prostate							240
+a55201b1-fcb8-4133-b651-5ff35d9a1d15	ProstateDx-01-0004	T2W_TSE_COR	3230386	MR			prostate							24
+492dc30a-30aa-469b-97fb-a606ba9e9947	ProstateDx-01-0004	T2W_TSE_AX	9059778	MR			prostate							28
+21cf9f55-8287-4fc6-9b33-b9d8f009421b	ProstateDx-01-0004	T1W_TSE_AX	7499866	MR			prostate							36
+9d6f62dc-a6aa-459f-82a4-afdbd33e9128	ProstateDx-01-0004	AX BLISS_GAD	33217112	MR			prostate							196
+4dda436f-cdf4-48ca-81d5-f0b14fc94bd1	ProstateDx-01-0005	T2W_TSE_COR	3499898	MR			prostate							26
+de47cc26-6d39-475f-9c3c-4ce6da9d420b	ProstateDx-01-0005	T2W_TSE_AX	9706846	MR			prostate							30
+ea4fcf1d-dd40-4d8e-9e79-c7e8aa74c4f0	ProstateDx-01-0005	T1W_TSE_AX	7502026	MR			prostate							36
+fee77d1d-d267-437d-9177-ec8db02df971	ProstateDx-01-0005	AX BLISS_GAD_8	40675130	MR			prostate							240
+2aca2162-286c-4123-ba41-2ad0b5fc86a8	ProstateDx-01-0006	T2W_TSE_COR	4307506	MR			prostate							32
+8bb640d0-20fd-49af-99ac-88fd21a043bd	ProstateDx-01-0006	T2W_TSE_AX	10353970	MR			prostate							32
+9d5ff7be-cbfa-4d5e-a7b7-4a9b4f05ed76	ProstateDx-01-0006	T1W_TSE_AX	6249766	MR			prostate							30
+eb832dc3-adef-47bd-ae92-8bab02ba45ae	ProstateDx-01-0006	AX BLISS_GAD_8	43386186	MR			prostate							256
+5012bc45-9997-4a58-ab54-d699fcf33cf8	ProstateDx-01-0007	T2W_TSE_COR	3230386	MR			prostate							24
+dfa7b3d6-8463-42fe-94b8-3fa951cb47f6	ProstateDx-01-0007	T2W_TSE_AX	10354034	MR			prostate							32
+ba1511af-3684-4836-8843-77831fe0de16	ProstateDx-01-0007	T1W_TSE_AX	7499864	MR			prostate							36
+eb3d248b-54ab-44a9-b21f-8b81f0239bef	ProstateDx-01-0007	AX BLISS_GAD_8	43386954	MR			prostate							256
+eb055fd7-2689-4f50-9742-b9bbaeddb926	ProstateDx-01-0008	T2W_TSE_COR	3231346	MR			prostate							24
+337e8efd-c6e5-4573-b0b3-50b017cfb247	ProstateDx-01-0008	T2W_TSE_AX	11649658	MR			prostate							36
+2d709992-1644-42c9-9602-b758caf7ce17	ProstateDx-01-0008	T1W_TSE_AX	7501306	MR			prostate							36
+6634e416-92d3-40ca-8bce-35cd47578623	ProstateDx-01-0008	AX BLISS_GAD	40344920	MR			prostate							238
+e34d988b-3aa4-44e1-b337-7ef5ccfe576d	ProstateDx-01-0009	T2W_TSE_COR	3502706	MR			prostate							26
+20865e10-f88b-4117-9d1f-7d99e4d0ad58	ProstateDx-01-0009	T1W_TSE_AX	7503754	MR			prostate							36
+b1522b0b-cdbe-4d9e-aafa-7e692b8fa7da	ProstateDx-01-0009	AX BLISS_GAD_8	46123546	MR			prostate							272
+df52ed9e-61b7-4160-8c41-1994fd8c626d	ProstateDx-01-0010	T2W_TSE_COR	3231922	MR			prostate							24
+5de1def6-c1ec-400f-8ac4-a7c6acfd0f5b	ProstateDx-01-0010	T2W_TSE_AX	12945106	MR			prostate							40
+970051f7-f41e-4897-b0d4-3d3d3b9d0d34	ProstateDx-01-0010	T1W_TSE_AX	7502170	MR			prostate							36
+1c8c32d9-6ecd-4601-a97c-56b70311ecc0	ProstateDx-01-0010	AX BLISS_GAD_8	48828860	MR			prostate							288
+887b9feb-b9cc-4641-b892-01d52fd39d0d	ProstateDx-01-0011	T2W_TSE_COR	3231104	MR			prostate							24
+3943249e-4655-4cf0-b759-facd3cd03117	ProstateDx-01-0011	T2W_TSE_AX	10355378	MR			prostate							32
+8ccaa052-e8b7-45c9-b313-b83849b767ff	ProstateDx-01-0011	T1W_TSE_AX	7501378	MR			prostate							36
+14222683-3b37-4cb4-94e0-67c81f781e5b	ProstateDx-01-0011	AX BLISS_GAD_8	43399242	MR			prostate							256
+95a7d1e2-0f4c-4d2b-a569-db408a44e3f8	ProstateDx-01-0012	T2W_TSE_COR	3231298	MR			prostate							24
+b035c573-7d4c-4ba5-976c-1d1fc811346f	ProstateDx-01-0012	T2W_TSE_AX	10355250	MR			prostate							32
+3a3fc66b-b1a0-40f1-9781-e82dacfde225	ProstateDx-01-0012	T1W_TSE_AX	7501234	MR			prostate							36
+10077466-bcb4-42ad-9f90-0a2d255bbd2e	ProstateDx-01-0012	T2W_TSE_AX	10355250	MR			prostate							32
+516aede4-0925-4df2-abd7-c4954a01f9ca	ProstateDx-01-0012	AX BLISS_GAD_8	43398232	MR			prostate							256
+6d481a2d-e8b3-401e-ae8d-9d6a93858a7d	ProstateDx-01-0013	T2W_TSE_AX	10355824	MR			prostate							32
+188d23dc-83fb-4616-9859-389b647ecd59	ProstateDx-01-0013	T2W_TSE_COR	2851522	MR			prostate							24
+f1d61492-b52e-47d0-afea-2d6f9d16f4f5	ProstateDx-01-0013	T1W_TSE_AX	8335506	MR			prostate							40
+b7beadf4-0857-4b82-a25f-5b17ea3441a9	ProstateDx-01-0013	AX BLISS_GAD_8	43402958	MR			prostate							256
+1e613934-b5c2-41c9-97c7-18860ec5d178	ProstateDx-01-0014	T2W_TSE_COR	3562078	MR			prostate							30
+e714d7a5-8f76-43dd-a63f-30424c0d22c1	ProstateDx-01-0014	T2W_TSE_AX	11646952	MR			prostate							36
+805fa44e-a52e-4f5b-ab58-6dfca98c9bee	ProstateDx-01-0014	T1W_TSE_AX	7498682	MR			prostate							36
+13b962a6-4236-4816-a215-c050c5418297	ProstateDx-01-0014	AX BLISS_GAD_8	48797282	MR			prostate							288
+b1f42bf4-cfd4-4610-945b-ac3d38d1ac76	ProstateDx-01-0015	T2W_TSE_COR	3231778	MR			prostate							24
+65a6b342-e30e-472d-8a0e-07b5b21b85f0	ProstateDx-01-0015	T2W_TSE_AX	10355890	MR			prostate							32
+6a483108-9a2d-4839-9ca5-4741247577a4	ProstateDx-01-0015	T1W_TSE_AX	7501954	MR			prostate							36
+184307ee-aadb-43ff-9bbc-ad416d720f04	ProstateDx-01-0015	AX BLISS_GAD_8	43401426	MR			prostate							256
+ec4d256f-f6e9-46e7-952a-3c9961c1bb4d	ProstateDx-01-0016	T2W_TSE_AX	8414054	MR			prostate							26
+f4129250-cf29-4ad2-953b-6a8b47fbcff5	ProstateDx-01-0016	T2W_TSE_COR	2851522	MR			prostate							24
+ab81096a-ca6c-4edc-8d88-5a6ab742136b	ProstateDx-01-0016	AX BLISS_GAD_8	43403594	MR			prostate							256
+eb496e54-a942-4a3c-a9c4-77bd2b54278f	ProstateDx-01-0017	T2W_TSE_COR	2851522	MR			prostate							24
+9ea8ddeb-a316-4ad1-acbe-c22d796cc141	ProstateDx-01-0017	T2W_TSE_AX	10355890	MR			prostate							32
+ec8afae9-c0ff-4122-a9d5-acdf7c100050	ProstateDx-01-0017	T1W_TSE_AX	7501954	MR			prostate							36
+8d92dba7-04df-4f60-9dbe-a4fa3ea1adf3	ProstateDx-01-0017	AX BLISS_GAD_8	43401674	MR			prostate							256
+63973675-248f-4cba-9435-8a86796db7e4	ProstateDx-01-0018	T2W_TSE_COR	2852482	MR			prostate							24
+66165d63-9c5e-4d7a-bcca-b60be72c2a98	ProstateDx-01-0018	T2W_TSE_AX 5mm	10357362	MR			prostate							32
+f6a86575-e684-4851-ad30-3dd2a0b260b4	ProstateDx-01-0018	AX BLISS_GAD_8	43413730	MR			prostate							256
+32538989-92e4-4618-a2a8-4637ab1b4775	ProstateDx-01-0019	T2W_TSE_COR	2851666	MR			prostate							24
+56759a88-12b6-494f-9d8d-91432db14600	ProstateDx-01-0019	T2W_TSE_AX	10356018	MR			prostate							32
+4719bf7b-d908-47e6-b8e2-11460b43ac42	ProstateDx-01-0019	T1W_TSE_AX	9377626	MR			prostate							45
+b1119b72-bde9-4e23-a056-5dc96131d43d	ProstateDx-01-0019	AX BLISS_GAD_8	43403466	MR			prostate							256
+26b28328-de27-47ca-a45c-d230cb060c7c	ProstateDx-01-0020	T2W_TSE_COR	2851666	MR			prostate							24
+7cf0015b-68e4-405b-8131-cf935b878fc5	ProstateDx-01-0020	T2W_TSE_AX	10356018	MR			prostate							32
+66325699-5c09-46c6-a4f5-8918f3c7c8e6	ProstateDx-01-0020	T1W_TSE_AX	7918958	MR			prostate							38
+02673e85-fe50-4d79-b546-b12a390c1665	ProstateDx-01-0020	AX BLISS_GAD_8	43403258	MR			prostate							256
+bac1b5f8-6566-48f7-a39b-5384a6c6202a	ProstateDx-01-0021	T2W_TSE_COR	3325434	MR			prostate							28
+428c27df-ba90-43ab-8fa2-81da6f529757	ProstateDx-01-0021	T2W_TSE_AX	10353970	MR			prostate							32
+7500e795-0fec-4696-a9ba-5538bbd44a66	ProstateDx-01-0021	T1W_TSE_AX	8332452	MR			prostate							40
+3280340c-a33a-4b53-bdfa-2a15ee7163e6	ProstateDx-01-0021	AX BLISS_GAD_8	43388144	MR			prostate							256
+cb09cfab-6bb7-4b48-b679-e2090347a262	ProstateDx-01-0022	T2W_TSE_COR	2850826	MR			prostate							24
+7b3f8d71-4502-4353-93c5-baa0c7052060	ProstateDx-01-0022	T2W_TSE_AX	10354752	MR			prostate							32
+84b14e9c-4339-4d7d-a8c1-afc644cd2554	ProstateDx-01-0022	T1W_TSE_AX	7500710	MR			prostate							36
+fad00b41-5e98-4ac4-980d-8ad09e7c702e	ProstateDx-01-0022	AX BLISS_GAD_8	43394234	MR			prostate							256
+1cddd88b-04f6-459e-931d-4c2783d26bae	ProstateDx-01-0023	T2W_TSE_COR	2850130	MR			prostate							24
+51afa3c7-c821-41c8-84e4-d6b51e566531	ProstateDx-01-0023	T2W_TSE_AX	10354034	MR			prostate							32
+9b6dc920-c626-472e-b221-d185e569af95	ProstateDx-01-0023	T1W_TSE_AX	7499866	MR			prostate							36
+fde9dccc-ba8f-455f-beae-18f903ddd61f	ProstateDx-01-0023	AX BLISS_GAD_8	43387082	MR			prostate							256
+1e7a5b6f-4206-4009-a8e0-9ebc0fe88a17	ProstateDx-01-0024	T2W_TSE_COR	5505826	MR			prostate							24
+18216327-6329-4fd8-a40c-64d7564fba19	ProstateDx-01-0024	T2W_TSE_AX	11650378	MR			prostate							36
+3da6dfc4-ece0-42c0-942d-480588bcaeac	ProstateDx-01-0024	T1W_TSE_AX	8335506	MR			prostate							40
+89324449-f9c3-490e-930b-1dd6e3e18ff1	ProstateDx-01-0024	AX BLISS_GAD	30515552	MR			prostate							180
+eb26836e-d3e3-4031-b876-41db65594a09	ProstateDx-01-0025	T2W_TSE_COR	3771026	MR			prostate							28
+06aa04b8-231e-43cf-ba9f-73c76e3f2f2a	ProstateDx-01-0025	T1W_TSE_AX	7504258	MR			prostate							36
+494d4a54-3b68-4d01-91d2-14f54205f6e3	ProstateDx-01-0025	T2W_TSE_AX5MM	20205274	MR			prostate							36
+0d6f397d-279b-42ba-a9bf-97eb41953ff5	ProstateDx-01-0025	AX BLISS_GAD_8	43419850	MR			prostate							256
+f4ab9e8d-bd98-4673-a7c3-e40944cff5d2	ProstateDx-01-0026	T2W_TSE_COR	1345966	MR			prostate							10
+95fb071b-3696-4948-9c51-535c9c3e4622	ProstateDx-01-0026	T2W_TSE_AX	10355762	MR			prostate							32
+443f9073-f17c-486e-9537-194c862eef7d	ProstateDx-01-0026	T1W_TSE_AX	7501954	MR			prostate							36
+0a0d83ea-50ff-449f-8fa1-85763f9eff34	ProstateDx-01-0026	AX BLISS_GAD_8	43401728	MR			prostate							256
+70873aa6-ce0d-4239-b584-d786f56b1912	ProstateDx-01-0027	T2W_TSE_COR	3564766	MR			prostate							30
+9ce1bb54-a443-49e0-80b3-0e264e5883b6	ProstateDx-01-0027	T2W_TSE_AX	22447506	MR			prostate							40
+567a1145-5c84-4e51-8e3b-624787a15f0a	ProstateDx-01-0027	AX BLISS_GAD_8	46114706	MR			prostate							272
+21be94a8-9326-4dee-ba49-34824428d92c	ProstateDx-01-0028	T2W_TSE_COR	2850274	MR			prostate							24
+858e454f-f067-4161-b8eb-fdb634a513f8	ProstateDx-01-0028	T2W_TSE_AX	10354226	MR			prostate							32
+2f956957-7031-4962-afee-adf730506fa5	ProstateDx-01-0028	AX BLISS_GAD_8	43387210	MR			prostate							256
+1281ca1e-0c2a-431d-b899-e347da68eb9b	ProstateDx-01-0029	T2W_TSE_COR	3088172	MR			prostate							26
+defc5cab-af75-4e79-a48e-387fff8aba70	ProstateDx-01-0029	T2W_TSE_AX	10355314	MR			prostate							32
+8e7d3305-f01e-4b88-ac00-0fb58c3268aa	ProstateDx-01-0029	T1W_TSE_AX	6779504	MR			prostate							40
+f33be061-3e21-4511-8d0d-7038da82415d	ProstateDx-01-0029	AX BLISS_GAD_8	43398730	MR			prostate							256
+50a647c9-73fa-4e2d-acc0-932d4afd288f	ProstateDx-01-0030	T2W_TSE_COR	2850082	MR			prostate							24
+79dafcf1-2657-4a0f-a2ec-fba6334086fc	ProstateDx-01-0030	T2W_TSE_AX	10353970	MR			prostate							32
+1e09e9da-61a4-40e4-b5b3-c5da30442d34	ProstateDx-01-0030	T1W_TSE_AX	7499794	MR			prostate							36
+8966e513-9877-4091-b8d7-fdf44b4c755a	ProstateDx-01-0030	AX BLISS_GAD_8	43386442	MR			prostate							256
+05f2397f-d7f7-4026-a6b4-8827f28c4cdf	ProstateDx-01-0031	T2W_TSE_COR	3769066	MR			prostate							28
+fc3c8160-5e0e-47d3-af26-6db79af7a563	ProstateDx-01-0031	T2W_TSE_AX	12942466	MR			prostate							40
+6e9be341-c4bd-4300-875c-c430e7dbe4bf	ProstateDx-01-0031	T1W_TSE_AX	8333106	MR			prostate							40
+137ad54d-b69d-4f1d-beca-5e796e254a94	ProstateDx-01-0031	dyn_THRIVE	61010636	MR			prostate							360
+bf7c24c2-30b6-4485-bf9a-1b7f08c69fa7	ProstateDx-01-0032	T2W_TSE_COR	4309426	MR			prostate							32
+99c6c98f-2269-4ed6-b962-273ce2a132c9	ProstateDx-01-0032	T2W_TSE_AX	12297622	MR			prostate							38
+dd8aa36e-7f7a-4912-a6e4-ec1e59948670	ProstateDx-01-0032	T1W_TSE_AX	7501954	MR			prostate							36
+f2847c58-edde-4c6e-af36-7c09df8e793f	ProstateDx-01-0032	dyn_THRIVE	43097130	MR			prostate							320
+240d6dff-7158-4e69-9394-9356319a5de5	ProstateDx-01-0033	T2W_TSE_COR	2851522	MR			prostate							24
+eca9e52a-3cbe-431b-bd21-874055e9e591	ProstateDx-01-0033	T2W_TSE_AX	10355506	MR			prostate							32
+b958c0fa-c577-42ee-8ece-c4ad323138eb	ProstateDx-01-0033	T1W_TSE_AX	8335506	MR			prostate							40
+6e131919-d770-45d9-b41b-5fbe58ad40f4	ProstateDx-01-0033	AX BLISS_GAD_8	11527688	MR			prostate							68
+48d59f12-357b-4b48-ba0b-9bd3cf794a3b	ProstateDx-01-0034	T2W_TSE_COR	3231202	MR			prostate							24
+69b7d83a-336a-4ae8-9e1f-0a5a0e28ce35	ProstateDx-01-0034	T2W_TSE_AX	10355122	MR			prostate							32
+52cdad91-861d-4d3a-9309-0c701bdd7943	ProstateDx-01-0034	T1W_TSE_AX	7501090	MR			prostate							36
+ba3ba4e2-f460-47c8-b77a-7f1b2c83c313	ProstateDx-01-0034	AX BLISS_GAD	37971552	MR			prostate							224
+b486119f-6bae-45e6-a222-7127053e441b	ProstateDx-01-0035	T2W_TSE_COR	4306482	MR			prostate							32
+1f8187ae-9738-423b-88fc-f07df5c08077	ProstateDx-01-0035	T2W_TSE_AX	12294126	MR			prostate							38
+4ab666a5-1ff8-4940-a1bb-303d2569570b	ProstateDx-01-0035	T1W_TSE_AX	4999090	MR			prostate							24
+01dff1a8-3682-4d64-8c3a-71f610588a65	ProstateDx-01-0035	dyn_THRIVE	40914138	MR			prostate							304
+ad48d42d-8200-44b7-b33d-328fc6e05cd6	ProstateDx-01-0036	T2W_TSE_COR	4309490	MR			prostate							32
+72855f97-42e3-4b3f-a8ca-be09403d57a6	ProstateDx-01-0036	T2W_TSE_AX	12297698	MR			prostate							38
+b06b6280-08fc-4100-a45c-45943bbb37df	ProstateDx-01-0036	T1W_TSE_AX	7502026	MR			prostate							36
+a93e50a4-d6b8-4be7-bfbf-7f8290b45723	ProstateDx-01-0036	dyn_THRIVE	44175058	MR			prostate							328
+a68be3f1-dd05-4d82-8ce2-04cd884b84d2	ProstateDx-01-0037	T2W_TSE_COR	4309618	MR			prostate							32
+c83f2be5-9ec9-47a3-a655-b36368d7636e	ProstateDx-01-0037	T2W_TSE_AX	13592362	MR			prostate							42
+c8e7b142-9d6a-4fc0-86bf-63f3afa0d5da	ProstateDx-01-0037	T1W_TSE_AX	2083866	MR			prostate							10
+803c91a2-4721-4966-a7c2-a38456519495	ProstateDx-01-0037	dyn_THRIVE	45252170	MR			prostate							336
+f4dcb17b-f809-492a-ad19-bf29ef1cd75f	ProstateDx-01-0038	T2W_TSE_COR	4033406	MR			prostate							34
+7b8211a8-0f63-4d2d-9104-064a7c55faf2	ProstateDx-01-0038	T2W_TSE_AX	10349618	MR			prostate							32
+e7477a5b-8859-45e5-bf09-1de89a7f6600	ProstateDx-01-0038	T1W_TSE_AX	8326150	MR			prostate							40
+0a862a64-d801-4cd7-88b2-b11c882b50e3	ProstateDx-01-0038	AX BLISS_GAD_8	43353034	MR			prostate							256
+72b21610-f6c2-46e5-a31b-5a8520c224f6	ProstateDx-01-0039	T2W_TSE_COR	4270666	MR			prostate							36
+c5bd33d5-0a8a-4c73-86b9-4efdcd339682	ProstateDx-01-0039	T2W_TSE_AX	10349682	MR			prostate							32
+393b6190-4456-4b6c-a553-429c13b64f8c	ProstateDx-01-0039	T1W_TSE_AX	9367044	MR			prostate							45
+e791eaa0-e235-471d-9b7e-003ac86e8a34	ProstateDx-01-0039	AX BLISS_GAD_8	43353802	MR			prostate							256
+a627ac27-448e-45ab-abac-433b97d66e5b	ProstateDx-01-0040	T2W_TSE_COR	2843794	MR			prostate							24
+5ac9f808-8213-4508-a0d4-3ee6e8e58672	ProstateDx-01-0040	T2W_TSE_AX	10345586	MR			prostate							32
+72027e9a-f2c0-4f5d-9b0e-d0d6a86e6e75	ProstateDx-01-0040	T1W_TSE_AX	8322626	MR			prostate							40
+f615334f-53fc-4fe8-92df-dba6b3cd9d94	ProstateDx-01-0040	AX BLISS_GAD_8	43321034	MR			prostate							256
+7fba1941-1e82-4d1e-9b53-9ccbd3a822d5	ProstateDx-01-0041	T2W_TSE_COR	2848258	MR			prostate							24
+b5c692eb-9db6-4435-91df-6cec720a776b	ProstateDx-01-0041	T2W_TSE_AX	10351474	MR			prostate							32
+6f8d3922-47e3-47e3-98e5-e7d34bb25627	ProstateDx-01-0041	T1W_TSE_AX	8330066	MR			prostate							40
+e9d7340c-87bf-49a4-aece-01215865421f	ProstateDx-01-0041	AX BLISS_GAD_8	43366730	MR			prostate							256
+7d94113a-a164-4c1c-9f51-e1ff0c6e9a45	ProstateDx-01-0042	T2W_TSE_COR	3557664	MR			prostate							30
+0c5f1770-9c18-4fb2-ae15-8f05b631a5b0	ProstateDx-01-0042	T2W_TSE_AX	10349618	MR			prostate							32
+9135e1eb-732e-474e-8b2c-054ee9c0a16a	ProstateDx-01-0042	T1W_TSE_AX	8742426	MR			prostate							42
+08ffacf5-411d-4fd0-abe1-b196d5346e61	ProstateDx-01-0042	AX BLISS_GAD_8	43351754	MR			prostate							256
+3500a0e2-399f-4bad-8140-e183ac81f27e	ProstateDx-01-0043	T2W_TSE_COR	2848258	MR			prostate							24
+788955a8-c366-4b30-bc56-fc9afdd838d1	ProstateDx-01-0043	T2W_TSE_AX	10351474	MR			prostate							32
+754147d0-52a4-468a-ae70-266f5ae46c1c	ProstateDx-01-0043	T1W_TSE_AX	8330066	MR			prostate							40
+2e9900d2-cd28-40e5-97e8-30d549189529	ProstateDx-01-0043	AX BLISS_GAD_8	43368548	MR			prostate							256
+dcc62899-4bf3-4caf-9d4b-1c0210300367	ProstateDx-01-0044	T2W_TSE_COR	2849218	MR			prostate							24
+08ebf1c4-68cc-4d02-af09-8df302dd9883	ProstateDx-01-0044	T2W_TSE_AX	10352818	MR			prostate							32
+6aea3c7d-3154-43f2-86fd-8b292f1eeda6	ProstateDx-01-0044	T1W_TSE_AX	8331666	MR			prostate							40
+6841d2ec-be2d-4d3e-b88c-444452ae7a3d	ProstateDx-01-0044	AX BLISS_GAD_8	43376970	MR			prostate							256
+ef73b6de-701d-40fa-993f-f4c75e01cdbd	ProstateDx-01-0045	T2W_TSE_COR	2865298	MR			prostate							24
+52e13b51-c0f2-45ef-b04a-ae735d46e20d	ProstateDx-01-0045	T1W_TSE_AX	10448086	MR			prostate							50
+cc0f517a-8b58-4599-8405-f59dbba10643	ProstateDx-01-0045	T2W_TSE_AX	10374194	MR			prostate							32
+6ffb956e-318d-46e9-a462-a0117aa425f3	ProstateDx-01-0045	AX BLISS_GAD_8	43549002	MR			prostate							256
+8f1260f1-c39a-4987-a3b3-a94aeac53b07	ProstateDx-01-0046	T2W_TSE_COR	2845920	MR			prostate							24
+8a524a11-7716-4b41-8b16-663d0d97531a	ProstateDx-01-0046	T2W_TSE_AX	10351728	MR			prostate							32
+c4839a93-9088-4326-b37f-cedb8e17878c	ProstateDx-01-0046	T1W_TSE_AX	9162634	MR			prostate							44
+7e76d5a1-4f73-4ad5-ac02-9a215fb8bf47	ProstateDx-01-0046	AX BLISS_GAD_8	37945430	MR			prostate							224
+9ee3d3de-f05a-40b1-b68b-7b88cc80c4ff	ProstateDx-01-0047	T2W_TSE_COR	3086030	MR			prostate							26
+8310fb86-20c7-466c-8282-c7ecba7db810	ProstateDx-01-0047	T2W_TSE_AX	11645626	MR			prostate							36
+659865eb-2d9f-4684-8084-d69b077a09ed	ProstateDx-01-0047	T1W_TSE_AX	10412886	MR			prostate							50
+fe5c2202-360a-4c5c-bca7-04fcea3bb6da	ProstateDx-01-0047	AX BLISS_GAD_8	46077328	MR			prostate							272
+ace6e9bb-d6ff-43d7-8e07-21234f33bec3	ProstateDx-01-0048	T2W_TSE_COR	3083532	MR			prostate							26
+84c1a135-9515-4511-bc70-7e28478d6974	ProstateDx-01-0048	T2W_TSE_AX	11645770	MR			prostate							36
+d21f69ab-6077-4d2b-a156-80a9275bf091	ProstateDx-01-0048	T1W_TSE_AX	9371686	MR			prostate							45
+1da42bb9-52ff-4b91-aa10-87fb9f60382e	ProstateDx-01-0048	AX BLISS_GAD_8	46077910	MR			prostate							272
+b14d1ca6-e3de-449c-bbfe-8fbbcdecf6aa	ProstateDx-01-0049	T2W_TSE_COR	2848402	MR			prostate							24
+a7b87cd7-e87f-4ae9-b69e-51d45e8171b1	ProstateDx-01-0049	T2W_TSE_AX	6146334	MR			prostate							19
+1c77ca78-da7a-43e2-9f65-c019de6f36ca	ProstateDx-01-0049	T1W_TSE_AX	8330306	MR			prostate							40
+e0aacde4-c097-4ac1-9987-e5aa7da7b572	ProstateDx-01-0049	AX BLISS_GAD_8	33879890	MR			prostate							200
+0d0f6821-c200-467e-9b0b-7ce81424e695	ProstateDx-01-0050	T2W_TSE_COR	2847922	MR			prostate							24
+4677a5b6-140e-40d6-aeb4-ad99b1b178d4	ProstateDx-01-0050	T2W_TSE_AX	10351090	MR			prostate							32
+23eff39f-ec27-4e92-8dfd-004be1e24df8	ProstateDx-01-0050	T1W_TSE_AX	8329506	MR			prostate							40
+48764102-a2a6-4ac6-beb2-eed02adfd649	ProstateDx-01-0050	dyn_THRIVE	43585092	MR			prostate							324
+8ec26137-17e5-493e-8030-ef32be9807fb	ProstateDx-01-0051	T2W_TSE_COR	2846818	MR			prostate							24
+188f8496-e639-4a30-a4ab-35139e27ea63	ProstateDx-01-0051	T2W_TSE_AX	10349618	MR			prostate							32
+e3ab765b-80de-458d-bff6-bc3c2fa419a0	ProstateDx-01-0051	T1W_TSE_AX	8327666	MR			prostate							40
+e1e93dff-8d50-415f-8adb-89ed93a10198	ProstateDx-01-0051	AX BLISS_GAD_8	43366986	MR			prostate							256
+fe1f445e-0db1-4172-b024-3dc7e947917b	ProstateDx-01-0052	T2W_TSE_COR	2848306	MR			prostate							24
+a15b44d2-a708-4589-9298-2b13712f929b	ProstateDx-01-0052	T2W_TSE_AX	10351474	MR			prostate							32
+7a6c8e22-7769-49a0-afe5-ddef357e2ab7	ProstateDx-01-0052	T1W_TSE_AX	8330066	MR			prostate							40
+1911bc93-87eb-4aa3-b31a-b7c64d729fa4	ProstateDx-01-0052	AX BLISS_GAD_8	43367002	MR			prostate							256
+fb5cabce-ef6e-4c64-9d49-0050ae2c1f31	ProstateDx-01-0053	T2W_TSE_COR	2846962	MR			prostate							24
+59dc4899-1897-42d2-842c-3327ea7fbae6	ProstateDx-01-0053	T2W_TSE_AX	10351730	MR			prostate							32
+59c5d2c4-b7d0-4377-9e4e-3d0ff4db882d	ProstateDx-01-0053	T1W_TSE_AX	8330466	MR			prostate							40
+3fb7ae6c-fbc5-4f12-a40d-f16f84a39ec5	ProstateDx-01-0053	AX BLISS_GAD_8	43367134	MR			prostate							256
+8a446e2b-6ab5-4315-93f2-fa5c9210116d	ProstateDx-01-0054	T2W_TSE_COR	2848258	MR			prostate							24
+8b4cbed9-a51c-40e6-a17f-e3888644d223	ProstateDx-01-0054	T2W_TSE_AX	10351474	MR			prostate							32
+777e6bc3-3c87-4f8a-98c9-b2beddc07036	ProstateDx-01-0054	T1W_TSE_AX	8330066	MR			prostate							40
+b370b559-f91b-45b6-b8f1-1a7a0b801327	ProstateDx-01-0054	AX BLISS_GAD_8	43368778	MR			prostate							256
+5ab663d7-6302-4e4f-87fd-ab3595c632f0	ProstateDx-01-0055	T2W_TSE_COR	3104386	MR			prostate							26
+679e9597-d502-4a33-9dea-6e26b2917573	ProstateDx-01-0055	T2W_TSE_AX	11022650	MR			prostate							34
+3baff455-27cd-4a6b-9620-1697a079bc74	ProstateDx-01-0055	T1W_TSE_AX	8358466	MR			prostate							40
+3640d723-5571-4e34-8e9f-de6f4af3e646	ProstateDx-01-0055	T2W_TSE_AX	7456448	MR			prostate							23
+7706bc18-a3ff-42ad-a60d-d929f2cfdeb8	ProstateDx-01-0055	AX BLISS_GAD_8	46269202	MR			prostate							272
+ffa7addf-9439-4375-83de-076c302654f0	ProstateDx-01-0056	T2W_TSE_COR	2863762	MR			prostate							24
+41874a25-5d8b-4616-9346-dd60f3d9eea4	ProstateDx-01-0056	T2W_TSE_AX	10374130	MR			prostate							32
+1986106e-e859-45b7-97ff-33ab5c8afcf4	ProstateDx-01-0056	T1W_TSE_AX	8358306	MR			prostate							40
+d28c23f8-9341-4fcb-9c6c-85a2b52e1a38	ProstateDx-01-0056	AX BLISS_GAD_8	43549440	MR			prostate							256
+06d52f32-8a69-4559-a127-c5d3b70b8c3f	ProstateDx-01-0057	T2W_TSE_COR	3341338	MR			prostate							28
+023d982b-5be8-4058-88ee-87612c10edcc	ProstateDx-01-0057	T2W_TSE_AX	10372146	MR			prostate							32
+58e2c6b0-b4d9-4847-9e19-481e47d295a5	ProstateDx-01-0057	T1W_TSE_AX	8355826	MR			prostate							40
+683c5ef3-6f1c-4b85-a6a2-e468cb9fd856	ProstateDx-01-0057	AX BLISS_GAD_8	43533448	MR			prostate							256
+a2952bc7-5c9e-47c6-b8ec-9478b97ff0c9	ProstateDx-01-0058	T2W_TSE_COR	2865154	MR			prostate							24
+24fd06fa-8c81-4f15-9da5-b662982cde7c	ProstateDx-01-0058	T2W_TSE_AX	10374066	MR			prostate							32
+f69299dc-2a4f-4f63-be0e-ecf8b98b83ed	ProstateDx-01-0058	T1W_TSE_AX	8358146	MR			prostate							40
+2a75bc75-0b7e-4ed2-b13d-a67b37430e13	ProstateDx-01-0058	AX BLISS_GAD_8	43548790	MR			prostate							256
+e2b6de20-d0a2-48aa-93c1-c4e0f1d4e1b2	ProstateDx-01-0059	T2W_TSE_COR	2865202	MR			prostate							24
+27703b9e-663b-43e7-816f-ed8a6288743c	ProstateDx-01-0059	T2W_TSE_AX	10374066	MR			prostate							32
+807d6ab5-211f-477c-838d-514e2fbddae6	ProstateDx-01-0059	AX BLISS_GAD_8	46270846	MR			prostate							272
+2422376f-8a3f-4c1f-b551-236c13bcf859	ProstateDx-01-0059	T1W_TSE_AX_Gd	8358626	MR			prostate							40
+3b2ef20f-7de1-46e1-b435-ab3b90a250c8	ProstateDx-01-0060	T2W_TSE_COR	3341506	MR			prostate							28
+f916953f-3e67-4300-a4ed-e3f8b82c059f	ProstateDx-01-0060	T2W_TSE_AX	10374258	MR			prostate							32
+0c888fe1-051e-4d94-a4ac-1d9b69bee5d1	ProstateDx-01-0060	AX BLISS_GAD_8	16330504	MR			prostate							96
+dfbd8c10-3a6a-4ade-9b4e-6cfc2c110fc2	ProstateDx-01-0061	T2W_TSE_COR	2865298	MR			prostate							24
+47f9cf96-a1bc-4e82-8607-46e628511d2c	ProstateDx-01-0061	T2W_TSE_AX	11022650	MR			prostate							34
+fabc864b-9c3a-4cf1-bace-5b3a1b995e3b	ProstateDx-01-0061	AX BLISS_GAD_8	46268998	MR			prostate							272
+68da93d8-c31a-494b-95da-cac26c619b7e	ProstateDx-01-0061	T1W_TSE_AX_Gd	9194666	MR			prostate							44
+9fd32a63-9806-4d84-a187-0ee7c6d55bb4	ProstateDx-01-0062	T2W_TSE_COR	3580186	MR			prostate							30
+d9820717-5cbd-4e4d-8e54-cd0321096890	ProstateDx-01-0062	T1W_TSE_AX	10447986	MR			prostate							50
+7da399cb-7e59-4b85-abf1-3192f9453843	ProstateDx-01-0062	T2W_TSE_AX	11022650	MR			prostate							34
+162d59e0-b1a1-4525-9ec6-77b523f9b12e	ProstateDx-01-0062	AX BLISS_GAD_8	43548874	MR			prostate							256
+ededa408-65b3-4f14-a5fd-fea2a9abbf53	ProstateDx-01-0063	T2W_TSE_COR	3105218	MR			prostate							26
+123e116d-961f-4079-b5af-efbda8540427	ProstateDx-01-0063	T2W_TSE_AX	10375282	MR			prostate							32
+de7136e9-4dde-49a6-aacf-840ec5fb794a	ProstateDx-01-0063	AX BLISS_GAD_8	43557082	MR			prostate							256
+356fa2f5-4f11-40eb-af78-be31ea64f8e1	ProstateDx-01-0063	T1W_TSE_AX_Gd	9405076	MR			prostate							45
+f3a99a8b-0299-44bc-b9f2-7f4993c6c9c7	ProstateDx-01-0064	T2W_TSE_COR	2864482	MR			prostate							24
+e2265aa6-66ae-4b67-aa2b-d24b5e0ae73d	ProstateDx-01-0064	T2W_TSE_AX	10375090	MR			prostate							32
+58d1b96b-f966-4155-83cd-9d970f675da1	ProstateDx-01-0064	AX BLISS_GAD_8	43555274	MR			prostate							256
+7f74cdc4-a321-48b2-98f1-ac195566edbe	ProstateDx-01-0064	T1W_TSE_AX_Gd	8359826	MR			prostate							40
+be9b8700-4de4-45d5-a9c9-03c5ad783327	ProstateDx-01-0065	T2W_TSE_COR	3342290	MR			prostate							28
+5928ee20-ea53-44f1-a3a8-5c4cfc481127	ProstateDx-01-0065	T2W_TSE_AX	11021562	MR			prostate							34
+9133dc32-c492-4edb-9a58-dc769ec147c2	ProstateDx-01-0065	AX BLISS_GAD_8	46263018	MR			prostate							272
+6e23050c-bbfc-466f-9d58-242a5f77e9d1	ProstateDx-01-0065	T1W_TSE_AX_Gd	9611134	MR			prostate							46
+58d95863-08d9-4788-b160-4b55234b030d	ProstateDx-01-0066	T2W_TSE_COR	2865154	MR			prostate							24
+6b5cb175-de42-4cd0-b05d-ebce1210e6aa	ProstateDx-01-0066	T2W_TSE_AX	10374130	MR			prostate							32
+719b5464-17f9-4dff-9472-3f97d8f41d20	ProstateDx-01-0066	T2W_TSE_COR	2865154	MR			prostate							24
+5fb44528-9685-45d8-a21a-7c749122e429	ProstateDx-01-0066	AX BLISS_GAD_8	43545580	MR			prostate							256
+455cbb6e-5434-4ee8-bb12-19de514b8d55	ProstateDx-01-0066	T1W_TSE_AX_Gd	8358546	MR			prostate							40
+b0bb8399-87f8-4410-a1da-f7bb8dcbb7f0	ProstateDx-01-0067	T2W_TSE_COR	3514978	MR			prostate							26
+2ccd250c-94bd-4776-a982-51d51823ea54	ProstateDx-01-0067	T2W_TSE_AX	11021290	MR			prostate							34
+332ff80d-f0d9-4523-97e2-2f7f9c90540c	ProstateDx-01-0067	AX BLISS_GAD_8	46255078	MR			prostate							272
+adc81ba9-76d5-4675-96dd-8723df3b3023	ProstateDx-01-0067	T1W_TSE_AX_Gd	9192818	MR			prostate							44
+e1234016-9228-49d6-bdb8-98f454fd5deb	ProstateDx-01-0068	T2W_TSE_COR	3341562	MR			prostate							28
+9aca91c1-26ee-44c8-a0d7-942da8c73fe6	ProstateDx-01-0068	T1W_TSE_AX_NO GAD	9404356	MR			prostate							45
+6424f63f-5806-42c6-a9f6-69bc70da7d85	ProstateDx-01-0068	T2W_TSE_AX	11022174	MR			prostate							34
+893cc1e2-fbc8-400c-8ee5-db3304b40d15	ProstateDx-01-0068	AX BLISS_GAD_8	46266380	MR			prostate							272
+a48f6fc0-53c5-47fb-9d5b-a49b067b2d07	ProstateDx-01-0069	T2W_TSE_COR	3343578	MR			prostate							28
+f6d234e3-68e4-474d-92f5-6c8c03e6355e	ProstateDx-01-0069	T1W_TSE_AX_NO GAD	9195720	MR			prostate							44
+c9c2de30-65ef-4a55-8de9-a300eaa87e57	ProstateDx-01-0069	T2W_TSE_AX	11023262	MR			prostate							34
+53d0930d-10a6-4301-9eae-5326a8bb9a71	ProstateDx-01-0069	AX BLISS_GAD_8	46274898	MR			prostate							272
+d77dd1d8-c7c2-471c-b545-ff64da26b293	ProstateDx-01-0070	T2W_TSE_COR	2865202	MR			prostate							24
+b2139e28-44f2-4a75-8e1d-65dba89a712f	ProstateDx-01-0070	T1W_TSE_AX_NO GAD	8361346	MR			prostate							40
+3c1523b7-8d36-44b8-b9c6-f184d9794e5b	ProstateDx-01-0070	T2W_TSE_AX	10374194	MR			prostate							32
+220be715-e33c-4ec7-a4b2-433d66eedae1	ProstateDx-01-0070	AX BLISS_GAD_8	43549552	MR			prostate							256
+0d8ff78f-9f1a-42ca-a24d-e8381c3d759c	ProstateDx-01-0071	T1W_TSE_AX_NO GAD	8358446	MR			prostate							40
+273eb7cc-5382-406f-8f21-2d2c302144f1	ProstateDx-01-0071	T2W_TSE_AX	10374962	MR			prostate							32
+03af4883-c77e-4324-b272-08a5d2195c34	ProstateDx-01-0071	AX BLISS_GAD_8	43553098	MR			prostate							256
+cba1a9df-1b1a-4d72-bfa7-a96f9c1177de	ProstateDx-01-0072	T2W_TSE_COR	2864386	MR			prostate							24
+e62fa7df-647c-4d6c-af19-002ceead3b1b	ProstateDx-01-0072	T1W_TSE_AX_NO GAD	8357586	MR			prostate							40
+7a5d0f32-495c-442a-9d68-e3cd802e615c	ProstateDx-01-0072	T2W_TSE_AX	10373106	MR			prostate							32
+a37c1360-62e5-4d7f-859c-440268c88ef8	ProstateDx-01-0072	AX BLISS_GAD_8	43537238	MR			prostate							256
+c942035b-83f5-409e-aefe-04de399df91b	ProstateDx-01-0073	T2W_TSE_COR	3343186	MR			prostate							28
+da8d37a5-ce7f-4907-b71e-3759a2ec3092	ProstateDx-01-0073	T1W_TSE_AX_NO GAD	8359746	MR			prostate							40
+011cd411-a6c2-4b5b-91c6-9369f893c434	ProstateDx-01-0073	T2W_TSE_AX	11347476	MR			prostate							35
+c651cd0f-bf7f-4b4e-ab24-770c66553f72	ProstateDx-01-0073	AX BLISS_GAD_8	47636650	MR			prostate							280
+9926f009-d25f-45da-8f41-8940e628ac81	ProstateDx-01-0074	T2W_TSE_COR	3103398	MR			prostate							26
+78dff2dc-c5de-4dfd-a2a7-25cef5266b62	ProstateDx-01-0074	T1W_TSE_AX_NO GAD	9402376	MR			prostate							45
+547b998e-a5a3-4040-8b41-d32f51050d8e	ProstateDx-01-0074	T2W_TSE_AX	11023534	MR			prostate							34
+2616e4b6-7050-4920-bbb5-d5dade3720c0	ProstateDx-01-0074	AX BLISS_GAD_8	46276954	MR			prostate							272
+6d89d822-7aa9-4a23-9991-3f22338893de	ProstateDx-01-0075	T2W_TSE_COR	2865874	MR			prostate							24
+ea121bb8-a2fe-4d31-86b8-6bba95ca8152	ProstateDx-01-0075	T1W_TSE_AX_NO GAD	9195986	MR			prostate							44
+b0f383ef-c664-4fa8-b002-1b33caec80ff	ProstateDx-01-0075	T2W_TSE_AX	11023466	MR			prostate							34
+1edce2b3-501c-47bf-aa54-a7c4fcf76ebb	ProstateDx-01-0075	AX BLISS_GAD_8	46268804	MR			prostate							272
+1be60405-372f-4174-82fb-ca59d2c98410	ProstateDx-01-0076	T2W_TSE_COR	2865778	MR			prostate							24
+1da01148-10c5-4b1a-a5a3-20ed5308bbfe	ProstateDx-01-0076	T1W_TSE_AX_NO GAD	8359986	MR			prostate							40
+97f7f086-c569-4f9b-82bd-5bc1ece982b4	ProstateDx-01-0076	T2W_TSE_AX	10374898	MR			prostate							32
+1ab6aef6-ca97-4de4-b5b2-1f7d278bd3d5	ProstateDx-01-0076	AX BLISS_GAD_8	43547758	MR			prostate							256
+52037234-99c5-4a9a-b900-70bcd923a0eb	ProstateDx-01-0077	T2W_TSE_COR	3244690	MR			prostate							24
+339abc8d-18ef-4c69-9454-8f4409b9a715	ProstateDx-01-0077	T2W_TSE_AX	12968786	MR			prostate							40
+e0bb299b-15c6-45da-be24-590bc6650c1b	ProstateDx-01-0077	T1W_TSE_AX_NO GAD	10448886	MR			prostate							50
+1774e1b6-4069-4a9c-9483-a2e2b124e106	ProstateDx-01-0077	AX BLISS_GAD_8	54436010	MR			prostate							320
+e6fde5e9-72eb-49bc-9db7-d0418a73703a	ProstateDx-01-0078	T2W_TSE_COR	2866642	MR			prostate							24
+41d1368a-875a-4bad-b5fd-9bc4e62fe4c9	ProstateDx-01-0078	T1W_TSE_AX_NO GAD	8361346	MR			prostate							40
+7f1b642d-3b5b-4a1a-b308-d14f2e5faf6b	ProstateDx-01-0078	T2W_TSE_AX	9727546	MR			prostate							30
+39b189b2-282f-48c5-8aab-2fc77fab9267	ProstateDx-01-0078	AX BLISS_GAD_8	40840970	MR			prostate							240
+cba7f50c-8015-4099-a115-823196fb5661	ProstateDx-01-0079	T2W_TSE_COR	2865826	MR			prostate							24
+d6f76bd7-7c77-4c4c-a206-4057eb75a0f5	ProstateDx-01-0079	T1W_TSE_AX_NO GAD	8360466	MR			prostate							40
+7fa41751-0ee8-4c4a-8b85-f5f80e01afe2	ProstateDx-01-0079	T2W_TSE_CORA	2865296	MR			prostate							24
+2343d6a2-6786-47cf-a846-4cd04f7e42b9	ProstateDx-01-0079	T2W_TSE_AX	11022650	MR			prostate							34
+e28f59b8-0344-43e4-a3e1-f162957c2905	ProstateDx-01-0079	AX BLISS_GAD_8	46269066	MR			prostate							272
+e31f3454-6276-4723-8d48-b88f54c8b897	ProstateDx-01-0080	T2W_TSE_COR	2865202	MR			prostate							24
+aedf86d7-7786-4d74-8434-e7b0b201ed22	ProstateDx-01-0080	T1W_TSE_AX_NO GAD	8358946	MR			prostate							40
+14cd203d-7311-4336-bc93-cb94f9ef1889	ProstateDx-01-0080	T2W_TSE_AX	10374194	MR			prostate							32
+61eeea15-24d1-4074-af97-67828d07ff98	ProstateDx-01-0080	AX BLISS_GAD_8	43543882	MR			prostate							256
+8ef19d37-f105-4a1d-9770-78aff8a7e703	ProstateDx-01-0081	T2W_TSE_COR	2864242	MR			prostate							24
+b304c3e2-af19-48af-9537-af21591f2b8e	ProstateDx-01-0081	T1W_TSE_AX_NO GAD	8357346	MR			prostate							40
+b461a208-9c68-4843-af5b-102bbc972503	ProstateDx-01-0081	T2W_TSE_COR	1432114	MR			prostate							12
+4a3356a7-7728-4657-ab5b-64f5861b4153	ProstateDx-01-0081	T2W_TSE_AX	10372914	MR			prostate							32
+be028d26-be2b-4fb8-94d3-08c9a78df790	ProstateDx-01-0081	AX BLISS_GAD_8	43539206	MR			prostate							256
+fb5934cb-33fe-4622-af9b-a8f5061ce728	ProstateDx-01-0082	T2W_TSE_COR	3244786	MR			prostate							24
+df4b5fca-cb31-48f9-bb68-d0168d6a8c30	ProstateDx-01-0082	T1W_TSE_AX_NO GAD	9193346	MR			prostate							44
+1b92b688-be97-4d7f-8302-50dbbcf84860	ProstateDx-01-0082	T2W_TSE_AX	12079154	MR			prostate							32
+d2692335-1b9b-484f-8400-619f40e23fa7	ProstateDx-01-0082	AX BLISS_GAD_8	34628810	MR			prostate							256
+8c11037e-5e8e-4739-a2cf-ee5bc214d26c	ProstateDx-02-0001	T2W_TSE_COR	3343802	MR			prostate							28
+69dffe4a-8169-4919-879b-7635861cf5cf	ProstateDx-02-0001	T1W_TSE_AX_NO GAD	8360066	MR			prostate							40
+e9a85ed6-7f46-4420-a80d-6564a4d2cef3	ProstateDx-02-0001	T2W_TSE_AX	10374322	MR			prostate							32
+5c861ae1-2925-4cd0-9445-be81e8d44299	ProstateDx-02-0001	AX BLISS_GAD_8	43553016	MR			prostate							256
+7bba8808-8f5c-4914-bded-8a2cb34bbc97	ProstateDx-02-0002	T2W_TSE_COR	3104750	MR			prostate							26
+62f6b2d1-7552-4c14-b725-29899ac3d264	ProstateDx-02-0002	T1W_TSE_AX_NO GAD	8359666	MR			prostate							40
+e1a60682-2151-4cbf-a0cc-5aec09bb9116	ProstateDx-02-0002	T2W_TSE_AX	17967558	MR			prostate							34
+b6ced73c-376c-4d66-99f2-ee93924e5480	ProstateDx-02-0002	AX BLISS_GAD_8	46276410	MR			prostate							272
+993a4aa5-ff43-4346-b5e6-b1005b356816	ProstateDx-02-0003	T2W_TSE_COR	3821170	MR			prostate							32
+5a34d05b-d4d7-4e90-bfba-aada255581e0	ProstateDx-02-0003	T1W_TSE_AX_NO GAD	9404716	MR			prostate							45
+92400a0a-d4cf-4fae-af5c-82098ade3893	ProstateDx-02-0003	T2W_TSE_AX	10374770	MR			prostate							32
+2b60f460-0375-4f86-8e6e-84a87ec994c3	ProstateDx-02-0003	AX BLISS_GAD_8	43547338	MR			prostate							256
+8de4dbe7-25f0-4077-aa22-2aea04ea7a58	ProstateDx-02-0004	T2W_TSE_COR	3515446	MR			prostate							26
+11cf060f-9f87-4d0b-855d-9a62ee71780b	ProstateDx-02-0004	T1W_TSE_AX_NO GAD	9193434	MR			prostate							44
+f27bb683-5457-4c3d-8f29-494421d475d0	ProstateDx-02-0004	T2W_TSE_COR	3515758	MR			prostate							26
+3f310f4c-f939-4bfa-95a0-228a11878940	ProstateDx-02-0004	T2W_TSE_AX	11023534	MR			prostate							34
+6eac5a91-70b9-44d8-bbec-ea985224df4b	ProstateDx-02-0004	T2W_TSE_COR RPT	3515966	MR			prostate							26
+f9c6e8a6-9700-4fd1-b555-c7fb67df1a5b	ProstateDx-02-0004	AX BLISS_GAD_8	46271272	MR			prostate							272
+0f85ebf9-3ff0-463b-b994-d479e52e0ee5	ProstateDx-02-0005	T2W_TSE_COR	3342010	MR			prostate							28
+b39b0007-ac95-4e31-aa8a-391899e99a7b	ProstateDx-02-0005	T2W_TSE_AX	10372914	MR			prostate							32
+927ebcca-4baf-4389-82ed-a63faca41db4	ProstateDx-02-0005	T1W_TSE_AX_NO GAD	9404716	MR			prostate							45
+4fa8ce71-8700-4d3d-b7e2-f00400eecda5	ProstateDx-02-0005	AX BLISS_GAD_8	43537250	MR			prostate							256
+62667708-a066-4c14-812f-55d9a3d5069c	ProstateDx-03-0001	T2W_TSE_COR	3786034	MR			prostate							28
+2691c91d-5fdb-490d-8eab-20eaf61dc4f8	ProstateDx-03-0001	T1W_TSE_AX_NO GAD	9402106	MR			prostate							45
+babb029d-f1fd-447d-a0e7-280398c76f64	ProstateDx-03-0001	T2W_TSE_AX	11021290	MR			prostate							34
+99ed3fa4-2257-4da8-abeb-337d99f56b11	ProstateDx-03-0001	AX BLISS_GAD_8	46258608	MR			prostate							272
+de9a3504-b97b-47eb-ace8-84f4ad39cd97	ProstateDx-03-0002	T2W_TSE_COR	3104698	MR			prostate							26
+2c14073e-6548-4af3-beb6-f93efd37ec9d	ProstateDx-03-0002	T1W_TSE_AX_NO GAD	8359986	MR			prostate							40
+f63b4ba4-01d8-4051-b792-2070c8680f8a	ProstateDx-03-0002	T2W_TSE_AX	10374962	MR			prostate							32
+261edde8-9797-4842-977f-d0fcb99a78de	ProstateDx-03-0002	AX BLISS_GAD_8	43547210	MR			prostate							256
+a761c2ec-b935-4bf3-8a25-8a1f3d2e38db	ProstateDx-03-0003	T2W_TSE_COR	3343522	MR			prostate							28
+b3007dca-cbe8-4bb7-b6b8-3480138368ce	ProstateDx-03-0003	T1W_TSE_AX_NO GAD	9195634	MR			prostate							44
+72bdcf3b-958f-4bd0-9f52-297d1e66b92f	ProstateDx-03-0003	T2W_TSE_AX	11023194	MR			prostate							34
+67b56619-973e-49e4-b530-58baffae0708	ProstateDx-03-0003	AX BLISS_GAD_8	46274526	MR			prostate							272
+67ed9ddd-74a0-4a63-b565-1b1775401d19	ProstateDx-03-0004	T2W_TSE_COR	3104958	MR			prostate							26
+7bb48d6d-a19d-4a40-aa75-7bec9b5b6849	ProstateDx-03-0004	T1W_TSE_AX_NO GAD	9404986	MR			prostate							45
+bf78a2a4-abfc-4b93-9ae4-afe2d158bbac	ProstateDx-03-0004	T2W_TSE_AX	11023466	MR			prostate							34
+78868cfe-d570-4d40-ab5a-fd3f00710827	ProstateDx-03-0004	AX BLISS_GAD_8	46274934	MR			prostate							272
+db5513aa-eafa-4830-8ea6-fd580978c8be	ProstateDx-03-0005	T2W_TSE_COR	2864624	MR			prostate							24
+e58ac4cd-1d3e-4949-a9dc-a5450a392955	ProstateDx-03-0005	T1W_TSE_AX_NO GAD	8775886	MR			prostate							42
+0e900833-af14-4119-9135-82ea297cfac4	ProstateDx-03-0005	T2W_TSE_AX	12966706	MR			prostate							40
+450bef99-5f51-46eb-9882-c6e0c5021f5c	ProstateDx-03-0005	AX BLISS_PRE	6802306	MR			prostate							40

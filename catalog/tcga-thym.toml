@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-thym"
+version = "idc-v26"
+title = "TCGA-THYM: thymoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_thym"
+citation = "IDC collection TCGA-THYM, doi:10.5281/zenodo.12689913"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 318
+scans = 0
+size_bytes = 327349605916
+description = "318 slides from 124 patients. IDC collection TCGA-THYM."
+organs = ["thymus"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_thym"
+table = "tcga-thym.tsv"

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "prostate-fused-mri-pathology"
+version = "idc-v26"
+title = "Prostate MRI fused with pathology"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_fused_mri_pathology"
+citation = "IDC collection Prostate Fused-MRI-Pathology, doi:10.7937/k9/tcia.2016.tlpmr1am"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR"]
+stains = []
+slides = 0
+scans = 321
+size_bytes = 4740041868
+description = "321 MR scans from 28 patients. The slides are not in IDC. IDC collection Prostate Fused-MRI-Pathology."
+organs = ["prostate"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "prostate_fused_mri_pathology"
+table = "prostate-fused-mri-pathology.tsv"

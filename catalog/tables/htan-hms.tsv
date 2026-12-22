@@ -1,0 +1,18 @@
+# IDC collection htan_hms, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+fc078201-b5c5-47d1-92da-3c81dd8cc2c5	HTA7_920	HTA7_920_1000	67119777200	Slide		Multiplex IF: 25 markers	rectum			20	0.65	24920	26094	
+9ae8a7ba-20cf-48d4-81a0-7f9e58241479	HTA7_922	HTA7_922_1000	64024358888	Slide		Multiplex IF: 25 markers	transverse colon			20	0.65	27411	22981	
+2ef04eea-f6fe-4982-8f7f-774c0fbc7e78	HTA7_925	HTA7_925_1000	87731078460	Slide		Multiplex IF: 25 markers	sigmoid colon			20	0.65	39843	21939	
+969f7508-a387-4fae-bc8c-3b32b3304d6b	HTA7_926	HTA7_926_1000	100339250604	Slide		Multiplex IF: 25 markers	rectum			20	0.65	41094	24017	
+faf450a7-fd10-40ee-9166-d3f0c6adcdb7	HTA7_927	HTA7_927_1000	77916335664	Slide		Multiplex IF: 25 markers	sigmoid colon			20	0.65	36122	20912	
+24e6f04d-4ff9-46b3-89f7-e3f3e601a6ec	HTA7_931	HTA7_931_1000	82370716824	Slide		Multiplex IF: 25 markers	transverse colon			20	0.65	38604	20888	
+9470d416-17e6-4630-9af6-53d346b7e104	HTA7_932	HTA7_932_1000	75802386516	Slide		Multiplex IF: 25 markers	sigmoid colon			20	0.65	37364	19848	
+8804b3f9-be42-4741-96e3-533a6b9f3527	HTA7_934	HTA7_934_1000	58739833992	Slide		Multiplex IF: 25 markers	rectosigmoid junction			20	0.65	38598	14630	
+32fb01b9-d7af-4033-a8e9-924f1ff138f0	HTA7_940	HTA7_940_1000	53228117792	Slide		Multiplex IF: 25 markers	appendix			20	0.65	18698	27161	
+7f8185e9-4ffb-4ae5-aa5b-f5b1789587e3	HTA7_947	HTA7_947_1000	65760816224	Slide		Multiplex IF: 25 markers	rectosigmoid junction			20	0.65	28651	22974	
+42d075f2-de7d-4bb6-9ae6-db1a6aa37116	HTA7_963	HTA7_963_1000	81087252168	Slide		Multiplex IF: 25 markers	rectum			20	0.65	33617	24027	
+4d4f4c0f-f56f-4003-a79e-735b9273444f	HTA7_965	HTA7_965_1000	99131281836	Slide		Multiplex IF: 25 markers	cecum			20	0.65	33635	29226	
+d4664fad-d4fb-4473-b9ed-0c52502fba29	HTA7_966	HTA7_966_1000	80029942196	Slide		Multiplex IF: 25 markers	sigmoid colon			20	0.65	31137	25051	
+fc33e647-80fb-4feb-83ec-a1e8ec77ae62	HTA7_972	HTA7_972_1000	80634262092	Slide		Multiplex IF: 25 markers	sigmoid colon			20	0.65	36114	21931	
+0ab719e1-824e-4fd9-9987-3d0e023a7723	HTA7_982	HTA7_982_1000	85466067382	Slide		Multiplex IF: 25 markers	cecum			20	0.65	42327	19849	
+29deb524-f3e7-4727-acad-d001b119d3cb	HTA7_989	HTA7_989_1000	73159955700	Slide		Multiplex IF: 25 markers	transverse colon			20	0.65	36115	19852	

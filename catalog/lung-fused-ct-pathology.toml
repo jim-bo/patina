@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "lung-fused-ct-pathology"
+version = "idc-v26"
+title = "Lung CT fused with pathology"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=lung_fused_ct_pathology"
+citation = "IDC collection Lung-Fused-CT-Pathology, doi:10.7937/k9/tcia.2018.smt36lpn"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 16
+size_bytes = 1679694026
+description = "16 CT scans from 6 patients. The slides are not in IDC. IDC collection Lung-Fused-CT-Pathology."
+organs = ["lung"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "lung_fused_ct_pathology"
+table = "lung-fused-ct-pathology.tsv"

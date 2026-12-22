@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "icdc-glioma"
+version = "idc-v26"
+title = "ICDC-Glioma: canine brain tumours"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=icdc_glioma"
+citation = "IDC collection ICDC-Glioma, doi:10.5281/zenodo.12690000, doi:10.7937/tcia.svqt-q016"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR"]
+stains = ["H&E"]
+slides = 84
+scans = 637
+size_bytes = 193820915794
+description = "84 slides from 78 patients. 637 MR scans from 57 patients. 55 patients have both slides and scans. Dogs, not people. IDC collection ICDC-Glioma."
+organs = ["brain"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "icdc_glioma"
+table = "icdc-glioma.tsv"

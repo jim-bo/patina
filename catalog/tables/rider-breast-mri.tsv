@@ -1,0 +1,42 @@
+# IDC collection rider_breast_mri, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+5c55f32c-fb4e-4d11-8c3b-43e842b80a08	RIDER-1125105682	reference VOI mask	10039834	MR			breast							60
+81f0d0df-324c-48b4-bcad-4cfa92cb67f4	RIDER-1125105682	early anatomical reference	10040410	MR			breast							60
+eb18da75-6675-4396-987a-e76e2dd7e891	RIDER-1125105682	B0	10039102	MR			breast							60
+d4ca1008-cc01-4993-8458-50b7d3c22199	RIDER-1125105682	B800	10039250	MR			breast							60
+d809d93d-3121-4ae8-9067-97e8eee9abd8	RIDER-1125105682	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042130	MR			breast							60
+576c795c-131d-42bc-92d1-c80a114dd0b7	RIDER-1125105682	B0	10039214	MR			breast							60
+b5c93383-4085-4ea8-9329-268fc5e0c411	RIDER-1125105682	B800	10039474	MR			breast							60
+1801b861-05ec-49f0-9252-6a0ae0613d5b	RIDER-1125105682	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042486	MR			breast							60
+32984ab1-9aa3-492a-87ea-3a4c79527cf5	RIDER-1627409910	reference VOI mask	10039814	MR			breast							60
+f208e18d-48c7-4d9e-a908-b50ca2d0bc8c	RIDER-1627409910	early anatomical reference	10040538	MR			breast							60
+c35ff11f-521c-4299-a5e6-b6fdf936706a	RIDER-1627409910	B0	10039202	MR			breast							60
+e389e2cf-ca67-405f-8c2a-84dbc70cd1d7	RIDER-1627409910	B800	10039326	MR			breast							60
+fb4c44d9-9696-4b07-acec-5262ebc39286	RIDER-1627409910	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042342	MR			breast							60
+321efb0f-d89c-4e70-b5e2-efe382a40421	RIDER-1627409910	B0	10039230	MR			breast							60
+9e56dfde-86c0-4337-8446-fe2e17ad0b16	RIDER-1627409910	B800	10039338	MR			breast							60
+e247193e-2499-4684-b044-26dc460eff18	RIDER-1627409910	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042362	MR			breast							60
+bfe40044-5848-4f22-ac1d-e5ddf1392422	RIDER-2217584661	reference VOI mask	10039838	MR			breast							60
+769db0bd-8154-4b72-bc2e-012c0f145cf0	RIDER-2217584661	early anatomical reference	10040530	MR			breast							60
+4ae1d0ef-7a63-4dd9-8dd5-2dfb57472894	RIDER-2217584661	B0	10039110	MR			breast							60
+f836c3e3-7121-466f-bc31-d8d4f8f17dbb	RIDER-2217584661	B800	10039122	MR			breast							60
+6e18d448-d62d-4a34-aac4-d3dd383246b0	RIDER-2217584661	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042082	MR			breast							60
+9d295e87-0119-46f6-b909-925b893bb97b	RIDER-2217584661	B0	10039354	MR			breast							60
+10a86084-9b05-441e-9af2-8565c11120b7	RIDER-2217584661	B800	10039338	MR			breast							60
+4dfd326e-04cd-4198-890a-c41eafb32663	RIDER-2217584661	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042334	MR			breast							60
+ae2971fb-4abf-41f6-86a7-784bfee7fe0c	RIDER-2382137773	B0	10039230	MR			breast							60
+e27ec3fd-93b3-42e5-8564-8c94393cab0c	RIDER-2382137773	B800	10039226	MR			breast							60
+5b3a7d0a-9975-4278-9349-9e675abae505	RIDER-2382137773	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042194	MR			breast							60
+84d06b89-d1dc-46d2-9a37-c6c1dcc96373	RIDER-2382137773	reference VOI mask	10039970	MR			breast							60
+8b3d3a23-c78a-4ac8-b945-57c6034a0363	RIDER-2382137773	early anatomical reference	10040674	MR			breast							60
+24dbbca1-64fe-4bb3-a6b9-9fa19d5bfc26	RIDER-2382137773	B0	10039242	MR			breast							60
+ff78efe4-3b92-4fe7-adf2-705c868169f7	RIDER-2382137773	B800	10039354	MR			breast							60
+5bce6b58-01e3-4f4a-9271-5f9d7008698b	RIDER-2382137773	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042226	MR			breast							60
+5a5c6873-af8b-45e6-8b8d-8c7935e86a56	RIDER-5423859857	B0	10039206	MR			breast							60
+c3995888-9531-4772-acc8-af0a849fc794	RIDER-5423859857	B800	10039214	MR			breast							60
+76d96370-88ae-4632-9b9e-a455ad1a892f	RIDER-5423859857	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042338	MR			breast							60
+12e388c7-30b5-4e7d-a836-0ad56ffc7369	RIDER-5423859857	reference VOI mask	10039818	MR			breast							60
+d6343de8-8c6b-42b7-a96d-932f79a17aa8	RIDER-5423859857	early anatomical reference	10040418	MR			breast							60
+89a4d46d-db6c-4307-a37a-81f3c5883bc0	RIDER-5423859857	B0	10039094	MR			breast							60
+e72c2229-5f3d-48db-b39b-4032e2149a88	RIDER-5423859857	B800	10039366	MR			breast							60
+5f0de679-7de1-43b0-8f6e-0d98c9558d97	RIDER-5423859857	ADC = short int value x 0.2E-06 (units: 10E-03 mm^2/s)	10042346	MR			breast							60

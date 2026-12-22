@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-brca"
+version = "idc-v26"
+title = "TCGA-BRCA: breast cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_brca"
+citation = "IDC collection TCGA-BRCA, doi:10.5281/zenodo.12689962, doi:10.7937/k9/tcia.2016.ab2nazrp"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR"]
+stains = ["H&E"]
+slides = 3111
+scans = 1731
+size_bytes = 1805926393530
+description = "3,111 slides from 1,098 patients. 1,731 MR scans from 137 patients. 137 patients have both slides and scans. IDC collection TCGA-BRCA."
+organs = ["breast"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_brca"
+table = "tcga-brca.tsv"

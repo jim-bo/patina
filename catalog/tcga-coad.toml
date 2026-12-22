@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-coad"
+version = "idc-v26"
+title = "TCGA-COAD: colon adenocarcinoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_coad"
+citation = "IDC collection TCGA-COAD, doi:10.5281/zenodo.12689970, doi:10.7937/k9/tcia.2016.hjjhboxz"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT"]
+stains = ["H&E"]
+slides = 1442
+scans = 59
+size_bytes = 461582729628
+description = "1,442 slides from 460 patients. 59 CT scans from 25 patients. 21 patients have both slides and scans. IDC collection TCGA-COAD."
+organs = ["colon"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_coad"
+table = "tcga-coad.tsv"

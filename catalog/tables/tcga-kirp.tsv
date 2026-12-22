@@ -1,0 +1,1113 @@
+# IDC collection tcga_kirp, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+d32c54cb-e26f-4c1a-804c-873f76a5bf09	TCGA-2K-A9WE	TCGA-2K-A9WE-01A-01-TS1	73447040	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	59759	16158	
+366f92a0-e35b-4a67-86ca-bcb854845bf0	TCGA-2K-A9WE	TCGA-2K-A9WE-01Z-00-DX1	2698443284	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	156086	92586	
+b43a459e-b691-43a4-884d-16972d0c894f	TCGA-2Z-A9J1	TCGA-2Z-A9J1-01A-01-TS1	144870348	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	77687	21844	
+e2485f39-2b87-4344-a2e7-b6e55c0872ec	TCGA-2Z-A9J1	TCGA-2Z-A9J1-01Z-00-DX1	733714304	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	104610	75913	
+c6abfb0e-f7f0-411a-930a-12fa7deecd66	TCGA-2Z-A9J2	TCGA-2Z-A9J2-01A-01-TS1	200177832	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105575	23556	
+9aa45711-855c-47d6-9ee2-7886f08b15f9	TCGA-2Z-A9J2	TCGA-2Z-A9J2-01Z-00-DX1	462409874	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	76778	74847	
+c5467325-af57-4683-91b4-d685d4cd7ac8	TCGA-2Z-A9J3	TCGA-2Z-A9J3-01A-01-TS1	299552396	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79679	48638	
+2c12ef26-daa7-469a-bfa2-ec32d4848342	TCGA-2Z-A9J3	TCGA-2Z-A9J3-01Z-00-DX1	913108646	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	105570	73656	
+eb399474-a8fa-4988-95a9-96d6369e1fb1	TCGA-2Z-A9J5	TCGA-2Z-A9J5-01A-02-TS2	110682066	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	65735	17261	
+2ae93e6b-c34f-440d-8f91-d6dd8085554d	TCGA-2Z-A9J5	TCGA-2Z-A9J5-01Z-00-DX1	509662524	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	95013	62593	
+dbcfa2b9-0cbd-4365-bf41-bc851fffdff3	TCGA-2Z-A9J6	TCGA-2Z-A9J6-01A-01-TS1	179268772	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	85655	17872	
+7ed2313b-de48-4524-82f5-6273f216c652	TCGA-2Z-A9J6	TCGA-2Z-A9J6-01Z-00-DX1	418367972	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	84456	71352	
+2b6f0e82-0ecb-4818-83dc-b29857799d3a	TCGA-2Z-A9J7	TCGA-2Z-A9J7-01A-01-TS1	245067334	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	77687	26443	
+e3360ef7-33c5-4dda-8028-86cf3e759c99	TCGA-2Z-A9J7	TCGA-2Z-A9J7-01Z-00-DX1	656914684	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	84456	63322	
+a9bb430e-bece-4f93-84b7-73c170ab51e2	TCGA-2Z-A9J8	TCGA-2Z-A9J8-01A-01-TS1	146699710	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	71711	23596	
+1890d050-0d72-4f58-9eea-c5cb8456a216	TCGA-2Z-A9J8	TCGA-2Z-A9J8-01Z-00-DX1	309577720	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	63342	69548	
+a3cef4e1-5f9c-400e-82d9-89e0dc4abd3e	TCGA-2Z-A9J9	TCGA-2Z-A9J9-01A-01-TS1	219129966	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	87647	27542	
+ef068faa-7450-41bd-b3bb-70ea8565503d	TCGA-2Z-A9J9	TCGA-2Z-A9J9-01Z-00-DX1	595373362	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	107490	65130	
+6116318a-2c10-411f-85e0-afa02c306585	TCGA-2Z-A9JD	TCGA-2Z-A9JD-01A-01-TS1	311082864	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	93623	30229	
+083741e1-fc7b-42ec-8464-f0e6ce0a7a6a	TCGA-2Z-A9JD	TCGA-2Z-A9JD-01Z-00-DX1	1152916532	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	108449	90978	
+fa14a026-a266-4b5f-91f5-74817fc2ed02	TCGA-2Z-A9JE	TCGA-2Z-A9JE-01A-01-TS1	134969254	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	73703	20106	
+b518a112-a241-4e09-93ae-1becacc5f197	TCGA-2Z-A9JE	TCGA-2Z-A9JE-01Z-00-DX1	1004490006	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	109409	85960	
+8d409b05-3974-47c3-ba28-374dacd7cd10	TCGA-2Z-A9JG	TCGA-2Z-A9JG-01A-01-TS1	427561910	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	133463	35572	
+76744286-a590-4c4b-9bcd-d420a71a37d6	TCGA-2Z-A9JG	TCGA-2Z-A9JG-01Z-00-DX1	507060868	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	128604	83496	
+64220f94-5024-41bd-885d-b509a0f820f8	TCGA-2Z-A9JI	TCGA-2Z-A9JI-01A-01-TS1	131779016	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	61751	24402	
+f9b1dac8-735d-4a20-a8f4-945cd489a13d	TCGA-2Z-A9JI	TCGA-2Z-A9JI-01Z-00-DX1	1383197680	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	123805	91013	
+f91f5412-10af-476b-a7b3-3b5391166639	TCGA-2Z-A9JJ	TCGA-2Z-A9JJ-01A-01-TS1	336174414	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	109559	31796	
+c11ccafe-0198-4664-90be-eb0fb476b9c5	TCGA-2Z-A9JJ	TCGA-2Z-A9JJ-01Z-00-DX1	818500538	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	112288	77185	
+ef9c7618-f4f1-4fb4-a566-d56b8d82bee4	TCGA-2Z-A9JK	TCGA-2Z-A9JK-01A-01-TS1	397770592	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105576	34041	
+b2a38dff-5bd8-4ddc-b423-42cd9f1d6afc	TCGA-2Z-A9JK	TCGA-2Z-A9JK-01Z-00-DX1	312313984	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	104610	37270	
+b1f82da7-1bd4-48ff-b4dd-c17f7fda9e5f	TCGA-2Z-A9JL	TCGA-2Z-A9JL-01A-01-TS1	221889798	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	69720	26411	
+0ee49560-bb28-43fc-8ddf-ba501cdf8fee	TCGA-2Z-A9JL	TCGA-2Z-A9JL-01Z-00-DX1	404840608	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	70060	61031	
+1a6588ac-ccc4-4a56-8cc5-a35851a6ffbb	TCGA-2Z-A9JM	TCGA-2Z-A9JM-01A-01-TS1	335764492	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97608	27430	
+41bc5b72-ef90-45e8-80f1-0c5e033b64c5	TCGA-2Z-A9JM	TCGA-2Z-A9JM-01Z-00-DX1	871835572	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	77738	77610	
+00dd2d8f-9857-43ff-9fc1-a0e53084e9f7	TCGA-2Z-A9JN	TCGA-2Z-A9JN-01A-02-TS2	453588962	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105576	59122	
+7b6e2665-f552-4fe1-8ffe-d82d0f1cf2b6	TCGA-2Z-A9JN	TCGA-2Z-A9JN-01Z-00-DX1	689263800	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	93094	69615	
+71180573-8ba4-48bf-8172-690336ed2f2f	TCGA-2Z-A9JO	TCGA-2Z-A9JO-01A-01-TS1	256081892	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	103584	23745	
+dd88c1ed-511c-439d-a525-eeb54e4060ae	TCGA-2Z-A9JO	TCGA-2Z-A9JO-01Z-00-DX1	628164388	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	86375	73865	
+60ebddcd-5d63-4a8e-a730-0bf325b768ac	TCGA-2Z-A9JP	TCGA-2Z-A9JP-01A-01-TS1	164274866	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101592	17792	
+305b6085-3c11-4769-807e-8a4a9878783a	TCGA-2Z-A9JP	TCGA-2Z-A9JP-01Z-00-DX1	502776638	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	85416	56047	
+ac611378-c39e-4bb3-851f-1315120fffec	TCGA-2Z-A9JQ	TCGA-2Z-A9JQ-01A-01-TS1	342713936	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	93624	34016	
+6b609d90-9ab7-4c55-9f18-9d19055fa021	TCGA-2Z-A9JQ	TCGA-2Z-A9JQ-01Z-00-DX1	389080356	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	102691	70138	
+db95f253-db1e-46f5-ae1b-55359e8ca53d	TCGA-2Z-A9JR	TCGA-2Z-A9JR-01A-01-TS1	203708630	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79680	30934	
+1c87d375-6d60-4a64-8914-222b532c19d9	TCGA-2Z-A9JR	TCGA-2Z-A9JR-01Z-00-DX1	545968122	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	77738	64060	
+9a6c9145-93a0-4a24-9301-896c5215666f	TCGA-2Z-A9JS	TCGA-2Z-A9JS-01A-02-TS2	160699894	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	77688	29805	
+b030fead-66a5-4b2b-bf2a-b8a7dff951a3	TCGA-2Z-A9JS	TCGA-2Z-A9JS-01Z-00-DX1	324694774	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	71020	53505	
+20508a4f-867c-4597-9be2-7e88c4785d7f	TCGA-2Z-A9JT	TCGA-2Z-A9JT-01A-01-TS1	289975280	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	85656	35608	
+ae76cda2-4ed3-4664-9caf-e8c342dc8d9a	TCGA-2Z-A9JT	TCGA-2Z-A9JT-01Z-00-DX1	749856264	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	78698	79620	
+2e8d2377-b9af-481c-9c8a-8ee1d16bcf44	TCGA-4A-A93W	TCGA-4A-A93W-01A-01-TS1	273039422	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	111552	25851	
+c5fcf2d7-fa7a-4344-b79f-692851f88785	TCGA-4A-A93W	TCGA-4A-A93W-01Z-00-DX1	1759344094	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	117527	75863	
+3f5d21ae-2504-4789-9b24-95fc3034f85e	TCGA-4A-A93X	TCGA-4A-A93X-01A-01-TSA	204825632	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97608	30489	
+9fc9f68e-8181-4da2-a22a-1bc7cfe7140e	TCGA-4A-A93X	TCGA-4A-A93X-01Z-00-DX1	1959145782	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	105575	93634	
+e6c92471-b68c-4f58-90b5-02ee149e7a22	TCGA-4A-A93X	TCGA-4A-A93X-01Z-00-DX2	1415860434	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101591	80797	
+18661af4-bfe0-4180-bdfa-48d4f23d8774	TCGA-4A-A93Y	TCGA-4A-A93Y-01A-01-TSA	158016712	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	87648	25966	
+35ea4f6f-9c86-4043-91d7-8440d6797d98	TCGA-4A-A93Y	TCGA-4A-A93Y-01Z-00-DX1	1371542720	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	91631	86676	
+10660937-3329-4f28-b2a5-b951765089e9	TCGA-5P-A9JU	TCGA-5P-A9JU-01A-01-TS1	67882864	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29879	17464	
+5dd5951e-715f-4231-9195-4d352b2fea12	TCGA-5P-A9JU	TCGA-5P-A9JU-01Z-00-DX1	1521494546	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	109824	155392	
+2cf71115-23b0-4372-aabf-05ac4caed9a5	TCGA-5P-A9JV	TCGA-5P-A9JV-01A-01-TS1	510236632	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	175295	38693	
+0b3738e8-7a32-4c46-b943-f1bb26107d3d	TCGA-5P-A9JV	TCGA-5P-A9JV-01Z-00-DX1	4071053018	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	119040	215808	
+bd8dd379-aee5-40ec-b6ad-5a77901328ca	TCGA-5P-A9JW	TCGA-5P-A9JW-01A-01-TS1	214103800	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97607	24834	
+92da753c-cbe6-4df2-b263-8f2c220b3fb6	TCGA-5P-A9JW	TCGA-5P-A9JW-01Z-00-DX1	1704238046	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	118016	144128	
+5a995e2d-6992-410c-876f-ed4330d70e10	TCGA-5P-A9JY	TCGA-5P-A9JY-01A-01-TS1	271985802	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	113543	27193	
+db35668c-2937-495f-90f7-9328c6dea4b0	TCGA-5P-A9JY	TCGA-5P-A9JY-01Z-00-DX1	1452352586	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	101632	166656	
+aeb0e1a2-11fa-4f40-b3b4-2bea2f494b3e	TCGA-5P-A9JZ	TCGA-5P-A9JZ-01A-01-TS1	580131988	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	87647	45139	
+38515656-9ec3-4b96-8316-f6b3447da529	TCGA-5P-A9JZ	TCGA-5P-A9JZ-01Z-00-DX1	1502470284	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	86272	157952	
+5530856e-ebe9-4297-8946-a7d88f4d9001	TCGA-5P-A9K0	TCGA-5P-A9K0-01A-01-TS1	353301182	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	103583	39254	
+bf97722b-a45c-4ce3-80d7-ca7434f29e76	TCGA-5P-A9K0	TCGA-5P-A9K0-01Z-00-DX1	1364468380	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	86272	162560	
+bf7ecfaf-3013-4438-a263-c15a0ebcde24	TCGA-5P-A9K2	TCGA-5P-A9K2-01A-01-TS1	538224000	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	115535	37338	
+8cdb6378-f2b5-4c89-96c4-b57ccf8e88d2	TCGA-5P-A9K2	TCGA-5P-A9K2-01Z-00-DX1	1329810740	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	101632	142592	
+9cb31e65-1241-4407-8abb-dd4d4fa7025c	TCGA-5P-A9K3	TCGA-5P-A9K3-01A-01-TS1	705573756	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	127487	39386	
+a9ba3dd8-9900-41c9-b6c1-ed3d903e3e70	TCGA-5P-A9K3	TCGA-5P-A9K3-01Z-00-DX1	2886860428	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	119296	221440	
+0650e046-67cf-4f3b-a99f-960ce25c8121	TCGA-5P-A9K4	TCGA-5P-A9K4-01A-01-TS1	947882032	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	129479	70299	
+ac1d269b-f3d2-40b0-aa8a-6a1b93f6b9a3	TCGA-5P-A9K4	TCGA-5P-A9K4-01Z-00-DX1	1896211488	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	119040	146176	
+03a2963a-b4ba-4d90-8dbf-00fa6bb154b7	TCGA-5P-A9K6	TCGA-5P-A9K6-01A-01-TS1	582122628	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	135455	36362	
+16cdf122-24cf-482f-ba89-7c6248e78866	TCGA-5P-A9K6	TCGA-5P-A9K6-01Z-00-DX1	1203188948	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	99072	122624	
+d1f529a6-447b-4da6-b912-7260419636a5	TCGA-5P-A9K8	TCGA-5P-A9K8-01A-01-TS1	916952316	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	110414	65342	
+d57e60a1-4713-4bbb-8336-8183cc02c5c2	TCGA-5P-A9K8	TCGA-5P-A9K8-01Z-00-DX1	1826827526	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	119040	150272	
+634dd710-2682-4d66-b441-0bec35d827a3	TCGA-5P-A9K9	TCGA-5P-A9K9-01A-01-TS1	891001266	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	149399	52042	
+4f689145-f3a8-4727-9e34-3a47a831edd9	TCGA-5P-A9K9	TCGA-5P-A9K9-01Z-00-DX1	1767539474	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	119040	119040	
+136df918-4597-446e-bde2-b91908e96721	TCGA-5P-A9KA	TCGA-5P-A9KA-01A-01-TS1	900081438	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	115535	72217	
+7ea7112f-4c2b-48f7-8556-b7a7248856eb	TCGA-5P-A9KA	TCGA-5P-A9KA-01Z-00-DX1	1405400	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40		602	768	
+788f8cd7-b24d-44fb-b4d5-a65c87c6d797	TCGA-5P-A9KC	TCGA-5P-A9KC-01A-01-TS1	662950642	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	111374	50431	
+9c273b26-df1d-4dd9-85b6-a5b6b4accfa8	TCGA-5P-A9KC	TCGA-5P-A9KC-01Z-00-DX1	3684227382	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.11	190464	251630	
+7c149c8e-fea5-41e8-b05c-088f6ba5e216	TCGA-5P-A9KE	TCGA-5P-A9KE-01A-01-TS1	315785820	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	123504	26040	
+5e33c36f-8851-455a-8828-2fdb2c200f09	TCGA-5P-A9KE	TCGA-5P-A9KE-01Z-00-DX1	2176139074	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	97536	221440	
+a11e0c6b-be69-4853-bb19-ab410eaf261b	TCGA-5P-A9KF	TCGA-5P-A9KF-01A-01-TS1	246162794	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101592	24385	
+006e3512-5a5e-4030-a2d7-b30cc4e89b08	TCGA-5P-A9KF	TCGA-5P-A9KF-01Z-00-DX1	2266597976	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	119040	212736	
+ec8a0b53-0924-4d5c-a0ba-d74d11e3c5d1	TCGA-5P-A9KH	TCGA-5P-A9KH-01A-01-TS1	1383779208	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	155375	77720	
+c4979b73-1f96-4221-969c-654efebd3740	TCGA-5P-A9KH	TCGA-5P-A9KH-01Z-00-DX1	1624881286	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.19	102656	148736	
+b7832b9c-497c-4a92-86be-2aee0f2b7b68	TCGA-A4-7286	TCGA-A4-7286-01Z-00-DX1	300485766	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	58514	54643	
+e391fb01-9c05-48a1-8b98-93fc60d62895	TCGA-A4-7287	TCGA-A4-7287-01Z-00-DX1	136401228	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	48921	34532	
+dcd2b85e-40ed-4eb5-a069-d290955eea1b	TCGA-A4-7288	TCGA-A4-7288-01A-01-BS1	62151122	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	23981	19878	
+78512197-2950-4c17-9883-f23f420a9e2b	TCGA-A4-7288	TCGA-A4-7288-01A-01-TS1	72307602	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	23981	26976	
+ab88f04c-1104-435e-8f1d-aa68b3d1bfcb	TCGA-A4-7288	TCGA-A4-7288-01Z-00-DX1	30338726	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	21103	41154	
+ea7fb857-3f5a-4a9e-ac03-fcccb095ad84	TCGA-A4-7288	TCGA-A4-7288-11A-01-TS1	155754602	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	43166	35245	
+62b3214f-bc73-4505-a3a0-a1be24d9aa0f	TCGA-A4-7583	TCGA-A4-7583-01A-01-BS1	168591282	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	32614	37194	
+5e291b42-fdf7-4c9c-bdb4-5ac6cae2d4d3	TCGA-A4-7583	TCGA-A4-7583-01A-01-TS1	45179624	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	19184	24398	
+a11a9705-4e0b-422b-8b4a-1465b034d95d	TCGA-A4-7583	TCGA-A4-7583-01Z-00-DX1	457044870	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	61391	64308	
+5445711f-6b9f-4079-a112-59a2fd1c907c	TCGA-A4-7584	TCGA-A4-7584-01A-01-BS1	34035718	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	17266	23621	
+9df8a526-c30b-457a-870d-49ff3001bf15	TCGA-A4-7584	TCGA-A4-7584-01A-01-TS1	73999728	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	31655	28558	
+168d56a7-0a0d-4128-bcfc-10255a0e598a	TCGA-A4-7584	TCGA-A4-7584-01Z-00-DX1	378293570	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	76739	55558	
+8d099e80-734b-464b-b268-186f91c91dbc	TCGA-A4-7585	TCGA-A4-7585-01A-01-BS1	86907744	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	32614	29333	
+97a50d42-6a77-4932-9a1c-99a97277abf1	TCGA-A4-7585	TCGA-A4-7585-01A-01-TS1	76876542	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	26858	37648	
+975fa223-7756-4979-986e-1703003e70fb	TCGA-A4-7585	TCGA-A4-7585-01Z-00-DX1	429950278	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	71943	40049	
+ebb6632d-8f21-4a20-a5da-24b850ee9952	TCGA-A4-7585	TCGA-A4-7585-11A-01-TS1	198152316	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	68106	37233	
+36b03521-8c8b-495e-b718-7d49864a9a58	TCGA-A4-7732	TCGA-A4-7732-01Z-00-DX1	144552322	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	40288	42326	
+ebd6184b-8432-455c-b0b8-b53d0802e848	TCGA-A4-7732	TCGA-A4-7732-11A-01-TS1	268356644	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	43824	30475	
+378a0061-9349-49d2-a53d-fe538a442f4b	TCGA-A4-7734	TCGA-A4-7734-01A-01-BS1	531398572	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	37848	38169	
+423dcb79-fe15-41aa-8977-ab8e390fba0e	TCGA-A4-7734	TCGA-A4-7734-01A-01-TS1	131503256	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	17928	19354	
+6a3e8352-24fb-4ae8-af3a-8e376dd39b6e	TCGA-A4-7734	TCGA-A4-7734-01Z-00-DX1	211650990	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	44125	34748	
+a9c593d0-c9b1-4a1a-ba62-916f05edabfb	TCGA-A4-7828	TCGA-A4-7828-01A-01-TS1	80469324	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.49	15935	16958	
+7422d953-28ee-42e1-a166-0a0d3885a071	TCGA-A4-7828	TCGA-A4-7828-01Z-00-DX1	653553818	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	90169	79248	
+a75c08bd-2bd7-41fb-a021-fd077da5a717	TCGA-A4-7915	TCGA-A4-7915-01A-01-BS1	106283042	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	42206	32198	
+8e35327d-c3bc-4ac2-b6a2-f5167651eae9	TCGA-A4-7915	TCGA-A4-7915-01A-01-TS1	65480758	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	11511	15209	
+778141bb-505b-4b33-b2e6-da9eab099a0d	TCGA-A4-7915	TCGA-A4-7915-01Z-00-DX1	173275428	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	52758	35833	
+3b8bdb00-6285-4365-9da1-28371b0a969a	TCGA-A4-7996	TCGA-A4-7996-01A-01-BS1	68779716	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	21912	26203	
+03fec2a1-36a9-4282-9e95-3865934fe7d8	TCGA-A4-7996	TCGA-A4-7996-01A-01-TS1	101715140	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	22001	14994	
+1c140ef3-dada-4ae5-adf8-5e4b51ddd60a	TCGA-A4-7996	TCGA-A4-7996-01Z-00-DX1	164267796	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	49880	38855	
+0bc72524-92af-4e1d-9375-cc332583b51b	TCGA-A4-7997	TCGA-A4-7997-01A-01-BS1	111914298	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	27888	36135	
+72c091a1-f757-4bca-85ff-5ff81cd5635c	TCGA-A4-7997	TCGA-A4-7997-01A-01-TS1	89188784	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	14326	
+7dcee8a7-e7a4-4fca-adef-f5379389f17d	TCGA-A4-7997	TCGA-A4-7997-01Z-00-DX1	207943400	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	43166	42854	
+2f4aeec7-0884-46ae-8ccc-35d9fd4d40bb	TCGA-A4-8098	TCGA-A4-8098-01Z-00-DX1	262793652	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	58514	53375	
+4065201b-342f-43ca-8909-1f613b404937	TCGA-A4-8310	TCGA-A4-8310-01A-01-TS1	111830192	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	31655	30079	
+25c8ef00-f7a1-4195-906f-f4ac7b95d92f	TCGA-A4-8310	TCGA-A4-8310-01Z-00-DX1	48165992	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	29736	19159	
+50b760b7-7b48-47ec-9411-ebcccac95cb2	TCGA-A4-8311	TCGA-A4-8311-01A-01-TS1	81675620	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.49	11951	19069	
+14cbfc3d-a807-47e5-baac-c640ea634dfb	TCGA-A4-8311	TCGA-A4-8311-01Z-00-DX1	93862554	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	30695	33120	
+ae67f31c-b780-441e-ae03-bfcc9029c1fb	TCGA-A4-8312	TCGA-A4-8312-01A-01-TS1	67537364	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.49	13943	13850	
+9f3e095c-ed05-46fc-967a-598ced2b5c20	TCGA-A4-8312	TCGA-A4-8312-01Z-00-DX1	498684720	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	111272	88047	
+540a4013-9cde-45a7-8f14-c66387cda61d	TCGA-A4-8515	TCGA-A4-8515-01A-01-TS1	117320092	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.49	15935	16389	
+d5dbde74-92d0-4c5d-8502-bc1dde48bb9b	TCGA-A4-8515	TCGA-A4-8515-01Z-00-DX1	258856126	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	60432	51365	
+01bd329c-3beb-4972-a34e-a670bf32e6ba	TCGA-A4-8515	TCGA-A4-8515-11A-01-TS1	284243992	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	41832	19793	
+90a720b8-1ea8-4b07-a20f-b7e00f106ce4	TCGA-A4-8516	TCGA-A4-8516-01A-01-TS1	41934204	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.49	9959	10812	
+a0d6971b-d348-4633-837b-b6430ee60d41	TCGA-A4-8516	TCGA-A4-8516-01Z-00-DX1	146992666	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	35857	43051	
+c087c4c1-844a-4873-81a7-31b5295be790	TCGA-A4-8517	TCGA-A4-8517-01A-01-TS1	104508112	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	17136	18598	
+f4939931-0d40-4ec0-aed3-3f584dc42460	TCGA-A4-8517	TCGA-A4-8517-01Z-00-DX1	772327728	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	83454	86040	
+8c278dbd-4df8-46e1-ad52-e6a3cc0c6319	TCGA-A4-8518	TCGA-A4-8518-01A-01-TS1	134038318	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.49	17927	18846	
+2d201397-6b9b-48e8-b396-99a82b5f804c	TCGA-A4-8518	TCGA-A4-8518-01Z-00-DX1	193897650	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	49880	34800	
+9297df82-992a-414a-9033-51841f5a9725	TCGA-A4-8518	TCGA-A4-8518-11A-01-TS1	82315132	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	30695	28302	
+5e99ad47-2d76-49d3-a184-21d195084cd2	TCGA-A4-8630	TCGA-A4-8630-01A-01-TS1	122459492	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.49	17927	18852	
+5c3d18b3-21fa-4267-9d2f-364673d7d44d	TCGA-A4-8630	TCGA-A4-8630-01Z-00-DX1	561967664	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	74821	62641	
+7a6d113b-2a49-4e29-8b21-a123bda99392	TCGA-A4-A48D	TCGA-A4-A48D-01A-01-TS1	258356452	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101864	29958	
+8e717c94-cb80-4a87-bb00-b38b0ddabdd1	TCGA-A4-A48D	TCGA-A4-A48D-01Z-00-DX1	429439798	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	78658	78645	
+12e0eb18-e875-4826-a813-d182e7e83fd5	TCGA-A4-A4ZT	TCGA-A4-A4ZT-01A-01-TS1	331936320	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	99008	36878	
+2a751e23-8a6f-4f51-9384-6f5256318408	TCGA-A4-A4ZT	TCGA-A4-A4ZT-01Z-00-DX1	244219072	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	48921	54063	
+f805bd89-b0e8-407b-8628-c7054239fcdd	TCGA-A4-A4ZT	TCGA-A4-A4ZT-11A-01-TS1	25547260	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	32017	7256	
+a600a761-8d58-48f3-959b-c7394011c15a	TCGA-A4-A57E	TCGA-A4-A57E-01A-01-TS1	177206234	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	87584	24395	
+039f2d99-c13b-4c7e-8d94-12648daef058	TCGA-A4-A57E	TCGA-A4-A57E-01Z-00-DX1	349307562	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	60432	69873	
+d145575a-1f92-491c-9558-c87f409ccc76	TCGA-A4-A57E	TCGA-A4-A57E-11A-01-TS1	62969744	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	44023	13200	
+8bd728fd-937d-40c6-8bf1-3820cc1d067b	TCGA-A4-A5DU	TCGA-A4-A5DU-01A-01-TS1	199666620	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	90440	29037	
+730a689b-7d4b-4f9c-b501-9b18a01aaa82	TCGA-A4-A5DU	TCGA-A4-A5DU-01Z-00-DX1	100992264	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	35492	41525	
+ba64f43f-cfce-4181-b0a1-d0d480fcc183	TCGA-A4-A5XZ	TCGA-A4-A5XZ-01A-01-TS1	153489870	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	67592	28603	
+92bc7fe1-5d51-41cc-af50-2daf74cb3ad3	TCGA-A4-A5XZ	TCGA-A4-A5XZ-01Z-00-DX1	127254524	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	40288	43342	
+c1d5d663-1e80-497f-aec5-8844ddecad48	TCGA-A4-A5XZ	TCGA-A4-A5XZ-11A-01-TS1	43489734	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	44855	7457	
+1de971a8-e73c-4bab-aa74-5f6511c3c7ef	TCGA-A4-A5Y0	TCGA-A4-A5Y0-01A-01-TS1	346685576	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101864	28807	
+99d0a2ca-cc59-43ad-8af8-e2e26966e66d	TCGA-A4-A5Y0	TCGA-A4-A5Y0-01Z-00-DX1	224474710	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	44125	52244	
+7e83a86c-fe74-41a3-b383-751f6660aeef	TCGA-A4-A5Y0	TCGA-A4-A5Y0-11A-01-TS1	83731370	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	44855	13609	
+51c0cf0f-d7ea-4da2-9d8c-9bbc76c0ccf1	TCGA-A4-A5Y1	TCGA-A4-A5Y1-01A-01-TS1	167062758	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	83776	21966	
+150c1e4c-df8b-4869-a98f-b75ef27c0ef6	TCGA-A4-A5Y1	TCGA-A4-A5Y1-01Z-00-DX1	308781048	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	50840	58891	
+e65e16e1-fe9d-41c5-afa9-7315ede0b557	TCGA-A4-A5Y1	TCGA-A4-A5Y1-11A-01-TS1	51170366	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	34357	12630	
+51c50644-5d9d-46d9-b199-154099e668a4	TCGA-A4-A6HP	TCGA-A4-A6HP-01A-01-TS1	361104866	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	129471	34758	
+966221bb-38a9-4f12-b5f1-33f44bb926df	TCGA-A4-A6HP	TCGA-A4-A6HP-01Z-00-DX1	102674108	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	30695	45287	
+192d0562-be29-4d2d-b465-81d78380d63e	TCGA-A4-A6HP	TCGA-A4-A6HP-11A-01-TS1	114774270	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	69668	14307	
+c3d5a74f-4ad7-4b51-9708-0a542a625b74	TCGA-A4-A772	TCGA-A4-A772-01A-01-TS1	220887122	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	83776	30190	
+664bd89e-5879-484e-bc1d-53555c9e616d	TCGA-A4-A772	TCGA-A4-A772-01Z-00-DX1	116968546	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	36451	39759	
+51591b95-3cc7-4de4-aeed-e2886f2d9b20	TCGA-A4-A7UZ	TCGA-A4-A7UZ-01A-01-TS1	78986008	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	57768	18185	
+2e09cc85-a0cc-46c3-a4fc-b1114cfaae55	TCGA-A4-A7UZ	TCGA-A4-A7UZ-01Z-00-DX1	66426064	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	29736	31584	
+d1dffd1a-4d36-4790-a497-de492e9c44c0	TCGA-AL-3466	TCGA-AL-3466-01A-01-BS1	111463656	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	19693	
+01c2e309-84d8-486b-bf61-0853585cb0c8	TCGA-AL-3466	TCGA-AL-3466-01A-01-TS1	127533080	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	16506	
+c7b630dd-0b6d-4bbe-89e9-3a2e635a2eb2	TCGA-AL-3466	TCGA-AL-3466-01A-02-BS2	88073300	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	13826	
+e29a5d5f-8d13-40eb-a70f-254531152bc5	TCGA-AL-3466	TCGA-AL-3466-01Z-00-DX1	608347612	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	83310	55778	
+21ac566a-70cb-4ee3-ad66-9e3c88adbf73	TCGA-AL-3466	TCGA-AL-3466-01Z-00-DX2	601273436	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	65735	67680	
+4c4d5531-4865-4873-bafc-6ab8a1aa4aa2	TCGA-AL-3467	TCGA-AL-3467-01A-01-BS1	80024188	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	17744	
+f09ddb40-8635-4961-a163-9c81e61cc7a3	TCGA-AL-3467	TCGA-AL-3467-01A-01-TS1	106023566	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	19412	
+b84fed9c-00f7-4c18-8878-25527ebd5756	TCGA-AL-3467	TCGA-AL-3467-01A-02-BS2	24835906	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	12000	14651	
+05cf9f88-3e61-48c6-8a74-464b1486f931	TCGA-AL-3467	TCGA-AL-3467-01Z-00-DX1	430973066	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	57455	65875	
+c6aebcef-cf55-4113-9103-6bd1a34750ec	TCGA-AL-3467	TCGA-AL-3467-01Z-00-DX2	412106870	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	57767	51675	
+a78b191a-db94-4e4b-9e3c-b3e1c6d5084a	TCGA-AL-3468	TCGA-AL-3468-01A-01-BS1	113411602	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	19313	
+2149bd86-55ae-4fa5-b802-61bbfa44ef61	TCGA-AL-3468	TCGA-AL-3468-01A-01-TS1	128528750	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	22001	20858	
+20bab80a-9561-417c-a003-792dae4df96f	TCGA-AL-3468	TCGA-AL-3468-01A-02-BS2	75929482	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	19790	
+0df975ea-8eaf-4a0f-85eb-a37b883360d5	TCGA-AL-3468	TCGA-AL-3468-01Z-00-DX1	525547578	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	64158	55890	
+f8abf6ef-4ae8-4c65-a42a-232f4ac17e44	TCGA-AL-3468	TCGA-AL-3468-01Z-00-DX2	292438654	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	55775	41373	
+89692d68-16f5-4d52-9dae-520e96818c1d	TCGA-AL-3471	TCGA-AL-3471-01A-01-BS1	76302308	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	27829	
+f4fe487d-5c96-48f3-89ca-42475d69f6a3	TCGA-AL-3471	TCGA-AL-3471-01A-01-TS1	87486108	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	16358	
+41e6b541-6117-45b3-9e3f-440f501fe5a8	TCGA-AL-3471	TCGA-AL-3471-01A-02-BS2	77404798	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	19141	
+8aadef6c-0218-49ca-999c-6e5f6b3c5aed	TCGA-AL-3472	TCGA-AL-3472-01A-01-BS1	93447158	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	13914	
+2817bcc5-1f63-4e64-b302-5a9bf8083267	TCGA-AL-3472	TCGA-AL-3472-01A-01-TS1	100174698	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	14824	
+497dd9ca-abe6-403f-a74b-b332dd16fc35	TCGA-AL-3472	TCGA-AL-3472-01Z-00-DX1	348309390	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	53624	44730	
+93f8c8b3-4fda-4893-becc-c236a016901e	TCGA-AL-3472	TCGA-AL-3472-01Z-00-DX2	335732894	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	47807	43285	
+9359f9cd-5d91-42f9-a9a5-9ec498884997	TCGA-AL-3473	TCGA-AL-3473-01A-01-BS1	77294220	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	22001	17284	
+3d8c8ac9-af78-4f90-bb92-c01e5ccaae59	TCGA-AL-3473	TCGA-AL-3473-01A-01-TS1	73098894	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	16473	
+1d38f6e2-c835-433b-8d21-32adace76e70	TCGA-AL-3473	TCGA-AL-3473-01Z-00-DX1	1032038436	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	92886	68983	
+74fc7074-2d35-4008-a020-176f8bef80b0	TCGA-AL-3473	TCGA-AL-3473-01Z-00-DX2	919138390	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	91631	69868	
+b667a7dd-9807-4021-b535-5f0347c64f1e	TCGA-AL-7173	TCGA-AL-7173-01A-01-BS1	187587320	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	57120	50794	
+a553df72-3736-4235-b916-3f299378f574	TCGA-AL-7173	TCGA-AL-7173-01A-01-TS1	139443552	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	32368	52807	
+1cafcf0c-a814-4d2b-b674-63b56b1af14c	TCGA-AL-7173	TCGA-AL-7173-01Z-00-DX1	219815842	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	48921	54819	
+f9703ae3-84fd-485b-a383-0fe1bd27ba12	TCGA-AL-A5DJ	TCGA-AL-A5DJ-01A-01-TS1	537189842	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	110432	43288	
+dc52c12d-50b9-46c8-8138-498d76a0fc9d	TCGA-AL-A5DJ	TCGA-AL-A5DJ-01Z-00-DX1	654159718	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	88536	60025	
+a5af99fe-224b-4f8b-b6ad-352c75e0cd03	TCGA-AT-A5NU	TCGA-AT-A5NU-01A-01-TS1	213596258	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89488	21211	
+c26c3232-9666-4223-8ef1-ea2896b2b712	TCGA-AT-A5NU	TCGA-AT-A5NU-01Z-00-DX1	1562519608	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	109165	76792	
+27bc3b64-eea6-4d7a-8c4a-9965af2ce012	TCGA-B1-5398	TCGA-B1-5398-01A-01-BS1	28806426	Slide	Frozen	H&E	kidney		Tissue freezing medium	5	2	8417	6602	
+a9e26ba5-e752-4ca9-984b-dc57fdc2d7b5	TCGA-B1-5398	TCGA-B1-5398-01A-02-BS2	26891876	Slide	Frozen	H&E	kidney		Tissue freezing medium	5	2	8417	6569	
+6547490d-626d-4a29-a6b5-dd4096c3a47f	TCGA-B1-7332	TCGA-B1-7332-01A-01-BS1	197601116	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	60432	36912	
+5d5c6f1c-d199-40e2-ae67-a447592fc2c5	TCGA-B1-7332	TCGA-B1-7332-01A-01-TS1	187660700	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39329	47642	
+8e3b30e8-af3c-4b05-b812-be48078e4069	TCGA-B1-7332	TCGA-B1-7332-01Z-00-DX1	890880062	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	78658	75602	
+0ad85c75-5ef2-4c7d-8803-c858d2531935	TCGA-B1-A47M	TCGA-B1-A47M-01A-01-TS1	197574156	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89488	22766	
+a7f799c2-efac-4d3b-879f-dc09b2ec0f23	TCGA-B1-A47M	TCGA-B1-A47M-01Z-00-DX1	1735249990	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	94248	78217	
+65c9c173-c0d9-43d0-89b2-ac54f087eab5	TCGA-B1-A47M	TCGA-B1-A47M-11A-01-TS1	68891088	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	40021	17050	
+ae541037-c38a-45e2-91b7-9126ac165c58	TCGA-B1-A47N	TCGA-B1-A47N-01A-01-TSA	151856500	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	78064	19025	
+2e57e2a7-a1d2-4959-b775-a799ef0b83a8	TCGA-B1-A47N	TCGA-B1-A47N-01Z-00-DX1	3163014748	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	187544	86821	
+c1ff47fe-9eb6-4b9f-a3aa-bc6bdc443cee	TCGA-B1-A47O	TCGA-B1-A47O-01A-01-TSA	255417514	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97104	24382	
+db1a9312-6c10-4709-b444-ae7d0788a12e	TCGA-B1-A47O	TCGA-B1-A47O-01Z-00-DX1	1163925482	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	102816	72479	
+1baa6134-edbf-4870-90db-04b28bced202	TCGA-B1-A654	TCGA-B1-A654-01A-01-TSA	167240498	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101864	21568	
+c8bed70e-0a70-44c0-ba79-5b448153ce95	TCGA-B1-A655	TCGA-B1-A655-01A-01-TS1	314270876	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	118048	37796	
+f1de3f1a-06f4-4e7b-baf8-a2e8b42c8877	TCGA-B1-A656	TCGA-B1-A656-01A-01-TS1	235329324	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105672	30275	
+7c6a7b7e-b36c-4309-a9de-0a258832f8fc	TCGA-B1-A657	TCGA-B1-A657-01A-01-TSA	224440664	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	96152	29488	
+8235f77d-beb4-4421-b3ec-20bb2d2b552f	TCGA-B3-3925	TCGA-B3-3925-01A-01-BS1	119074014	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	22001	14613	
+32bbe3ef-fdbc-4100-9b7a-896f2979c35e	TCGA-B3-3925	TCGA-B3-3925-01A-01-TS1	97299462	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	10000	38851	
+0c69646c-165f-4ffc-ac23-7c0137766313	TCGA-B3-3925	TCGA-B3-3925-01A-02-BS2	52386132	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	14000	15298	
+9e506696-04ee-4368-b4d4-a0402df174d4	TCGA-B3-3925	TCGA-B3-3925-01Z-00-DX1	94840514	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	21103	77665	
+803da83c-52d5-453d-85db-d34f0a3107b2	TCGA-B3-3925	TCGA-B3-3925-11A-01-BS1	100077302	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	14000	18752	
+763a629d-d9b1-4eb4-838d-63ef0af560d6	TCGA-B3-3925	TCGA-B3-3925-11A-01-TS1	119225972	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	14000	41039	
+c9d417cc-9225-4283-bde6-eb664dd575cd	TCGA-B3-3926	TCGA-B3-3926-01A-01-BS1	118038914	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	21858	
+bdb25c86-20e5-453d-995d-9a2e59255339	TCGA-B3-3926	TCGA-B3-3926-01A-01-TS1	108351320	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	20320	
+463715ef-c8c8-400d-8246-227c48136886	TCGA-B3-3926	TCGA-B3-3926-01A-02-BS2	178417870	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	28001	30336	
+8402dac0-2bfa-4a15-b4f1-2c8a71702f3d	TCGA-B3-3926	TCGA-B3-3926-01Z-00-DX1	335142540	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	141009	41123	
+ad8b3e76-7713-4af9-9187-7773572996b1	TCGA-B3-3926	TCGA-B3-3926-11A-01-BS1	59498124	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	30001	29077	
+4974cf27-258f-4af0-bc70-c209c0a483ea	TCGA-B3-3926	TCGA-B3-3926-11A-01-TS1	224690782	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	58002	20772	
+f75444c4-a0bf-4465-8574-78394a4d109e	TCGA-B3-4103	TCGA-B3-4103-01A-01-BS1	188471550	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	28001	21031	
+7a571c03-7c06-4864-a64a-89a9ff865654	TCGA-B3-4103	TCGA-B3-4103-01A-01-TS1	101725464	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	15201	
+fc43ad17-ed16-4637-811f-1dba0c31f56e	TCGA-B3-4103	TCGA-B3-4103-01A-02-BS2	211190042	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	24001	19596	
+d641ae9b-251e-4b19-9e4f-df5b747b1ba8	TCGA-B3-4103	TCGA-B3-4103-01Z-00-DX1	423111102	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	152520	61510	
+dc30c01c-ce9a-4cf3-8747-31007809d37a	TCGA-B3-4103	TCGA-B3-4103-11A-01-BS1	241663138	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	30001	20025	
+908d0879-5e66-4137-aa8f-31cc581febd0	TCGA-B3-4103	TCGA-B3-4103-11A-01-TS1	181958378	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	28001	16318	
+e4fdd622-17a0-4f50-a0be-49690c58d742	TCGA-B3-4104	TCGA-B3-4104-01A-01-BS1	147791118	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	20703	
+c88041ff-9f47-4c4e-b9b6-ede5e2c9636d	TCGA-B3-4104	TCGA-B3-4104-01A-01-TS1	90781210	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	16092	
+abc7d30a-8d78-435c-9916-af653b4e34d0	TCGA-B3-4104	TCGA-B3-4104-01A-02-BS2	101084316	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	20707	
+70d4eccb-30a0-44e2-b996-f2739fcbb58c	TCGA-B3-4104	TCGA-B3-4104-01Z-00-DX1	145914574	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	117987	28003	
+9e0f781b-fad8-4050-b274-75a257c82350	TCGA-B3-4104	TCGA-B3-4104-11A-01-BS1	339938934	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	42001	20372	
+9ff09e9a-8e71-47fe-9d17-6c1fdaa25a97	TCGA-B3-4104	TCGA-B3-4104-11A-01-TS1	180932756	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	32001	16223	
+ac64156d-81ff-4fa9-af0d-0621324c4678	TCGA-B3-8121	TCGA-B3-8121-01A-01-BS1	202614540	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29880	18263	
+0f66f313-dd88-4d0a-b3bf-3b9dd16869dc	TCGA-B3-8121	TCGA-B3-8121-01Z-00-DX1	123115554	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	37444	38473	
+8607941b-10ba-4c31-a713-512bc8980a86	TCGA-B3-A6W5	TCGA-B3-A6W5-01A-01-TS1	112675898	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	76160	16729	
+26079a4d-5884-4bce-bfa8-d6da81583724	TCGA-B3-A6W5	TCGA-B3-A6W5-01Z-00-DX1	485516222	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	127568	49596	
+25e1872a-7e43-4346-82e2-cf4b9b91f32c	TCGA-B3-A6W5	TCGA-B3-A6W5-01Z-00-DX2	247217130	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	28560	81608	
+16b0275b-e35a-4682-837f-81119361eb67	TCGA-B3-A6W5	TCGA-B3-A6W5-11A-02-TS2	56470552	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	48672	10712	
+d2a11048-c9a8-4719-98b3-8caae4f06911	TCGA-B9-4113	TCGA-B9-4113-01A-01-BS1	71631986	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	14336	
+a7157889-92c7-458c-b6c7-73eb368e3a3d	TCGA-B9-4113	TCGA-B9-4113-01A-01-TS1	37309528	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	12000	9171	
+a1f3ea64-9ca2-43dd-b657-82cb44bd2ba0	TCGA-B9-4113	TCGA-B9-4113-01Z-00-DX1	77641668	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	33865	33650	
+4732a731-6614-47fd-b9d4-329af1c65394	TCGA-B9-4113	TCGA-B9-4113-11A-01-BS1	138244226	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	18014	
+ab8ab27a-2ef9-4634-873f-c9eb57a0fdf5	TCGA-B9-4113	TCGA-B9-4113-11A-01-TS1	104453260	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	15327	
+6ddcb9ad-6172-4ab2-9fef-fee72fc8ac03	TCGA-B9-4113	150CC OMNI,RAC22,SMD	30622720	CT			kidney							58
+473313e7-7a51-4a41-9a24-5449592c0bb8	TCGA-B9-4113	AbdPelvis 5.0 B30f	44282564	CT			kidney							84
+d1761430-f18c-4cb0-a977-258473f2c0f9	TCGA-B9-4114	TCGA-B9-4114-01A-01-BS1	55086644	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	14937	
+41a87263-0fa9-4c82-8883-32d7fc668158	TCGA-B9-4114	TCGA-B9-4114-01A-01-TS1	62734734	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	14000	15183	
+4f5c8022-f3ed-43b0-9e43-23fb982d97de	TCGA-B9-4114	TCGA-B9-4114-01Z-00-DX1	221493258	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	47809	48947	
+21e5b587-a3d5-4b6f-9986-57a8a5c5088d	TCGA-B9-4114	Topogram 0.6 T20s	2635430	CT			kidney							5
+3e59ec29-4f1e-4431-ab93-71f51e891bfd	TCGA-B9-4114	Non_Contrast 5.0 B30f	19506230	CT			kidney							37
+38b640cd-5997-44ea-ae78-a35559d5663f	TCGA-B9-4114	Non_Contrast 5.0 B30f	4744638	CT			kidney							9
+52632fe5-301a-473c-b538-8e4da05edfbe	TCGA-B9-4114	Arterial 5.0 B30f	29523482	CT			kidney							56
+d5114d5a-a1bf-4f03-8106-614c259bebd4	TCGA-B9-4114	cor thin mip	42702510	CT			kidney							81
+6b6e2162-d7ad-43af-83ac-cc2ebeb82a8b	TCGA-B9-4114	Nephro 5.0 B30f	198744632	CT			kidney							377
+eb523259-98c3-4dd7-a04b-c19e4089b348	TCGA-B9-4114	Abdomen Pelvis 5.0 B31f	42189522	CT			kidney							80
+d4b470be-8ebd-469e-a65f-be7267dbda9c	TCGA-B9-4114	Chest_Ab_Pel 5.0 B31f	43233420	CT			kidney							82
+21813c15-96bc-4476-aeb2-2e70f0814ed6	TCGA-B9-4115	TCGA-B9-4115-01A-01-BS1	103459802	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	16628	
+852ea0ac-c9d8-4c13-a0d0-3d389aea3876	TCGA-B9-4115	TCGA-B9-4115-01A-01-TS1	48195060	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	9974	
+32da4b9a-5d83-4bcc-96c2-b63c55ee908a	TCGA-B9-4115	TCGA-B9-4115-01Z-00-DX1	778744912	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	69065	78568	
+ad3e35ed-3561-471d-940e-6128c441e15b	TCGA-B9-4115	TCGA-B9-4115-11A-01-TS1	54530190	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	14000	13271	
+42d61eaa-d635-46fc-9073-8aec9b1320b1	TCGA-B9-4115	NEW HASTE CORONAL BH	4694034	MR										35
+a3ee9e09-ac01-4b8f-ade2-00d4e403bb8c	TCGA-B9-4115	T1_FLASH_COR	4022618	MR										30
+df1aad02-7632-4646-9d74-d609fc1016e7	TCGA-B9-4115	T1 FL AX IN_OUT PHASE	13552864	MR										80
+e3df695b-82f1-4a5e-a0f9-cb678a30e73b	TCGA-B9-4115	NEW HASTE AX SPAIR BH	3408442	MR										30
+beadd0d0-e074-44ff-a57e-416a9ddc7efc	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12197950	MR										72
+c9c44d34-9491-4ff5-a89f-b563fe5fd665	TCGA-B9-4115	t1_vibe_tra_p2_bh_dixon_in_FIL	11276064	MR										72
+abe34186-fc71-4ce4-8468-6083b3c829b5	TCGA-B9-4115	t1_vibe_tra_p2_bh_dixon_opp_FIL	11276208	MR										72
+1177c37e-f1b0-419e-9662-780023de6d3e	TCGA-B9-4115	t1_vibe_tra_p2_bh_dixon_F_FIL	11275776	MR										72
+6023c9cf-200c-450c-87a0-f77a1d78e816	TCGA-B9-4115	t1_vibe_tra_p2_bh_dixon_W_FIL	11275832	MR										72
+857154ae-c3af-45cc-8fff-1ca80efe07e5	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12204978	MR										72
+7e7e7aac-eebd-49af-8f86-2bc6b6f5c914	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12202704	MR										72
+4cc0b902-a3af-4962-bef8-b766a2cb8794	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12203052	MR										72
+681b80e3-7ad0-4057-88ba-4daac1691bc9	TCGA-B9-4115	t1_vibe_qfs_COR_p2_bh_FIL	16632434	MR										80
+ecfdbac6-62dc-4d12-9214-04a4f82fa677	TCGA-B9-4115	T1_FLASH_COR	4692422	MR										35
+d441bcf8-ba33-4a66-8056-78904cd5fda3	TCGA-B9-4115	NEW HASTE CORONAL	4693332	MR										35
+f4bc3b42-508f-4d6a-9bea-a53773b3cfa7	TCGA-B9-4115	NEW HASTE AXIAL SPAIR	3832706	MR										35
+a85176e2-12ca-4962-9a26-e57056081aa9	TCGA-B9-4115	IN-OUT_Phase_Axial	31647992	MR										64
+08dc6d05-0281-4abc-b8c6-ac0b929cc506	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12527020	MR										80
+a549c37e-bc7d-4df7-a10e-d4c58e2fd800	TCGA-B9-4115	t1_tfl_AX-OOP_TEST	17159668	MR										40
+89c854d9-e3b1-4c7f-a5d8-75f6f3550fda	TCGA-B9-4115	AXIAL_TFL T1 INPHASE TE4.09	13085044	MR										36
+2e095c36-18d5-4629-924e-db73b5506061	TCGA-B9-4115	AX_NON SEL TFL-TE1.48	14854096	MR										36
+3f5da2e4-a051-427e-b7e7-84257799e73e	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12534820	MR										80
+4fe37090-8adb-4420-ae33-dab568c7a40e	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12532306	MR										80
+a75f15cb-d6eb-4c51-856f-6ce09e5a1a00	TCGA-B9-4115	t1_vibe_qfs_tra_p2_bh_FIL	12532712	MR										80
+fb7daee1-43d0-4d6e-8b67-e43d6499ea56	TCGA-B9-4115	t1_vibe_qfs_cor_p2_bh_FIL	13304268	MR										64
+2c56d751-a6ff-4209-a3a2-76319fbec54b	TCGA-B9-4115	t1_fl2d_COR_p2_mbh	3352340	MR										25
+eafdea81-8136-4c7a-9f42-f8a704114c11	TCGA-B9-4115	t1_fl2d_in-opp_tra_p2_mbh	6572410	MR										60
+f3c02729-7611-4c71-8e76-5181f086296b	TCGA-B9-4115	t1_vibe_fs_tra_p2_320_bh	10842580	MR										64
+beb80e4e-8480-4ed1-849e-01342cba2208	TCGA-B9-4116	TCGA-B9-4116-01A-01-BS1	85767078	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	15843	
+23d6e99f-603a-4219-948a-ae40515b8302	TCGA-B9-4116	TCGA-B9-4116-01A-01-TS1	98095090	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	16000	18249	
+ffb872bb-b1d1-49ca-941f-62791469648e	TCGA-B9-4116	TCGA-B9-4116-01A-02-BS2	29880452	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	12000	14646	
+5296e713-9437-4ed4-b47e-eb3c3caaa495	TCGA-B9-4116	TCGA-B9-4116-01Z-00-DX1	722537564	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	67147	81093	
+f065f735-ef28-4a45-a962-f6ecf40dedb4	TCGA-B9-4116	T1_FLASH_COR	3082570	MR										23
+bd60c510-5afb-4358-87b3-c7783c65796d	TCGA-B9-4116	t1_fl2d_opp_tra_p2_mbh	3645072	MR										36
+74c6c17b-0923-43f1-b63d-32849efe5059	TCGA-B9-4116	t1_tfl_tra_TE_2.3	4597064	MR										42
+e4c1fa23-92de-434e-83e9-540cac5863b5	TCGA-B9-4116	t1_tfl_tra_TE_4.1	4597064	MR										42
+ab1cf678-3448-4724-84f9-44de8e91e6cd	TCGA-B9-4116	t1_vibe_in-opp_tra_p2_bh_320	26072202	MR										160
+759e259d-6c32-473d-be73-cafb50cbe040	TCGA-B9-4116	t1_vibe_fs_tra_p2_320_bh	13546872	MR										80
+bcfecf96-fead-4076-a769-dedad59677cb	TCGA-B9-4116	t1_vibe_fs_tra_p2_320_bh	13546878	MR										80
+6d89c4b0-84a7-4bfc-afa7-9acc8c956edd	TCGA-B9-4116	t1_vibe_fs_tra_p2_320_bh	13549278	MR										80
+327caa54-876b-46ce-b936-572bcb37380e	TCGA-B9-4116	t1_vibe_fs_tra_p2_320_bh	13546936	MR										80
+2ec3453a-f650-47a3-b120-b40c62d21047	TCGA-B9-4116	t1_vibe_fs_cor_p2_bh	10808294	MR										64
+81395611-274e-4071-bd04-1a53ff66ad72	TCGA-B9-4116	NEW HASTE CORONAL BH	3887412	MR										29
+19a6ee5a-922c-4fc1-ad49-5bb820d6a3df	TCGA-B9-4116	NEW HASTE AX SPAIR BH	3469120	MR										30
+27636438-b907-422d-814a-a4e26d4c65be	TCGA-B9-4116	t2_haste_cor_p2_320 (ACR)	6606422	MR			kidney							35
+2240ada3-d29f-4ebd-9ad3-82b214e0cf25	TCGA-B9-4116	t2_haste_fs_tra_p2_320	4814318	MR			kidney							35
+baee2ec2-cd0d-4374-988e-2356968d75ec	TCGA-B9-4116	t1_vibe_tra_p2_bh_320_dixon_in	14356708	MR			kidney							88
+c5318ce5-5bcb-43eb-9645-b118d1923a8c	TCGA-B9-4116	t1_vibe_tra_p2_bh_320_dixon_opp	14356708	MR			kidney							88
+8ca7f0d6-d6d7-45fd-b702-66d0a4e4ec2c	TCGA-B9-4116	t1_vibe_tra_p2_bh_320_dixon_F	14356180	MR			kidney							88
+5f4dd21d-e76c-4c80-b2ab-2366567a1c71	TCGA-B9-4116	t1_vibe_tra_p2_bh_320_dixon_W	14356180	MR			kidney							88
+1a9481b8-be9a-498b-841a-aad081289f0d	TCGA-B9-4116	t1_vibe_fs_tra_p2_bh_pre (ACR)	14919380	MR			kidney							88
+24bcaf69-59b2-4a26-bfa2-260d1c029c42	TCGA-B9-4116	t1_tfl_in-phase_tra_p2_trig (ACR)	19312830	MR			kidney							45
+3c26e34c-b69e-40e0-96f6-2818cd98a378	TCGA-B9-4116	t1_tfl_opp-phase_tra_p2_trig (ACR)	19312830	MR			kidney							45
+c2cab98a-aca5-4634-92af-b1b9faf72ffa	TCGA-B9-4117	TCGA-B9-4117-01A-01-BS1	177416568	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	26001	18840	
+3e751869-ee6c-4ae6-8e25-68a209594f49	TCGA-B9-4117	TCGA-B9-4117-01A-01-TS1	101374484	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	14825	
+f5e583c0-f201-457b-8f40-0aee116358e7	TCGA-B9-4117	TCGA-B9-4117-01A-02-BS2	126944096	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	22001	18679	
+e0bdd43e-10ce-4399-a84f-646bfa7ccfef	TCGA-B9-4117	TCGA-B9-4117-01Z-00-DX1	635423020	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	105579	45901	
+b18b1d37-e5b5-459e-9c7e-c4890cb4bfc1	TCGA-B9-4117	Non_Contrast 5.0 B31f	21610560	CT			kidney							41
+35542f01-5a4b-421d-b4cb-64f560ae8a0f	TCGA-B9-4117	arterial renal 5.0 B31f	29519288	CT			kidney							56
+c6080cd8-b673-43ea-bd20-d3bbac0c69d7	TCGA-B9-4117	arterial renal 5.0 SPO cor	44274270	CT			kidney							84
+5a55a48d-bf05-4814-afef-c84d218d1e88	TCGA-B9-4117	Delay Nephro 5.0 B31f	22665530	CT			kidney							43
+a0ce217b-008b-4543-b578-1baa15f97225	TCGA-B9-4617	TCGA-B9-4617-01A-01-BS1	60557364	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18000	11513	
+cfa0793a-8381-42b5-85c2-68d4e558b364	TCGA-B9-4617	TCGA-B9-4617-01A-01-TS1	14240002	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	8000	7223	
+520308b0-ed51-4ae1-9d22-54db4d0a77d8	TCGA-B9-4617	TCGA-B9-4617-01Z-00-DX1	124230082	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	55777	48947	
+54b5ef2c-fe5c-4c75-8d7d-d1e99b1ea0c1	TCGA-B9-4617	Non_Contrast 5.0 B31f	25303104	CT			kidney							48
+c67ac278-a695-46f5-ad2b-3d4794837677	TCGA-B9-4617	Coronal Thin Mip	54298190	CT			kidney							103
+7874a2e2-5dae-4a62-8123-fcd0d6f6de96	TCGA-B9-4617	Arterial 5.0 B31f	28995880	CT			kidney							55
+eb98b19c-8a15-41cf-b2bb-dab7afa3c34a	TCGA-B9-4617	Delay Nephro 5.0 B31f	20560780	CT			kidney							39
+24c0a095-6b83-4240-a1d3-1123d9bd60d8	TCGA-B9-5155	TCGA-B9-5155-01A-01-BS1	142846086	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	22001	20468	
+6c7035f2-c150-4e30-b388-db1bb7801ff6	TCGA-B9-5155	TCGA-B9-5155-01A-01-TS1	87125676	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	15999	
+08d73954-5d46-403d-884d-b6203377f4ff	TCGA-B9-5155	TCGA-B9-5155-01Z-00-DX1	1114840722	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	161352	70595	
+73e5df9f-1bba-4b30-b578-231de9b6c1aa	TCGA-B9-5155	FLASH COR FS	6331162	MR										12
+eab2818f-d921-40ff-8bd3-e8fc18813d1f	TCGA-B9-5155	T2 HASTE COR BH	2956518	MR										22
+b74356ba-5101-476b-b43b-9b0d1924719a	TCGA-B9-5155	T1 FLASH AXIAL FS BH	6740972	MR										17
+193bbf85-a43f-4b6d-a512-f6352b80ce6c	TCGA-B9-5155	T2 HASTE AXIAL BH FS	1727706	MR										17
+840ca0eb-4d20-40fc-ab73-e666fe74e22b	TCGA-B9-5155	T1 AX IN PHASE	6740904	MR										17
+38bc1b70-9b85-478e-9499-8c8b38b87633	TCGA-B9-5155	T1 AX OUT PHASE	6740870	MR										17
+be755d36-d3a7-41cc-87b7-2c054a44c361	TCGA-B9-5155	AXIAL 3D VIBE	4877086	MR										48
+560c7d55-cbb2-4fa7-a628-7649808141f8	TCGA-B9-5155	T1 AX30 SEC.	6741278	MR										17
+57388e86-b7d0-4dc8-9794-9a8037393d1d	TCGA-B9-5155	AXIAL 3D VIBE IMMEDIATE	4879296	MR										48
+a3163973-a5bb-4c87-8f69-7aaf3f3e96c6	TCGA-B9-5155	T1 FLASH AXIAL FS BH	6741472	MR										17
+280aa6cd-8e6a-46e4-a4a0-86b462a9945c	TCGA-B9-5155	FLASH COR FS	6331470	MR										12
+b0354320-8fc4-4aaa-934a-7a3ba947078d	TCGA-B9-5155	T1 AX 5 MINUTE	6741346	MR										17
+a2f76869-c017-4eb4-afb9-1bca61b2bff6	TCGA-B9-5156	TCGA-B9-5156-01A-01-BS1	93813704	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	20000	17269	
+61b227b8-7e7d-4108-9335-29ff063df372	TCGA-B9-5156	TCGA-B9-5156-01A-01-TS1	51676128	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	14000	14422	
+644e62d3-535c-487d-aafe-2e8f91d4a45b	TCGA-B9-5156	TCGA-B9-5156-01Z-00-DX1	412234738	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	153384	70894	
+488c7bc0-d3e0-46c3-8df0-d12cc23c3c88	TCGA-B9-5156	Non_Contrast 5.0 B30f	21613348	CT			kidney							41
+2e675b6d-f51d-4484-b961-e51dcf8128af	TCGA-B9-5156	Venous_Phase 5.0 B30f	28466216	CT			kidney							54
+088ae5ac-e529-45b1-b14c-96b2bac0a8d6	TCGA-B9-5156	Arterial_Phase 5.0 B30f	28466154	CT			kidney							54
+8f34b2af-050d-43bc-9e39-23e5f857f190	TCGA-B9-5156	Arterial_Phase 5.0 B20f cor	49552104	CT			kidney							94
+f7f4e984-053f-4df5-9136-6a3572be0721	TCGA-B9-7268	TCGA-B9-7268-01A-01-BS1	93821814	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	40288	35228	
+196d2400-302b-4d03-b12d-fa4528d15c93	TCGA-B9-7268	TCGA-B9-7268-01A-01-TS1	80138172	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	24940	40174	
+8025e770-1a6f-4b44-8ae8-d7ca47ca6635	TCGA-B9-7268	TCGA-B9-7268-01Z-00-DX1	928426870	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	98802	65376	
+cd081e2c-b4ef-447b-a0f4-4636e41f85fc	TCGA-B9-7268	HASTE CORONAL	10024626	MR										19
+cddd2ca9-198c-4808-9c7e-a6366712a50f	TCGA-B9-7268	FL2D T1 IN & OPP CORONAL	16825020	MR										34
+d1297dab-b651-4076-82a0-6d63627bfabf	TCGA-B9-7268	STIR AXIAL PACE	7823796	MR										22
+58352cac-7687-4ab8-97c5-748c5624cc74	TCGA-B9-7268	TSE T2 AXIAL FS	8183768	MR										22
+4c217ec1-63db-44f8-acd9-6f28f1bce0cd	TCGA-B9-7268	FL3D T1 VIBE COR PRE	6838124	MR										56
+12914c10-834d-40e4-b988-49d683c95867	TCGA-B9-7268	T1 AXIAL IPAT VIBE PRE	9676774	MR										72
+4210ffe9-d2ad-49e0-be42-357342be8f21	TCGA-B9-7268	FL3D T1 VIBE COR POST	6841484	MR										56
+98ef747c-9880-4053-a06c-68bc6b798276	TCGA-B9-7268	FL3D T1 VIBE COR POST	6841484	MR										56
+3b2c7024-c049-4ecb-a435-004643253bd8	TCGA-B9-7268	T1 AXIAL IPAT VIBE POST DELAY	9681962	MR										72
+5ce39424-c304-4bf9-b9f6-f65dc06d05ac	TCGA-B9-7268	FL3D T1 VIBE COR POST DELAY	6842156	MR										56
+1dcff654-04ff-4454-902f-124e47053382	TCGA-B9-7268	Non_Contrast 5.0 B31f	21615012	CT			kidney							41
+41346f3d-fae8-4a5a-9b55-88f5286010c6	TCGA-B9-7268	Arterial 5.0 B31f	26887448	CT			kidney							51
+95a933ef-97bd-4f43-8423-126184d04a6f	TCGA-B9-7268	Coronal Thin Mip	58890530	CT			kidney							90
+eed4e894-2a08-4952-957b-dc8db1f2422e	TCGA-B9-7268	Delay Nephro 5.0 B31f	21615750	CT			kidney							41
+29c76ffe-cd0c-474c-9619-c9ccd0de0606	TCGA-B9-A44B	TCGA-B9-A44B-01A-01-TS1	243379346	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	119000	26279	
+43fea381-d70f-48d9-9406-2b8f74f2975f	TCGA-B9-A44B	TCGA-B9-A44B-01Z-00-DX1	1081229508	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	177071	47946	
+a5b5818d-af59-4d32-99f0-2274c94c82c0	TCGA-B9-A44B	NEW HASTE CORONAL BH	4295522	MR										32
+469921c7-496d-469c-8d98-b285c3fd3ea2	TCGA-B9-A44B	NEW HASTE AX BH	1736550	MR										15
+1909d736-46f3-4cb7-9fc0-f233a2971f19	TCGA-B9-A44B	t1_fl2d_in-opp_tra_p2_mbh	10549978	MR										104
+d379d167-44f8-4b36-bcee-c4221f006d55	TCGA-B9-A44B	NEW HASTE AX BH	5325416	MR										46
+1dced143-6aec-44f9-9e4d-692ec24a9035	TCGA-B9-A44B	t2_tse3d_rst_cor_trig_FREE	12890932	MR										96
+cb1f458e-ebc4-4b9d-817c-bae797525445	TCGA-B9-A44B	t1_vibe_fs_cor_p2_bh	10823464	MR										64
+3ddd1cfd-2dd2-440e-b24c-fff2e5b9fd18	TCGA-B9-A44B	t1_vibe_fs_tra_p2_320_bh (acr)	18987094	MR										112
+f18cbe9c-bdf0-499a-9a34-dd8890b6e77b	TCGA-B9-A44B	t1_vibe_fs_cor_p2_1 MIN	10828200	MR										64
+d18a8166-c583-431a-910e-b325f95ea711	TCGA-B9-A44B	t1_vibe_fs_tra_p2_320_bh (acr)	18994490	MR										112
+c6db4698-8ffe-45a1-a981-b0b20e9dbe03	TCGA-B9-A44B	t1_vibe_fs_cor_p2_5 MIN	10828200	MR										64
+e5edef04-4111-4aac-8582-700ff5be1410	TCGA-B9-A44B	t1_vibe_fs_tra_p2_320_bh (acr)	18994548	MR										112
+037659e7-acd0-416e-a0f8-76e72908250e	TCGA-B9-A44B	t1_vibe_fs_cor_p2_10 MIN	10828200	MR										64
+a4d0879d-45fa-49f7-979b-589e6a78ab5a	TCGA-B9-A44B	t1_vibe_fs_tra_p2_320_bh (acr)	18994490	MR										112
+e2c94780-df58-4e32-9ab1-9c4cd6d1e949	TCGA-B9-A44B	PASS 3RD	10826666	MR										64
+4e2012c6-23fe-48d2-98c8-4161e61d76f8	TCGA-B9-A44B	CT WB eFoV	171985588	CT			kidney							326
+5972cc87-ac7b-4fc6-b6cd-d409407421aa	TCGA-B9-A44B	PET SKULL TO THIGH TrueX + TOF	27510738	PET										326
+d3d6938e-33c0-4d15-8a16-21b94b144674	TCGA-B9-A44B	PET SKULL TO THIGH Uncorrected	27446768	PET										326
+afd278c1-d35c-4e4f-8d8b-245c13539bd5	TCGA-B9-A44B	Range-PET SKULL TO THIGH TrueX + TOF-Cor-<MPR Range>	13532958	PET										162
+1c8bfe5e-40cc-4524-b806-a72d77d0307f	TCGA-B9-A44B	MIP Collection<MIP Range>	15107186	PET										32
+977d097e-daf1-4234-a7ff-77f40adba73c	TCGA-B9-A5W7	TCGA-B9-A5W7-01A-01-TS1	255010392	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	110431	25542	
+1f9c2a0b-0efa-49d4-a901-631ae6894870	TCGA-B9-A5W7	TCGA-B9-A5W7-01Z-00-DX1	1163183890	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	171359	63624	
+31aef292-2133-4edf-a8b1-251554d8cf07	TCGA-B9-A5W8	TCGA-B9-A5W8-01A-01-TS1	231344528	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89055	30491	
+2aa919d7-90c3-405b-a35b-92f2c7777c35	TCGA-B9-A5W8	TCGA-B9-A5W8-01Z-00-DX1	2663568602	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	178975	85372	
+a5d51b1b-63d5-4fbb-a778-7a13f2a39c33	TCGA-B9-A5W9	TCGA-B9-A5W9-01A-01-TS1	184751178	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	81394	24415	
+1d2baad6-2cbf-47ac-9fc2-4cd1c01d3c37	TCGA-B9-A5W9	TCGA-B9-A5W9-01Z-00-DX1	1454878264	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	160887	53257	
+00479414-33cb-4ab5-a5c3-ab0f6a538a46	TCGA-B9-A69E	TCGA-B9-A69E-01A-01-TS1	151423040	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	74256	21583	
+1c34cecb-5d51-488a-8956-29a7853bd175	TCGA-B9-A69E	TCGA-B9-A69E-01Z-00-DX1	1618817344	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	140895	80314	
+f1b8fd26-56ab-4b4b-98f7-99ccae8dcf28	TCGA-B9-A8YH	TCGA-B9-A8YH-01A-01-TS1	358073144	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	123504	32793	
+f2d83729-0fc9-43af-8a95-09b8724f7f6f	TCGA-B9-A8YH	TCGA-B9-A8YH-01Z-00-DX1	1865622948	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	191351	79303	
+6d63e4d8-7c1f-4f1d-bc46-0a79b2c46a0c	TCGA-B9-A8YI	TCGA-B9-A8YI-01A-02-TS2	413621568	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	99600	36442	
+2cade14b-b145-41e4-ba69-c4656fe79db2	TCGA-B9-A8YI	TCGA-B9-A8YI-01Z-00-DX1	606964098	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	140895	41624	
+27632550-7294-4bf4-b67e-7f0c5a39d654	TCGA-BQ-5875	TCGA-BQ-5875-01A-01-BS1	900071736	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	139090	62410	
+fe001a36-ce06-490d-aa83-3792d654ca2e	TCGA-BQ-5875	TCGA-BQ-5875-01A-01-TS1	469208450	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	67592	69027	
+7c4fcb65-8aeb-41e4-bfc6-0bf0935ce00c	TCGA-BQ-5875	TCGA-BQ-5875-01Z-00-DX1	859068852	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	106539	62025	
+852c0744-256a-4193-96d8-1519950b498f	TCGA-BQ-5875	TCGA-BQ-5875-11A-01-TS1	273345922	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56168	46527	
+0821da34-25fa-4505-8e0f-9f8c4a4343d0	TCGA-BQ-5876	TCGA-BQ-5876-01A-01-TS1	77193254	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	34272	35449	
+f1f7b8d6-72bc-4e62-8885-796733eec7a0	TCGA-BQ-5876	TCGA-BQ-5876-01Z-00-DX1	771160232	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	120936	55708	
+55025ea9-1396-4b05-badd-02767ed25276	TCGA-BQ-5876	TCGA-BQ-5876-11A-01-TS1	100348072	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	33320	40522	
+303e467d-4591-4c33-8649-b514ddd797a2	TCGA-BQ-5877	TCGA-BQ-5877-01A-01-BS1	226669354	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	66187	42032	
+3fba3eb9-7b1a-4ff6-8f3a-23c0f4c63a84	TCGA-BQ-5877	TCGA-BQ-5877-01A-01-TS1	371422958	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	46648	63525	
+c25a43ea-e001-4f82-9316-4caaef2ff872	TCGA-BQ-5877	TCGA-BQ-5877-01Z-00-DX1	1154984500	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	108458	72249	
+9e023ecd-39e2-4afe-9cfa-bf7ba1887686	TCGA-BQ-5877	TCGA-BQ-5877-11A-01-TS1	420930884	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	44744	76294	
+879db84f-29b1-42aa-ad6f-ba06e89df094	TCGA-BQ-5878	TCGA-BQ-5878-01A-01-BS1	267582612	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	59473	46793	
+4fcb6d79-0623-4757-b8c1-3f5cb482385f	TCGA-BQ-5878	TCGA-BQ-5878-01A-01-TS1	349069132	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	54264	57661	
+4cfa86e3-873d-4caf-b9ee-dc27eb5725ab	TCGA-BQ-5878	TCGA-BQ-5878-01Z-00-DX1	961316274	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	107498	61350	
+78c82dbf-6996-4c25-9b5f-54c89c67565e	TCGA-BQ-5878	TCGA-BQ-5878-11A-01-TS1	174721070	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	31416	48381	
+f77c42b4-b8b1-469a-901b-08eb10270567	TCGA-BQ-5879	TCGA-BQ-5879-01A-01-BS1	290866860	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	67147	57759	
+fdac682b-b28d-40ed-8c18-747de72b455a	TCGA-BQ-5879	TCGA-BQ-5879-01A-01-TS1	257996990	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	62832	78183	
+ce676db6-78b6-4bd7-8d07-01edee281cf4	TCGA-BQ-5879	TCGA-BQ-5879-01Z-00-DX1	1145567622	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	102699	81633	
+ce0a22b1-eef8-40f0-a6c3-2dfec713c4b4	TCGA-BQ-5879	TCGA-BQ-5879-11A-01-TS1	397545760	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56168	69301	
+047f4bfc-6659-43fb-842e-38dc2018bd2b	TCGA-BQ-5880	TCGA-BQ-5880-01A-01-BS1	170011798	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	58514	33851	
+44d07d75-eb4a-4ccd-b784-5899f75b00df	TCGA-BQ-5880	TCGA-BQ-5880-01A-01-TS1	412580610	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	62832	73429	
+b7e8f8b2-48e8-4bbd-95aa-133a34f6d9e4	TCGA-BQ-5880	TCGA-BQ-5880-01Z-00-DX1	580549246	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	79664	74869	
+23e69839-ff07-4d47-8fcd-69ab61abf85c	TCGA-BQ-5880	TCGA-BQ-5880-11A-01-TS1	341297760	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	59024	74230	
+526a12c0-aeb3-42fd-9204-65cb1b864c2e	TCGA-BQ-5881	TCGA-BQ-5881-01A-01-BS1	250328834	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	76739	42876	
+730f2fbc-09aa-48ab-a9f5-7ca626c9ce4b	TCGA-BQ-5881	TCGA-BQ-5881-01A-01-TS1	486056658	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	47600	74997	
+d62307e6-06ba-4440-8de2-587441103521	TCGA-BQ-5881	TCGA-BQ-5881-01Z-00-DX1	780309534	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	123815	62811	
+158c66c1-03ce-40f8-b577-8546d7825921	TCGA-BQ-5881	TCGA-BQ-5881-11A-01-TS1	64714520	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	19992	23913	
+25585f01-fd2e-481d-8e88-a08a406b5d8c	TCGA-BQ-5882	TCGA-BQ-5882-01A-01-BS1	691110218	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	70984	75797	
+c0a6f229-d6ca-405b-9ddc-b7b3d3956adb	TCGA-BQ-5882	TCGA-BQ-5882-01A-01-TS1	732175968	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	85680	81728	
+bc8342b4-a91d-4d65-83cb-018176bef327	TCGA-BQ-5882	TCGA-BQ-5882-01Z-00-DX1	1638243338	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	128614	86375	
+09bdd443-4a1c-46bc-90a2-1cf33e658b7d	TCGA-BQ-5882	TCGA-BQ-5882-11A-01-TS1	221931114	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	45696	56473	
+4ea179ad-fee5-4bf5-b985-a06bcd72c5fb	TCGA-BQ-5883	TCGA-BQ-5883-01A-01-BS1	122695864	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	46043	37051	
+1dc46587-56fd-48ac-8723-dedb09c1d946	TCGA-BQ-5883	TCGA-BQ-5883-01A-01-TS1	118271312	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	53312	35868	
+5a8de394-87a1-4269-a7a0-3791cba2b158	TCGA-BQ-5883	TCGA-BQ-5883-01Z-00-DX1	471133494	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	108458	46659	
+c74be8ee-1869-492c-a975-9195d8a2088f	TCGA-BQ-5883	TCGA-BQ-5883-11A-01-TS1	69350344	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	51408	18489	
+cdd94825-2698-4053-841b-e44a14c7c736	TCGA-BQ-5884	TCGA-BQ-5884-01A-01-TS1	115385352	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	32368	41501	
+83d9e27a-6f29-4ebf-b414-97081f50f118	TCGA-BQ-5884	TCGA-BQ-5884-01Z-00-DX1	559347240	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	91182	70573	
+3c652bb5-9830-46f4-860c-707e73595f00	TCGA-BQ-5884	TCGA-BQ-5884-11A-01-TS1	135029072	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39032	27772	
+e6996588-e7e2-4635-aa6b-18d7b1494639	TCGA-BQ-5885	TCGA-BQ-5885-01A-01-BS1	343347426	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	60432	46041	
+c468bb52-e5bd-4332-aab5-7d5e2163676f	TCGA-BQ-5885	TCGA-BQ-5885-01A-01-TS1	325781658	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	54264	59298	
+e23de328-b3c3-457d-a4ea-0a08d3bb559d	TCGA-BQ-5885	TCGA-BQ-5885-01Z-00-DX1	875065112	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	98860	64073	
+6f2ad322-0498-435a-9cbc-e75cc17b87c4	TCGA-BQ-5885	TCGA-BQ-5885-11A-01-TS1	310705446	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	48552	67303	
+13b7a31b-7974-458b-8706-2c2b4d5f232c	TCGA-BQ-5886	TCGA-BQ-5886-01A-01-TS1	60674694	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	24752	30325	
+68be8fb3-2c39-4bcb-8058-0d55a7ddc231	TCGA-BQ-5886	TCGA-BQ-5886-01Z-00-DX1	891659526	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	108458	73363	
+d2f80157-1856-4bc8-bf20-472865448599	TCGA-BQ-5886	TCGA-BQ-5886-11A-01-TS1	151940886	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	34272	71659	
+ee5c0c43-6e68-4867-9278-881bd6ca9ad0	TCGA-BQ-5887	TCGA-BQ-5887-01A-01-BS1	168642896	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	50840	41145	
+f2122601-cb5e-482d-81b5-97d5213f3b20	TCGA-BQ-5887	TCGA-BQ-5887-01A-01-TS1	238193428	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	51408	63876	
+05460696-c455-4ccd-9393-cfde98333d5b	TCGA-BQ-5887	TCGA-BQ-5887-01Z-00-DX1	1302699934	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	107498	86280	
+f3abedaf-4dd4-480b-9e4a-2321050e0754	TCGA-BQ-5887	TCGA-BQ-5887-11A-01-TS1	439087736	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	74256	71027	
+e7cabdd6-9662-4d44-965b-4f8b095de1b4	TCGA-BQ-5888	TCGA-BQ-5888-01A-01-BS1	281082774	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56595	56409	
+ab106f35-10a0-4eea-9686-c75f80087ceb	TCGA-BQ-5888	TCGA-BQ-5888-01A-01-TS1	357330460	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	60928	68013	
+20726431-2962-4093-a036-428a9bd6888c	TCGA-BQ-5888	TCGA-BQ-5888-01Z-00-DX1	1778619000	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	126695	87722	
+7cbd19dc-4e1f-4c1d-9235-7d4ec56eb4ee	TCGA-BQ-5888	TCGA-BQ-5888-11A-01-TS1	392881068	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	69496	63630	
+cb8c08f6-be76-4ea6-883b-e55f51505862	TCGA-BQ-5889	TCGA-BQ-5889-01A-01-BS1	347656662	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	81535	46214	
+8031975a-dc0a-47f9-85f8-b5d8ecd79029	TCGA-BQ-5889	TCGA-BQ-5889-01A-01-TS1	379023832	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56168	81591	
+b6a5f0fb-0276-41d9-a9d2-ce232ad4da07	TCGA-BQ-5889	TCGA-BQ-5889-01Z-00-DX1	1761179004	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	111338	86698	
+8ae9bc70-ca08-4c36-9d6c-ecbede21ae21	TCGA-BQ-5889	TCGA-BQ-5889-11A-01-TS1	267703868	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	48552	51739	
+37da48ed-43da-43db-8c0e-f7528ac6fcd3	TCGA-BQ-5890	TCGA-BQ-5890-01A-01-BS1	252322636	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	53717	66525	
+fefffa92-48f0-4593-a173-7ffc15418c31	TCGA-BQ-5890	TCGA-BQ-5890-01A-01-TS1	384272960	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	51408	68955	
+49a5cde9-fb50-4bd3-bc21-1e4d64d99ede	TCGA-BQ-5890	TCGA-BQ-5890-01Z-00-DX1	1036827070	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	111338	79579	
+06fb7f9b-9cb6-48ca-b0f2-a24b0138cede	TCGA-BQ-5890	TCGA-BQ-5890-11A-01-TS1	332215510	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	63784	67536	
+747de7c7-03ad-4b51-aa0f-56568534754a	TCGA-BQ-5891	TCGA-BQ-5891-01A-01-BS1	673361228	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	62350	79025	
+db93f817-4358-4fa9-bcc4-c7795f189474	TCGA-BQ-5891	TCGA-BQ-5891-01A-01-TS1	789641402	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	76160	80046	
+7c7acf13-e642-4883-ae3a-1b654a911f3c	TCGA-BQ-5891	TCGA-BQ-5891-01Z-00-DX1	1469413980	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	134373	87674	
+8041fbab-90dc-4cba-8c07-d53a8a65269f	TCGA-BQ-5891	TCGA-BQ-5891-11A-01-TS1	460280288	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	72352	72656	
+0234f9f7-48bc-4bac-b68e-fba32ba2394a	TCGA-BQ-5892	TCGA-BQ-5892-01A-01-BS1	196869334	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	54677	41682	
+5e665efd-6df7-4101-ab26-35546a324aa3	TCGA-BQ-5892	TCGA-BQ-5892-01A-01-TS1	251470774	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	54264	52748	
+bc9e72eb-ae29-4f93-b9bf-a4a710002d6e	TCGA-BQ-5892	TCGA-BQ-5892-01Z-00-DX1	1892059044	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	117097	86223	
+c3d5dfa5-1b8c-4927-a3f2-76f7eabf5dd6	TCGA-BQ-5892	TCGA-BQ-5892-11A-01-TS1	289612412	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	54264	60773	
+aef5d30a-0c07-41fe-8f02-2a1a8cac61aa	TCGA-BQ-5893	TCGA-BQ-5893-01A-01-BS1	202476938	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	47962	43405	
+7fa0c327-5101-4636-9941-f560854ec569	TCGA-BQ-5893	TCGA-BQ-5893-01A-01-TS1	145111892	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	36176	53972	
+eb63f03b-86b1-4edb-bfd4-6c75c421d833	TCGA-BQ-5893	TCGA-BQ-5893-01Z-00-DX1	1088170562	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	131494	82574	
+984d5f4f-262a-4342-948c-e56e90329ec7	TCGA-BQ-5893	TCGA-BQ-5893-11A-01-TS1	296010412	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56168	59144	
+91d812af-f8ba-4d12-96dd-226412636f27	TCGA-BQ-5894	TCGA-BQ-5894-01A-01-BS1	266217992	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	55636	48788	
+6bfb6fd7-1e38-4f20-a935-b2a856e2101b	TCGA-BQ-5894	TCGA-BQ-5894-01A-01-TS1	296645646	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	51408	41921	
+0cdda603-ef28-40de-ab03-71072f8256b4	TCGA-BQ-5894	TCGA-BQ-5894-01Z-00-DX1	1221312340	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	107498	80938	
+545f19b7-0c48-4c61-b584-82bcdf6358e1	TCGA-BQ-5894	TCGA-BQ-5894-11A-01-TS1	235722282	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	48552	61894	
+520862cc-73f0-4597-98ac-78329db06653	TCGA-BQ-7044	TCGA-BQ-7044-01A-01-TS1	199863242	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	49880	44687	
+5ffaae34-3123-4590-a15e-d298de4d4a34	TCGA-BQ-7044	TCGA-BQ-7044-01Z-00-DX1	1102359844	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	108458	84489	
+d6146920-213f-450f-bf50-0e4faa0bdd87	TCGA-BQ-7044	TCGA-BQ-7044-11A-01-TS1	259150172	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	52758	61445	
+52d9a918-d368-4a67-93f7-f2e0acfc0509	TCGA-BQ-7045	TCGA-BQ-7045-01A-02-BS2	77020060	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	18227	13995	
+352c54df-3051-45f1-9fda-f1386a23e9b9	TCGA-BQ-7045	TCGA-BQ-7045-01Z-00-DX1	1895201820	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	182364	79824	
+68b11aa8-abb2-48ab-994a-17693d6bf27f	TCGA-BQ-7045	TCGA-BQ-7045-11A-01-TS1	63982226	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	28777	31835	
+f945540b-265d-42a8-86dc-69ccc2c92837	TCGA-BQ-7046	TCGA-BQ-7046-01A-01-TS1	236928026	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	46043	55305	
+f779ffd3-fa6f-4cec-a367-4d0431138b2b	TCGA-BQ-7046	TCGA-BQ-7046-01Z-00-DX1	553879554	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	93101	72121	
+4f0e621f-f47b-45aa-8013-75342605fefb	TCGA-BQ-7046	TCGA-BQ-7046-11A-01-TS1	112701066	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	33573	40245	
+ac14dc04-e2b1-43f0-959f-357ed0617044	TCGA-BQ-7048	TCGA-BQ-7048-01A-01-TS1	642915064	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	77698	79144	
+dea5296c-214d-43e7-8cff-2ea9442c36bd	TCGA-BQ-7048	TCGA-BQ-7048-01Z-00-DX1	725339190	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	88302	65693	
+329fa343-c1f8-48eb-ba17-582a7d5fde20	TCGA-BQ-7048	TCGA-BQ-7048-11A-01-TS1	405621912	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	46043	71028	
+5fb95546-1655-4e82-8d06-48894d5d49f2	TCGA-BQ-7049	TCGA-BQ-7049-01A-01-TS1	241696506	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39329	51953	
+0d029ea7-670d-4239-a949-cb4bb113739c	TCGA-BQ-7049	TCGA-BQ-7049-01Z-00-DX1	858339548	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	103659	70502	
+9041c7c1-9177-4a5d-866f-f81a2dd248e3	TCGA-BQ-7049	TCGA-BQ-7049-11A-01-TS1	241918182	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	48921	49498	
+6f0c4f0d-146c-4e8c-b959-375a1faace57	TCGA-BQ-7050	TCGA-BQ-7050-01A-01-TS1	446137738	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	60432	57707	
+66faed9c-ecf6-4f6a-99ad-e1e8bcd621c1	TCGA-BQ-7050	TCGA-BQ-7050-01Z-00-DX1	1012416694	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	95021	82790	
+091bf483-05b7-441d-993b-199727f460b1	TCGA-BQ-7050	TCGA-BQ-7050-11A-01-TS1	138663030	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	36451	42546	
+1af19cae-6de4-45fe-8653-fb78a50a2482	TCGA-BQ-7051	TCGA-BQ-7051-01A-01-TS1	528746474	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56595	79991	
+1b885c20-1aae-4866-ac2d-addb981216f1	TCGA-BQ-7051	TCGA-BQ-7051-01Z-00-DX1	649308792	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	102699	57818	
+c56779c7-d993-4d3f-be07-c1f4f0b1facb	TCGA-BQ-7051	TCGA-BQ-7051-11A-01-TS1	270567100	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	47003	53794	
+722c9d24-18c3-4978-934f-965db67ec618	TCGA-BQ-7053	TCGA-BQ-7053-01A-01-TS1	82705180	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	26858	44241	
+257b2039-71d0-40f0-a8dc-b1b614bbd591	TCGA-BQ-7053	TCGA-BQ-7053-01Z-00-DX1	1170301076	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	95981	87016	
+74cb7256-1eda-475e-a56c-e2c909deba0e	TCGA-BQ-7053	TCGA-BQ-7053-11A-01-TS1	148922680	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	31655	39972	
+7904c6b0-9c6b-44f7-b7f9-ec63a134bbd2	TCGA-BQ-7055	TCGA-BQ-7055-01A-01-TS1	620553028	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	62350	78515	
+58275fd6-168d-49ab-94bf-0a103679a4c5	TCGA-BQ-7055	TCGA-BQ-7055-01Z-00-DX1	1112675006	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101740	88763	
+4e290a8f-2059-4e42-9802-c4603ceccc40	TCGA-BQ-7055	TCGA-BQ-7055-11A-01-TS1	518340218	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56595	75420	
+22eb427a-471c-4fb8-8a13-4dbdec294cf8	TCGA-BQ-7056	TCGA-BQ-7056-01A-01-BS1	74015776	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	40288	28889	
+391577d3-38fd-4d86-9f62-b3854001d8ef	TCGA-BQ-7056	TCGA-BQ-7056-01A-01-TS1	262271338	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	47962	60903	
+aaf8b8e2-40e4-428f-a363-428ec321bd40	TCGA-BQ-7056	TCGA-BQ-7056-01Z-00-DX1	422931528	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	72945	53994	
+eedaba61-983e-4998-8d8a-0fe8d20ea28a	TCGA-BQ-7056	TCGA-BQ-7056-11A-01-TS1	249262204	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	35492	63589	
+4cd07b24-b764-4454-8de9-fe54c30e86c9	TCGA-BQ-7058	TCGA-BQ-7058-01A-01-BS1	176950256	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	41247	41315	
+d556344a-ca02-4f50-8a22-2c8be15ea27d	TCGA-BQ-7058	TCGA-BQ-7058-01A-01-TS1	149668510	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39329	37248	
+f8f139f5-d012-4e41-afeb-6b3ffcb2b4a3	TCGA-BQ-7058	TCGA-BQ-7058-01Z-00-DX1	854356420	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	103659	75618	
+84708fa4-8d83-4fda-b0cf-f2de2960248e	TCGA-BQ-7058	TCGA-BQ-7058-11A-01-TS1	99199114	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	22062	56375	
+4f93b5d9-085a-49f4-95fd-12f46cb46e89	TCGA-BQ-7059	TCGA-BQ-7059-01A-01-TS1	441623150	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	49880	74861	
+479ffb9b-e273-4056-896b-60dd32a7408d	TCGA-BQ-7059	TCGA-BQ-7059-01Z-00-DX1	1464156012	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	156449	79978	
+224dfa3a-d16b-4428-8a31-de982f569365	TCGA-BQ-7059	TCGA-BQ-7059-11A-01-TS1	202083288	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	40288	46380	
+937db06f-49cd-4847-b995-dd5864b99350	TCGA-BQ-7060	TCGA-BQ-7060-01A-01-TS1	415439546	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	68106	67910	
+e8c4e218-c460-4f35-a8f6-2072290d75d2	TCGA-BQ-7060	TCGA-BQ-7060-01Z-00-DX1	488302382	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	87342	61694	
+6d9bf556-4ba3-4d9c-b07c-514e360758d4	TCGA-BQ-7060	TCGA-BQ-7060-11A-01-TS1	59395584	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	27818	28782	
+0771e030-3721-4215-a4a5-3ce230d2eb3d	TCGA-BQ-7061	TCGA-BQ-7061-01A-01-TS1	182739802	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	36451	50404	
+571893d9-c8d8-4abf-aca4-3f81aaa55339	TCGA-BQ-7061	TCGA-BQ-7061-01Z-00-DX1	1218220226	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119976	79527	
+8a3632e8-e0c1-4f04-922f-b4a97b5bfc17	TCGA-BQ-7061	TCGA-BQ-7061-11A-01-TS1	101528314	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	28777	46033	
+0bf5ed97-2b4d-4791-988e-e53ff24e5dfb	TCGA-BQ-7062	TCGA-BQ-7062-01A-01-TS1	568853618	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	56595	77703	
+2f1a673a-433d-4058-ac60-0ed05b0739f5	TCGA-BQ-7062	TCGA-BQ-7062-01Z-00-DX1	1204839108	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	110378	88711	
+cb6aaa3d-c17d-4a9d-b5ce-c88fb6a2ceeb	TCGA-BQ-7062	TCGA-BQ-7062-11A-01-TS1	205169610	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	31655	65584	
+ea83f616-449e-4359-a4b7-0dce9f8c1d4c	TCGA-DW-5560	TCGA-DW-5560-01A-01-BS1	210602042	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	30001	24364	
+07487f2a-e3a0-4d0f-840c-58a445d6bd9b	TCGA-DW-5560	TCGA-DW-5560-01A-01-TS1	437573868	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	70003	27625	
+b995654c-78de-400c-9dbb-8f17857a2bc1	TCGA-DW-5560	TCGA-DW-5560-01Z-00-DX1	1514918318	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	121824	87628	
+1fda48af-1268-4d2b-9473-16d41685aa53	TCGA-DW-5560	Non-Con	21625368	CT			kidney							41
+5171e9b1-551d-47fe-b4a2-291e37da3d33	TCGA-DW-5560	Art/Ven Phase	42196320	CT			kidney							80
+c3caa044-72c5-407a-b02d-a05b6ba2d048	TCGA-DW-5560	Art/Ven Phase	82810708	CT			kidney							157
+7c5feeb6-73a9-4bf5-b81c-c14fcb48af60	TCGA-DW-5561	TCGA-DW-5561-01A-01-BS1	92385078	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	22001	25570	
+cf15e8bc-d8a4-43ea-b012-942f2ecd0326	TCGA-DW-5561	TCGA-DW-5561-01A-01-TS1	245947462	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	62002	30230	
+8f8dcca1-e805-4294-8130-6a5c6c49ed13	TCGA-DW-5561	TCGA-DW-5561-01Z-00-DX1	902878096	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	94006	79789	
+0bf4adbe-1c8e-4c20-af12-81c62ebfce90	TCGA-DW-5561	SURVEY	1480246	MR			kidney							11
+d1786e26-9383-4926-90b7-5cb403e730e0	TCGA-DW-5561	SURVEY BH	1480378	MR			kidney							11
+b597349b-d59f-480f-ae73-e692c5f35e69	TCGA-DW-5561	T2 AX BH	7083680	MR			kidney							34
+fa8bd3ba-a516-44e5-9bae-14db0d6f3db4	TCGA-DW-5561	SS T2 AX TRIG	11938856	MR			kidney							40
+ffaa47da-a767-4132-b4f4-1e28f996d5a1	TCGA-DW-5561	T2W_TSE_RT	32909976	MR			kidney							40
+367ae8b2-c88d-4ce8-b9df-c7f6be059695	TCGA-DW-5561	IN/OUT PHASE CLEAR	14588252	MR			kidney							70
+591bc49a-1839-4065-b565-ce79dbf9427c	TCGA-DW-5561	THRIVE AX PRE POST X3	151666448	MR			kidney							508
+bffd3f2b-4f4a-48d1-9cd6-19223efd2ea5	TCGA-DW-5561	T1W_2D_POST	8336146	MR			kidney							40
+fcb75d71-fb3f-487f-b28b-bdb14048b25a	TCGA-DW-5561	THRIVE COR POST	10682032	MR			kidney							63
+55efe598-b99d-4513-9850-24949c54d8d0	TCGA-DW-7834	TCGA-DW-7834-01A-01-BS1	95249172	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	38369	39268	
+dd1f5465-d5c5-4552-9d97-a1ea0d032f1a	TCGA-DW-7834	TCGA-DW-7834-01A-01-TS1	230999372	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	43792	38278	
+6956a97f-d66d-409b-b943-6415d19e6d1d	TCGA-DW-7834	TCGA-DW-7834-01Z-00-DX1	703932358	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	90169	80263	
+91848855-947e-41f6-9e08-f1e1e0cae672	TCGA-DW-7834	PRE LIVER	24777554	CT			kidney							47
+32715797-618f-4577-9421-3e9944d2737b	TCGA-DW-7834	POST CHEST/ABDOMEN/PELVIS	62742488	CT			kidney							119
+7a34b17f-7567-44b9-8b81-d3a9134aa50b	TCGA-DW-7834	Recon 2: POST CHEST/ABDOMEN/PEL	31635056	CT			kidney							60
+dedfa5a8-02c1-4205-ad3d-2887ffc0cf74	TCGA-DW-7836	TCGA-DW-7836-01A-01-TS1	216601880	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	28560	44763	
+1c408708-8ad1-4eee-8675-609989a4fa37	TCGA-DW-7836	TCGA-DW-7836-01Z-00-DX1	87285830	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	47003	35282	
+4ad7cad8-e67d-4911-9e9a-c5d51787b555	TCGA-DW-7836	PRE LIVER RECON 2 LUNG	30583284	CT			kidney							58
+09b551d2-ca16-4bfa-bde5-05f88ad5db21	TCGA-DW-7836	Recon 2: PRE LIVER RECON 2 LUNG	150811034	CT			kidney							286
+760ca389-ef48-44d5-bd05-8eea56f265e9	TCGA-DW-7836	CHEST ABDOMEN (UOB)	103354474	CT			kidney							196
+f1f031d6-07be-4383-b752-63bdeae7ff5e	TCGA-DW-7836	Recon 2: CHEST ABDOMEN (UOB)	291084858	CT			kidney							552
+0277006a-9447-4215-acf2-b83f1f669d11	TCGA-DW-7836	Recon 3: CHEST ABDOMEN (UOB)	36385170	CT			kidney							69
+b0886762-7e77-4346-a056-b7220874d984	TCGA-DW-7836	Smart Prep Series	2636518	CT			kidney							5
+a547f391-2723-4559-82bd-e4b04fe4fd5c	TCGA-DW-7837	TCGA-DW-7837-01A-01-BS1	99128472	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	28777	37156	
+4941c0a9-f6c7-4f18-af18-d4b72e949a50	TCGA-DW-7837	TCGA-DW-7837-01A-01-TS1	290505852	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	35224	36436	
+7f88e733-1682-447d-b6ef-7b49d28631e2	TCGA-DW-7837	TCGA-DW-7837-01Z-00-DX1	603582506	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	75780	57578	
+fbe7dda7-ce95-4566-9ee6-f5df2bbc1032	TCGA-DW-7837	3 PLANE FREE BREATH	2815182	MR			kidney							21
+94496e9e-99c6-4619-a052-37e5cbd076f9	TCGA-DW-7837	3 PLANE BREATH HOLD	2815182	MR			kidney							21
+96941ff6-99a8-4d96-a2b5-26ab995a1f58	TCGA-DW-7837	T2 FRFSE AX FATSAT BH	4218932	MR			kidney							8
+3322ddb4-3b2a-4e52-a74a-48800c43cb00	TCGA-DW-7837	T2 FRFSE AX FATSAT BH	4218938	MR			kidney							8
+a69f352e-bf58-468e-bcff-6f7d0a61867d	TCGA-DW-7837	T2 FRFSE AX FATSAT BH	4218942	MR			kidney							8
+e5d0240d-3ab1-426e-9455-bc31516c24a9	TCGA-DW-7837	T2 FRFSE AX FATSAT BH	4746304	MR			kidney							9
+a4cceae6-20b0-4a51-894d-1652fe165e8f	TCGA-DW-7837	T2 AX RESP TRIG	7511764	MR			kidney							56
+3099c7d2-a6d3-4dc8-9a87-faf032f19e46	TCGA-DW-7837	3D AX FATSAT BH LIVER ONLY	8583552	MR			kidney							64
+b715fe0e-66a1-481b-b0fb-18ae809f6bba	TCGA-DW-7837	3D AX FATSAT BH post	25756218	MR			kidney							192
+b93ae26f-4e7f-4339-9744-a2cb0497f289	TCGA-DW-7837	T1 AX BH ABDOMEN FATSAT POST	3353650	MR			kidney							25
+5a0050e1-3369-478d-a401-f0c68e2581ba	TCGA-DW-7837	T1 COR BH ABD FATSAT POST	3756132	MR			kidney							28
+4af48bb5-d4fa-40b5-9ca5-47b01a6cae98	TCGA-DW-7838	TCGA-DW-7838-01A-01-BS1	302282066	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	74821	53769	
+90819350-110f-4e18-8ab5-d8e2c0c27dfe	TCGA-DW-7838	TCGA-DW-7838-01A-01-TS1	934201480	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	47600	70739	
+7d11cecf-3fd0-4bf7-a81f-757a7532f64f	TCGA-DW-7838	TCGA-DW-7838-01Z-00-DX1	231745770	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	59473	41977	
+d15414d3-5aa1-492d-bfdf-9b76f2d85cd4	TCGA-DW-7838	SURVEY	1480708	MR			kidney							11
+809f7359-2f3b-42d3-a9dd-bc73065d5d10	TCGA-DW-7838	SURVEY BH	1480796	MR			kidney							11
+14e7efc6-a499-4614-abe4-a1ce25854415	TCGA-DW-7838	SS T2 AX FB	7341478	MR			kidney							32
+f418faf6-d8fb-4bdd-8f9f-92513ac2039e	TCGA-DW-7838	T2 AX BH FAT SAT	5423462	MR			kidney							32
+8d03d2ee-3257-4f52-9ce3-a0861ff1bb2a	TCGA-DW-7838	THRIVE AX PRE/POST X3	195080028	MR			kidney							420
+fa9cba14-a504-40e7-bf01-5ad893f1c883	TCGA-DW-7838	T1 AX FATSAT POST	8046118	MR			kidney							32
+f70bad3f-9e5e-4dff-a740-36c6cbf0ccd4	TCGA-DW-7838	THRIVE COR POST	14383060	MR			kidney							69
+87b58faf-5e82-4826-93ef-b0473e5f5e8e	TCGA-DW-7839	TCGA-DW-7839-01A-01-BS1	333508002	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	64269	59509	
+92f048c8-6e50-4b3d-8b9c-880cf82d51ac	TCGA-DW-7839	TCGA-DW-7839-01A-01-TS1	479813352	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39032	64143	
+aea1277c-52da-4a40-adfc-8b4b7d2a610f	TCGA-DW-7839	TCGA-DW-7839-01Z-00-DX1	621503172	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	96883	77528	
+25c3ad42-a6a5-413c-a47e-b0b3f044e16d	TCGA-DW-7839	LOC BH	1481168	MR			kidney							11
+1e95f6db-e9bd-4c54-afa0-c38af72a993f	TCGA-DW-7839	LOC FB	1481766	MR			kidney							11
+87b05494-1e9f-4caf-8fd9-483bf11df83e	TCGA-DW-7839	T2 AX SPIR RT SENSE	10450928	MR			kidney							35
+de2bb0d8-abf1-4e78-b851-0a40c0c6c44d	TCGA-DW-7839	T1 AX GRE IP-OP SENSE	17605744	MR			kidney							70
+2a31dfe0-2845-47e4-b820-1e331b9df746	TCGA-DW-7839	SSFSE T2 AX RT SENSE	9554814	MR			kidney							32
+2f5f1e90-8318-499d-aabd-5c1f92a5550c	TCGA-DW-7839	OPT SUBTRACTION	44130938	MR			kidney							424
+d1d46242-0346-4a7e-b508-ea0890c966eb	TCGA-DW-7839	sTHRIVE SUBTRACTION POST-PRE	33095978	MR			kidney							318
+1499a36d-06b0-467c-97f0-6259aec6e360	TCGA-DW-7839	3DT1 COR POS SENSE	7414426	MR			kidney							55
+ffa18ecb-8f0b-4b49-8594-070b5fb402e8	TCGA-DW-7840	TCGA-DW-7840-01A-01-BS1	255506184	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	45084	55553	
+308ef544-f694-49d4-9948-a92569b55805	TCGA-DW-7840	TCGA-DW-7840-01A-01-TS1	386664082	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	53312	61260	
+fde33d14-b18f-42fd-adee-04c427f5b88c	TCGA-DW-7840	TCGA-DW-7840-01Z-00-DX1	783166048	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	88250	74674	
+3a8b4e9c-f6b2-418e-b0fb-4518863d3f09	TCGA-DW-7840	PRE LIVER	33745408	CT			kidney							64
+08559653-d88e-48da-9e8e-949ff773d0f6	TCGA-DW-7840	RECON THIN W/O	166620914	CT			kidney							316
+f5b611f6-987d-41f3-8912-548b4c9a7516	TCGA-DW-7840	ARTERIAL PHASE	56424112	CT			kidney							107
+11c4ae37-db8c-4df2-bb4d-f5f149959dde	TCGA-DW-7840	CHEST,ABD,PEL	71716682	CT			kidney							136
+77a83a8c-4968-4e0c-8c5f-815f37adce9f	TCGA-DW-7840	LUNG	37966320	CT			kidney							72
+23311a04-ee24-4bbc-b4e6-57b26059c05e	TCGA-DW-7841	TCGA-DW-7841-01A-01-BS1	531246116	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	71943	57040	
+b7c9c7b5-8d30-47d1-832a-ac1195391b26	TCGA-DW-7841	TCGA-DW-7841-01A-01-TS1	1040636112	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39032	72337	
+d1af0ee6-febe-494e-808e-336310e830df	TCGA-DW-7841	TCGA-DW-7841-01Z-00-DX1	631438012	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	94965	76245	
+cb1c9900-810d-43c8-a9fa-71a6d57d8943	TCGA-DW-7841	SURVEY FB-LOW TIDE SCOUT	4237166	MR			kidney							25
+fd1ed3c5-4e56-4d3d-910c-951d179c7de2	TCGA-DW-7841	SURVEY BH	1480752	MR			kidney							11
+8a9a6cca-98aa-475f-b06f-5c83bd0d9649	TCGA-DW-7841	T2 TSE FS FB	14859590	MR			kidney							32
+efb7d504-f16f-418f-9930-d3b6c4650359	TCGA-DW-7841	T2 SSFSE AX FB	18476104	MR			kidney							35
+b61df3f1-12cc-4da3-9710-0f5ad4024741	TCGA-DW-7841	T2 SSFSE COR FB	21116198	MR			kidney							40
+598e88a4-74a4-4886-9c17-5471b265e77b	TCGA-DW-7841	DWI	10769608	MR			kidney							80
+73a26110-2ad3-440b-8c06-7d1bab826857	TCGA-DW-7841	dADC MAP	5384414	MR			kidney							40
+3e7e38a7-c7fe-4c90-9346-46d579b0e3a1	TCGA-DW-7841	sB-ZERO	5385214	MR			kidney							40
+4452eb3a-2069-42fd-a4f4-12b671045dba	TCGA-DW-7841	sB-500	5385054	MR			kidney							40
+f07db18a-d9d1-4ed2-bc7c-2a69ee654bab	TCGA-DW-7841	T1 IN OUT PHASE AX	15085580	MR			kidney							60
+8436f3bb-58dc-4bef-b7c2-1a83773da716	TCGA-DW-7841	T1 3D AX PRE	54405064	MR			kidney							60
+28888258-8a1b-4bc3-8b41-c4622e4119a5	TCGA-DW-7841	T1 3D AX 20 SEC POST	54406024	MR			kidney							60
+b256dbf4-fdb7-4a5d-bc0f-43c919f2343b	TCGA-DW-7841	s20 SEC SUB	54405184	MR			kidney							60
+86057b2c-6089-42c3-b809-71a1bf849c05	TCGA-DW-7841	T1 3D AX 70 SEC POST	54406024	MR			kidney							60
+e3bef752-4b29-445a-aaa0-4af6565cfbea	TCGA-DW-7841	s70 SEC SUB	54405184	MR			kidney							60
+ee6b3a65-e10f-4e59-9f40-24c63e83dad4	TCGA-DW-7841	T1 3D AX 3 MIN DELAY POST	54406744	MR			kidney							60
+ebf92fe4-866e-40ec-9910-d50563cb4cd3	TCGA-DW-7841	s3 MIN SUB	54404944	MR			kidney							60
+b6bfe9c6-a7bf-4f2a-bee8-ba68109a8fe7	TCGA-DW-7841	T1 3D COR FS POST	6415084	MR			kidney							83
+02272313-4ed1-495d-abb5-f7eaaec2cedc	TCGA-DW-7842	TCGA-DW-7842-01A-01-BS1	148684064	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	35492	50653	
+c5a23742-2a69-4e00-9dc2-fdde6c79569e	TCGA-DW-7842	TCGA-DW-7842-01A-01-TS1	443279642	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	33320	51500	
+9f483899-d2dc-47ab-962d-4e796f972c39	TCGA-DW-7842	TCGA-DW-7842-01Z-00-DX1	776311912	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	99761	75015	
+f2e1e2d6-db90-46a0-add7-b1127b5d2854	TCGA-DW-7842	LOCALIZER-FB	1480290	MR			kidney							11
+c79345df-0851-477a-9e90-26ec5adeba13	TCGA-DW-7842	LOCALIZER- BH	1480958	MR			kidney							11
+32f40d2c-19b4-4031-b7d8-d0818d2e6126	TCGA-DW-7842	SSFSE AX FB	18474232	MR			kidney							35
+25aef393-11ed-42ca-955e-e4805d7e3d4c	TCGA-DW-7842	SSFSE T2 COR FB	14252530	MR			kidney							27
+0fae5fc7-938b-4ab3-afd9-5585f435bcde	TCGA-DW-7842	T2 FAT SAT FB	10743022	MR			kidney							36
+43b478e0-80c8-42ef-9061-068ece96d85b	TCGA-DW-7842	IN/OUT PHASE-AX-BH	36950708	MR			kidney							70
+6d2290c8-297f-40ea-81dc-55eda584f093	TCGA-DW-7842	dADC MAP	4845694	MR			kidney							36
+e94ed57b-6ada-40e5-b17f-e791616b15cd	TCGA-DW-7842	sB-ZERO	4845982	MR			kidney							36
+737ceb28-f68f-4030-af17-80f79a5960dd	TCGA-DW-7842	sB-500	4845838	MR			kidney							36
+7ed790ea-656f-4875-ac32-c17479e7c5f1	TCGA-DW-7842	T1 3D AX BH PRE	22385046	MR			kidney							75
+01c7273a-e1a3-4e72-ada2-ad9ba864c49c	TCGA-DW-7842	T1 3D AX BH 20 SEC POST	22385946	MR			kidney							75
+d50490c9-0fdd-46f9-8cd8-9074f370fe4d	TCGA-DW-7842	s20 SEC SUB	22384296	MR			kidney							75
+1c066d02-04f3-4878-9dee-ae6f0c48a57a	TCGA-DW-7842	TI 3D AX BH 70 SEC POST	22385946	MR			kidney							75
+2be30e33-a2d3-4fe4-b89e-dedb649ddc30	TCGA-DW-7842	s70 SEC SUB	22384296	MR			kidney							75
+53757e06-75b1-44b0-9fba-5ab5466ca733	TCGA-DW-7842	TI 3D AX BH 3 MIN POST	22385646	MR			kidney							75
+2546a9b6-f0b9-4c67-8e4d-a35562ca4195	TCGA-DW-7842	s3 MIN SUB	22383996	MR			kidney							75
+d33955e3-2141-4739-8fa9-6484a4ccaef1	TCGA-DW-7842	T1 3D COR POST	67445144	MR			kidney							57
+48051ad5-70b8-44e0-b0e0-b701ac570994	TCGA-DW-7963	TCGA-DW-7963-01B-01-TS1	322448158	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	85680	35839	
+8b211611-a1da-4671-be53-c74a2a65bb3d	TCGA-DW-7963	TCGA-DW-7963-01Z-00-DX1	1844700586	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119000	88222	
+83469e12-89c1-486e-8bf0-6fe14b34f848	TCGA-DZ-6131	TCGA-DZ-6131-01A-01-BS1	114092792	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	50456	21765	
+802f0140-f598-4cbd-acd5-8bf09a03d51b	TCGA-DZ-6131	TCGA-DZ-6131-01A-01-TS1	118356464	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	43792	26321	
+0bc7c749-ba78-469d-819c-deef73ad5d52	TCGA-DZ-6131	TCGA-DZ-6131-11A-01-TS1	102946000	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	45696	33701	
+f8e55cb4-7774-4f59-aded-79d1c9ff9106	TCGA-DZ-6132	TCGA-DZ-6132-01A-01-BS1	70618634	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	26656	23617	
+d10c5ea6-87fa-4d33-b85f-4a308cff5d3b	TCGA-DZ-6132	TCGA-DZ-6132-01A-01-TS1	122197718	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	30464	30518	
+459034a2-d50f-4444-8ee5-3dc43598c5eb	TCGA-DZ-6132	TCGA-DZ-6132-11A-01-TS1	104294906	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	43792	32052	
+d79059db-d8a5-41a6-9061-a1dc92a82fcd	TCGA-DZ-6133	TCGA-DZ-6133-01A-01-BS1	88704742	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	28560	31163	
+ba9c883e-c971-49b8-b77e-65b6f369f6a0	TCGA-DZ-6133	TCGA-DZ-6133-01A-01-TS1	73572548	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	25704	27872	
+2f2f1488-729c-4a42-b725-9df3ab0f4c6c	TCGA-DZ-6133	TCGA-DZ-6133-11A-01-TS1	72912004	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39984	21552	
+341e17fe-9407-4c82-a3bd-98c5d6ac9f34	TCGA-DZ-6134	TCGA-DZ-6134-01A-01-BS1	107266470	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	32368	30196	
+d04b0f68-8c9e-44b8-b7e6-b52f89a16c8c	TCGA-DZ-6134	TCGA-DZ-6134-01A-01-TS1	121877124	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	26656	36234	
+35ed12a9-ce56-49d1-9cc9-b5963ba5e806	TCGA-DZ-6134	TCGA-DZ-6134-11A-01-TS1	139862914	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	32368	50515	
+4eb32b05-f23f-4fd9-8ad5-c7f795902f64	TCGA-DZ-6135	TCGA-DZ-6135-01A-01-BS1	49523478	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	33320	16601	
+667e2b4f-001c-4d26-ba22-39b9fb4bbf36	TCGA-DZ-6135	TCGA-DZ-6135-01A-01-TS1	120704680	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	28560	42142	
+22c21022-69c2-4e79-b81a-6096a0001970	TCGA-DZ-6135	TCGA-DZ-6135-11A-01-TS1	86662132	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	21896	45058	
+74d01973-44e9-4976-b335-25d0c18ea34b	TCGA-EV-5901	TCGA-EV-5901-01A-01-BS1	308653244	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	66187	43048	
+e1e443ca-90f7-4c53-8b00-8cf2869750a7	TCGA-EV-5901	TCGA-EV-5901-01A-01-TS1	81832082	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	34272	33810	
+a3b3f906-88aa-4892-bfc6-0d5abb877a38	TCGA-EV-5901	TCGA-EV-5901-01Z-00-DX1	1352485610	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	118946	84558	
+8bd01f7d-4b50-4535-b899-efcfaa9290f8	TCGA-EV-5902	TCGA-EV-5902-01A-01-BS1	163914944	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39329	39524	
+b796ad5c-92ce-4871-8cb5-e3cbb0d40669	TCGA-EV-5902	TCGA-EV-5902-01A-01-TS1	79305398	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	26858	30046	
+258b22cb-32c4-4192-bb47-214327872d69	TCGA-EV-5902	TCGA-EV-5902-01Z-00-DX1	876129946	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	117028	84541	
+2b3ef656-d645-4847-8267-63195943beed	TCGA-EV-5903	TCGA-EV-5903-01A-01-BS1	91262806	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	30695	33367	
+a0f5f144-512a-4f25-8db1-e1f89a595b0d	TCGA-EV-5903	TCGA-EV-5903-01A-01-TS1	106101236	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	27608	34109	
+5ed3c3bf-3b7b-4dd3-bfaf-955539abcd87	TCGA-EV-5903	TCGA-EV-5903-01Z-00-DX1	1096612698	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	90169	84320	
+9211affd-3881-47a5-8565-69e8d42eaf6e	TCGA-F9-A4JJ	TCGA-F9-A4JJ-01A-01-TSA	257391294	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	139944	29176	
+a6415765-a0ab-46f4-828c-5250824d933c	TCGA-F9-A4JJ	TCGA-F9-A4JJ-01Z-00-DX1	1320423454	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	99960	83429	
+6c58a39a-7cfc-4731-8db8-d1c3f18c1db3	TCGA-F9-A7Q0	TCGA-F9-A7Q0-01A-01-TSA	290328168	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105575	27521	
+f1988710-5b07-4111-be0d-7b31c50d4848	TCGA-F9-A7Q0	TCGA-F9-A7Q0-01Z-00-DX1	1001506736	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	79679	58784	
+8292e476-380d-4337-b48b-c14eed385d50	TCGA-F9-A7VF	TCGA-F9-A7VF-01A-01-TSA	517225024	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	145416	38787	
+936991a8-e7b9-410c-a1ca-a9008cd54191	TCGA-F9-A7VF	TCGA-F9-A7VF-01Z-00-DX1	1016099504	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101591	80479	
+99a2c83f-ef74-40a2-a589-c8e557b3b84e	TCGA-F9-A8NY	TCGA-F9-A8NY-01A-01-TSA	246208726	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97608	29524	
+d00e5368-10d5-49c2-9686-f5356a46fc1e	TCGA-F9-A8NY	TCGA-F9-A8NY-01Z-00-DX1	1686652664	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	111552	82452	
+05a908a7-f68d-4396-94d3-c87751317626	TCGA-F9-A97G	TCGA-F9-A97G-01A-01-TSA	182247494	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79680	26110	
+aaef52f9-e494-4543-84a6-9a7a14ed7638	TCGA-F9-A97G	TCGA-F9-A97G-01Z-00-DX1	1590500482	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	121613	83861	
+349e20a7-3c03-436d-8439-4c77548b6e4b	TCGA-G7-6789	TCGA-G7-6789-01A-01-BS1	134506880	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29880	38460	
+a5162a87-0c9e-4384-82ea-fae8281e2f9c	TCGA-G7-6789	TCGA-G7-6789-01A-01-TS1	73429268	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	21912	31359	
+8c35428d-8899-46e6-8aa9-a7c14ebe5332	TCGA-G7-6789	TCGA-G7-6789-01Z-00-DX1	769523086	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	109354	65719	
+1988aef3-2e2f-4029-9723-28a17a43fa78	TCGA-G7-6790	TCGA-G7-6790-01A-01-BS1	256161586	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	45816	42140	
+4bf81314-89f3-478a-b70a-711a787909f4	TCGA-G7-6790	TCGA-G7-6790-01A-01-TS1	238223844	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39840	39812	
+2f7ce92e-3fdd-4f1c-89ff-2e9fd86a72a8	TCGA-G7-6790	TCGA-G7-6790-01Z-00-DX1	1300622068	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	124701	78776	
+e14f154a-5783-4f27-82a0-ddc9285f20c3	TCGA-G7-6792	TCGA-G7-6792-01A-01-BS1	226886134	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	41832	45406	
+4334b383-1d22-4f46-a272-f480ffd88fb1	TCGA-G7-6792	TCGA-G7-6792-01Z-00-DX1	1063394492	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119905	70618	
+8d52665f-df18-4da2-a130-61994cca4315	TCGA-G7-6792	AXIAL CAP/KIDNEYS	70786552	CT			kidney							134
+c6f19aa5-f554-4ca8-acfc-114419fa3384	TCGA-G7-6792	NON-CONTRAST KIDNEYS	20073606	CT			kidney							38
+5d7fe798-e332-4f51-8add-baaf71234b9c	TCGA-G7-6793	TCGA-G7-6793-01A-01-BS1	127465072	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	49800	31163	
+cd92ebfe-e53e-4443-8927-b9232b40f734	TCGA-G7-6793	TCGA-G7-6793-01A-01-TS1	192386084	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	49800	38385	
+56bf0ec9-c864-4420-97f8-9d50747edc73	TCGA-G7-6793	TCGA-G7-6793-01Z-00-DX1	1184655148	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119905	84571	
+60b2c463-e8bb-4910-b1fa-8b167573791f	TCGA-G7-6795	TCGA-G7-6795-01A-01-BS1	86670948	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	33864	31904	
+1c5316d7-523d-4a74-b8ee-6e098a84e3d2	TCGA-G7-6795	TCGA-G7-6795-01A-01-TS1	118496716	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	35856	29617	
+d46928cc-50f1-4140-87f4-bd9181f55efa	TCGA-G7-6795	TCGA-G7-6795-01Z-00-DX1	749814038	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	104557	69732	
+3101d2cf-a9bf-4a60-a046-63feba533ae4	TCGA-G7-6795	NON-CONTRAST	50716816	CT			kidney							96
+f937fe8c-d12e-421f-98fd-6cdfcfb22c67	TCGA-G7-6795	AXIAL CAP/KIDNEYS	97211786	CT			kidney							184
+6765bbad-22f1-4b84-8682-c5417b7e2980	TCGA-G7-6796	TCGA-G7-6796-01A-01-BS1	63278488	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	27888	29254	
+50780f3f-1559-4aec-9681-1d5ad7098352	TCGA-G7-6796	TCGA-G7-6796-01A-01-TS1	83907762	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	25896	51730	
+80270316-ed07-4873-8e9b-eab6147c9644	TCGA-G7-6796	TCGA-G7-6796-01Z-00-DX1	812112218	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	111272	84495	
+fc720284-d255-413f-9975-99dd1bab0b25	TCGA-G7-6796	Body 2.0 VENOUS/Coronal CE	120048792	CT			kidney							166
+a036fc76-3c37-425a-a797-33df091ffa3a	TCGA-G7-6796	Body 5.0 DELAYS CE	56436908	CT			kidney							107
+6bb555a9-02d5-45eb-b12e-c3ea1e4bb7e9	TCGA-G7-6796	Lung 5.0 VENOUS CE	56437122	CT			kidney							107
+68a5d7f8-f882-4cc3-8ddd-89426dd6f323	TCGA-G7-6796	Body 5.0 VENOUS CE	56436908	CT			kidney							107
+24566733-610a-4e71-8c7e-04a62893f813	TCGA-G7-6796	Body 5.0 without	40083728	CT			kidney							76
+92713343-9395-4b09-8d6d-c35ff56d3d98	TCGA-G7-6797	TCGA-G7-6797-01A-01-BS1	339816350	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	55776	49245	
+46954033-1010-4733-860e-4e47c99c0f19	TCGA-G7-6797	TCGA-G7-6797-01A-01-TS1	198123418	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	45816	39026	
+3a7d9799-9ff3-4f6f-9375-6a45ec07f8db	TCGA-G7-6797	TCGA-G7-6797-01Z-00-DX1	1023724534	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	121824	65308	
+e2c1b2ed-bc34-4364-a8d2-341fe7264c15	TCGA-G7-6797	Abd PRE 5.0 B30f	27959720	CT			kidney							53
+63d06f37-477f-4031-b359-2d8ee180844d	TCGA-G7-6797	POST A/P 5.0 B30f	49066422	CT			kidney							93
+f3cacd70-d1d2-4956-b1e4-b9fe161df9df	TCGA-G7-6797	DELAY 5.0 B30f	23741722	CT			kidney							45
+b45c9fa0-0b49-4b57-9777-f37ab19b90dd	TCGA-G7-6797	POST THINNER	40096828	CT			kidney							76
+d83f41a6-7147-41ce-b499-e37b379520be	TCGA-G7-6797	DELAY THINNER	16355342	CT			kidney							31
+35f2e24b-e2b4-4383-a222-3391c93cafb7	TCGA-G7-6797	PRE THINNER	42730404	CT			kidney							81
+bcf0e45b-9a0f-48dd-a3c4-562d938ac934	TCGA-G7-6797	pace_localizer	7912388	MR			kidney							15
+69d89e2b-0275-41b4-9c1d-1a9346c55511	TCGA-G7-6797	T2 COR HASTE	6240530	MR			kidney							30
+33095ca1-065b-41b4-8001-f2daa0442d7b	TCGA-G7-6797	T2 HASTE AX	7502400	MR			kidney							40
+331b5af2-65f2-491e-b4ca-6a0a713fb1bc	TCGA-G7-6797	T2 FS HASTE AX	6274000	MR			kidney							40
+b84af0ae-8c76-4e56-94f7-a4ab58f123d8	TCGA-G7-6797	IN OUT PHASE AX	13377648	MR			kidney							76
+4358ea40-7d5e-4043-9c7b-715c7afa4341	TCGA-G7-6797	IN OUT PHASE COR	8057460	MR			kidney							60
+cb6f95cd-6b03-4199-a51f-d7e158115665	TCGA-G7-6797	T2 HASTE AX	7877520	MR			kidney							42
+962907c0-7d12-42f1-9009-d25f80ac37c2	TCGA-G7-6797	IN OUT PHASE AX	13377596	MR			kidney							76
+cedb74c0-87c1-409a-a8c3-b1a6c4e563e7	TCGA-G7-6797	T1 VIBE FS	11290032	MR			kidney							72
+eede8739-b633-468d-95d7-f5a3b1ac6bc8	TCGA-G7-6797	T1 VIBE FS	11289600	MR			kidney							72
+1835e35b-4924-4a1e-9363-e471175d0e8e	TCGA-G7-6797	T1 VIBE FS	11289600	MR			kidney							72
+c8aeffa2-c72e-4c43-8efa-865a9d67a778	TCGA-G7-6797	T1 VIBE FS	11289600	MR			kidney							72
+f3bebdde-4ca9-4f5c-8b0c-1c7dfe88854e	TCGA-G7-6797	T1 VIBE FS	11289456	MR			kidney							72
+498fb8e1-25d5-4ef7-81de-dc7ab5b22241	TCGA-G7-6797	T1 VIBE FS COR POST BH	9154586	MR			kidney							44
+d9f88d60-d511-44dd-bcce-1bd88c06ae89	TCGA-G7-7501	TCGA-G7-7501-01A-01-BS1	166706142	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	47003	31479	
+dc36a49c-b7af-4577-889b-9cf8279aa4a4	TCGA-G7-7501	TCGA-G7-7501-01A-01-TS1	677694170	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	53312	40944	
+02d8dd2f-7478-4f6e-afab-f5a4516a92f0	TCGA-G7-7501	TCGA-G7-7501-01Z-00-DX1	893100636	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	104557	84189	
+0cd3a9b4-edf7-46dc-b007-515ffabac22e	TCGA-G7-7501	SAGITTAL sag	41575126	CT			kidney							63
+1f79957c-8d18-48cb-b8b1-910462eee5de	TCGA-G7-7501	CORONAL cor	29292098	CT			kidney							53
+2cce0791-bb2f-480d-884f-d6cdc6c3bf07	TCGA-G7-7501	ABD WITH 5.0 B30f	37422650	CT			kidney							71
+53d09f59-0611-43a4-ac99-6bf84d0efd9e	TCGA-G7-7502	TCGA-G7-7502-01A-01-BS1	58804272	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	26858	25226	
+c45c2ddf-c3f8-463a-9f3a-19720dbf3ad0	TCGA-G7-7502	TCGA-G7-7502-01A-01-TS1	427610850	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	52360	47659	
+fa4a85e9-70e2-4728-ab05-0f81e1b5a7a9	TCGA-G7-7502	TCGA-G7-7502-01Z-00-DX1	956740896	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	106476	78879	
+0aeb90fe-88aa-43ea-aa6a-1ad161e182b8	TCGA-G7-7502	ISOVUE370	50724060	CT			kidney							96
+6ed36cab-0c7f-45a3-acfa-3240445c40bf	TCGA-G7-7502	3-Plane Loc**Pelvis**	2869182	MR			kidney							21
+6726c9e4-a2f7-4f38-99be-4a2820edddc0	TCGA-G7-7502	Calibration Scan	522918	MR			kidney							38
+39e579d6-8fd0-49cf-965e-5b25067cc582	TCGA-G7-7502	Cor SSFSE LargeFOV	13780174	MR			kidney							26
+5de9859c-01a2-41d8-aa2d-42d1ca350aa3	TCGA-G7-7502	WATER:Ax LAVA-Flex IN OUT	50875954	MR			kidney							96
+dc84d02b-827b-482b-86d1-9e4588c851a8	TCGA-G7-7502	AX T1 FSE Large FOV	23848438	MR			kidney							45
+c6cf42cd-d08d-4622-8f11-f583108f971e	TCGA-G7-7502	AX T2 Fat Sat LargeFOV	23849456	MR			kidney							45
+5dd767af-c9ca-4c34-a500-09412f0ca79c	TCGA-G7-7502	3planeLocBH*Abdomen*	11128354	MR			kidney							21
+1167339a-e1f8-4805-ae2f-0f512a035c4d	TCGA-G7-7502	Calibration Scan BH	371786	MR			kidney							27
+d155779e-94ad-4d4d-8867-eb185452b82f	TCGA-G7-7502	Cor SSFSE ARC BH	22788228	MR			kidney							43
+fe9affd7-36de-4a17-a11b-662587225f83	TCGA-G7-7502	SAG SSFSE ARC BH	33918376	MR			kidney							64
+49ed5747-4a63-4b9d-a1fe-14d6baa38abc	TCGA-G7-7502	WATER:Ax LAVA-Flex IN OUT	55116894	MR			kidney							104
+dfccb449-6a86-4d4d-9fb4-c10cedf8f411	TCGA-G7-7502	Ax T2 FRFSE BH ARC	24377596	MR			kidney							46
+476de9a4-37ce-431d-98f7-a7c193f34786	TCGA-G7-7502	Ax T2 FRFSE RTr FatSat ARC	12309256	MR			kidney							90
+558228d1-e928-4e27-87cd-64bee62edc0f	TCGA-G7-7502	Ax LAVA MULTIPHASE	220473786	MR			kidney							416
+863b110a-272c-4a23-963d-886947b38d22	TCGA-G7-7502	Ax SSFSE BH FatSat ARC	20669302	MR			kidney							39
+09ded9b3-54a7-4a12-96e2-9e8ccd58fb26	TCGA-G7-7502	Ax LAVA POST 5 MIN	55118974	MR			kidney							104
+fb89f579-f646-4f66-a885-2efb9277d1e2	TCGA-G7-7502	WATER:COR LAVA-Flex IN OUT +C	55119946	MR			kidney							104
+15928399-73c2-47e4-a909-9165f183ebf3	TCGA-G7-7502	WATER:Ax PELVIS LAVA-Flex IN OUT	50879986	MR			kidney							96
+52d4f3a6-e178-4784-b3e0-77924e3498cc	TCGA-G7-7502	FAT:Ax LAVA-Flex IN OUT	50875954	MR			kidney							96
+a358498a-08a0-4e6b-8e4f-d7977e7c28b2	TCGA-G7-7502	InPhase:Ax LAVA-Flex IN OUT	50876338	MR			kidney							96
+db5fc449-7a62-4ebe-9048-e5be9b5e435f	TCGA-G7-7502	OutPhase:Ax LAVA-Flex IN OUT	50876338	MR			kidney							96
+7c6d7938-6d29-43c5-8a9e-d4559a7ad277	TCGA-G7-7502	FAT:Ax LAVA-Flex IN OUT	55116894	MR			kidney							104
+8ac969bc-b0e7-4651-9adb-2a0e89379825	TCGA-G7-7502	InPhase:Ax LAVA-Flex IN OUT	55117310	MR			kidney							104
+ca835d5e-b22d-477d-a639-12411f4b86a6	TCGA-G7-7502	OutPhase:Ax LAVA-Flex IN OUT	55117310	MR			kidney							104
+c2824be6-4c51-4f63-9354-e96ecb6643d7	TCGA-G7-7502	FAT:COR LAVA-Flex IN OUT +C	55119946	MR			kidney							104
+3c7a12e9-320e-4464-b866-e61a99520624	TCGA-G7-7502	FAT:Ax PELVIS LAVA-Flex IN OUT	50879986	MR			kidney							96
+c9a5f153-af76-4752-8b73-85ca5d80d52b	TCGA-G7-A4TM	TCGA-G7-A4TM-01A-01-TS1	257071470	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105672	23694	
+84372af1-971d-401e-9672-9fa25a89cbaf	TCGA-G7-A4TM	TCGA-G7-A4TM-01Z-00-DX1	1576066766	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101863	80401	
+9b20903d-da90-4cf1-930e-bc7205d9f00e	TCGA-G7-A4TM	del kid/blad	52295760	CT			kidney							99
+b2f4583a-8477-4d09-94c4-13d039778796	TCGA-G7-A4TM	ABD/PEL I+	52295364	CT			kidney							99
+71ab9a81-bd90-4621-8406-006cb77e080d	TCGA-G7-A4TM	3-Plane Abdomen	2869806	MR			kidney							21
+3e167ebb-6e28-453e-bed6-8073346f3970	TCGA-G7-A4TM	Coronal SSFSE LIVER	22789958	MR			kidney							43
+eb5413d5-90be-4d7d-9431-1e7983aece5c	TCGA-G7-A4TM	AX SSFSE LIVER	21199328	MR			kidney							40
+74123ae6-812c-4ece-8657-8f9971bf021d	TCGA-G7-A4TM	WATER:Ax LAVA IN /OUT	50878960	MR			kidney							96
+e781cd5d-91e6-461a-87c4-20f6e4171e38	TCGA-G7-A4TM	Ax DWI fs: 50/500/800	15862868	MR			kidney							116
+f0b426a2-95df-4f4f-8790-1344078afb33	TCGA-G7-A4TM	Ax T2 FS RTr PROPELLER	22201976	MR			kidney							42
+8cbef967-c3d8-4b86-b93e-d09535ab1adb	TCGA-G7-A4TM	Cor LAVA F/S	55117186	MR			kidney							104
+8324e1f4-b001-45c2-b091-c4e4044d2d38	TCGA-G7-A4TM	Ax LAVA KIDNEYS	40278024	MR			kidney							76
+57e8f6cc-07a7-480a-b5b2-be40c88eaac6	TCGA-G7-A4TM	Ax LAVA Dyn ABD +C	152649234	MR			kidney							288
+52d9ab31-f3f2-49a2-93e3-f99c86ffb9a9	TCGA-G7-A4TM	b-50	3918598	MR			kidney							29
+5d7c6100-286d-46d8-b917-0a3b58a6fd7f	TCGA-G7-A4TM	b-500	3918656	MR			kidney							29
+0cdf300e-9197-4f4a-b355-08e689730358	TCGA-G7-A4TM	b-800	3918656	MR			kidney							29
+2fb3cb25-eef0-47de-937a-0280d141db02	TCGA-G7-A4TM	FAT:Ax LAVA IN /OUT	50878960	MR			kidney							96
+329409bf-43b7-4a79-9e1b-e01951c01402	TCGA-G7-A4TM	InPhase:Ax LAVA IN /OUT	50879344	MR			kidney							96
+62a05ac0-b0b1-4800-b465-7f61c97005d8	TCGA-G7-A4TM	OutPhase:Ax LAVA IN /OUT	50879344	MR			kidney							96
+939cf7fa-2d2a-4dea-a281-e9687e970cfa	TCGA-G7-A4TM	Apparent Diffusion Coefficient (mm²/s)	4435580	MR			kidney							29
+5bd01d71-16a3-4ff9-97ca-6043c13cf1fd	TCGA-G7-A8LB	TCGA-G7-A8LB-01A-01-TS1	236268928	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	81672	24828	
+b98c5b5c-ae56-4985-902c-b67e7aee52fc	TCGA-G7-A8LB	TCGA-G7-A8LB-01Z-00-DX1	1396545596	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	125495	76170	
+3b67ec7f-b004-4f1c-b963-bf7e728ea960	TCGA-G7-A8LB	C-	26957972	CT			kidney							51
+039c9036-0f21-476c-ad6c-f2c807f5df5f	TCGA-G7-A8LB	C+ Ap	51276306	CT			kidney							97
+80984176-8154-43d2-9ced-c00bc84f5eae	TCGA-G7-A8LB	DELAYED RENAL	20616570	CT			kidney							39
+e860660f-69f8-46c9-8034-0ac38e4dafa3	TCGA-G7-A8LB	2 5 Cor	71158858	CT			kidney							135
+69267fbb-3f1e-4702-b486-4d6c3a06ca24	TCGA-G7-A8LB	2 5 Sag	76429986	CT			kidney							145
+de3ea833-72b7-430d-b286-7a6d14b0e95f	TCGA-G7-A8LC	TCGA-G7-A8LC-01A-01-TS1	196497038	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97608	22450	
+770ee21d-6999-4d04-8cd1-478bf1b24dc3	TCGA-G7-A8LC	TCGA-G7-A8LC-01Z-00-DX1	2249999696	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	191231	92422	
+bee101df-2ddf-4390-bf5c-43098aaa38a5	TCGA-G7-A8LC	PRE CONTRAST ABD	32225048	CT			kidney							61
+eb26e63c-2987-468a-8824-e453aeb27939	TCGA-G7-A8LC	ABD PEL WITH	51774210	CT			kidney							98
+4368c498-93df-41c5-8271-8c083b77d63c	TCGA-G7-A8LC	ABD PEL WITH DELAYS	53359898	CT			kidney							101
+8389b02b-89b8-4002-a913-1081471b50ba	TCGA-G7-A8LC	3 plane Loc SSFSE BH	6887422	MR			kidney							13
+5af825ad-d67e-47ce-9042-d1ed6737a7d1	TCGA-G7-A8LC	SAG T2 SSFSE BH ASSET	16957142	MR			kidney							32
+fb8a6411-09d1-4376-823d-654331a35f49	TCGA-G7-A8LC	Cor T2 SSFSE BH ASSET	15367422	MR			kidney							29
+72b63686-a477-4002-9df1-ea8ee19beafe	TCGA-G7-A8LC	Ax T2 SSFSE BH ASSET	19606456	MR			kidney							37
+4cca3f1b-6140-489e-85ee-074716dcb2c3	TCGA-G7-A8LC	Ax 2D FIESTA FATSAT	13776826	MR			kidney							26
+11c5fd95-9889-42fc-ae41-1db4da05ad84	TCGA-G7-A8LC	Ax T2 FS FRFSE BH	13777874	MR			kidney							26
+b9407780-fd0a-4e6c-9330-ba148e0fedfd	TCGA-G7-A8LC	COR 2D FIESTA FATSAT	10597390	MR			kidney							20
+f1c54e05-167c-40b8-bc62-f6bb8c348476	TCGA-G7-A8LC	Ax 2D FIESTA FATSAT	13776836	MR			kidney							26
+52c1ebb1-87c6-4de0-9069-42765be3f9cf	TCGA-G7-A8LC	Ax DWI b1000	7105846	MR			kidney							52
+2c0573b6-34ad-49fd-b155-7ae2f719cbfe	TCGA-G7-A8LC	Ax Dualecho FSPGR BH Asset	27554400	MR			kidney							52
+a69de21b-d1bf-4112-aeb4-4431304cc0c8	TCGA-G7-A8LC	COR LAVA MULTIPHASE	201389536	MR			kidney							380
+c73f3f9e-6c2b-44d5-9c75-083d4740781d	TCGA-G7-A8LC	AX LAVA +c	61470290	MR			kidney							116
+fbb75595-86f1-49a3-8f00-4a42e852c50a	TCGA-G7-A8LC	(2190/12/183)-(2190/12/31)	161117408	MR			kidney							304
+946e0dc2-a528-4975-989a-b8386d88ffb4	TCGA-G7-A8LD	TCGA-G7-A8LD-01A-01-TS1	253259712	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	81672	28366	
+5b655fb8-704a-42c0-8fdc-11e90aba6be0	TCGA-G7-A8LD	TCGA-G7-A8LD-01Z-00-DX1	1863232992	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119519	87435	
+9209b209-5b63-4c49-b402-343f01f93811	TCGA-G7-A8LD	STONE PROTOCOL	81744632	CT			kidney							155
+d7825ee9-cf23-4f9b-9577-e11864fd89ea	TCGA-G7-A8LD	ABD/PELV WITH	50633856	CT			kidney							96
+72957d7f-b35d-4eb9-9582-d9d85fe47550	TCGA-G7-A8LD	Cor T2 SSFSE BH ASSET	11650320	MR			kidney							22
+b6f91c41-da11-469f-9a60-6272d6a90b1b	TCGA-G7-A8LD	Ax T2 FRFSE RTr FatSAT ASSET	12710256	MR			kidney							24
+bfddf961-7f74-4989-9311-d5d0a09e022e	TCGA-G7-A8LD	AX FSPGR	3544476	MR			kidney							26
+cd2af06d-0bf1-486f-8dce-c02931408139	TCGA-G7-A8LD	AX FSPGR 30 sec post gd	3545568	MR			kidney							26
+571a0cdc-ef10-452c-9984-e2a433bfdf86	TCGA-G7-A8LD	AX FSPGR 60 sec post gd	3545568	MR			kidney							26
+ef8a31ff-0299-42d5-bef8-eb35bcc9f163	TCGA-G7-A8LD	AX FSPGR 90 sec post gd	3545568	MR			kidney							26
+833bb0b7-a579-4d12-a2ce-c47c4dc5fdca	TCGA-G7-A8LD	cor FSPGR gd	2727422	MR			kidney							20
+4843d39d-2d5f-43c4-8686-fefecb7b1997	TCGA-G7-A8LD	cor FSPGR gd 5MIN	2727542	MR			kidney							20
+39f659ac-7aae-40e4-bd01-bd5996076137	TCGA-G7-A8LD	AX FSPGR 5 min post gd	3545568	MR			kidney							26
+efa8a0fc-7163-4200-aec0-59fc9623e772	TCGA-G7-A8LD	cor FSPGR gd 10 MIN	2727582	MR			kidney							20
+7c16a878-68e6-41ff-8c66-4688e40bbd69	TCGA-G7-A8LD	Recon2 Standard/Full	164315602	CT			kidney							311
+3024488f-9d6a-4258-a9d6-f777a70d7191	TCGA-G7-A8LD	PET AC	12303232	PET			kidney							311
+4ebf35b0-e855-4f26-affd-a1e3c29439d1	TCGA-G7-A8LD	PET NAC	12293222	PET			kidney							311
+0bd72b3f-492c-4232-bab3-73fa8be1b0f3	TCGA-G7-A8LE	TCGA-G7-A8LE-01A-01-TS1	326426014	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	99600	30009	
+31d46f1a-483b-48e1-abaf-384ee5ba9def	TCGA-G7-A8LE	TCGA-G7-A8LE-01Z-00-DX1	1990601446	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	123503	80611	
+b1985109-4712-4a70-bf20-bf71a0f91922	TCGA-G7-A8LE	NON-CONTRAST	23245748	CT			kidney							44
+03e7b1e6-8f22-4393-acde-6aca724d6970	TCGA-G7-A8LE	AXIAL CAP/KIDNEYS	67625270	CT			kidney							128
+a6306fe1-be9b-435c-b3ac-456b2ddbab54	TCGA-GL-6846	TCGA-GL-6846-01A-01-BS1	61139164	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	30464	14625	
+7266f5ac-22db-4d54-b94d-9c2a3316bc34	TCGA-GL-6846	TCGA-GL-6846-01A-01-TS1	128545458	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	34272	45443	
+9cfc41f9-6d06-4d23-ae36-1f6ab06313e5	TCGA-GL-6846	TCGA-GL-6846-11A-01-TS1	149581108	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39032	44157	
+37f63326-005f-4d53-a326-5341841d1d9e	TCGA-GL-7773	TCGA-GL-7773-01A-01-BS1	187692538	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29880	19414	
+09a7fcd4-c8fa-4168-b8ad-e88f50537349	TCGA-GL-7773	TCGA-GL-7773-01A-01-TS1	200713872	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	45084	33746	
+25eae872-7c8d-4be0-b620-18cce26ac3dc	TCGA-GL-7966	TCGA-GL-7966-01A-01-BS1	105179654	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	39841	29888	
+0a8999e1-ff38-488a-b21b-fe00de8afa40	TCGA-GL-7966	TCGA-GL-7966-01A-01-TS1	96627396	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29880	32854	
+d8ae77a3-360f-4345-bd3e-2d2fe1603f50	TCGA-GL-7966	TCGA-GL-7966-01Z-00-DX1	157743806	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	61391	31592	
+0b04604e-b9bb-4995-bdee-1b8e6872b9d5	TCGA-GL-7966	TCGA-GL-7966-11A-01-TS1	76914144	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29880	22215	
+bd9ee54e-5388-4516-8deb-346d752c477b	TCGA-GL-8500	TCGA-GL-8500-01A-01-BS1	54382280	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29736	24991	
+e502e69c-a44c-4386-9840-494c5fe318db	TCGA-GL-8500	TCGA-GL-8500-01A-01-TS1	113885120	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	34532	34413	
+3916889a-30a2-44a1-bc99-b333bb5906b4	TCGA-GL-8500	TCGA-GL-8500-11A-01-TS1	86209658	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	46043	16510	
+ef204241-f76c-42d0-b2e7-e2472cce0c74	TCGA-GL-A4EM	TCGA-GL-A4EM-01A-01-TS1	301545394	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	98055	33048	
+f6178c14-d75c-4a71-aa45-59402a07a8f9	TCGA-GL-A4EM	TCGA-GL-A4EM-01Z-00-DX1	1236782998	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	161832	66789	
+56757a72-507e-4b0e-9a62-f0803c404800	TCGA-GL-A59R	TCGA-GL-A59R-01A-01-TS1	244913496	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	86632	43997	
+c833553e-d997-4a15-a8c6-05ee7ae7d120	TCGA-GL-A59R	TCGA-GL-A59R-01Z-00-DX1	1239084780	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	144595	72501	
+ce826deb-4a5a-4b63-ad9c-404e86e2e9ac	TCGA-GL-A59R	TCGA-GL-A59R-11A-01-TS1	100979602	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	56307	21622	
+e1c0ab43-f629-47e3-9620-5153917b57d7	TCGA-GL-A59T	TCGA-GL-A59T-01A-02-TS2	76323004	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	73734	16300	
+432db14b-a436-4afa-9ac4-e6606e50b396	TCGA-GL-A59T	TCGA-GL-A59T-01Z-00-DX1	672828450	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	151298	39561	
+949ffb9b-a130-4f3c-8a27-65166be28eca	TCGA-GL-A59T	TCGA-GL-A59T-11A-01-TS1	29620898	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	30539	11760	
+50a2f723-95e5-4ce3-b107-39ba87dc757a	TCGA-GL-A9DC	TCGA-GL-A9DC-01A-01-TS1	118165848	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79679	19306	
+680afc0d-287e-46aa-a3cd-c3d03825cae4	TCGA-GL-A9DC	TCGA-GL-A9DC-01Z-00-DX1	771748886	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	167327	38544	
+40e3f862-f439-489b-b2a6-a2d7e702193f	TCGA-GL-A9DD	TCGA-GL-A9DD-01A-01-TS1	200830068	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	87647	21834	
+262fca26-6232-43f8-8e1d-a26d99a991c6	TCGA-GL-A9DD	TCGA-GL-A9DD-01Z-00-DX1	439249138	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	43823	80706	
+999cdb31-d937-4c96-a68c-9d3ff34b1446	TCGA-GL-A9DD	TCGA-GL-A9DD-11A-01-TS1	76480476	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	52028	13783	
+0646afb4-146d-4747-9dc1-affa15a4a412	TCGA-GL-A9DE	TCGA-GL-A9DE-01A-01-TS1	222018004	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89639	27223	
+bcad7d49-7be6-41c3-a758-9492a02857fb	TCGA-GL-A9DE	TCGA-GL-A9DE-01Z-00-DX1	327411066	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	35855	77545	
+31976276-473d-42ad-a1d3-cb878ba0004a	TCGA-GL-A9DE	TCGA-GL-A9DE-11A-01-TS1	58224442	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	52028	12766	
+75fdef61-93a9-42c6-afa4-860645b280c2	TCGA-HE-7128	TCGA-HE-7128-01A-01-BS1	106808474	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	29736	34126	
+27a5b695-d97c-424e-a274-ccfd643a435b	TCGA-HE-7128	TCGA-HE-7128-01A-01-TS1	74240976	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	23021	34832	
+8ca4b7c0-6572-4fa0-805c-edfeecc0bddf	TCGA-HE-7128	TCGA-HE-7128-01Z-00-DX1	609599664	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	75957	27064	
+4b55c448-4c44-45d0-8d5d-73c2047a9fc5	TCGA-HE-7129	TCGA-HE-7129-01A-01-BS1	48805474	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	26858	24463	
+818f29cf-93ca-41b6-9d88-9925f5a72e2d	TCGA-HE-7129	TCGA-HE-7129-01A-01-TS1	34444178	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	18225	24646	
+14660e7e-a49c-4946-a785-5658b6dccbc8	TCGA-HE-7129	TCGA-HE-7129-01Z-00-DX1	494224800	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	45974	32979	
+1d6220dc-7cf5-43c8-b4e7-b0a0924c9708	TCGA-HE-7130	TCGA-HE-7130-01A-01-BS1	148627254	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	47962	31988	
+23597ffe-3177-49fa-98c6-925adeca9c40	TCGA-HE-7130	TCGA-HE-7130-01A-01-TS1	114311398	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	44125	38807	
+982af43c-a026-4d03-99be-ef279872c63f	TCGA-HE-7130	TCGA-HE-7130-01Z-00-DX1	246107194	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	73958	32733	
+40681717-5a81-46fd-adaf-3cc9abf0a6c3	TCGA-HE-A5NF	TCGA-HE-A5NF-01A-01-TSA	225322370	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	92344	26714	
+70cf0a00-7e20-4362-93a8-a14fc5aa2693	TCGA-HE-A5NF	TCGA-HE-A5NF-01Z-00-DX1	263782472	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	27984	25377	
+52587419-2155-4554-8dce-7cc121ee704c	TCGA-HE-A5NH	TCGA-HE-A5NH-01A-01-TS1	250861110	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	93843	28420	
+51f7fd1a-a558-4d13-9b30-92bf65c748fb	TCGA-HE-A5NH	TCGA-HE-A5NH-01Z-00-DX1	119701622	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	23998	20772	
+61e5f7be-45f3-4a88-94cd-8f1716f0c027	TCGA-HE-A5NI	TCGA-HE-A5NI-01A-01-TS1	385678338	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	110122	40824	
+187de83f-f348-4d0d-9f72-c1cd0166b0c3	TCGA-HE-A5NI	TCGA-HE-A5NI-01Z-00-DX1	162673878	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	28000	26686	
+1296afac-6412-4bdd-86fc-1088fb510ca7	TCGA-HE-A5NJ	TCGA-HE-A5NJ-01A-01-TS1	179615446	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89055	24373	
+50ccccbb-ef65-4099-a060-a1d9d28347b5	TCGA-HE-A5NJ	TCGA-HE-A5NJ-01Z-00-DX1	131594506	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	23986	14957	
+2256b6ba-251a-42d5-b8ab-c78a671b0c9d	TCGA-HE-A5NK	TCGA-HE-A5NK-01A-01-TS1	132672758	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	68946	29081	
+7964adf5-783b-4fcb-a38d-6cb8a8a4285b	TCGA-HE-A5NK	TCGA-HE-A5NK-01Z-00-DX1	398845156	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	33981	31798	
+2edddf17-634e-4e89-a9b5-cf4e097e380c	TCGA-HE-A5NL	TCGA-HE-A5NL-01A-01-TS1	320328862	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	111080	28579	
+989e1575-db46-4bbf-a847-43b80acf8aaf	TCGA-HE-A5NL	TCGA-HE-A5NL-01Z-00-DX1	91220654	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.5	25998	22192	
+e46d99aa-6214-449a-a3ac-1b77b304a1b7	TCGA-IA-A40U	TCGA-IA-A40U-01A-01-TS1	326072290	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	86632	30181	
+8e7a9078-5152-408d-99ec-ca266fd697b5	TCGA-IA-A40U	TCGA-IA-A40U-01Z-00-DX1	674127492	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	124554	83764	
+87846a74-9c47-4d41-8fe0-c75ce7b7d86c	TCGA-IA-A40X	TCGA-IA-A40X-01A-01-TS1	265173118	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79016	23793	
+ef9d3bb9-b580-4e8e-9698-78ee1b1b3b45	TCGA-IA-A40X	TCGA-IA-A40X-01Z-00-DX1	1132912012	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	149465	79186	
+4c9b6a99-adab-446f-b8b4-13d0150e14ee	TCGA-IA-A40Y	TCGA-IA-A40Y-01A-01-TS1	444728064	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97104	40833	
+14a32bf7-3f5f-4c83-a9d0-710bdf9edecd	TCGA-IA-A40Y	TCGA-IA-A40Y-01Z-00-DX1	974328900	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	114973	76216	
+9154a16a-117e-4cea-b92b-98807cdf9298	TCGA-IA-A83S	TCGA-IA-A83S-01A-01-TS1	403285240	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	91632	46233	
+f050d5c1-e539-42b6-92c4-d5366c8b66b7	TCGA-IA-A83S	TCGA-IA-A83S-01Z-00-DX1	412524854	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.49	53783	35032	
+cd8a5f46-013a-46bb-9cea-d6979cd4f6d4	TCGA-IA-A83S	TCGA-IA-A83S-11A-01-TS1	92999832	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	50027	19167	
+dfa2476f-5905-4d27-9964-b67db782489c	TCGA-IA-A83T	TCGA-IA-A83T-01A-01-TS1	232648294	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	147408	23191	
+a17d7aff-6e8f-4874-981b-1809b3846c7b	TCGA-IA-A83T	TCGA-IA-A83T-01Z-00-DX1	347789078	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.49	39839	38973	
+6f6ea37d-ffad-4dbd-b481-9ce8093c9b0c	TCGA-IA-A83T	TCGA-IA-A83T-11A-01-TS1	69155404	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	42022	11416	
+2da02b22-4dc1-4f0d-b004-df7b454a63b7	TCGA-IA-A83V	TCGA-IA-A83V-01A-01-TS1	329613046	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	93624	33375	
+f731a44e-4cd3-416e-9cfb-5e421d1b185f	TCGA-IA-A83V	TCGA-IA-A83V-01Z-00-DX1	593635814	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.49	57767	45990	
+f137c0d3-e58a-410a-a422-e5f69aa90b60	TCGA-IA-A83V	TCGA-IA-A83V-11A-01-TS1	74614888	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	44023	12175	
+1eb0e491-b173-4230-9337-63fc4458ce7c	TCGA-IA-A83W	TCGA-IA-A83W-01A-01-TS1	269858116	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	81672	36885	
+0bf3bfcf-6ae1-4287-aa93-14f4fe548560	TCGA-IA-A83W	TCGA-IA-A83W-01Z-00-DX1	554067126	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	20	0.49	61751	40310	
+b9b75663-cc12-461a-933e-33fc130855a3	TCGA-IA-A83W	TCGA-IA-A83W-11A-01-TS1	103951318	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	54029	17611	
+a7b7d4db-1029-4f6b-ac26-e9b76b71449b	TCGA-IZ-8195	TCGA-IZ-8195-01Z-00-DX1	1197164896	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	96152	76737	
+934a26a0-cc8c-472f-81c3-fe3e8c960275	TCGA-IZ-8195	TCGA-IZ-8195-11A-01-TS1	328264346	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	35856	49646	
+11512b18-5ef5-4295-af7a-f37d4adc5b34	TCGA-IZ-8195	PRE CONTRAST	47974828	CT			kidney							91
+0ccff88f-8308-4b9b-b085-6cbcf6f29f51	TCGA-IZ-8195	SOFT TISSUE	190339186	CT			kidney							361
+2883e105-c60b-45a0-953e-cb27a7bcacfc	TCGA-IZ-8195	Reformatted	82199792	CT			kidney							156
+766bd0ec-ba09-4b88-9f72-6b96031009ab	TCGA-IZ-8195	Reformatted	65865184	CT			kidney							125
+54cebd22-2f6a-4e82-8e97-a2f168f50006	TCGA-IZ-8196	TCGA-IZ-8196-01A-01-BS1	760053856	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	51792	53172	
+690b89f2-2ddd-4140-8d43-0feaaae7fe18	TCGA-IZ-8196	TCGA-IZ-8196-01A-01-TS1	296413832	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	37848	27989	
+ce28d5f7-05ae-4f6e-b4c8-095ef3816454	TCGA-IZ-8196	TCGA-IZ-8196-01Z-00-DX1	3726704230	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	194208	88664	
+99796a12-53b7-4603-a59d-5e6e7576e712	TCGA-IZ-8196	TCGA-IZ-8196-11A-01-TS1	474991698	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	37848	51139	
+48a7e656-fff6-43a2-ba5d-381861e638cb	TCGA-IZ-8196	C- 3 PLANE LOC	1608740	MR			kidney							12
+9f030ecd-dbbc-489d-9610-7e18e055d68c	TCGA-IZ-8196	CALIBRATION FULL FOV	733424	MR			kidney							64
+a9da0d7b-640a-4357-9be5-ab116f28c5d8	TCGA-IZ-8196	CALIBRATION UPPER	893476	MR			kidney							78
+a301b762-0438-4e87-a1c1-4638a00ec032	TCGA-IZ-8196	T2 CORONAL FS	15828164	MR			kidney							30
+7a1b7978-605c-4ee6-9ae2-b708af2df6a9	TCGA-IZ-8196	T2 CORONAL	15827624	MR			kidney							30
+83ab2b1f-5704-411e-97c5-74e46ccb8955	TCGA-IZ-8196	T1 AXIAL IN/OUT	35884136	MR			kidney							68
+6a3a0114-fa54-4dc2-adf5-bf02fa260cd6	TCGA-IZ-8196	T2 AXIAL	13192694	MR			kidney							25
+94672692-59eb-45bf-b395-8d3a7bec0792	TCGA-IZ-8196	T2 AXIAL	12664988	MR			kidney							24
+8abac709-6572-4da7-a555-6b8e10552bbb	TCGA-IZ-8196	3D T1 AXIAL C-	63342966	MR			kidney							120
+75cac0e5-eee7-4698-8f35-33f7e7800942	TCGA-IZ-8196	3D T1 CORONAL C-	63328342	MR			kidney							120
+47277f2f-df34-4c74-807d-ff7e6fcf3cce	TCGA-IZ-8196	3D T1 CORONAL C+ DYNAMIC	190015182	MR			kidney							360
+9902e9be-80e2-4e43-bac1-d09283589b15	TCGA-IZ-8196	SSFP fiesta AXIAL C+	16884286	MR			kidney							32
+b0e26cc7-2c79-400c-85ea-13f07da4c000	TCGA-IZ-8196	DELAYED 3D T1 AXIAL C+	63348008	MR			kidney							120
+802de3f7-a0c8-4bdd-b274-58a7d30f073a	TCGA-IZ-8196	SSFP fiesta AXIAL C+	16884286	MR			kidney							32
+627d4324-3d89-4c75-a097-900160f9b07e	TCGA-IZ-8196	DELAYED 3D T1 CORONAL C+	63332662	MR			kidney							120
+24a5a331-e883-4d64-9c54-6794642c5567	TCGA-IZ-8196	(16427/11/1)-(16427/10/1)	190016622	MR			kidney							360
+e560738d-8cf1-47cd-a009-d92114463340	TCGA-IZ-A6M8	TCGA-IZ-A6M8-01A-01-TSA	220900426	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	78064	30212	
+35271b1a-b679-45cc-9ece-887ee127dcef	TCGA-IZ-A6M8	TCGA-IZ-A6M8-01Z-00-DX1	1174372438	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	107249	72471	
+8926e2b9-998d-4806-9ed2-11267e28f3ff	TCGA-IZ-A6M9	TCGA-IZ-A6M9-01A-01-TS1	346200332	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	94248	40515	
+256d1d7e-08fe-4e15-9155-f500d83047d2	TCGA-IZ-A6M9	TCGA-IZ-A6M9-01Z-00-DX1	1181739990	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	98631	67418	
+9aa26b3e-e52c-487a-af04-b25612e3df61	TCGA-J7-6720	TCGA-J7-6720-01A-01-BS1	248026082	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	59761	48947	
+b38820a8-ce66-44b8-bf48-54add3260f9e	TCGA-J7-6720	TCGA-J7-6720-01A-01-TS1	222930176	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	57769	41200	
+4e2ee63e-a3f9-419d-b0fa-a2b8585c26a5	TCGA-J7-6720	TCGA-J7-6720-01Z-00-DX1	402386582	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	50840	83998	
+3b837cda-9bf8-432a-b892-88874d5bcf8e	TCGA-J7-8537	TCGA-J7-8537-01A-01-BS1	268418434	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	49801	47214	
+43697398-bbed-4e8a-88c0-0ffa29b3ee52	TCGA-J7-8537	TCGA-J7-8537-01A-01-TS1	224895834	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	45817	45414	
+a2e0503e-a802-4c9a-b64f-d76df5bc8b58	TCGA-J7-8537	TCGA-J7-8537-01Z-00-DX1	667892756	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	62243	52840	
+a20a253e-d0d6-40df-8d62-e4d211e91932	TCGA-J7-8537	TCGA-J7-8537-01Z-00-DX2	688661238	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	53624	71253	
+28f15081-cff4-47a0-b886-d1efe9b1bf8c	TCGA-J7-8537	TCGA-J7-8537-01Z-00-DX3	628533234	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	59370	60508	
+63c0153f-b390-457d-bb75-ba77a645dd22	TCGA-J7-A8I2	TCGA-J7-A8I2-01A-01-TSA	284996258	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	99599	37358	
+e29d84f2-180a-43ea-90ee-30f8693b2d3d	TCGA-J7-A8I2	TCGA-J7-A8I2-01Z-00-DX1	1141963468	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	83664	77568	
+eb6ceaf9-485e-485b-ad56-aeef96bb958f	TCGA-KV-A6GD	TCGA-KV-A6GD-01A-01-TSA	264589904	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	108528	31252	
+9e32832c-9ea7-4b37-8426-1848e16364c6	TCGA-KV-A6GD	TCGA-KV-A6GD-01Z-00-DX1	1643829832	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	111552	79877	
+3e89f8f8-6b58-4cbf-9a1d-72b4a3c0d5f6	TCGA-KV-A6GD	TCGA-KV-A6GD-01Z-00-DX2	1587383280	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	113544	68465	
+68615021-d588-4cd5-a862-40cf695094e8	TCGA-KV-A6GD	TCGA-KV-A6GD-01Z-00-DX3	2341229122	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	143424	71582	
+949197e6-cd73-49b1-b9af-57d47083c7db	TCGA-KV-A6GD	TCGA-KV-A6GD-01Z-00-DX4	1301639440	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	147408	82844	
+191f9a0d-acbf-41f1-ac57-8683fd161a22	TCGA-KV-A6GD	TCGA-KV-A6GD-01Z-00-DX5	1632096704	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	109560	84538	
+23833f7e-95ba-466e-8238-798d60a01ad9	TCGA-KV-A6GD	TCGA-KV-A6GD-01Z-00-DX6	1935521134	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	133464	84263	
+90597271-5452-4323-b4ba-0e00ee3217e4	TCGA-KV-A6GD	TCGA-KV-A6GD-01Z-00-DX7	1497490824	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119520	83271	
+0a8278f0-8751-4e83-98bb-f134656f517a	TCGA-KV-A6GD	TCGA-KV-A6GD-11A-01-TS1	62930484	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	44855	15995	
+f79b7dd0-a47d-46a0-82f4-6dd9bb5b9361	TCGA-KV-A6GE	TCGA-KV-A6GE-01A-01-TSA	259269730	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	100911	31254	
+1a343641-b4d6-47a7-9978-b7eefcd31949	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX1	1728759690	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119520	87771	
+09a9996d-cb68-415c-9699-2379b4ad7aca	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX2	1849218858	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	121512	87132	
+4648e8c2-77f9-4c2a-80ef-753cfe4a6488	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX3	1795721610	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	123504	84889	
+bb37e1fa-264e-42a9-96e5-823287f7a356	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX4	1096797310	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	109560	70389	
+28f63e9a-57de-43f6-b74c-dac8a77be777	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX5	1600210626	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	117528	90019	
+40aae56b-306c-4b89-8caf-d823dac098ce	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX6	1682206600	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	117528	90018	
+e0245158-c5d6-4b2f-a056-def9781e4e0f	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX7	1540286544	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	109560	80841	
+6ad89e60-29eb-4262-9b74-7501db6c46f4	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX8	1380979636	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119520	83752	
+509198ab-94dd-4de5-b046-066d78ecc8d2	TCGA-KV-A6GE	TCGA-KV-A6GE-01Z-00-DX9	1253683538	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	117528	75547	
+08c6df38-816c-48f0-ba7b-2fb515951f97	TCGA-KV-A74V	TCGA-KV-A74V-01A-01-TSA	435249196	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101864	47850	
+34cf60de-4bc3-4c69-a93b-1b0cb204606f	TCGA-KV-A74V	TCGA-KV-A74V-01Z-00-DX1	981198684	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	75696	58422	
+2dac945b-936f-4a5d-90f4-76ac54178126	TCGA-KV-A74V	TCGA-KV-A74V-11A-01-TSA	67307724	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	38020	11440	
+f7a8392d-623b-4e68-bc2e-eba01dc9ba79	TCGA-MH-A55W	TCGA-MH-A55W-01A-01-TS1	151038238	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	91392	24393	
+4cd4b2d9-d87d-4c6f-8b0e-d9a6dd354ab4	TCGA-MH-A55W	TCGA-MH-A55W-01Z-00-DX1	2176376256	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	111551	85540	
+88def9c1-bcfe-431f-93f9-d6cb80a927d0	TCGA-MH-A55Z	TCGA-MH-A55Z-01A-01-TSA	332011078	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	99008	34505	
+5960b503-22fb-47f6-be01-48abcac9afb5	TCGA-MH-A55Z	TCGA-MH-A55Z-01Z-00-DX1	2117193456	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	131471	92811	
+21e764ca-b27b-4640-bce6-3fc074e4563d	TCGA-MH-A560	TCGA-MH-A560-01A-01-TSA	180734758	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101864	27372	
+cc2a9753-e6f0-467b-9644-e8f5954f3b8c	TCGA-MH-A560	TCGA-MH-A560-01Z-00-DX1	2412997518	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	149399	93424	
+4d286698-a88e-41a9-ad22-b9f711724919	TCGA-MH-A560	TCGA-MH-A560-01Z-00-DX2	1773566266	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	143423	93431	
+ce119f51-dc9f-4cac-b471-44492b11dfda	TCGA-MH-A561	TCGA-MH-A561-01A-01-TS1	181351944	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	100912	28534	
+c1a56bb1-3a50-4280-b5f3-51df6885d952	TCGA-MH-A561	TCGA-MH-A561-01Z-00-DX1	2186436422	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	121511	92822	
+af4405f1-b4a4-4fdd-bf1e-2274356e17f1	TCGA-MH-A562	TCGA-MH-A562-01A-01-TSA	371764880	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	117096	40465	
+b78d8bba-5de0-4417-9125-d2bb6af1372a	TCGA-MH-A562	TCGA-MH-A562-01Z-00-DX1	2354314250	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	127487	92816	
+5a9f92cd-d15a-443c-9afe-f011787208d2	TCGA-MH-A854	TCGA-MH-A854-01A-01-TS1	167454146	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	71711	26768	
+5614d401-ab98-441c-b8d9-55d7e3258dc4	TCGA-MH-A854	TCGA-MH-A854-01Z-00-DX1	1339874146	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	175296	75183	
+e1698c22-66fe-4ac9-ae32-79214e8dc366	TCGA-MH-A855	TCGA-MH-A855-01A-01-TS1	174475740	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	77687	28505	
+887bb6e2-33cc-4992-a5a5-dba0ea3daf18	TCGA-MH-A855	TCGA-MH-A855-01Z-00-DX1	1404580896	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	109560	64437	
+73f0c6d1-32ed-4e4e-8cb0-450248fd7993	TCGA-MH-A856	TCGA-MH-A856-01A-01-TS1	90689728	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	75695	15189	
+a3d1be39-31dd-49f2-9fc9-ac0d85d0817f	TCGA-MH-A856	TCGA-MH-A856-01Z-00-DX1	1482583656	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119519	72690	
+f1d2c896-774a-43ad-99f5-8467f7d2bd31	TCGA-MH-A857	TCGA-MH-A857-01A-01-TS1	254327480	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	77688	28838	
+509700eb-e999-41db-ae2c-70c78542399b	TCGA-MH-A857	TCGA-MH-A857-01Z-00-DX1	2290488622	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	125496	71383	
+f5d64f1f-75cb-4073-8fa8-bebd887763b9	TCGA-O9-A75Z	TCGA-O9-A75Z-01A-01-TS1	373838686	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	104720	36823	
+814a8fe6-0d23-4513-b8a6-635d04b0970a	TCGA-O9-A75Z	TCGA-O9-A75Z-01Z-00-DX1	1756602210	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101591	76040	
+ea425e1f-abe6-4853-a64b-d44dcffe0a70	TCGA-P4-A5E6	TCGA-P4-A5E6-01A-01-TS1	242993650	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	100912	27988	
+b5505d05-1ad1-4263-9513-1fb4d93c7e22	TCGA-P4-A5E6	TCGA-P4-A5E6-01Z-00-DX1	1757112642	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	121511	81222	
+e669a5a5-b234-4b84-af78-f1cf2bdb5242	TCGA-P4-A5E6	TCGA-P4-A5E6-11A-02-TS2	95876208	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	44855	19763	
+35f701fc-2d57-4ca6-9f53-1756f4b935f0	TCGA-P4-A5E7	TCGA-P4-A5E7-01A-03-TS3	178599490	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	73303	20215	
+7d4a6322-0a1b-42a6-ba49-0706eae35bb3	TCGA-P4-A5E7	TCGA-P4-A5E7-01Z-00-DX1	1130442376	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	79679	61623	
+6ea894e1-3cc1-4ad4-8591-ca034bd411e3	TCGA-P4-A5E7	TCGA-P4-A5E7-11A-01-TSA	57535972	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	40083	12866	
+ad87b5ae-4563-4ecd-aedd-1901ea556984	TCGA-P4-A5E8	TCGA-P4-A5E8-01A-01-TS1	191980924	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	82823	23186	
+7b00e2bd-3c83-4759-91c3-a8fe6f4d1e32	TCGA-P4-A5E8	TCGA-P4-A5E8-01Z-00-DX1	1384217142	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	115535	70155	
+d117acb1-1462-4e3f-ae1d-5e7b38906393	TCGA-P4-A5E8	TCGA-P4-A5E8-11A-01-TS1	34110504	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	39128	9354	
+462974b2-c915-497f-916a-5ef0123555a5	TCGA-P4-A5EA	TCGA-P4-A5EA-01A-01-TS1	281242244	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	94247	33203	
+b6c03c44-cf1a-439a-9429-adce944a885b	TCGA-P4-A5EA	TCGA-P4-A5EA-01Z-00-DX1	1593155430	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	95615	71519	
+e0f9b75d-98d4-4df1-bb22-dfbb41ba0b04	TCGA-P4-A5EA	TCGA-P4-A5EA-11A-01-TS1	77231168	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	42946	13741	
+a0d750be-2878-4915-b8c4-585a221ac4f1	TCGA-P4-A5EB	TCGA-P4-A5EB-01A-01-TS1	213323810	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79015	28092	
+de934948-2cea-4b47-84ba-ab1deee44b2d	TCGA-P4-A5EB	TCGA-P4-A5EB-01Z-00-DX1	1214955724	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	91631	71220	
+dfb89d21-9dba-4d4f-8f25-8cf7775b6f9d	TCGA-P4-A5EB	TCGA-P4-A5EB-11A-01-TS1	60621436	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	49626	12971	
+27af6a48-5ff1-47fd-9227-1dfc0a760af4	TCGA-P4-A5ED	TCGA-P4-A5ED-01A-01-TS1	330259202	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	94801	37087	
+f3f84b84-0fdd-4908-9e77-2ea5319dd4e0	TCGA-P4-A5ED	TCGA-P4-A5ED-01Z-00-DX1	1333211008	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	95615	59951	
+32540312-b817-498e-8258-5e9dc09524ca	TCGA-P4-A5ED	TCGA-P4-A5ED-11A-01-TS1	144437784	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	57261	21869	
+d8b3456f-833b-4b9f-9490-1ce539a7d1a0	TCGA-P4-AAVK	TCGA-P4-AAVK-01A-01-TSA	317777622	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	81671	40391	
+1d66998a-872f-4fff-b2e4-f331e41aeee5	TCGA-P4-AAVK	TCGA-P4-AAVK-01Z-00-DX1	1731315762	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101591	81306	
+3d0e5292-ed2f-4646-b7ba-5cba08f3632d	TCGA-P4-AAVK	TCGA-P4-AAVK-11A-01-TSA	69068156	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	50027	13795	
+c3fb43d2-5c62-4b92-8e3e-b9a314033d0d	TCGA-P4-AAVL	TCGA-P4-AAVL-01A-01-TSA	296005646	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101591	27841	
+4a74e5d6-d521-498d-8b91-6ad4e4848fe0	TCGA-P4-AAVL	TCGA-P4-AAVL-01Z-00-DX1	1476725914	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	91631	70091	
+50859691-3683-4ef3-af92-f9beddc343c7	TCGA-P4-AAVL	TCGA-P4-AAVL-11A-01-TSA	75542420	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	52028	11737	
+52afb5fc-ef31-4ee4-adf3-98fae2994e4f	TCGA-P4-AAVM	TCGA-P4-AAVM-01A-01-TS1	408791354	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	117527	41299	
+31c0c696-da41-4e19-bf56-0383ce471337	TCGA-P4-AAVM	TCGA-P4-AAVM-01Z-00-DX1	2127249940	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	107567	79671	
+c854bd2d-4988-45d3-9cbb-b2744408c84a	TCGA-P4-AAVM	TCGA-P4-AAVM-11A-01-TSA	88129736	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	62033	15780	
+c783b468-6aa0-4059-88c8-f442c1257469	TCGA-P4-AAVO	TCGA-P4-AAVO-01A-01-TSA	219260450	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	83663	34998	
+eff08d59-9973-43e6-883f-e43d01ed1953	TCGA-P4-AAVO	TCGA-P4-AAVO-01Z-00-DX1	1371320694	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	71711	75959	
+fc3ae24f-a99a-46ca-ba03-2ed1eba0d367	TCGA-P4-AAVO	TCGA-P4-AAVO-11A-01-TS1	110330324	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	48025	20205	
+03d711b7-c6f6-453b-b162-cf939d7fb04c	TCGA-PJ-A5Z8	TCGA-PJ-A5Z8-01A-01-TSA	323157958	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	99008	27208	
+7368c0f6-2a44-4a88-ae04-084e82e21f82	TCGA-PJ-A5Z8	TCGA-PJ-A5Z8-01Z-00-DX1	1300446778	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	73304	74642	
+66d721e3-7353-4a51-bf05-c121fe7bc5c4	TCGA-PJ-A5Z9	TCGA-PJ-A5Z9-01A-01-TSA	102008924	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	82824	16769	
+cbecd693-01cf-4d6b-ad7e-5e48b967a1a5	TCGA-PJ-A5Z9	TCGA-PJ-A5Z9-01Z-00-DX1	1560426780	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	104720	81108	
+df43fa96-ed3b-450f-9fd2-28507546f050	TCGA-PJ-A8JU	TCGA-PJ-A8JU-01A-01-TSA	307761352	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	123504	31345	
+d92955f4-6670-4acb-8fd1-31ea2cee0813	TCGA-PJ-A8JU	TCGA-PJ-A8JU-01Z-00-DX1	2124598492	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	113544	86152	
+292cfafe-290b-4c8e-8d3d-eb73ee6a5bd3	TCGA-Q2-A5QZ	TCGA-Q2-A5QZ-01A-01-TSA	414769724	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97104	43207	
+fbe458d1-228e-4ef3-a287-88b1377528e1	TCGA-Q2-A5QZ	TCGA-Q2-A5QZ-01Z-00-DX1	2069776328	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	126616	91537	
+9579117c-b86d-45d6-b4ae-976f8b06b85e	TCGA-SX-A71R	TCGA-SX-A71R-01A-01-TSA	184740702	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79016	23152	
+2c730924-6af4-4027-ba7e-83d2537e1313	TCGA-SX-A71R	TCGA-SX-A71R-01Z-00-DX1	1242827276	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	146608	53384	
+e0cfdadb-fba5-4f7f-a1af-8bca53a13029	TCGA-SX-A71S	TCGA-SX-A71S-01Z-00-DX1	672973964	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	192304	36278	
+9b3bea13-2778-49cb-a5e7-05e12591b04a	TCGA-SX-A71U	TCGA-SX-A71U-01A-01-TS1	214882596	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	76160	31236	
+d5262b9c-ff67-4d30-a144-13cbc6d41f42	TCGA-SX-A71U	TCGA-SX-A71U-01Z-00-DX1	1739878410	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	176120	71776	
+b649273a-3992-4495-8387-a6cbdafd2d2a	TCGA-SX-A71V	TCGA-SX-A71V-01A-01-TS1	277401794	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	118048	27922	
+b5fa52b1-b364-4aab-b8ea-e98d46bfedaf	TCGA-SX-A71V	TCGA-SX-A71V-01Z-00-DX1	647580392	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	131376	50739	
+31e2f693-c938-4b21-a45f-ed9e8b9f7591	TCGA-SX-A71W	TCGA-SX-A71W-01A-01-TS1	279278772	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	92344	32785	
+19908d8f-132c-4208-942d-2f3516005809	TCGA-SX-A71W	TCGA-SX-A71W-01Z-00-DX1	1422040812	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	185640	51538	
+caf9d9de-c9a9-4327-b78b-f495d5315ef4	TCGA-SX-A7SL	TCGA-SX-A7SL-01A-01-TS1	106645612	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	67728	23513	
+c339d4a3-8a51-4cb9-a006-21365a29bfc1	TCGA-SX-A7SL	TCGA-SX-A7SL-01Z-00-DX1	923203866	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	145415	63779	
+0a5aac41-3cab-4e2c-9754-c399229383b1	TCGA-SX-A7SM	TCGA-SX-A7SM-01A-01-TS1	95656122	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	69720	15959	
+34e1d038-ce9a-4698-a8d4-6836b6f62932	TCGA-SX-A7SM	TCGA-SX-A7SM-01Z-00-DX1	1332533194	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	149399	72654	
+49f26ab8-8a85-420c-bcad-f0bc171263a6	TCGA-SX-A7SN	TCGA-SX-A7SN-01A-01-TSA	172086190	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	95616	22604	
+4049d5cb-e068-4304-9a2b-e7d4cc1f953a	TCGA-SX-A7SN	TCGA-SX-A7SN-01Z-00-DX1	566706774	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	73703	49280	
+e29c1384-a790-44af-abea-621999f0deb8	TCGA-SX-A7SO	TCGA-SX-A7SO-01A-01-TS1	205345496	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89640	28381	
+69874fc0-e9b6-4ea7-b5da-9fe5865ed485	TCGA-SX-A7SO	TCGA-SX-A7SO-01Z-00-DX1	1181310584	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	87647	69080	
+230ddd3e-3146-4767-ab76-ffa1bbf47fed	TCGA-SX-A7SP	TCGA-SX-A7SP-01A-01-TSA	105356388	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	115536	13962	
+94e3211e-609e-40d0-b24e-23f38daff1d3	TCGA-SX-A7SP	TCGA-SX-A7SP-01Z-00-DX1	693473440	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	191231	35029	
+8c472132-28de-44ce-a3a8-83b3cb3d63a7	TCGA-SX-A7SQ	TCGA-SX-A7SQ-01A-01-TSA	252710988	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	103584	24712	
+0d346bbb-faf0-4d58-b2ea-50368cab4de3	TCGA-SX-A7SQ	TCGA-SX-A7SQ-01Z-00-DX1	1506068336	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	145415	59023	
+6c562f10-c7c4-4fad-baee-5f1013be236b	TCGA-SX-A7SR	TCGA-SX-A7SR-01A-01-TS1	161347316	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	75696	25779	
+a04a27b9-d641-4ebd-b4ce-2ad3a9cb7097	TCGA-SX-A7SR	TCGA-SX-A7SR-01Z-00-DX1	665214610	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	131471	53174	
+ca5de137-662e-4d46-8755-467ac0197ea1	TCGA-SX-A7SS	TCGA-SX-A7SS-01A-01-TSA	197499036	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	109560	24884	
+40dec61d-3b27-415f-aefc-8ad3fab3a760	TCGA-SX-A7SS	TCGA-SX-A7SS-01Z-00-DX1	492900558	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	59759	49136	
+fc111267-bf2b-4005-b16d-2c7093cc9718	TCGA-SX-A7SU	TCGA-SX-A7SU-01A-01-TS1	205858300	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	87648	32398	
+90f092ef-d9ba-4044-876f-34b79d7371f6	TCGA-SX-A7SU	TCGA-SX-A7SU-01Z-00-DX1	103335430	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	23903	28409	
+5497a1f4-e02c-4dbf-a8d8-2b8b12f79780	TCGA-UN-AAZ9	TCGA-UN-AAZ9-01A-01-TSA	475886598	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	125496	32473	
+5441bcb9-69f4-4ff2-8470-1006edf7d4ea	TCGA-UZ-A9PJ	TCGA-UZ-A9PJ-01A-01-TSA	535793790	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	97607	41324	
+da75c684-0772-4c45-8816-be0927c38fbd	TCGA-UZ-A9PJ	TCGA-UZ-A9PJ-01Z-00-DX1	1245127344	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	103583	72391	
+d635602f-6981-4dee-808f-bb1a7c5932a6	TCGA-UZ-A9PK	TCGA-UZ-A9PK-01A-01-TSA	114679860	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	71711	20266	
+e06caf8e-4ff4-4b14-a22f-e9a1ed04017a	TCGA-UZ-A9PK	TCGA-UZ-A9PK-01Z-00-DX1	1475212178	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	103583	74610	
+6d3a65a3-83e4-41a4-9a69-3448e21b4cc5	TCGA-UZ-A9PL	TCGA-UZ-A9PL-01A-01-TSA	313603974	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	115535	30678	
+65dcf0c8-343c-45da-adb4-88cd29720fd8	TCGA-UZ-A9PL	TCGA-UZ-A9PL-01Z-00-DX1	2272875438	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	141431	83921	
+227590be-3d1a-4ac0-a06d-c1b5d1e2b0f8	TCGA-UZ-A9PM	TCGA-UZ-A9PM-01A-02-TSB	410168712	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	117527	30200	
+bbee2974-b6ca-4a01-928e-bdaea182e187	TCGA-UZ-A9PM	TCGA-UZ-A9PM-01Z-00-DX1	973708040	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	87648	68894	
+18fe5d04-f829-44f0-b640-5cabeea9aac7	TCGA-UZ-A9PN	TCGA-UZ-A9PN-01A-01-TSA	354605846	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	109559	30526	
+78c51c1f-8351-4099-920b-86d7d055590a	TCGA-UZ-A9PN	TCGA-UZ-A9PN-01Z-00-DX1	2191886160	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	123504	81349	
+1d8e43da-596e-46da-9fb5-4212a29062a8	TCGA-UZ-A9PO	TCGA-UZ-A9PO-01A-01-TSA	225740034	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79679	34686	
+9773484e-2c52-4b72-bc40-9a29a020a527	TCGA-UZ-A9PO	TCGA-UZ-A9PO-01Z-00-DX1	1688786480	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	105576	79222	
+64c10803-df0f-4733-95b1-4eda1e9df4e7	TCGA-UZ-A9PP	TCGA-UZ-A9PP-01A-01-TSA	373917774	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105576	33399	
+c207351f-6a23-414b-939f-ccf57c7cc8e3	TCGA-UZ-A9PP	TCGA-UZ-A9PP-01Z-00-DX1	777775100	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	83664	59080	
+9ebf1bc4-6248-474a-9216-f65ebb05340b	TCGA-UZ-A9PQ	TCGA-UZ-A9PQ-01A-01-TSA	427009430	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	121512	30215	
+02149e90-c1f7-4cd0-91bc-925380b717b7	TCGA-UZ-A9PQ	TCGA-UZ-A9PQ-01Z-00-DX1	1095256864	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax		0.5	85656	75000	
+7acbe1c5-4d20-40a1-b3fd-f33cd5162e71	TCGA-UZ-A9PR	TCGA-UZ-A9PR-01A-01-TSA	200097366	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89640	25648	
+368f4fee-2f6d-42b9-a0b9-4ad15aff53e9	TCGA-UZ-A9PR	TCGA-UZ-A9PR-01Z-00-DX1	1964935616	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	119520	78285	
+c203bc75-f0c8-48c6-83c0-07aa3dfa4253	TCGA-UZ-A9PS	TCGA-UZ-A9PS-01A-01-TSA	311556064	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	81672	28205	
+64d7556d-65b4-43a1-b96f-611ba79be5b2	TCGA-UZ-A9PS	TCGA-UZ-A9PS-01Z-00-DX1	800022078	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	99600	62809	
+eb681104-7c5c-48fc-a039-ae4f2a8f70ce	TCGA-UZ-A9PS	TCGA-UZ-A9PS-05A-01-TSA	278611956	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	79680	37849	
+60263b60-5ff2-4f4f-8e9a-77ade260b415	TCGA-UZ-A9PU	TCGA-UZ-A9PU-01A-01-TSA	221106084	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89640	21790	
+d35467b9-7265-4437-bcf6-a5ee1ce124b1	TCGA-UZ-A9PU	TCGA-UZ-A9PU-01Z-00-DX1	1154235720	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	87648	69377	
+791daeb9-bf5b-4a6f-8cff-43b0ba249b18	TCGA-UZ-A9PV	TCGA-UZ-A9PV-01A-01-TSA	342737354	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	107568	25685	
+4ed80f03-d717-4353-ba70-175bc423dd3f	TCGA-UZ-A9PV	TCGA-UZ-A9PV-01Z-00-DX1	1481182232	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	113544	80526	
+3463199b-8091-4e50-b900-d6dc9549fc53	TCGA-UZ-A9PX	TCGA-UZ-A9PX-01A-01-TSA	185176020	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	83664	26922	
+73dcfe5f-7cc6-4401-9e80-100fa120ca99	TCGA-UZ-A9PX	TCGA-UZ-A9PX-01Z-00-DX1	1208735974	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	93624	76628	
+0704015f-df93-457e-9f86-91311079d6f7	TCGA-UZ-A9PZ	TCGA-UZ-A9PZ-01A-01-TSA	450285600	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	107568	31955	
+0aa1976a-3f8a-490b-93e8-64ecef11d248	TCGA-UZ-A9PZ	TCGA-UZ-A9PZ-01Z-00-DX1	1255338428	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	99600	59915	
+adab6b6a-a5a4-4668-8d17-9f6cf74a015e	TCGA-UZ-A9Q0	TCGA-UZ-A9Q0-01A-01-TSA	243429298	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	105576	20695	
+32aa6429-358d-4651-8d18-e47d48b74ec9	TCGA-UZ-A9Q0	TCGA-UZ-A9Q0-01Z-00-DX1	1198564746	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	89640	77743	
+f8000894-539d-4dca-8cd0-71965058da41	TCGA-UZ-A9Q1	TCGA-UZ-A9Q1-01A-01-TSA	184935550	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	91632	20345	
+d70ca551-1910-4847-a7c3-d20db22cbc96	TCGA-UZ-A9Q1	TCGA-UZ-A9Q1-01Z-00-DX1	1742847182	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101592	79859	
+1ec66646-ad14-469e-9433-15d68b0535c6	TCGA-V9-A7HT	TCGA-V9-A7HT-01A-01-TS1	330304094	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	103583	30059	
+8ea8f994-2a31-48c4-9acd-5fb87cf29f7e	TCGA-V9-A7HT	TCGA-V9-A7HT-01Z-00-DX1	2245569638	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	116087	82317	
+9b8daebc-7a81-408c-bcf6-71868225e4f0	TCGA-WN-A9G9	TCGA-WN-A9G9-01A-01-TSA	195610182	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	87648	26447	
+750346ee-059d-4827-8693-475f9cce6351	TCGA-WN-A9G9	TCGA-WN-A9G9-01Z-00-DX1	1178144314	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	79679	72896	
+e0d793b9-6bbc-4aaf-9e37-8afdcab9ea33	TCGA-WN-AB4C	TCGA-WN-AB4C-01A-01-TS1	284840940	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	101592	28244	
+9f5be8c5-ecac-4485-9975-ad25e7e7fcaf	TCGA-WN-AB4C	TCGA-WN-AB4C-01Z-00-DX1	705031746	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	87647	54019	
+3dbca408-81af-4571-9ac4-beaebc1d7c76	TCGA-Y8-A894	TCGA-Y8-A894-01A-01-TS1	215340148	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	73703	30888	
+3c4bd8ab-4bb0-481b-9167-8d005708393c	TCGA-Y8-A894	TCGA-Y8-A894-01Z-00-DX1	669118212	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	75695	71155	
+92d2e77b-6447-4b93-b843-6ea84ecd57e9	TCGA-Y8-A895	TCGA-Y8-A895-01A-01-TS1	346380686	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	91631	29914	
+e0da3d8c-9eae-449b-92f4-cd59cddf9562	TCGA-Y8-A895	TCGA-Y8-A895-01Z-00-DX1	2208334758	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	115535	71744	
+b50914d3-b017-4655-b305-fa1cc60600f5	TCGA-Y8-A896	TCGA-Y8-A896-01A-01-TS1	418107642	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	151391	32064	
+2627c5ea-e078-4bf9-a6e0-20769fcba169	TCGA-Y8-A896	TCGA-Y8-A896-01Z-00-DX1	2163710004	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	103583	76514	
+ff275dbd-dafa-4f57-a915-d593cf90b5fe	TCGA-Y8-A897	TCGA-Y8-A897-01A-01-TS1	310641328	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	133463	29864	
+8ed71286-7fa8-45b6-8683-07e05e7ded80	TCGA-Y8-A897	TCGA-Y8-A897-01Z-00-DX1	1341846832	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	103583	83014	
+3cf1b080-e6b3-4225-b46b-dbeef45bd523	TCGA-Y8-A898	TCGA-Y8-A898-01A-01-TS1	175631880	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	73703	19949	
+c2f7386e-77cf-47df-93ce-177e9909a10b	TCGA-Y8-A898	TCGA-Y8-A898-01Z-00-DX1	1393479430	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	101591	73821	
+be95dc26-b962-4119-8b37-be022daeda45	TCGA-Y8-A8RY	TCGA-Y8-A8RY-01A-01-TS1	246407172	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	89639	31028	
+f00c2301-b890-4ba7-b114-6185ec41211d	TCGA-Y8-A8RY	TCGA-Y8-A8RY-01Z-00-DX1	1280867982	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	93623	73196	
+cf78c803-4d96-4dcf-b01a-8810edb25d7c	TCGA-Y8-A8RY	TCGA-Y8-A8RY-11A-01-TS1	80593932	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	48025	15727	
+4092236e-3a1b-4668-b9f1-a6b7396fa949	TCGA-Y8-A8RZ	TCGA-Y8-A8RZ-01A-01-TSA	127182594	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	67727	22809	
+e2613bef-6272-4836-b079-ccdb4c65c326	TCGA-Y8-A8RZ	TCGA-Y8-A8RZ-01Z-00-DX1	1164173170	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	99599	72236	
+4d154ccb-8eb2-42c1-a9a6-c3aec382ee04	TCGA-Y8-A8RZ	TCGA-Y8-A8RZ-11A-01-TS1	43200244	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	50027	10474	
+1209d37d-9065-470c-9c2e-7204600d9c8b	TCGA-Y8-A8S0	TCGA-Y8-A8S0-01A-01-TS1	290157904	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	103583	24985	
+40e465fe-5782-41e1-bf35-c5f468c898a6	TCGA-Y8-A8S0	TCGA-Y8-A8S0-01Z-00-DX1	1076699778	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	97607	72399	
+1324d01e-8447-4b64-9953-3e5884aaf002	TCGA-Y8-A8S0	TCGA-Y8-A8S0-11A-01-TS1	74229362	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	54029	15188	
+f8157dfa-fa5c-41dd-9362-e6272e2077dc	TCGA-Y8-A8S1	TCGA-Y8-A8S1-01A-01-TS1	204800880	Slide	Frozen	H&E	kidney		Tissue freezing medium	40	0.25	77687	25808	
+1ee69930-bb2e-4e93-8a38-84726135b549	TCGA-Y8-A8S1	TCGA-Y8-A8S1-01Z-00-DX1	842695024	Slide	Diagnostic	H&E	kidney	Formalin	Paraffin wax	40	0.25	87647	83668	
+f9d44949-5a25-424d-8e03-a4f4549d3dcc	TCGA-Y8-A8S1	TCGA-Y8-A8S1-11A-01-TS1	53556874	Slide	Frozen	H&E	kidney		Tissue freezing medium	20	0.5	48025	10872	

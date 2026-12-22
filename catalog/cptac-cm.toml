@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-cm"
+version = "idc-v26"
+title = "CPTAC-CM: cutaneous melanoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_cm"
+citation = "IDC collection CPTAC-CM, doi:10.5281/zenodo.12666775, doi:10.7937/k9/tcia.2018.odu24gze"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E"]
+slides = 411
+scans = 230
+size_bytes = 167104612772
+description = "411 slides from 95 patients. 230 CT, MR and PET scans from 18 patients. 15 patients have both slides and scans. IDC collection CPTAC-CM."
+organs = ["skin"]
+contents = ["slides", "scans"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_cm"
+table = "cptac-cm.tsv"

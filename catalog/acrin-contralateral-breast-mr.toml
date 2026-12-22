@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "acrin-contralateral-breast-mr"
+version = "idc-v26"
+title = "ACRIN 6667: MRI of the other breast"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_contralateral_breast_mr"
+citation = "IDC collection ACRIN-Contralateral-Breast-MR, doi:10.7937/q1ee-j082"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR"]
+stains = []
+slides = 0
+scans = 9375
+size_bytes = 199049419222
+description = "9,375 MR scans from 984 patients. IDC collection ACRIN-Contralateral-Breast-MR."
+organs = ["breast"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "acrin_contralateral_breast_mr"
+table = "acrin-contralateral-breast-mr.tsv"

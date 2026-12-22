@@ -13,7 +13,9 @@
 //! catalog's per-slide info as key-values and a dataset per label. Cases as
 //! first-class project objects wait for the bulk import pipeline (Phase 12a).
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
 use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
@@ -33,7 +35,7 @@ pub struct CatalogPanel {
     entries: Option<Vec<Entry>>,
     errors: Vec<String>,
     selected: Option<String>,
-    locks: Vec<Lock>,
+    locks: Vec<Arc<Lock>>,
     /// Ids whose lock in `locks` is the one shipped with Patina: a lock
     /// saved in the config folder still wins over it.
     shipped: Vec<String>,
@@ -53,6 +55,12 @@ pub struct CatalogPanel {
     /// A layer job that just finished: the slides it changed and whether
     /// detections came, for the viewer to refresh the open slide.
     pub finished_layers: Option<(Vec<String>, bool)>,
+    /// Filter lists shown in full rather than their first values.
+    expanded: BTreeSet<String>,
+    /// In a narrow window: the filters are shown in place of the list.
+    filters_open: bool,
+    /// The dataset page's rows, kept until its lock or filters change.
+    page: Option<Page>,
 }
 
 impl CatalogPanel {
@@ -71,6 +79,10 @@ impl CatalogPanel {
     }
 
     fn lock(&self, id: &str) -> Option<&Lock> {
+        self.lock_arc(id).map(Arc::as_ref)
+    }
+
+    fn lock_arc(&self, id: &str) -> Option<&Arc<Lock>> {
         self.locks.iter().find(|l| l.catalog == id)
     }
 
@@ -86,10 +98,11 @@ impl CatalogPanel {
             .find(|e| e.id == req.id)?
             .clone();
         let lock = self.lock(&req.id)?.clone();
+        let keys: std::collections::HashSet<&String> = req.keys.iter().collect();
         let rows = lock
             .rows
             .iter()
-            .filter(|r| req.keys.contains(&r.key))
+            .filter(|r| keys.contains(&r.key))
             .cloned()
             .collect();
         Some((entry, lock, rows))
@@ -98,15 +111,22 @@ impl CatalogPanel {
     fn keep(&mut self, lock: Lock) {
         self.shipped.retain(|id| *id != lock.catalog);
         self.locks.retain(|l| l.catalog != lock.catalog);
-        self.locks.push(lock);
+        self.locks.push(Arc::new(lock));
     }
 
-    /// The lock for `id`: this session's, else the last one saved.
+    /// The lock for `id`: this session's, else the last one saved for the
+    /// entry's version (a newer Patina may bring a newer dataset version,
+    /// which its old lock does not describe).
     fn load_lock(&mut self, id: &str, config: Option<&std::path::Path>) -> Option<&Lock> {
         if (self.lock(id).is_none() || self.shipped.iter().any(|s| s == id))
             && let Some(dir) = config.map(locks_dir)
             && let Ok(rd) = std::fs::read_dir(&dir)
         {
+            let version = self
+                .entries(config)
+                .iter()
+                .find(|e| e.id == id)
+                .map(|e| e.version.clone());
             let mut found: Vec<PathBuf> = rd
                 .flatten()
                 .map(|e| e.path())
@@ -120,6 +140,7 @@ impl CatalogPanel {
             if let Some(p) = found.last()
                 && let Ok(text) = std::fs::read_to_string(p)
                 && let Ok(lock) = Lock::parse(&text)
+                && version.is_none_or(|v| v == lock.version)
             {
                 self.keep(lock);
             }
@@ -147,9 +168,11 @@ impl CatalogPanel {
         match result.and_then(|lock| save_lock(config, &lock).map(|p| (lock, p))) {
             Ok((lock, path)) => {
                 let (n, bytes) = lock.slide_totals();
+                let (scans, scan_bytes) = lock.scan_totals();
                 self.status = format!(
-                    "{id}: {n} slides, {:.1} GB; lock saved to {}",
-                    bytes as f64 / 1e9,
+                    "{id}: {}, {}; lock saved to {}",
+                    counts(n, scans),
+                    gb(bytes + scan_bytes),
                     path.map_or_else(
                         || "nowhere (no config folder)".into(),
                         |p| p.display().to_string()
@@ -213,7 +236,6 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
                     p.selected = Some(id.to_owned());
                     p.dataset_open = true;
                     p.browse.ticked.clear();
-                    p.browse.labels.clear();
                     p.browse.project_name.clear();
                     p.filter.clear();
                 }
@@ -305,7 +327,11 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
                     })?;
                     let row = lock
                         .row(&slide)
-                        .ok_or_else(|| format!("{id} has no slide {slide:?}"))?;
+                        .ok_or_else(|| format!("{id} has no slide {slide:?}"))?
+                        .clone();
+                    if row.role == "series" {
+                        return open_scan(h, &id, &row, config.as_deref());
+                    }
                     if row.action != "stream" {
                         return Err(format!(
                             "{} is marked for download, not streaming; fetch it with `patina catalog fetch`",
@@ -323,6 +349,37 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
         }
         _ => Err(format!("unknown catalog operation {op}")),
     }
+}
+
+/// `catalog.open` on a CT, MR or PET scan: the slice viewer reads a local
+/// folder, so the scan is fetched once (in the background, with progress and
+/// Stop) and then opened.
+fn open_scan<H: CatalogHost>(
+    h: &mut H,
+    id: &str,
+    row: &patina_catalog::LockRow,
+    config: Option<&std::path::Path>,
+) -> Result<Value, String> {
+    let dir = scans_dir(config, id);
+    if let Some(folder) = fetched(row, &dir) {
+        h.open(&folder.to_string_lossy())?;
+        return Ok(h.state_json());
+    }
+    let p = h.catalog_panel();
+    if p.browse.job.is_some() {
+        return Err(
+            "a Data catalog job is running: wait for it (catalog.job) or stop it (catalog.stop)"
+                .into(),
+        );
+    }
+    patina_catalog::check_space(row.size, &dir)?;
+    let label = p.start_scan(row.clone(), dir);
+    Ok(json!({
+        "background": true,
+        "job": label,
+        "bytes_to_fetch": row.size,
+        "status": "the scan opens in the slice viewer once it is fetched; catalog.job shows progress, catalog.stop stops it",
+    }))
 }
 
 /// Metadata source for what a catalog says about its slides.
@@ -474,6 +531,11 @@ fn add_to_project<H: CatalogHost>(
     let (_, lock, picked) = chosen_rows(h, args, config)?;
     let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
     let (rows, skipped): (Vec<_>, Vec<_>) = picked.into_iter().partition(|r| r.action == "stream");
+    if rows.is_empty() && skipped.iter().all(|r| r.role == "series") {
+        return Err(format!(
+            "those {id} rows are scans, and projects hold slides; catalog.open shows a scan in the slice viewer"
+        ));
+    }
     if rows.is_empty() {
         return Err(format!(
             "those {id} slides are download-only; fetch them with `patina catalog fetch` and add the files"
@@ -597,6 +659,24 @@ pub(crate) fn files_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
         .map(|c| c.join("catalog-files"))
         .unwrap_or_else(|| std::env::temp_dir().join("patina-catalog-files"))
         .join(id)
+}
+
+/// Where scans opened from the catalog are kept.
+fn scans_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
+    files_dir(config, id).join("scans")
+}
+
+/// The scan's folder in `dir`, when all of it is there.
+fn fetched(row: &patina_catalog::LockRow, dir: &std::path::Path) -> Option<PathBuf> {
+    let folder = patina_catalog::destination(row, dir)?;
+    let mut have = 0;
+    for f in std::fs::read_dir(&folder).ok()?.flatten() {
+        if f.file_name().to_string_lossy().ends_with(".part") {
+            return None;
+        }
+        have += f.metadata().ok()?.len();
+    }
+    (have > 0 && have == row.size).then_some(folder)
 }
 
 /// Put `layers` on the viewer's project slides; see
@@ -746,17 +826,19 @@ pub(crate) fn layer_message(out: &[Value]) -> String {
     m
 }
 
-/// 1234567 as "1,234,567".
-fn fmt_count(n: u64) -> String {
-    let d = n.to_string();
-    let mut out = String::new();
-    for (i, c) in d.chars().enumerate() {
-        if i > 0 && (d.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
+use patina_catalog::thousands as fmt_count;
+
+/// "782 slides, 787 scans" for people; the part that is zero is left out.
+fn counts(slides: usize, scans: usize) -> String {
+    let n = |n: usize, one: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{} {one}s", fmt_count(n as u64)),
+    };
+    match (slides, scans) {
+        (s, 0) => n(s, "slide"),
+        (0, c) => n(c, "scan"),
+        (s, c) => format!("{}, {}", n(s, "slide"), n(c, "scan")),
     }
-    out
 }
 
 pub struct CatalogCommands;
@@ -852,8 +934,7 @@ impl Extension for CatalogCommands {
             "The slides of a resolved dataset with their fields (from the lock and, for IDC datasets, the slide table), filtered by words and field terms, with the fields worth choosing by and their counts.",
         );
         let mut open = id;
-        open["slide"] =
-            json!({"type": "string", "description": "A slide name or key from catalog.slides"});
+        open["slide"] = json!({"type": "string", "description": "A slide name or key from catalog.slides; for a scan, its key"});
         open["url"] =
             json!({"type": "string", "description": "Or an s3:// or gs:// slide URL directly"});
         add(
@@ -862,7 +943,7 @@ impl Extension for CatalogCommands {
             open,
             &[],
             false,
-            "Open a slide from a public dataset, streamed from its source with range requests and a local block cache (nothing is downloaded whole). Give id and slide, or url.",
+            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MR or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. Give id and slide (a scan by its key), or url.",
         );
         let mut to_project = json!({"id": {"type": "string", "description": "A dataset id from catalog.list, such as camelyon16"}});
         to_project["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names or keys from catalog.slides; by default every slide that matches filter"});
@@ -1004,6 +1085,8 @@ struct JobProgress {
     /// Project slides a layer job changed, and whether it added detections.
     touched: Vec<String>,
     detections: bool,
+    /// A fetched scan to open.
+    open: Option<PathBuf>,
 }
 
 impl CatalogJob {
@@ -1023,6 +1106,40 @@ impl CatalogJob {
     fn snapshot(&self) -> JobProgress {
         self.progress.lock().map(|p| p.clone()).unwrap_or_default()
     }
+
+    /// How far along it is, for a progress bar, counting the bytes of the
+    /// file or folder in hand.
+    fn shown(&self) -> (f32, String) {
+        let p = self.snapshot();
+        let mut done = p.done;
+        if p.bytes
+            && let Some(cur) = &p.current
+        {
+            done += if cur.is_dir() {
+                std::fs::read_dir(cur).map_or(0, |rd| {
+                    rd.flatten()
+                        .filter_map(|e| e.metadata().ok())
+                        .map(|m| m.len())
+                        .sum()
+                })
+            } else {
+                let mut part = cur.clone().into_os_string();
+                part.push(".part");
+                std::fs::metadata(PathBuf::from(part)).map_or(0, |m| m.len())
+            };
+        }
+        let frac = if p.total == 0 {
+            0.0
+        } else {
+            (done as f32 / p.total as f32).clamp(0.0, 1.0)
+        };
+        let text = if p.bytes {
+            format!("{}: {} of {}", self.label, gb(done), gb(p.total))
+        } else {
+            format!("{}: {done} of {}", self.label, p.total)
+        };
+        (frac, text)
+    }
 }
 
 /// Columns the slide table sorts by.
@@ -1039,9 +1156,7 @@ pub enum SortBy {
 #[derive(Default)]
 pub struct Browse {
     /// Ticked lock keys, for the selected dataset.
-    ticked: std::collections::BTreeSet<String>,
-    /// Labels shown (none chosen: all).
-    labels: std::collections::BTreeSet<String>,
+    ticked: BTreeSet<String>,
     sort: SortBy,
     descending: bool,
     group_by_case: bool,
@@ -1049,7 +1164,7 @@ pub struct Browse {
     project_name: String,
     download_dir: Option<PathBuf>,
     /// Datasets listed automatically this session (once each).
-    auto_listed: std::collections::BTreeSet<String>,
+    auto_listed: BTreeSet<String>,
     pub job: Option<CatalogJob>,
     /// The last job's outcome, shown in the bar.
     pub message: Option<Result<String, String>>,
@@ -1059,13 +1174,39 @@ pub struct Browse {
     pub want_add_to: Option<AddRequest>,
     /// Annotation layers unticked (`<dataset>/<layer>`); the rest come
     /// with Add.
-    layers_off: std::collections::BTreeSet<String>,
+    layers_off: BTreeSet<String>,
     /// "Scan for PHI as they load", off by default.
     phi_check: bool,
+    /// What [`Browse::space_needed`] found last, for what, and when.
+    needed: Option<((PathBuf, usize, u64), std::time::Instant, u64)>,
+}
+
+impl Browse {
+    /// Bytes still to download. It looks at every file in the folder, so
+    /// the answer is kept for two seconds rather than found every frame.
+    fn space_needed(
+        &mut self,
+        rows: &[&patina_catalog::LockRow],
+        bytes: u64,
+        dir: &std::path::Path,
+    ) -> u64 {
+        let what = (dir.to_path_buf(), rows.len(), bytes);
+        if let Some((w, at, need)) = &self.needed
+            && *w == what
+            && at.elapsed().as_secs() < 2
+        {
+            return *need;
+        }
+        let need = patina_catalog::bytes_needed(rows, dir);
+        self.needed = Some((what, std::time::Instant::now(), need));
+        need
+    }
 }
 
 fn gb(b: u64) -> String {
-    if b >= 1_000_000_000 {
+    if b >= 1_000_000_000_000 {
+        format!("{:.1} TB", b as f64 / 1e12)
+    } else if b >= 1_000_000_000 {
         format!("{:.1} GB", b as f64 / 1e9)
     } else {
         format!("{:.0} MB", b as f64 / 1e6)
@@ -1168,6 +1309,37 @@ impl CatalogPanel {
         self.browse.message = None;
     }
 
+    /// Fetch a scan into `dir` in the background and open it when it is
+    /// there. Returns what the job is called.
+    fn start_scan(&mut self, row: patina_catalog::LockRow, dir: PathBuf) -> String {
+        let label = format!("Fetching {} {}", row.case, row.slide);
+        let job = CatalogJob::new(label.trim_end().to_owned(), true, row.size);
+        let label = job.label.clone();
+        let (progress, cancel) = (job.progress.clone(), job.cancel.clone());
+        if let Ok(mut p) = progress.lock() {
+            p.current = patina_catalog::destination(&row, &dir);
+        }
+        std::thread::spawn(move || {
+            let stop = || cancel.load(std::sync::atomic::Ordering::Relaxed);
+            let r = patina_catalog::fetch_unless(&row, &dir, &stop);
+            if let Ok(mut p) = progress.lock() {
+                p.finished = Some(match r {
+                    Ok(o) => {
+                        p.open = Some(o.path);
+                        Ok(format!("Fetched {} {}", row.case, row.slide))
+                    }
+                    Err(_) if stop() => {
+                        Err("Stopped. Opening the scan again picks up where it left off.".into())
+                    }
+                    Err(e) => Err(format!("Could not fetch the scan: {e}")),
+                });
+            }
+        });
+        self.browse.job = Some(job);
+        self.browse.message = None;
+        label
+    }
+
     /// Start downloading `rows` into `dir`, in the background, after the
     /// window checked the space.
     fn start_download(&mut self, rows: Vec<patina_catalog::LockRow>, dir: PathBuf) {
@@ -1196,7 +1368,9 @@ impl CatalogPanel {
                 set(&|p| p.current = patina_catalog::destination(row, &dir));
                 let mut tries = 0;
                 let r = loop {
-                    match patina_catalog::fetch(row, &dir) {
+                    match patina_catalog::fetch_unless(row, &dir, &|| {
+                        cancel.load(std::sync::atomic::Ordering::Relaxed)
+                    }) {
                         Err(e) if tries < 2 && e.contains("bytes, the lock says") => tries += 1,
                         other => break other,
                     }
@@ -1341,6 +1515,9 @@ impl CatalogPanel {
             if !p.touched.is_empty() {
                 self.finished_layers = Some((p.touched.clone(), p.detections));
             }
+            if let Some(folder) = &p.open {
+                self.want_open = Some(folder.to_string_lossy().into_owned());
+            }
             self.browse.want_reload |= p.reload;
             self.browse.message = Some(done);
             self.browse.job = None;
@@ -1356,21 +1533,11 @@ pub fn job_strip(ui: &mut egui::Ui, panel: &mut CatalogPanel) {
     let Some(job) = &panel.browse.job else { return };
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(250));
-    let p = job.snapshot();
-    let frac = if p.total == 0 {
-        0.0
-    } else {
-        p.done as f32 / p.total as f32
-    };
-    let text = if p.bytes {
-        format!("{}: {} of {}", job.label, gb(p.done), gb(p.total))
-    } else {
-        format!("{}: {} of {}", job.label, p.done, p.total)
-    };
+    let (frac, text) = job.shown();
     egui::Panel::top("catalog-job").show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.add(
-                egui::ProgressBar::new(frac.clamp(0.0, 1.0))
+                egui::ProgressBar::new(frac)
                     .text(text)
                     .desired_width(ui.available_width() - 140.0),
             );
@@ -1435,7 +1602,6 @@ fn choose(panel: &mut CatalogPanel, e: &Entry) {
         panel.selected = Some(e.id.clone());
         panel.filter.clear();
         panel.browse.ticked.clear();
-        panel.browse.labels.clear();
         panel.browse.project_name = e.title.clone();
     }
 }
@@ -1444,20 +1610,212 @@ fn choose(panel: &mut CatalogPanel, e: &Entry) {
 fn facet_value(f: Facet, v: &str) -> String {
     match (f, v) {
         (Facet::Loads, "streams") => "Streams from source".into(),
-        (Facet::Loads, "download") => "Download only".into(),
+        (Facet::Loads, "download") => "Downloads to open".into(),
         (Facet::Licence, "open") => "Open (CC0, CC BY)".into(),
         (Facet::Licence, "non-commercial") => "Non-commercial".into(),
         (Facet::Licence, "not-stated") => "Not stated".into(),
         (Facet::Source, "aws") => "Amazon S3".into(),
         (Facet::Source, "google") => "Google Cloud".into(),
-        (Facet::Stain, _) if v.contains("&") || v.len() <= 4 => v.to_uppercase(),
-        _ => {
-            let v = v.replace('-', " ");
-            let mut c = v.chars();
-            c.next()
-                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-                .unwrap_or_default()
+        (Facet::Has, "scans") => "Scans (CT, MRI, PET)".into(),
+        (Facet::Modality, "brightfield") => "Brightfield slides".into(),
+        (Facet::Modality, "multiplex") => "Multiplex slides".into(),
+        (Facet::Modality, "ct") => "CT".into(),
+        (Facet::Modality, "mr") => "MRI".into(),
+        (Facet::Modality, "pet") => "PET".into(),
+        (Facet::Stain, "multiplex if") => "Multiplex IF".into(),
+        (Facet::Stain, "multiplex ihc") => "Multiplex IHC".into(),
+        (Facet::Stain, "h&e" | "ihc" | "ish" | "pas") => v.to_uppercase(),
+        _ => sentence(&v.replace('-', " ")),
+    }
+}
+
+/// First letter in upper case.
+fn sentence(v: &str) -> String {
+    let mut c = v.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
+}
+
+/// Window width under which the filters move behind a button.
+const NARROW: f32 = 700.0;
+/// Window width from which the search shows the chosen dataset beside the
+/// list; below it, choosing a dataset opens it.
+const WIDE: f32 = 1000.0;
+/// Values a filter list shows before "Show all".
+const FIRST_VALUES: usize = 8;
+
+/// One value of a filter list.
+struct Choice {
+    text: String,
+    count: usize,
+    picked: bool,
+}
+
+/// A filter: its title, then a line per value with a tick box, the name
+/// (cut short with an ellipsis if it must) and the count at the right.
+/// Long lists show their first values, the picked ones and "Show all".
+/// Returns the value clicked.
+fn filter_list(
+    ui: &mut egui::Ui,
+    expanded: &mut BTreeSet<String>,
+    key: &str,
+    title: &str,
+    choices: &[Choice],
+) -> Option<usize> {
+    ui.label(
+        egui::RichText::new(title.to_uppercase())
+            .small()
+            .weak()
+            .strong(),
+    );
+    let all = expanded.contains(key);
+    // Two over the limit are not worth a button.
+    let long = choices.len() > FIRST_VALUES + 2;
+    let mut clicked = None;
+    for (i, c) in choices.iter().enumerate() {
+        if long && !all && i >= FIRST_VALUES && !c.picked {
+            continue;
         }
+        if filter_row(ui, c).clicked() {
+            clicked = Some(i);
+        }
+    }
+    if long {
+        let text = if all {
+            "Show fewer".to_owned()
+        } else {
+            format!("Show all {}", choices.len())
+        };
+        if ui
+            .add(egui::Button::new(egui::RichText::new(text).small()).frame(false))
+            .on_hover_text(title)
+            .clicked()
+        {
+            if all {
+                expanded.remove(key);
+            } else {
+                expanded.insert(key.to_owned());
+            }
+        }
+    }
+    ui.add_space(10.0);
+    clicked
+}
+
+fn filter_row(ui: &mut egui::Ui, c: &Choice) -> egui::Response {
+    let h = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::click());
+    let count = fmt_count(c.count as u64);
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::CheckBox,
+            true,
+            c.picked,
+            format!("{} {count}", c.text),
+        )
+    });
+    let v = ui.style().interact_selectable(&resp, c.picked);
+    let p = ui.painter();
+    if resp.hovered() || resp.has_focus() || c.picked {
+        p.rect_filled(rect, 4.0, v.weak_bg_fill);
+    }
+    let tick = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 12.0, rect.center().y),
+        egui::vec2(12.0, 12.0),
+    );
+    let line = egui::Stroke::new(1.0, ui.visuals().weak_text_color());
+    p.rect_stroke(tick, 2.0, line, egui::StrokeKind::Inside);
+    if c.picked {
+        p.line(
+            vec![
+                tick.left_top() + egui::vec2(2.5, 6.0),
+                tick.left_top() + egui::vec2(5.0, 9.0),
+                tick.left_top() + egui::vec2(9.5, 3.0),
+            ],
+            egui::Stroke::new(1.6, v.text_color()),
+        );
+    }
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let number = p.layout_no_wrap(
+        count,
+        egui::TextStyle::Small.resolve(ui.style()),
+        ui.visuals().weak_text_color(),
+    );
+    let left = tick.right() + 7.0;
+    let room = (rect.right() - 6.0 - number.size().x - 8.0 - left).max(10.0);
+    let mut job = egui::text::LayoutJob::simple_singleline(c.text.clone(), font, v.text_color());
+    job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+    let name = p.layout_job(job);
+    let cut = name.elided;
+    p.galley(
+        egui::pos2(
+            rect.right() - 6.0 - number.size().x,
+            rect.center().y - number.size().y / 2.0,
+        ),
+        number,
+        ui.visuals().weak_text_color(),
+    );
+    p.galley(
+        egui::pos2(left, rect.center().y - name.size().y / 2.0),
+        name,
+        v.text_color(),
+    );
+    if cut {
+        resp.on_hover_text(&c.text)
+    } else {
+        resp
+    }
+}
+
+/// Where the filters go: a column at the left, or in a narrow window the
+/// whole page while "Filters" is on. True when they took the page.
+fn filters_place(
+    ui: &mut egui::Ui,
+    panel: &mut CatalogPanel,
+    id: &'static str,
+    mut show: impl FnMut(&mut egui::Ui, &mut CatalogPanel),
+) -> bool {
+    let list = |ui: &mut egui::Ui,
+                panel: &mut CatalogPanel,
+                show: &mut dyn FnMut(&mut egui::Ui, &mut CatalogPanel)| {
+        egui::ScrollArea::vertical()
+            .id_salt(id)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.add_space(6.0);
+                ui.spacing_mut().item_spacing.y = 1.0;
+                show(ui, panel);
+            });
+    };
+    if ui.available_width() >= NARROW {
+        egui::Panel::left(id)
+            .resizable(true)
+            .default_size(230.0)
+            .min_size(180.0)
+            .max_size(380.0)
+            .show(ui, |ui| list(ui, panel, &mut show));
+        return false;
+    }
+    if panel.filters_open {
+        egui::CentralPanel::default().show(ui, |ui| list(ui, panel, &mut show));
+    }
+    panel.filters_open
+}
+
+/// The button that shows the filters in a narrow window.
+fn filters_button(ui: &mut egui::Ui, panel: &mut CatalogPanel, window: f32, on: usize) {
+    if window >= NARROW {
+        return;
+    }
+    let text = match (panel.filters_open, on) {
+        (true, _) => "Show results".to_owned(),
+        (false, 0) => "Filters".to_owned(),
+        (false, n) => format!("Filters ({n})"),
+    };
+    if ui.button(text).clicked() {
+        panel.filters_open = !panel.filters_open;
     }
 }
 
@@ -1482,6 +1840,17 @@ fn chip(ui: &mut egui::Ui, text: &str, kind: Chip) {
         ),
         (Chip::Plain, _) => (ui.visuals().faint_bg_color, ui.visuals().text_color()),
     };
+    // A frame does not wrap by itself: start a new line when it is too wide.
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, fg)
+        .size()
+        .x
+        + 14.0;
+    if wide > ui.available_size_before_wrap().x && ui.cursor().left() > ui.max_rect().left() + 1.0 {
+        ui.end_row();
+    }
     egui::Frame::new()
         .fill(fill)
         .corner_radius(8.0)
@@ -1507,7 +1876,7 @@ fn entry_chips(ui: &mut egui::Ui, e: &Entry) {
         ui.spacing_mut().item_spacing.x = 4.0;
         match patina_catalog::search::loads(e) {
             "streams" => chip(ui, "Streams", Chip::Good),
-            _ => chip(ui, "Download only", Chip::Plain),
+            _ => chip(ui, "Downloads to open", Chip::Plain),
         }
         let class = patina_catalog::search::licence_class(&e.licence);
         let licence = if e.licence == "NOASSERTION" {
@@ -1542,15 +1911,17 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
         .into_iter()
         .cloned()
         .collect();
+    let window = ui.available_width();
     egui::Panel::top("catalog-search-bar").show(ui, |ui| {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.heading("Data catalog");
-            ui.add_space(12.0);
-            let w = (ui.available_width() - 150.0).max(220.0);
+            let picks = q.facets.values().map(|v| v.len()).sum();
+            filters_button(ui, panel, window, picks);
+            let w = (ui.available_width() - 120.0).max(80.0);
             ui.add(
                 egui::TextEdit::singleline(&mut panel.search)
-                    .hint_text("Search: breast, camelyon, organ:breast has:region-annotations")
+                    .hint_text("Search: breast, camelyon, organ:breast stain:ihc")
                     .desired_width(w),
             );
             if !panel.search.is_empty() && ui.button("Clear").clicked() {
@@ -1588,55 +1959,51 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
         }
         ui.add_space(6.0);
     });
-    egui::Panel::left("catalog-facets")
-        .resizable(false)
-        .default_size(220.0)
-        .show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt("catalog-facets")
-                .show(ui, |ui| {
-                    ui.add_space(6.0);
-                    for (f, values) in patina_catalog::facet_counts(entries, &q) {
-                        // Every entry in one state, or one source, says nothing.
-                        if values.len() < 2 && !values.iter().any(|c| c.picked) {
-                            continue;
-                        }
-                        ui.label(
-                            egui::RichText::new(f.title().to_uppercase())
-                                .small()
-                                .weak()
-                                .strong(),
-                        );
-                        for c in values {
-                            let text = format!("{}  {}", facet_value(f, &c.value), c.count);
-                            if ui.add(egui::Button::selectable(c.picked, text)).clicked() {
-                                let mut q2 = q.clone();
-                                if c.picked {
-                                    q2.unpick(f, &c.value);
-                                } else {
-                                    q2.pick(f, &c.value);
-                                }
-                                panel.search = q2.text();
-                            }
-                        }
-                        ui.add_space(10.0);
-                    }
-                });
-        });
+    let filters = |ui: &mut egui::Ui, panel: &mut CatalogPanel| {
+        for (f, values) in patina_catalog::facet_counts(entries, &q) {
+            // Every entry in one state, or one source, says nothing.
+            if values.len() < 2 && !values.iter().any(|c| c.picked) {
+                continue;
+            }
+            let choices: Vec<Choice> = values
+                .iter()
+                .map(|c| Choice {
+                    text: facet_value(f, &c.value),
+                    count: c.count,
+                    picked: c.picked,
+                })
+                .collect();
+            if let Some(i) = filter_list(ui, &mut panel.expanded, f.key(), f.title(), &choices) {
+                let mut q2 = q.clone();
+                if values[i].picked {
+                    q2.unpick(f, &values[i].value);
+                } else {
+                    q2.pick(f, &values[i].value);
+                }
+                panel.search = q2.text();
+            }
+        }
+    };
+    if filters_place(ui, panel, "catalog-facets", filters) {
+        return;
+    }
     let shown = panel
         .selected
         .as_ref()
         .and_then(|id| hits.iter().find(|e| &e.id == id))
         .or(hits.first())
+        .filter(|_| window >= WIDE)
         .cloned();
     if let Some(e) = &shown {
         egui::Panel::right("catalog-preview")
             .resizable(true)
             .default_size(330.0)
             .min_size(260.0)
+            .max_size((window * 0.4).max(260.0))
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("catalog-preview")
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
                         preview(ui, panel, e);
                     });
@@ -1657,6 +2024,7 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
         }
         egui::ScrollArea::vertical()
             .id_salt("catalog-results")
+            .auto_shrink([false, false])
             .show(ui, |ui| {
                 for e in &hits {
                     let on = shown.as_ref().is_some_and(|s| s.id == e.id);
@@ -1677,25 +2045,26 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
                     let r = frame
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(&e.title).strong());
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.label(
-                                            egui::RichText::new(format!(
-                                                "{} slides · {}",
-                                                e.slides,
-                                                gb(e.size_bytes)
-                                            ))
-                                            .small()
-                                            .weak(),
-                                        );
-                                    },
-                                );
-                            });
+                            ui.label(egui::RichText::new(&e.title).strong());
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} · {}",
+                                    e.count_text(),
+                                    gb(e.size_bytes)
+                                ))
+                                .small()
+                                .weak(),
+                            );
                             if !e.description.is_empty() {
-                                ui.label(egui::RichText::new(&e.description).small());
+                                // Two lines here; the rest is in the preview.
+                                let mut job = egui::text::LayoutJob::simple(
+                                    e.description.clone(),
+                                    egui::TextStyle::Small.resolve(ui.style()),
+                                    ui.visuals().text_color(),
+                                    ui.available_width(),
+                                );
+                                job.wrap.max_rows = 2;
+                                ui.label(job);
                             }
                             entry_chips(ui, e);
                         })
@@ -1704,7 +2073,7 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
                     if r.clicked() {
                         choose(panel, e);
                     }
-                    if r.double_clicked() {
+                    if r.double_clicked() || (r.clicked() && window < WIDE) {
                         choose(panel, e);
                         panel.dataset_open = true;
                     }
@@ -1712,6 +2081,14 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
                 }
             });
     });
+}
+
+/// Where a dataset's files are, in words.
+fn source_name(e: &Entry) -> String {
+    match e.source.adapter.as_str() {
+        "idc" => "the Imaging Data Commons".to_owned(),
+        _ => e.source_url(),
+    }
 }
 
 /// The right-hand summary of the highlighted dataset.
@@ -1731,10 +2108,15 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
         .show(ui, |ui| {
             let row = |ui: &mut egui::Ui, k: &str, v: String| {
                 ui.label(egui::RichText::new(k).weak());
-                ui.label(v);
+                ui.add(egui::Label::new(v).wrap());
                 ui.end_row();
             };
-            row(ui, "Slides", e.slides.to_string());
+            if e.slides > 0 {
+                row(ui, "Slides", fmt_count(e.slides));
+            }
+            if e.scans > 0 {
+                row(ui, "Scans", fmt_count(e.scans));
+            }
             row(ui, "Size", gb(e.size_bytes));
             row(ui, "Licence", e.licence.clone());
             if !e.organs.is_empty() {
@@ -1748,7 +2130,7 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
                 "Loads",
                 match patina_catalog::search::loads(e) {
                     "streams" => "streams from the source".into(),
-                    _ => "download only".into(),
+                    _ => "downloads to open".into(),
                 },
             );
             row(ui, "State", facet_value(Facet::State, &e.state));
@@ -1773,8 +2155,16 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
         ui.label(
             egui::RichText::new(format!(
                 "Slides stream from {}. Nothing is copied unless you choose Download.",
-                e.source_url()
+                source_name(e)
             ))
+            .small(),
+        );
+    }
+    if e.scans > 0 {
+        ui.label(
+            egui::RichText::new(
+                "A CT, MRI or PET scan is fetched when you open it, then shown in the slice viewer.",
+            )
             .small(),
         );
     }
@@ -1798,7 +2188,7 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
             egui::Button::new(egui::RichText::new("Open dataset").strong())
                 .min_size(egui::vec2(140.0, 28.0)),
         )
-        .on_hover_text("See its slides, then add them to a project or download them")
+        .on_hover_text("See its slides and scans; open, add or download them")
         .clicked()
     {
         choose(panel, e);
@@ -1824,66 +2214,29 @@ fn dataset_page(
     if !has_lock && !panel.busy() && panel.browse.auto_listed.insert(id.clone()) {
         panel.start_resolve(&e);
     }
-    let lock = panel.load_lock(&id, config).cloned();
-    let q = patina_catalog::SlideQuery::parse(&panel.filter);
-    let all_rows: Vec<patina_catalog::SlideRow> = lock
-        .as_ref()
-        .map(|l| patina_catalog::slide_rows(&e, l))
-        .unwrap_or_default();
-    let facets = patina_catalog::slide_facets(&all_rows);
-    let mut rows: Vec<patina_catalog::LockRow> = all_rows
+    let lock = panel.lock_arc(&id).cloned();
+    let page = lock.as_ref().map(|l| Page::get(panel, &e, l));
+    let rows: &[Row] = page.as_ref().map_or(&[], |p| &p.rows);
+    // What the actions act on: the ticked rows, else all shown.
+    let ticked = &panel.browse.ticked;
+    let chosen: Vec<&patina_catalog::LockRow> = rows
         .iter()
-        .filter(|r| panel.browse.labels.is_empty() || panel.browse.labels.contains(&r.lock.dataset))
-        .filter(|r| q.matches(r))
-        .map(|r| r.lock.clone())
+        .map(|r| &r.lock)
+        .filter(|r| ticked.is_empty() || ticked.contains(&r.key))
         .collect();
-    let b = &panel.browse;
-    let key = |r: &patina_catalog::LockRow| match b.sort {
-        SortBy::Case => (r.case.clone(), r.slide.clone(), 0),
-        SortBy::Slide => (r.slide.clone(), String::new(), 0),
-        SortBy::Label => (r.dataset.clone(), r.case.clone(), 0),
-        SortBy::Size => (String::new(), String::new(), r.size),
-    };
-    rows.sort_by_key(key);
-    if panel.browse.descending {
-        rows.reverse();
-    }
-    // What the actions act on: the ticked slides, else all shown.
-    let ticked: Vec<&patina_catalog::LockRow> = rows
-        .iter()
-        .filter(|r| panel.browse.ticked.contains(&r.key))
-        .collect();
-    let chosen: Vec<&patina_catalog::LockRow> = if ticked.is_empty() {
-        rows.iter().collect()
-    } else {
-        ticked
-    };
-    let chosen_bytes: u64 = chosen.iter().map(|r| r.size).sum();
-    let what = if panel.browse.ticked.is_empty() {
-        format!("{} slides", chosen.len())
-    } else {
-        format!("{} ticked slides", chosen.len())
-    };
+    let window = ui.available_width();
 
     // Bottom: the actions, always in view.
     egui::Panel::bottom("catalog-actions")
         .resizable(false)
         .show(ui, |ui| {
             ui.add_space(6.0);
-            action_bar(
-                ui,
-                panel,
-                &e,
-                lock.as_ref(),
-                &chosen,
-                chosen_bytes,
-                &what,
-                targets,
-            );
+            action_bar(ui, panel, &e, &chosen, targets);
             ui.add_space(4.0);
         });
 
-    egui::CentralPanel::default().show(ui, |ui| {
+    egui::Panel::top("catalog-dataset").show(ui, |ui| {
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui
                 .button("‹ Data catalog")
@@ -1892,7 +2245,9 @@ fn dataset_page(
             {
                 panel.dataset_open = false;
             }
-            ui.heading(&e.title);
+            let picks = patina_catalog::SlideQuery::parse(&panel.filter);
+            filters_button(ui, panel, window, usize::from(!picks.is_empty()));
+            ui.add(egui::Label::new(egui::RichText::new(&e.title).heading()).truncate());
         });
         ui.label(
             egui::RichText::new(format!(
@@ -1947,99 +2302,190 @@ fn dataset_page(
         } else if lock.is_none() && !panel.status.is_empty() {
             ui.colored_label(egui::Color32::from_rgb(220, 120, 60), &panel.status);
         }
-        let Some(lock) = &lock else { return };
-        ui.separator();
-        // Filters: search, label chips, grouping.
+        ui.add_space(4.0);
+    });
+    let Some(page) = &page else {
+        egui::CentralPanel::default().show(ui, |_| {});
+        return;
+    };
+    let took_page = !page.facets.is_empty()
+        && filters_place(ui, panel, "catalog-slide-filters", |ui, panel| {
+            slide_filters(ui, panel, &page.facets);
+        });
+    if took_page {
+        return;
+    }
+    egui::CentralPanel::default().show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut panel.filter)
                     .hint_text("Search, or organ:ovary objective:>=40 …")
-                    .desired_width(260.0),
+                    .desired_width(260.0_f32.min(ui.available_width())),
             );
-            let labels: std::collections::BTreeSet<String> = lock
-                .rows
-                .iter()
-                .filter(|r| r.role == "slide" && !r.dataset.is_empty())
-                .map(|r| r.dataset.clone())
-                .collect();
-            for l in &labels {
-                let on = panel.browse.labels.contains(l);
-                let n = lock
-                    .rows
-                    .iter()
-                    .filter(|r| r.role == "slide" && &r.dataset == l)
-                    .count();
-                if ui
-                    .selectable_label(on, format!("{} {n}", dataset_name(l)))
-                    .clicked()
-                {
-                    if on {
-                        panel.browse.labels.remove(l);
-                    } else {
-                        panel.browse.labels.insert(l.clone());
-                    }
-                }
+            if !panel.filter.is_empty() && ui.button("Clear").clicked() {
+                panel.filter.clear();
             }
-            ui.separator();
             ui.checkbox(&mut panel.browse.group_by_case, "Group by case");
-            let cases: std::collections::BTreeSet<&str> =
-                rows.iter().map(|r| r.case.as_str()).collect();
             ui.label(
                 egui::RichText::new(format!(
-                    "{} slides, {} cases, {}",
-                    rows.len(),
-                    cases.len(),
-                    gb(rows.iter().map(|r| r.size).sum())
+                    "{}, {} {}, {}",
+                    counts(page.slides, page.scans),
+                    fmt_count(page.cases as u64),
+                    if page.cases == 1 { "case" } else { "cases" },
+                    gb(page.bytes)
                 ))
                 .weak(),
             );
         });
-        field_choices(ui, panel, &facets);
-        layer_ticks(ui, panel, &e, lock);
+        layer_ticks(ui, panel, &e, page);
         ui.add_space(2.0);
-        slide_table(ui, panel, &rows);
+        slide_table(ui, panel, page, config, &id);
     });
 }
 
-/// A row per field worth choosing by (from the slide table: organ,
-/// fixative, objective, …), its values as chips with counts; a click adds
-/// or removes `field:value` in the search box. Label has its own chips.
-fn field_choices(
-    ui: &mut egui::Ui,
-    panel: &mut CatalogPanel,
-    facets: &[(String, Vec<(String, usize)>)],
-) {
-    let q = patina_catalog::SlideQuery::parse(&panel.filter);
-    for (field, values) in facets.iter().filter(|(f, _)| f != "label") {
-        ui.horizontal_wrapped(|ui| {
-            let mut name = field.clone();
-            if let Some(c) = name.get_mut(..1) {
-                c.make_ascii_uppercase();
+/// One row of the slide table.
+struct Row {
+    lock: patina_catalog::LockRow,
+    /// What it is: "CT · chest · 133 images", or a slide's stain and organ.
+    detail: String,
+}
+
+/// A field's name and its values with counts.
+type Field = (String, Vec<(String, usize)>);
+
+/// What the dataset page shows, worked out once per lock, filter and sort:
+/// the largest datasets have tens of thousands of rows.
+#[derive(Clone)]
+struct Page {
+    lock: Arc<Lock>,
+    filter: String,
+    sort: (SortBy, bool),
+    /// Fields worth choosing by, with their values and counts.
+    facets: Arc<Vec<Field>>,
+    rows: Arc<Vec<Row>>,
+    slides: usize,
+    scans: usize,
+    cases: usize,
+    bytes: u64,
+    labels: bool,
+    /// Slides in the dataset, and how many each annotation layer covers.
+    all_slides: usize,
+    coverage: Vec<usize>,
+}
+
+impl Page {
+    fn get(panel: &mut CatalogPanel, e: &Entry, lock: &Arc<Lock>) -> Page {
+        let sort = (panel.browse.sort, panel.browse.descending);
+        if let Some(p) = &panel.page
+            && Arc::ptr_eq(&p.lock, lock)
+            && p.filter == panel.filter
+            && p.sort == sort
+        {
+            return p.clone();
+        }
+        let page = Page::new(e, lock, &panel.filter, sort);
+        panel.page = Some(page.clone());
+        page
+    }
+
+    fn new(e: &Entry, lock: &Arc<Lock>, filter: &str, sort: (SortBy, bool)) -> Page {
+        let q = patina_catalog::SlideQuery::parse(filter);
+        let all = patina_catalog::slide_rows(e, lock);
+        let facets = patina_catalog::slide_facets(&all);
+        let detail = |r: &patina_catalog::SlideRow| {
+            let field = |k| r.get(k).filter(|v: &&str| !v.is_empty());
+            let mut parts: Vec<String> = Vec::new();
+            if r.lock.role == "series" {
+                parts.extend(
+                    field("modality").map(|m| if m == "MR" { "MRI" } else { m }.to_owned()),
+                );
+                parts.extend(field("organ").map(str::to_owned));
+                parts.extend(field("images").map(|n| format!("{n} images")));
+            } else {
+                parts.extend(field("stain").map(str::to_owned));
+                parts.extend(field("organ").map(str::to_owned));
             }
-            ui.label(egui::RichText::new(name).strong());
-            for (v, n) in values {
-                if ui
-                    .selectable_label(q.has(field, v), format!("{v} {n}"))
-                    .on_hover_text(format!("Only slides with {field} {v} (again to undo)"))
-                    .clicked()
-                {
-                    panel.filter = patina_catalog::SlideQuery::toggle(&panel.filter, field, v);
-                }
+            parts.join(" · ")
+        };
+        let mut rows: Vec<Row> = all
+            .iter()
+            .filter(|r| q.matches(r))
+            .map(|r| Row {
+                lock: r.lock.clone(),
+                detail: detail(r),
+            })
+            .collect();
+        rows.sort_by(|a, b| {
+            let (a, b) = (&a.lock, &b.lock);
+            match sort.0 {
+                SortBy::Case => (&a.case, &a.slide).cmp(&(&b.case, &b.slide)),
+                SortBy::Slide => a.slide.cmp(&b.slide),
+                SortBy::Label => (&a.dataset, &a.case).cmp(&(&b.dataset, &b.case)),
+                SortBy::Size => a.size.cmp(&b.size),
             }
         });
+        if sort.1 {
+            rows.reverse();
+        }
+        let scans = rows.iter().filter(|r| r.lock.role == "series").count();
+        let cases: BTreeSet<&str> = rows.iter().map(|r| r.lock.case.as_str()).collect();
+        Page {
+            lock: lock.clone(),
+            filter: filter.to_owned(),
+            sort,
+            slides: rows.len() - scans,
+            scans,
+            cases: cases.len(),
+            bytes: rows.iter().map(|r| r.lock.size).sum(),
+            labels: all.iter().any(|r| !r.lock.dataset.is_empty()),
+            all_slides: lock.slide_totals().0,
+            coverage: e.layers.iter().map(|l| l.coverage(lock)).collect(),
+            facets: Arc::new(facets),
+            rows: Arc::new(rows),
+        }
+    }
+}
+
+/// The dataset page's filters: a list per field worth choosing by (from the
+/// slide table: organ, fixative, objective, …). A click adds or removes
+/// `field:value` in the search box.
+fn slide_filters(ui: &mut egui::Ui, panel: &mut CatalogPanel, facets: &[Field]) {
+    let q = patina_catalog::SlideQuery::parse(&panel.filter);
+    for (field, values) in facets {
+        let title = match field.as_str() {
+            "modality" => "Image type".to_owned(),
+            "mpp" => "Microns per pixel".to_owned(),
+            f => sentence(f),
+        };
+        let choices: Vec<Choice> = values
+            .iter()
+            .map(|(v, n)| Choice {
+                text: match (field.as_str(), v.as_str()) {
+                    ("label", v) => dataset_name(v),
+                    ("modality", "MR") => "MRI".to_owned(),
+                    (_, v) => sentence(v),
+                },
+                count: *n,
+                picked: q.has(field, v),
+            })
+            .collect();
+        let key = format!("slides/{field}");
+        if let Some(i) = filter_list(ui, &mut panel.expanded, &key, &title, &choices) {
+            panel.filter = patina_catalog::SlideQuery::toggle(&panel.filter, field, &values[i].0);
+        }
     }
 }
 
 /// The dataset's annotation layers, ticked to come with Add: title, who
 /// made them and how many of the slides they cover.
-fn layer_ticks(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry, lock: &Lock) {
+fn layer_ticks(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry, page: &Page) {
     if e.layers.is_empty() {
         return;
     }
-    let slides = lock.rows.iter().filter(|r| r.role == "slide").count();
+    let slides = page.all_slides;
     ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new("Annotation layers").strong());
-        for l in &e.layers {
+        for (l, covered) in e.layers.iter().zip(&page.coverage) {
             let tag = l.tag(&e.id);
             let mut on = !panel.browse.layers_off.contains(&tag);
             let r = ui
@@ -2058,9 +2504,8 @@ fn layer_ticks(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry, lock: &Lo
             }
             ui.label(
                 egui::RichText::new(format!(
-                    "{} · {} of {slides} slides",
-                    l.maker,
-                    l.coverage(lock)
+                    "{} · {covered} of {slides} slides",
+                    l.maker
                 ))
                 .small()
                 .weak(),
@@ -2071,45 +2516,106 @@ fn layer_ticks(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry, lock: &Lo
 
 const W_TICK: f32 = 22.0;
 const W_OPEN: f32 = 52.0;
-const W_CASE: f32 = 120.0;
 const W_LABEL: f32 = 90.0;
 const W_SIZE: f32 = 72.0;
 
-fn slide_table(ui: &mut egui::Ui, panel: &mut CatalogPanel, rows: &[patina_catalog::LockRow]) {
+/// Column widths for the room there is: the size column goes first as the
+/// table narrows, then the details.
+#[derive(Clone, Copy)]
+struct Columns {
+    case: f32,
+    slide: f32,
+    label: f32,
+    detail: f32,
+    size: f32,
+}
+
+impl Columns {
+    fn fit(room: f32, labels: bool, gap: f32) -> Self {
+        let size = if room > 480.0 { W_SIZE } else { 0.0 };
+        let label = if labels && room > 420.0 { W_LABEL } else { 0.0 };
+        // Six gaps between the columns, and the scroll bar.
+        let left = room - W_TICK - W_OPEN - size - label - 6.0 * gap - 14.0;
+        let detail = if left > 380.0 { left * 0.4 } else { 0.0 };
+        let names = left - detail;
+        Self {
+            case: (names * 0.4).clamp(60.0, 220.0),
+            slide: (names - (names * 0.4).clamp(60.0, 220.0)).max(60.0),
+            label,
+            detail,
+            size,
+        }
+    }
+}
+
+fn slide_table(
+    ui: &mut egui::Ui,
+    panel: &mut CatalogPanel,
+    page: &Page,
+    config: Option<&std::path::Path>,
+    id: &str,
+) {
+    let rows: &[Row] = &page.rows;
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 8.0;
-    let slide_w = |ui: &egui::Ui| {
-        (ui.available_width() - W_TICK - W_OPEN - W_CASE - W_LABEL - W_SIZE - 40.0).max(160.0)
+    let gap = ui.spacing().item_spacing.x;
+    let col = Columns::fit(ui.available_width(), page.labels, gap);
+    // Text at the left of its column, cut short if it must.
+    let cell = |ui: &mut egui::Ui, w: f32, text: egui::RichText| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(w, row_h),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(w);
+                ui.add(egui::Label::new(text).truncate())
+            },
+        )
+        .inner
     };
     // Header: tick all, and sortable columns.
     ui.horizontal(|ui| {
-        let all = !rows.is_empty() && rows.iter().all(|r| panel.browse.ticked.contains(&r.key));
+        let all = !rows.is_empty()
+            && rows
+                .iter()
+                .all(|r| panel.browse.ticked.contains(&r.lock.key));
         let mut a = all;
         if ui
             .add_sized([W_TICK, row_h], egui::Checkbox::without_text(&mut a))
-            .on_hover_text("Tick every slide shown")
+            .on_hover_text("Tick every row shown")
             .changed()
         {
             for r in rows {
                 if a {
-                    panel.browse.ticked.insert(r.key.clone());
+                    panel.browse.ticked.insert(r.lock.key.clone());
                 } else {
-                    panel.browse.ticked.remove(&r.key);
+                    panel.browse.ticked.remove(&r.lock.key);
                 }
             }
         }
-        let sw = slide_w(ui);
         let mut head = |ui: &mut egui::Ui, title: &str, by: SortBy, w: f32| {
+            if w == 0.0 {
+                return;
+            }
             let b = &mut panel.browse;
             let arrow = if b.sort == by {
                 if b.descending { " ▼" } else { " ▲" }
             } else {
                 ""
             };
-            let r = ui.add_sized(
-                [w, row_h],
-                egui::Button::new(egui::RichText::new(format!("{title}{arrow}")).strong())
-                    .frame(false),
-            );
+            let r = ui
+                .allocate_ui_with_layout(
+                    egui::vec2(w, row_h),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(w);
+                        ui.add(
+                            egui::Button::new(
+                                egui::RichText::new(format!("{title}{arrow}")).strong(),
+                            )
+                            .frame(false),
+                        )
+                    },
+                )
+                .inner;
             if r.clicked() {
                 if b.sort == by {
                     b.descending = !b.descending;
@@ -2119,20 +2625,31 @@ fn slide_table(ui: &mut egui::Ui, panel: &mut CatalogPanel, rows: &[patina_catal
                 }
             }
         };
-        head(ui, "Case", SortBy::Case, W_CASE);
-        head(ui, "Slide", SortBy::Slide, sw);
-        head(ui, "Label", SortBy::Label, W_LABEL);
-        head(ui, "Size", SortBy::Size, W_SIZE);
+        head(ui, "Case", SortBy::Case, col.case);
+        let name = match (page.slides, page.scans) {
+            (_, 0) => "Slide",
+            (0, _) => "Scan",
+            _ => "Slide or scan",
+        };
+        head(ui, name, SortBy::Slide, col.slide);
+        head(ui, "Label", SortBy::Label, col.label);
+        if col.detail > 0.0 {
+            cell(ui, col.detail, egui::RichText::new("Details").strong());
+        }
+        head(ui, "Size", SortBy::Size, col.size);
     });
     ui.separator();
+    if rows.is_empty() {
+        ui.label("Nothing matches. Remove a filter or try other words.");
+    }
+    let busy = panel.browse.job.is_some();
     egui::ScrollArea::vertical()
         .id_salt("catalog-slides")
         .auto_shrink([false, false])
         .show_rows(ui, row_h, rows.len(), |ui, range| {
-            let sw = slide_w(ui);
             for i in range {
-                let r = &rows[i];
-                let first_of_case = i == 0 || rows[i - 1].case != r.case;
+                let r = &rows[i].lock;
+                let first_of_case = i == 0 || rows[i - 1].lock.case != r.case;
                 ui.horizontal(|ui| {
                     let mut t = panel.browse.ticked.contains(&r.key);
                     if ui
@@ -2153,30 +2670,56 @@ fn slide_table(ui: &mut egui::Ui, panel: &mut CatalogPanel, rows: &[patina_catal
                     } else {
                         egui::RichText::new("  ″").weak()
                     };
-                    ui.add_sized([W_CASE, row_h], egui::Label::new(case).truncate());
-                    ui.add_sized([sw, row_h], egui::Label::new(&r.slide).truncate())
-                        .on_hover_text(format!("{}\n{}", r.key, r.url));
-                    ui.add_sized(
-                        [W_LABEL, row_h],
-                        egui::Label::new(dataset_name(&r.dataset)).truncate(),
-                    );
-                    ui.add_sized([W_SIZE, row_h], egui::Label::new(gb(r.size)));
-                    let stream = r.action == "stream";
+                    cell(ui, col.case, case);
+                    cell(ui, col.slide, egui::RichText::new(&r.slide))
+                        .on_hover_text(format!("{}\n{}\n{}", r.slide, r.key, r.url));
+                    if col.label > 0.0 {
+                        cell(ui, col.label, dataset_name(&r.dataset).into());
+                    }
+                    if col.detail > 0.0 {
+                        cell(ui, col.detail, egui::RichText::new(&rows[i].detail).weak());
+                    }
+                    if col.size > 0.0 {
+                        cell(ui, col.size, gb(r.size).into());
+                    }
+                    let scan = r.role == "series";
+                    let opens = if scan { !busy } else { r.action == "stream" };
+                    let hint = if scan && busy {
+                        "Wait for the running job, or stop it".to_owned()
+                    } else if scan {
+                        format!(
+                            "Fetch this scan ({}) and open it in the slice viewer",
+                            gb(r.size)
+                        )
+                    } else if opens {
+                        "Open this slide, streamed from the source".to_owned()
+                    } else {
+                        "This file is download-only".to_owned()
+                    };
                     if ui
-                        .add_enabled(stream, egui::Button::new("Open").small())
-                        .on_hover_text(if stream {
-                            "Open this slide, streamed from the source"
-                        } else {
-                            "This file is download-only"
-                        })
+                        .add_enabled(opens, egui::Button::new("Open").small())
+                        .on_hover_text(hint)
                         .clicked()
                     {
-                        panel.want_open = Some(r.url.clone());
+                        if scan {
+                            let dir = scans_dir(config, id);
+                            match (fetched(r, &dir), patina_catalog::check_space(r.size, &dir)) {
+                                (Some(p), _) => {
+                                    panel.want_open = Some(p.to_string_lossy().into_owned());
+                                }
+                                (None, Err(e)) => panel.browse.message = Some(Err(e)),
+                                (None, Ok(_)) => {
+                                    panel.start_scan(r.clone(), dir);
+                                }
+                            }
+                        } else {
+                            panel.want_open = Some(r.url.clone());
+                        }
                     }
                 });
                 if panel.browse.group_by_case
                     && panel.browse.sort == SortBy::Case
-                    && rows.get(i + 1).is_some_and(|n| n.case != r.case)
+                    && rows.get(i + 1).is_some_and(|n| n.lock.case != r.case)
                 {
                     // A thin rule between cases.
                     let y = ui.cursor().top();
@@ -2190,19 +2733,29 @@ fn slide_table(ui: &mut egui::Ui, panel: &mut CatalogPanel, rows: &[patina_catal
         });
 }
 
-#[allow(clippy::too_many_arguments)]
 fn action_bar(
     ui: &mut egui::Ui,
     panel: &mut CatalogPanel,
     e: &Entry,
-    lock: Option<&Lock>,
     chosen: &[&patina_catalog::LockRow],
-    chosen_bytes: u64,
-    what: &str,
     targets: &Targets,
 ) {
     let busy = panel.browse.job.is_some();
-    let ready = lock.is_some() && !chosen.is_empty() && !busy;
+    let ready = !chosen.is_empty() && !busy;
+    let chosen_bytes: u64 = chosen.iter().map(|r| r.size).sum();
+    let ticked = if panel.browse.ticked.is_empty() {
+        ""
+    } else {
+        "ticked "
+    };
+    let scans = chosen.iter().filter(|r| r.role == "series").count();
+    let what = format!("{ticked}{}", counts(chosen.len() - scans, scans));
+    let streams: Vec<&patina_catalog::LockRow> = chosen
+        .iter()
+        .copied()
+        .filter(|r| r.action == "stream")
+        .collect();
+    let what_added = format!("{ticked}{}", counts(streams.len(), 0));
     // Where Add puts slides.
     let here_label = match &targets.project {
         Some((name, source)) => format!("Open project: {name} ({source})"),
@@ -2227,10 +2780,20 @@ fn action_bar(
                 .map_or(url.as_str(), |s| s.name.as_str())
         ),
     };
-    ui.horizontal(|ui| {
+    if streams.is_empty() && scans > 0 {
+        ui.label(
+            egui::RichText::new(
+                "Open a scan to see it in the slice viewer. Projects hold slides, so scans cannot be added to one from here yet.",
+            )
+            .small()
+            .weak(),
+        );
+    } else {
+        ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new("Add to").strong());
         egui::ComboBox::from_id_salt("catalog-target")
-            .width(300.0)
+            .width(300.0_f32.min(ui.available_width() - 20.0))
+            .truncate()
             .selected_text(target_label)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut panel.browse.target, Some(AddTarget::Here), here_label.clone());
@@ -2246,9 +2809,8 @@ fn action_bar(
             ui.label("named");
             ui.add(egui::TextEdit::singleline(&mut panel.browse.project_name).desired_width(220.0));
         }
-        let streams: Vec<&&patina_catalog::LockRow> = chosen.iter().filter(|r| r.action == "stream").collect();
         if ui
-            .add_enabled(ready && !streams.is_empty(), egui::Button::new(format!("Add {what}")))
+            .add_enabled(ready && !streams.is_empty(), egui::Button::new(format!("Add {what_added}")))
             .on_hover_text("Each slide keeps the catalog's case, label, stain and licence as key-values, and goes into a dataset per label")
             .clicked()
         {
@@ -2269,26 +2831,31 @@ fn action_bar(
         ui.checkbox(&mut panel.browse.phi_check, "Scan for PHI as they load")
             .on_hover_text("Off by default: a public dataset's slides were released by their publisher, so they are marked public source instead of checked. Tick to run Patina's PHI check on each slide as it is added.");
     });
-    ui.label(
-        egui::RichText::new(format!(
-            "Streams from {}: nothing is copied, so this takes no disk space.{}",
-            e.source_url(),
-            if targets.servers.is_empty() {
-                " Sign in to a server (File > Servers) to add there."
-            } else {
-                ""
-            }
-        ))
-        .small()
-        .weak(),
-    );
+        ui.label(
+            egui::RichText::new(format!(
+                "Slides stream from {}: nothing is copied, so this takes no disk space.{}{}",
+                source_name(e),
+                if scans > 0 {
+                    " Scans are left out: projects hold slides."
+                } else {
+                    ""
+                },
+                if targets.servers.is_empty() {
+                    " Sign in to a server (File > Servers) to add there."
+                } else {
+                    ""
+                }
+            ))
+            .small()
+            .weak(),
+        );
+    }
     ui.add_space(4.0);
     // Download, with the space check before it can start.
     let dir = panel.browse.download_dir.clone();
-    let need = dir.as_deref().map(|d| {
-        let rows: Vec<&patina_catalog::LockRow> = chosen.to_vec();
-        patina_catalog::bytes_needed(&rows, d)
-    });
+    let need = dir
+        .as_deref()
+        .map(|d| panel.browse.space_needed(chosen, chosen_bytes, d));
     let space = match (&dir, need) {
         (Some(d), Some(n)) => Some(patina_catalog::check_space(n, d)),
         _ => None,
@@ -2307,7 +2874,7 @@ fn action_bar(
         }
         ui.add(egui::Label::new(egui::RichText::new(folder).monospace()).truncate());
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let fits = matches!(space, Some(Ok(_)));
         if ui
             .add_enabled(ready && fits, egui::Button::new(format!("Download {what} ({})", gb(chosen_bytes))))
@@ -2332,28 +2899,10 @@ fn action_bar(
     });
     // A running job, or the last one's outcome.
     if let Some(job) = &panel.browse.job {
-        let p = job.snapshot();
-        let mut done = p.done;
-        if p.bytes
-            && let Some(cur) = &p.current
-        {
-            let mut part = cur.clone().into_os_string();
-            part.push(".part");
-            done += std::fs::metadata(PathBuf::from(part)).map_or(0, |m| m.len());
-        }
-        let frac = if p.total == 0 {
-            0.0
-        } else {
-            done as f32 / p.total as f32
-        };
-        let text = if p.bytes {
-            format!("{}: {} of {}", job.label, gb(done), gb(p.total))
-        } else {
-            format!("{}: {done} of {}", job.label, p.total)
-        };
+        let (frac, text) = job.shown();
         ui.horizontal(|ui| {
             ui.add(
-                egui::ProgressBar::new(frac.clamp(0.0, 1.0))
+                egui::ProgressBar::new(frac)
                     .text(text)
                     .desired_width(ui.available_width() - 80.0),
             );

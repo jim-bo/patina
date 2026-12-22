@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "pdxnet"
+version = "idc-v26"
+title = "PDXNet: patient-derived xenografts"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=pdxnet"
+citation = "IDC collection PDXNet, doi:10.5281/zenodo.16967600"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 919
+scans = 0
+size_bytes = 125612611930
+description = "919 slides from 919 subjects. Human tumours grown in mice. IDC collection PDXNet."
+organs = ["colon", "pancreas", "lung", "soft tissue", "bladder", "head and neck", "rectum", "skin", "uterus", "bone", "small intestine", "ovary", "prostate", "cervix", "thyroid", "vagina", "adrenal gland"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "pdxnet"
+table = "pdxnet.tsv"

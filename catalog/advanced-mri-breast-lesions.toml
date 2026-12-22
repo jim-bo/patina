@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "advanced-mri-breast-lesions"
+version = "idc-v26"
+title = "Advanced breast MRI of lesions"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=advanced_mri_breast_lesions"
+citation = "IDC collection Advanced-MRI-Breast-Lesions, doi:10.7937/c7x1-yn57"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR"]
+stains = []
+slides = 0
+scans = 6089
+size_bytes = 625732923524
+description = "6,089 MR scans from 632 patients. IDC collection Advanced-MRI-Breast-Lesions."
+organs = ["breast"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "advanced_mri_breast_lesions"
+table = "advanced-mri-breast-lesions.tsv"
