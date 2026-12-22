@@ -144,15 +144,43 @@ restart: finished jobs stay listed, jobs waiting for a worker keep waiting,
 and cell detection the server was running itself starts again (other jobs
 fail with a note to start them again).
 
+### On a Slurm cluster
+
+On a cluster, run the worker on a login node with `--slurm`. It claims jobs
+the same way, but runs each one as a Slurm batch job, so the work happens on
+a compute node next to the cluster's storage:
+
+```sh
+PATINA_TOKEN=... patina-server worker --server https://patina.example.org \
+  --storage /shared/patina/storage.toml --models /shared/patina/models \
+  --slurm --spool /shared/patina/spool \
+  --sbatch-args "--partition gpu --gres gpu:1 --time 2:00:00" \
+  --wrap-with "apptainer exec --nv /shared/patina/patina.sif"
+```
+
+For each job the worker writes the job's details to the spool folder (which
+the compute nodes must also see) and submits `patina-server worker exec`
+with `sbatch`, inside the `--wrap-with` command if one is given. The token
+reaches the batch job only through its environment, never a file, so
+`--export=NONE` in `--sbatch-args` would leave it without one. While the job
+waits in Slurm's queue, people see "Waiting in the Slurm queue as job N", and
+cancelling the Patina job cancels it there (`scancel`). Once it runs, the
+batch job reports its own progress. A batch job that ends without sending
+results fails the Patina job, with the end of its log. `--max-jobs` (default
+4) caps how many batch jobs are submitted at once.
+
+`scripts/slurm-test-cluster.sh` starts a one-node Slurm cluster on an Ubuntu
+computer, and `PATINA_TEST_SLURM=1 cargo test -p patina-server --test slurm`
+runs a job through it. CI does both.
+
 The protocol is in [`crates/patina-server/src/worker.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-server/src/worker.rs)
 and the API reference (`/api/v1/worker/...`).
 
 ## Not yet
 
 Storage locations and workers are the first steps of the plan for
-institutional storage and compute. Still to come: submitting worker jobs to
-a Slurm cluster (one batch job per Patina job, in an Apptainer image),
-placement rules that choose where a job runs, studies that limit which
-locations their members may use, Google Cloud Storage and Azure Blob
+institutional storage and compute. Still to come: GPU inference in the
+worker, slurmrestd as well as `sbatch`, placement rules that choose where a
+job runs, studies that limit which locations their members may use, Google Cloud Storage and Azure Blob
 locations, and credentials delegated per person rather than one key per
 location.

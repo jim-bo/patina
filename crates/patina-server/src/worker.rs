@@ -294,7 +294,20 @@ Options:
   --models DIR     detection models (default: PATINA_MODELS, else ./models)
   --once           run at most one job, then stop
   --poll SECS      seconds between asks when there is nothing to do (default 10)
-  --ca-cert FILE   PEM certificate of the server's own CA, if it has one";
+  --ca-cert FILE   PEM certificate of the server's own CA, if it has one
+
+On a cluster login node, add --slurm: each job then runs as a Slurm batch
+job (on a compute node, which reads the slide from the cluster's storage)
+rather than on this computer.
+
+  --slurm              submit each job with sbatch
+  --sbatch-args ARGS   more sbatch options, such as \"--partition gpu --gres gpu:1\"
+  --wrap-with CMD      run the job inside CMD, such as
+                       \"apptainer exec --nv /opt/patina/patina.sif\"
+  --spool DIR          a folder the compute nodes also see, for each job's
+                       details and log (default ./patina-spool)
+  --max-jobs N         Slurm jobs submitted at once (default 4)
+  --exe PATH           the patina-server the compute nodes run (default: this one)";
 
 /// How a worker runs.
 pub struct WorkerOptions {
@@ -307,6 +320,8 @@ pub struct WorkerOptions {
     pub ca_cert: Option<PathBuf>,
     /// The locations to claim jobs for; every one set up here if empty.
     pub locations: Vec<String>,
+    /// Run each job as a Slurm batch job instead of here.
+    pub slurm: Option<crate::slurm::SlurmOptions>,
 }
 
 /// `patina-server worker ...`.
@@ -322,6 +337,18 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut once = false;
     let mut poll = 10u64;
     let mut ca_cert = None;
+    let mut slurm = false;
+    let mut sbatch_args = String::new();
+    let mut wrap_with = String::new();
+    let mut spool = PathBuf::from("patina-spool");
+    let mut max_jobs = 4usize;
+    let mut exe = None;
+    if args.first().map(String::as_str) == Some("exec") {
+        let file = args
+            .get(1)
+            .ok_or_else(|| format!("exec needs a file\n\n{USAGE}"))?;
+        return crate::slurm::exec(std::path::Path::new(file));
+    }
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = || {
@@ -341,6 +368,16 @@ pub fn main(args: &[String]) -> Result<(), String> {
                     .map_err(|_| "--poll takes whole seconds".to_owned())?;
             }
             "--ca-cert" => ca_cert = Some(PathBuf::from(value()?)),
+            "--slurm" => slurm = true,
+            "--sbatch-args" => sbatch_args = value()?,
+            "--wrap-with" => wrap_with = value()?,
+            "--spool" => spool = PathBuf::from(value()?),
+            "--max-jobs" => {
+                max_jobs = value()?
+                    .parse()
+                    .map_err(|_| "--max-jobs takes a whole number".to_owned())?;
+            }
+            "--exe" => exe = Some(PathBuf::from(value()?)),
             other => return Err(format!("unknown option {other}\n\n{USAGE}")),
         }
     }
@@ -357,7 +394,8 @@ pub fn main(args: &[String]) -> Result<(), String> {
     if let Some(v) = std::env::var_os("PATINA_MODELS") {
         dirs.extend(std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()));
     }
-    dirs.push(models.unwrap_or_else(|| PathBuf::from("models")));
+    let models = models.unwrap_or_else(|| PathBuf::from("models"));
+    dirs.push(models.clone());
     let detectors = patina_analysis::detectors_in(&dirs);
     let name = name
         .or_else(|| std::env::var("HOSTNAME").ok())
@@ -376,6 +414,25 @@ pub fn main(args: &[String]) -> Result<(), String> {
         poll: Duration::from_secs(poll.max(1)),
         ca_cert,
         locations: Vec::new(),
+        slurm: if slurm {
+            let exe = match exe {
+                Some(e) => e,
+                None => std::env::current_exe().map_err(|e| format!("this program's path: {e}"))?,
+            };
+            Some(crate::slurm::SlurmOptions {
+                sbatch_args: sbatch_args.split_whitespace().map(str::to_owned).collect(),
+                wrap_with: wrap_with.split_whitespace().map(str::to_owned).collect(),
+                spool: std::path::absolute(&spool)
+                    .map_err(|e| format!("{}: {e}", spool.display()))?,
+                max_jobs: max_jobs.max(1),
+                exe,
+                storage: std::path::absolute(&storage)
+                    .map_err(|e| format!("{}: {e}", storage.display()))?,
+                models: std::path::absolute(&models).ok(),
+            })
+        } else {
+            None
+        },
     };
     run(&opts, &detectors, &AtomicBool::new(false))
 }
@@ -386,7 +443,7 @@ pub fn run(
     detectors: &[Arc<dyn Detector>],
     stop: &AtomicBool,
 ) -> Result<(), String> {
-    let client = Client::new(opts)?;
+    let client = Client::new(&opts.server, &opts.token, opts.ca_cert.as_deref())?;
     let locations: Vec<String> = if opts.locations.is_empty() {
         patina_slide::locations::all()
             .iter()
@@ -405,6 +462,9 @@ pub fn run(
         opts.name,
         opts.server
     );
+    if let Some(slurm) = &opts.slurm {
+        return crate::slurm::run(&client, opts, slurm, &locations, &ids, stop);
+    }
     while !stop.load(Ordering::Relaxed) {
         let claimed = client.post_json(
             "/api/v1/worker/claim",
@@ -420,7 +480,7 @@ pub fn run(
         }
         let id = job["id"].as_str().unwrap_or_default().to_owned();
         log::info!("job {id}: {}", job["label"].as_str().unwrap_or("?"));
-        match run_detect(&client, opts, job, detectors) {
+        match run_detect(&client, &opts.name, job, detectors) {
             Ok(n) => log::info!("job {id}: sent {n} objects"),
             Err(e) => {
                 log::warn!("job {id}: {e}");
@@ -440,9 +500,9 @@ pub fn run(
 }
 
 /// Run one claimed detection job; returns how many objects were sent.
-fn run_detect(
+pub(crate) fn run_detect(
     client: &Client,
-    opts: &WorkerOptions,
+    name: &str,
     job: &Value,
     detectors: &[Arc<dyn Detector>],
 ) -> Result<usize, String> {
@@ -480,7 +540,7 @@ fn run_detect(
             client.clone(),
             progress.clone(),
             finished.clone(),
-            opts.name.clone(),
+            name.to_owned(),
             id.clone(),
         );
         std::thread::spawn(move || {
@@ -517,13 +577,13 @@ fn run_detect(
     dets.append(&out.columns, out.rows);
     let mut run = out.run;
     if let Some(o) = run.as_object_mut() {
-        o.insert("worker".into(), json!(opts.name));
+        o.insert("worker".into(), json!(name));
     }
     dets.runs.push(run);
     client.post_bytes(
         &format!(
             "/api/v1/worker/jobs/{id}/detections?name={}",
-            urlencode(&opts.name)
+            urlencode(name)
         ),
         dets.encode(),
     )?;
@@ -544,16 +604,20 @@ fn urlencode(s: &str) -> String {
 
 /// The worker's side of the API.
 #[derive(Clone)]
-struct Client {
+pub(crate) struct Client {
     agent: ureq::Agent,
     base: String,
     auth: String,
 }
 
 impl Client {
-    fn new(opts: &WorkerOptions) -> Result<Self, String> {
+    pub(crate) fn new(
+        server: &str,
+        token: &str,
+        ca_cert: Option<&std::path::Path>,
+    ) -> Result<Self, String> {
         use ureq::tls::{Certificate, RootCerts, TlsConfig};
-        let pem = match &opts.ca_cert {
+        let pem = match ca_cert {
             Some(p) => Some(std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?),
             None => None,
         };
@@ -578,8 +642,8 @@ impl Client {
             .into();
         Ok(Self {
             agent,
-            base: opts.server.trim_end_matches('/').to_owned(),
-            auth: format!("Bearer {}", opts.token.trim()),
+            base: server.trim_end_matches('/').to_owned(),
+            auth: format!("Bearer {}", token.trim()),
         })
     }
 
@@ -599,7 +663,7 @@ impl Client {
         Ok(v)
     }
 
-    fn post_json(&self, path: &str, body: &Value) -> Result<Value, String> {
+    pub(crate) fn post_json(&self, path: &str, body: &Value) -> Result<Value, String> {
         let r = self
             .agent
             .post(format!("{}{path}", self.base))

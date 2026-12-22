@@ -154,6 +154,11 @@ jobs:
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
+      # A one-node Slurm cluster, for the --slurm worker test.
+      - name: Start a test Slurm cluster
+        run: |
+          scripts/slurm-test-cluster.sh
+          echo "PATINA_TEST_SLURM=1" >> "$GITHUB_ENV"
       # The ci profile (Cargo.toml) optimises dependencies; see there.
       - name: Test every crate but the app
         run: cargo test --profile ci --workspace --exclude patina-app

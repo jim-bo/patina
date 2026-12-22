@@ -48,6 +48,7 @@ pub mod publish;
 pub mod review;
 pub mod server;
 pub mod site;
+pub mod slurm;
 pub mod sso;
 pub mod studies;
 pub mod throttle;

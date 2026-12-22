@@ -201,6 +201,7 @@ fn a_worker_near_the_data_runs_the_job() {
         poll: Duration::from_millis(50),
         ca_cert: None,
         locations: Vec::new(),
+        slurm: None,
     };
     let grid: Vec<Arc<dyn Detector>> = vec![Arc::new(Grid)];
     let stop = AtomicBool::new(false);
