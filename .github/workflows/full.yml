@@ -128,7 +128,8 @@ jobs:
       - name: Single sign-on tests
         env:
           PATINA_TEST_KEYCLOAK: http://127.0.0.1:8180
-        run: cargo test -p patina-server --test all sso:: -- --nocapture
+        run: |
+          cargo test -p patina-server --test all sso:: -- --nocapture
       - name: Keycloak log
         if: failure()
         run: docker logs keycloak 2>&1 | tail -200
