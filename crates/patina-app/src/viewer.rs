@@ -832,6 +832,9 @@ struct State {
     /// (`view.insets`), and by the cards floating over the canvas this
     /// frame. `[left, top, right, bottom]` in points.
     insets: [f64; 4],
+    /// [`Self::insets`] as given: with a series beside the slide the canvas
+    /// is shared, and `insets` is the slide's part of these.
+    page_insets: [f64; 4],
     cover: [f64; 4],
     /// The selected annotation's card covers this much on the right. Kept
     /// apart so that selecting a shape does not refit the slide, while
@@ -851,6 +854,20 @@ struct State {
     want_open_folder: bool,
     /// A series source still listing its series (a fetch in the browser).
     series_pending: Option<crate::series::PendingSeries>,
+    /// How the open series shares the canvas with an open slide, and
+    /// whether opening one leaves the other open (`series.open` with
+    /// `show`; only in shell mode).
+    series_show: crate::series::Show,
+    series_keep: bool,
+    /// What the wheel, a drag and a swipe do over any series opened here.
+    series_gestures: crate::series::Gestures,
+    /// Where the series and the slide were drawn last frame, for a page
+    /// putting its controls beside each.
+    series_rect: Option<Rect>,
+    /// What scrolling over a slide does, if not left to what scrolls.
+    slide_scroll: Option<patina_api::SlideScroll>,
+    /// Draw the canvas alone ([`StartOptions::shell`]).
+    shell: bool,
     /// A radiology series in the slice viewer, shown instead of a slide.
     series: Option<crate::series::SeriesView>,
     url_dialog: Option<String>,
@@ -1304,7 +1321,13 @@ impl State {
         }
         self.names_window = None;
         self.slide = Some(OpenSlide::new(source, &self.ctx));
-        self.series = None;
+        if !self.series_keep {
+            self.series = None;
+            self.series_pending = None;
+        } else if self.series_show == crate::series::Show::Only {
+            // The slide just opened is what to look at.
+            self.show_series_as(crate::series::Show::Hidden);
+        }
         self.lens.reset();
         self.selected_channel = 0;
         self.readout = None;
@@ -1342,6 +1365,41 @@ impl State {
         self.open_series_source(std::sync::Arc::new(source), start)
     }
 
+    /// Open the series `series.open` was given: from a public source, a
+    /// server's archive or files on disk.
+    fn open_series_args(&mut self, args: &Value, start: Option<usize>) -> Result<(), String> {
+        let text = |k: &str| args.get(k).and_then(Value::as_str);
+        if let Some(src) = text("source") {
+            let Some(uuid) = src.strip_prefix("idc:") else {
+                return Err(format!(
+                    "unknown series source {src}: use idc:<CRDC series UUID>, project and study, or path"
+                ));
+            };
+            let mut idc = patina_radiology::IdcSource::new(uuid.trim());
+            if let Some(index) = text("index") {
+                idc = idc.with_index(index);
+            }
+            // `fetch` lives on the page's one thread.
+            #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+            let source = std::sync::Arc::new(idc);
+            self.open_series_source(source, start)?;
+        } else if let Some(study) = text("study") {
+            let project = text("project").ok_or("give project with study")?;
+            self.open_server_series(text("server"), project, study, text("series"), start)?;
+        } else {
+            let Some(path) = text("path") else {
+                return Err("give path (files on disk) or project and study".into());
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            self.open_series(path)?;
+            #[cfg(target_arch = "wasm32")]
+            return Err(format!(
+                "the browser opens series from the server only (project and study), not {path}"
+            ));
+        }
+        Ok(())
+    }
+
     /// Open any series source in the slice viewer: at once if it lists its
     /// series at once, else when the listing arrives.
     fn open_series_source(
@@ -1360,6 +1418,9 @@ impl State {
     }
 
     fn show_series(&mut self, view: crate::series::SeriesView) {
+        if self.series_keep {
+            return self.put_series(view);
+        }
         self.project_autosave(f64::INFINITY, true);
         if let Some(p) = &mut self.project {
             p.open = None;
@@ -1373,8 +1434,35 @@ impl State {
         }
         self.slide = None;
         self.readout = None;
+        self.put_series(view);
+    }
+
+    fn put_series(&mut self, mut view: crate::series::SeriesView) {
+        view.gestures = self.series_gestures;
         self.series_pending = None;
         self.series = Some(view);
+        self.show_series_as(self.series_show);
+    }
+
+    /// Share the canvas with the open slide this way.
+    fn show_series_as(&mut self, show: crate::series::Show) {
+        self.series_show = show;
+        let paused = !self.series_visible();
+        if let Some(v) = &mut self.series {
+            v.set_paused(paused);
+        }
+        self.ctx.request_repaint();
+    }
+
+    /// Whether the open series is on screen: alone, or beside the slide.
+    fn series_visible(&self) -> bool {
+        self.series_open()
+            && (self.slide.is_none() || self.series_show != crate::series::Show::Hidden)
+    }
+
+    /// Whether the open series covers the open slide.
+    fn slide_covered(&self) -> bool {
+        self.slide.is_some() && self.series_open() && self.series_show == crate::series::Show::Only
     }
 
     /// The open series' name, for navigation.
@@ -2564,7 +2652,6 @@ impl State {
 
     fn state_json(&self) -> serde_json::Value {
         let Some(s) = &self.slide else {
-            #[cfg(not(target_arch = "wasm32"))]
             if let Some(view) = &self.series {
                 return serde_json::json!({
                     "slide": null,
@@ -2658,6 +2745,10 @@ impl State {
         // The part of the canvas no card or page panel covers.
         let r = self.clear();
         state["clear"] = serde_json::json!([r.min.x, r.min.y, r.max.x, r.max.y]);
+        if let Some(view) = &self.series {
+            state["series"] = view.state_json();
+            state["series"]["show"] = self.series_show.name().into();
+        }
         state
     }
 
@@ -2887,40 +2978,48 @@ impl Viewer for State {
             .get("slice")
             .and_then(Value::as_u64)
             .map(|k| k as usize);
+        let show = match text(if op == "show" { "mode" } else { "show" }) {
+            Some(_) if !self.shell => {
+                return Err(
+                    "showing a series with a slide works in the web viewer only for now".into(),
+                );
+            }
+            Some(m) if matches!(op, "open" | "show") => Some(crate::series::Show::parse(m)?),
+            _ => None,
+        };
         match op {
-            "open" => {
-                if let Some(src) = text("source") {
-                    let Some(uuid) = src.strip_prefix("idc:") else {
-                        return Err(format!(
-                            "unknown series source {src}: use idc:<CRDC series UUID>, project and study, or path"
-                        ));
-                    };
-                    let mut idc = patina_radiology::IdcSource::new(uuid.trim());
-                    if let Some(index) = text("index") {
-                        idc = idc.with_index(index);
-                    }
-                    // `fetch` lives on the page's one thread.
-                    #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
-                    let source = std::sync::Arc::new(idc);
-                    self.open_series_source(source, start)?;
-                } else if let Some(study) = text("study") {
-                    let project = text("project").ok_or("give project with study")?;
-                    self.open_server_series(text("server"), project, study, text("series"), start)?;
-                } else {
-                    let Some(path) = text("path") else {
-                        return Err("give path (files on disk) or project and study".into());
-                    };
-                    #[cfg(not(target_arch = "wasm32"))]
-                    self.open_series(path)?;
-                    #[cfg(target_arch = "wasm32")]
-                    return Err(format!(
-                        "the browser opens series from the server only (project and study), not {path}"
-                    ));
+            "show" => {
+                let show = show.ok_or("give mode: only, beside or hidden")?;
+                if !self.series_open() {
+                    return Err("no series is open; use series.open first".into());
                 }
+                // Keep both from here on, however the series was opened.
+                self.series_keep = true;
+                self.show_series_as(show);
+                return Ok(serde_json::json!({ "show": show.name() }));
+            }
+            "gestures" => {
+                // For the series opened next too, and before there is one.
+                self.series_gestures = self.series_gestures.with(args)?;
+                if let Some(v) = &mut self.series {
+                    v.gestures = self.series_gestures;
+                }
+                return Ok(self.series_gestures.json());
+            }
+            "open" => {
+                let was = (self.series_keep, self.series_show);
+                self.series_keep = show.is_some();
+                self.series_show = show.unwrap_or_default();
+                let opened = self.open_series_args(args, start);
+                if opened.is_err() {
+                    (self.series_keep, self.series_show) = was;
+                }
+                opened?;
             }
             "close" => {
                 self.series = None;
                 self.series_pending = None;
+                self.series_keep = false;
                 return Ok(serde_json::json!({ "series": null }));
             }
             _ => {}
@@ -2932,10 +3031,16 @@ impl Viewer for State {
                 Err("the series is still being listed; try again in a moment".into())
             };
         }
-        match &mut self.series {
+        let r = match &mut self.series {
             Some(view) => view.op(if op == "open" { "state" } else { op }, args),
-            None => Err("no series is open; use series.open first".into()),
+            None => return Err("no series is open; use series.open first".into()),
+        };
+        if op == "touch-window"
+            && let Some(v) = &self.series
+        {
+            self.series_gestures = v.gestures;
         }
+        r
     }
 
     fn has_slide(&self) -> bool {
@@ -3078,7 +3183,12 @@ impl Viewer for State {
 
     fn set_insets(&mut self, insets: [f64; 4]) {
         self.insets = insets;
+        self.page_insets = insets;
         self.ctx.request_repaint();
+    }
+
+    fn set_slide_scroll(&mut self, does: Option<patina_api::SlideScroll>) {
+        self.slide_scroll = does;
     }
 
     fn annotations(&self) -> Option<&Annotations> {
@@ -4715,6 +4825,7 @@ impl ViewerApp {
                 layer_info: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
                 insets: [0.0; 4],
+                page_insets: [0.0; 4],
                 cover: [0.0; 4],
                 cover_details: 0.0,
                 task: Default::default(),
@@ -4725,6 +4836,12 @@ impl ViewerApp {
                 want_open_file: false,
                 want_open_folder: false,
                 series_pending: None,
+                series_show: Default::default(),
+                series_keep: false,
+                series_gestures: Default::default(),
+                series_rect: None,
+                slide_scroll: None,
+                shell: options.shell,
                 series: None,
                 url_dialog: None,
                 notice: None,
@@ -5006,6 +5123,9 @@ impl ViewerApp {
                 .count()
         };
         all.sort_by_key(|(_, sc)| std::cmp::Reverse(held(sc.modifiers)));
+        // Keys do nothing to a slide that a series covers, except those the
+        // series takes for itself.
+        let covered = self.state.slide_covered();
         let mut fire = Vec::new();
         for (id, sc) in all {
             if ctx.input_mut(|i| i.consume_shortcut(sc)) {
@@ -5013,6 +5133,16 @@ impl ViewerApp {
             }
         }
         for id in fire {
+            if covered && self.registry.get(id).is_some_and(|c| c.needs_slide) {
+                let zoom = match id {
+                    "view.zoom-in" => serde_json::json!({ "factor": 1.25 }),
+                    "view.zoom-out" => serde_json::json!({ "factor": 0.8 }),
+                    "view.fit" => serde_json::json!({ "fit": true }),
+                    _ => continue,
+                };
+                self.invoke_ui("series.zoom", &zoom);
+                continue;
+            }
             self.invoke_ui(id, &Value::Object(Default::default()));
         }
     }
@@ -7362,11 +7492,16 @@ impl ViewerApp {
             if let Some(src) = source {
                 ctx.data_mut(|d| d.insert_temp(source_id, src));
             }
-            let trackpad = matches!(
-                ctx.data(|d| d.get_temp::<egui::MouseWheelSource>(source_id)),
-                Some(egui::MouseWheelSource::Trackpad | egui::MouseWheelSource::Momentum)
+            let moves = st.slide_scroll.map_or_else(
+                || {
+                    matches!(
+                        ctx.data(|d| d.get_temp::<egui::MouseWheelSource>(source_id)),
+                        Some(egui::MouseWheelSource::Trackpad | egui::MouseWheelSource::Momentum)
+                    )
+                },
+                |does| does == patina_api::SlideScroll::Move,
             );
-            let scroll = if trackpad {
+            let scroll = if moves {
                 if scroll != egui::Vec2::ZERO {
                     vp.pan_by_screen(Vec2::new(f64::from(scroll.x), f64::from(scroll.y)));
                 }
@@ -7705,9 +7840,18 @@ impl ViewerApp {
         self.state.side_width = 0.0;
         self.state.overview_screen = None;
         self.annotation_dialogs(ctx);
-        if self.state.series_open() {
-            self.series_screen(ui);
-        } else if self.state.slide.is_some() {
+        self.state.insets = self.state.page_insets;
+        self.state.series_rect = None;
+        let slide = self.state.slide.is_some();
+        if self.state.series_visible() {
+            let full = ui.max_rect();
+            if slide && self.state.series_show == crate::series::Show::Beside {
+                self.beside(ui, full);
+            } else {
+                self.state.series_rect = Some(to_rect(full));
+                self.series_screen(ui);
+            }
+        } else if slide {
             egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
         } else {
             egui::CentralPanel::no_frame().show(ui, |_| {});
@@ -7715,7 +7859,45 @@ impl ViewerApp {
         }
     }
 
-    /// The radiology slice viewer, in place of the slide canvas.
+    /// The series and the slide side by side, or the series above the slide
+    /// where the canvas is taller than wide. Each has half of what the page
+    /// around the canvas leaves uncovered, and moves on its own.
+    fn beside(&mut self, ui: &mut egui::Ui, full: egui::Rect) {
+        const GAP: f32 = 2.0;
+        let page = self.state.page_insets;
+        let clear = to_erect(to_rect(full).inset(page));
+        let stacked = clear.height() > clear.width();
+        let (mut a, mut b) = (full, full);
+        let (mut series, mut slide) = (page, page);
+        if stacked {
+            a.max.y = (clear.center().y - GAP / 2.0).round();
+            b.min.y = a.max.y + GAP;
+            (series[3], slide[1]) = (0.0, 0.0);
+        } else {
+            a.max.x = (clear.center().x - GAP / 2.0).round();
+            b.min.x = a.max.x + GAP;
+            (series[2], slide[0]) = (0.0, 0.0);
+        }
+        let part = |ui: &mut egui::Ui, id: &str, r: egui::Rect| {
+            let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(r));
+            child.set_clip_rect(r);
+            child
+        };
+        ui.painter()
+            .rect_filled(full, 0.0, crate::theme::tokens::BORDER);
+        self.state.series_rect = Some(to_rect(a));
+        self.state.insets = series;
+        self.series_screen(&mut part(ui, "beside-series", a));
+        let loading = self.idle_frames == 0;
+        self.state.insets = slide;
+        self.canvas(&mut part(ui, "beside-slide", b));
+        if loading {
+            self.idle_frames = 0;
+        }
+    }
+
+    /// The radiology slice viewer, in place of the slide canvas or in its
+    /// part of it.
     fn series_screen(&mut self, ui: &mut egui::Ui) {
         if let Some(p) = &self.state.series_pending {
             match p.poll(ui.ctx()) {
@@ -7738,6 +7920,8 @@ impl ViewerApp {
         let insets = self.state.insets.map(|x| x as f32);
         if let Some(v) = &mut self.state.series {
             v.toolbar = !self.options.shell;
+            v.keys_on_hover =
+                self.state.series_show == crate::series::Show::Beside && self.state.slide.is_some();
             v.insets = if self.options.shell { insets } else { [0.0; 4] };
         }
         let close = self.state.series.as_mut().is_some_and(|v| v.ui(ui));
@@ -7811,6 +7995,11 @@ impl ViewerApp {
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
                 "draw_class": s.draw.picked_class,
+                "scroll": match s.slide_scroll {
+                    None => "auto",
+                    Some(patina_api::SlideScroll::Zoom) => "zoom",
+                    Some(patina_api::SlideScroll::Move) => "move",
+                },
                 "display": display,
             })
         });
@@ -7834,7 +8023,15 @@ impl ViewerApp {
             .collect();
         // The slice viewer: what a page's series controls show.
         let series = match (&s.series, &s.series_pending) {
-            (Some(v), _) => Some(v.page_json()),
+            (Some(v), _) => {
+                let mut j = v.page_json();
+                j["show"] = if s.slide.is_none() {
+                    "only".into()
+                } else {
+                    s.series_show.name().into()
+                };
+                Some(j)
+            }
             (None, Some(p)) => Some(serde_json::json!({ "opening": p.name })),
             _ => None,
         };
@@ -7845,6 +8042,11 @@ impl ViewerApp {
             "panes": panes,
             "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
             "series": series,
+            // Where each is on the canvas, [left, top, right, bottom].
+            "parts": {
+                "series": s.series_rect.map(corners),
+                "slide": (s.slide.is_some() && !s.slide_covered()).then(|| corners(s.screen)),
+            },
             "commands": commands,
         })
         .to_string();
@@ -9514,6 +9716,11 @@ fn menu_group(id: &str) -> &str {
     } else {
         prefix
     }
+}
+
+/// `[left, top, right, bottom]` in whole points.
+fn corners(r: Rect) -> [f64; 4] {
+    [r.min.x, r.min.y, r.max.x, r.max.y].map(f64::round)
 }
 
 /// What drove the last scroll event this frame (a wheel, a trackpad, its

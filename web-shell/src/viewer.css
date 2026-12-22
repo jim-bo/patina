@@ -220,4 +220,28 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   /* Registered overlay in Compare */
   .compare .opacity { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
 
+  /* Scans and slides in one frame: the switch between a patient's images
+     beside the name, what scrolling and dragging do by the zoom buttons,
+     and a corner for each side when both are open. */
+  .topbar { display: contents; }
+  .flip { display: flex; padding: 5px; gap: 3px; } .flip button { min-width: 46px; height: 36px; padding: 0 11px; border-radius: 8px; font-weight: 600; text-align: center; white-space: nowrap; } .flip button:hover { background: var(--raise); } .flip button[aria-pressed="true"] { background: var(--acc); color: #0c1a17; } .flip .both { display: grid; place-items: center; min-width: 38px; padding: 0 8px; }
+  .flips:not(.phone) .topbar { position: absolute; z-index: 6; left: 12px; right: 210px; top: 12px; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
+  .flips:not(.phone) .topbar > .float { position: static; transform: none; pointer-events: auto; flex: none; min-height: 46px; }
+  .flips:not(.phone) .topbar > .where { flex: 0 1 auto; min-width: 130px; max-width: 220px; }
+  .flips:not(.phone) .tasktabs button { padding: 8px 11px; }
+  @media (max-width: 1330px) { .flips:not(.phone) .tasktabs svg { display: none; } }
+  @media (max-width: 1130px) { .flips:not(.phone) .topbar { right: 150px; } .flips:not(.phone) .tasktabs button { padding: 8px 7px; font-size: 13px; } .flips .actions .find :is(span, kbd) { display: none; } }
+  .canvas.phone .flip { left: 50%; transform: translateX(-50%); bottom: 84px; } .canvas.phone .flip button { height: 40px; min-width: 52px; }
+  .habit { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--soft); } .habit .seg { margin: 0; padding: 2px; } .habit .seg button { flex: none; padding: 3px 7px; color: var(--soft); } .habit .seg button[aria-pressed="true"] { color: var(--text); }
+  .canvas .swipe { left: 12px; top: 66px; padding: 4px 4px 4px 12px; } .swipe .habit .seg button { min-height: 40px; padding: 0 11px; }
+  .canvas .corner .habit { padding-left: 6px; }
+  .canvas .corner.scan { right: 26px; } .slicepos { padding: 4px 6px 0; font-variant-numeric: tabular-nums; }
+  .beside:not(.phone) .corner.scan { bottom: 80px; }
+  .contrast { display: grid; gap: 10px; padding-top: 4px; } .contrast label { font-size: 13px; color: var(--soft); } .contrast select { margin-top: 5px; } .contrast .adjust label { grid-template-columns: 52px 1fr 44px; } .contrast .switch { padding: 4px 0; } .phone .contrast .switch { min-height: 44px; }
+  .toast.ask { display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; } .toast.ask button { flex: none; background: #1d4a40; color: #fff; border-radius: 7px; padding: 8px 12px; min-height: 40px; font-weight: 600; } .toast.ask button:hover { background: #275d51; }
+  .canvas.phone.flips .toast { bottom: 142px; width: calc(100% - 24px); max-width: none; justify-content: space-between; }
+  .canvas.phone.flips .float.usage { bottom: 142px; }
+  .beside:not(.phone) .float.usage { top: 68px; bottom: auto; }
+  .slides .who { padding: 10px 8px 2px; color: var(--soft); font-size: 13px; font-weight: 600; }
+  .dock button:disabled, .tasktabs button:disabled { opacity: .38; }
 }

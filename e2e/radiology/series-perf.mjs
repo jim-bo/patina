@@ -198,7 +198,7 @@ try {
     }
     await touch("touchEnd", []);
     report.pinch_and_pan = await stopSampling();
-    await page.getByRole("button", { name: "W/L", exact: true }).click();
+    await page.getByRole("group", { name: "Swipe on a scan" }).getByRole("button", { name: "Contrast" }).click();
     await startSampling();
     await fling(+1, 40);
     report.window_swipe = await stopSampling();
@@ -225,7 +225,7 @@ try {
   for (let i = 0; i < 10; i++) {
     const want = !(await seriesState(page)).overlay;
     const t1 = Date.now();
-    await page.getByRole("button", { name: "Overlay", exact: true }).click();
+    await page.getByRole("switch", { name: "Text in the corners" }).click();
     await until(page, (w) => window.patina.page().series.overlay === w, want, 5000);
     toggles.push(Date.now() - t1);
   }

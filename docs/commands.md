@@ -445,6 +445,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `series.invert` | Invert series | yes |  |  | Show the series black on white, or back. |
 | `series.zoom` | Zoom series | yes |  |  | Zoom the slice view: fit it, set a zoom (1 = fit) or multiply by a factor. |
 | `series.overlay` | Series overlay | yes |  |  | Show or hide the corner text (slice, location, window) over the image. |
+| `series.show` | Show series with slide | yes |  |  | Web viewer: which of the open series and the open slide is on screen. Both stay open where they were, each with its own place, zoom and contrast. Side by side they move on their own: the scan and the slide are not aligned. |
+| `series.gestures` | Series mouse and touch | yes |  |  | What scrolling, dragging and swiping do over a series, for every series opened in this window: as in a radiology viewer (the default), or as on a slide (zoom and move). What is left out stays as it is. |
 | `series.touch-window` | Touch window/level | yes |  |  | On a touch screen, make one finger set window/level (on) or move through slices (off, the default). |
 | `series.rendered` | Rendered slice | yes | yes |  | A slice as shown with the current window and invert, at its own size: a hash of its 8-bit pixels (to compare builds) and optionally a PNG. |
 | `series.choose` | Choose series | yes |  |  | Show another series found at the opened path (see the state's series list). |
@@ -557,6 +559,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
 | `view.insets` | Set covered edges | yes |  |  | Say how much of the canvas's edges a page's own panels cover, in screen points (CSS pixels in a browser); sides left out are 0. Fitting the slide, going to an annotation, region or cell, the compare panes, the overview map and the scale bar then use the uncovered part. Kept for this window until set again. |
+| `view.scroll` | Scrolling over a slide | yes |  |  | What scrolling does over a slide: zoom at the pointer, or move the slide. Pinching, and scrolling with Ctrl or Cmd held, always zoom. Kept for this window until set again. |
 | `view.mode` | Viewer mode | yes |  |  | Switch what the Viewer does with the open slide, as its task tabs do: slide (Look: annotations, cells and channels), annotate (drawing tools, classes and the list of shapes), explore (Cells: types, gates, selections, populations and plots), compare (linked panes side by side, with the project's slides to drag into them), review (work through the cases handed to you) or figure (Figure mode). Leaving a mode closes its panes and panels. go.where reports the mode. |
 | `view.detections` | Show detections |  |  |  | Show or hide detected nuclei and cells. |
 | `view.fill-detections` | Fill detections |  |  |  | Fill detections with their class colour. |

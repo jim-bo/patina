@@ -2230,7 +2230,13 @@ impl ViewerApp {
             }
             if response.hovered() {
                 driver = Some(k);
-                let (scroll, pinch) = ctx.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
+                let (scroll, pinch) = ctx.input(|i| (i.smooth_scroll_delta(), i.zoom_delta()));
+                let scroll = if st.slide_scroll == Some(patina_api::SlideScroll::Move) {
+                    vp.pan_by_screen(Vec2::new(f64::from(scroll.x), f64::from(scroll.y)));
+                    0.0
+                } else {
+                    scroll.y
+                };
                 let factor = (f64::from(scroll) * 0.002).exp() * f64::from(pinch);
                 if (factor - 1.0).abs() > 1e-6 {
                     let anchor = hover.map_or(screen.center(), to_vec);

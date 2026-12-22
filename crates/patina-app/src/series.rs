@@ -58,6 +58,130 @@ pub fn is_series_target(target: &str) -> bool {
     p.exists() && patina_radiology::is_radiology(p)
 }
 
+/// How an open series and an open slide share the canvas. With no slide
+/// open the series has the canvas whichever this is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Show {
+    /// The series alone; a slide open under it stays as it was.
+    #[default]
+    Only,
+    /// Both: side by side, or the series above the slide on a tall canvas.
+    Beside,
+    /// The slide alone; the series stays as it was.
+    Hidden,
+}
+
+impl Show {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Only => "only",
+            Self::Beside => "beside",
+            Self::Hidden => "hidden",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, String> {
+        [Self::Only, Self::Beside, Self::Hidden]
+            .into_iter()
+            .find(|m| m.name() == s)
+            .ok_or_else(|| format!("unknown mode {s:?}: use only, beside or hidden"))
+    }
+}
+
+/// What the wheel does over a series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Scroll {
+    #[default]
+    Slices,
+    Zoom,
+}
+
+/// What a left drag, or one finger, does over a series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drag {
+    Slices,
+    Contrast,
+    Move,
+}
+
+/// What the wheel, a left drag and one finger do. The defaults are those of
+/// radiology viewers; people who come from slides can have them zoom and
+/// move instead (`series.gestures`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gestures {
+    pub scroll: Scroll,
+    /// With Shift held a drag does the other of contrast and move.
+    pub drag: Drag,
+    pub swipe: Drag,
+}
+
+impl Default for Gestures {
+    fn default() -> Self {
+        Self {
+            scroll: Scroll::Slices,
+            drag: Drag::Contrast,
+            swipe: Drag::Slices,
+        }
+    }
+}
+
+impl Scroll {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Slices => "slices",
+            Self::Zoom => "zoom",
+        }
+    }
+}
+
+impl Drag {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Slices => "slices",
+            Self::Contrast => "contrast",
+            Self::Move => "move",
+        }
+    }
+}
+
+impl Gestures {
+    pub fn json(self) -> Value {
+        json!({
+            "scroll": self.scroll.name(),
+            "drag": self.drag.name(),
+            "swipe": self.swipe.name(),
+        })
+    }
+
+    /// `self` with what `args` names changed; nothing changes on an error.
+    pub fn with(mut self, args: &Value) -> Result<Self, String> {
+        let text = |k: &str| match &args[k] {
+            Value::Null => Ok(None),
+            Value::String(s) => Ok(Some(s.as_str())),
+            _ => Err(format!("{k} must be a word")),
+        };
+        if let Some(s) = text("scroll")? {
+            self.scroll = [Scroll::Slices, Scroll::Zoom]
+                .into_iter()
+                .find(|x| x.name() == s)
+                .ok_or_else(|| format!("unknown scroll {s:?}: use slices or zoom"))?;
+        }
+        if let Some(s) = text("drag")? {
+            self.drag = [Drag::Contrast, Drag::Move]
+                .into_iter()
+                .find(|x| x.name() == s)
+                .ok_or_else(|| format!("unknown drag {s:?}: use contrast or move"))?;
+        }
+        if let Some(s) = text("swipe")? {
+            self.swipe = [Drag::Slices, Drag::Contrast, Drag::Move]
+                .into_iter()
+                .find(|x| x.name() == s)
+                .ok_or_else(|| format!("unknown swipe {s:?}: use slices, contrast or move"))?;
+        }
+        Ok(self)
+    }
+}
+
 type Listed = Result<Vec<Series>, String>;
 #[cfg(not(target_arch = "wasm32"))]
 type Listing = std::pin::Pin<Box<dyn std::future::Future<Output = Listed> + Send>>;
@@ -125,6 +249,8 @@ struct Loaded {
     /// Load every [`SPREAD`]th slice before the rest.
     spread: bool,
     cancel: AtomicBool,
+    /// Take no more slices for now: the series is out of sight.
+    paused: AtomicBool,
     /// Slices fetched and decoded since the series opened, for the
     /// performance checks (a slice fetched twice, after it was dropped to
     /// stay in budget, counts twice).
@@ -143,6 +269,7 @@ impl Loaded {
             workers,
             spread,
             cancel: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
             fetched: AtomicUsize::new(0),
         }
     }
@@ -151,7 +278,7 @@ impl Loaded {
     /// around it. With `spread`, those next to it come first, then every
     /// [`SPREAD`]th, then the rest.
     fn next(&self) -> Option<usize> {
-        if self.cancel.load(Ordering::Relaxed) {
+        if self.cancel.load(Ordering::Relaxed) || self.paused.load(Ordering::Relaxed) {
             return None;
         }
         let want = self.want.load(Ordering::Relaxed);
@@ -201,7 +328,10 @@ impl Loaded {
 
     /// Start loaders while there is something to load and room for them.
     fn pump(self: &Arc<Self>, source: &Source, series: &Arc<Series>, ctx: &egui::Context) {
-        while self.active.load(Ordering::Relaxed) < self.workers && self.has_work() {
+        while !self.paused.load(Ordering::Relaxed)
+            && self.active.load(Ordering::Relaxed) < self.workers
+            && self.has_work()
+        {
             self.active.fetch_add(1, Ordering::Relaxed);
             spawn_loader(self.clone(), source.clone(), series.clone(), ctx.clone());
         }
@@ -296,9 +426,11 @@ pub struct SeriesView {
     pub pan: Vec2,
     /// Corner text (where you are, the window) drawn over the image.
     pub overlay: bool,
-    /// On a touch screen, one finger sets window/level instead of moving
-    /// through slices.
-    pub touch_window: bool,
+    /// What the wheel, a left drag and one finger do.
+    pub gestures: Gestures,
+    /// The keyboard drives this view only while the pointer is over it:
+    /// a slide beside it wants the same keys.
+    pub keys_on_hover: bool,
     /// Draw the toolbar above the image (off when an HTML page around the
     /// canvas has its own).
     pub toolbar: bool,
@@ -405,7 +537,8 @@ impl SeriesView {
             zoom: 1.0,
             pan: Vec2::ZERO,
             overlay: true,
-            touch_window: false,
+            gestures: Gestures::default(),
+            keys_on_hover: false,
             toolbar: true,
             insets: [0.0; 4],
             loaded,
@@ -439,11 +572,13 @@ impl SeriesView {
             return Ok(());
         }
         self.loaded.cancel.store(true, Ordering::Relaxed);
+        let paused = self.loaded.paused.load(Ordering::Relaxed);
         self.current = i;
         let s = self.all[i].clone();
         self.index = s.slices.len() / 2;
         self.invert = s.inverted;
         self.loaded = Arc::new(Loaded::new(&s, self.index, loaders(&self.source)));
+        self.loaded.paused.store(paused, Ordering::Relaxed);
         self.loaded.pump(&self.source, &s, &self.ctx);
         self.texture = None;
         self.zoom = 1.0;
@@ -505,6 +640,21 @@ impl SeriesView {
         let n = self.len() as i64;
         self.index = k.clamp(0, (n - 1).max(0)) as usize;
         self.follow();
+    }
+
+    /// Stop fetching slices while the series is out of sight, or go on.
+    pub fn set_paused(&mut self, paused: bool) {
+        if self.loaded.paused.swap(paused, Ordering::Relaxed) && !paused {
+            self.follow();
+        }
+    }
+
+    /// Zoom by `f`, keeping what is `at` this far from the middle of the
+    /// view in place.
+    fn zoom_about(&mut self, f: f32, at: Vec2) {
+        let zoom = (self.zoom * f).clamp(0.1, 32.0);
+        self.pan = at - (at - self.pan) * (zoom / self.zoom);
+        self.zoom = zoom;
     }
 
     /// Point the loaders at the slice shown, and start more if needed.
@@ -615,7 +765,8 @@ impl SeriesView {
             "done": self.done(),
             "shown": self.texture.as_ref().is_some_and(|t| t.0 == self.index),
             "overlay": self.overlay,
-            "touch_window": self.touch_window,
+            "touch_window": self.gestures.swipe == Drag::Contrast,
+            "gestures": self.gestures.json(),
             "slice": self.index,
             "location_mm": slice.map(|x| x.location),
             "sop_instance_uid": slice.map(|x| x.sop_instance_uid.clone()),
@@ -652,7 +803,8 @@ impl SeriesView {
             "presets": presets(&s.modality).iter().map(|p| p.0).chain(["Default", "Auto"]).collect::<Vec<_>>(),
             "invert": self.invert,
             "overlay": self.overlay,
-            "touch_window": self.touch_window,
+            "touch_window": self.gestures.swipe == Drag::Contrast,
+            "gestures": self.gestures.json(),
             "zoom": self.zoom,
             "error": self.failed(),
         })
@@ -712,7 +864,8 @@ impl SeriesView {
                 } else if let Some(z) = args.get("zoom").and_then(Value::as_f64) {
                     self.zoom = (z as f32).clamp(0.1, 32.0);
                 } else if let Some(f) = args.get("factor").and_then(Value::as_f64) {
-                    self.zoom = (self.zoom * f as f32).clamp(0.1, 32.0);
+                    // About the middle of the view, as the slide's buttons do.
+                    self.zoom_about(f as f32, Vec2::ZERO);
                 } else {
                     return Err("give fit, zoom or factor".into());
                 }
@@ -724,11 +877,13 @@ impl SeriesView {
                     .unwrap_or(!self.overlay);
             }
             "touch-window" => {
-                self.touch_window = args
+                let on = args
                     .get("on")
                     .and_then(Value::as_bool)
-                    .unwrap_or(!self.touch_window);
+                    .unwrap_or(self.gestures.swipe != Drag::Contrast);
+                self.gestures.swipe = if on { Drag::Contrast } else { Drag::Slices };
             }
+            "gestures" => self.gestures = self.gestures.with(args)?,
             "rendered" => {
                 let k = args
                     .get("slice")
@@ -839,9 +994,18 @@ impl SeriesView {
         ui.toggle_value(&mut self.invert, "Invert");
         ui.toggle_value(&mut self.overlay, "Overlay")
             .on_hover_text("Show the corner text over the image");
-        if ui.input(|i| i.any_touches()) || self.touch_window {
-            ui.toggle_value(&mut self.touch_window, "W/L")
-                .on_hover_text("One finger sets window/level instead of moving through slices");
+        let mut touch_window = self.gestures.swipe == Drag::Contrast;
+        if (ui.input(|i| i.any_touches()) || touch_window)
+            && ui
+                .toggle_value(&mut touch_window, "W/L")
+                .on_hover_text("One finger sets window/level instead of moving through slices")
+                .changed()
+        {
+            self.gestures.swipe = if touch_window {
+                Drag::Contrast
+            } else {
+                Drag::Slices
+            };
         }
         if ui
             .button("Fit")
@@ -930,7 +1094,7 @@ impl SeriesView {
             egui::Sense::click_and_drag(),
         );
         let painter = ui.painter_at(full);
-        painter.rect_filled(view, 0.0, Color32::BLACK);
+        painter.rect_filled(full, 0.0, Color32::BLACK);
 
         // Input: wheel for slices, Ctrl/Cmd+wheel or right drag to zoom,
         // left drag for window/level, middle or Shift+left drag to pan.
@@ -939,7 +1103,7 @@ impl SeriesView {
         // preset, say), unless something else has the keyboard.
         // They are taken from the frame's input, so the slide viewer's
         // arrow-key panning shortcuts do not also run.
-        if !ui.ctx().egui_wants_keyboard_input() {
+        if !ui.ctx().egui_wants_keyboard_input() && (resp.hovered() || !self.keys_on_hover) {
             let keys = ui.input_mut(|i| {
                 let mut k = |key| i.consume_key(egui::Modifiers::NONE, key);
                 (
@@ -965,30 +1129,29 @@ impl SeriesView {
         // Two fingers: pinch to zoom, move to pan.
         let touch = ui.input(|i| i.multi_touch());
         let touching = ui.input(|i| i.any_touches());
+        let from_middle = |p: Pos2| p - clear.center();
         if let Some(t) = touch
-            && resp.hovered()
+            && resp.contains_pointer()
         {
-            self.zoom = (self.zoom * t.zoom_delta).clamp(0.1, 32.0);
+            self.zoom_about(t.zoom_delta, from_middle(t.center_pos));
             self.pan += t.translation_delta;
         } else if resp.hovered() {
-            let (scroll, zoom, cmd) = ui.input(|i| {
+            let (scroll, zoom, cmd, pointer) = ui.input(|i| {
                 (
                     i.smooth_scroll_delta().y,
                     i.zoom_delta(),
                     i.modifiers.command,
+                    i.pointer.hover_pos(),
                 )
             });
+            let at = pointer.map_or(Vec2::ZERO, from_middle);
             if zoom != 1.0 {
-                self.zoom = (self.zoom * zoom).clamp(0.1, 32.0);
+                self.zoom_about(zoom, at);
             } else if !cmd && scroll != 0.0 {
-                self.scroll += scroll;
-                while self.scroll >= SCROLL_PER_SLICE {
-                    self.scroll -= SCROLL_PER_SLICE;
-                    self.set_index(self.index as i64 - 1);
-                }
-                while self.scroll <= -SCROLL_PER_SLICE {
-                    self.scroll += SCROLL_PER_SLICE;
-                    self.set_index(self.index as i64 + 1);
+                match self.gestures.scroll {
+                    Scroll::Slices => self.scroll_slices(scroll, SCROLL_PER_SLICE),
+                    // As fast as a slide zooms.
+                    Scroll::Zoom => self.zoom_about((scroll * 0.002).exp(), at),
                 }
             }
         }
@@ -996,29 +1159,29 @@ impl SeriesView {
         let d = resp.drag_delta();
         if touch.is_some() {
             // Handled above.
-        } else if touching && !self.touch_window && resp.dragged_by(egui::PointerButton::Primary) {
-            // One finger: swipe up for the next slice, as on a phone's list.
-            self.scroll += d.y;
-            while self.scroll >= SWIPE_PER_SLICE {
-                self.scroll -= SWIPE_PER_SLICE;
-                self.set_index(self.index as i64 - 1);
-            }
-            while self.scroll <= -SWIPE_PER_SLICE {
-                self.scroll += SWIPE_PER_SLICE;
-                self.set_index(self.index as i64 + 1);
-            }
-        } else if resp.dragged_by(egui::PointerButton::Middle)
-            || (shift && resp.dragged_by(egui::PointerButton::Primary))
-        {
+        } else if resp.dragged_by(egui::PointerButton::Middle) {
             self.pan += d;
         } else if resp.dragged_by(egui::PointerButton::Primary) {
-            // OHIF scales window/level drags by the current width, so a
-            // narrow brain window moves finely and a bone window quickly.
-            let k = (self.window.width / 400.0).clamp(0.25, 8.0);
-            let w = self.window.width + f64::from(d.x) * 2.0 * k;
-            let c = self.window.center + f64::from(d.y) * k;
-            if d != Vec2::ZERO {
-                self.set_window(Window::new(w, c));
+            let does = match (touching, self.gestures.drag, shift) {
+                (true, ..) => self.gestures.swipe,
+                (_, does, false) => does,
+                (_, Drag::Move, true) => Drag::Contrast,
+                (.., true) => Drag::Move,
+            };
+            match does {
+                // Swipe up for the next slice, as on a phone's list.
+                Drag::Slices => self.scroll_slices(d.y, SWIPE_PER_SLICE),
+                Drag::Move => self.pan += d,
+                Drag::Contrast if d != Vec2::ZERO => {
+                    // OHIF scales window/level drags by the current width, so
+                    // a narrow brain window moves finely and a bone window
+                    // quickly.
+                    let k = (self.window.width / 400.0).clamp(0.25, 8.0);
+                    let w = self.window.width + f64::from(d.x) * 2.0 * k;
+                    let c = self.window.center + f64::from(d.y) * k;
+                    self.set_window(Window::new(w, c));
+                }
+                Drag::Contrast => {}
             }
         } else if resp.dragged_by(egui::PointerButton::Secondary) {
             self.zoom = (self.zoom * (1.0 + d.y * 0.01)).clamp(0.1, 32.0);
@@ -1077,6 +1240,17 @@ impl SeriesView {
         self.scrollbar(ui, bar, n);
     }
 
+    /// Move through slices as a scroll or swipe of `d` points adds up, one
+    /// for every `per`.
+    fn scroll_slices(&mut self, d: f32, per: f32) {
+        self.scroll += d;
+        let n = (self.scroll / per).trunc();
+        if n != 0.0 {
+            self.scroll -= n * per;
+            self.set_index(self.index as i64 - n as i64);
+        }
+    }
+
     fn corner_text(&self, painter: &egui::Painter, view: Rect, waiting: bool) {
         let s = self.series();
         let font = egui::FontId::proportional(13.0);
@@ -1111,6 +1285,15 @@ impl SeriesView {
             tl.join("\n"),
         );
 
+        let window = format!(
+            "W: {:.0} L: {:.0}{}",
+            self.window.width,
+            self.window.center,
+            self.preset
+                .as_deref()
+                .map(|p| format!(" ({p})"))
+                .unwrap_or_default()
+        );
         let slice = s.slices.get(self.index);
         let mut bl = vec![format!("Im: {} / {}", self.index + 1, s.slices.len())];
         if let Some(sl) = slice {
@@ -1123,27 +1306,23 @@ impl SeriesView {
         if s.skipped > 0 {
             bl.push(format!("{} other images not shown", s.skipped));
         }
+        // The page around the canvas has its zoom buttons in the other corner.
+        if !self.toolbar {
+            bl.push(window.clone());
+        }
         put(
             view.left_bottom() + Vec2::new(pad, -pad),
             egui::Align2::LEFT_BOTTOM,
             bl.join("\n"),
         );
 
-        let mut br = vec![format!(
-            "W: {:.0} L: {:.0}{}",
-            self.window.width,
-            self.window.center,
-            self.preset
-                .as_deref()
-                .map(|p| format!(" ({p})"))
-                .unwrap_or_default()
-        )];
-        br.push(format!("Zoom: {:.0}%", self.zoom * 100.0));
-        put(
-            view.right_bottom() - Vec2::splat(pad),
-            egui::Align2::RIGHT_BOTTOM,
-            br.join("\n"),
-        );
+        if self.toolbar {
+            put(
+                view.right_bottom() - Vec2::splat(pad),
+                egui::Align2::RIGHT_BOTTOM,
+                format!("{window}\nZoom: {:.0}%", self.zoom * 100.0),
+            );
+        }
 
         let loaded = self.loaded_count();
         let mut tr = Vec::new();
@@ -1291,7 +1470,8 @@ impl Extension for SeriesCommands {
                        "server": {"type": "string", "description": "Which signed-in server (default: the first; in the browser, this page's)"},
                        "source": {"type": "string", "description": "Another series source: idc:<CRDC series UUID> reads one series straight from the Imaging Data Commons' public bucket"},
                        "index": {"type": "string", "description": "With source idc:...: a URL of the series' slice headers (JSON) that a site keeps, for a faster first slice"},
-                       "slice": {"type": "integer", "minimum": 0, "description": "The slice to show first, from 0 in patient order (default: the middle)"}}),
+                       "slice": {"type": "integer", "minimum": 0, "description": "The slice to show first, from 0 in patient order (default: the middle)"},
+                       "show": {"type": "string", "enum": ["only", "beside", "hidden"], "description": "Web viewer: keep the open slide, and show the series alone over it, beside it, or not yet (see series.show). Left out, the slide closes"}}),
                 &[],
             ),
             "Open a radiology series in the slice viewer: from DICOM files on disk (path), a study in a server project's DICOM archive (project and study), or a public IDC series (source idc:<uuid>). Returns the series found and the view, or {opening} while a fetched listing is on its way.",
@@ -1359,6 +1539,28 @@ impl Extension for SeriesCommands {
                 &[],
             ),
             "Show or hide the corner text (slice, location, window) over the image.",
+        ));
+        r.add(with_args(
+            "series.show",
+            "Show series with slide",
+            "show",
+            obj(
+                json!({"mode": {"type": "string", "enum": ["only", "beside", "hidden"], "description": "only: the series; beside: the series and the slide side by side (one above the other on a tall screen); hidden: the slide"}}),
+                &["mode"],
+            ),
+            "Web viewer: which of the open series and the open slide is on screen. Both stay open where they were, each with its own place, zoom and contrast. Side by side they move on their own: the scan and the slide are not aligned.",
+        ));
+        r.add(with_args(
+            "series.gestures",
+            "Series mouse and touch",
+            "gestures",
+            obj(
+                json!({"scroll": {"type": "string", "enum": ["slices", "zoom"], "description": "The mouse wheel (default: slices)"},
+                       "drag": {"type": "string", "enum": ["contrast", "move"], "description": "A left drag (default: contrast, that is window/level); Shift does the other"},
+                       "swipe": {"type": "string", "enum": ["slices", "contrast", "move"], "description": "One finger on a touch screen (default: slices)"}}),
+                &[],
+            ),
+            "What scrolling, dragging and swiping do over a series, for every series opened in this window: as in a radiology viewer (the default), or as on a slide (zoom and move). What is left out stays as it is.",
         ));
         r.add(with_args(
             "series.touch-window",

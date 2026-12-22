@@ -167,3 +167,182 @@ fn opening_a_folder_target_picks_the_slice_viewer() {
     assert_eq!(s["slices"], 12, "{}", h.state().state_json());
     assert!(h.state().state_json()["slide"].is_null());
 }
+
+/// The canvas the HTML shell drives, which shows a series and a slide
+/// together.
+fn shell_harness() -> Harness<'static, ViewerApp> {
+    Harness::builder()
+        .with_size(SIZE)
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(|cc| {
+            ViewerApp::new(
+                cc,
+                StartOptions {
+                    shell: true,
+                    ..StartOptions::default()
+                },
+            )
+        })
+}
+
+fn wheel(h: &mut Harness<'_, ViewerApp>, at: Pos2, y: f32) {
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, y),
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
+    });
+    h.run_steps(20);
+}
+
+fn drag(h: &mut Harness<'_, ViewerApp>, from: Pos2, by: Vec2) {
+    h.event(egui::Event::PointerMoved(from));
+    h.event(button(from, true));
+    h.step();
+    for i in 1..=10 {
+        h.event(egui::Event::PointerMoved(from + by * (i as f32 / 10.0)));
+        h.step();
+    }
+    h.event(button(from + by, false));
+    h.run_steps(2);
+}
+
+fn slide_zoom(h: &Harness<'_, ViewerApp>) -> f64 {
+    let s = h.state().state_json();
+    s["zoom"]
+        .as_f64()
+        .unwrap_or_else(|| panic!("no zoom in {s}"))
+}
+
+#[test]
+fn a_series_and_a_slide_share_the_canvas() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(dir.path(), &phantom).unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let left = Pos2::new(SIZE.x * 0.25, SIZE.y * 0.5);
+    let right = Pos2::new(SIZE.x * 0.75, SIZE.y * 0.5);
+
+    let mut h = shell_harness();
+    h.state_mut()
+        .automate(patina_app::AutomationCmd::Open("patina:demo".into()));
+    settle(&mut h);
+    let fitted = slide_zoom(&h);
+
+    // Beside the slide, which stays open: each half takes its own input.
+    run(
+        &mut h,
+        "series.open",
+        json!({ "path": path, "show": "beside" }),
+    );
+    settle(&mut h);
+    assert_eq!(series(&h)["slice"], 12);
+    assert!(slide_zoom(&h) < fitted, "the slide fits its half");
+    let zoom = slide_zoom(&h);
+    wheel(&mut h, left, -80.0);
+    let k = series(&h)["slice"].as_i64().unwrap();
+    assert!(k > 12, "the wheel over the scan moves through slices ({k})");
+    assert_eq!(slide_zoom(&h), zoom, "and leaves the slide alone");
+    wheel(&mut h, right, 80.0);
+    let zoomed = slide_zoom(&h);
+    assert!(zoomed > zoom, "over the slide it zooms");
+    assert_eq!(series(&h)["slice"], k, "and leaves the scan alone");
+
+    // Each keeps its place as the other takes the canvas.
+    run(&mut h, "series.show", json!({ "mode": "hidden" }));
+    settle(&mut h);
+    wheel(&mut h, left, -80.0);
+    assert_eq!(series(&h)["slice"], k, "a hidden scan takes no input");
+    let away = slide_zoom(&h);
+    assert!(away < zoomed);
+    run(&mut h, "series.show", json!({ "mode": "only" }));
+    settle(&mut h);
+    wheel(&mut h, right, -40.0);
+    assert_eq!(series(&h)["slice"], k + 1);
+    h.key_press(egui::Key::Plus);
+    h.run_steps(2);
+    assert!(series(&h)["zoom"].as_f64() > Some(1.0), "+ zooms the scan");
+    assert_eq!(slide_zoom(&h), away, "not the slide under it");
+
+    // Opened the plain way, a series still closes the slide.
+    run(&mut h, "series.open", json!({ "path": path }));
+    settle(&mut h);
+    assert!(h.state().state_json()["slide"].is_null());
+}
+
+#[test]
+fn scroll_and_drag_can_be_switched() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(dir.path(), &phantom).unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let at = Pos2::new(SIZE.x * 0.4, SIZE.y * 0.4);
+
+    let mut h = shell_harness();
+    settle(&mut h);
+    run(
+        &mut h,
+        "series.gestures",
+        json!({ "scroll": "zoom", "drag": "move" }),
+    );
+    run(&mut h, "series.open", json!({ "path": path }));
+    settle(&mut h);
+    assert_eq!(
+        series(&h)["gestures"]["scroll"],
+        "zoom",
+        "kept for the next series"
+    );
+    let window = series(&h)["window"].clone();
+    wheel(&mut h, at, 200.0);
+    drag(&mut h, at, egui::vec2(40.0, 20.0));
+    let s = series(&h);
+    assert_eq!(s["slice"], 12, "scrolling zooms instead");
+    assert!(s["zoom"].as_f64() > Some(1.0));
+    assert_eq!(s["window"], window, "and a drag moves the image");
+
+    run(&mut h, "series.gestures", json!({ "drag": "contrast" }));
+    drag(&mut h, at, egui::vec2(40.0, 20.0));
+    assert_ne!(series(&h)["window"], window);
+    let bad = h.state_mut().invoke(
+        "series.gestures",
+        &json!({ "scroll": "spin" }),
+        Source::Agent,
+    );
+    assert!(bad.unwrap_err().contains("slices or zoom"));
+
+    // A slide: the wheel zooms, or moves it when asked to.
+    run(&mut h, "series.close", json!({}));
+    h.state_mut()
+        .automate(patina_app::AutomationCmd::Open("patina:demo".into()));
+    settle(&mut h);
+    wheel(&mut h, at, 200.0);
+    let zoom = slide_zoom(&h);
+    let centre = h.state().state_json()["center"].clone();
+    run(&mut h, "view.scroll", json!({ "does": "move" }));
+    wheel(&mut h, at, 60.0);
+    assert_eq!(slide_zoom(&h), zoom);
+    assert_ne!(h.state().state_json()["center"], centre);
+}
+
+#[test]
+fn the_desktop_window_keeps_one_at_a_time() {
+    let mut h = harness();
+    settle(&mut h);
+    let e = h
+        .state_mut()
+        .invoke("series.show", &json!({ "mode": "beside" }), Source::Agent)
+        .unwrap_err();
+    assert!(e.contains("web viewer only"), "{e}");
+}

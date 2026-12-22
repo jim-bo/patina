@@ -5,7 +5,8 @@
   // matching points), they can move through it, and the other slide can be
   // laid over this one. A lens shows either slide over the other.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { route } from "../lib/router.svelte.js";
+  import { route, go, href } from "../lib/router.svelte.js";
+  import { flip } from "../lib/flip.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
   let state = $state(null);
   const refresh = () => run("compare.state").then((s) => (state = s)).catch(() => (state = null));
@@ -19,7 +20,14 @@
   const other = $derived(panes[1]?.slide ?? panes[1]?.id ?? "");
   const link = $derived(state?.link?.mode ?? "off");
   const stacked = $derived(state?.rows === 2 || state?.layout?.[0] === 2);
+  // A scan of the same patient goes beside the slide instead of into a pane.
+  const scans = $derived(flip.patient?.scans ?? []);
   async function open(id) {
+    if (scans.some((s) => s.key === id)) return go(href.beside(route.project, route.slide, id));
+    if (route.scan) {
+      go(href.slide(route.project, route.slide));
+      for (let i = 0; i < 100 && viewer.page?.series?.show === "beside"; i++) await new Promise((r) => setTimeout(r, 50));
+    }
     if (!id) {
       await act("compare.layout", { rows: 1, cols: 1 });
     } else {
@@ -53,8 +61,9 @@
 </script>
 <div class="compare">
   <label>Compare with
-    <select value={others.find((s) => s.id === other || s.name === other)?.id ?? ""} onchange={(e) => open(e.currentTarget.value)}>
-      <option value="">Pick a slide…</option>
+    <select value={route.scan ?? others.find((s) => s.id === other || s.name === other)?.id ?? ""} onchange={(e) => open(e.currentTarget.value)}>
+      <option value="">{scans.length ? "Pick a scan or slide…" : "Pick a slide…"}</option>
+      {#if scans.length}<optgroup label="This patient's scans">{#each scans as s (s.key)}<option value={s.key}>{s.name}</option>{/each}</optgroup>{/if}
       {#each others as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
     </select>
   </label>
@@ -87,7 +96,9 @@
     </div>
     {#if lens !== "off"}<p class="facts">Point at either slide to see the other one there.{aligned.length ? "" : " They are not aligned, so it shows the same position on the glass."}</p>{/if}
     <button class="quiet" onclick={() => open("")}>Stop comparing</button>
-  {:else if !others.length}
+  {:else if route.scan}
+    <p class="facts">The scan and the slide move on their own: Patina does not know where on the scan the slide was cut.</p>
+  {:else if !others.length && !scans.length}
     <p class="facts">This project has only one slide.</p>
   {/if}
 </div>

@@ -727,6 +727,28 @@ pub fn register(r: &mut Registry) {
         .describe("Say how much of the canvas's edges a page's own panels cover, in screen points (CSS pixels in a browser); sides left out are 0. Fitting the slide, going to an annotation, region or cell, the compare panes, the overview map and the scale bar then use the uncovered part. Kept for this window until set again."),
     );
 
+    r.add(
+        Command::with_args(
+            "view.scroll",
+            "Scrolling over a slide",
+            Menu::View,
+            json!({"type": "object", "properties": {
+                "does": {"type": "string", "enum": ["auto", "zoom", "move"], "description": "auto (the default): a mouse wheel zooms and a trackpad moves the slide"}
+            }, "required": ["does"]}),
+            |v, args| {
+                v.set_slide_scroll(match args["does"].as_str() {
+                    Some("auto") => None,
+                    Some("zoom") => Some(patina_api::SlideScroll::Zoom),
+                    Some("move") => Some(patina_api::SlideScroll::Move),
+                    _ => return Err("does must be auto, zoom or move".into()),
+                });
+                Ok(Value::Null)
+            },
+        )
+        .hidden()
+        .describe("What scrolling does over a slide: zoom at the pointer, or move the slide. Pinching, and scrolling with Ctrl or Cmd held, always zoom. Kept for this window until set again."),
+    );
+
     // ---- Objects ----
     r.add(
         Command::with_args(
