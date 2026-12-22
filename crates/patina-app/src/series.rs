@@ -1,95 +1,288 @@
 //! The radiology slice viewer (R0 in the radiology plan): a CT, MR or PET
-//! series from DICOM files on disk, one slice at a time.
+//! series one slice at a time, from DICOM files on disk (desktop) or from a
+//! Patina server's DICOM archive over DICOMweb (desktop and browser).
 //!
 //! Controls follow the OHIF viewer that the Imaging Data Commons runs, so
 //! they feel familiar to radiology users: the mouse wheel moves through
 //! slices, a left drag sets window/level (right and left for width, up and
 //! down for level), a right drag zooms, a middle drag (or Shift and left
-//! drag) pans. Window presets are the OHIF ones. Corner text shows where
-//! you are and the window, never patient details.
+//! drag) pans. On a touch screen one finger swipes through slices (or sets
+//! window/level with the W/L tool on), and two fingers pinch to zoom and
+//! move the image. Window presets are the OHIF ones. Corner text shows
+//! where you are and the window, never patient details.
 //!
-//! Slices decode on a worker thread from the middle outwards, so the first
-//! picture shows while the rest load. Each command is in [`SeriesCommands`]
-//! so scripts and agents (over MCP) drive the same view.
+//! Slices load through a [`SeriesSource`], several at a time, always the
+//! not-yet-loaded slice nearest the one on screen first, so a fast scroll
+//! shows each slice it lands on as soon as possible and the rest fill in
+//! around it. Over a network the slices beside the one shown are followed
+//! by every eighth, before the gaps are filled: a scroll faster than the
+//! connection then shows a slice close to the one it is on, marked as
+//! another slice, until that one arrives. Decoded slices are kept up to a memory budget (smaller in the
+//! browser); the farthest from the one shown go first. Each command is in
+//! [`SeriesCommands`] so scripts and agents (over MCP) drive the same view.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use egui::{Color32, Pos2, Rect, Vec2};
 use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewer, json};
-use patina_radiology::{Plane, Series, Window, decode_slice, presets, render};
+use patina_radiology::{Plane, Series, SeriesSource, Window, decode_pixels, presets, render};
+
+/// Over a network, every this many slices load before those between them.
+const SPREAD: usize = 8;
 
 /// Scroll distance, in points, for one slice: about one mouse-wheel notch.
 const SCROLL_PER_SLICE: f32 = 40.0;
 
+/// Swipe distance, in points, for one slice on a touch screen.
+const SWIPE_PER_SLICE: f32 = 12.0;
+
+/// Memory for decoded slices: CT slices of 512 × 512 take 0.5 MB each, so
+/// the browser keeps about 500 and the desktop about 4,000.
+#[cfg(target_arch = "wasm32")]
+const BUDGET_BYTES: usize = 256 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+const BUDGET_BYTES: usize = 2 << 30;
+
+/// Where the open series' slices come from.
+#[cfg(not(target_arch = "wasm32"))]
+pub type Source = Arc<dyn SeriesSource + Send + Sync>;
+#[cfg(target_arch = "wasm32")]
+pub type Source = Arc<dyn SeriesSource>;
+
 /// Whether `target` is a local DICOM file or folder of radiology images
 /// (not whole-slide microscopy, which opens as a slide).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn is_series_target(target: &str) -> bool {
-    let p = Path::new(target);
+    let p = std::path::Path::new(target);
     p.exists() && patina_radiology::is_radiology(p)
 }
 
-type Slot = Option<Result<Arc<Plane>, String>>;
+type Listed = Result<Vec<Series>, String>;
+#[cfg(not(target_arch = "wasm32"))]
+type Listing = std::pin::Pin<Box<dyn std::future::Future<Output = Listed> + Send>>;
+#[cfg(target_arch = "wasm32")]
+type Listing = std::pin::Pin<Box<dyn std::future::Future<Output = Listed>>>;
 
-/// Decoded slices, filled in by the loader thread.
+/// A series source still listing its series (a fetch in the browser).
+pub struct PendingSeries {
+    pub name: String,
+    source: Source,
+    start: Option<usize>,
+    result: Arc<Mutex<Option<Listed>>>,
+}
+
+/// What opening a source gives: the view, or a listing on its way.
+pub enum Opened {
+    Ready(SeriesView),
+    Pending(PendingSeries),
+}
+
+impl PendingSeries {
+    /// The view, once the listing is here.
+    pub fn poll(&self, ctx: &egui::Context) -> Option<Result<SeriesView, String>> {
+        let r = self.result.lock().ok()?.take()?;
+        Some(r.and_then(|all| SeriesView::from_listed(self.source.clone(), all, self.start, ctx)))
+    }
+}
+
+fn finish_listing(mut f: Listing, slot: Arc<Mutex<Option<Listed>>>, ctx: egui::Context) {
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::spawn(move || {
+        let r = pollster::block_on(f.as_mut());
+        if let Ok(mut s) = slot.lock() {
+            *s = Some(r);
+        }
+        ctx.request_repaint();
+    });
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(async move {
+        let r = f.as_mut().await;
+        if let Ok(mut s) = slot.lock() {
+            *s = Some(r);
+        }
+        ctx.request_repaint();
+    });
+}
+
+#[derive(Clone)]
+enum Slot {
+    Empty,
+    Loading,
+    Done(Result<Arc<Plane>, String>),
+}
+
+/// Decoded slices, filled in by the loaders.
 struct Loaded {
     slots: Mutex<Vec<Slot>>,
+    /// The slice on screen: loaders take the nearest empty slot to it.
+    want: AtomicUsize,
+    /// Most slices kept decoded at once.
+    cap: usize,
+    /// Loaders running now, and the most there may be.
+    active: AtomicUsize,
+    workers: usize,
+    /// Load every [`SPREAD`]th slice before the rest.
+    spread: bool,
     cancel: AtomicBool,
+    /// Slices fetched and decoded since the series opened, for the
+    /// performance checks (a slice fetched twice, after it was dropped to
+    /// stay in budget, counts twice).
+    fetched: AtomicUsize,
 }
 
-/// Decode order: the middle slice first, then outwards, so the first
-/// picture shown is ready soonest.
-fn middle_out(n: usize, from: usize) -> Vec<usize> {
-    let mut v = Vec::with_capacity(n);
-    if n == 0 {
-        return v;
-    }
-    let from = from.min(n - 1);
-    v.push(from);
-    for d in 1..n {
-        if from + d < n {
-            v.push(from + d);
-        }
-        if d <= from {
-            v.push(from - d);
+impl Loaded {
+    fn new(series: &Series, start: usize, (workers, spread): (usize, bool)) -> Self {
+        let n = series.slices.len();
+        let per = (series.rows as usize * series.cols as usize * 2).max(1);
+        Self {
+            slots: Mutex::new(vec![Slot::Empty; n]),
+            want: AtomicUsize::new(start),
+            cap: (BUDGET_BYTES / per).clamp(16, n.max(16)),
+            active: AtomicUsize::new(0),
+            workers,
+            spread,
+            cancel: AtomicBool::new(false),
+            fetched: AtomicUsize::new(0),
         }
     }
-    v
+
+    /// Claim the empty slot nearest the slice on screen, within the budget
+    /// around it. With `spread`, those next to it come first, then every
+    /// [`SPREAD`]th, then the rest.
+    fn next(&self) -> Option<usize> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        let want = self.want.load(Ordering::Relaxed);
+        let mut s = self.slots.lock().ok()?;
+        let n = s.len();
+        let radius = self.radius(n);
+        let nearest = |to: usize, every: usize| {
+            around(want, n)
+                .take_while(|k| k.abs_diff(want) <= to)
+                .find(|&k| k % every == 0 && matches!(s[k], Slot::Empty))
+        };
+        let k = if self.spread {
+            nearest(radius.min(2), 1).or_else(|| nearest(radius, SPREAD))
+        } else {
+            None
+        }
+        .or_else(|| nearest(radius, 1))?;
+        s[k] = Slot::Loading;
+        Some(k)
+    }
+
+    /// The decoded slice nearest `k`, and its pixels.
+    fn nearest_done(&self, k: usize) -> Option<(usize, Arc<Plane>)> {
+        let s = self.slots.lock().ok()?;
+        around(k, s.len()).find_map(|i| match &s[i] {
+            Slot::Done(Ok(p)) => Some((i, p.clone())),
+            _ => None,
+        })
+    }
+
+    fn put(&self, k: usize, r: Result<Arc<Plane>, String>) {
+        self.fetched.fetch_add(1, Ordering::Relaxed);
+        let Ok(mut s) = self.slots.lock() else { return };
+        s[k] = Slot::Done(r);
+        // Over budget: drop the decoded slices farthest from the one shown.
+        let want = self.want.load(Ordering::Relaxed);
+        let mut kept: Vec<usize> = (0..s.len())
+            .filter(|&i| matches!(s[i], Slot::Done(Ok(_))))
+            .collect();
+        if kept.len() > self.cap {
+            kept.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(want)));
+            for &i in &kept[..kept.len() - self.cap] {
+                s[i] = Slot::Empty;
+            }
+        }
+    }
+
+    /// Start loaders while there is something to load and room for them.
+    fn pump(self: &Arc<Self>, source: &Source, series: &Arc<Series>, ctx: &egui::Context) {
+        while self.active.load(Ordering::Relaxed) < self.workers && self.has_work() {
+            self.active.fetch_add(1, Ordering::Relaxed);
+            spawn_loader(self.clone(), source.clone(), series.clone(), ctx.clone());
+        }
+    }
+
+    /// How far from the slice shown loaders go: everywhere if the whole
+    /// series fits the budget, else just under half the budget each way (so
+    /// what they load always fits, and nothing they load is dropped again).
+    fn radius(&self, n: usize) -> usize {
+        if n <= self.cap { n } else { (self.cap - 1) / 2 }
+    }
+
+    fn has_work(&self) -> bool {
+        if self.cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        let want = self.want.load(Ordering::Relaxed);
+        self.slots.lock().is_ok_and(|s| {
+            let radius = self.radius(s.len());
+            let lo = want.saturating_sub(radius);
+            let hi = (want + radius + 1).min(s.len());
+            s[lo.min(hi)..hi].iter().any(|x| matches!(x, Slot::Empty))
+        })
+    }
 }
 
-fn spawn_loader(series: Arc<Series>, start: usize, ctx: egui::Context) -> Arc<Loaded> {
-    let loaded = Arc::new(Loaded {
-        slots: Mutex::new(vec![None; series.slices.len()]),
-        cancel: AtomicBool::new(false),
-    });
-    let l = loaded.clone();
+/// Every slice of `n`, nearest `k` first.
+fn around(k: usize, n: usize) -> impl Iterator<Item = usize> {
+    (0..n.max(k + 1))
+        .flat_map(move |d| [k.checked_add(d), k.checked_sub(d).filter(|_| d > 0)])
+        .flatten()
+        .filter(move |&i| i < n)
+}
+
+async fn load_one(source: &Source, series: &Series, k: usize) -> Result<Arc<Plane>, String> {
+    let px = source.pixels(series, k).await.map_err(|e| e.to_string())?;
+    decode_pixels(series, k, px)
+        .map(Arc::new)
+        .map_err(|e| e.to_string())
+}
+
+/// One loader: takes the nearest empty slice until there are none.
+#[cfg(not(target_arch = "wasm32"))]
+fn spawn_loader(l: Arc<Loaded>, source: Source, series: Arc<Series>, ctx: egui::Context) {
+    let l2 = l.clone();
     let spawned = std::thread::Builder::new()
         .name("series-loader".into())
         .spawn(move || {
-            for k in middle_out(series.slices.len(), start) {
-                if l.cancel.load(Ordering::Relaxed) {
-                    return;
-                }
-                let r = decode_slice(&series, k)
-                    .map(Arc::new)
-                    .map_err(|e| e.to_string());
-                if let Ok(mut s) = l.slots.lock() {
-                    s[k] = Some(r);
-                }
+            while let Some(k) = l.next() {
+                let r = pollster::block_on(load_one(&source, &series, k));
+                l.put(k, r);
                 ctx.request_repaint();
             }
+            l.active.fetch_sub(1, Ordering::Relaxed);
         });
     if let Err(e) = spawned {
+        l2.active.fetch_sub(1, Ordering::Relaxed);
         log::warn!("series loader: {e}");
     }
-    loaded
+}
+
+/// In the browser a loader is a task on the page's thread: it waits on
+/// `fetch` and decodes between frames.
+#[cfg(target_arch = "wasm32")]
+fn spawn_loader(l: Arc<Loaded>, source: Source, series: Arc<Series>, ctx: egui::Context) {
+    wasm_bindgen_futures::spawn_local(async move {
+        while let Some(k) = l.next() {
+            let r = load_one(&source, &series, k).await;
+            l.put(k, r);
+            ctx.request_repaint();
+        }
+        l.active.fetch_sub(1, Ordering::Relaxed);
+    });
 }
 
 /// An open series and how it is shown.
 pub struct SeriesView {
-    pub path: PathBuf,
-    /// Every series found at `path`; `current` is the one shown.
+    /// Where the series came from: a path, or a server's study.
+    pub name: String,
+    source: Source,
+    /// Every series the source offers; `current` is the one shown.
     pub all: Vec<Arc<Series>>,
     pub current: usize,
     pub index: usize,
@@ -101,6 +294,18 @@ pub struct SeriesView {
     pub zoom: f32,
     /// Offset of the image centre from the view centre, in points.
     pub pan: Vec2,
+    /// Corner text (where you are, the window) drawn over the image.
+    pub overlay: bool,
+    /// On a touch screen, one finger sets window/level instead of moving
+    /// through slices.
+    pub touch_window: bool,
+    /// Draw the toolbar above the image (off when an HTML page around the
+    /// canvas has its own).
+    pub toolbar: bool,
+    /// How much of the view's edges a page's own controls cover, `[left,
+    /// top, right, bottom]` in points: the image fits and the corner text
+    /// sits inside the rest.
+    pub insets: [f32; 4],
     loaded: Arc<Loaded>,
     texture: Option<(usize, Window, bool, egui::TextureHandle)>,
     scroll: f32,
@@ -117,20 +322,80 @@ impl Drop for SeriesView {
     }
 }
 
+/// How many loaders `source` gets, and whether they spread out.
+fn loaders(source: &Source) -> (usize, bool) {
+    // Remote sources wait on the network: six requests at once, a
+    // browser's limit per server over HTTP/1.1. Files on disk wait on the
+    // decoder: one per core, up to four.
+    let remote = cfg!(target_arch = "wasm32") || !std::path::Path::new(&source.name()).exists();
+    if remote {
+        (6, true)
+    } else {
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
+        (cores, false)
+    }
+}
+
 impl SeriesView {
-    /// Find the series at `path` (a DICOM file or folder) and start
-    /// loading the largest, or the one the file belongs to.
-    pub fn open(path: &Path, ctx: &egui::Context) -> Result<Self, String> {
-        let all: Vec<Arc<Series>> = patina_radiology::scan(path)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .map(Arc::new)
-            .collect();
-        let series = all[0].clone();
-        let index = series.slices.len() / 2;
-        let loaded = spawn_loader(series.clone(), index, ctx.clone());
-        let mut v = Self {
+    /// Find the series in a DICOM file or folder and start loading the
+    /// largest, or the one the file belongs to.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open(path: &std::path::Path, ctx: &egui::Context) -> Result<Self, String> {
+        let source: Source = Arc::new(patina_radiology::DiskSource {
             path: path.to_path_buf(),
+        });
+        let all = pollster::block_on(source.series()).map_err(|e| e.to_string())?;
+        Self::from_listed(source, all, None, ctx)
+    }
+
+    /// List the series `source` offers and start loading the first. A
+    /// source that answers at once (files on disk, a server on the
+    /// desktop) gives the view; one that fetches gives a pending listing.
+    /// `start` is the slice to show first (from 0, in patient order), the
+    /// middle one if not given; loading works outwards from it.
+    pub fn open_source(
+        source: Source,
+        start: Option<usize>,
+        ctx: &egui::Context,
+    ) -> Result<Opened, String> {
+        let src = source.clone();
+        let mut f: Listing = Box::pin(async move { src.series().await.map_err(|e| e.to_string()) });
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        match f.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(r) => {
+                Ok(Opened::Ready(Self::from_listed(source, r?, start, ctx)?))
+            }
+            std::task::Poll::Pending => {
+                let result = Arc::new(Mutex::new(None));
+                finish_listing(f, result.clone(), ctx.clone());
+                Ok(Opened::Pending(PendingSeries {
+                    name: source.name(),
+                    source,
+                    start,
+                    result,
+                }))
+            }
+        }
+    }
+
+    /// The view of series already listed, loading the first.
+    pub fn from_listed(
+        source: Source,
+        all: Vec<Series>,
+        start: Option<usize>,
+        ctx: &egui::Context,
+    ) -> Result<Self, String> {
+        let all: Vec<Arc<Series>> = all.into_iter().map(Arc::new).collect();
+        let Some(series) = all.first().cloned() else {
+            return Err(format!("no CT, MR or PET series in {}", source.name()));
+        };
+        let n = series.slices.len();
+        let index = start.map_or(n / 2, |k| k.min(n.saturating_sub(1)));
+        let loaded = Arc::new(Loaded::new(&series, index, loaders(&source)));
+        loaded.pump(&source, &series, ctx);
+        let mut v = Self {
+            name: source.name(),
+            source,
             all,
             current: 0,
             index,
@@ -139,6 +404,10 @@ impl SeriesView {
             invert: series.inverted,
             zoom: 1.0,
             pan: Vec2::ZERO,
+            overlay: true,
+            touch_window: false,
+            toolbar: true,
+            insets: [0.0; 4],
             loaded,
             texture: None,
             scroll: 0.0,
@@ -174,7 +443,8 @@ impl SeriesView {
         let s = self.all[i].clone();
         self.index = s.slices.len() / 2;
         self.invert = s.inverted;
-        self.loaded = spawn_loader(s, self.index, self.ctx.clone());
+        self.loaded = Arc::new(Loaded::new(&s, self.index, loaders(&self.source)));
+        self.loaded.pump(&self.source, &s, &self.ctx);
         self.texture = None;
         self.zoom = 1.0;
         self.pan = Vec2::ZERO;
@@ -202,45 +472,46 @@ impl SeriesView {
     }
 
     fn plane(&self, k: usize) -> Option<Result<Arc<Plane>, String>> {
-        self.loaded
-            .slots
-            .lock()
-            .ok()
-            .and_then(|s| s.get(k).cloned().flatten())
+        self.loaded.slots.lock().ok().and_then(|s| match s.get(k) {
+            Some(Slot::Done(r)) => Some(r.clone()),
+            _ => None,
+        })
     }
 
-    /// Slices decoded so far.
+    /// Slices decoded and kept now.
     pub fn loaded_count(&self) -> usize {
         self.loaded
             .slots
             .lock()
-            .map(|s| s.iter().filter(|x| matches!(x, Some(Ok(_)))).count())
+            .map(|s| s.iter().filter(|x| matches!(x, Slot::Done(Ok(_)))).count())
             .unwrap_or(0)
     }
 
-    /// Every slice has been tried, whether it decoded or not.
+    /// Nothing more to load around the slice shown: every slice within the
+    /// memory budget has been tried, whether it decoded or not.
     pub fn done(&self) -> bool {
-        self.loaded
-            .slots
-            .lock()
-            .is_ok_and(|s| s.iter().all(Option::is_some))
+        self.loaded.active.load(Ordering::Relaxed) == 0 && !self.loaded.has_work()
     }
 
     /// Why the slice on screen could not be read, if it could not.
     fn failed(&self) -> Option<String> {
-        self.loaded
-            .slots
-            .lock()
-            .ok()
-            .and_then(|s| match s.get(self.index) {
-                Some(Some(Err(e))) => Some(e.clone()),
-                _ => None,
-            })
+        match self.loaded.slots.lock().ok()?.get(self.index) {
+            Some(Slot::Done(Err(e))) => Some(e.clone()),
+            _ => None,
+        }
     }
 
     pub fn set_index(&mut self, k: i64) {
         let n = self.len() as i64;
         self.index = k.clamp(0, (n - 1).max(0)) as usize;
+        self.follow();
+    }
+
+    /// Point the loaders at the slice shown, and start more if needed.
+    fn follow(&self) {
+        self.loaded.want.store(self.index, Ordering::Relaxed);
+        let s = self.all[self.current].clone();
+        self.loaded.pump(&self.source, &s, &self.ctx);
     }
 
     pub fn set_window(&mut self, w: Window) {
@@ -316,7 +587,7 @@ impl SeriesView {
         let s = self.series();
         let slice = s.slices.get(self.index);
         json!({
-            "path": self.path.display().to_string(),
+            "path": self.name,
             "series": self.all.iter().enumerate().map(|(i, x)| json!({
                 "index": i,
                 "label": x.label(),
@@ -339,6 +610,12 @@ impl SeriesView {
             "slices": s.slices.len(),
             "skipped": s.skipped,
             "loaded": self.loaded_count(),
+            "fetched": self.loaded.fetched.load(Ordering::Relaxed),
+            "kept_at_most": self.loaded.cap,
+            "done": self.done(),
+            "shown": self.texture.as_ref().is_some_and(|t| t.0 == self.index),
+            "overlay": self.overlay,
+            "touch_window": self.touch_window,
             "slice": self.index,
             "location_mm": slice.map(|x| x.location),
             "sop_instance_uid": slice.map(|x| x.sop_instance_uid.clone()),
@@ -346,6 +623,36 @@ impl SeriesView {
             "preset": self.preset,
             "presets": presets(&s.modality).iter().map(|p| p.0).collect::<Vec<_>>(),
             "invert": self.invert,
+            "zoom": self.zoom,
+            "error": self.failed(),
+        })
+    }
+
+    /// The short state a page around the canvas draws its controls from
+    /// (in `window.patina.page()`): it changes as you scroll and as slices
+    /// load, so the page hears of each change.
+    pub fn page_json(&self) -> Value {
+        let s = self.series();
+        json!({
+            "series": self.all.iter().map(|x| x.label()).collect::<Vec<_>>(),
+            "current": self.current,
+            "modality": s.modality,
+            "slice": self.index,
+            "slices": s.slices.len(),
+            "loaded": self.loaded_count(),
+            "fetched": self.loaded.fetched.load(Ordering::Relaxed),
+            "done": self.done(),
+            // The slice on screen is the one asked for (not an older one
+            // still showing while it loads).
+            "shown": self.texture.as_ref().is_some_and(|t| t.0 == self.index),
+            // The slice the picture is of, while another loads.
+            "showing": self.texture.as_ref().map(|t| t.0),
+            "window": [self.window.width, self.window.center],
+            "preset": self.preset,
+            "presets": presets(&s.modality).iter().map(|p| p.0).chain(["Default", "Auto"]).collect::<Vec<_>>(),
+            "invert": self.invert,
+            "overlay": self.overlay,
+            "touch_window": self.touch_window,
             "zoom": self.zoom,
             "error": self.failed(),
         })
@@ -372,7 +679,7 @@ impl SeriesView {
                                 .total_cmp(&(b.1.location - mm).abs())
                         })
                         .map_or(0, |(k, _)| k);
-                    self.index = k;
+                    self.set_index(k as i64);
                 } else {
                     return Err("give index, delta or location_mm".into());
                 }
@@ -409,6 +716,44 @@ impl SeriesView {
                 } else {
                     return Err("give fit, zoom or factor".into());
                 }
+            }
+            "overlay" => {
+                self.overlay = args
+                    .get("on")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(!self.overlay);
+            }
+            "touch-window" => {
+                self.touch_window = args
+                    .get("on")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(!self.touch_window);
+            }
+            "rendered" => {
+                let k = args
+                    .get("slice")
+                    .and_then(Value::as_u64)
+                    .map_or(self.index, |k| k as usize);
+                return match self.plane(k) {
+                    Some(Ok(p)) => {
+                        let grey = render(&p, self.window, self.invert);
+                        let mut out = json!({
+                            "slice": k,
+                            "width": p.width,
+                            "height": p.height,
+                            "window": {"width": self.window.width, "center": self.window.center},
+                            "invert": self.invert,
+                            "fnv1a": format!("{:016x}", fnv1a(&grey)),
+                        });
+                        if args.get("png").and_then(Value::as_bool) == Some(true) {
+                            out["png"] = Value::String(grey_png(p.width, p.height, &grey)?);
+                        }
+                        Ok(out)
+                    }
+                    Some(Err(e)) => Err(e),
+                    None if k >= self.len() => Err(format!("no slice {k}")),
+                    None => Err(format!("slice {k} has not loaded yet")),
+                };
             }
             "choose" => {
                 let i = args
@@ -447,11 +792,13 @@ impl SeriesView {
     /// slice scrollbar on the right. Returns true if the view asked to close.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut close = false;
-        egui::Panel::top("series-toolbar").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                close = self.toolbar(ui);
+        if self.toolbar {
+            egui::Panel::top("series-toolbar").show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    close = self.toolbar(ui);
+                });
             });
-        });
+        }
         egui::CentralPanel::no_frame().show(ui, |ui| self.canvas_ui(ui));
         close
     }
@@ -490,6 +837,12 @@ impl SeriesView {
         }
         ui.separator();
         ui.toggle_value(&mut self.invert, "Invert");
+        ui.toggle_value(&mut self.overlay, "Overlay")
+            .on_hover_text("Show the corner text over the image");
+        if ui.input(|i| i.any_touches()) || self.touch_window {
+            ui.toggle_value(&mut self.touch_window, "W/L")
+                .on_hover_text("One finger sets window/level instead of moving through slices");
+        }
         if ui
             .button("Fit")
             .on_hover_text("Fit the image to the view")
@@ -506,18 +859,26 @@ impl SeriesView {
         close
     }
 
+    /// The picture for the slice shown or, while it loads, of the loaded
+    /// slice nearest it ([`Self::stand_in`] says which); none if the slice
+    /// could not be read.
     fn texture_for(&mut self, ctx: &egui::Context) -> Option<egui::TextureId> {
-        if let Some((k, w, inv, t)) = &self.texture
-            && *k == self.index
+        let (k, plane) = match self.plane(self.index) {
+            Some(Ok(p)) => (self.index, p),
+            Some(Err(_)) => return None,
+            // The first slice sets the Auto window: wait for the one asked for.
+            None if self.texture.is_none() && self.preset.as_deref() == Some("Auto") => {
+                return None;
+            }
+            None => self.loaded.nearest_done(self.index)?,
+        };
+        if let Some((shown, w, inv, t)) = &self.texture
+            && *shown == k
             && *w == self.window
             && *inv == self.invert
         {
             return Some(t.id());
         }
-        let plane = match self.plane(self.index) {
-            Some(Ok(p)) => p,
-            _ => return self.texture.as_ref().map(|t| t.3.id()),
-        };
         if self.preset.as_deref() == Some("Auto") && self.texture.is_none() {
             self.window = plane.auto_window();
         }
@@ -525,25 +886,43 @@ impl SeriesView {
         let img = egui::ColorImage::from_gray([plane.width as usize, plane.height as usize], &grey);
         let opts = egui::TextureOptions::LINEAR;
         match &mut self.texture {
-            Some((k, w, inv, t)) => {
+            Some((shown, w, inv, t)) => {
                 t.set(img, opts);
-                *k = self.index;
+                *shown = k;
                 *w = self.window;
                 *inv = self.invert;
             }
             None => {
                 let t = ctx.load_texture("series-slice", img, opts);
-                self.texture = Some((self.index, self.window, self.invert, t));
+                self.texture = Some((k, self.window, self.invert, t));
             }
         }
         self.texture.as_ref().map(|t| t.3.id())
+    }
+
+    /// The slice drawn in place of the one asked for, which is loading.
+    fn stand_in(&self) -> Option<usize> {
+        let k = self.texture.as_ref()?.0;
+        (k != self.index && self.failed().is_none()).then_some(k)
     }
 
     fn canvas_ui(&mut self, ui: &mut egui::Ui) {
         let full = ui.available_rect_before_wrap();
         let bar_w = 14.0;
         let view = Rect::from_min_max(full.min, Pos2::new(full.max.x - bar_w, full.max.y));
-        let bar = Rect::from_min_max(Pos2::new(view.max.x, full.min.y), full.max);
+        // The part no page control covers: the image fits there, and the
+        // corner text and scrollbar stay inside it.
+        let [l, t, r, b] = self.insets;
+        let clear = Rect::from_min_max(view.min + Vec2::new(l, t), view.max - Vec2::new(r, b));
+        let clear = if clear.width() > 50.0 && clear.height() > 50.0 {
+            clear
+        } else {
+            view
+        };
+        let bar = Rect::from_min_max(
+            Pos2::new(view.max.x, clear.min.y),
+            Pos2::new(full.max.x, clear.max.y),
+        );
         self.canvas = view;
         let resp = ui.interact(
             view,
@@ -558,9 +937,11 @@ impl SeriesView {
         let n = self.len();
         // Keys work wherever the pointer is (just after a click on a window
         // preset, say), unless something else has the keyboard.
-        if ui.ctx().memory(|m| m.focused().is_none()) {
-            let keys = ui.input(|i| {
-                let k = |key| i.key_pressed(key);
+        // They are taken from the frame's input, so the slide viewer's
+        // arrow-key panning shortcuts do not also run.
+        if !ui.ctx().egui_wants_keyboard_input() {
+            let keys = ui.input_mut(|i| {
+                let mut k = |key| i.consume_key(egui::Modifiers::NONE, key);
                 (
                     k(egui::Key::ArrowUp) || k(egui::Key::PageUp),
                     k(egui::Key::ArrowDown) || k(egui::Key::PageDown),
@@ -575,13 +956,21 @@ impl SeriesView {
                 self.set_index(self.index as i64 + 1);
             }
             if keys.2 {
-                self.index = 0;
+                self.set_index(0);
             }
             if keys.3 {
                 self.set_index(n as i64 - 1);
             }
         }
-        if resp.hovered() {
+        // Two fingers: pinch to zoom, move to pan.
+        let touch = ui.input(|i| i.multi_touch());
+        let touching = ui.input(|i| i.any_touches());
+        if let Some(t) = touch
+            && resp.hovered()
+        {
+            self.zoom = (self.zoom * t.zoom_delta).clamp(0.1, 32.0);
+            self.pan += t.translation_delta;
+        } else if resp.hovered() {
             let (scroll, zoom, cmd) = ui.input(|i| {
                 (
                     i.smooth_scroll_delta().y,
@@ -605,7 +994,20 @@ impl SeriesView {
         }
         let shift = ui.input(|i| i.modifiers.shift);
         let d = resp.drag_delta();
-        if resp.dragged_by(egui::PointerButton::Middle)
+        if touch.is_some() {
+            // Handled above.
+        } else if touching && !self.touch_window && resp.dragged_by(egui::PointerButton::Primary) {
+            // One finger: swipe up for the next slice, as on a phone's list.
+            self.scroll += d.y;
+            while self.scroll >= SWIPE_PER_SLICE {
+                self.scroll -= SWIPE_PER_SLICE;
+                self.set_index(self.index as i64 - 1);
+            }
+            while self.scroll <= -SWIPE_PER_SLICE {
+                self.scroll += SWIPE_PER_SLICE;
+                self.set_index(self.index as i64 + 1);
+            }
+        } else if resp.dragged_by(egui::PointerButton::Middle)
             || (shift && resp.dragged_by(egui::PointerButton::Primary))
         {
             self.pan += d;
@@ -626,7 +1028,7 @@ impl SeriesView {
             self.pan = Vec2::ZERO;
         }
 
-        let img = self.image_rect(view);
+        let img = self.image_rect(clear);
         let tex = self.texture_for(ui.ctx());
         if let Some(t) = tex {
             painter.with_clip_rect(view).image(
@@ -645,7 +1047,33 @@ impl SeriesView {
             Some((x, y, v))
         });
 
-        self.corner_text(&painter, view, tex.is_none());
+        // Whatever the corner text says, another slice's picture is marked.
+        if let Some(k) = self.stand_in().filter(|_| tex.is_some()) {
+            let text = format!("Loading slice {}, showing {}", self.index + 1, k + 1);
+            // Below the corner text, which leaves no room beside it on a phone.
+            let at = clear.center_top() + Vec2::new(0.0, 84.0);
+            let font = egui::FontId::proportional(14.0);
+            let g = painter.layout_no_wrap(text, font, Color32::from_rgb(255, 214, 120));
+            let r =
+                Rect::from_center_size(at + Vec2::new(0.0, 6.0), g.size() + Vec2::new(16.0, 8.0));
+            painter.rect_filled(r, 6.0, Color32::from_black_alpha(200));
+            painter.galley(r.min + Vec2::new(8.0, 4.0), g, Color32::WHITE);
+        }
+        if self.overlay {
+            self.corner_text(&painter, clear, tex.is_none());
+        } else if tex.is_none() {
+            let msg = match self.failed() {
+                Some(e) => format!("Could not show this slice:\n{e}"),
+                None => "Loading…".to_owned(),
+            };
+            painter.text(
+                clear.center(),
+                egui::Align2::CENTER_CENTER,
+                msg,
+                egui::FontId::proportional(13.0),
+                Color32::from_gray(225),
+            );
+        }
         self.scrollbar(ui, bar, n);
     }
 
@@ -738,9 +1166,22 @@ impl SeriesView {
             tr.join("\n"),
         );
 
+        // Under the top corner text on a narrow view, where the bottom
+        // corners leave no room between them.
+        let (at, align) = if view.width() < 560.0 {
+            (
+                view.center_top() + Vec2::new(0.0, pad + 40.0),
+                egui::Align2::CENTER_TOP,
+            )
+        } else {
+            (
+                view.center_bottom() - Vec2::new(0.0, pad),
+                egui::Align2::CENTER_BOTTOM,
+            )
+        };
         painter.text(
-            view.center_bottom() - Vec2::new(0.0, pad),
-            egui::Align2::CENTER_BOTTOM,
+            at,
+            align,
             "Research use only, not for diagnosis",
             egui::FontId::proportional(11.0),
             Color32::from_gray(140),
@@ -787,6 +1228,24 @@ impl SeriesView {
     }
 }
 
+/// A 64-bit FNV-1a hash: rendered slices compared across builds (desktop
+/// against the browser) without sending the pixels.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+fn grey_png(w: u32, h: u32, grey: &[u8]) -> Result<String, String> {
+    use base64::Engine;
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out)
+        .write_image(grey, w, h, image::ExtendedColorType::L8)
+        .map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(out))
+}
+
 // ---------------------------------------------------------------------------
 // Commands
 
@@ -825,10 +1284,17 @@ impl Extension for SeriesCommands {
             "Open DICOM series",
             "open",
             obj(
-                json!({"path": {"type": "string", "description": "A DICOM file or a folder of them (CT, MR, PET); searched four folders deep"}}),
-                &["path"],
+                json!({"path": {"type": "string", "description": "Desktop: a DICOM file or a folder of them (CT, MR, PET); searched four folders deep"},
+                       "project": {"type": "string", "description": "With study: the server project whose DICOM archive holds it"},
+                       "study": {"type": "string", "description": "A Study Instance UID in that project's archive"},
+                       "series": {"type": "string", "description": "Only this Series Instance UID of the study"},
+                       "server": {"type": "string", "description": "Which signed-in server (default: the first; in the browser, this page's)"},
+                       "source": {"type": "string", "description": "Another series source: idc:<CRDC series UUID> reads one series straight from the Imaging Data Commons' public bucket"},
+                       "index": {"type": "string", "description": "With source idc:...: a URL of the series' slice headers (JSON) that a site keeps, for a faster first slice"},
+                       "slice": {"type": "integer", "minimum": 0, "description": "The slice to show first, from 0 in patient order (default: the middle)"}}),
+                &[],
             ),
-            "Open a radiology series from DICOM files on disk in the slice viewer. Returns the series found and the view.",
+            "Open a radiology series in the slice viewer: from DICOM files on disk (path), a study in a server project's DICOM archive (project and study), or a public IDC series (source idc:<uuid>). Returns the series found and the view, or {opening} while a fetched listing is on its way.",
         ));
         r.add(
             with_args(
@@ -885,6 +1351,40 @@ impl Extension for SeriesCommands {
             "Zoom the slice view: fit it, set a zoom (1 = fit) or multiply by a factor.",
         ));
         r.add(with_args(
+            "series.overlay",
+            "Series overlay",
+            "overlay",
+            obj(
+                json!({"on": {"type": "boolean", "description": "Default: toggle"}}),
+                &[],
+            ),
+            "Show or hide the corner text (slice, location, window) over the image.",
+        ));
+        r.add(with_args(
+            "series.touch-window",
+            "Touch window/level",
+            "touch-window",
+            obj(
+                json!({"on": {"type": "boolean", "description": "Default: toggle"}}),
+                &[],
+            ),
+            "On a touch screen, make one finger set window/level (on) or move through slices (off, the default).",
+        ));
+        r.add(
+            with_args(
+                "series.rendered",
+                "Rendered slice",
+                "rendered",
+                obj(
+                    json!({"slice": {"type": "integer", "minimum": 0, "description": "Default: the slice shown"},
+                           "png": {"type": "boolean", "description": "Also return the 8-bit slice as a base64 PNG"}}),
+                    &[],
+                ),
+                "A slice as shown with the current window and invert, at its own size: a hash of its 8-bit pixels (to compare builds) and optionally a PNG.",
+            )
+            .read_only(),
+        );
+        r.add(with_args(
             "series.choose",
             "Choose series",
             "choose",
@@ -922,17 +1422,87 @@ impl Extension for SeriesCommands {
 mod tests {
     use super::*;
 
+    fn series(n: usize) -> Series {
+        let dir = tempfile::tempdir().unwrap();
+        let p = patina_radiology::testing::Phantom {
+            slices: n,
+            ..Default::default()
+        };
+        patina_radiology::testing::write_phantom(dir.path(), &p).unwrap();
+        patina_radiology::scan(dir.path()).unwrap().remove(0)
+    }
+
     #[test]
-    fn middle_out_visits_every_slice_once() {
-        for n in [0, 1, 2, 5, 10] {
-            for from in 0..n.max(1) {
-                let mut v = middle_out(n, from);
-                if n > 0 {
-                    assert_eq!(v[0], from);
-                }
-                v.sort();
-                assert_eq!(v, (0..n).collect::<Vec<_>>());
+    fn loaders_take_the_nearest_slice_first_and_follow_the_view() {
+        let s = series(10);
+        let l = Loaded::new(&s, 4, (1, false));
+        let mut order = Vec::new();
+        while let Some(k) = l.next() {
+            order.push(k);
+            if order.len() == 3 {
+                // A jump to the end while loading: the rest start there.
+                l.want.store(9, Ordering::Relaxed);
             }
+        }
+        assert_eq!(&order[..3], &[4, 5, 3]);
+        assert_eq!(&order[3..6], &[9, 8, 7]);
+        let mut all = order.clone();
+        all.sort();
+        assert_eq!(all, (0..10).collect::<Vec<_>>(), "each slice once");
+    }
+
+    #[test]
+    fn over_a_network_every_eighth_slice_comes_before_the_gaps() {
+        let s = series(40);
+        let l = Loaded::new(&s, 20, (1, true));
+        let order: Vec<usize> = std::iter::from_fn(|| l.next()).collect();
+        assert_eq!(&order[..5], &[20, 21, 19, 22, 18]);
+        assert_eq!(&order[5..10], &[24, 16, 32, 8, 0]);
+        assert_eq!(&order[10..12], &[23, 17]);
+        let mut all = order.clone();
+        all.sort();
+        assert_eq!(all, (0..40).collect::<Vec<_>>(), "each slice once");
+        // What stands in for a slice not loaded yet.
+        l.put(16, Ok(Arc::new(decode_pixels_for_test(&s))));
+        l.put(24, Ok(Arc::new(decode_pixels_for_test(&s))));
+        assert_eq!(l.nearest_done(18).map(|n| n.0), Some(16));
+        assert_eq!(l.nearest_done(39).map(|n| n.0), Some(24));
+    }
+
+    #[test]
+    fn loaders_keep_to_the_budget_around_the_view() {
+        let s = series(40);
+        let mut l = Loaded::new(&s, 0, (1, false));
+        l.cap = 16;
+        let plane = || Ok(Arc::new(decode_pixels_for_test(&s)));
+        // Only slices within half the budget of the view are fetched.
+        let mut got = Vec::new();
+        while let Some(k) = l.next() {
+            got.push(k);
+            l.put(k, plane());
+        }
+        assert_eq!(got, (0..=7).collect::<Vec<_>>());
+        // Moving on fetches more and drops the farthest to stay in budget.
+        l.want.store(30, Ordering::Relaxed);
+        while let Some(k) = l.next() {
+            l.put(k, plane());
+        }
+        let s = l.slots.lock().unwrap();
+        let kept: Vec<usize> = (0..40)
+            .filter(|&i| matches!(s[i], Slot::Done(Ok(_))))
+            .collect();
+        assert_eq!(kept.len(), 16);
+        assert!(
+            kept.iter().filter(|&&k| k.abs_diff(30) <= 7).count() == 15,
+            "{kept:?}"
+        );
+    }
+
+    fn decode_pixels_for_test(s: &Series) -> Plane {
+        Plane {
+            width: s.cols,
+            height: s.rows,
+            values: patina_radiology::Values::I16(vec![0; (s.cols * s.rows) as usize]),
         }
     }
 

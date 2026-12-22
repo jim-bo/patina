@@ -5914,6 +5914,7 @@ name = "patina-app"
 version = "0.2.0"
 dependencies = [
  "apple-native-keyring-store",
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "bytemuck",
@@ -6119,17 +6120,27 @@ dependencies = [
 name = "patina-radiology"
 version = "0.2.0"
 dependencies = [
+ "async-trait",
  "dicom-core 0.10.1",
  "dicom-dictionary-std 0.10.1",
  "dicom-object 0.10.1",
  "dicom-pixeldata",
+ "futures-util",
  "j2k-jpegls",
+ "js-sys",
  "log",
  "patina-dicom-codecs",
+ "patina-dicom-store",
+ "pollster",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "ureq",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

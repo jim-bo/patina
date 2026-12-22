@@ -175,3 +175,10 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
         .write_to_file(path)
         .map_err(|e| e.to_string())
 }
+
+/// 64-bit FNV-1a: a digest of pixel values two builds can compare.
+pub fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u64 {
+    bytes.into_iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}

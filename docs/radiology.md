@@ -1,7 +1,9 @@
 # Radiology: the slice viewer
 
-Patina opens CT, MR and PET series from DICOM files on disk and shows them one
-slice at a time. This is the first step of the radiology plan: research use
+Patina opens CT, MR and PET series and shows them one slice at a time: from
+DICOM files on disk (desktop), from a study in a server project's DICOM archive
+(desktop and browser, phones included) or straight from the Imaging Data
+Commons' public bucket (browser, as patina.bio links to it). This is the first step of the radiology plan: research use
 only, not for diagnosis.
 
 ## Opening a series
@@ -23,6 +25,23 @@ The Data catalog lists public CT, MRI and PET scans from the Imaging Data
 Commons (filter **Has > Scans**). **Open** on one fetches it and shows it here;
 see [the catalog page](reference/catalog.md).
 
+### In the browser and on a phone
+
+A project's page lists the radiology studies in its DICOM archive (stored with
+STOW-RS or pulled from IDC, see [the DICOM server](dicom-server.md)) above its
+slides. A study opens at `#/projects/P/studies/STUDY` (add `?series=UID` for
+one series). The server sends each slice already decoded, so every transfer
+syntax the server reads shows, and the pixels are the same as the desktop's
+(the browser check compares them byte for byte).
+
+`#radiology=idc:<CRDC series UUID>&slice=N` opens one public IDC series read
+straight from the bucket, first showing slice N (from 0, in patient order).
+
+Slices load six at a time, always the not-yet-loaded slice nearest the one on
+screen, so after a fast scroll the slice you stop on comes next. The browser
+keeps up to 256 MB of decoded slices (about 500 CT slices); past that the ones
+farthest from the slice shown are dropped and fetched again when you come back.
+
 ## Moving around
 
 The controls follow the OHIF viewer that the Imaging Data Commons uses.
@@ -36,11 +55,19 @@ The controls follow the OHIF viewer that the Imaging Data Commons uses.
 | Drag with the middle button, or Shift and left drag | Pan |
 | Double-click, or **Fit** | Fit the image to the view |
 | The bar on the right | Jump to a slice |
+| Touch: one finger up or down | Move through slices |
+| Touch: **W/L** on, then one finger | Window/level |
+| Touch: two fingers | Pinch to zoom, move to pan |
+
+Over a network the slices next to the one shown come first, then every
+eighth, then the rest. Until a slice arrives the nearest loaded one is
+shown, with a note saying which ("Loading slice 60, showing 57").
 
 **Window** presets for CT are the OHIF ones: Soft tissue (W 400, L 40), Lung
 (1500, −600), Liver (150, 90), Bone (2500, 480) and Brain (80, 40). **Default**
 is the window stored in the file and **Auto** spans the 1st to 99th percentile
-of the slice. **Invert** shows black on white.
+of the slice. **Invert** shows black on white. **Overlay** hides or shows the
+corner text.
 
 The corners show the modality, series description and body part; the slice
 number, its position in mm, the slice thickness and the image size; the
@@ -52,7 +79,12 @@ Patient names, IDs and dates are never read.
 Every control is a command, so the same view can be driven over MCP or with
 `--automation` scripts: `series.open`, `series.state`, `series.slice`,
 `series.window`, `series.invert`, `series.zoom`, `series.choose`,
-`series.probe` (the value at a pixel) and `series.close`. See
+`series.probe` (the value at a pixel), `series.overlay`,
+`series.touch-window`, `series.rendered` (a hash of the slice as shown, to
+compare builds) and `series.close`. `series.open` takes `path` (files on
+disk), `project` and `study` (a server's archive) or `source: "idc:<uuid>"`,
+and `slice` to start on. In the browser, `window.patina.page().series` holds
+the slice, the loading progress and the window. See
 [the command reference](commands.md).
 
 ```text
@@ -68,4 +100,16 @@ screenshot chest-lung.png
 - Colour images (ultrasound, screenshots) and multi-frame (enhanced) objects:
   only the first frame of a multi-frame file shows.
 - No MPR, measurements, SEG or SR yet; those are later steps of the plan.
-- The browser build has no slice viewer.
+- On the desktop, a series from a server's archive or IDC opens from
+  **series.open** only (no menu item yet).
+
+## Checks and speed
+
+- `node e2e/radiology/series.mjs` opens a real IDC CT study (6 series, 583
+  images) on a fresh server at laptop and phone sizes, works every control,
+  swipes, pinches and compares three rendered slices with the desktop app's.
+- `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,
+  fast scrolling to the end and back before slices load, flicking back and
+  forth, zoom, pan, window drags, presets and the corner text on a throttled
+  link. Frame times there come from a software GPU and are an upper bound;
+  check smoothness on real hardware.

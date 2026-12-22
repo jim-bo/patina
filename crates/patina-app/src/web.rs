@@ -149,6 +149,45 @@ pub fn start() {
     });
 }
 
+/// Keep the canvas's pixels at its CSS size times the device pixel ratio.
+/// eframe sizes them from `devicePixelContentBoxSize`, which some browsers
+/// (Chromium's phone emulation, at least) report in CSS pixels on a
+/// high-density screen: egui then lays out a 412-pixel-wide phone as 157
+/// points, with huge text and touches landing in the wrong place. Checked
+/// every frame; it only writes when the two disagree, so the canvas is not
+/// cleared in a loop.
+pub(crate) fn fit_backing_store(ctx: &egui::Context) {
+    use wasm_bindgen::JsCast;
+    let Some(w) = web_sys::window() else { return };
+    let dpr = w.device_pixel_ratio();
+    if dpr <= 1.01 {
+        return;
+    }
+    let Some(c) = w
+        .document()
+        .and_then(|d| d.get_element_by_id("patina"))
+        .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+    else {
+        return;
+    };
+    let (cw, ch) = (f64::from(c.client_width()), f64::from(c.client_height()));
+    if cw <= 0.0 || ch <= 0.0 {
+        return;
+    }
+    let want = ((cw * dpr).round() as u32, (ch * dpr).round() as u32);
+    // Within a pixel or two of rounding: as eframe meant.
+    let close = |a: u32, b: u32| a.abs_diff(b) <= 2;
+    if !close(c.width(), want.0) || !close(c.height(), want.1) {
+        if f64::from(c.width()) > cw * 1.01 {
+            // eframe already scaled it (a resize under way): leave it.
+            return;
+        }
+        c.set_width(want.0);
+        c.set_height(want.1);
+        ctx.request_repaint();
+    }
+}
+
 /// Tell `patina.js` the viewer is running.
 fn announce_ready() {
     if let Some(w) = web_sys::window()
