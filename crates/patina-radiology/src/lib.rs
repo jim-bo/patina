@@ -132,8 +132,12 @@ pub struct Series {
     /// object, of which only the first frame decodes yet.
     pub frames: u32,
     pub slices: Vec<Slice>,
-    /// Files of this series left out: other orientations (scouts) or sizes.
+    /// Files of this series in no stack: a few images of another
+    /// orientation or size, such as scouts. Counted on its largest stack.
     pub skipped: usize,
+    /// The series holds other stacks too, so names say which way this
+    /// one runs.
+    pub several: bool,
 }
 
 impl Series {
@@ -162,7 +166,25 @@ impl Series {
         } else {
             &self.description
         };
-        format!("{} {d}, {} slices", self.modality, self.slices.len())
+        let plane = if self.several {
+            format!(", {}", self.plane())
+        } else {
+            String::new()
+        };
+        format!("{} {d}{plane}, {} slices", self.modality, self.slices.len())
+    }
+
+    /// Which way the slices run: axial, coronal or sagittal, whichever is
+    /// nearest.
+    pub fn plane(&self) -> &'static str {
+        let n = normal(&self.orientation).map(f64::abs);
+        if n[2] >= n[0] && n[2] >= n[1] {
+            "axial"
+        } else if n[1] >= n[0] {
+            "coronal"
+        } else {
+            "sagittal"
+        }
     }
 }
 
@@ -483,12 +505,17 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
             Err(e) => log::debug!("radiology scan: {e}"),
         }
     }
-    let mut series: Vec<Series> = groups.into_values().filter_map(build_series).collect();
+    let mut series: Vec<Series> = groups.into_values().flat_map(build_series).collect();
     if series.is_empty() {
         return Err(Error::NoImages(path.to_path_buf()));
     }
     series.sort_by(|a, b| {
-        let first = |s: &Series| Some(&s.series_instance_uid) == picked_series.as_ref();
+        // The stack the picked file is in, then the rest of its series.
+        let first = |s: &Series| {
+            let same = Some(&s.series_instance_uid) == picked_series.as_ref();
+            let holds = same && s.slices.iter().any(|x| Some(&x.path) == picked.as_ref());
+            (holds, same)
+        };
         first(b)
             .cmp(&first(a))
             .then(b.slices.len().cmp(&a.slices.len()))
@@ -496,9 +523,16 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
     Ok(series)
 }
 
-fn build_series(headers: Vec<Header>) -> Option<Series> {
-    // Keep the most common orientation and size: scouts and localizers
-    // often share the series UID.
+/// Fewest images of one orientation and size, beside the largest stack of
+/// their series, that are a stack of their own rather than scouts.
+const MIN_STACK: usize = 4;
+
+/// The stacks of one series: its images by orientation and size, largest
+/// first. Reformats often share one series UID (axial, coronal and
+/// sagittal), and so do scouts and localizers; a handful of images is
+/// taken for the latter and only counted, in the largest stack's
+/// `skipped`.
+fn build_series(headers: Vec<Header>) -> Vec<Series> {
     let key = |h: &Header| {
         (
             h.rows,
@@ -507,13 +541,33 @@ fn build_series(headers: Vec<Header>) -> Option<Series> {
                 .map(|o| o.map(|x| (x * 1000.0).round() as i64)),
         )
     };
-    let mut counts: BTreeMap<_, usize> = BTreeMap::new();
-    for h in &headers {
-        *counts.entry(key(h)).or_default() += 1;
+    let mut by_key: BTreeMap<_, Vec<Header>> = BTreeMap::new();
+    for h in headers {
+        by_key.entry(key(&h)).or_default().push(h);
     }
-    let best = counts.into_iter().max_by_key(|(_, n)| *n)?.0;
-    let total = headers.len();
-    let kept: Vec<Header> = headers.into_iter().filter(|h| key(h) == best).collect();
+    let mut stacks: Vec<Vec<Header>> = by_key.into_values().collect();
+    stacks.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    let mut skipped = 0;
+    let mut out = Vec::new();
+    for (i, s) in stacks.into_iter().enumerate() {
+        if i > 0 && s.len() < MIN_STACK {
+            skipped += s.len();
+        } else {
+            out.extend(build_stack(s));
+        }
+    }
+    let several = out.len() > 1;
+    for s in &mut out {
+        s.several = several;
+    }
+    if let Some(s) = out.first_mut() {
+        s.skipped = skipped;
+    }
+    out
+}
+
+/// One stack: images of one series with the same orientation and size.
+fn build_stack(kept: Vec<Header>) -> Option<Series> {
     let first = kept.first()?.clone();
     let orientation = first.orientation.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
     let n = normal(&orientation);
@@ -571,7 +625,8 @@ fn build_series(headers: Vec<Header>) -> Option<Series> {
         inverted: first.photometric == "MONOCHROME1",
         samples_per_pixel: first.samples,
         frames: first.frames,
-        skipped: total - slices.len(),
+        skipped: 0,
+        several: false,
         slices,
     })
 }

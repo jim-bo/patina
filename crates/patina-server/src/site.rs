@@ -1362,8 +1362,7 @@ async fn home_thumbnail(
     let Ok((_, _, h)) = st.visible(&user, &p) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let id = h.store.id().to_owned();
-    match patina_core::project::ProjectStore::thumbnail(&h.store, &id, &s).await {
+    match crate::regions::thumbnail(&st, &h, &s).await {
         Ok(Some(png)) => (
             [
                 (header::CONTENT_TYPE, "image/png"),

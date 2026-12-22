@@ -103,6 +103,9 @@ ul.rows li:first-child { border-top: none; }
   border-radius: var(--radius); text-decoration: none; color: var(--ink); background: var(--bg); }
 .project-cards a:hover, ul.thumbs a:hover { border-color: var(--accent); }
 .project-cards .desc { font-size: 13px; color: var(--muted); }
+/* A long word or web address in a name or description breaks instead of
+   widening the page (seen on phones). */
+.home .card { min-width: 0; overflow-wrap: anywhere; }
 ul.thumbs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 ul.thumbs a { display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink);

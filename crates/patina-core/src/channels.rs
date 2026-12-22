@@ -251,6 +251,18 @@ pub fn name_color(name: &str) -> Option<[u8; 3]> {
         .map(|(_, nm)| wavelength_color(*nm))
 }
 
+/// A channel with no marker in it, by its name: blank or empty, or tissue
+/// autofluorescence (`AF1`, but not the dye `AF488`).
+pub fn is_control(name: &str) -> bool {
+    name.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| {
+            matches!(w, "blank" | "empty" | "autofluorescence" | "af")
+                || w.strip_prefix("af")
+                    .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+        })
+}
+
 impl ChannelInfo {
     /// The name to show: the stored name, or `Channel N` (from 1), as in
     /// QuPath.
@@ -338,6 +350,17 @@ impl ChannelDisplay {
             }
             used.push(d.color);
         }
+        // Blank and autofluorescence channels are controls: all background,
+        // which washes the picture out. They start hidden when there are
+        // others to show.
+        let names: Vec<&str> = channels.iter().map(|c| c.name.as_str()).collect();
+        if names.iter().any(|n| !is_control(n)) {
+            let mut shown = 0;
+            for (n, d) in names.iter().zip(out.iter_mut()) {
+                d.visible = !is_control(n) && shown < Self::DEFAULT_VISIBLE;
+                shown += usize::from(d.visible);
+            }
+        }
         out
     }
 
@@ -421,6 +444,44 @@ mod tests {
         let p1 = 500u16.to_le_bytes().to_vec();
         let out = composite(PixelType::U16, &[0, 1], &[p0, p1], 1, &[blue, hidden]);
         assert_eq!(out, vec![0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn control_channels_start_hidden() {
+        let layout = |names: &[&str]| Channels::Multi {
+            pixel_type: PixelType::U16,
+            channels: names
+                .iter()
+                .map(|n| ChannelInfo {
+                    name: (*n).to_owned(),
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let shown = |names: &[&str]| -> Vec<usize> {
+            ChannelDisplay::defaults(&layout(names))
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| c.visible.then_some(i))
+                .collect()
+        };
+        // The channels of an ORION slide.
+        let orion = [
+            "01_Hoechst",
+            "AF1",
+            "04_CD31_Argo515",
+            "05_CD45_Argo555L",
+            "06_CD68_Argo535",
+            "07_Blank_Argo550",
+            "08_CD4_Argo572",
+            "09_FOXP3_Argo602",
+            "10_CD8a_Argo624",
+        ];
+        assert_eq!(shown(&orion), [0, 2, 3, 4, 6, 7]);
+        // AF488 is a dye, not autofluorescence.
+        assert_eq!(shown(&["DAPI", "CD3 AF488"]), [0, 1]);
+        // An image with nothing else still shows something.
+        assert_eq!(shown(&["Blank", "AF1"]), [0, 1]);
     }
 
     #[test]

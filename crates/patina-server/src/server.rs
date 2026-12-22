@@ -194,6 +194,8 @@ pub struct Server {
     /// The DICOM archive behind `/dicomweb` (`[dicom]`), opened when first
     /// needed.
     pub(crate) dicom: crate::dicomweb::Archive,
+    /// Thumbnails being made (`GET .../thumbnail`).
+    pub(crate) thumbs: crate::regions::Thumbs,
 }
 
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
@@ -632,6 +634,7 @@ impl Server {
                 .build(),
             channel_stats: moka::sync::Cache::builder().max_capacity(1000).build(),
             dicom: Default::default(),
+            thumbs: Default::default(),
         };
         s.rescan_models();
         s
@@ -3094,7 +3097,7 @@ pub(crate) async fn save_display(
     get,
     path = "/api/v1/projects/{p}/slides/{s}/thumbnail",
     tag = "slides",
-    summary = "A slide's thumbnail",
+    summary = "A slide's thumbnail, made now when none is stored",
     params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
     responses((status = 200, description = "PNG image", content_type = "image/png"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
@@ -3104,7 +3107,7 @@ pub(crate) async fn get_thumbnail(
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Response> {
     let (_, _, h) = st.visible(&c.user, &p)?;
-    match h.store.thumbnail(&p_id(&h), &s).await? {
+    match crate::regions::thumbnail(&st, &h, &s).await? {
         Some(png) => Ok(([(header::CONTENT_TYPE, "image/png")], png).into_response()),
         None => Err(ApiError::not_found("no thumbnail yet")),
     }
@@ -3287,6 +3290,9 @@ pub(crate) async fn change_notes(
         Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
         None => patina_core::notes::NoteSet::new(),
     };
+    if by_agent {
+        on_slide(&st, &h, &s, &op).await?;
+    }
     let applied = set
         .apply(op, &who, Some(db::now()))
         .map_err(ApiError::bad)?;
@@ -3297,6 +3303,37 @@ pub(crate) async fn change_notes(
         "applied": applied,
         "notes": serde_json::from_str::<Value>(&json).map_err(ApiError::internal)?,
     })))
+}
+
+/// Refuse a note whose place lies wholly off the slide, which nobody could
+/// see: an agent's typo or swapped units. A slide that can't be opened now
+/// is not checked.
+async fn on_slide(
+    st: &Server,
+    h: &Handle,
+    slide: &str,
+    op: &patina_core::notes::Op,
+) -> ApiResult<()> {
+    use patina_core::notes::Op;
+    let anchor = match op {
+        Op::Post(p) => p.anchor.as_ref(),
+        Op::Update { anchor, .. } => anchor.as_ref().and_then(Option::as_ref),
+        _ => None,
+    };
+    let Some([x0, y0, x1, y1]) = anchor.map(patina_core::notes::Anchor::rect) else {
+        return Ok(());
+    };
+    let slide = h.store.get_slide(&p_id(h), &slide.to_owned()).await?;
+    let Ok(info) = st.known_info(&slide.uri).await else {
+        return Ok(());
+    };
+    let (w, h) = (info.width() as f64, info.height() as f64);
+    if x1 < 0.0 || y1 < 0.0 || x0 > w || y0 > h {
+        return Err(ApiError::bad(format!(
+            "the note's place ({x0:.0}, {y0:.0} to {x1:.0}, {y1:.0}) lies outside the slide, which is {w:.0} x {h:.0} pixels"
+        )));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]

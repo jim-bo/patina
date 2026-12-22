@@ -87,6 +87,15 @@ fn ct_series_scrolls_and_windows() {
         h.snapshot_options("series_ct_phantom", &opts);
     }
 
+    // Keys move through slices with the pointer anywhere.
+    h.key_press(egui::Key::ArrowDown);
+    h.run_steps(2);
+    assert_eq!(series(&h)["slice"], 13);
+    h.key_press(egui::Key::End);
+    h.run_steps(2);
+    assert_eq!(series(&h)["slice"], 23);
+    run(&mut h, "series.slice", json!({ "index": 12 }));
+
     // The wheel moves through slices: down (content moves up) is forward.
     let centre = Pos2::new(SIZE.x * 0.55, SIZE.y * 0.55);
     h.event(egui::Event::PointerMoved(centre));

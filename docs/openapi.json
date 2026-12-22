@@ -8993,7 +8993,7 @@
         "tags": [
           "slides"
         ],
-        "summary": "A slide's thumbnail",
+        "summary": "A slide's thumbnail, made now when none is stored",
         "operationId": "get_thumbnail",
         "parameters": [
           {

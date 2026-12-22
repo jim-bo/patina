@@ -472,6 +472,95 @@ const NOTE_KINDS: [&str; 6] = [
     "reply",
 ];
 
+/// A tool whose reply lists every slide or case of a project: which lists
+/// (JSON pointers, sliced alike; "" is the whole reply) and how many rows
+/// one reply holds unless the agent asks otherwise. Thousands of rows would
+/// not fit in an agent's context.
+struct Paged {
+    tool: &'static str,
+    lists: &'static [&'static str],
+    rows: usize,
+}
+
+const PAGED: &[Paged] = &[
+    Paged {
+        tool: "list_slides",
+        lists: &[""],
+        rows: 300,
+    },
+    Paged {
+        tool: "phi_status",
+        lists: &[""],
+        rows: 300,
+    },
+    Paged {
+        tool: "phi_triage",
+        lists: &["/by_case"],
+        rows: 50,
+    },
+    Paged {
+        tool: "phi_certificate",
+        lists: &["/rows"],
+        rows: 100,
+    },
+    Paged {
+        tool: "review_status",
+        lists: &["/slides"],
+        rows: 200,
+    },
+    Paged {
+        tool: "review_start",
+        lists: &["/slides"],
+        rows: 200,
+    },
+    Paged {
+        tool: "create_workflow",
+        lists: &["/case_rows", "/grid/cases"],
+        rows: 40,
+    },
+    Paged {
+        tool: "workflow_status",
+        lists: &["/case_rows", "/grid/cases"],
+        rows: 40,
+    },
+];
+
+/// Cut a reply's lists to the page asked for. Returns `page` (total, offset,
+/// returned and the next offset) when rows are missing from the reply.
+fn cut_to_page(p: &Paged, args: &Value, v: &mut Value) -> Option<Value> {
+    let get = |k: &str| args[k].as_u64().map(|n| n as usize);
+    let (offset, limit) = (get("offset").unwrap_or(0), get("limit").unwrap_or(p.rows));
+    let mut page = None;
+    for list in p.lists {
+        let Some(rows) = v.pointer_mut(list).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        let total = rows.len();
+        rows.truncate(offset.saturating_add(limit));
+        rows.drain(..offset.min(rows.len()));
+        if rows.len() < total && page.is_none() {
+            let end = offset + rows.len();
+            page = Some(json!({
+                "total": total,
+                "offset": offset,
+                "returned": rows.len(),
+                "next_offset": (end < total && !rows.is_empty()).then_some(end),
+            }));
+        }
+    }
+    page
+}
+
+/// A tool's input schema, with `limit` and `offset` on the paged ones.
+fn schema_of(t: &Tool) -> Value {
+    let mut s = (t.schema)();
+    if let Some(p) = PAGED.iter().find(|p| p.tool == t.name) {
+        s["properties"]["limit"] = json!({ "type": "integer", "minimum": 1, "description": format!("Most rows in the reply (default {}). When there are more, page gives the total and next_offset; counts always cover them all.", p.rows) });
+        s["properties"]["offset"] = json!({ "type": "integer", "minimum": 0, "description": "Rows to skip: next_offset from the reply before." });
+    }
+    s
+}
+
 const TOOLS: &[Tool] = &[
     Tool {
         name: "whoami",
@@ -609,7 +698,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "viewed_regions",
         title: "What was looked at",
-        description: "Which regions of a slide were looked at with get_region (or get_tile): when, by whom, at what zoom and with which channels, newest first, and coverage: the fraction (0 to 1) of the slide, and of a band along its edge where writing often is, seen at each zoom or finer. Give um_per_px (or downsample) for one zoom, channel to count only views that showed it, since (RFC 3339, UTC) for one session's views. Looking in the desktop app or the browser is not recorded.",
+        description: "Which regions of a slide were looked at with get_region (or get_tile): when, by whom, at what zoom and with which channels, newest first, and coverage: the fraction (0 to 1) of the slide, and of a band along its edge where writing often is, seen at each zoom or finer. Give um_per_px (or downsample) for one zoom, channel to count only views that showed it, since (a time such as 2026-12-22T15:04:05Z, or with an offset) for one session's views. Looking in the desktop app or the browser is not recorded.",
         schema: || {
             props(
                 json!({
@@ -711,7 +800,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "post_note",
         title: "Post a note",
-        description: "Post a note about a slide to Patina's Notes panel, where anyone with the slide open sees it live; anchored findings, questions and observations get a numbered pin on the slide. Say what you see and why, anchor claims to where you saw them, and post a finding for anything a person should check (they accept or reject it). Needs the right to annotate. Returns the note's id and session.",
+        description: "Post a note about a slide to Patina's Notes panel, where anyone with the slide open sees it live; anchored findings, questions and observations get a numbered pin on the slide. Say what you see and why, anchor claims to where you saw them, and post a finding for anything a person should check (they accept or reject it). Needs the right to annotate. Returns the note's id and session, and rev for wait_for_notes.",
         schema: || {
             props(
                 json!({
@@ -1293,7 +1382,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "review_decide",
         title: "Record a review decision",
-        description: "Record a decision on one queue slide: pen-mark (marker ink only, nothing to redact), text (writing that must be redacted; add Redact annotations over it with save_annotations), clear (nothing written) or unsure (needs a second look), with an optional note. Kept as the slide's review.* key-values with who and when; deciding again replaces it. Returns the queue with the next undecided slide. Needs the right to annotate.",
+        description: "Record a decision on one queue slide: pen-mark (marker ink only, nothing to redact), text (writing that must be redacted; add Redact annotations over it with save_annotations), clear (nothing written) or unsure (needs a second look), with an optional note. Kept as the slide's review.* key-values with who and when; deciding again replaces it. Returns the counts and the next undecided slide. Needs the right to annotate.",
         schema: || {
             props(
                 json!({
@@ -2294,7 +2383,7 @@ pub fn tool_list() -> Vec<Value> {
                 "name": t.name,
                 "title": t.title,
                 "description": t.description,
-                "inputSchema": (t.schema)(),
+                "inputSchema": schema_of(t),
                 "annotations": {
                     "readOnlyHint": t.read_only,
                     "destructiveHint": t.name.starts_with("delete_"),
@@ -2456,7 +2545,7 @@ async fn call_tool(
         return tool_error(format!("unknown tool {name}"));
     };
     // A mistyped or unknown argument is an error, not ignored (N47).
-    if let Err(e) = patina_core::args::check(&(tool.schema)(), args) {
+    if let Err(e) = patina_core::args::check(&schema_of(tool), args) {
         return tool_error(e);
     }
     let call = match (tool.to_request)(args) {
@@ -2505,6 +2594,15 @@ async fn call_tool(
             || String::from_utf8_lossy(&bytes).into_owned(),
             str::to_owned,
         );
+        // The API says only what is missing ("slide 9"): the status said why.
+        let msg = if status == StatusCode::NOT_FOUND
+            && !msg.starts_with("no ")
+            && !msg.contains("not ")
+        {
+            format!("not found: {msg}")
+        } else {
+            msg
+        };
         let mut out = tool_error(msg);
         if status == StatusCode::CONFLICT && !call.passthrough {
             out["structuredContent"] = v;
@@ -2565,7 +2663,36 @@ async fn call_tool(
             "structuredContent": v,
         });
     }
-    let mut out = json!({ "content": [{ "type": "text", "text": v.to_string() }] });
+    match name {
+        // The agent has its own note; list_notes has everyone's.
+        "start_notes" | "post_note" | "update_note" | "end_notes" => {
+            v = json!({ "applied": v["applied"], "rev": v["notes"]["rev"] });
+        }
+        // One decision, not the whole queue again.
+        "review_decide" => {
+            if let Some(o) = v.as_object_mut() {
+                o.remove("slides");
+            }
+        }
+        _ => {}
+    }
+    let page = PAGED
+        .iter()
+        .find(|p| p.tool == name)
+        .and_then(|p| cut_to_page(p, args, &mut v));
+    let mut content = vec![];
+    if let Some(page) = page {
+        match v.as_object_mut() {
+            Some(o) => {
+                o.insert("page".into(), page);
+            }
+            None => {
+                content.push(json!({ "type": "text", "text": json!({ "page": page }).to_string() }))
+            }
+        }
+    }
+    content.insert(0, json!({ "type": "text", "text": v.to_string() }));
+    let mut out = json!({ "content": content });
     if v.is_object() {
         out["structuredContent"] = v;
     }
@@ -2582,6 +2709,40 @@ mod tests {
             let n = t["name"].as_str().unwrap();
             assert!(n.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{n}");
             assert_eq!(t["inputSchema"]["type"], "object", "{n}");
+        }
+    }
+
+    #[test]
+    fn long_lists_come_in_pages() {
+        let p = Paged {
+            tool: "t",
+            lists: &["/a", "/b/c"],
+            rows: 2,
+        };
+        let whole = json!({ "a": [1, 2, 3, 4, 5], "b": { "c": [6, 7, 8, 9, 0] } });
+        let cut = |args: Value| {
+            let mut v = whole.clone();
+            let page = cut_to_page(&p, &args, &mut v);
+            (v, page.unwrap_or_default())
+        };
+        let (v, page) = cut(json!({}));
+        assert_eq!(v, json!({ "a": [1, 2], "b": { "c": [6, 7] } }));
+        assert_eq!(
+            page,
+            json!({ "total": 5, "offset": 0, "returned": 2, "next_offset": 2 })
+        );
+        let (v, page) = cut(json!({ "offset": 4 }));
+        assert_eq!(v, json!({ "a": [5], "b": { "c": [0] } }));
+        assert_eq!(page["next_offset"], Value::Null);
+        // Everything fits: the reply is as it was.
+        assert_eq!(cut(json!({ "limit": 5 })), (whole.clone(), Value::Null));
+        // Past the end.
+        let (v, page) = cut(json!({ "offset": 9 }));
+        assert_eq!(v["a"], json!([]));
+        assert_eq!(page["total"], 5);
+        // Every paged tool exists.
+        for p in PAGED {
+            assert!(TOOLS.iter().any(|t| t.name == p.tool), "{}", p.tool);
         }
     }
 

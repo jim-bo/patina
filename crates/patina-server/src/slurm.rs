@@ -229,11 +229,18 @@ fn watch(client: &Client, opts: &WorkerOptions, b: &mut Batch) -> bool {
                 client,
                 &opts.name,
                 &b.id,
-                &format!(
-                    "Slurm job {} ended without sending results: {}",
-                    b.slurm,
-                    tail.join(" / ")
-                ),
+                &if tail.is_empty() {
+                    format!(
+                        "Slurm job {} ended without sending results or writing a log (was it cancelled in Slurm?)",
+                        b.slurm
+                    )
+                } else {
+                    format!(
+                        "Slurm job {} ended without sending results: {}",
+                        b.slurm,
+                        tail.join(" / ")
+                    )
+                },
             );
             false
         }
