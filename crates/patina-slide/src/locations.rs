@@ -69,8 +69,10 @@ pub struct LocationConfig {
     #[serde(default)]
     pub data_class: Option<String>,
     /// Where analysis jobs on this location's slides run: `server` (the
-    /// default, on the Patina server's own threads) or `worker` (a
-    /// `patina-server worker` that can reach the same storage claims them).
+    /// default, on the Patina server's own threads), `worker` (only a
+    /// `patina-server worker` that can reach the same storage claims them)
+    /// or `auto` (a worker when one has asked for jobs lately, else the
+    /// server).
     #[serde(default)]
     pub jobs: Option<String>,
 
@@ -137,10 +139,22 @@ pub struct Location {
     pub description: Option<String>,
     pub site: Option<String>,
     pub data_class: Option<String>,
-    /// Analysis jobs on this location's slides are run by a worker near
-    /// the data rather than by the server.
-    pub jobs_on_worker: bool,
+    /// Where analysis jobs on this location's slides run.
+    pub jobs: JobsAt,
     pub kind: Kind,
+}
+
+/// Where analysis jobs on a location's slides run (`jobs` in its table).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum JobsAt {
+    /// On the Patina server (the default).
+    #[default]
+    Server,
+    /// Only on a worker that reaches the storage; jobs wait for one.
+    Worker,
+    /// On a worker when one that reaches the storage asked for jobs
+    /// lately, otherwise on the server.
+    Auto,
 }
 
 #[derive(Debug, Clone)]
@@ -181,12 +195,13 @@ impl Location {
                 c.name
             )));
         }
-        let jobs_on_worker = match c.jobs.as_deref() {
-            None | Some("server") => false,
-            Some("worker") => true,
+        let jobs = match c.jobs.as_deref() {
+            None | Some("server") => JobsAt::Server,
+            Some("worker") => JobsAt::Worker,
+            Some("auto") => JobsAt::Auto,
             Some(other) => {
                 return Err(err(format!(
-                    "{}: jobs {other:?} is not server or worker",
+                    "{}: jobs {other:?} is not server, worker or auto",
                     c.name
                 )));
             }
@@ -288,7 +303,7 @@ impl Location {
             description: c.description,
             site: c.site,
             data_class: c.data_class,
-            jobs_on_worker,
+            jobs,
             kind,
         })
     }

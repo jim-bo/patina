@@ -2527,6 +2527,34 @@
         }
       }
     },
+    "/api/v1/workers": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Administrators: the workers heard from since the server started",
+        "operationId": "list_workers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/worker/claim": {
       "post": {
         "tags": [
@@ -14300,6 +14328,13 @@
               "null"
             ],
             "description": "The worker running it, when a worker near the data runs it rather\nthan the server."
+          },
+          "placement": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it runs where it does, for people: \"on a worker next to\narchive (jobs = auto, gpu-1 asked 12 s ago)\"."
           }
         }
       },
