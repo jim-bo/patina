@@ -1,0 +1,745 @@
+//! Radiology series for Patina.
+//!
+//! A CT or MR series arrives as a folder of DICOM files, one slice each.
+//! [`scan`] finds the series in a file or folder and sorts each one's slices
+//! along the slice normal in patient space (not by file name or instance
+//! number, which scanners do not keep in order). [`decode_slice`] turns one
+//! slice into modality values: stored values through Rescale Slope and
+//! Intercept, so CT comes out in Hounsfield units. [`render`] maps those
+//! to 8-bit grey with a window (width and centre) as DICOM's linear VOI
+//! function defines it.
+//!
+//! Patient names, IDs and birth dates are never read into [`Series`], so
+//! nothing here can show or log them.
+//!
+//! Decoding uses DICOM-rs, chosen in the R0 spike
+//! (`spikes/r0-dicom-toolkits`). Its pure-Rust decoders cover uncompressed,
+//! JPEG baseline and JPEG lossless; JPEG-LS and JPEG 2000 need the
+//! `c-codecs` feature. 12-bit lossy JPEG fails in DICOM-rs today.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use dicom_dictionary_std::tags;
+use dicom_object::{DefaultDicomObject, OpenFileOptions};
+use serde::Serialize;
+
+pub mod testing;
+
+/// What can go wrong reading a series.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}: {1}")]
+    Io(PathBuf, std::io::Error),
+    #[error("no radiology images found in {0}")]
+    NoImages(PathBuf),
+    #[error("{0}")]
+    Unsupported(String),
+    #[error("could not decode {0}: {1}")]
+    Decode(PathBuf, String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// SOP classes that hold pixel data but are not slices of a series to
+/// scroll: whole-slide microscopy (opened as slides), segmentations,
+/// presentation states and reports.
+const NOT_SLICES: &[&str] = &[
+    "1.2.840.10008.5.1.4.1.1.77.1.6", // VL Whole Slide Microscopy
+    "1.2.840.10008.5.1.4.1.1.66.4",   // Segmentation
+    "1.2.840.10008.5.1.4.1.1.66.7",   // Label map segmentation
+    "1.2.840.10008.5.1.4.1.1.11.1",   // Grayscale softcopy presentation state
+    "1.2.840.10008.5.1.4.1.1.481.3",  // RT Structure Set
+];
+
+/// The most files [`scan`] reads, so pointing it at a home folder fails
+/// quickly rather than reading every file on the disk.
+pub const MAX_FILES: usize = 20_000;
+
+/// How deep [`scan`] looks into sub-folders (patient/study/series is three).
+const MAX_DEPTH: usize = 4;
+
+/// A display window: values from `center - width/2` to `center + width/2`
+/// map to black through white.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Window {
+    pub width: f64,
+    pub center: f64,
+}
+
+impl Window {
+    pub const fn new(width: f64, center: f64) -> Self {
+        Self { width, center }
+    }
+}
+
+/// Named windows for a modality, as radiology viewers offer them. CT uses
+/// the presets of the OHIF viewer that the Imaging Data Commons runs.
+pub fn presets(modality: &str) -> &'static [(&'static str, Window)] {
+    const CT: &[(&str, Window)] = &[
+        ("Soft tissue", Window::new(400.0, 40.0)),
+        ("Lung", Window::new(1500.0, -600.0)),
+        ("Liver", Window::new(150.0, 90.0)),
+        ("Bone", Window::new(2500.0, 480.0)),
+        ("Brain", Window::new(80.0, 40.0)),
+    ];
+    match modality {
+        "CT" => CT,
+        _ => &[],
+    }
+}
+
+/// One slice of a [`Series`]: where its file is and where it sits.
+#[derive(Debug, Clone, Serialize)]
+pub struct Slice {
+    #[serde(skip)]
+    pub path: PathBuf,
+    pub sop_instance_uid: String,
+    pub instance_number: Option<i32>,
+    /// Image Position (Patient) of the first pixel, in mm.
+    pub position: [f64; 3],
+    /// Distance along the series normal, in mm: what slices sort by.
+    pub location: f64,
+    pub slope: f64,
+    pub intercept: f64,
+    /// The file's own Window Center/Width, if it has one.
+    pub window: Option<Window>,
+}
+
+/// One series, its slices sorted head to foot (or along whatever the
+/// normal is).
+#[derive(Debug, Clone, Serialize)]
+pub struct Series {
+    pub series_instance_uid: String,
+    pub study_instance_uid: String,
+    pub modality: String,
+    pub description: String,
+    pub body_part: String,
+    pub rows: u32,
+    pub cols: u32,
+    /// Row spacing then column spacing, in mm (Pixel Spacing).
+    pub pixel_spacing: [f64; 2],
+    /// Median distance between neighbouring slices, in mm.
+    pub slice_spacing: Option<f64>,
+    pub slice_thickness: Option<f64>,
+    /// Image Orientation (Patient): row then column direction cosines.
+    pub orientation: [f64; 6],
+    /// MONOCHROME1: low values are white.
+    pub inverted: bool,
+    /// 1 for greyscale. Colour series are found but do not decode yet.
+    pub samples_per_pixel: u16,
+    /// Frames in the first file; above 1 is a multi-frame (enhanced)
+    /// object, of which only the first frame decodes yet.
+    pub frames: u32,
+    pub slices: Vec<Slice>,
+    /// Files of this series left out: other orientations (scouts) or sizes.
+    pub skipped: usize,
+}
+
+impl Series {
+    /// The window to start with: the file's own, else the first preset,
+    /// else none (the caller works one out from the pixels).
+    pub fn default_window(&self) -> Option<Window> {
+        let mid = self.slices.get(self.slices.len() / 2);
+        mid.and_then(|s| s.window)
+            .or_else(|| presets(&self.modality).first().map(|p| p.1))
+    }
+
+    /// Size on screen of one pixel, width over height, from Pixel Spacing.
+    pub fn pixel_aspect(&self) -> f64 {
+        let [row, col] = self.pixel_spacing;
+        if row > 0.0 && col > 0.0 {
+            col / row
+        } else {
+            1.0
+        }
+    }
+
+    /// A short name for lists and the window title.
+    pub fn label(&self) -> String {
+        let d = if self.description.is_empty() {
+            "(no description)"
+        } else {
+            &self.description
+        };
+        format!("{} {d}, {} slices", self.modality, self.slices.len())
+    }
+}
+
+/// Modality values of one slice, row by row.
+#[derive(Debug, Clone)]
+pub struct Plane {
+    pub width: u32,
+    pub height: u32,
+    pub values: Values,
+}
+
+/// Values in the smallest type that holds them exactly: CT in Hounsfield
+/// units fits `i16`; fractional rescales (PET, some MR) need `f32`.
+#[derive(Debug, Clone)]
+pub enum Values {
+    I16(Vec<i16>),
+    F32(Vec<f32>),
+}
+
+impl Plane {
+    pub fn get(&self, x: u32, y: u32) -> Option<f32> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        let i = (y * self.width + x) as usize;
+        Some(match &self.values {
+            Values::I16(v) => v[i] as f32,
+            Values::F32(v) => v[i],
+        })
+    }
+
+    /// Values at the `lo` and `hi` fractions of the sorted pixels (such as
+    /// 0.01 and 0.99), for a window when the file has none.
+    pub fn percentiles(&self, lo: f64, hi: f64) -> (f32, f32) {
+        let mut v: Vec<f32> = match &self.values {
+            Values::I16(v) => v.iter().map(|&x| x as f32).collect(),
+            Values::F32(v) => v.clone(),
+        };
+        if v.is_empty() {
+            return (0.0, 1.0);
+        }
+        v.sort_by(f32::total_cmp);
+        let at = |f: f64| v[((v.len() - 1) as f64 * f.clamp(0.0, 1.0)).round() as usize];
+        (at(lo), at(hi))
+    }
+
+    /// A window covering the 1st to 99th percentile.
+    pub fn auto_window(&self) -> Window {
+        let (lo, hi) = self.percentiles(0.01, 0.99);
+        let width = f64::from((hi - lo).max(1.0));
+        Window::new(width, f64::from(lo) + width / 2.0)
+    }
+}
+
+/// 8-bit grey for `plane` through `window`, DICOM's linear VOI function
+/// (PS3.3 C.11.2.1.2.1). `invert` flips it for MONOCHROME1.
+pub fn render(plane: &Plane, window: Window, invert: bool) -> Vec<u8> {
+    let w = window.width.max(1.0);
+    let c = window.center;
+    let lo = c - 0.5 - (w - 1.0) / 2.0;
+    let hi = c - 0.5 + (w - 1.0) / 2.0;
+    let map = |x: f64| -> u8 {
+        let y = if x <= lo {
+            0.0
+        } else if x > hi {
+            255.0
+        } else {
+            ((x - (c - 0.5)) / (w - 1.0).max(1e-9) + 0.5) * 255.0
+        };
+        let y = y.round().clamp(0.0, 255.0) as u8;
+        if invert { 255 - y } else { y }
+    };
+    match &plane.values {
+        Values::I16(v) => {
+            // A table over every i16 is 64 KB; cheaper than a multiply per
+            // pixel once the slice has more than ~64k pixels.
+            if v.len() > 65_536 {
+                let lut: Vec<u8> = (i16::MIN..=i16::MAX).map(|x| map(f64::from(x))).collect();
+                v.iter()
+                    .map(|&x| lut[(i32::from(x) - i32::from(i16::MIN)) as usize])
+                    .collect()
+            } else {
+                v.iter().map(|&x| map(f64::from(x))).collect()
+            }
+        }
+        Values::F32(v) => v.iter().map(|&x| map(f64::from(x))).collect(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Finding series
+
+/// Whether `path` is (or holds) radiology DICOM: a DICOM file that is not a
+/// whole-slide image, or a folder whose first DICOM file is one. Cheap: it
+/// reads one file's header.
+pub fn is_radiology(path: &Path) -> bool {
+    let first = if path.is_dir() {
+        first_dicom(path, 0)
+    } else {
+        Some(path.to_path_buf())
+    };
+    first
+        .and_then(|f| read_header(&f).ok())
+        .is_some_and(|h| h.is_slice())
+}
+
+fn has_dicm(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 132];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head[128..132] == b"DICM"
+}
+
+fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            !p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with('.'))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+fn first_dicom(dir: &Path, depth: usize) -> Option<PathBuf> {
+    let entries = sorted_entries(dir);
+    for p in entries.iter().filter(|p| p.is_file()) {
+        if has_dicm(p) {
+            return Some(p.clone());
+        }
+    }
+    if depth >= MAX_DEPTH {
+        return None;
+    }
+    entries
+        .iter()
+        .filter(|p| p.is_dir())
+        .find_map(|d| first_dicom(d, depth + 1))
+}
+
+fn collect(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    for p in sorted_entries(dir) {
+        if out.len() >= MAX_FILES {
+            return;
+        }
+        if p.is_dir() {
+            if depth < MAX_DEPTH {
+                collect(&p, depth + 1, out);
+            }
+        } else if has_dicm(&p) {
+            out.push(p);
+        }
+    }
+}
+
+/// The header fields Patina needs from one file, read without its pixels.
+#[derive(Debug, Clone)]
+struct Header {
+    path: PathBuf,
+    sop_class: String,
+    sop_instance: String,
+    series: String,
+    study: String,
+    modality: String,
+    description: String,
+    body_part: String,
+    instance: Option<i32>,
+    rows: u32,
+    cols: u32,
+    samples: u16,
+    frames: u32,
+    photometric: String,
+    position: Option<[f64; 3]>,
+    orientation: Option<[f64; 6]>,
+    pixel_spacing: Option<[f64; 2]>,
+    thickness: Option<f64>,
+    slope: f64,
+    intercept: f64,
+    window: Option<Window>,
+}
+
+impl Header {
+    fn is_slice(&self) -> bool {
+        self.rows > 0 && self.cols > 0 && !NOT_SLICES.contains(&self.sop_class.as_str())
+    }
+}
+
+fn text(obj: &DefaultDicomObject, tag: dicom_core::Tag) -> String {
+    obj.element_opt(tag)
+        .ok()
+        .flatten()
+        .and_then(|e| e.to_str().ok())
+        .map(|s| s.trim_end_matches(['\0', ' ']).trim().to_owned())
+        .unwrap_or_default()
+}
+
+fn floats(obj: &DefaultDicomObject, tag: dicom_core::Tag) -> Option<Vec<f64>> {
+    obj.element_opt(tag)
+        .ok()
+        .flatten()
+        .and_then(|e| e.to_multi_float64().ok())
+}
+
+fn float(obj: &DefaultDicomObject, tag: dicom_core::Tag) -> Option<f64> {
+    floats(obj, tag).and_then(|v| v.first().copied())
+}
+
+fn int(obj: &DefaultDicomObject, tag: dicom_core::Tag) -> Option<i64> {
+    obj.element_opt(tag)
+        .ok()
+        .flatten()
+        .and_then(|e| e.to_int::<i64>().ok())
+}
+
+fn read_header(path: &Path) -> Result<Header> {
+    let obj = OpenFileOptions::new()
+        .read_until(tags::PIXEL_DATA)
+        .open_file(path)
+        .map_err(|e| Error::Decode(path.to_path_buf(), e.to_string()))?;
+    let arr = |tag, n: usize| floats(&obj, tag).filter(|v| v.len() >= n);
+    let window = match (
+        float(&obj, tags::WINDOW_WIDTH),
+        float(&obj, tags::WINDOW_CENTER),
+    ) {
+        (Some(w), Some(c)) if w > 0.0 => Some(Window::new(w, c)),
+        _ => None,
+    };
+    Ok(Header {
+        path: path.to_path_buf(),
+        sop_class: obj
+            .meta()
+            .media_storage_sop_class_uid()
+            .trim_end_matches('\0')
+            .to_owned(),
+        sop_instance: text(&obj, tags::SOP_INSTANCE_UID),
+        series: text(&obj, tags::SERIES_INSTANCE_UID),
+        study: text(&obj, tags::STUDY_INSTANCE_UID),
+        modality: text(&obj, tags::MODALITY),
+        description: text(&obj, tags::SERIES_DESCRIPTION),
+        body_part: text(&obj, tags::BODY_PART_EXAMINED),
+        instance: int(&obj, tags::INSTANCE_NUMBER).map(|v| v as i32),
+        rows: int(&obj, tags::ROWS).unwrap_or(0) as u32,
+        cols: int(&obj, tags::COLUMNS).unwrap_or(0) as u32,
+        samples: int(&obj, tags::SAMPLES_PER_PIXEL).unwrap_or(1) as u16,
+        frames: int(&obj, tags::NUMBER_OF_FRAMES).unwrap_or(1).max(1) as u32,
+        photometric: text(&obj, tags::PHOTOMETRIC_INTERPRETATION),
+        position: arr(tags::IMAGE_POSITION_PATIENT, 3).map(|v| [v[0], v[1], v[2]]),
+        orientation: arr(tags::IMAGE_ORIENTATION_PATIENT, 6)
+            .map(|v| [v[0], v[1], v[2], v[3], v[4], v[5]]),
+        pixel_spacing: arr(tags::PIXEL_SPACING, 2).map(|v| [v[0], v[1]]),
+        thickness: float(&obj, tags::SLICE_THICKNESS),
+        slope: float(&obj, tags::RESCALE_SLOPE)
+            .filter(|s| *s != 0.0)
+            .unwrap_or(1.0),
+        intercept: float(&obj, tags::RESCALE_INTERCEPT).unwrap_or(0.0),
+        window,
+    })
+}
+
+fn normal(o: &[f64; 6]) -> [f64; 3] {
+    let (r, c) = ([o[0], o[1], o[2]], [o[3], o[4], o[5]]);
+    [
+        r[1] * c[2] - r[2] * c[1],
+        r[2] * c[0] - r[0] * c[2],
+        r[0] * c[1] - r[1] * c[0],
+    ]
+}
+
+fn same_orientation(a: &[f64; 6], b: &[f64; 6]) -> bool {
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3)
+}
+
+/// Find the series in a DICOM file or folder (searched up to four levels
+/// deep, at most [`MAX_FILES`] files). For a single file, the series of
+/// every DICOM file in its folder are returned, the file's own first.
+/// Series come largest first.
+pub fn scan(path: &Path) -> Result<Vec<Series>> {
+    let (dir, picked) = if path.is_dir() {
+        (path.to_path_buf(), None)
+    } else if path.is_file() {
+        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        (dir, Some(path.to_path_buf()))
+    } else {
+        return Err(Error::Io(
+            path.to_path_buf(),
+            std::io::Error::new(std::io::ErrorKind::NotFound, "not found"),
+        ));
+    };
+    let mut files = Vec::new();
+    if picked.is_some() {
+        // A file's own folder only: its neighbours, not the whole tree.
+        for p in sorted_entries(&dir) {
+            if p.is_file() && has_dicm(&p) && files.len() < MAX_FILES {
+                files.push(p);
+            }
+        }
+    } else {
+        collect(&dir, 0, &mut files);
+    }
+    let mut groups: BTreeMap<String, Vec<Header>> = BTreeMap::new();
+    let mut picked_series = None;
+    for f in &files {
+        match read_header(f) {
+            Ok(h) if h.is_slice() => {
+                if picked.as_deref() == Some(f.as_path()) {
+                    picked_series = Some(h.series.clone());
+                }
+                groups.entry(h.series.clone()).or_default().push(h);
+            }
+            Ok(_) => {}
+            Err(e) => log::debug!("radiology scan: {e}"),
+        }
+    }
+    let mut series: Vec<Series> = groups.into_values().filter_map(build_series).collect();
+    if series.is_empty() {
+        return Err(Error::NoImages(path.to_path_buf()));
+    }
+    series.sort_by(|a, b| {
+        let first = |s: &Series| Some(&s.series_instance_uid) == picked_series.as_ref();
+        first(b)
+            .cmp(&first(a))
+            .then(b.slices.len().cmp(&a.slices.len()))
+    });
+    Ok(series)
+}
+
+fn build_series(headers: Vec<Header>) -> Option<Series> {
+    // Keep the most common orientation and size: scouts and localizers
+    // often share the series UID.
+    let key = |h: &Header| {
+        (
+            h.rows,
+            h.cols,
+            h.orientation
+                .map(|o| o.map(|x| (x * 1000.0).round() as i64)),
+        )
+    };
+    let mut counts: BTreeMap<_, usize> = BTreeMap::new();
+    for h in &headers {
+        *counts.entry(key(h)).or_default() += 1;
+    }
+    let best = counts.into_iter().max_by_key(|(_, n)| *n)?.0;
+    let total = headers.len();
+    let kept: Vec<Header> = headers.into_iter().filter(|h| key(h) == best).collect();
+    let first = kept.first()?.clone();
+    let orientation = first.orientation.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    let n = normal(&orientation);
+    let mut slices: Vec<Slice> = kept
+        .iter()
+        .filter(|h| {
+            h.orientation
+                .is_none_or(|o| same_orientation(&o, &orientation))
+        })
+        .map(|h| {
+            let position = h
+                .position
+                .unwrap_or([0.0, 0.0, f64::from(h.instance.unwrap_or(0))]);
+            Slice {
+                path: h.path.clone(),
+                sop_instance_uid: h.sop_instance.clone(),
+                instance_number: h.instance,
+                position,
+                location: position[0] * n[0] + position[1] * n[1] + position[2] * n[2],
+                slope: h.slope,
+                intercept: h.intercept,
+                window: h.window,
+            }
+        })
+        .collect();
+    let has_positions = kept.iter().all(|h| h.position.is_some());
+    if has_positions {
+        slices.sort_by(|a, b| a.location.total_cmp(&b.location));
+    } else {
+        slices.sort_by_key(|s| s.instance_number.unwrap_or(0));
+    }
+    let mut gaps: Vec<f64> = slices
+        .windows(2)
+        .map(|w| (w[1].location - w[0].location).abs())
+        .filter(|d| *d > 1e-6)
+        .collect();
+    gaps.sort_by(f64::total_cmp);
+    let slice_spacing = if has_positions {
+        gaps.get(gaps.len() / 2).copied()
+    } else {
+        None
+    };
+    Some(Series {
+        series_instance_uid: first.series.clone(),
+        study_instance_uid: first.study.clone(),
+        modality: first.modality.clone(),
+        description: first.description.clone(),
+        body_part: first.body_part.clone(),
+        rows: first.rows,
+        cols: first.cols,
+        pixel_spacing: first.pixel_spacing.unwrap_or([1.0, 1.0]),
+        slice_spacing,
+        slice_thickness: first.thickness,
+        orientation,
+        inverted: first.photometric == "MONOCHROME1",
+        samples_per_pixel: first.samples,
+        frames: first.frames,
+        skipped: total - slices.len(),
+        slices,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Decoding
+
+/// Native little-endian frame bytes as stored values, masked and
+/// sign-extended to Bits Stored (the R0 spike checked this against pydicom).
+fn stored_values(
+    bytes: &[u8],
+    bits_alloc: u16,
+    bits_stored: u16,
+    signed: bool,
+) -> Option<Vec<i64>> {
+    let raw: Vec<u32> = match bits_alloc {
+        8 => bytes.iter().map(|&b| u32::from(b)).collect(),
+        16 => bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u32::from(u16::from_le_bytes(*c)))
+            .collect(),
+        32 => bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_le_bytes(*c))
+            .collect(),
+        _ => return None,
+    };
+    let bits = bits_stored.clamp(1, 32);
+    let mask: u32 = if bits >= 32 {
+        u32::MAX
+    } else {
+        (1u32 << bits) - 1
+    };
+    Some(
+        raw.into_iter()
+            .map(|v| {
+                let v = v & mask;
+                if signed && bits < 32 && v & (1 << (bits - 1)) != 0 {
+                    i64::from(v) - (1i64 << bits)
+                } else if signed && bits == 32 {
+                    i64::from(v as i32)
+                } else {
+                    i64::from(v)
+                }
+            })
+            .collect(),
+    )
+}
+
+/// Decode slice `index` of `series` to modality values.
+pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
+    use dicom_pixeldata::PixelDecoder;
+    let slice = series
+        .slices
+        .get(index)
+        .ok_or_else(|| Error::Unsupported(format!("no slice {index}")))?;
+    let path = &slice.path;
+    let obj =
+        dicom_object::open_file(path).map_err(|e| Error::Decode(path.clone(), e.to_string()))?;
+    let px = obj.decode_pixel_data().map_err(|e| {
+        let why = std::error::Error::source(&e)
+            .map(|s| format!(" ({s})"))
+            .unwrap_or_default();
+        Error::Decode(path.clone(), format!("{e}{why}"))
+    })?;
+    if px.samples_per_pixel() != 1 {
+        return Err(Error::Unsupported(
+            "colour images (ultrasound, screenshots) are not supported yet".into(),
+        ));
+    }
+    let (w, h) = (px.columns(), px.rows());
+    let n = (w as usize) * (h as usize);
+    let signed = matches!(
+        px.pixel_representation(),
+        dicom_pixeldata::PixelRepresentation::Signed
+    );
+    let mut stored = stored_values(px.data(), px.bits_allocated(), px.bits_stored(), signed)
+        .ok_or_else(|| Error::Unsupported(format!("{} bits allocated", px.bits_allocated())))?;
+    // Multi-frame files: the first frame only, for now.
+    stored.truncate(n);
+    if stored.len() < n {
+        return Err(Error::Decode(
+            path.clone(),
+            "pixel data is shorter than rows × columns".into(),
+        ));
+    }
+    let (m, b) = (slice.slope, slice.intercept);
+    let integral = m.fract() == 0.0 && b.fract() == 0.0;
+    let values = if integral {
+        let out: Vec<i64> = stored.iter().map(|&v| v * m as i64 + b as i64).collect();
+        if out
+            .iter()
+            .all(|&v| (i64::from(i16::MIN)..=i64::from(i16::MAX)).contains(&v))
+        {
+            Values::I16(out.into_iter().map(|v| v as i16).collect())
+        } else {
+            Values::F32(out.into_iter().map(|v| v as f32).collect())
+        }
+    } else {
+        Values::F32(stored.iter().map(|&v| (v as f64 * m + b) as f32).collect())
+    };
+    Ok(Plane {
+        width: w,
+        height: h,
+        values,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linear_voi_matches_the_standard() {
+        let plane = Plane {
+            width: 5,
+            height: 1,
+            values: Values::I16(vec![-1000, -160, 40, 240, 1000]),
+        };
+        let g = render(&plane, Window::new(400.0, 40.0), false);
+        assert_eq!(g[0], 0);
+        assert_eq!(g[1], 0);
+        assert_eq!(g[2], 128);
+        assert_eq!(g[3], 255);
+        assert_eq!(g[4], 255);
+        assert_eq!(render(&plane, Window::new(400.0, 40.0), true)[0], 255);
+    }
+
+    #[test]
+    fn lut_and_direct_paths_agree() {
+        let v: Vec<i16> = (0..70_000).map(|i| (i % 4000 - 2000) as i16).collect();
+        let big = Plane {
+            width: 70_000,
+            height: 1,
+            values: Values::I16(v.clone()),
+        };
+        let small: Vec<u8> = v
+            .chunks(1000)
+            .flat_map(|c| {
+                render(
+                    &Plane {
+                        width: c.len() as u32,
+                        height: 1,
+                        values: Values::I16(c.to_vec()),
+                    },
+                    Window::new(350.0, 50.0),
+                    false,
+                )
+            })
+            .collect();
+        assert_eq!(render(&big, Window::new(350.0, 50.0), false), small);
+    }
+
+    #[test]
+    fn sign_extension() {
+        // 12 bits stored, signed: 0xFFF is -1, 0x800 is -2048.
+        let bytes = [0xFF, 0x0F, 0x00, 0x08, 0x01, 0x00];
+        assert_eq!(
+            stored_values(&bytes, 16, 12, true).unwrap(),
+            vec![-1, -2048, 1]
+        );
+        assert_eq!(
+            stored_values(&bytes, 16, 12, false).unwrap(),
+            vec![4095, 2048, 1]
+        );
+    }
+}

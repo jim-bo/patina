@@ -189,6 +189,37 @@ try {
     await strip.click();
     await page.getByRole("tab", { name: "Layers" }).waitFor();
 
+    // Display on a brightfield slide: brightness, contrast and gamma.
+    await page.getByRole("tab", { name: "Display" }).click();
+    const contrast = page.getByRole("slider", { name: /^Contrast/ });
+    await contrast.waitFor();
+    await contrast.evaluate((el) => {
+      el.value = "1.5";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await waitFor(page, () => Math.abs(window.patina.page().slide.display.adjust.contrast - 1.5) < 1e-3, undefined, 10000);
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await waitFor(page, () => window.patina.page().slide.display.adjust.contrast === 1, undefined, 10000);
+
+    // Display on a multiplex slide: a row per channel.
+    await page.getByRole("tab", { name: "Slides" }).click();
+    await page.locator(".slides a", { hasText: "Synthetic multiplex" }).click();
+    await waitFor(page, () => /multiplex/i.test(window.patina.page()?.place?.slide_name || "") && window.patina.page()?.slide?.display?.channels?.length === 6);
+    await page.evaluate(() => window.patina.call("wait"));
+    await page.getByRole("tab", { name: "Display" }).click();
+    const first = await page.evaluate(() => window.patina.page().slide.display.channels[0]);
+    await page.locator(".channels li").first().getByRole("checkbox").uncheck();
+    await waitFor(page, () => window.patina.page().slide.display.channels[0].visible === false, undefined, 10000);
+    const minBox = page.getByLabel(`${first.name} minimum value`);
+    await minBox.fill("1234");
+    await minBox.press("Enter");
+    await waitFor(page, () => Math.abs(window.patina.page().slide.display.channels[0].min - 1234) < 1, undefined, 10000);
+    await page.locator(".channels li").first().getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Auto", exact: true }).last().click();
+    await waitFor(page, () => Math.abs(window.patina.page().slide.display.channels[0].min - 1234) > 1, undefined, 10000);
+    await page.evaluate(() => window.patina.call("wait"));
+    await shot(page, "display-multiplex");
+
     // A narrow laptop: modes still whole, the tools drop to glyphs.
     await page.setViewportSize({ width: 900, height: 700 });
     await page.waitForTimeout(300);
@@ -247,6 +278,10 @@ try {
     const canvasShare = await page.evaluate(() => document.querySelector("#patina").getBoundingClientRect().height / innerHeight);
     check(canvasShare > 0.35, `the open sheet leaves the slide ${Math.round(canvasShare * 100)}% of the screen`);
     await shot(page, "phone-layers");
+    await page.getByRole("tab", { name: "Display" }).click();
+    await page.getByRole("slider", { name: /^Brightness/ }).waitFor();
+    await shot(page, "phone-display");
+    await page.getByRole("tab", { name: "Layers" }).click();
     // Seen once, the pointer does not come back.
     await page.getByRole("button", { name: "Hide the layers panel" }).click();
     await page.waitForTimeout(200);

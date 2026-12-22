@@ -710,6 +710,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
     }
     let publishing = a.rest.first().map(String::as_str) == Some("publish-static");
     let mut file = settings(&a, &data)?;
+    patina_slide::locations::set(file.locations()?);
     // One name for the server: `--name` and `[site] name` default to
     // each other, so the pages and the apps agree unless both are set.
     let name = a
@@ -745,6 +746,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         guests: file.guests,
         trusted_proxy: file.server.trusted_proxy,
         read_only: file.server.read_only,
+        dicom: file.dicom,
     };
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);

@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::project::{KEY_PHI_CHECK, KEY_PHI_REPORT, SOURCE_PHI, Slide};
 use crate::review::{self, Decision};
 use crate::review_sheet;
+use crate::review_triage::{self, Tier};
 use crate::setup::CASE_KEY;
 
 /// The one workflow kind so far.
@@ -395,6 +396,9 @@ pub struct SlideRow {
     /// reviewer's to check again (Check again on the sheet).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+    /// How risky an agent's triage found it ([`crate::review_triage`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<Tier>,
 }
 
 /// One case of a workflow: its slides, who has it and how far it has got.
@@ -421,6 +425,12 @@ pub struct CaseRow {
     pub next: Option<SlideRow>,
     /// PHI findings across the case's slides.
     pub findings: usize,
+    /// The riskiest tier an agent's triage gave the case or its slides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<Tier>,
+    /// The agent's line on the case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triage_summary: Option<String>,
 }
 
 /// The workflow's cases in case order, with their assignees. `default`
@@ -471,6 +481,7 @@ pub fn case_rows(
                             outcome: r.outcome,
                             note: r.note,
                             stale: r.stale,
+                            tier: None,
                         };
                     }
                     let stage = stage_in(wf, s);
@@ -484,6 +495,7 @@ pub fn case_rows(
                             .filter(|n| !n.is_empty())
                             .map(str::to_owned),
                         stale: stage == Stage::Check && crate::phi_rules::outdated(s).is_some(),
+                        tier: review_triage::of(s).map(|t| t.tier),
                     }
                 })
                 .collect();
@@ -512,7 +524,13 @@ pub fn case_rows(
                 .get(case.as_str())
                 .map(|s| (*s).to_owned())
                 .or_else(|| default.map(str::to_owned));
+            let call = template
+                .is_none()
+                .then(|| review_triage::case_call(list.iter().copied()))
+                .flatten();
             CaseRow {
+                tier: review_triage::case_tier(call.as_ref(), slides.iter().filter_map(|s| s.tier)),
+                triage_summary: call.map(|c| c.summary),
                 second_checker: wf.second_checker(&case, assignee.as_deref()),
                 assignee,
                 findings: slides.iter().map(|s| s.findings).sum(),

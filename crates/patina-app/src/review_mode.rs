@@ -421,10 +421,13 @@ impl ReviewMode {
                 "project": e.key.project,
                 "project_name": e.item.project_name,
                 "role": e.key.role,
+                "tier": e.item.case.tier,
+                "triage_summary": e.item.case.triage_summary,
                 "slides": e.item.case.slides.iter().map(|s| json!({
                     "id": s.id,
                     "name": s.name,
                     "stage": s.stage,
+                    "tier": s.tier,
                     "outcome": s.outcome,
                     "open": open.is_some_and(|(_, o)| o == s.id),
                     "needs_me": needs_me(e.key.role, s),
@@ -590,6 +593,27 @@ pub fn bar(
         ui.set_min_height(20.0);
         if let Some(i) = at {
             let e = &m.cases[i];
+            if let Some(t) = e.item.case.tier {
+                ui.label(
+                    RichText::new(format!("Agent: {}", t.label()))
+                        .small()
+                        .strong()
+                        .color(tier_colour(t)),
+                )
+                .on_hover_text(
+                    "How risky an agent's triage found this case: the riskiest of its slides. A suggestion only; you decide.",
+                );
+                if let Some(s) = &e.item.case.triage_summary {
+                    // One line, so a long summary doesn't push the slide
+                    // down; the rest is on hover.
+                    let short = patina_core::review_triage::shorten(s, 90);
+                    let l = ui.label(RichText::new(&short).small());
+                    if short != *s {
+                        l.on_hover_text(s);
+                    }
+                }
+                ui.add_space(10.0);
+            }
             if e.item.case.slides.len() > 1 {
                 ui.weak("Slides:");
                 for s in &e.item.case.slides {
@@ -597,7 +621,10 @@ pub fn bar(
                     let text = RichText::new(&s.name).small().color(stage_colour(s.stage));
                     let r = ui
                         .selectable_label(here, text)
-                        .on_hover_text(s.stage.label());
+                        .on_hover_text(match s.tier {
+                            Some(t) => format!("{} · agent: {}", s.stage.label(), t.label()),
+                            None => s.stage.label().to_owned(),
+                        });
                     if r.clicked() && !here {
                         pending.push((
                             "work.open-case",
@@ -622,6 +649,17 @@ pub fn bar(
         }
     });
     ui.add_space(2.0);
+}
+
+/// An agent's tier, in the colour it shows in.
+pub fn tier_colour(t: patina_core::review_triage::Tier) -> Color32 {
+    use patina_core::review_triage::Tier;
+    match t {
+        Tier::None => tokens::TEXT_SECONDARY,
+        Tier::Pen => tokens::ACCENT,
+        Tier::Look => tokens::WARNING,
+        Tier::Text => tokens::ERROR,
+    }
 }
 
 /// A case shortcut as this platform writes it (⌥↓ on a Mac).
@@ -808,6 +846,7 @@ mod tests {
             outcome: (stage == Stage::SignedOff).then(|| "deidentified".to_owned()),
             note: None,
             stale: false,
+            tier: None,
         }
     }
 
@@ -837,6 +876,8 @@ mod tests {
                     .find(|s| *s != Stage::SignedOff)
                     .unwrap_or(Stage::SignedOff),
                 next: None,
+                tier: None,
+                triage_summary: None,
                 findings: 0,
                 done,
                 counts,

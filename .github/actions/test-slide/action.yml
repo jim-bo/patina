@@ -1,0 +1,39 @@
+name: Get the test slide
+description: >
+  Puts OpenSlide's public Aperio sample (about 2 MB) at
+  test-data/CMU-1-Small-Region.svs and sets PATINA_TEST_SLIDE to its path.
+  When it is not cached and its site is down, warns and leaves the variable
+  unset, so the tests that need it skip.
+runs:
+  using: composite
+  steps:
+    # Any run on main saves this; slides.yml reads it daily so it never expires.
+    - uses: actions/cache@v4
+      with:
+        path: test-data
+        key: test-slide-cmu-1-small-region
+    - shell: bash
+      env:
+        URL: https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs
+        SLIDE: test-data/CMU-1-Small-Region.svs
+        # github.workspace is a native path; $PWD in Git Bash on Windows is
+        # /d/... and Rust cannot open it.
+        ROOT: ${{ github.workspace }}
+      run: |
+        mkdir -p test-data
+        if [ ! -f "$SLIDE" ]; then
+          code=0
+          curl -fsSL --retry 2 --connect-timeout 20 --max-time 120 -o "$SLIDE.part" "$URL" || code=$?
+          case $code in
+            0) mv "$SLIDE.part" "$SLIDE" ;;
+            # 22 is an HTTP error: 5xx is an outage, but a missing file is not.
+            22) status=$(curl -sIL -o /dev/null -w '%{http_code}' --max-time 30 "$URL" || true)
+                case $status in 4*) echo "::error::test slide is gone ($status): $URL"; exit 1 ;; esac ;;
+          esac
+        fi
+        rm -f "$SLIDE.part"
+        if [ -f "$SLIDE" ]; then
+          echo "PATINA_TEST_SLIDE=$ROOT/$SLIDE" >> "$GITHUB_ENV"
+        else
+          echo "::warning::test slide not available, its site is down; the real-slide checks are skipped"
+        fi

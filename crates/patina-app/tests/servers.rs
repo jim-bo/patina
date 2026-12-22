@@ -981,3 +981,89 @@ fn home_shows_the_servers_continue_and_recent_slides() {
     assert_eq!(state["project"]["name"], "Biopsies", "{state}");
     assert_eq!(run(&mut h, "go.where", json!({}))["place"], "viewer");
 }
+
+/// Agent notes on a server slide (Phase 15, N2): the window's agent posts
+/// through the server, a note posted elsewhere shows up live, and the
+/// server's rules come back as the command's error.
+#[test]
+fn agent_notes_on_a_server_slide_are_shared_live() {
+    use patina_core::notes::{Author, Op, Post};
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    run(
+        &mut h,
+        "notes.start",
+        json!({ "title": "Node screen", "agent": "Claude Code" }),
+    );
+    let posted = run(
+        &mut h,
+        "notes.post",
+        json!({ "text": "Atypical cells here", "kind": "finding", "anchor": {"region": [100, 100, 600, 500]} }),
+    );
+    assert!(posted["not_saved"].is_null(), "{posted}");
+    assert_eq!(posted["pin"], 1, "{posted}");
+    let finding = posted["id"].as_str().unwrap().to_owned();
+    // On the server, under bob's account and the agent's name.
+    let stored = pollster::block_on(lab.alice.load_notes(&lab.project, &lab.slide))
+        .unwrap()
+        .unwrap();
+    let stored: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(stored["notes"][0]["author"], "Claude Code", "{stored}");
+    assert_eq!(stored["sessions"][0]["user"], "bob", "{stored}");
+
+    // alice replies from elsewhere; the server says so and it shows up.
+    let alice = Author {
+        name: "alice".into(),
+        by_person: true,
+        user: "alice".into(),
+        source: "person".into(),
+    };
+    pollster::block_on(lab.alice.apply_notes(
+        &lab.project,
+        &lab.slide,
+        &Op::Post(Post {
+            text: "Looks reactive to me".into(),
+            reply_to: Some(finding.clone()),
+            ..Default::default()
+        }),
+        &alice,
+        None,
+    ))
+    .unwrap();
+    push(&lab, "notes", None);
+    let mut seen = false;
+    for _ in 0..300 {
+        h.step();
+        let list = run(&mut h, "notes.list", json!({}));
+        if list["count"] == 2 {
+            assert_eq!(list["notes"][1]["author"], "alice", "{list}");
+            assert_eq!(list["saved"], true, "{list}");
+            seen = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(seen, "alice's reply never arrived");
+
+    // bob reviews the finding in the panel; then the agent can't change it,
+    // and the server's reason comes back as the error.
+    h.state_mut()
+        .invoke(
+            "notes.review",
+            &json!({ "id": finding, "decision": "accept" }),
+            Source::User,
+        )
+        .unwrap();
+    let why = refused(
+        &mut h,
+        "notes.update",
+        json!({ "id": finding, "text": "changed" }),
+    );
+    assert!(why.contains("frozen"), "{why}");
+    let stored = pollster::block_on(lab.alice.load_notes(&lab.project, &lab.slide))
+        .unwrap()
+        .unwrap();
+    assert!(stored.contains("\"accepted\""), "{stored}");
+}

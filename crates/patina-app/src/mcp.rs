@@ -48,7 +48,11 @@ notes_start names your session (pass agent, your name), notes_post posts narrati
 findings and a closing summary, each anchored where you saw it (anchor \"view\" or {\"region\": [x0, y0, x1, y1]}); \
 post anything the person should check as kind finding, and numbers only from Patina's tools. \
 notes_focus shows where you are looking without moving their view; notes_list shows their replies and which \
-findings they accepted or rejected; notes_end closes with a summary.";
+findings they accepted or rejected; notes_end closes with a summary. \
+notes_ask asks the person a question and waits for the answer (up to timeout seconds). \
+When they ask you to stay on a slide, loop notes_wait: it returns when they reply, ask you something, \
+review a finding, or pause, resume or stop you. If they pause you, your calls wait; if they stop you, \
+stop working on that slide and tell your user.";
 
 /// The MCP tool name for a command id.
 pub fn tool_name(id: &str) -> String {
@@ -115,6 +119,8 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "file.open-path",
     "file.import-annotations",
     "file.export-annotations",
+    "file.export-notes",
+    "file.import-notes",
     "project.new",
     "project.open",
     "project.recent",
@@ -171,6 +177,20 @@ pub fn to_cmd(name: &str, args: &Value, commands: &[Value]) -> Result<Cmd, Strin
             Ok(Cmd::Capture { region, max_size })
         }
         "wait" => Ok(Cmd::Wait),
+        "notes_wait" | "notes_ask" => Ok(Cmd::NotesAwait {
+            ask: name == "notes_ask",
+            args: if args.is_null() {
+                json!({})
+            } else {
+                args.clone()
+            },
+            timeout: args["timeout"]
+                .as_f64()
+                .unwrap_or(crate::notes::WAIT_DEFAULT)
+                .clamp(0.0, crate::notes::WAIT_MAX),
+            since: 0,
+            posted: None,
+        }),
         _ => {
             let ids = || commands.iter().filter_map(|c| c["id"].as_str());
             // A tool named after a renamed command runs the new one, if

@@ -58,6 +58,13 @@ pub struct ServerFile {
     /// Trying the server without an account (`[guests]`).
     #[serde(default)]
     pub guests: crate::limits::GuestsConfig,
+    /// Storage locations slides may come from (`[[storage]]`, see
+    /// [`patina_slide::locations`]).
+    #[serde(default)]
+    pub storage: Vec<patina_slide::locations::LocationConfig>,
+    /// The DICOM archive (`[dicom]`, see [`crate::dicomweb`]).
+    #[serde(default)]
+    pub dicom: crate::dicomweb::DicomConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -85,7 +92,24 @@ impl ServerFile {
         f.phi
             .load_rules()
             .map_err(|e| format!("{}: {e}", path.display()))?;
+        // So do storage settings that are wrong or name missing keys.
+        f.locations()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(f)
+    }
+
+    /// The `[[storage]]` locations, checked, with their credentials read.
+    pub fn locations(&self) -> Result<Vec<patina_slide::locations::Location>, String> {
+        let mut seen = std::collections::HashSet::new();
+        self.storage
+            .iter()
+            .map(|c| {
+                if !seen.insert(c.name.clone()) {
+                    return Err(format!("two [[storage]] locations are named {}", c.name));
+                }
+                patina_slide::locations::Location::from_config(c.clone()).map_err(|e| e.to_string())
+            })
+            .collect()
     }
 }
 

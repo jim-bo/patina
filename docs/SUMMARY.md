@@ -21,6 +21,7 @@
 - [Explore mode](explore.md)
 - [Figure mode](figures.md)
 - [Review mode](review-mode.md)
+- [Radiology: the slice viewer](radiology.md)
 
 # Work and review
 
@@ -31,6 +32,8 @@
 # Server and browser
 
 - [The Patina server](server.md)
+- [Storage locations](storage.md)
+- [The DICOM archive (in progress)](dicom-server.md)
 - [Single sign-on](sign-in.md)
 - [Front page, sign-in page and themes](site.md)
 - [Running a public server](deploy.md)
@@ -42,6 +45,7 @@
 
 - [Driving Patina from an AI agent (MCP)](mcp.md)
 - [Agent notes](notes.md)
+- [Claude Code](claude-code.md)
 
 # Reference
 

@@ -45,12 +45,17 @@ background job (phi_check runs it again); phi_status shows each slide's PHI stat
 flag slides but never clear them. For a large review, phi_triage sorts slides into buckets by case \
 and groups pipeline leaks by field; phi_certificate lists each slide's check and sign-off and says \
 whether the set is complete. To work through a review queue: review_start, then for each slide \
-in review_status look at it with get_tile (and its Candidate boxes with get_annotations), record \
+in review_status look at it with get_region (and its Candidate boxes with get_annotations), record \
 review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
 review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
 and the Redact regions as GeoJSON. review_sheet shows what a person must answer on a slide before \
 signing it off; suggest_answers puts an agent's suggested answer (with a reason) on its items for \
-the reviewer to accept or overrule; only a person signs off. To hand review out to people: create_workflow with \
+the reviewer to accept or overrule; only a person signs off. To look at slides with no window \
+open, get_region gives any area as one picture (the whole slide, then closer; on a multichannel \
+slide choose channels, and contrast region brings out faint marks); viewed_regions says what has \
+been looked at and how much of the slide and its edge that covers. suggest_triage then records how \
+risky each slide looks (none, pen, look, text) with a reason, and a line for the case, for the \
+reviewer to see; it approves nothing. To hand review out to people: create_workflow with \
 reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
@@ -69,6 +74,10 @@ when no window is (viewer_call and open_in_viewer do too). Each change there is 
 When you read a slide shown in a window, post what you see there with viewer_call notes_post \
 (and notes_start, notes_focus, notes_list, notes_end): your notes, findings and questions appear in the window's \
 Notes panel and as pins on the slide. \
+With no window, post_note (and start_notes, list_notes, update_note, end_notes) posts to a server \
+slide directly: anyone with it open sees the notes live, and list_notes shows their replies and \
+which findings they accepted. Pass your name as agent. wait_for_notes waits for a person to \
+reply, review a finding, or pause, resume or stop your session (a paused or stopped session refuses your notes). \
 This is patina-server; patina-desktop (`patina --mcp`) is the fallback that drives one window \
 with no server.";
 
@@ -411,6 +420,58 @@ fn panel_props() -> Value {
     })
 }
 
+/// A notes anchor from a server tool's arguments: `region` is
+/// `[x, y, width, height]` (as in the other tools), or `point` [x, y],
+/// or `polygon` [[x, y], ...], in level-0 slide pixels.
+fn note_anchor(a: &Value) -> Result<Option<Value>, String> {
+    let given: Vec<&str> = ["region", "point", "polygon"]
+        .into_iter()
+        .filter(|k| !a[*k].is_null())
+        .collect();
+    let arg = match given.as_slice() {
+        [] => return Ok(None),
+        ["region"] => {
+            let r: Vec<f64> = a["region"]
+                .as_array()
+                .map(|v| v.iter().filter_map(Value::as_f64).collect())
+                .unwrap_or_default();
+            if r.len() != 4 || r[2] < 0.0 || r[3] < 0.0 {
+                return Err("region: [x, y, width, height] in level-0 slide pixels".into());
+            }
+            json!({ "region": [r[0], r[1], r[0] + r[2], r[1] + r[3]] })
+        }
+        [k] => json!({ *k: a[*k].clone() }),
+        _ => return Err("give one of region, point or polygon".into()),
+    };
+    match patina_core::notes::parse_anchor(&arg)? {
+        patina_core::notes::AnchorArg::Exact(x) => {
+            serde_json::to_value(x).map(Some).map_err(|e| e.to_string())
+        }
+        _ => Err("region, point or polygon".into()),
+    }
+}
+
+/// A notes change to POST, with the agent's name.
+fn notes_call(a: &Value, mut body: Value) -> Result<ApiCall, String> {
+    if let Some(name) = a["agent"].as_str() {
+        body["agent"] = json!(name);
+    }
+    Ok(ApiCall::with(
+        Method::POST,
+        format!("{}/notes", slide(a)?),
+        body,
+    ))
+}
+
+const NOTE_KINDS: [&str; 6] = [
+    "narration",
+    "observation",
+    "finding",
+    "summary",
+    "question",
+    "reply",
+];
+
 const TOOLS: &[Tool] = &[
     Tool {
         name: "whoami",
@@ -463,7 +524,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "get_tile",
         title: "Read a tile",
-        description: "One tile of a slide's pyramid as an image. Level 0 is full resolution; slide_info gives each level's tile grid. The coarsest level shows the whole slide in a few tiles.",
+        description: "One tile of an RGB slide's pyramid as an image. Level 0 is full resolution; slide_info gives each level's tile grid. get_region is usually easier: any area at any zoom in one picture, and the only way to see a multichannel slide.",
         schema: || {
             props(
                 json!({
@@ -489,6 +550,93 @@ const TOOLS: &[Tool] = &[
                 image: true,
                 ..ApiCall::get(path)
             })
+        },
+    },
+    Tool {
+        name: "get_region",
+        title: "Look at a region",
+        description: "Any region of a slide as one picture, with no Patina window needed. Give region [x, y, width, height] in level-0 pixels, or annotation (an id from get_annotations, shown with a small margin); leave both out for the whole slide. max_size is the picture's longest side in pixels (default 1024, at most 1932); a small region is not enlarged beyond the scan. On a multichannel slide choose channels (names or indices, or objects with their own min, max and color) and contrast: saved (default) uses the slide's saved display, or auto when none is saved; auto ranges each channel over the slide; region stretches each channel to the values in this region, which brings out faint writing. On an RGB slide auto shows it as scanned. The reply says which region was shown, the pyramid level read, downsample and um_per_px (microns per pixel of the picture, null when the scan's pixel size is not known), and the channels with their ranges. To find a point of the picture on the slide: region x + picture x * downsample. Every look is recorded (viewed_regions) and audited.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "region": region_xywh(),
+                    "annotation": { "type": "string", "description": "An annotation's id, instead of region." },
+                    "max_size": { "type": "integer", "minimum": 1, "maximum": crate::regions::MAX_SIZE, "description": "Longest side of the picture in pixels (default 1024)." },
+                    "channels": {
+                        "type": "array",
+                        "minItems": 1,
+                        "description": "Channels to show, such as [\"DAPI\", 3, {\"channel\": \"CD8\", \"min\": 200, \"max\": 4000, \"color\": \"#ff0000\"}]; the slide's visible ones when left out.",
+                        "items": { "anyOf": [
+                            { "type": "string" },
+                            { "type": "integer", "minimum": 0 },
+                            { "type": "object", "properties": {
+                                "channel": { "type": ["string", "integer"] },
+                                "min": { "type": "number" },
+                                "max": { "type": "number" },
+                                "color": { "type": "string", "description": "#rrggbb" }
+                            }, "required": ["channel"] }
+                        ] }
+                    },
+                    "contrast": { "type": "string", "enum": ["saved", "auto", "region"] },
+                    "format": { "type": "string", "enum": ["jpeg", "png"], "description": "jpeg (default), or png for exact pixels." }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut body = json!({});
+            for k in [
+                "region",
+                "annotation",
+                "max_size",
+                "channels",
+                "contrast",
+                "format",
+            ] {
+                if let Some(v) = a.get(k).filter(|v| !v.is_null()) {
+                    body[k] = v.clone();
+                }
+            }
+            Ok(ApiCall {
+                file: true,
+                ..ApiCall::with(Method::POST, format!("{}/region", slide(a)?), body)
+            })
+        },
+    },
+    Tool {
+        name: "viewed_regions",
+        title: "What was looked at",
+        description: "Which regions of a slide were looked at with get_region (or get_tile): when, by whom, at what zoom and with which channels, newest first, and coverage: the fraction (0 to 1) of the slide, and of a band along its edge where writing often is, seen at each zoom or finer. Give um_per_px (or downsample) for one zoom, channel to count only views that showed it, since (RFC 3339, UTC) for one session's views. Looking in the desktop app or the browser is not recorded.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "um_per_px": { "type": "number", "exclusiveMinimum": 0 },
+                    "downsample": { "type": "number", "exclusiveMinimum": 0 },
+                    "channel": { "type": ["string", "integer"], "description": "Channel name or index." },
+                    "since": { "type": "string" }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let q: Vec<String> = ["um_per_px", "downsample", "channel", "since"]
+                .iter()
+                .filter_map(|k| {
+                    let v = match a.get(*k)? {
+                        Value::Null => return None,
+                        Value::String(s) => s.clone(),
+                        v => v.to_string(),
+                    };
+                    Some(format!("{k}={}", seg(&v)))
+                })
+                .collect();
+            Ok(ApiCall::get(format!("{}/views?{}", slide(a)?, q.join("&"))))
         },
     },
     Tool {
@@ -525,6 +673,184 @@ const TOOLS: &[Tool] = &[
                 format!("{}/annotations", slide(a)?),
                 body,
             ))
+        },
+    },
+    Tool {
+        name: "list_notes",
+        title: "Read agent notes",
+        description: "A slide's agent notes and their sessions: what agents posted (narration, observations, findings, questions, summaries), people's replies, and which findings people accepted or rejected (review.decision). Read it before you start, and again to see answers to your questions.",
+        schema: ps_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/notes", slide(a)?))),
+    },
+    Tool {
+        name: "start_notes",
+        title: "Start a notes session",
+        description: "Start a notes session on a slide, so people see your notes grouped under your name and goal in Patina's Notes panel. Optional: post_note starts one for you. Pass the same agent name to every notes tool.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "title": { "type": "string", "description": "What you are doing, such as \"Metastasis screen\"." },
+                    "goal": { "type": "string", "description": "What the person asked for, in their words." },
+                    "agent": { "type": "string", "description": "Your name as people should see it, such as \"Claude Code\"." },
+                    "model": { "type": "string" }
+                }),
+                &["project", "slide", "title"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            notes_call(
+                a,
+                json!({ "op": "start", "title": a["title"], "goal": a["goal"].as_str().unwrap_or(""), "model": a["model"] }),
+            )
+        },
+    },
+    Tool {
+        name: "post_note",
+        title: "Post a note",
+        description: "Post a note about a slide to Patina's Notes panel, where anyone with the slide open sees it live; anchored findings, questions and observations get a numbered pin on the slide. Say what you see and why, anchor claims to where you saw them, and post a finding for anything a person should check (they accept or reject it). Needs the right to annotate. Returns the note's id and session.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "text": { "type": "string", "description": "Up to 4 KB of plain text." },
+                    "kind": { "type": "string", "enum": NOTE_KINDS, "description": "Default observation; reply with reply_to." },
+                    "region": { "type": "array", "items": { "type": "number" }, "description": "[x, y, width, height] in level-0 slide pixels." },
+                    "point": { "type": "array", "items": { "type": "number" }, "description": "[x, y]" },
+                    "polygon": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "[[x, y], ...], 3 or more points." },
+                    "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+                    "class": { "type": "string" },
+                    "options": { "type": "array", "items": { "type": "string" }, "description": "For a question: up to 8 answers a person can pick." },
+                    "reply_to": { "type": "string" },
+                    "session": { "type": "string", "description": "Default your latest live session on this slide." },
+                    "agent": { "type": "string", "description": "Your name as people should see it." }
+                }),
+                &["project", "slide", "text"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({
+                "op": "post",
+                "text": a["text"],
+                "kind": a["kind"],
+                "anchor": note_anchor(a)?,
+                "confidence": a["confidence"],
+                "class": a["class"],
+                "options": if a["options"].is_null() { json!([]) } else { a["options"].clone() },
+                "reply_to": a["reply_to"],
+                "session": a["session"],
+            });
+            // Fields left out take their defaults.
+            if let Some(o) = body.as_object_mut() {
+                o.retain(|_, v| !v.is_null());
+            }
+            notes_call(a, body)
+        },
+    },
+    Tool {
+        name: "update_note",
+        title: "Change a note",
+        description: "Change one of your notes: text, place (region, point or polygon), confidence or class. A finding a person has accepted or rejected can no longer be changed.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "id": { "type": "string" },
+                    "text": { "type": "string" },
+                    "region": { "type": "array", "items": { "type": "number" }, "description": "[x, y, width, height]" },
+                    "point": { "type": "array", "items": { "type": "number" } },
+                    "polygon": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+                    "confidence": { "type": ["string", "null"], "enum": ["low", "medium", "high", null] },
+                    "class": { "type": ["string", "null"] },
+                    "agent": { "type": "string" }
+                }),
+                &["project", "slide", "id"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({ "op": "update", "id": a["id"] });
+            if !a["text"].is_null() {
+                body["text"] = a["text"].clone();
+            }
+            if let Some(anchor) = note_anchor(a)? {
+                body["anchor"] = anchor;
+            }
+            for k in ["confidence", "class"] {
+                if a.get(k).is_some() {
+                    body[k] = a[k].clone();
+                }
+            }
+            notes_call(a, body)
+        },
+    },
+    Tool {
+        name: "end_notes",
+        title: "End a notes session",
+        description: "End your notes session on a slide, with a closing summary of your read.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "session": { "type": "string", "description": "Default your latest live one." },
+                    "summary": { "type": "string" },
+                    "agent": { "type": "string" }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({ "op": "end" });
+            for k in ["session", "summary"] {
+                if !a[k].is_null() {
+                    body[k] = a[k].clone();
+                }
+            }
+            notes_call(a, body)
+        },
+    },
+    Tool {
+        name: "wait_for_notes",
+        title: "Wait for people on a slide's notes",
+        description: "Wait until someone replies or asks something on a slide's notes, accepts or rejects one of your findings, or pauses, resumes or stops your session (a paused or stopped session refuses your notes until resumed). Returns the notes and sessions that changed and rev, to pass as since next time; timed_out when nothing did. Post a question with post_note (kind question, options) and then wait for the reply here.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "since": { "type": "integer", "minimum": 0, "description": "The rev a notes tool returned; default: now." },
+                    "timeout": { "type": "number", "minimum": 0, "maximum": 100, "description": "Seconds (default 50)." },
+                    "agent": { "type": "string", "description": "Your name, as you pass it to the other notes tools." }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = Vec::new();
+            if let Some(v) = a["since"].as_u64() {
+                q.push(format!("since={v}"));
+            }
+            if let Some(v) = a["timeout"].as_f64() {
+                q.push(format!("timeout={v}"));
+            }
+            if let Some(v) = a["agent"].as_str() {
+                q.push(format!("agent={}", seg(v)));
+            }
+            let q = if q.is_empty() {
+                String::new()
+            } else {
+                format!("?{}", q.join("&"))
+            };
+            Ok(ApiCall::get(format!("{}/notes/changes{q}", slide(a)?)))
         },
     },
     Tool {
@@ -1065,6 +1391,54 @@ const TOOLS: &[Tool] = &[
                 Method::POST,
                 format!("{}/review/suggest", project(a)?),
                 json!({ "slide": text(a, "slide")?, "suggestions": a["suggestions"].clone() }),
+            ))
+        },
+    },
+    Tool {
+        name: "suggest_triage",
+        title: "Suggest a triage",
+        description: "Record how risky slides look before a person reviews them, and a line on their case. slides is a list of {slide, tier, why}: none (nothing that could identify anyone), pen (pen marks, no characters), look (you could not settle it) or text (writing, a label, a sticker); why is one line for the reviewer. Do not copy names, dates or numbers you read into why or summary: say what kind of writing it is and where. case with summary adds one line on the whole case; its tier is the riskiest of its slides' unless case_tier sets a higher one. Say which agent and model you are, and your prompt_version. The reviewer sees it on the decision sheet and in the case bar. It answers nothing on the sheet, changes no PHI status and signs nothing off; calling again replaces your last call until the slide is signed off. Needs the right to annotate.",
+        schema: || {
+            let tiers = json!(
+                patina_core::review_triage::Tier::ALL.map(patina_core::review_triage::Tier::id)
+            );
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slides": {
+                        "type": "array",
+                        "maxItems": patina_core::review_triage::MAX_SLIDES,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "slide": { "type": "string", "description": "Slide id (or a name unique in the project)." },
+                                "tier": { "type": "string", "enum": tiers },
+                                "why": { "type": "string", "description": "One line for the reviewer." }
+                            },
+                            "required": ["slide", "tier", "why"]
+                        }
+                    },
+                    "case": { "type": "string", "description": "The case summary is about." },
+                    "summary": { "type": "string", "description": "One line on the case." },
+                    "case_tier": { "type": "string", "enum": tiers, "description": "Only to rate the case higher than its slides." },
+                    "agent": { "type": "string", "description": "Your name." },
+                    "model": { "type": "string", "description": "The model you run on." },
+                    "prompt_version": { "type": "string", "description": "The version of your instructions." }
+                }),
+                &["project", "agent", "model"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = a.clone();
+            if let Some(o) = body.as_object_mut() {
+                o.remove("project");
+                o.retain(|_, v| !v.is_null());
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/review/triage", project(a)?),
+                body,
             ))
         },
     },
@@ -2176,7 +2550,7 @@ async fn call_tool(
             .and_then(|d| d.as_str().map(str::to_owned))
     {
         let mime = v["mime"].as_str().unwrap_or("application/octet-stream");
-        let file = if mime == "image/png" {
+        let file = if mime == "image/png" || mime == "image/jpeg" {
             json!({ "type": "image", "data": data, "mimeType": mime })
         } else {
             let name = v["file"].as_str().unwrap_or("figure");

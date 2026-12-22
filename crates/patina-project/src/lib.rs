@@ -224,6 +224,14 @@ fn parse_id(id: &str, what: &str) -> Result<i64> {
         .map_err(|_| PatinaError::NotFound(format!("{what} {id}")))
 }
 
+/// A saved note set's counts, as stored beside it.
+fn tally_of(json: &str) -> String {
+    let t = serde_json::from_str::<patina_core::notes::NoteSet>(json)
+        .map(|n| n.tally())
+        .unwrap_or_default();
+    serde_json::to_string(&t).expect("tally serialises")
+}
+
 fn now() -> String {
     patina_core::time::now_rfc3339().unwrap_or_default()
 }
@@ -287,6 +295,22 @@ pub struct LocalStore {
 impl LocalStore {
     /// Create a new project file with one project. Fails if `path` exists.
     pub fn create(path: impl AsRef<Path>, name: &str, user: &str) -> Result<Self> {
+        Self::create_with_id(path, name, user, &new_uuid())
+    }
+
+    /// [`Self::create`] with the project's id chosen by the caller, so that
+    /// a project made again from the same recipe keeps its links.
+    pub fn create_with_id(
+        path: impl AsRef<Path>,
+        name: &str,
+        user: &str,
+        id: &str,
+    ) -> Result<Self> {
+        if !is_project_id(id) {
+            return Err(PatinaError::Backend(format!(
+                "{id:?} is not a project id: use a lower-case UUID"
+            )));
+        }
         let path = path.as_ref();
         if path.exists() {
             return Err(PatinaError::Backend(format!(
@@ -296,7 +320,7 @@ impl LocalStore {
         }
         let conn = Connection::open(path).map_err(db)?;
         let mut s = Self::init(conn, Some(path.to_path_buf()), false, user)?;
-        let info = s.create_project(name, "")?;
+        let info = s.create_project_as(id, name, "")?;
         s.default_id = info.id;
         Ok(s)
     }
@@ -451,7 +475,22 @@ impl LocalStore {
                 json TEXT NOT NULL
             );",
         )
-        .map_err(db)
+        .map_err(db)?;
+        // Agent notes counts (Phase 15, N5), for slide lists: added to
+        // note_set tables made before them, filled on the next save.
+        let has_tally: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('note_set') WHERE name = 'tally'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(db)?
+            > 0;
+        if !has_tally {
+            conn.execute_batch("ALTER TABLE note_set ADD COLUMN tally TEXT")
+                .map_err(db)?;
+        }
+        Ok(())
     }
 
     /// Write slides' PHI status (the rules are the callers').
@@ -583,13 +622,16 @@ impl LocalStore {
 
     /// Add a project. In the library it starts empty; add slides to it.
     pub fn create_project(&self, name: &str, description: &str) -> Result<ProjectInfo> {
+        self.create_project_as(&new_uuid(), name, description)
+    }
+
+    fn create_project_as(&self, uuid: &str, name: &str, description: &str) -> Result<ProjectInfo> {
         let name = name.trim();
         if name.is_empty() {
             return Err(PatinaError::Backend("a project needs a name".into()));
         }
-        let uuid = new_uuid();
-        self.insert_project(&uuid, name, description, None)?;
-        self.project_info(&uuid)
+        self.insert_project(uuid, name, description, None)?;
+        self.project_info(uuid)
     }
 
     /// Insert a project row; `details` keeps those of a copied project.
@@ -932,6 +974,27 @@ impl LocalStore {
                     s.channel_names.push(n);
                 }
             }
+            // Agent notes counts; computed once for sets saved before
+            // there were counts.
+            let mut st = c.prepare(&format!(
+                "SELECT slide_id, tally, CASE WHEN tally IS NULL THEN json END FROM note_set{}",
+                sid("slide_id")
+            ))?;
+            for row in st.query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            })? {
+                let (id, tally, json) = row?;
+                if let Some(s) = slides.get_mut(&id) {
+                    let t = tally.or_else(|| json.map(|j| tally_of(&j)));
+                    s.notes = t
+                        .and_then(|t| serde_json::from_str(&t).ok())
+                        .unwrap_or_default();
+                }
+            }
             // Reader pairs sort after the others.
             for s in slides.values_mut() {
                 s.metadata
@@ -1104,12 +1167,21 @@ fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectInfo> {
     })
 }
 
-/// A random UUID v4 from the clock, the process id and a counter.
+/// Whether `id` has the form of a project id: a lower-case, hyphenated UUID.
+pub fn is_project_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => matches!(b, b'0'..=b'9' | b'a'..=b'f'),
+        })
+}
+
 /// A new workflow run's id, `wf-` and 12 hex digits.
 pub fn new_workflow_id() -> String {
     format!("wf-{}", &new_uuid().replace('-', "")[..12])
 }
 
+/// A random UUID v4 from the clock, the process id and a counter.
 fn new_uuid() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
@@ -1342,10 +1414,10 @@ impl ProjectStore for LocalStore {
             match json {
                 None => c.execute("DELETE FROM note_set WHERE slide_id = ?1", [id])?,
                 Some(j) => c.execute(
-                    "INSERT INTO note_set (slide_id, json, created_by, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?4)
-                     ON CONFLICT (slide_id) DO UPDATE SET json = ?2, updated_at = ?4",
-                    params![id, j, actor, t],
+                    "INSERT INTO note_set (slide_id, json, tally, created_by, created_at, updated_at)
+                     VALUES (?1, ?2, ?5, ?3, ?4, ?4)
+                     ON CONFLICT (slide_id) DO UPDATE SET json = ?2, tally = ?5, updated_at = ?4",
+                    params![id, j, actor, t, tally_of(&j)],
                 )?,
             };
             Ok(())

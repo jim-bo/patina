@@ -35,9 +35,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # OpenSlide's public Aperio sample (about 2 MB). The real-slide test and
-  # the screenshot job read it.
-  TEST_SLIDE_URL: https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs
 
 jobs:
   # On a pull request, run only while it carries the `full-ci` label.
@@ -75,18 +72,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1
-      - name: Cache test slide
-        uses: actions/cache@v4
-        with:
-          path: test-data
-          key: test-slide-cmu-1-small-region
-      - name: Download test slide
-        shell: bash
-        run: |
-          mkdir -p test-data
-          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
-          # github.workspace is a native path; $PWD in Git Bash on Windows is /d/... and Rust cannot open it.
-          echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
+      - name: Get the test slide
+        uses: ./.github/actions/test-slide
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -147,9 +134,9 @@ jobs:
         run: docker logs keycloak 2>&1 | tail -200
 
   # Format-support matrix: every core-tier slide in test-corpus/corpus.toml
-  # opened through wsi-rs. Linux only. The slides (several hundred MB) are
-  # cached, never committed; restore-keys means a manifest change downloads
-  # only the new slides.
+  # opened through wsi-rs. Linux only. The slides (about 2 GB) are never
+  # committed; they come from the cache slides.yml keeps on main. A slide
+  # that is neither cached nor downloadable is a warning, not a failure.
   corpus:
     needs: gate
     name: test corpus (core)
@@ -166,11 +153,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Cache corpus
-        uses: actions/cache@v4
+      - name: Restore slides
+        uses: actions/cache/restore@v4
         with:
           path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml', 'scripts/*.py') }}
+          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
           restore-keys: corpus-core-
       - name: Download corpus
         run: python3 scripts/fetch-corpus.py --tier core
@@ -220,16 +207,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
-      - name: Cache test slide
-        uses: actions/cache@v4
-        with:
-          path: test-data
-          key: test-slide-cmu-1-small-region
-      - name: Download test slide
-        shell: bash
-        run: |
-          mkdir -p test-data
-          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
+      - name: Get the test slide
+        uses: ./.github/actions/test-slide
       - run: cargo build --release -p patina-app
       - name: Capture screenshots
         shell: bash
@@ -244,11 +223,15 @@ jobs:
               target/release/patina "$@"
             fi
           }
-          run test-data/CMU-1-Small-Region.svs --screenshot screenshots/svs-fit.png
-          run test-data/CMU-1-Small-Region.svs --zoom 4 --screenshot screenshots/svs-zoomed.png
           run --demo --screenshot screenshots/demo-fit.png
+          # Unset when the slide is neither cached nor downloadable.
+          if [ -n "$PATINA_TEST_SLIDE" ]; then
+            run test-data/CMU-1-Small-Region.svs --screenshot screenshots/svs-fit.png
+            run test-data/CMU-1-Small-Region.svs --zoom 4 --screenshot screenshots/svs-zoomed.png
+            test -s screenshots/svs-fit.png
+          fi
           ls -la screenshots
-          test -s screenshots/svs-fit.png
+          test -s screenshots/demo-fit.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,0 +1,31 @@
+[package]
+name = "patina-dicom-store"
+description = "Patina's DICOM archive: store DICOM instances as files, index patients, studies, series and instances in SQLite, find and delete them. The DicomStore trait lets an Orthanc server stand in as a backup."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dicom-object = "0.10"
+dicom-core = "0.10"
+dicom-dictionary-std = "0.10"
+# WADO-RS metadata as DICOM JSON (PS3.18 F).
+dicom-json = "0.10"
+rusqlite = { version = "0.44", features = ["bundled"] }
+sha2 = "0.10"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# The Orthanc backup, over plain HTTP on the same machine or network.
+ureq = { version = "3", default-features = false }
+log.workspace = true
+
+[dev-dependencies]
+patina-radiology.workspace = true
+tempfile = "3"
+
+[lints]
+workspace = true

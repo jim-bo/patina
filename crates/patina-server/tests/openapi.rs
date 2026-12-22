@@ -166,7 +166,8 @@ fn documented_paths_are_routes() {
 }
 
 /// Every operation has a summary and a tag, and every error reply uses the
-/// shared error body.
+/// shared error body, except DICOMweb's, which answers in DICOM JSON as
+/// PS3.18 says.
 #[test]
 fn operations_are_described() {
     let spec: serde_json::Value =
@@ -176,7 +177,9 @@ fn operations_are_described() {
             assert!(op["summary"].is_string(), "{method} {path}: no summary");
             assert!(op["tags"].is_array(), "{method} {path}: no tag");
             for (status, resp) in op["responses"].as_object().unwrap() {
-                if status.starts_with('4') {
+                if status.starts_with('4')
+                    && resp["content"].get("application/dicom+json").is_none()
+                {
                     let schema = &resp["content"]["application/json"]["schema"]["$ref"];
                     assert_eq!(
                         schema, "#/components/schemas/ErrorBody",

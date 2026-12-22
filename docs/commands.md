@@ -159,13 +159,15 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `file.open` | Open slide… |  |  | not an MCP tool | Show the file dialog and open a slide file. |
-| `file.open-folder` | Open OME-Zarr folder… |  |  | not an MCP tool | Show a folder dialog and open an OME-Zarr (.zarr) folder. |
+| `file.open-folder` | Open folder (OME-Zarr or DICOM)… |  |  | not an MCP tool | Show a folder dialog and open an OME-Zarr (.zarr) folder, or a folder of CT, MR or PET DICOM files in the slice viewer. |
 | `file.open-url` | Open from server… |  |  | not an MCP tool | Ask for a Patina server or slide URL and open it. |
 | `file.demo` | Open demo slide |  |  |  | Open the generated H&E-like demo slide. |
 | `file.demo-multiplex` | Open multiplex demo slide |  |  | not an MCP tool | Open the generated 6-channel, 16-bit multiplex demo slide. |
 | `file.open-path` | Open slide by path or URL | yes |  | desktop only | Open a slide file (SVS, NDPI, MRXS, OME-TIFF, DICOM...) or a patina-server URL. |
 | `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
 | `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
+| `file.export-notes` | Export agent notes… | yes |  | desktop only | Export the open slide's agent notes as a markdown report or as GeoJSON. |
+| `file.import-notes` | Import agent notes… | yes |  | desktop only | Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped. |
 
 ## `go`
 
@@ -193,6 +195,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `image.adjust-panel` | Brightness and contrast |  |  |  | Show or hide the brightness, contrast and gamma panel. |
 | `image.reset` | Reset display |  |  |  | Reset brightness, contrast and gamma to unchanged. |
+| `image.adjust` | Set brightness and contrast | yes |  |  | Set the display's brightness, contrast and gamma (only the ones given). Changes the picture only; measurements use the raw pixels. |
 | `image.auto-range` | Auto range |  |  |  | Set every channel's display range so 0.1% of pixels saturate at each end. |
 | `image.min-max-range` | Min/Max range |  |  |  | Set every channel's display range to its smallest and largest value. |
 | `image.full-range` | Full range |  |  |  | Set every channel's display range to the whole pixel type, such as 0 to 65535. |
@@ -267,7 +270,13 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `notes.list` | List notes | yes | yes |  | The open slide's notes and sessions: earlier sessions' findings, the person's replies to your questions, and which findings they accepted or rejected. |
 | `notes.focus` | Show where the agent is looking | yes |  |  | Draw a labelled box on the slide where you are looking now, without moving the person's view. It fades after 10 seconds; nothing is saved. |
 | `notes.end` | End notes session | yes |  |  | End your notes session on the open slide, with a closing summary. |
-| `notes.review` | Review a finding | yes |  |  | Accept or reject an agent's finding (a person only). |
+| `notes.review` | Review a finding | yes |  |  | Accept, amend, reject or make an annotation of an agent's finding (a person only). |
+| `notes.report` | Agent notes report | yes | yes |  | The open slide's notes as a markdown report: each session's summary, findings with their review, and questions with answers. |
+| `notes.ask` | Ask the person | yes |  |  | Ask the person watching a question in the Notes panel (with a pin when anchored) and wait for their answer: returns answer (their words, or null if they have not answered within timeout; ask again later with notes_wait or notes_list). Ask when the answer changes what you do next, not for things you can check yourself. |
+| `notes.wait` | Wait for the person | yes | yes |  | Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes. |
+| `notes.control` | Pause or stop an agent | yes |  |  | Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused. |
+| `notes.follow` | Follow the agent's view | yes |  |  | Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead. |
+| `notes.trail` | Show the agent's trail | yes | yes |  | Show or hide where the agent has looked on this slide while taking notes. |
 | `notes.panel` | Notes panel | yes |  |  | Show or hide the Notes panel. |
 
 ## `objects`
@@ -401,6 +410,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `review.answer` | Answer a PHI sheet item | yes |  |  | Answer one item on a slide's PHI decision sheet (null clears it). A person's to do. |
 | `review.sign-off` | Sign off PHI review | yes |  |  | Sign off a slide's PHI review once every item is answered and none is unsure. Sets its PHI status to contains_phi (something must be removed; it needs a de-identified copy) or deidentified (certified as it stands). A person's to do. |
 | `review.suggest` | Suggest sheet answers | yes |  |  | Suggest answers to items on a slide's PHI decision sheet, each with a reason, for the person reviewing to accept or overrule. A suggestion is never an answer, and nothing is signed off. For agents triaging a review; refused on a slide not checked yet or signed off. |
+| `review.triage` | Suggest a triage | yes |  |  | Record how risky slides look before a person reviews them, with a reason, and a line on their case. Shown on the decision sheet and in review mode's case bar. It answers nothing, changes no PHI status and signs nothing off; refused on a slide already signed off. |
 | `review.accept-suggestions` | Accept suggested answers | yes |  |  | Take the suggested answers on a slide's sheet as your own, for unanswered items (answers you gave stay). A person's to do; signing off is still separate. |
 | `review.sign-off-clean` | Sign off slides with nothing found | yes |  |  | Sign off, together, the slides whose PHI check found nothing (an empty decision sheet), each as deidentified, as signing each off would. Slides with any finding, not checked, checked under older rules or signed off already are skipped with a reason. A person's to do. |
 | `review.second-look` | Send for a second look | yes |  |  | Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged. |
@@ -418,6 +428,20 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `selection.clear` | Clear cell selection |  |  |  | Clear the cell selection. |
 | `selection.invert` | Invert cell selection |  |  |  | Select every cell that is not selected, and none that is. |
 | `selection.get` | Cell selection | yes | yes |  | The selected cells: count, table rows, ids, bounds and class counts. |
+
+## `series`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `series.open` | Open DICOM series | yes |  |  | Open a radiology series from DICOM files on disk in the slice viewer. Returns the series found and the view. |
+| `series.state` | Series view | yes | yes |  | The open series: modality, size, spacing, slice shown, window, loading progress. |
+| `series.slice` | Go to slice | yes |  |  | Show another slice by number, by a step, or by position in mm. |
+| `series.window` | Set window/level | yes |  |  | Set the display window by preset or by width and centre (level), in modality units (HU for CT). |
+| `series.invert` | Invert series | yes |  |  | Show the series black on white, or back. |
+| `series.zoom` | Zoom series | yes |  |  | Zoom the slice view: fit it, set a zoom (1 = fit) or multiply by a factor. |
+| `series.choose` | Choose series | yes |  |  | Show another series found at the opened path (see the state's series list). |
+| `series.probe` | Pixel value | yes | yes |  | The value at a pixel (column x, row y) of a slice: Hounsfield units for CT. |
+| `series.close` | Close series | yes |  |  | Close the slice viewer. |
 
 ## `server`
 

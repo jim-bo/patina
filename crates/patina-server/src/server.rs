@@ -98,6 +98,8 @@ pub struct Config {
     pub trusted_proxy: Option<String>,
     /// Refuse every change but signing in and out (`[server] read_only`).
     pub read_only: bool,
+    /// The DICOM archive for radiology studies (`[dicom]`).
+    pub dicom: crate::dicomweb::DicomConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -187,6 +189,9 @@ pub struct Server {
     /// Channel statistics of multichannel images, by file, worked out once
     /// (`GET /api/v1/images/{i}/stats`).
     pub(crate) channel_stats: moka::sync::Cache<String, Arc<Vec<patina_core::ChannelStats>>>,
+    /// The DICOM archive behind `/dicomweb` (`[dicom]`), opened when first
+    /// needed.
+    pub(crate) dicom: crate::dicomweb::Archive,
 }
 
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
@@ -395,6 +400,7 @@ impl Server {
         self.db.remove_project(p)?;
         self.db.delete_project_workflows(p)?;
         self.db.delete_project_figures(p)?;
+        self.release_project_studies(p);
         let trash = self.cfg.data_dir.join("trash");
         std::fs::create_dir_all(&trash)?;
         let from = self.cfg.data_dir.join(&row.file);
@@ -612,6 +618,7 @@ impl Server {
                 .max_capacity(TILE_CACHE_BYTES)
                 .build(),
             channel_stats: moka::sync::Cache::builder().max_capacity(1000).build(),
+            dicom: Default::default(),
         };
         s.rescan_models();
         s
@@ -820,6 +827,13 @@ impl Server {
             || user.admin
         {
             return Ok(());
+        }
+        // A storage location set up in server.toml is open to members, as
+        // the --slides folders are; resolving refuses paths that climb out.
+        if patina_slide::locations::is_location_url(uri) {
+            return patina_slide::locations::resolve(uri)
+                .map(|_| ())
+                .map_err(|e| ApiError::forbidden(e.to_string()));
         }
         let p = Path::new(uri)
             .canonicalize()
@@ -1839,6 +1853,11 @@ pub(crate) struct NewProject {
     /// Group name. Optional when the caller is in exactly one group.
     #[serde(default)]
     group: Option<String>,
+    /// The project's id, a lower-case UUID no project has yet, so that a
+    /// project made again elsewhere keeps its links (administrators only).
+    /// Left out: a new one.
+    #[serde(default)]
+    id: Option<String>,
 }
 
 #[utoipa::path(
@@ -1847,7 +1866,7 @@ pub(crate) struct NewProject {
     tag = "projects",
     summary = "Make a project in one of your groups",
     request_body = NewProject,
-    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 409, description = "A project has that id already", body = ErrorBody))
 )]
 pub(crate) async fn create_project(
     State(st): St,
@@ -1856,6 +1875,24 @@ pub(crate) async fn create_project(
 ) -> ApiResult<Json<ServerProject>> {
     if b.name.trim().is_empty() {
         return Err(ApiError::bad("a project needs a name"));
+    }
+    if let Some(id) = &b.id {
+        if !c.user.admin {
+            return Err(ApiError::forbidden(
+                "only an administrator may choose a project's id",
+            ));
+        }
+        if !patina_project::is_project_id(id) {
+            return Err(ApiError::bad(format!(
+                "{id:?} is not a project id: use a lower-case UUID"
+            )));
+        }
+        if st.db.project(id)?.is_some() {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                format!("there is already a project {id}"),
+            ));
+        }
     }
     let limit = st.cfg.limits.max_projects_per_user;
     if limit > 0 && !c.user.admin && st.db.owned_projects(c.user.id)? >= limit {
@@ -1892,7 +1929,11 @@ pub(crate) async fn create_project(
         auth::new_token()?.replace(['-', '_'], "x"),
         patina_project::EXTENSION
     );
-    let store = LocalStore::create(st.cfg.data_dir.join(&file), b.name.trim(), &c.user.login)?;
+    let path = st.cfg.data_dir.join(&file);
+    let store = match &b.id {
+        Some(id) => LocalStore::create_with_id(path, b.name.trim(), &c.user.login, id)?,
+        None => LocalStore::create(path, b.name.trim(), &c.user.login)?,
+    };
     if !b.description.is_empty() {
         store
             .update_project(&store.id().to_owned(), None, Some(b.description.clone()))
@@ -3154,6 +3195,191 @@ pub(crate) async fn set_detections(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A slide's agent notes and their sessions (see docs/notes.md): the
+/// note set as the app keeps it, or 204 when there are none.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes",
+    tag = "annotations",
+    summary = "A slide's agent notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "The note set: sessions, notes, seq and rev"), (status = 204, description = "No notes"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Response> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    match h.store.load_notes(&p_id(&h), &s).await? {
+        Some(json) => Ok(([(header::CONTENT_TYPE, "application/json")], json).into_response()),
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
+}
+
+/// The notes' revision, for windows checking whether they have the latest.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes/rev",
+    tag = "annotations",
+    summary = "A slide's notes revision",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "{\"rev\": n}, 0 with no notes"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_notes_rev(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(
+        json!({ "rev": h.store.notes_rev(&p_id(&h), &s).await? }),
+    ))
+}
+
+/// Make one change to a slide's notes as the signed-in user: start or end
+/// a session, post, change or review a note. A window driven by an agent
+/// says so with `via: "agent"` and the agent's name; then the change is
+/// the agent's (it may not review findings, and changes only its own
+/// notes). Anyone who may annotate the project may take part.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/{s}/notes",
+    tag = "annotations",
+    summary = "Change a slide's notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body(content = Value, description = "{op: start|post|update|review|end, ...} as patina_core::notes::Op, plus via and agent"),
+    responses((status = 200, description = "{applied: {id, session}, notes: the note set}"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn change_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+    Json(mut b): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let via = b.as_object_mut().and_then(|o| o.remove("via"));
+    let agent = b.as_object_mut().and_then(|o| o.remove("agent"));
+    let by_agent = match via.as_ref().and_then(Value::as_str) {
+        Some("agent") => true,
+        None if via.is_none() => headers.contains_key(AGENT_HEADER),
+        _ => return Err(ApiError::bad("via must be agent")),
+    };
+    let op: patina_core::notes::Op =
+        serde_json::from_value(b).map_err(|e| ApiError::bad(format!("notes: {e}")))?;
+    let who = notes_author(&c.user, by_agent, agent.as_ref().and_then(Value::as_str))?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let pid = p_id(&h);
+    let mut set = match h.store.load_notes(&pid, &s).await? {
+        Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
+        None => patina_core::notes::NoteSet::new(),
+    };
+    let applied = set
+        .apply(op, &who, Some(db::now()))
+        .map_err(ApiError::bad)?;
+    let json = set.encode();
+    h.store.save_notes(&pid, &s, Some(json.clone())).await?;
+    st.notify_changed(&p, &s, json!({ "what": "notes", "rev": set.rev }));
+    Ok(Json(json!({
+        "applied": applied,
+        "notes": serde_json::from_str::<Value>(&json).map_err(ApiError::internal)?,
+    })))
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+pub(crate) struct NotesWait {
+    /// The rev to wait past; default: now.
+    since: Option<u64>,
+    /// Seconds to wait, at most 100 (default 50).
+    timeout: Option<f64>,
+    /// The agent's name, to leave out its own changes.
+    agent: Option<String>,
+}
+
+/// Wait until someone else changes a slide's notes: replies, asks, reviews
+/// a finding, or pauses, resumes or stops the caller's agent session.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes/changes",
+    tag = "annotations",
+    summary = "Wait for changes to a slide's notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), NotesWait),
+    responses((status = 200, description = "{rev, notes, sessions, timed_out}"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn wait_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+    Query(q): Query<NotesWait>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let by_agent = q.agent.is_some() || headers.contains_key(AGENT_HEADER);
+    let who = notes_author(&c.user, by_agent, q.agent.as_deref())?;
+    let pid = p_id(&h);
+    let load = || async {
+        Ok::<_, ApiError>(match h.store.load_notes(&pid, &s).await? {
+            Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
+            None => patina_core::notes::NoteSet::new(),
+        })
+    };
+    let since = match q.since {
+        Some(v) => v,
+        None => load().await?.rev,
+    };
+    let timeout = q.timeout.unwrap_or(50.0).clamp(0.0, 100.0);
+    let until = tokio::time::Instant::now() + std::time::Duration::from_secs_f64(timeout);
+    loop {
+        let set = load().await?;
+        let (notes, sessions) = set.changes_since(since, &who);
+        let now = tokio::time::Instant::now();
+        if !notes.is_empty() || !sessions.is_empty() || now >= until {
+            let timed_out = notes.is_empty() && sessions.is_empty();
+            return Ok(Json(json!({
+                "rev": set.rev.max(since),
+                "notes": notes,
+                "sessions": sessions.iter().map(|x| json!({
+                    "id": x.id, "status": x.status.name(), "held_by": x.held_by,
+                })).collect::<Vec<_>>(),
+                "timed_out": timed_out,
+            })));
+        }
+        tokio::time::sleep((until - now).min(std::time::Duration::from_millis(500))).await;
+    }
+}
+
+/// Who a notes change is from: the signed-in person, or their agent.
+pub(crate) fn notes_author(
+    user: &User,
+    by_agent: bool,
+    agent: Option<&str>,
+) -> ApiResult<patina_core::notes::Author> {
+    let person = if user.display_name.trim().is_empty() {
+        user.login.clone()
+    } else {
+        user.display_name.clone()
+    };
+    Ok(if by_agent {
+        let name = agent.map(str::trim).unwrap_or("agent");
+        if name.is_empty() || name.len() > 60 {
+            return Err(ApiError::bad("agent: 1 to 60 characters"));
+        }
+        patina_core::notes::Author {
+            name: name.to_owned(),
+            by_person: false,
+            user: user.login.clone(),
+            source: "mcp".into(),
+        }
+    } else {
+        patina_core::notes::Author {
+            name: person,
+            by_person: true,
+            user: user.login.clone(),
+            source: "person".into(),
+        }
+    })
+}
+
 #[utoipa::path(
     delete,
     path = "/api/v1/projects/{p}/slides/{s}/detections",
@@ -3525,13 +3751,27 @@ pub(crate) fn tile_channels_query(q: Option<&str>) -> Result<Option<Vec<u32>>, A
 pub(crate) async fn slide_tile(
     State(st): St,
     c: Caller,
+    headers: axum::http::HeaderMap,
     UrlPath((p, s, level, col, row)): UrlPath<(String, String, u32, u64, u64)>,
     Query(q): Query<TileQuery>,
 ) -> ApiResult<Response> {
     let channels = tile_channels_query(q.c.as_deref())?;
     let view = q.view()?;
     let (uri, source) = slide_source(&st, &c, &p, &s).await?;
-    tile_response(&st, uri, source, channels, view, level, col, row, false).await
+    // An agent asks for one tile to look at it: a viewer's tiles come
+    // without the header, by the hundred, and are not recorded.
+    let agent = headers.contains_key(AGENT_HEADER);
+    let info = source.info().clone();
+    if agent && !info.channels.is_rgb() {
+        return Err(ApiError::bad(
+            "a multichannel slide's tiles are raw channel data, not a picture: use get_region, which draws the channels you name",
+        ));
+    }
+    let out = tile_response(&st, uri, source, channels, view, level, col, row, false).await?;
+    if agent {
+        crate::regions::record_tile(&st, &c, (&p, &s), &info, (level, col, row))?;
+    }
+    Ok(out)
 }
 
 /// One tile as JPEG or PNG, through the server's tile cache (keyed by the
@@ -3667,17 +3907,11 @@ pub(crate) async fn image_stats(
     if source.info().channels.is_rgb() {
         return Err(ApiError::not_found("RGB images have no channel statistics"));
     }
-    if let Some(s) = st.channel_stats.get(&uri) {
-        return Ok(Json(s.as_ref().clone()));
-    }
-    let stats = tokio::task::spawn_blocking(move || {
-        pixels::pollster_block_on(patina_core::channel_stats(source.as_ref()))
-    })
-    .await
-    .map_err(ApiError::internal)?
-    .map_err(ApiError::internal)?;
-    st.channel_stats.insert(uri, Arc::new(stats.clone()));
-    Ok(Json(stats))
+    let stats =
+        tokio::task::spawn_blocking(move || crate::regions::stats(&st, &uri, source.as_ref()))
+            .await
+            .map_err(ApiError::internal)??;
+    Ok(Json(stats.as_ref().clone()))
 }
 
 #[utoipa::path(
@@ -3751,18 +3985,48 @@ pub(crate) async fn list_files(
         return Ok(Json(Vec::new()));
     }
     let Some(dir) = q.dir else {
+        let folders = st.cfg.slide_roots.iter().map(|r| FileEntry {
+            name: r.display().to_string(),
+            path: r.display().to_string(),
+            dir: true,
+        });
+        // Then the storage locations, by their description when they have one.
+        let locations = patina_slide::locations::all()
+            .into_iter()
+            .map(|l| FileEntry {
+                name: l.description.clone().unwrap_or_else(|| l.name.clone()),
+                path: format!("{}{}/", patina_slide::locations::SCHEME, l.name),
+                dir: true,
+            });
+        return Ok(Json(folders.chain(locations).collect()));
+    };
+    if patina_slide::locations::is_location_url(&dir) {
+        let list = tokio::task::spawn_blocking(move || patina_slide::locations::list(&dir))
+            .await
+            .map_err(|e| ApiError::bad(e.to_string()))?
+            .map_err(|e| ApiError::bad(e.to_string()))?;
+        let exts = patina_slide::supported_extensions();
         return Ok(Json(
-            st.cfg
-                .slide_roots
-                .iter()
-                .map(|r| FileEntry {
-                    name: r.display().to_string(),
-                    path: r.display().to_string(),
-                    dir: true,
+            list.into_iter()
+                .filter(|e| {
+                    e.dir || {
+                        let ext = e.name.rsplit_once('.').map(|(_, x)| x.to_lowercase());
+                        ext.is_some_and(|x| exts.contains(&x.as_str()))
+                    }
+                })
+                .map(|e| FileEntry {
+                    // OME-Zarr "files" are folders; show them as slides.
+                    dir: e.dir && !e.name.to_lowercase().ends_with(".zarr"),
+                    path: if e.dir && e.name.to_lowercase().ends_with(".zarr") {
+                        e.url.trim_end_matches('/').to_owned()
+                    } else {
+                        e.url
+                    },
+                    name: e.name,
                 })
                 .collect(),
         ));
-    };
+    }
     st.check_slide_path(&c.user, &dir)?;
     let mut out = Vec::new();
     for e in std::fs::read_dir(&dir).map_err(|e| ApiError::bad(format!("{dir}: {e}")))? {
@@ -3944,6 +4208,9 @@ pub fn api(server: Arc<Server>) -> Router {
             &format!("{slide}/annotations"),
             get(load_annotations).put(save_annotations),
         )
+        .route(&format!("{slide}/notes"), get(get_notes).post(change_notes))
+        .route(&format!("{slide}/notes/rev"), get(get_notes_rev))
+        .route(&format!("{slide}/notes/changes"), get(wait_notes))
         .route(
             &format!("{slide}/annotations/revisions"),
             get(annotation_revisions),
@@ -3988,6 +4255,8 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
         .merge(crate::figures::routes())
+        .merge(crate::regions::routes())
+        .merge(crate::dicomweb::routes())
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
             crate::limits::read_only,

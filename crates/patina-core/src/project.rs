@@ -192,6 +192,9 @@ pub struct Slide {
     /// Annotation counts by class (`""` for unclassified), as last saved.
     #[serde(default)]
     pub annotation_counts: BTreeMap<String, usize>,
+    /// Its agent notes in numbers, as last saved.
+    #[serde(default, skip_serializing_if = "crate::notes::Tally::is_empty")]
+    pub notes: crate::notes::Tally,
     #[serde(default)]
     pub has_thumbnail: bool,
     #[serde(default)]
@@ -435,6 +438,9 @@ pub struct SlideFilter {
     pub tags: Vec<String>,
     #[serde(default)]
     pub metadata: Vec<KvCondition>,
+    /// Only slides with agent findings to review or questions to answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notes_to_review: bool,
 }
 
 impl SlideFilter {
@@ -455,6 +461,7 @@ impl SlideFilter {
                 .iter()
                 .all(|t| s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)))
             && self.metadata.iter().all(|c| c.matches(s))
+            && (!self.notes_to_review || s.notes.to_review())
     }
 
     /// True when nothing narrows the scope's slides.
@@ -462,6 +469,7 @@ impl SlideFilter {
         self.name.as_ref().is_none_or(String::is_empty)
             && self.tags.is_empty()
             && self.metadata.is_empty()
+            && !self.notes_to_review
     }
 }
 
@@ -747,6 +755,43 @@ pub trait ProjectStore: MaybeSendSync {
         _json: Option<String>,
     ) -> Result<()> {
         unsupported("agent notes")
+    }
+
+    /// Make one change to the slide's notes as `who` and return what it
+    /// made and the notes as they now stand. Stores that keep notes
+    /// whole apply it here; a server applies it to its own copy as the
+    /// signed-in user, so two windows posting at once both land.
+    async fn apply_notes(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        op: &crate::notes::Op,
+        who: &crate::notes::Author,
+        now: Option<String>,
+    ) -> Result<(crate::notes::Applied, String)> {
+        let mut set = match self.load_notes(project, slide).await? {
+            Some(json) => crate::notes::NoteSet::decode(&json).map_err(PatinaError::Backend)?,
+            None => crate::notes::NoteSet::new(),
+        };
+        let out = set
+            .apply(op.clone(), who, now)
+            .map_err(PatinaError::Forbidden)?;
+        let json = set.encode();
+        self.save_notes(project, slide, Some(json.clone())).await?;
+        Ok((out, json))
+    }
+
+    /// The slide's notes revision ([`crate::notes::NoteSet::rev`]), 0
+    /// with none: a cheap check for live sync.
+    async fn notes_rev(&self, project: &ProjectId, slide: &SlideId) -> Result<u64> {
+        Ok(match self.load_notes(project, slide).await? {
+            Some(json) => {
+                crate::notes::NoteSet::decode(&json)
+                    .map_err(PatinaError::Backend)?
+                    .rev
+            }
+            None => 0,
+        })
     }
 
     // ---- Phase 3: organising a project ----

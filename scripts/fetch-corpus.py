@@ -23,7 +23,12 @@ is never run in CI. Downloads only fetch the chosen tier, but index.json
 always lists every slide already on disk, so a later core run still tests
 the large slides you fetched once.
 
-Exits non-zero when a core-tier download fails, so CI notices a broken URL.
+A site that is down (timeouts, refused connections, 5xx) is not a failure:
+its slides are listed as missing with a warning, the rest of that site's
+slides are not tried, and the exit code stays 0. In CI the slides normally
+come from the cache that slides.yml keeps, so this only matters for slides
+not in it. Exits non-zero when a core-tier download is really broken: the
+file is gone (4xx) or its SHA-256 is wrong.
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ import shutil
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -50,6 +56,17 @@ TIERS = {
     "large": ["large"],
     "all": ["core", "extended", "large"],
 }
+
+
+# Seconds without a connection or any data before an attempt is given up.
+TIMEOUT = 30
+ATTEMPTS = 3
+# Sites that stopped answering during this run; not tried again.
+down_hosts: set[str] = set()
+
+
+class SiteDown(RuntimeError):
+    """The site did not answer, as opposed to answering that the file is gone."""
 
 
 def load_manifest(text: str) -> dict:
@@ -86,27 +103,37 @@ def sha256_of(path: Path) -> str:
 
 def download(url: str, dest: Path, quiet_missing: bool = False) -> None:
     tmp = dest.with_name(dest.name + ".part")
+    host = urllib.parse.urlsplit(url).netloc
+    if host in down_hosts:
+        raise SiteDown(f"{host} is not answering")
     last: Exception | None = None
-    for attempt in range(4):
+    for attempt in range(ATTEMPTS):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "patina-test-corpus"})
-            with urllib.request.urlopen(req, timeout=120) as r, tmp.open("wb") as f:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r, tmp.open("wb") as f:
                 shutil.copyfileobj(r, f, 1 << 20)
+                want = r.headers.get("Content-Length")
+            if want and tmp.stat().st_size != int(want):
+                raise OSError(f"got {tmp.stat().st_size} of {want} bytes")
             tmp.replace(dest)
             return
         except urllib.error.HTTPError as e:
             if quiet_missing and e.code in (403, 404):
                 tmp.unlink(missing_ok=True)
                 raise FileNotFoundError(url) from e
+            if e.code < 500 and e.code not in (408, 429):
+                tmp.unlink(missing_ok=True)
+                raise RuntimeError(f"download failed: {e}") from e
             last = e
-            print(f"  attempt {attempt + 1} failed: {e}", file=sys.stderr)
+            print(f"  attempt {attempt + 1} failed: {e}", file=sys.stderr, flush=True)
             time.sleep(2**attempt)
         except Exception as e:  # noqa: BLE001 - report and retry any failure
             last = e
-            print(f"  attempt {attempt + 1} failed: {e}", file=sys.stderr)
+            print(f"  attempt {attempt + 1} failed: {e}", file=sys.stderr, flush=True)
             time.sleep(2**attempt)
     tmp.unlink(missing_ok=True)
-    raise RuntimeError(f"download failed: {last}")
+    down_hosts.add(host)
+    raise SiteDown(f"{host} is not answering: {last}")
 
 
 def safe_extract(zip_path: Path, dest: Path) -> None:
@@ -252,7 +279,7 @@ def main() -> int:
         wanted &= set(args.only)
     args.out.mkdir(parents=True, exist_ok=True)
 
-    entries, core_failures = [], []
+    entries, core_failures, unreachable = [], [], []
     for slide in manifest["slide"]:
         selected = slide["id"] in wanted
         if not selected and not (args.out / slide["id"]).exists():
@@ -263,7 +290,9 @@ def main() -> int:
             print(f"[{slide['id']}] ERROR {e}", file=sys.stderr)
             entry = {k: slide.get(k) for k in ("id", "format", "codec", "tier", "expect", "url", "generate")}
             entry.update(path=None, bytes=None, error=str(e))
-            if slide["tier"] == "core":
+            if isinstance(e, SiteDown):
+                unreachable.append(slide["id"])
+            elif slide["tier"] == "core":
                 core_failures.append(slide["id"])
         entries.append(entry)
 
@@ -271,6 +300,10 @@ def main() -> int:
     index.write_text(json.dumps({"tier": args.tier, "slides": entries}, indent=2) + "\n")
     total = sum(e["bytes"] or 0 for e in entries)
     print(f"wrote {index}: {len(entries)} slides, {total / 1e6:.0f} MB on disk")
+    if unreachable:
+        msg = f"slides not tested, their site is down: {', '.join(unreachable)}"
+        # "::warning::" shows the line on the GitHub Actions run page.
+        print(f"::warning::{msg}" if os.environ.get("GITHUB_ACTIONS") else f"warning: {msg}")
     if core_failures:
         print(f"core downloads failed: {', '.join(core_failures)}", file=sys.stderr)
         return 1

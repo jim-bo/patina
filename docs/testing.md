@@ -225,6 +225,14 @@ and GitHub merges it when `checks passed` succeeds:
 It needs the repository setting "Allow auto-merge" and a branch rule on main
 that requires the `checks passed` status check.
 
+**Test slides.** [slides.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/slides.yml)
+keeps the core corpus in the Actions cache on main, where every pull request
+and tag run can read it. It runs daily, because GitHub deletes a cache nobody
+has read for 7 days, and downloads only what is missing. When a slide site is
+down and a slide is not in the cache, the run shows a warning ("slides not
+tested, their site is down") and checks the rest; a slide that is gone or has
+changed still fails. The slides are never committed or published.
+
 **Build cache.** Only runs on main save rust-cache caches, and only for
 ci.yml's three Rust jobs; full and weekly runs save none. The repository
 has 10 GB of Actions cache, and when every job saved one they evicted each

@@ -10,7 +10,8 @@
 
 use patina_api::{Command, Extension, Layer, Menu, Registry, Viewer};
 use patina_core::notes::{
-    self, Anchor, AnchorArg, Author, Confidence, Decision, Kind, NoteSet, Post, SessionStatus,
+    self, Anchor, AnchorArg, Applied, Author, Confidence, Control, Decision, Kind, NoteSet, Op,
+    Post, SessionStatus,
 };
 use serde_json::{Value, json};
 
@@ -28,8 +29,22 @@ pub struct Notes {
     pub generation: u64,
     /// The panel has been opened for this slide's first agent note.
     pub shown: bool,
+    /// Where the agent has looked on this slide while taking notes, oldest
+    /// first (not saved).
+    pub trail: Vec<[f64; 4]>,
+    /// Draw the trail on the slide.
+    pub show_trail: bool,
     pub ui: PanelUi,
 }
+
+/// The most regions a trail keeps.
+const TRAIL_MAX: usize = 500;
+
+/// Longest a `notes_wait` or `notes_ask` waits, in seconds: under the
+/// viewer relay's two-minute limit on one call.
+pub const WAIT_MAX: f64 = 100.0;
+/// What they wait without a `timeout`.
+pub const WAIT_DEFAULT: f64 = 50.0;
 
 /// The agent's live focus box.
 pub struct Focus {
@@ -46,17 +61,39 @@ pub const FOCUS_SECS: f64 = 10.0;
 pub struct PanelUi {
     /// Reply text being typed, by question id.
     pub replies: std::collections::HashMap<String, String>,
+    /// The finding being amended and its text so far.
+    pub amending: Option<(String, String)>,
+}
+
+/// How a change to the notes went where the project keeps them.
+pub enum Stored {
+    /// Made and saved: what it made, and the notes as they now stand.
+    Saved(Applied, String),
+    /// Nowhere keeps notes for this slide; the reason, for the person.
+    NotKept(String),
+    /// The change was refused, or could not be saved.
+    Failed(String),
 }
 
 /// What the app gives this file.
 pub trait NotesHost: Viewer {
     fn notes_slot(&mut self) -> Option<&mut Notes>;
     fn notes_ref(&self) -> Option<&Notes>;
-    /// Save the open slide's notes where its project keeps them. `Err`
-    /// says why they are only kept for now.
-    fn save_notes(&mut self, json: Option<String>) -> Result<(), String>;
+    /// Make one change where the open slide's project keeps its notes (on
+    /// a server, the server makes it).
+    fn store_notes(&mut self, op: &Op, who: &Author, now: Option<String>) -> Stored;
     /// The visible slide region `[x0, y0, x1, y1]` and the zoom.
     fn visible_region(&self) -> Option<([f64; 4], f64)>;
+    /// The account an agent's notes in this window are recorded under,
+    /// whoever is acting now.
+    fn agent_user(&self) -> String;
+    /// Whether an agent's view changes move the person's view.
+    fn follow(&self) -> bool;
+    fn set_follow(&mut self, on: bool);
+    /// Add an annotation as `objects.add` does; its id.
+    fn add_annotation(&mut self, args: &Value) -> Result<String, String>;
+    /// Open a file dialog for `kind`: "export-notes" or "import-notes".
+    fn request_notes_file(&mut self, kind: &'static str);
 }
 
 fn author<H: NotesHost + ?Sized>(h: &H) -> Author {
@@ -140,21 +177,53 @@ fn opt_str(args: &Value, key: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Run an edit on the slide's notes, then save them.
-fn change<H: NotesHost + ?Sized, T>(
-    h: &mut H,
-    f: impl FnOnce(&mut NoteSet) -> Result<T, String>,
-) -> Result<(T, Option<String>), String> {
+/// Make one change to the slide's notes where they are kept, or here
+/// only when nowhere keeps them. Returns what it made and, when the notes
+/// are not saved, why.
+fn change<H: NotesHost + ?Sized>(h: &mut H, op: Op) -> Result<(Applied, Option<String>), String> {
+    h.notes_ref().ok_or("no slide open")?;
+    let who = author(h);
+    let now = h.now();
+    let (out, warning) = match h.store_notes(&op, &who, now.clone()) {
+        Stored::Saved(out, json) => {
+            let set = NoteSet::decode(&json)?;
+            let n = h.notes_slot().ok_or("no slide open")?;
+            n.set = set;
+            (out, None)
+        }
+        Stored::NotKept(why) => {
+            let n = h.notes_slot().ok_or("no slide open")?;
+            (n.set.apply(op, &who, now)?, Some(why))
+        }
+        Stored::Failed(e) => return Err(e),
+    };
     let n = h.notes_slot().ok_or("no slide open")?;
-    let out = f(&mut n.set)?;
     n.generation += 1;
-    let json = (!n.set.is_empty()).then(|| n.set.encode());
-    let saved = h.save_notes(json);
-    let warning = saved.err();
-    if let Some(n) = h.notes_slot() {
-        n.unsaved = warning.clone();
-    }
+    n.unsaved = warning.clone();
     Ok((out, warning))
+}
+
+/// Take in notes saved elsewhere (another window, the server's own MCP).
+pub fn absorb<H: NotesHost + ?Sized>(h: &mut H, json: Option<String>) {
+    let set = match json.as_deref().map(NoteSet::decode) {
+        Some(Ok(s)) => s,
+        Some(Err(e)) => {
+            log::warn!("notes sync: {e}");
+            return;
+        }
+        None => NoteSet::new(),
+    };
+    let Some(n) = h.notes_slot() else { return };
+    if n.set == set {
+        return;
+    }
+    let first_agent_note = !n.shown && set.notes.iter().any(|x| !x.by_person);
+    n.set = set;
+    n.generation += 1;
+    if first_agent_note {
+        n.shown = true;
+        h.set_layer_visible(Layer::NotesPanel, true);
+    }
 }
 
 fn with_warning(mut v: Value, warning: Option<String>) -> Value {
@@ -179,10 +248,9 @@ fn start<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String
         h.notes_slot().ok_or("no slide open")?.agent_name = Some(name.to_owned());
     }
     let who = author(h);
-    let now = h.now();
-    let (id, warn) = change(h, |s| s.start(&title, &goal, &who, model, now))?;
+    let (made, warn) = change(h, Op::Start { title, goal, model })?;
     Ok(with_warning(
-        json!({ "session": id, "agent": who.name }),
+        json!({ "session": made.id, "agent": who.name }),
         warn,
     ))
 }
@@ -223,10 +291,9 @@ fn post<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String>
         evidence,
         reply_to: opt_str(args, "reply_to")?,
     };
-    let who = author(h);
-    let now = h.now();
-    let (id, warn) = change(h, |s| s.post(p, &who, now))?;
-    let agent = !who.by_person;
+    let agent = !h.by_person();
+    let (made, warn) = change(h, Op::Post(p))?;
+    let id = made.id.ok_or("the note was not made")?;
     let mpp = mpp(h);
     let n = h.notes_slot().ok_or("no slide open")?;
     // The panel opens for the first note an agent posts on a slide.
@@ -264,8 +331,16 @@ fn update<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
         Value::String(c) => Some(Some(c.clone())),
         _ => return Err("class must be a string or null".into()),
     };
-    let who = author(h);
-    let (_, warn) = change(h, |s| s.update(&id, &who, text, anchor, confidence, class))?;
+    let (_, warn) = change(
+        h,
+        Op::Update {
+            id: id.clone(),
+            text,
+            anchor,
+            confidence,
+            class,
+        },
+    )?;
     let mpp = mpp(h);
     let n = h.notes_ref().ok_or("no slide open")?;
     let note = n.set.note(&id).expect("just changed");
@@ -322,6 +397,8 @@ fn list<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String>
         "proposed_findings": set.proposed(),
         "open_questions": set.open_questions(),
         "saved": n.unsaved.is_none(),
+        "rev": set.rev,
+        "follow": h.follow(),
     }))
 }
 
@@ -370,24 +447,14 @@ fn end<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> 
             .ok_or("session: you have no live session on this slide")?,
     };
     let summary = opt_str(args, "summary")?;
-    let now = h.now();
-    let (summary_id, warn) = change(h, |s| {
-        let id = match summary {
-            Some(text) => Some(s.post(
-                Post {
-                    session: Some(session.clone()),
-                    kind: Some(Kind::Summary),
-                    text,
-                    ..Default::default()
-                },
-                &who,
-                now.clone(),
-            )?),
-            None => None,
-        };
-        s.end(&session, &who, now)?;
-        Ok(id)
-    })?;
+    let (made, warn) = change(
+        h,
+        Op::End {
+            session: Some(session.clone()),
+            summary,
+        },
+    )?;
+    let summary_id = made.id;
     if let Some(n) = h.notes_slot() {
         n.focus = None;
     }
@@ -407,18 +474,281 @@ fn review<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
     let id = opt_str(args, "id")?.ok_or("id: the finding")?;
     let decision = match opt_str(args, "decision")?.as_deref() {
         None | Some("clear") => None,
-        Some("promote" | "promoted") => {
-            return Err("turning a finding into an annotation comes later; accept it and draw the annotation".into());
-        }
         Some(d) => Some(Decision::parse(d)?),
     };
-    let who = author(h);
-    let now = h.now();
-    let (_, warn) = change(h, |s| s.review(&id, decision, &who, now, None))?;
+    let mut amend = None;
+    if decision == Some(Decision::Amended) {
+        let anchor = match args.get("anchor") {
+            None => None,
+            Some(v) => anchor(h, v)?,
+        };
+        amend = Some(notes::Amend {
+            text: opt_str(args, "text")?,
+            class: opt_str(args, "class")?,
+            anchor,
+        });
+    } else if ["text", "class", "anchor"]
+        .iter()
+        .any(|k| args.get(*k).is_some())
+    {
+        return Err("text, class and anchor go with the decision amend".into());
+    }
+    let annotation = if decision == Some(Decision::Promoted) {
+        Some(promote(h, &id)?)
+    } else {
+        None
+    };
+    let (_, warn) = change(
+        h,
+        Op::Review {
+            id: id.clone(),
+            decision,
+            amend,
+            annotation,
+        },
+    )?;
     let mpp = mpp(h);
     let n = h.notes_ref().ok_or("no slide open")?;
     let note = n.set.note(&id).expect("just reviewed");
     Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
+}
+
+/// Turn finding `id` into an annotation where it is anchored, with its
+/// class and its text as the description; the annotation's id.
+fn promote<H: NotesHost + ?Sized>(h: &mut H, id: &str) -> Result<String, String> {
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let note = n
+        .set
+        .note(id)
+        .ok_or_else(|| format!("no note {id} on this slide"))?;
+    if note.kind != Kind::Finding {
+        return Err(format!(
+            "note {id} is a {}, not a finding",
+            note.kind.name()
+        ));
+    }
+    let mut args = match &note.anchor {
+        None => {
+            return Err(format!(
+                "finding {id} has no place on the slide to make an annotation of"
+            ));
+        }
+        Some(Anchor::Point { at }) => {
+            json!({ "geometry": {"type": "Point", "coordinates": at} })
+        }
+        Some(Anchor::Polygon { points }) => {
+            let mut ring = points.clone();
+            if let Some(f) = ring.first().copied()
+                && ring.last() != Some(&f)
+            {
+                ring.push(f);
+            }
+            json!({ "geometry": {"type": "Polygon", "coordinates": [ring]} })
+        }
+        Some(a) => {
+            let r = a.rect();
+            json!({ "rectangle": [r[0], r[1], r[2] - r[0], r[3] - r[1]] })
+        }
+    };
+    let pin = n.set.pin_of(id);
+    args["name"] = json!(match pin {
+        Some(p) => format!("Finding {p}"),
+        None => "Finding".to_owned(),
+    });
+    args["description"] = json!(format!("{} (from {}'s notes)", note.text, note.author));
+    if let Some(c) = &note.class {
+        // Only a class the project knows; otherwise it stays in the text.
+        if h.annotations()
+            .is_some_and(|a| a.classes().iter().any(|k| k.name.eq_ignore_ascii_case(c)))
+        {
+            args["class"] = json!(c);
+        }
+    }
+    args["select"] = json!(false);
+    h.add_annotation(&args)
+}
+
+/// The slide's notes as a markdown report.
+fn report<H: NotesHost + ?Sized>(h: &H) -> Result<String, String> {
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let title = h
+        .slide_info()
+        .map_or_else(|| "slide".to_owned(), |i| i.name.clone());
+    Ok(notes::report_markdown(&n.set, &title, mpp(h)))
+}
+
+fn export<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let Some(path) = opt_str(args, "path")? else {
+        h.request_notes_file("export-notes");
+        return Ok(Value::Null);
+    };
+    let geojson = match opt_str(args, "format")?.as_deref() {
+        Some("geojson") => true,
+        Some("markdown") => false,
+        Some(f) => return Err(format!("unknown format {f:?}: use markdown or geojson")),
+        None => path.ends_with(".geojson") || path.ends_with(".json"),
+    };
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let count = n.set.notes.len();
+    let text = if geojson {
+        serde_json::to_string_pretty(&notes::to_geojson(&n.set)).expect("json")
+    } else {
+        report(h)?
+    };
+    crate::objects::write_file(&path, &text)?;
+    Ok(
+        json!({ "path": path, "format": if geojson { "geojson" } else { "markdown" }, "notes": count }),
+    )
+}
+
+fn import<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    if !h.by_person() {
+        return Err("only a person imports notes".into());
+    }
+    let Some(path) = opt_str(args, "path")? else {
+        h.request_notes_file("import-notes");
+        return Ok(Value::Null);
+    };
+    let text = crate::objects::read_file(&path)?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+    let set = notes::from_geojson(&v)?;
+    let offered = set.notes.len();
+    let (made, warn) = change(h, Op::Import { set })?;
+    let added: usize = made.id.as_deref().and_then(|x| x.parse().ok()).unwrap_or(0);
+    Ok(with_warning(
+        json!({ "path": path, "added": added, "skipped": offered - added }),
+        warn,
+    ))
+}
+
+fn control<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    if !h.by_person() {
+        return Err("only a person pauses, resumes or stops an agent".into());
+    }
+    let state = Control::parse(&opt_str(args, "state")?.ok_or("state: pause, resume or stop")?)?;
+    let session = match opt_str(args, "session")? {
+        Some(s) => s,
+        // The newest agent session that can take this.
+        None => {
+            let set = &h.notes_ref().ok_or("no slide open")?.set;
+            set.sessions
+                .iter()
+                .rev()
+                .find(|s| {
+                    s.source != "person"
+                        && match state {
+                            Control::Resume => {
+                                matches!(s.status, SessionStatus::Paused | SessionStatus::Stopped)
+                            }
+                            _ => matches!(s.status, SessionStatus::Live | SessionStatus::Paused),
+                        }
+                })
+                .map(|s| s.id.clone())
+                .ok_or("session: no agent session on this slide to do that to")?
+        }
+    };
+    let (_, warn) = change(
+        h,
+        Op::Control {
+            session: session.clone(),
+            state,
+        },
+    )?;
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let status = n.set.session(&session).map(|s| s.status.name());
+    Ok(with_warning(
+        json!({ "session": session, "status": status }),
+        warn,
+    ))
+}
+
+/// The agent the window's calls come from, as its notes name it.
+fn window_agent<H: NotesHost + ?Sized>(h: &H) -> Author {
+    let name = h
+        .notes_ref()
+        .and_then(|n| n.agent_name.clone())
+        .unwrap_or_else(|| "agent".into());
+    Author {
+        name,
+        by_person: false,
+        user: h.agent_user(),
+        source: "mcp".into(),
+    }
+}
+
+/// Why the window's agent may not go on, if a person paused or stopped
+/// its session on the open slide: `(paused, why)`.
+pub fn held<H: NotesHost + ?Sized>(h: &H) -> Option<(bool, String)> {
+    let who = window_agent(h);
+    let s = h.notes_ref()?.set.held(&who)?;
+    Some((s.status == SessionStatus::Paused, notes::held_error(s)))
+}
+
+/// Commands an agent may still run while held: reading notes and state,
+/// and waiting.
+pub fn runs_while_held(id: &str) -> bool {
+    matches!(id, "notes.list" | "notes.wait" | "state.get")
+}
+
+/// `notes.wait` as one look: what changed after revision `since` that the
+/// agent did not do. `None` when nothing has.
+pub fn changes<H: NotesHost + ?Sized>(h: &H, since: u64) -> Option<Value> {
+    let who = window_agent(h);
+    let mpp = mpp(h);
+    let n = h.notes_ref()?;
+    let (notes_, sessions) = n.set.changes_since(since, &who);
+    if notes_.is_empty() && sessions.is_empty() {
+        return None;
+    }
+    Some(json!({
+        "rev": n.set.rev,
+        "notes": notes_.iter().map(|x| notes::note_json(&n.set, x, mpp)).collect::<Vec<_>>(),
+        "sessions": sessions.iter().map(|s| json!({
+            "id": s.id, "status": s.status.name(), "held_by": s.held_by,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+/// The notes' revision now: where a wait starts.
+pub fn rev<H: NotesHost + ?Sized>(h: &H) -> u64 {
+    h.notes_ref().map_or(0, |n| n.set.rev)
+}
+
+/// The answer to question `id`: a reply a person gave after `since`.
+pub fn answer<H: NotesHost + ?Sized>(h: &H, id: &str) -> Option<Value> {
+    let n = h.notes_ref()?;
+    let r = n
+        .set
+        .notes
+        .iter()
+        .find(|x| x.reply_to.as_deref() == Some(id) && x.by_person)?;
+    Some(json!({ "id": id, "answer": r.text, "answered_by": r.author, "reply": r.id }))
+}
+
+fn wait<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    h.notes_ref().ok_or("no slide open")?;
+    let since = args["since"].as_u64().unwrap_or_else(|| rev(h));
+    Ok(changes(h, since).unwrap_or_else(
+        || json!({ "rev": rev(h), "notes": [], "sessions": [], "timed_out": true }),
+    ))
+}
+
+fn ask<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let mut a = args.clone();
+    if let Some(o) = a.as_object_mut() {
+        o.remove("timeout");
+        o.insert("kind".into(), json!("question"));
+    }
+    let mut out = post(h, &a)?;
+    let id = out["id"].as_str().unwrap_or_default().to_owned();
+    out["rev"] = json!(rev(h));
+    out["answer"] = answer(h, &id).map_or(Value::Null, |v| v["answer"].clone());
+    Ok(out)
+}
+
+/// Whether the window's agent may move the person's view.
+pub fn follow_args(args: &Value, now: bool) -> bool {
+    args["on"].as_bool().unwrap_or(!now)
 }
 
 pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<Value, String> {
@@ -430,6 +760,25 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
         "focus" => focus(h, args),
         "end" => end(h, args),
         "review" => review(h, args),
+        "report" => Ok(json!({ "markdown": report(h)? })),
+        "export" => export(h, args),
+        "import" => import(h, args),
+        "control" => control(h, args),
+        "wait" => wait(h, args),
+        "ask" => ask(h, args),
+        "follow" => {
+            if !h.by_person() {
+                return Err("only the person decides whether your view changes move theirs".into());
+            }
+            let on = follow_args(args, h.follow());
+            h.set_follow(on);
+            Ok(json!({ "on": on }))
+        }
+        "trail" => {
+            let n = h.notes_slot().ok_or("no slide open")?;
+            n.show_trail = args["on"].as_bool().unwrap_or(!n.show_trail);
+            Ok(json!({ "on": n.show_trail, "regions": n.trail.len() }))
+        }
         "panel" => {
             let on = match args["open"].as_bool() {
                 Some(b) => b,
@@ -464,6 +813,12 @@ pub fn agent_looked<H: NotesHost + ?Sized>(h: &mut H, command: &str, args: &Valu
     }
     let label = who.name;
     if let Some(n) = h.notes_slot() {
+        if n.trail.last() != Some(&rect) {
+            n.trail.push(rect);
+            if n.trail.len() > TRAIL_MAX {
+                n.trail.remove(0);
+            }
+        }
         n.focus = Some(Focus {
             rect,
             label,
@@ -596,11 +951,75 @@ impl Extension for NotesCommands {
             "Review a finding",
             json!({
                 "id": {"type": "string"},
-                "decision": {"type": "string", "enum": ["accept", "reject", "clear"]}
+                "decision": {"type": "string", "enum": ["accept", "amend", "reject", "promote", "clear"], "description": "promote: make an annotation of it where it is anchored. clear: undo a decision (and an amendment)."},
+                "text": {"type": "string", "description": "amend: the finding as the person would put it."},
+                "class": {"type": "string", "description": "amend: its class; empty clears it."},
+                "anchor": {"description": "amend: where it is instead. Same forms as in notes.post."}
             }),
             &["id", "decision"],
             false,
-            "Accept or reject an agent's finding (a person only).",
+            "Accept, amend, reject or make an annotation of an agent's finding (a person only).",
+        );
+        add(
+            "notes.report",
+            "Agent notes report",
+            json!({}),
+            &[],
+            true,
+            "The open slide's notes as a markdown report: each session's summary, findings with their review, and questions with answers.",
+        );
+        add(
+            "notes.ask",
+            "Ask the person",
+            json!({
+                "text": {"type": "string", "description": "The question, up to 4 KB."},
+                "options": {"type": "array", "items": {"type": "string"}, "description": "Up to 8 answers the person can pick with one click."},
+                "anchor": {"description": ANCHOR},
+                "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+                "session": {"type": "string"},
+                "timeout": {"type": "number", "minimum": 0, "maximum": WAIT_MAX, "description": "Seconds to wait for the answer (default 50, at most 100). 0: don't wait."}
+            }),
+            &["text"],
+            false,
+            "Ask the person watching a question in the Notes panel (with a pin when anchored) and wait for their answer: returns answer (their words, or null if they have not answered within timeout; ask again later with notes_wait or notes_list). Ask when the answer changes what you do next, not for things you can check yourself.",
+        );
+        add(
+            "notes.wait",
+            "Wait for the person",
+            json!({
+                "since": {"type": "integer", "minimum": 0, "description": "The rev an earlier notes_wait or notes_ask returned; default: now."},
+                "timeout": {"type": "number", "minimum": 0, "maximum": WAIT_MAX, "description": "Seconds to wait (default 50, at most 100)."}
+            }),
+            &[],
+            true,
+            "Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes.",
+        );
+        add(
+            "notes.control",
+            "Pause or stop an agent",
+            json!({
+                "state": {"type": "string", "enum": ["pause", "resume", "stop"]},
+                "session": {"type": "string", "description": "Default the newest agent session that can take it."}
+            }),
+            &["state"],
+            false,
+            "Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused.",
+        );
+        add(
+            "notes.follow",
+            "Follow the agent's view",
+            json!({"on": {"type": "boolean", "description": "Default: toggle."}}),
+            &[],
+            false,
+            "Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead.",
+        );
+        add(
+            "notes.trail",
+            "Show the agent's trail",
+            json!({"on": {"type": "boolean", "description": "Default: toggle."}}),
+            &[],
+            true,
+            "Show or hide where the agent has looked on this slide while taking notes.",
         );
         add(
             "notes.panel",
@@ -610,6 +1029,40 @@ impl Extension for NotesCommands {
             false,
             "Show or hide the Notes panel.",
         );
+        for (id, title, props, describe) in [
+            (
+                "file.export-notes",
+                "Export agent notes…",
+                json!({
+                    "path": {"type": "string", "description": "Where to write: .md for a markdown report, .geojson for the notes as GeoJSON (anchored notes as features, which Import agent notes reads back). Without it, a file dialog opens."},
+                    "format": {"type": "string", "enum": ["markdown", "geojson"], "description": "Default: from the file's extension."}
+                }),
+                "Export the open slide's agent notes as a markdown report or as GeoJSON.",
+            ),
+            (
+                "file.import-notes",
+                "Import agent notes…",
+                json!({"path": {"type": "string", "description": "A GeoJSON file from Export agent notes. Without it, a file dialog opens."}}),
+                "Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped.",
+            ),
+        ] {
+            let op = if id == "file.export-notes" {
+                "export"
+            } else {
+                "import"
+            };
+            r.add(
+                Command::with_args(
+                    id,
+                    title,
+                    Menu::File,
+                    json!({"type": "object", "properties": props}),
+                    move |v: &mut dyn Viewer, args: &Value| v.notes(op, args),
+                )
+                .needs_slide()
+                .describe(describe),
+            );
+        }
     }
 }
 
@@ -624,7 +1077,7 @@ const REJECTED: egui::Color32 = egui::Color32::from_rgb(0x80, 0x87, 0x91);
 /// A note's colour on the canvas and in the panel.
 pub fn colour(n: &notes::Note) -> egui::Color32 {
     match (n.kind, n.review.as_ref().map(|r| r.decision)) {
-        (_, Some(Decision::Accepted | Decision::Promoted)) => ACCEPTED,
+        (_, Some(Decision::Accepted | Decision::Amended | Decision::Promoted)) => ACCEPTED,
         (_, Some(Decision::Rejected)) => REJECTED,
         (Kind::Finding, None) => FINDING,
         (Kind::Question, _) => AI,
@@ -655,6 +1108,7 @@ pub fn panel(
     ui: &mut egui::Ui,
     n: &mut Notes,
     mpp: Option<f64>,
+    follow: bool,
     pending: &mut Vec<(&'static str, Value)>,
 ) {
     let set = &n.set;
@@ -671,6 +1125,26 @@ pub fn panel(
     });
     if let Some(w) = &n.unsaved {
         ui.label(egui::RichText::new(w).small().weak());
+    }
+    if set.sessions.iter().any(|s| s.source != "person") || !n.trail.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            let mut f = follow;
+            if ui
+                .checkbox(&mut f, "Follow")
+                .on_hover_text("Let the agent move your view. Off: where it looks shows as a box.")
+                .changed()
+            {
+                pending.push(("notes.follow", json!({ "on": f })));
+            }
+            let mut t = n.show_trail;
+            if ui
+                .checkbox(&mut t, "Trail")
+                .on_hover_text("Show where the agent has looked on this slide")
+                .changed()
+            {
+                pending.push(("notes.trail", json!({ "on": t })));
+            }
+        });
     }
     if set.notes.is_empty() {
         ui.add_space(8.0);
@@ -708,10 +1182,44 @@ pub fn panel(
                         badge(ui, "AI", AI);
                     }
                     ui.label(egui::RichText::new(&s.title).weak());
-                    if s.status == SessionStatus::Done {
-                        ui.label(egui::RichText::new("done").small().weak());
+                    match s.status {
+                        SessionStatus::Done => {
+                            ui.label(egui::RichText::new("done").small().weak());
+                        }
+                        SessionStatus::Paused | SessionStatus::Stopped => {
+                            let what = s.status.name();
+                            let text = match &s.held_by {
+                                Some(by) => format!("{what} by {by}"),
+                                None => what.to_owned(),
+                            };
+                            badge(ui, &text, FINDING);
+                        }
+                        SessionStatus::Live => {}
                     }
                 });
+                if s.source != "person" && s.status != SessionStatus::Done {
+                    ui.horizontal(|ui| {
+                        let mut act = |ui: &mut egui::Ui, label: &str, state: &str, tip: &str| {
+                            if ui.small_button(label).on_hover_text(tip).clicked() {
+                                pending.push((
+                                    "notes.control",
+                                    json!({ "session": s.id, "state": state }),
+                                ));
+                            }
+                        };
+                        match s.status {
+                            SessionStatus::Live => {
+                                act(ui, "Pause", "pause", "Hold the agent's next calls to this window until you resume it");
+                                act(ui, "Stop", "stop", "Refuse the agent's calls to this window and its notes on this slide");
+                            }
+                            SessionStatus::Paused => {
+                                act(ui, "Resume", "resume", "Let the agent go on");
+                                act(ui, "Stop", "stop", "Refuse the agent's calls to this window and its notes on this slide");
+                            }
+                            _ => act(ui, "Resume", "resume", "Let the agent go on"),
+                        }
+                    });
+                }
                 if !s.goal.is_empty() {
                     ui.label(
                         egui::RichText::new(format!("Goal: {}", s.goal))
@@ -778,7 +1286,40 @@ fn note_card(
                 }
                 ui.label(egui::RichText::new(&time).small().weak());
             });
-            ui.label(&note.text);
+            let editing = st.amending.as_ref().is_some_and(|(id, _)| *id == note.id);
+            if editing {
+                let mut save = false;
+                let mut cancel = false;
+                if let Some((_, text)) = &mut st.amending {
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY),
+                    );
+                    ui.horizontal(|ui| {
+                        save = ui.button("Save").clicked();
+                        cancel = ui.button("Cancel").clicked();
+                    });
+                    if save && !text.trim().is_empty() {
+                        pending.push((
+                            "notes.review",
+                            json!({"id": note.id, "decision": "amend", "text": text.trim()}),
+                        ));
+                    }
+                }
+                if save || cancel {
+                    st.amending = None;
+                }
+            } else {
+                ui.label(&note.text);
+            }
+            if let Some(o) = note.review.as_ref().and_then(|r| r.original.as_ref()) {
+                ui.label(
+                    egui::RichText::new(format!("The agent wrote: {}", o.text))
+                        .small()
+                        .weak(),
+                );
+            }
             if let Some(a) = &note.anchor {
                 ui.horizontal(|ui| {
                     if ui
@@ -806,10 +1347,34 @@ fn note_card(
                                 json!({"id": note.id, "decision": "reject"}),
                             ));
                         }
+                        if !editing
+                            && ui
+                                .button("Edit")
+                                .on_hover_text(
+                                    "Accept it in your own words; the agent's stay on record",
+                                )
+                                .clicked()
+                        {
+                            st.amending = Some((note.id.clone(), note.text.clone()));
+                        }
+                        if note.anchor.is_some()
+                            && ui
+                                .button("Make annotation")
+                                .on_hover_text(
+                                    "Accept it and draw it as an annotation, with its class",
+                                )
+                                .clicked()
+                        {
+                            pending.push((
+                                "notes.review",
+                                json!({"id": note.id, "decision": "promote"}),
+                            ));
+                        }
                     }
                     Some(r) => {
                         let word = match r.decision {
                             Decision::Accepted => "Accepted",
+                            Decision::Amended => "Amended",
                             Decision::Rejected => "Rejected",
                             Decision::Promoted => "Made an annotation",
                         };
@@ -890,6 +1455,23 @@ pub fn paint(
     let rect_of =
         |r: [f64; 4]| egui::Rect::from_two_pos(to_screen([r[0], r[1]]), to_screen([r[2], r[3]]));
     let clip = painter.clip_rect();
+    if n.show_trail {
+        let last = n.trail.len();
+        for (i, r) in n.trail.iter().enumerate() {
+            let r = rect_of(*r);
+            if !clip.intersects(r) {
+                continue;
+            }
+            // Older regions fade.
+            let a = 0.15 + 0.5 * (i + 1) as f32 / last as f32;
+            painter.rect_stroke(
+                r,
+                0.0,
+                egui::Stroke::new(1.0, AI.gamma_multiply(a)),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
     let mut hovered: Option<(&notes::Note, egui::Pos2)> = None;
     for (note, pin) in n.set.pins() {
         let Some(a) = &note.anchor else { continue };

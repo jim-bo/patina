@@ -364,6 +364,21 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
             });
             changed = true;
         }
+        // Agent notes waiting for a person (Phase 15): offered once any
+        // slide has notes.
+        let waiting = p.slides.iter().filter(|s| s.notes.to_review()).count();
+        if (waiting > 0 || p.query.filter.notes_to_review)
+            && ui
+                .selectable_label(
+                    p.query.filter.notes_to_review,
+                    format!("Agent notes to review ({waiting})"),
+                )
+                .on_hover_text("Only slides with agent findings to review or questions to answer")
+                .clicked()
+        {
+            p.query.filter.notes_to_review = !p.query.filter.notes_to_review;
+            changed = true;
+        }
         ui.separator();
         let sort_label = ui.label("Sort");
         let current = p.query.sort_by.clone().unwrap_or_else(|| "name".into());
@@ -686,6 +701,19 @@ fn paint_card(
         painter.rect_filled(chip, 3.0, fill);
         painter.galley(chip.min + egui::vec2(4.0, 1.0), galley, ink);
     }
+    // Agent notes waiting for a person, in the bottom corner.
+    if slide.notes.to_review() {
+        let font = egui::FontId::proportional(10.0);
+        let n = slide.notes.proposed + slide.notes.questions;
+        let galley = ui.fonts_mut(|f| f.layout_no_wrap(format!("AI {n}"), font, Color32::WHITE));
+        let chip = egui::Rect::from_min_size(
+            img_rect.left_bottom() + egui::vec2(5.0, -galley.size().y - 6.0),
+            galley.size() + egui::vec2(8.0, 2.0),
+        );
+        let painter = ui.painter();
+        painter.rect_filled(chip, 3.0, NOTES_CHIP);
+        painter.galley(chip.min + egui::vec2(4.0, 1.0), galley, Color32::WHITE);
+    }
     let painter = ui.painter();
     let text_rect =
         egui::Rect::from_min_max(egui::pos2(rect.min.x, img_rect.max.y + 3.0), rect.max);
@@ -814,8 +842,13 @@ fn list_keys(p: &Session) -> Vec<String> {
     keys
 }
 
+/// Agent notes' colour in slide lists, as in the Notes panel.
+const NOTES_CHIP: Color32 = Color32::from_rgb(0x7a, 0x55, 0xd6);
+
 fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     let keys = list_keys(p);
+    // The agent notes column, once any slide has notes.
+    let notes_col = p.slides.iter().any(|s| !s.notes.is_empty());
     let mut open = None;
     // Grid row 0 is the header; a selected slide shades its whole row,
     // not only the name.
@@ -828,7 +861,7 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         .collect();
     egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
         egui::Grid::new("slide-list")
-            .num_columns(3 + keys.len())
+            .num_columns(4 + keys.len() + usize::from(notes_col))
             .with_row_color(move |row, style| {
                 if selected_rows.contains(&row) {
                     Some(style.visuals.selection.bg_fill)
@@ -843,6 +876,9 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 ui.strong(p.words().groups);
                 ui.strong("Tags");
                 ui.strong("PHI check");
+                if notes_col {
+                    ui.strong("Agent notes");
+                }
                 for k in &keys {
                     ui.strong(k);
                 }
@@ -879,6 +915,18 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                         }
                         None => {
                             ui.weak("not checked");
+                        }
+                    }
+                    if notes_col {
+                        let t = slide.notes;
+                        if t.to_review() {
+                            ui.colored_label(NOTES_CHIP, t.describe());
+                        } else if t.findings > 0 {
+                            ui.weak(format!("{} findings reviewed", t.findings));
+                        } else if t.notes > 0 {
+                            ui.weak(format!("{} notes", t.notes));
+                        } else {
+                            ui.label("");
                         }
                     }
                     for k in &keys {
@@ -1252,6 +1300,19 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
         tags_section(ui, p, std::slice::from_ref(&s.id), &s.tags, pending);
         kv_section(ui, p, Some(s), std::slice::from_ref(&s.id), pending);
     });
+
+    if !s.notes.is_empty() {
+        section(ui, "Agent notes");
+        let t = s.notes;
+        let mut line = format!("{} notes, {} findings", t.notes, t.findings);
+        if t.to_review() {
+            line = format!("{line}: {}", t.describe());
+        }
+        if t.live > 0 {
+            line.push_str(". An agent is working on it now");
+        }
+        ui.label(line);
+    }
 
     if !s.annotation_counts.is_empty() {
         section(ui, "Annotations");

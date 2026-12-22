@@ -259,3 +259,329 @@ fn notes_outside_a_project_are_kept_for_the_session() {
     assert_eq!(listed["saved"], false);
     assert_eq!(listed["sessions"][0]["agent"], "agent");
 }
+
+/// Send one MCP tool call through the automation queue, as patina-desktop
+/// and the viewer relay do, and step the window until it is answered.
+fn call(
+    h: &mut Harness<'_, ViewerApp>,
+    tx: &patina_app::AgentSender,
+    tool: &str,
+    args: Value,
+    mut meanwhile: impl FnMut(&mut Harness<'_, ViewerApp>, usize),
+) -> Value {
+    let cmd = patina_app::mcp::to_cmd(tool, &args, &[]).unwrap_or_else(|_| {
+        patina_app::AutomationCmd::Run(tool.replacen('_', ".", 1), args.clone())
+    });
+    let (rtx, rrx) = std::sync::mpsc::channel();
+    tx.send((cmd, Some(rtx))).unwrap();
+    for i in 0..3000 {
+        h.step();
+        if let Ok(r) = rrx.try_recv() {
+            return serde_json::from_str(&r).unwrap_or(Value::String(r));
+        }
+        meanwhile(h, i);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("{tool} never answered");
+}
+
+/// Step 3: the agent asks and waits for the answer, waits for the person,
+/// is paused (its calls wait) and stopped (refused), and with Follow off
+/// its view changes no longer move the person's view.
+#[test]
+fn an_agent_asks_waits_and_can_be_paused_or_stopped() {
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let tx = h.state_mut().agent_channel();
+    agent(&mut h, "file.demo", json!({}));
+    settle(&mut h);
+    agent(
+        &mut h,
+        "notes.start",
+        json!({ "title": "Node screen", "agent": "Claude Code" }),
+    );
+
+    // notes_ask posts the question and waits; the person answers.
+    let mut question = None;
+    let asked = call(
+        &mut h,
+        &tx,
+        "notes_ask",
+        json!({ "text": "Tumour or reactive?", "options": ["Tumour", "Reactive"], "anchor": {"point": [500, 500]}, "timeout": 30 }),
+        |h, i| {
+            if i == 20 {
+                let list = person(h, "notes.list", json!({ "kind": "question" }));
+                let id = list["notes"][0]["id"].as_str().unwrap().to_owned();
+                person(
+                    h,
+                    "notes.post",
+                    json!({ "kind": "reply", "reply_to": id, "text": "Reactive" }),
+                );
+                question = Some(id);
+            }
+        },
+    );
+    assert!(asked.to_string().contains("Reactive"), "{asked}");
+    let asked = if asked["ok"] == true {
+        asked["result"].clone()
+    } else {
+        asked
+    };
+    assert_eq!(asked["answer"], "Reactive", "{asked}");
+    assert_eq!(asked["id"].as_str(), question.as_deref(), "{asked}");
+    // Unanswered: it comes back after the timeout with no answer.
+    let r = call(
+        &mut h,
+        &tx,
+        "notes_ask",
+        json!({ "text": "Anything else?", "timeout": 0.2 }),
+        |_, _| {},
+    );
+    assert!(r.to_string().contains("\"answer\":null"), "{r}");
+
+    // notes_wait returns when the person does something.
+    let since = agent(&mut h, "notes.list", json!({}))["rev"]
+        .as_u64()
+        .unwrap();
+    let waited = call(
+        &mut h,
+        &tx,
+        "notes_wait",
+        json!({ "since": since, "timeout": 30 }),
+        |h, i| {
+            if i == 20 {
+                person(
+                    h,
+                    "notes.post",
+                    json!({ "text": "Please look at the upper pole too" }),
+                );
+            }
+        },
+    );
+    assert!(waited.to_string().contains("upper pole"), "{waited}");
+    let quiet = call(
+        &mut h,
+        &tx,
+        "notes_wait",
+        json!({ "timeout": 0.2 }),
+        |_, _| {},
+    );
+    assert!(quiet.to_string().contains("timed_out"), "{quiet}");
+
+    // Paused: the agent's next call waits until the person resumes.
+    person(&mut h, "notes.control", json!({ "state": "pause" }));
+    let mut resumed_at = None;
+    let r = call(
+        &mut h,
+        &tx,
+        "view_set",
+        json!({ "region": [0, 0, 2000, 1500] }),
+        |h, i| {
+            if i == 40 {
+                resumed_at = Some(i);
+                person(h, "notes.control", json!({ "state": "resume" }));
+            }
+        },
+    );
+    assert!(
+        resumed_at.is_some(),
+        "the call ran before the person resumed: {r}"
+    );
+    assert!(!r.to_string().contains("paused"), "{r}");
+    // While paused, a direct call is refused and says why; notes_list still runs.
+    person(&mut h, "notes.control", json!({ "state": "pause" }));
+    let why = agent_err(&mut h, "notes.post", json!({ "text": "x" }));
+    assert!(why.contains("paused"), "{why}");
+    agent(&mut h, "notes.list", json!({}));
+    // Stopped: refused at once, until resumed.
+    person(&mut h, "notes.control", json!({ "state": "stop" }));
+    let r = call(&mut h, &tx, "state_get", json!({}), |_, _| {});
+    assert!(
+        !r.to_string().contains("stopped your session"),
+        "state_get still runs: {r}"
+    );
+    let r = call(
+        &mut h,
+        &tx,
+        "view_set",
+        json!({ "region": [0, 0, 2000, 1500] }),
+        |_, _| {},
+    );
+    assert!(r.to_string().contains("stopped your session"), "{r}");
+    let why = agent_err(&mut h, "notes.start", json!({ "title": "Sneaking back" }));
+    assert!(why.contains("stopped"), "{why}");
+    // A stopped agent can't resume itself.
+    let why = agent_err(&mut h, "notes.control", json!({ "state": "resume" }));
+    assert!(why.contains("stopped"), "{why}");
+    person(&mut h, "notes.control", json!({ "state": "resume" }));
+    // Nor can a running one pause or resume: only a person controls it.
+    let why = agent_err(&mut h, "notes.control", json!({ "state": "pause" }));
+    assert!(why.contains("only a person"), "{why}");
+
+    // Follow off: the agent's view change leaves the person's view alone.
+    let view = |h: &Harness<'_, ViewerApp>| {
+        let s = h.state().state_json();
+        (s["center"].clone(), s["zoom"].clone())
+    };
+    let before = view(&h);
+    person(&mut h, "notes.follow", json!({ "on": false }));
+    let r = agent(
+        &mut h,
+        "view.set",
+        json!({ "region": [100, 100, 600, 500] }),
+    );
+    assert_eq!(r["moved"], false, "{r}");
+    settle(&mut h);
+    assert_eq!(view(&h), before);
+    // ...and it is on the trail.
+    let t = person(&mut h, "notes.trail", json!({ "on": true }));
+    assert!(t["regions"].as_u64().unwrap() >= 1, "{t}");
+    person(&mut h, "notes.panel", json!({ "open": true }));
+    settle(&mut h);
+    let _ = h.query_by_label("Follow").expect("Follow checkbox");
+    snapshot(&mut h, "notes_controls");
+}
+
+/// Phase 15, N5: a person amends a finding in their own words, makes an
+/// annotation of another, and the slide list counts what still waits; the
+/// notes go out as a report and as GeoJSON, and come back on another slide.
+#[test]
+fn people_amend_promote_and_export_agent_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir
+        .path()
+        .join("review.patina")
+        .to_string_lossy()
+        .into_owned();
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    agent(
+        &mut h,
+        "project.new",
+        json!({ "path": path, "name": "Review" }),
+    );
+    agent(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    let slides = agent(&mut h, "project.list-slides", json!({}));
+    let ids: Vec<String> = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    agent(&mut h, "project.open-slide", json!({ "slide": ids[0] }));
+    settle(&mut h);
+    agent(
+        &mut h,
+        "notes.start",
+        json!({ "title": "Screen", "agent": "Claude Code" }),
+    );
+    let post = |h: &mut Harness<'_, ViewerApp>, text: &str, region: [u32; 4]| {
+        agent(
+            h,
+            "notes.post",
+            json!({ "kind": "finding", "class": "Tumor", "text": text, "anchor": { "region": region } }),
+        )["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let f1 = post(&mut h, "Atypical cluster", [1000, 1000, 3000, 2500]);
+    let f2 = post(&mut h, "Second focus", [5000, 4000, 6000, 5000]);
+    agent(
+        &mut h,
+        "notes.post",
+        json!({ "kind": "question", "text": "Tumour or reactive?" }),
+    );
+
+    // The slide list counts what waits, and filters on it.
+    let waiting = agent(
+        &mut h,
+        "project.list-slides",
+        json!({ "filter": { "notes_to_review": true } }),
+    );
+    let listed = waiting["slides"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{waiting}");
+    assert_eq!(listed[0]["notes"]["proposed"], 2, "{waiting}");
+    assert_eq!(listed[0]["notes"]["questions"], 1, "{waiting}");
+
+    // Only a person reviews.
+    let e = agent_err(
+        &mut h,
+        "notes.review",
+        json!({ "id": f1, "decision": "amend", "text": "x" }),
+    );
+    assert!(e.contains("only a person"), "{e}");
+    let amended = person(
+        &mut h,
+        "notes.review",
+        json!({ "id": f1, "decision": "amend", "text": "Isolated tumour cells" }),
+    );
+    assert_eq!(amended["status"], "amended", "{amended}");
+    assert_eq!(amended["text"], "Isolated tumour cells");
+    assert_eq!(amended["review"]["original"]["text"], "Atypical cluster");
+
+    // Make annotation: a rectangle where the finding is, with its class.
+    let promoted = person(
+        &mut h,
+        "notes.review",
+        json!({ "id": f2, "decision": "promote" }),
+    );
+    assert_eq!(promoted["status"], "promoted", "{promoted}");
+    let ann = promoted["review"]["annotation"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let objects = agent(&mut h, "objects.get", json!({ "ids": [ann] }));
+    let made = objects["features"][0]["properties"].clone();
+    assert_eq!(made["classification"]["name"], "Tumor", "{objects}");
+    // The agent can no longer change a reviewed finding.
+    let e = agent_err(
+        &mut h,
+        "notes.update",
+        json!({ "id": f2, "text": "changed" }),
+    );
+    assert!(e.contains("frozen"), "{e}");
+    settle(&mut h);
+    snapshot(&mut h, "notes_reviewed");
+
+    let waiting = agent(&mut h, "project.list-slides", json!({}));
+    assert_eq!(waiting["slides"][0]["notes"]["proposed"], 0, "{waiting}");
+
+    // Report and GeoJSON.
+    let report = agent(&mut h, "notes.report", json!({}))["markdown"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(report.contains("amended by"), "{report}");
+    assert!(report.contains("> Atypical cluster"), "{report}");
+    assert!(report.contains("Tumour or reactive?"), "{report}");
+    let md = dir.path().join("notes.md").to_string_lossy().into_owned();
+    let gj = dir
+        .path()
+        .join("notes.geojson")
+        .to_string_lossy()
+        .into_owned();
+    person(&mut h, "file.export-notes", json!({ "path": md }));
+    let out = person(&mut h, "file.export-notes", json!({ "path": gj }));
+    assert_eq!(out["format"], "geojson", "{out}");
+    assert!(
+        std::fs::read_to_string(&md)
+            .unwrap()
+            .starts_with("# Agent notes")
+    );
+
+    agent(&mut h, "project.open-slide", json!({ "slide": ids[1] }));
+    settle(&mut h);
+    let e = agent_err(&mut h, "file.import-notes", json!({ "path": gj }));
+    assert!(e.contains("only a person"), "{e}");
+    let back = person(&mut h, "file.import-notes", json!({ "path": gj }));
+    assert_eq!(back["added"], 3, "{back}");
+    let again = person(&mut h, "file.import-notes", json!({ "path": gj }));
+    assert_eq!(again["added"], 0, "{again}");
+    let list = agent(&mut h, "notes.list", json!({ "kind": "finding" }));
+    assert_eq!(list["notes"][0]["status"], "amended", "{list}");
+}

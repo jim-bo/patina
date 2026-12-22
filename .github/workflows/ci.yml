@@ -35,8 +35,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # OpenSlide's public Aperio sample (about 2 MB), for the real-slide test.
-  TEST_SLIDE_URL: https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs
 
 jobs:
   # A PR that only changes documentation skips the jobs below, and the
@@ -143,17 +141,8 @@ jobs:
         with:
           key: ci-profile-core
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Cache test slide
-        uses: actions/cache@v4
-        with:
-          path: test-data
-          key: test-slide-cmu-1-small-region
-      - name: Download test slide
-        shell: bash
-        run: |
-          mkdir -p test-data
-          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
-          echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
+      - name: Get the test slide
+        uses: ./.github/actions/test-slide
       # OME-TIFF and OME-Zarr layouts written by tifffile and zarr-python,
       # for crates/patina-slide/tests/ome_fixtures.rs. A few MB; seconds.
       - uses: actions/setup-python@v5
@@ -165,6 +154,20 @@ jobs:
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
+      # Orthanc with its DICOMweb plugin, the reference the native DICOM
+      # store is compared with (crates/patina-dicom-store/tests/side_by_side.rs).
+      # Ubuntu's packages; the service the package starts is stopped and a
+      # private instance runs on port 8043 with scripts/orthanc-test.json.
+      - name: Start Orthanc
+        shell: bash
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q orthanc orthanc-dicomweb
+          sudo systemctl stop orthanc || true
+          Orthanc scripts/orthanc-test.json > "$RUNNER_TEMP/orthanc.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://localhost:8043/system > /dev/null && break; sleep 1; done
+          curl -fs http://localhost:8043/dicom-web/studies > /dev/null
+          echo "PATINA_TEST_ORTHANC=http://localhost:8043" >> "$GITHUB_ENV"
       # The ci profile (Cargo.toml) optimises dependencies; see there.
       - name: Test every crate but the app
         run: cargo test --profile ci --workspace --exclude patina-app

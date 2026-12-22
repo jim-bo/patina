@@ -29,6 +29,7 @@ use std::time::Duration;
 
 use patina_core::{LruCache, PatinaError, Result, Weigh};
 
+use crate::sigv4::Signer;
 use crate::source::{ByteSource, check_range};
 
 /// Bytes per cached block. 256 KiB holds a TIFF's IFD and its tile tables,
@@ -47,13 +48,16 @@ fn err(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("stream: {}", msg.into()))
 }
 
-/// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, or
-/// `https://` and `http://` hosts that are object stores. Other `http(s)`
+/// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, a
+/// storage location's `loc://` (see [`crate::locations`]; one in a shared
+/// folder is opened as a file), or `https://` and `http://` hosts that
+/// are object stores. Other `http(s)`
 /// URLs may be Patina servers; open those with [`HttpSource::open`]
 /// directly to stream them.
 pub fn is_stream_url(s: &str) -> bool {
     s.starts_with("s3://")
         || s.starts_with("gs://")
+        || crate::locations::is_location_url(s)
         || ((s.starts_with("https://") || s.starts_with("http://")) && is_object_store_host(s))
 }
 
@@ -163,6 +167,67 @@ pub fn list_prefix(url: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// The keys directly under `prefix` in a bucket (one level: sub-folders
+/// come back as keys ending in `/`), with sizes, every page. Signed when
+/// there is a signer. `bucket_url` is the bucket's address ending in `/`.
+pub fn list_bucket(
+    bucket_url: &str,
+    prefix: &str,
+    signer: Option<Arc<Signer>>,
+) -> Result<Vec<(String, u64)>> {
+    let fetcher = HttpFetcher::new(bucket_url).signed(signer);
+    let mut out = Vec::new();
+    let mut token: Option<String> = None;
+    loop {
+        let mut q = format!(
+            "{bucket_url}?delimiter=%2F&list-type=2&prefix={}",
+            encode_query(prefix)
+        );
+        if let Some(t) = &token {
+            q.push_str(&format!("&continuation-token={}", encode_query(t)));
+        }
+        let body = fetcher.with_retries("list", || {
+            let resp = fetcher.get(&q, &[]).call().map_err(classify)?;
+            resp.into_body()
+                .read_to_string()
+                .map_err(|e| Retry::Again(e.to_string()))
+        })?;
+        let doc = roxmltree::Document::parse(&body)
+            .map_err(|e| err(format!("{bucket_url}: listing: {e}")))?;
+        let child = |n: roxmltree::Node, name: &str| {
+            n.children()
+                .find(|c| c.tag_name().name() == name)
+                .and_then(|c| c.text())
+                .map(str::to_owned)
+        };
+        for n in doc.descendants() {
+            match n.tag_name().name() {
+                "Contents" => {
+                    if let Some(k) = child(n, "Key") {
+                        let size = child(n, "Size").and_then(|s| s.parse().ok()).unwrap_or(0);
+                        out.push((k, size));
+                    }
+                }
+                "CommonPrefixes" => {
+                    if let Some(k) = child(n, "Prefix") {
+                        out.push((k, 0));
+                    }
+                }
+                _ => {}
+            }
+        }
+        token = doc
+            .descendants()
+            .find(|n| n.tag_name().name() == "NextContinuationToken")
+            .and_then(|n| n.text())
+            .map(str::to_owned);
+        if token.is_none() {
+            break;
+        }
+    }
+    Ok(out)
+}
+
 fn encode_query(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -234,6 +299,11 @@ pub struct HttpFetcher {
     url: String,
     agent: ureq::Agent,
     etag: Mutex<Option<String>>,
+    /// `Last-Modified`, for stores that send no ETag (Versity S3 Gateway
+    /// on files put in its folder from outside).
+    last_modified: Mutex<Option<String>>,
+    /// Signs every request when the store needs credentials.
+    signer: Option<Arc<Signer>>,
 }
 
 impl HttpFetcher {
@@ -252,7 +322,33 @@ impl HttpFetcher {
             url: https_url.to_owned(),
             agent,
             etag: Mutex::new(None),
+            last_modified: Mutex::new(None),
+            signer: None,
         }
+    }
+
+    /// Sign every request with `signer` (none: anonymous).
+    pub fn signed(mut self, signer: Option<Arc<Signer>>) -> Self {
+        self.signer = signer;
+        self
+    }
+
+    /// A GET of `url` with these headers, signed when there is a signer.
+    fn get(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
+        let mut req = self.agent.get(url);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        if let Some(s) = &self.signer {
+            for (k, v) in s.sign_get(url, headers) {
+                req = req.header(k, v);
+            }
+        }
+        req
     }
 
     fn with_retries<T>(
@@ -287,7 +383,7 @@ fn classify(e: ureq::Error) -> Retry {
     match e {
         ureq::Error::StatusCode(c) if c >= 500 || c == 429 => Retry::Again(format!("HTTP {c}")),
         ureq::Error::StatusCode(403) => {
-            Retry::Fatal("HTTP 403: the source refuses anonymous access to this file".into())
+            Retry::Fatal("HTTP 403: the source refuses access to this file".into())
         }
         ureq::Error::StatusCode(404) => Retry::Fatal("HTTP 404: no such file at the source".into()),
         ureq::Error::StatusCode(412) => {
@@ -306,19 +402,21 @@ impl Fetcher for HttpFetcher {
     fn head(&self) -> Result<(u64, Option<String>)> {
         // A one-byte range GET rather than HEAD: every range server answers
         // it, and its Content-Range carries the length.
-        let (len, etag) = self.with_retries("size", || {
+        let (len, etag, last_modified) = self.with_retries("size", || {
             let resp = self
-                .agent
-                .get(&self.url)
-                .header("Range", "bytes=0-0")
+                .get(&self.url, &[("range", "bytes=0-0")])
                 .call()
                 .map_err(classify)?;
             let status = resp.status().as_u16();
             let h = resp.headers();
-            let etag = h
-                .get("etag")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned);
+            let header = |name: &str| {
+                h.get(name)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned)
+                    .filter(|v| !v.is_empty() && v != "\"\"")
+            };
+            let etag = header("etag");
+            let last_modified = header("last-modified");
             if status != 206 {
                 return Err(Retry::Fatal(format!(
                     "the server answered {status} to a range request; it cannot be streamed, download it instead"
@@ -330,24 +428,35 @@ impl Fetcher for HttpFetcher {
                 .and_then(|v| v.rsplit('/').next())
                 .and_then(|v| v.trim().parse::<u64>().ok())
                 .ok_or_else(|| Retry::Fatal("no length in Content-Range".into()))?;
-            Ok((total, etag))
+            Ok((total, etag, last_modified))
         })?;
         *self.etag.lock().map_err(|_| err("lock poisoned"))? = etag.clone();
-        Ok((len, etag))
+        *self
+            .last_modified
+            .lock()
+            .map_err(|_| err("lock poisoned"))? = last_modified.clone();
+        // With no ETag, the modification time stands in for it in the cache
+        // key, so a file changed in place is not mixed with old blocks.
+        Ok((len, etag.or(last_modified.map(|l| format!("modified {l}")))))
     }
 
     fn range(&self, start: u64, end: u64) -> Result<Vec<u8>> {
         let want = end - start;
         let etag = self.etag.lock().map_err(|_| err("lock poisoned"))?.clone();
+        let modified = self
+            .last_modified
+            .lock()
+            .map_err(|_| err("lock poisoned"))?
+            .clone();
+        let range = format!("bytes={start}-{}", end - 1);
         self.with_retries("range read", || {
-            let mut req = self
-                .agent
-                .get(&self.url)
-                .header("Range", &format!("bytes={start}-{}", end - 1));
-            if let Some(e) = &etag {
-                req = req.header("If-Match", e);
+            let mut headers = vec![("range", range.as_str())];
+            match (&etag, &modified) {
+                (Some(e), _) => headers.push(("if-match", e.as_str())),
+                (None, Some(m)) => headers.push(("if-unmodified-since", m.as_str())),
+                (None, None) => {}
             }
-            let resp = req.call().map_err(classify)?;
+            let resp = self.get(&self.url, &headers).call().map_err(classify)?;
             if resp.status().as_u16() != 206 {
                 return Err(Retry::Fatal(format!(
                     "the server answered {} to a range request",
@@ -392,8 +501,29 @@ impl HttpSource {
     /// Open `url` (`s3://`, `gs://` or `https://`) with the default disk
     /// cache ([`default_cache`]).
     pub fn open(url: &str) -> Result<Self> {
+        if crate::locations::is_location_url(url) {
+            return match crate::locations::resolve(url)? {
+                crate::locations::Resolved::Object { url: https, signer } => {
+                    Self::open_signed(url, &https, signer)
+                }
+                crate::locations::Resolved::File(p) => Err(err(format!(
+                    "{url} is the file {} in a shared folder; open it as a file",
+                    p.display()
+                ))),
+            };
+        }
         let https = https_url(url)?;
         Self::with_fetcher(url, Box::new(HttpFetcher::new(&https)), default_cache())
+    }
+
+    /// Open an object at `https_url`, signing requests with `signer`;
+    /// `url` is the name the slide is known by (its `loc://` URL).
+    pub fn open_signed(url: &str, https_url: &str, signer: Option<Arc<Signer>>) -> Result<Self> {
+        Self::with_fetcher(
+            url,
+            Box::new(HttpFetcher::new(https_url).signed(signer)),
+            default_cache(),
+        )
     }
 
     /// Open with a given fetcher and cache.

@@ -7,6 +7,7 @@
   import { route, href, replaceView } from "../lib/router.svelte.js";
   import { api, thumbnail } from "../lib/api.js";
   import { viewer, startViewer, openSlide, run, reason, isOn } from "../lib/viewer.svelte.js";
+  import DisplayPanel from "./DisplayPanel.svelte";
 
   let { projects } = $props();
   let canvas;
@@ -207,6 +208,7 @@
   <aside id="side" class="side" hidden={!panelOpen} aria-label="Side panel">
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected={tab === "layers"} onclick={() => (tab = "layers")}>Layers</button>
+      <button role="tab" aria-selected={tab === "display"} onclick={() => (tab = "display")}>Display</button>
       <button role="tab" aria-selected={tab === "slides"} onclick={() => (tab = "slides")}>Slides</button>
       <button class="ghost close" aria-label="Hide the layers panel" title="Hide" onclick={togglePanel}>×</button>
     </div>
@@ -266,6 +268,8 @@
           {/each}
         </ul>
       </section>
+    {:else if tab === "display"}
+      <DisplayPanel {act} slideKey={route.slide} />
     {:else}
       <section aria-labelledby="sl-h">
         <h2 id="sl-h">Slides in this project</h2>
