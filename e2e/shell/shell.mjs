@@ -1,5 +1,5 @@
-// The HTML shell spike, end to end and against today's /app/: `patina
-// serve` with the wasm build at /app/ and the shell at /app/shell/,
+// The HTML shell, end to end and against the classic viewer: `patina
+// serve` with the shell at /app/ and the classic viewer at /app/classic.html,
 // driven in headless Chromium on a throttled link, fresh cache each run.
 //
 //   (cd crates/patina-app && trunk build --release)
@@ -109,11 +109,11 @@ async function waitFor(page, fn, arg, timeout = 120000) {
 }
 
 try {
-  // ---- today: /app/ (egui draws everything) ----
+  // ---- the classic viewer: /app/classic.html (egui draws everything) ----
   {
     const { page, bytes, errors } = await freshPage();
     const t0 = performance.now();
-    await page.goto(`${origin}/app/#sign-in=${await signInCode()}`);
+    await page.goto(`${origin}/app/classic.html#sign-in=${await signInCode()}`);
     await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
     await page.evaluate(() => window.patina.ready);
     const ready = ms(t0);
@@ -132,11 +132,12 @@ try {
     results.today = { first_ui_ms: ready, home_ms: home, project_ms: projectMs, slide_ms: slideMs, bytes_to_first_ui_mb: MB(readyBytes), bytes_total_mb: MB(bytes()), errors };
   }
 
-  // ---- the shell: /app/shell/ (HTML around the canvas) ----
+  // ---- the shell: /app/ (HTML around the canvas), from the sign-in link
+  // `patina serve` prints ----
   {
     const { page, bytes, errors } = await freshPage();
     const t0 = performance.now();
-    await page.goto(`${origin}/app/shell/#sign-in=${await signInCode()}`);
+    await page.goto(`${origin}/app/#sign-in=${await signInCode()}`);
     await page.getByRole("link", { name: /^Shell spike/ }).waitFor({ timeout: 60000 });
     const home = ms(t0);
     const homeBytes = bytes();
@@ -234,7 +235,7 @@ try {
   {
     const { page, bytes } = await freshPage();
     const t0 = performance.now();
-    await page.goto(`${origin}/app/shell/#sign-in=${await signInCode()}`);
+    await page.goto(`${origin}/app/#sign-in=${await signInCode()}`);
     await page.getByRole("link", { name: /^Shell spike/ }).waitFor({ timeout: 60000 });
     await waitFor(page, () => performance.getEntriesByType("resource").some((e) => e.name.endsWith("_bg.wasm") && e.responseEnd > 0));
     const preloaded = ms(t0);
@@ -264,7 +265,7 @@ try {
   // ---- phone ----
   {
     const { page } = await freshPage({ width: 390, height: 844 });
-    await page.goto(`${origin}/app/shell/#sign-in=${await signInCode()}`);
+    await page.goto(`${origin}/app/#sign-in=${await signInCode()}`);
     await page.getByRole("link", { name: /^Shell spike/ }).waitFor({ timeout: 60000 });
     await page.screenshot({ path: join(out, "shell-phone-home.png") });
     await page.getByRole("link", { name: /^Shell spike/ }).click();

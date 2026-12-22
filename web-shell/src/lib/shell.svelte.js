@@ -21,7 +21,7 @@ export const TITLE = {
   annotate: "Annotations",
   cells: "Cells",
   compare: "Compare two slides",
-  review: "Check annotations",
+  review: "Check annotations and notes",
 };
 // The viewer mode each task runs in. Annotate is its own mode once the
 // viewer knows it; until then it is the slide mode.

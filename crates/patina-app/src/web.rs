@@ -20,6 +20,7 @@ use std::sync::mpsc::TryRecvError;
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
+use crate::automation::Cmd;
 use crate::{AgentSender, StartOptions, ViewerApp};
 
 /// Longest a call may take before the page gives up on it.
@@ -258,6 +259,32 @@ pub async fn patina_call(name: String, args_json: String) -> Result<String, JsVa
             return Ok(r.to_string());
         }
     };
+    send(&name, tx, cmd).await
+}
+
+/// Run registry command `id` (`objects.select`, not a tool name) as the
+/// person: the page's own controls (the HTML shell) call this, so what they
+/// do is recorded as the person's and may do what only a person does, such
+/// as reviewing an agent's finding. Agents call [`patina_call`].
+#[wasm_bindgen]
+pub async fn patina_act(id: String, args_json: String) -> Result<String, JsValue> {
+    let args: Value = if args_json.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(&args_json).map_err(|e| JsValue::from_str(&e.to_string()))?
+    };
+    let tx = BRIDGE.with(|b| {
+        b.borrow()
+            .as_ref()
+            .map(|b| b.tx.clone())
+            .ok_or_else(|| JsValue::from_str("Patina is still starting"))
+    })?;
+    let name = id.replace(['.', '-'], "_");
+    send(&name, tx, Cmd::RunAsPerson(id, args)).await
+}
+
+/// Queue `cmd` for the viewer and wait for its reply, as an MCP result.
+async fn send(name: &str, tx: AgentSender, cmd: Cmd) -> Result<String, JsValue> {
     let (rtx, rrx) = std::sync::mpsc::channel();
     tx.send((cmd, Some(rtx)))
         .map_err(|_| JsValue::from_str("the viewer has closed"))?;
@@ -269,7 +296,7 @@ pub async fn patina_call(name: String, args_json: String) -> Result<String, JsVa
     let started = now_ms();
     loop {
         match rrx.try_recv() {
-            Ok(reply) => return Ok(crate::mcp::call_result(&name, &reply).to_string()),
+            Ok(reply) => return Ok(crate::mcp::call_result(name, &reply).to_string()),
             Err(TryRecvError::Disconnected) => {
                 return Err(JsValue::from_str("the viewer has closed"));
             }

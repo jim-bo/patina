@@ -4,32 +4,33 @@ The HTML shell around Patina's wasm slide canvas: the browser version's
 outer UI (sign-in, terms of use, Home, project pages, toolbar, side
 panels) in Svelte, while the
 slide canvas stays Rust. Built by `scripts/build-web.sh` into the server's
-web folder and served at `/app/shell/`; `/app/` stays the egui version
-until the shell covers it. Not in the view-only site yet.
+web folder; it is `/app/` on a Patina server and on the view-only site
+(patina.bio), and the classic egui version is `/app/classic.html`.
 
 * Svelte 5 + Vite, plain JavaScript, no other runtime dependencies.
-* Served by Patina's server at `/app/shell/`, next to the wasm build at
-  `/app/`. Home and project pages use the REST API (`/api/v1`) only; the
+* Its files are under `/app/shell/` (which also still opens it), next to
+  the wasm build. Home and project pages use the REST API (`/api/v1`) only; the
   wasm loads on the first visit to a slide and stays running, hidden, while
   you browse.
 * The canvas runs in shell mode (`<canvas data-shell="html">`): it draws the
   slide and nothing else. Every button runs a registry command through
-  `window.patina`, and the shell re-reads state when the viewer fires
-  `patina-change`.
+  `window.patina.act`, as the person (agents use `window.patina.run`), and
+  the shell re-reads state when the viewer fires `patina-change`.
 
 ## Try it
 
 ```sh
 scripts/build-web.sh
 cargo run -p patina-app -- serve --web crates/patina-app/dist
-# open the printed link, with /app/ changed to /app/shell/
+# open the printed link
 ```
 
 For live reloading, run `npm run dev` in this folder against a running
 `patina serve` (`PATINA_ORIGIN=http://127.0.0.1:PORT`).
 
-`node e2e/shell/shell.mjs` runs the end-to-end check and times today's
-`/app/` against the shell on a throttled link (`MBPS`, `LATENCY_MS`).
+`node e2e/shell/shell.mjs` runs the end-to-end check and times the classic
+viewer against the shell on a throttled link (`MBPS`, `LATENCY_MS`).
+`node e2e/shell/view-only.mjs` checks the view-only site as deployed.
 `node e2e/shell/sign-in.mjs` checks sign-in (password, guest), the terms of
 use, Home and the viewer's tasks, cards, Find anything, channels, cell
 detection, table and gating at laptop and phone sizes on a

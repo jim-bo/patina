@@ -33,10 +33,9 @@ export const href = {
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
 };
 
-/// The classic (all-egui) web viewer: /app/ when this shell is at
-/// /app/shell/; where the shell is /app/ itself (patina.bio), the classic
-/// one moved to /app/classic.html.
-export const classicViewer = () => (location.pathname.startsWith("/app/shell") ? "/app/" : "/app/classic.html");
+/// The classic web viewer, drawn wholly in egui: /app/ is this shell, on a
+/// Patina server and on a view-only site alike.
+export const classicViewer = () => "/app/classic.html";
 
 /// Keep the view in the address without a history entry per pan.
 export function replaceView(view) {
