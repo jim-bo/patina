@@ -25,6 +25,8 @@ pub const SERVER_USAGE: &str = "Usage:
                                                    view-only site (publish-static --help)
   patina-server [--addr HOST:PORT] tiles-only     serve public images' tiles only, with
                                                    no database (behind a view-only site)
+  patina-server worker --server URL --storage FILE run jobs near the data, for a server
+                                                   (worker --help)
   patina-server openapi                            print the API's OpenAPI document
   patina-server theme init DIR                     write the built-in theme out to edit
   patina-server [--data DIR | --config FILE] theme check
@@ -666,6 +668,10 @@ pub fn server_main(args: Vec<String>) -> i32 {
 }
 
 fn server(args: Vec<String>) -> Result<(), String> {
+    // The worker has options of its own.
+    if args.first().map(String::as_str) == Some("worker") {
+        return crate::worker::main(&args[1..]);
+    }
     if args.iter().any(|a| a == "-h" || a == "--help") {
         if args.iter().any(|a| a == "publish-static") {
             println!("{}", crate::publish::USAGE);
@@ -746,6 +752,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         guests: file.guests,
         trusted_proxy: file.server.trusted_proxy,
         read_only: file.server.read_only,
+        jobs: file.jobs,
         dicom: file.dicom,
     };
     for p in &cfg.auth.oidc {

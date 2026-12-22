@@ -100,7 +100,7 @@ impl Server {
         self.detectors.read().expect("detectors").clone()
     }
 
-    fn detector(&self, id: &str) -> ApiResult<Arc<dyn Detector>> {
+    pub(crate) fn detector(&self, id: &str) -> ApiResult<Arc<dyn Detector>> {
         let list = self.detectors();
         list.iter().find(|d| d.id() == id).cloned().ok_or_else(|| {
             let ids: Vec<&str> = list.iter().map(|d| d.id()).collect();
@@ -160,7 +160,7 @@ impl Server {
     /// Change a slide's stored detections with `f`, as `user`, under the
     /// project's write lock. Access is checked again here: it may have
     /// been taken away while the job ran.
-    fn update_detections<R>(
+    pub(crate) fn update_detections<R>(
         &self,
         user: &str,
         project: &str,
@@ -194,6 +194,40 @@ impl Server {
             serde_json::json!({ "what": "detections", "fingerprint": fingerprint }),
         );
         Ok(r)
+    }
+
+    /// Start again the jobs this server was running when it last stopped:
+    /// cell detection runs again from the start (its results replace the
+    /// region's, so nothing is doubled); other jobs fail with a note.
+    pub(crate) fn resume_jobs(self: &Arc<Self>) {
+        let st = self.clone();
+        self.jobs.resume(|job| st.rebuild_job(job));
+    }
+
+    fn rebuild_job(self: &Arc<Self>, job: &Job) -> Option<crate::jobs::Work> {
+        let spec = &job.spec;
+        if spec.kind != "detect" {
+            return None;
+        }
+        let user = self.db.user_by_login(&spec.user).ok()?;
+        let det = self.detector(spec.detector.as_deref()?).ok()?;
+        det.available().ok()?;
+        let params = spec
+            .task
+            .as_ref()
+            .and_then(|t| t.get("params"))
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        log::info!("starting job {} again after the restart", job.id);
+        Some(detect_work(
+            self.clone(),
+            user,
+            spec.project.clone()?,
+            spec.slide.clone()?,
+            det,
+            spec.region.clone()?,
+            params,
+        ))
     }
 
     /// Record each finished job in the audit log.
@@ -392,14 +426,27 @@ pub(crate) async fn start_analysis(
     let info = rec.apply_to(source.info());
     let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
     let kind = body["kind"].as_str().unwrap_or("detect");
-    let (spec, work): (JobSpec, crate::jobs::Work) = match kind {
+    let (spec, work): (JobSpec, Option<crate::jobs::Work>) = match kind {
         "detect" => {
             let id = body["detector"]
                 .as_str()
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
-            let det = st.detector(id)?;
-            det.available().map_err(ApiError::bad)?;
-            det.fits(&info.channels).map_err(ApiError::bad)?;
+            // A slide in a location whose jobs run on a worker near the
+            // data: the worker has the models, so the server need not.
+            let location = patina_slide::locations::name_in(&rec.uri).map(str::to_owned);
+            let on_worker =
+                patina_slide::locations::location_of(&rec.uri).is_some_and(|l| l.jobs_on_worker);
+            let det = match st.detector(id) {
+                Ok(d) => Some(d),
+                Err(_) if on_worker => None,
+                Err(e) => return Err(e),
+            };
+            if let Some(det) = &det {
+                if !on_worker {
+                    det.available().map_err(ApiError::bad)?;
+                }
+                det.fits(&info.channels).map_err(ApiError::bad)?;
+            }
             let (w, h_) = (info.width() as f64, info.height() as f64);
             let region = if let Some(r) = body.get("region").filter(|r| !r.is_null()) {
                 let mut r: Region = serde_json::from_value(r.clone())
@@ -435,24 +482,28 @@ pub(crate) async fn start_analysis(
                 user: c.user.login.clone(),
                 project: Some(p.clone()),
                 slide: Some(s.clone()),
-                label: det.label().to_owned(),
-                detector: Some(det.id().to_owned()),
+                label: det
+                    .as_ref()
+                    .map_or_else(|| id.to_owned(), |d| d.label().to_owned()),
+                detector: Some(id.to_owned()),
                 region: Some(region.clone()),
+                location,
+                // What a worker, or this server after a restart, needs to
+                // run it: the slide's file and record, and the parameters.
+                task: Some(json!({ "uri": rec.uri, "record": rec, "params": params })),
             };
-            let (server, user, proj, slide) = (st.clone(), c.user.clone(), p.clone(), s.clone());
-            let work: crate::jobs::Work = Box::new(move |pr: &Progress| {
-                let src = server.project_slide(&user, &proj, &slide)?;
-                let out = det.detect(src.as_ref(), &region, &params, pr)?;
-                if pr.cancelled() {
-                    return Err(patina_core::analysis::CANCELLED.into());
-                }
-                pr.set_message("Storing detections");
-                let n = server.update_detections(&user.login, &proj, &slide, |d| {
-                    let n = merge_detections(d, &region, out);
-                    (n, d.len())
-                })?;
-                Ok(json!({ "objects": n.0, "total": n.1 }))
-            });
+            let work = match det {
+                Some(det) if !on_worker => Some(detect_work(
+                    st.clone(),
+                    c.user.clone(),
+                    p.clone(),
+                    s.clone(),
+                    det,
+                    region,
+                    params,
+                )),
+                _ => None,
+            };
             (spec, work)
         }
         "measure" => {
@@ -499,7 +550,7 @@ pub(crate) async fn start_analysis(
                 }
                 Ok(r)
             });
-            (spec, work)
+            (spec, Some(work))
         }
         other => {
             return Err(ApiError::bad(format!(
@@ -510,12 +561,42 @@ pub(crate) async fn start_analysis(
     let detail = json!({
         "kind": spec.kind, "detector": spec.detector,
         "region": spec.region.as_ref().map(|r| r.bounds), "params": body.get("params"),
+        "location": spec.location,
     });
-    let job = st.jobs.submit(spec, work);
+    let job = match work {
+        Some(work) => st.jobs.submit(spec, work),
+        None => st.jobs.submit_remote(spec),
+    };
     let mut detail = detail;
     detail["job"] = json!(job.id);
     st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail);
     Ok(Json(job.status()))
+}
+
+/// Cell detection over `region` of a project's slide, run on this
+/// server, with the results stored with the slide.
+fn detect_work(
+    server: Arc<Server>,
+    user: User,
+    proj: String,
+    slide: String,
+    det: Arc<dyn Detector>,
+    region: Region,
+    params: Value,
+) -> crate::jobs::Work {
+    Box::new(move |pr: &Progress| {
+        let src = server.project_slide(&user, &proj, &slide)?;
+        let out = det.detect(src.as_ref(), &region, &params, pr)?;
+        if pr.cancelled() {
+            return Err(patina_core::analysis::CANCELLED.into());
+        }
+        pr.set_message("Storing detections");
+        let n = server.update_detections(&user.login, &proj, &slide, |d| {
+            let n = merge_detections(d, &region, out);
+            (n, d.len())
+        })?;
+        Ok(json!({ "objects": n.0, "total": n.1 }))
+    })
 }
 
 fn may_see(c: &Caller, j: &Job) -> bool {
@@ -603,7 +684,7 @@ pub(crate) async fn cancel_job(
 ) -> ApiResult<Json<JobStatus>> {
     let j = job_of(&st, &c, &id)?;
     if !j.is_finished() {
-        j.cancel();
+        st.jobs.cancel(&j);
         st.audit(
             &c.user,
             "analysis_cancel",
