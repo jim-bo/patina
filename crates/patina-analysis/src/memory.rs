@@ -41,9 +41,7 @@ impl MemorySource {
                 .iter()
                 .map(|(n, _)| ChannelInfo {
                     name: n.clone(),
-                    emission_nm: None,
-                    excitation_nm: None,
-                    color: None,
+                    ..Default::default()
                 })
                 .collect(),
         };

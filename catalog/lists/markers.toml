@@ -1,0 +1,135 @@
+# The shared marker list: one entry per marker, whichever dataset it is in.
+#
+# `id` is fixed for good: mappings and code point to it. `label` is what
+# people see. `aliases` are other spellings of the SAME marker, compared
+# without case, spaces or punctuation (`Ki-67` and `Ki67` are one spelling).
+# An alias must never cover a different target: CD45RO is not CD45, and
+# DAPI is not Hoechst. `genes` are HGNC symbols, where the marker is a gene
+# product. What a marker shows in a study, and which antibody it used, is
+# the dataset's to say, in catalog/mappings/.
+#
+# The format is described in docs/reference/mappings.md.
+schema = 1
+
+[[markers]]
+id = "hoechst"
+label = "Hoechst"
+name = "Hoechst nuclear stain (DNA)"
+aliases = ["Hoechst 33342", "H33342", "Hoechst33258"]
+
+[[markers]]
+id = "dapi"
+label = "DAPI"
+name = "DAPI nuclear stain (DNA)"
+
+[[markers]]
+id = "autofluorescence"
+label = "Autofluorescence"
+name = "Natural fluorescence of the tissue, no antibody"
+aliases = ["AF1"]
+
+[[markers]]
+id = "cd3"
+label = "CD3"
+name = "T cell surface glycoprotein CD3"
+genes = ["CD3E", "CD3D", "CD3G"]
+aliases = ["CD3e", "CD3d", "CD3g", "CD3 epsilon"]
+
+[[markers]]
+id = "cd4"
+label = "CD4"
+name = "T cell surface glycoprotein CD4"
+genes = ["CD4"]
+
+[[markers]]
+id = "cd8"
+label = "CD8"
+name = "T cell surface glycoprotein CD8"
+genes = ["CD8A", "CD8B"]
+aliases = ["CD8a", "CD8 alpha"]
+
+[[markers]]
+id = "cd20"
+label = "CD20"
+name = "B lymphocyte antigen CD20"
+genes = ["MS4A1"]
+aliases = ["MS4A1"]
+
+[[markers]]
+id = "cd31"
+label = "CD31"
+name = "Platelet endothelial cell adhesion molecule"
+genes = ["PECAM1"]
+aliases = ["PECAM1", "PECAM-1"]
+
+[[markers]]
+id = "cd45"
+label = "CD45"
+name = "Leukocyte common antigen"
+genes = ["PTPRC"]
+aliases = ["PTPRC"]
+
+[[markers]]
+id = "cd45ro"
+label = "CD45RO"
+name = "Leukocyte common antigen, RO isoform"
+genes = ["PTPRC"]
+
+[[markers]]
+id = "cd68"
+label = "CD68"
+name = "Macrosialin"
+genes = ["CD68"]
+
+[[markers]]
+id = "cd163"
+label = "CD163"
+name = "Scavenger receptor CD163"
+genes = ["CD163"]
+
+[[markers]]
+id = "e-cadherin"
+label = "E-cadherin"
+name = "Cadherin-1"
+genes = ["CDH1"]
+aliases = ["ECadherin", "CDH1", "ECAD"]
+
+[[markers]]
+id = "foxp3"
+label = "FOXP3"
+name = "Forkhead box protein P3"
+genes = ["FOXP3"]
+
+[[markers]]
+id = "ki67"
+label = "Ki-67"
+name = "Proliferation marker Ki-67"
+genes = ["MKI67"]
+aliases = ["MKI67"]
+
+[[markers]]
+id = "panck"
+label = "PanCK"
+name = "Keratins, several types at once"
+aliases = ["Pan-Cytokeratin", "Pan-CK"]
+
+[[markers]]
+id = "pd-1"
+label = "PD-1"
+name = "Programmed cell death protein 1"
+genes = ["PDCD1"]
+aliases = ["PDCD1", "CD279"]
+
+[[markers]]
+id = "pd-l1"
+label = "PD-L1"
+name = "Programmed cell death 1 ligand 1"
+genes = ["CD274"]
+aliases = ["CD274"]
+
+[[markers]]
+id = "sma"
+label = "α-SMA"
+name = "Smooth muscle actin, alpha"
+genes = ["ACTA2"]
+aliases = ["SMA", "alpha-SMA", "aSMA", "ACTA2", "alphaSMA"]

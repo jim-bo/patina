@@ -153,6 +153,12 @@ pub struct KeyValue {
     pub source: String,
 }
 
+/// Whether a pair is Patina's own record, not something to list or offer as
+/// a column: a whole PHI report, a channel mapping.
+pub fn is_internal_key(key: &str) -> bool {
+    key == KEY_PHI_REPORT || key == crate::mapping::KEY_MAPPING
+}
+
 /// Everything a project knows about one slide.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -203,7 +209,8 @@ pub struct Slide {
 
 impl Slide {
     /// `info` as this record describes the slide: a pixel size set by hand
-    /// and edited channel names replace the file's. Viewers show this, and
+    /// and edited channel names replace the file's, and a dataset's mapping
+    /// (see [`crate::mapping`]) gives published names their clean ones. Viewers show this, and
     /// analysis runs on it, so measurements are named after the channels
     /// people see.
     pub fn apply_to(&self, info: &crate::SlideInfo) -> crate::SlideInfo {
@@ -213,14 +220,34 @@ impl Slide {
         {
             info.microns_per_pixel = Some((x + y) / 2.0);
         }
-        if let crate::Channels::Multi { channels, .. } = &mut info.channels
-            && self.channel_names.len() == channels.len()
-        {
-            for (c, n) in channels.iter_mut().zip(&self.channel_names) {
-                c.name.clone_from(n);
+        if let crate::Channels::Multi { channels, .. } = &mut info.channels {
+            let mapping = crate::mapping::Applied::of(self);
+            let edited = self.channel_names.len() == channels.len();
+            for (i, c) in channels.iter_mut().enumerate() {
+                let card = mapping.as_ref().and_then(|m| m.card(&c.name)).cloned();
+                // A name someone typed wins over the mapping's.
+                if edited && self.channel_names[i] != c.name {
+                    c.name.clone_from(&self.channel_names[i]);
+                } else if let Some(k) = &card {
+                    c.name.clone_from(&k.label);
+                }
+                c.card = card.map(Box::new);
             }
         }
         info
+    }
+
+    /// The stored channel names as people see them: a dataset's mapping
+    /// (see [`crate::mapping`]) gives published names their clean ones.
+    pub fn shown_channel_names(&self) -> Vec<String> {
+        let mapping = crate::mapping::Applied::of(self);
+        self.channel_names
+            .iter()
+            .map(|n| match mapping.as_ref().and_then(|m| m.card(n)) {
+                Some(k) => k.label.clone(),
+                None => n.clone(),
+            })
+            .collect()
     }
 
     /// The value for `key`, preferring a person's value, then imported ones,
@@ -561,7 +588,7 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// A slide's display settings: the overall adjustment and, for
 /// multichannel slides, each channel's colour, range and visibility.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DisplaySettings {
     pub adjust: crate::DisplayAdjust,

@@ -398,6 +398,12 @@ struct OpenSlide {
     explore: patina_core::explore::ExploreState,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
+    /// The mapping that knows this slide's published channel names, and
+    /// whether the slide shows its clean ones.
+    clean_names: Option<(
+        crate::clean_names::State,
+        &'static patina_core::mapping::Mapping,
+    )>,
     /// What the slide was opened from (a file path, URL or demo URI), when
     /// known; figure panels keep it so they can read the slide again.
     uri: Option<String>,
@@ -462,6 +468,7 @@ impl OpenSlide {
             rgb_hist: None,
             assoc_job: Some(assoc_job),
             associated: Vec::new(),
+            clean_names: None,
             uri: None,
         }
     }
@@ -474,6 +481,20 @@ impl OpenSlide {
     /// details.
     fn apply_record(&mut self, slide: &patina_core::Slide) {
         self.info = slide.apply_to(self.source.info());
+        self.clean_names = match &self.source.info().channels {
+            Channels::Multi { channels, .. } => crate::clean_names::standing(channels, slide),
+            Channels::Rgb => None,
+        };
+        self.follow_names();
+    }
+
+    /// Gates kept with the detections follow channels that got other names.
+    fn follow_names(&mut self) {
+        if let Channels::Multi { channels, .. } = &self.info.channels
+            && let Some(g) = &mut self.detections.gating
+        {
+            g.follow_names(channels);
+        }
     }
 
     /// Hand tiles that finished loading to the renderer, and note the ones
@@ -859,6 +880,9 @@ struct State {
     selected_channel: usize,
     /// Narrows the channel list by name, for slides with many channels.
     channel_filter: String,
+    /// What `channels.clean-names` says of the open slide, while its window
+    /// is open.
+    names_window: Option<Value>,
     /// The pixel under the cursor, refreshed every frame.
     readout: Option<Readout>,
     /// The open project, with its browser.
@@ -1277,6 +1301,7 @@ impl State {
         if let Some(r) = &mut self.renderer {
             r.clear();
         }
+        self.names_window = None;
         self.slide = Some(OpenSlide::new(source, &self.ctx));
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -1927,8 +1952,9 @@ impl State {
         let display_changed = display.is_some()
             && display != open.saved_display
             && (s.displays_edited || {
-                let saved = open.saved_display.as_ref().map(|d| d.adjust);
-                saved != Some(self.adjust)
+                let saved = open.saved_display.as_ref();
+                saved.map(|d| d.adjust) != Some(self.adjust)
+                    || saved.map(|d| &d.views[..]).unwrap_or_default() != &s.views[..]
             });
         let det_generation = s.detections.generation();
         if generation == open.saved_generation
@@ -2267,6 +2293,7 @@ impl State {
         };
         d.bump_generation_past(s.detections.generation());
         s.detections = d;
+        s.follow_names();
         // This is what the server has: nothing to save back.
         open.saved_detections = s.detections.generation();
         Ok(())
@@ -2329,6 +2356,7 @@ impl State {
                 Ok(Some((mut d, fingerprint))) => {
                     d.bump_generation_past(s.detections.generation());
                     s.detections = d;
+                    s.follow_names();
                     open.saved_detections = s.detections.generation();
                     open.detections_fingerprint = fingerprint;
                     Ok(true)
@@ -3248,6 +3276,7 @@ impl Viewer for State {
         }
         if let Some(d) = detections {
             s.detections = d;
+            s.follow_names();
         }
         match notes {
             Ok(Some(json)) => match patina_core::notes::NoteSet::decode(&json) {
@@ -4306,6 +4335,60 @@ impl Viewer for State {
         Ok(())
     }
 
+    fn clean_names(&mut self, action: &str, project: bool) -> CommandResult {
+        let published = match self.slide.as_ref().map(|s| &s.source.info().channels) {
+            Some(Channels::Multi { channels, .. }) => channels.clone(),
+            _ => return Err("this slide has no separate channels".into()),
+        };
+        let (state, m) = self
+            .slide
+            .as_ref()
+            .and_then(|s| s.clean_names)
+            .ok_or("Patina has no mapping for this slide's channel names")?;
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let open = p.open.as_ref().ok_or("no project slide is open")?;
+        let like = p.slide(&open.slide).ok_or("the slide is not listed")?;
+        let mut slides = crate::clean_names::covered(m, &p.slides, like);
+        if action == "preview" {
+            return Ok(crate::clean_names::preview(
+                state,
+                m,
+                &published,
+                slides.len(),
+            ));
+        }
+        if !self.by_person() {
+            return Err(
+                "taking or leaving clean names is a person's to do; preview shows what would change"
+                    .into(),
+            );
+        }
+        p.check(patina_core::Action::Organise)?;
+        let (store, pid) = (p.store.clone(), p.id.clone());
+        if !project {
+            slides = vec![open.slide.clone()];
+        }
+        // What is on screen is saved first: the display is read, changed
+        // and read back below.
+        let now = self.ctx.input(|i| i.time);
+        self.project_autosave(now, true);
+        crate::loader::block_on(async {
+            match action {
+                "apply" => m.put_on(store.as_ref(), &pid, &slides).await,
+                _ => m.take_off(store.as_ref(), &pid, &slides).await,
+            }
+        })
+        .map_err(|e| e.to_string())?;
+        patina_api::Viewer::slides_changed(self, &slides);
+        patina_api::Viewer::reload_display(self);
+        let state = self.slide.as_ref().and_then(|s| s.clean_names);
+        Ok(serde_json::json!({
+            "dataset": m.dataset,
+            "state": state.map(|s| s.0.name()),
+            "slides": slides.len(),
+        }))
+    }
+
     fn set_channel_displays(&mut self, displays: Vec<ChannelDisplay>) -> Result<(), String> {
         let s = self.slide.as_mut().ok_or("no slide open")?;
         if s.displays.is_empty() {
@@ -4558,6 +4641,7 @@ impl ViewerApp {
 
                 selected_channel: 0,
                 channel_filter: String::new(),
+                names_window: None,
                 readout: None,
                 project: None,
                 project_dialog: None,
@@ -5419,6 +5503,35 @@ impl ViewerApp {
             s.views.iter().filter(|v| v.fits(&names)).cloned().collect();
         let shown_view = crate::channel_views::current(&views, &names, &displays);
         let mut view_pick = None;
+        let clean = s.clean_names.map(|c| c.0);
+        let may_change = st
+            .project
+            .as_ref()
+            .is_some_and(|p| p.access.allows(patina_core::Action::Organise));
+        let mut names_window = None;
+        // An offer stands above the channels; once taken, a quiet line below.
+        let mut clean_line = |ui: &mut egui::Ui, text: &str, button: &str| {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(text);
+                if ui
+                    .small_button(button)
+                    .on_hover_text("Published and clean names side by side")
+                    .clicked()
+                {
+                    names_window = Some(("preview", false));
+                }
+            });
+            ui.add_space(4.0);
+        };
+        match clean {
+            Some(crate::clean_names::State::Offered) if may_change => {
+                clean_line(ui, "Cleaner names are available.", "Review…");
+            }
+            Some(crate::clean_names::State::Update) if may_change => {
+                clean_line(ui, "Newer names are available.", "Review…");
+            }
+            _ => {}
+        }
         let preset = crate::channels_ui::show(
             ui,
             crate::channels_ui::Panel {
@@ -5434,6 +5547,19 @@ impl ViewerApp {
                 view_pick: &mut view_pick,
             },
         );
+        if clean == Some(crate::clean_names::State::On) {
+            clean_line(ui, "Clean names, with sources.", "Details");
+        }
+        if let Some(p) = &st.names_window {
+            match crate::clean_names::window(ui.ctx(), p, may_change) {
+                Some(crate::clean_names::Pick::Close) => st.names_window = None,
+                Some(crate::clean_names::Pick::Run(a, all)) => {
+                    st.names_window = None;
+                    names_window = Some((a, all));
+                }
+                None => {}
+            }
+        }
         st.selected_channel = selected;
         if let Err(e) = st.set_channel_displays(displays) {
             st.notice = Some(e);
@@ -5447,6 +5573,19 @@ impl ViewerApp {
             )
         {
             self.state.notice = Some(e);
+        }
+        if let Some((action, all)) = names_window {
+            let args = serde_json::json!({
+                "action": action, "slides": if all { "project" } else { "open" }
+            });
+            match self
+                .registry
+                .call("channels.clean-names", &mut self.state, &args)
+            {
+                Ok(p) if action == "preview" => self.state.names_window = Some(p),
+                Ok(_) => {}
+                Err(e) => self.state.notice = Some(e),
+            }
         }
         // The buttons run the same commands agents and menus use.
         if let Some(p) = preset {
@@ -7466,6 +7605,10 @@ impl ViewerApp {
             Channels::Rgb => Vec::new(),
             Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
         };
+        let about = |i: usize| match &info.channels {
+            Channels::Multi { channels, .. } => channels[i].card.as_ref().map(|k| k.lines()),
+            Channels::Rgb => None,
+        };
         let channels: Vec<_> = names
             .iter()
             .zip(&sl.displays)
@@ -7480,6 +7623,7 @@ impl ViewerApp {
                     "min": d.min,
                     "max": d.max,
                     "gamma": d.gamma,
+                    "about": about(i),
                     "stats": st.map(|c| serde_json::json!({"min": c.min, "max": c.max, "mean": c.mean})),
                 })
             })
@@ -7490,6 +7634,13 @@ impl ViewerApp {
             // Channels just shown are still being read for the tiles on
             // screen, which show the others until then.
             "loading": sl.channels_loading,
+            // Clean names from the dataset's mapping: offered, update, on.
+            "clean_names": sl.clean_names.map(|c| serde_json::json!({
+                "state": c.0.name(),
+                "may_change": self.state.project.as_ref().is_some_and(|p| {
+                    p.access.allows(patina_core::Action::Organise)
+                }),
+            })),
             "selected_channel": self.state.selected_channel,
         })
     }

@@ -74,14 +74,15 @@ fn str_list(v: &Value) -> Vec<String> {
 /// then membrane, nucleus or cytoplasm mean, then any column that names the
 /// marker.
 pub fn default_measurement(columns: &[String], marker: &str) -> Option<String> {
-    for comp in ["Cell", "Membrane", "Nucleus", "Cytoplasm"] {
-        let c = format!("{comp}: {marker} mean");
-        if columns.contains(&c) {
-            return Some(c);
-        }
-    }
-    let needle = format!(": {marker} ");
-    columns.iter().find(|c| c.contains(&needle)).cloned()
+    let of = markers::measurements_of(columns, marker);
+    ["Cell", "Membrane", "Nucleus", "Cytoplasm"]
+        .iter()
+        .find_map(|comp| {
+            of.iter()
+                .find(|c| c.starts_with(&format!("{comp}: ")) && c.ends_with(" mean"))
+        })
+        .or(of.first())
+        .map(|c| (*c).clone())
 }
 
 fn values_of(v: &dyn Viewer, measurement: &str) -> Result<Vec<f32>, String> {
@@ -331,6 +332,13 @@ fn register(r: &mut Registry) {
             json!({"type": "object", "properties": {}}),
             |v, _| {
                 let names = channel_names(v);
+                let cards: Vec<Option<Value>> = match v.slide_info().map(|i| &i.channels) {
+                    Some(Channels::Multi { channels, .. }) => channels
+                        .iter()
+                        .map(|c| c.card.as_ref().map(|k| json!(k)))
+                        .collect(),
+                    _ => Vec::new(),
+                };
                 let cols: Vec<String> = v
                     .detections()
                     .map(|d| d.columns().to_vec())
@@ -342,10 +350,7 @@ fn register(r: &mut Registry) {
                     .map(|(i, n)| {
                         let l = parse_name(n);
                         let gate = g.markers.iter().find(|m| &m.marker == n);
-                        let measurements: Vec<&String> = cols
-                            .iter()
-                            .filter(|c| c.contains(&format!(": {n} ")))
-                            .collect();
+                        let measurements = markers::measurements_of(&cols, n);
                         json!({
                             "channel": i,
                             "name": n,
@@ -356,6 +361,7 @@ fn register(r: &mut Registry) {
                             "measurements": measurements,
                             "default_measurement": default_measurement(&cols, n),
                             "gate": gate,
+                            "about": cards.get(i).cloned().flatten(),
                         })
                     })
                     .collect();
@@ -367,7 +373,8 @@ fn register(r: &mut Registry) {
         .hidden()
         .describe(
             "List the slide's channels as markers: cycle, nuclear or background stain, the \
-             measurements each has and its gate, if any.",
+             measurements each has and its gate, if any. `about` holds what the dataset's \
+             mapping says: published name, dye, antibody, what it shows and sources.",
         ),
     );
     r.add(
@@ -503,7 +510,16 @@ fn register(r: &mut Registry) {
                 "auto": {"type": "string", "description": "Or pick the threshold: otsu, otsu-log or percentile:<0-100>"}
             }, "required": ["marker"]}),
             |v, args| {
-                let marker = args["marker"].as_str().ok_or("marker is required")?.to_owned();
+                let asked = args["marker"].as_str().ok_or("marker is required")?;
+                // Any spelling of a channel's marker is that channel.
+                let marker = match v.slide_info().map(|i| &i.channels) {
+                    Some(Channels::Multi { channels, .. }) => {
+                        patina_core::mapping::channel_for(asked, channels)
+                            .map(|i| channels[i].name.clone())
+                    }
+                    _ => None,
+                }
+                .unwrap_or_else(|| asked.to_owned());
                 let mut g = gating(v);
                 let cols: Vec<String> = v.detections().map(|d| d.columns().to_vec()).unwrap_or_default();
                 let old = g.markers.iter().find(|m| m.marker == marker).cloned();

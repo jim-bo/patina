@@ -172,19 +172,8 @@ async fn panel_source(
             adjust: saved.map_or(DisplayAdjust::IDENTITY, |d| d.adjust),
         }
     } else {
-        let names: Vec<String> = match &info.channels {
-            Channels::Multi { channels, .. } => channels
-                .iter()
-                .enumerate()
-                .map(|(i, c)| {
-                    slide
-                        .channel_names
-                        .get(i)
-                        .filter(|n| !n.is_empty())
-                        .cloned()
-                        .unwrap_or_else(|| c.name.clone())
-                })
-                .collect(),
+        let names: Vec<String> = match slide.apply_to(&info).channels {
+            Channels::Multi { channels, .. } => channels.into_iter().map(|c| c.name).collect(),
             Channels::Rgb => Vec::new(),
         };
         let mut shown = match saved {

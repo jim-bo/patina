@@ -15,6 +15,7 @@ mod channel_views;
 mod channels_ui;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod claude_kit;
+mod clean_names;
 mod compare_cmds;
 mod decode;
 mod dialog;

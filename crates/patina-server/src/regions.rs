@@ -257,11 +257,19 @@ fn stretch(samples: impl Iterator<Item = f32>) -> (f32, f32) {
     }
 }
 
-/// A channel's place in the slide, by name (case ignored) or index.
+/// A channel's place in the slide, by name (case ignored; another spelling
+/// of its marker will do) or index.
 fn find_channel(names: &[String], want: &Value) -> ApiResult<usize> {
     match want {
         Value::Number(n) => n.as_u64().map(|n| n as usize),
-        Value::String(s) => names.iter().position(|n| n.eq_ignore_ascii_case(s)),
+        Value::String(s) => names
+            .iter()
+            .position(|n| n.eq_ignore_ascii_case(s))
+            .or_else(|| {
+                names
+                    .iter()
+                    .position(|n| patina_core::views::is_marker(n, s))
+            }),
         _ => None,
     }
     .filter(|&i| i < names.len())
@@ -285,17 +293,14 @@ fn color(s: &str) -> ApiResult<[u8; 3]> {
 
 /// A multichannel slide's channel names: the project's own where set.
 fn channel_names(slide: &Slide, info: &SlideInfo) -> Vec<String> {
-    let Channels::Multi { channels, .. } = &info.channels else {
-        return Vec::new();
-    };
-    channels
-        .iter()
-        .enumerate()
-        .map(|(i, c)| match slide.channel_names.get(i) {
-            Some(n) if !n.is_empty() => n.clone(),
-            _ => c.label(i),
-        })
-        .collect()
+    match slide.apply_to(info).channels {
+        Channels::Multi { channels, .. } => channels
+            .iter()
+            .enumerate()
+            .map(|(i, c)| c.label(i))
+            .collect(),
+        Channels::Rgb => Vec::new(),
+    }
 }
 
 /// One channel of the picture: its index in the slide, how it is shown,

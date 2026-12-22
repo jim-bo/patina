@@ -66,6 +66,9 @@ kbd { font: 12px system-ui; color: var(--soft); border: 1px solid var(--line); b
 .chips button:hover { background: #32363a; } .chips button[aria-pressed="true"] { background: var(--acc-bg); box-shadow: inset 0 0 0 1.5px var(--acc); }
 .chips.add { margin-top: 12px; } .chips.add button { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); }
 .chips.views { margin-bottom: 12px; }
+dialog.names { margin: auto; width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
+dialog.names::backdrop { background: rgb(0 0 0 / .5); } dialog.names h2 { margin: 0 0 6px; font-size: 17px; } dialog.names h3 { margin: 14px 0 4px; font-size: 13.5px; } dialog.names p, dialog.names li, dialog.names td, dialog.names th { font-size: 13px; }
+dialog.names .scroll { max-height: calc(100dvh - 210px); overflow: auto; margin: 10px 0; } dialog.names table { border-collapse: collapse; width: 100%; } dialog.names th { text-align: left; color: var(--soft); font-weight: 500; } dialog.names td, dialog.names th { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; } dialog.names td:first-child { color: var(--soft); overflow-wrap: anywhere; } dialog.names ul { margin: 0; padding-left: 18px; } dialog.names a { color: var(--acc); }
 .channels { display: grid; gap: 8px; } .channels strong { font-weight: 600; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .channels small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .channels .line { gap: 7px; } .channels .quiet { padding: 4px 6px; font-size: 12.5px; }
 .colour { width: 16px; height: 16px; border-radius: 5px; overflow: hidden; cursor: pointer; flex: none; } .colour input { opacity: 0; width: 100%; height: 100%; }

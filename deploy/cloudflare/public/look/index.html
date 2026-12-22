@@ -76,7 +76,7 @@
   </footer>
 </div>
 <script type="module">
-import { QuickLook, imageId, isRgb, scaleBar, slideOverlay, viewLook } from "./look.js";
+import { cleanNames, QuickLook, imageId, isRgb, scaleBar, slideOverlay, viewLook } from "./look.js";
 import { track, trackOnce } from "../track.js";
 {
   const $ = (id) => document.getElementById(id);
@@ -129,6 +129,7 @@ import { track, trackOnce } from "../track.js";
       viewer.setOverlay(null);
       $("layers").hidden = true;
       await viewer.open(img);
+      if (viewer.look) viewer.look.names = viewer.look.picks.map((k) => channelNames(s, info)[k.index]);
       ready = true;
       track("quicklook_open", { project: project.id, slide: s.id, where: "look", detail: shown++ ? "next" : "first" });
       showOverlay(project.id, s.id);
@@ -140,6 +141,8 @@ import { track, trackOnce } from "../track.js";
     }
   }
 
+  const channelNames = (s, info) => cleanNames(s, (info.channels?.Multi?.channels ?? []).map((c) => c.name ?? ""));
+
   // The channels on screen, with their colours.
   function legend() {
     const look = viewer.look;
@@ -149,7 +152,7 @@ import { track, trackOnce } from "../track.js";
       : "";
   }
 
-  // The slide's channel views (such as the authors' "Immune 1") as one-tap
+  // The slide's channel views (such as "Macrophages") as one-tap
   // buttons; "Default" goes back to the quick look's own channels.
   async function showViews(p, s, info) {
     const box = $("views");
@@ -161,7 +164,7 @@ import { track, trackOnce } from "../track.js";
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
     if (slides[index]?.id !== s.id) return;
-    const names = (info.channels?.Multi?.channels ?? []).map((c) => c.name ?? "");
+    const names = channelNames(s, info);
     const base = viewer.look;
     const looks = (display?.views ?? []).map((v) => viewLook(v, names, display, base)).filter(Boolean);
     if (!looks.length) return;

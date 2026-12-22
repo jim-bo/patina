@@ -99,6 +99,8 @@ pub fn register(r: &mut Registry) {
                             "fits": x.fits(&names),
                             "missing": x.missing(&names),
                             "source": x.source,
+                            "published": x.published,
+                            "about": x.about,
                             "shown": on.as_deref() == Some(x.name.as_str()),
                         })
                     })

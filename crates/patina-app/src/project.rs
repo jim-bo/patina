@@ -505,7 +505,7 @@ impl Session {
         let mut keys: Vec<String> = Vec::new();
         for s in &self.slides {
             for kv in &s.metadata {
-                if kv.key != patina_core::KEY_PHI_REPORT
+                if !patina_core::project::is_internal_key(&kv.key)
                     && !keys.iter().any(|k| k.eq_ignore_ascii_case(&kv.key))
                 {
                     keys.push(kv.key.clone());

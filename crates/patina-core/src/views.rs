@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::ChannelDisplay;
 
 /// A named set of channels shown together.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChannelView {
     pub name: String,
@@ -22,6 +22,12 @@ pub struct ChannelView {
     /// for one made in Patina.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// The publisher's name for the group, when a mapping renamed it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub published: String,
+    /// Where the name comes from, for people.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub about: String,
 }
 
 /// One channel of a view: its marker and colour.
@@ -36,7 +42,7 @@ pub struct ViewChannel {
 /// A name reduced for comparing: ASCII letters and digits, lower case.
 /// Greek letters and punctuation drop out, so `α-SMA` is `sma` and `Ki-67`
 /// is `ki67`.
-fn key(s: &str) -> String {
+pub(crate) fn key(s: &str) -> String {
     s.chars()
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())
@@ -46,13 +52,19 @@ fn key(s: &str) -> String {
 /// Whether a channel called `name` is `marker`. The whole name may match,
 /// or one of its parts split at `_` or spaces (files often add a cycle
 /// number and a fluorophore: `05_CD45_Argo555L`). Autofluorescence also
-/// matches `AF` channels (`AF1`).
+/// matches `AF` channels (`AF1`). Two spellings of one marker in the shared
+/// list match too (`CD3` and `14_CD3e_Argo686`).
 pub fn is_marker(name: &str, marker: &str) -> bool {
     let m = key(marker);
     if m.is_empty() {
         return false;
     }
     if key(name) == m {
+        return true;
+    }
+    if let Some(id) = crate::mapping::marker_id(marker)
+        && crate::mapping::marker_id(name) == Some(id)
+    {
         return true;
     }
     name.split(['_', ' ']).map(key).any(|part| {
@@ -71,7 +83,10 @@ impl ChannelView {
     pub fn resolve<S: AsRef<str>>(&self, names: &[S]) -> Vec<(usize, [u8; 3])> {
         let mut out: Vec<(usize, [u8; 3])> = Vec::new();
         for c in &self.channels {
-            if let Some(i) = names.iter().position(|n| is_marker(n.as_ref(), &c.marker))
+            // The channel spelled just so, before another spelling of it.
+            let exact = names.iter().position(|n| n.as_ref() == c.marker);
+            if let Some(i) =
+                exact.or_else(|| names.iter().position(|n| is_marker(n.as_ref(), &c.marker)))
                 && !out.iter().any(|(j, _)| *j == i)
             {
                 out.push((i, c.color));
@@ -133,7 +148,7 @@ impl ChannelView {
                     color: d.color,
                 })
                 .collect(),
-            source: String::new(),
+            ..Default::default()
         }
     }
 }
@@ -194,6 +209,7 @@ pub fn minerva_views(text: &str, source: &str) -> Result<Vec<ChannelView>, Strin
             name,
             channels,
             source: source.to_string(),
+            ..Default::default()
         });
     }
     if out.is_empty() {

@@ -1,7 +1,7 @@
 // The quick look's arithmetic (public/look/look.js), with Node alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre, isMarker, viewLook } from "../public/look/look.js";
+import { cleanNames, imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre, isMarker, viewLook } from "../public/look/look.js";
 
 const info = {
   tile_size: 512,
@@ -100,4 +100,17 @@ test("channel views find ORION's channels by marker", () => {
   assert.equal(look.view, "Overview");
   // The story's H&E group is no view of these channels.
   assert.equal(viewLook({ name: "H&E", channels: [{ marker: "Hematoxylin", color: [0, 0, 0] }, { marker: "Eosin", color: [0, 0, 0] }] }, names, display, null), null);
+});
+
+test("a slide's mapping gives published channel names their clean ones", () => {
+  const names = ["01_Hoechst", "06_CD68_Argo535", "14_CD3e_Argo686", "Other"];
+  const value = JSON.stringify({ dataset: "orion-crc@2023.1", channels: [
+    { published: "01_Hoechst", label: "Hoechst" }, { published: "06_CD68_Argo535", label: "CD68" }, { published: "14_CD3e_Argo686", label: "CD3" }] });
+  const slide = { metadata: [{ source: "mapping", key: "Channel mapping", value }] };
+  const clean = cleanNames(slide, names);
+  assert.deepEqual(clean, ["Hoechst", "CD68", "CD3", "Other"]);
+  assert.deepEqual(cleanNames({}, names), names);
+  assert.deepEqual(cleanNames({ metadata: [{ source: "mapping", key: "Channel mapping", value: "{" }] }, names), names);
+  const view = { name: "T cells", channels: [{ marker: "Hoechst", color: [255, 255, 255] }, { marker: "CD3", color: [0, 0, 255] }] };
+  assert.deepEqual(viewLook(view, clean, null, null).picks.map((p) => p.index), [0, 2]);
 });
