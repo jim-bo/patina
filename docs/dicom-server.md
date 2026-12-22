@@ -9,7 +9,7 @@ in steps; see the radiology plan. Orthanc stays supported as a backup.
 | S1 | Store files, index them, find, retrieve, delete (`patina-dicom-store`) | Done |
 | S2 | DICOMweb upload (STOW) and retrieve (WADO) in patina-server | Done |
 | S3 | DICOMweb search (QIDO) | Done |
-| S4 | Conformance: OHIF and 3D Slicer open studies from it | Checked with OHIF 3.12 and dicomweb-client; Slicer itself not yet |
+| S4 | Conformance: OHIF and 3D Slicer open studies from it | Done: OHIF 3.12, 3D Slicer 5.12, dicomweb-client |
 | S5 | Pulling from a hospital PACS (DIMSE) | Later |
 
 ## How it stores
@@ -49,6 +49,11 @@ the first time a study arrives. Each project's studies are under
 | `GET instances`, `GET studies/{study}/instances`, `GET studies/{study}/series/{series}/instances` | Search instances |
 
 Sign in as for the rest of the API (`Authorization: Bearer <token>`).
+DICOM programs that only know a user name and a password can send
+`Authorization: Basic` instead, with the **token as the password** and any
+user name. This works on the DICOMweb addresses only. The account's own
+password is not accepted there, and a change with an `Origin` header (sent
+by a web page) also needs the `x-patina-csrf` header.
 
 - **Permissions.** The archive knows nothing of projects; the server
   database records which project holds which study. Retrieving needs the
@@ -118,7 +123,39 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   `includefield` is accepted, and every indexed attribute is always
   returned. Searching by any other attribute is refused (400) rather than
   ignored, and `fuzzymatching` is not offered.
-- **Not yet:** opening a study in 3D Slicer itself.
+
+### 3D Slicer
+
+Checked with 3D Slicer 5.12.4. The server address is
+`https://<server>/api/v1/projects/<project id>/dicomweb`, and the token is
+the one `POST /api/v1/auth/login` returns ([api.md](api.md)). It ends as any
+sign-in does ([sign-in.md](sign-in.md)).
+
+The simplest way to sign Slicer in is a `.netrc` file in your home folder,
+which its DICOMweb library reads for every request. Keep it readable by you
+only (`chmod 600 ~/.netrc`), since the token is in it:
+
+```
+machine <server> login token password <token>
+```
+
+- **Open a study.** In Slicer's Python console:
+  `DICOMUtils.importFromDICOMWeb(address, study_uid, accessToken=token)`
+  after `from DICOMLib import DICOMUtils`. Links of the form
+  `slicer://viewer/?studyUID=...&dicomweb_endpoint=...&access_token=...` do
+  the same.
+- **Store results.** In the DICOM module, send a study or series from its
+  right-click menu, choose the protocol *DICOMweb*, and give the address.
+- **Browse.** The *DICOMweb Browser* extension lists the project's studies
+  and series. Its build for Slicer 5.12.4 (`01ee03d`) can't download from any
+  server, Orthanc included: it calls `pydicom.filewriter.write_file`, which
+  pydicom 3 removed. Until that is fixed, run this in the Python console
+  first: `import pydicom.filewriter as w; w.write_file = w.dcmwrite`.
+
+The token can also go in the address
+(`https://token:<token>@<server>/...`), but Slicer remembers addresses, and
+its library then sends a wrong `Host` header, which a reverse proxy may
+refuse. Use `.netrc` instead.
 
 ### Studies from the Imaging Data Commons
 
@@ -213,3 +250,12 @@ On public IDC chest CT (JPEG 2000 and JPEG lossless), every OHIF request
 answered 200 and the viewer's screenshot was identical, pixel for pixel, to
 OHIF showing the same study from Orthanc. It needs a built patina-server,
 npm, node with Playwright, and python3 with `dicomweb-client`.
+
+`scripts/slicer-check/run.sh SLICER_FOLDER FOLDER...` does the same with the
+real **3D Slicer** app. Slicer imports every study over DICOMweb and loads
+each series; the voxels, positions and segments must equal what Slicer reads
+from the same files on disk. Then a segmentation and a processed volume made
+in Slicer go back through its Send window and are loaded again. On four public
+IDC studies (CT, MR, PET/CT, and AI segmentations with 77 and 3 segments; 358
+files) and JPEG 2000 and RLE copies of the MR, everything matched. The
+uncompressed studies were also loaded from Orthanc, with the same result.

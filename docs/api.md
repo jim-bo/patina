@@ -33,6 +33,9 @@ Most endpoints need you to be signed in. There are two ways:
   (`POST /api/v1/auth/session`). With the cookie, any request that changes
   something must also send the `x-patina-csrf` header.
 
+The DICOMweb addresses also take the token as a Basic password, for programs
+such as 3D Slicer ([DICOM server](dicom-server.md)).
+
 On the reference page, choose **token** under Authentication and paste a
 token to try requests.
 
