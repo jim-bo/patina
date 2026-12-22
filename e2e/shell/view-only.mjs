@@ -358,19 +358,23 @@ try {
   {
     const looks = () => rows.filter((r) => r.blobs[0] === "look");
     const { page, context, errors } = await freshPage();
+    let moved = "";
     const look = async () => {
       await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${M}`);
       await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
       await waitFor(page, async () => !(await window.patina.state()).tiles_loading);
       await page.waitForTimeout(2500);
+      const view = () => page.evaluate(() => JSON.stringify(window.patina.page().place.view));
+      const opened = await view();
       await page.mouse.move(640, 400);
       await page.mouse.wheel(0, -600);
       await page.waitForTimeout(6000);
+      moved = `${opened} to ${await view()}`;
       await page.goto(`${siteOrigin}/privacy/`); // leaving sends the totals
       await page.waitForTimeout(500);
     };
     await look();
-    check(looks().length > 0, "looking at a slide counted nothing");
+    check(looks().length > 0, `looking at a slide counted nothing (the view went from ${moved})`);
     for (const r of looks()) {
       const [, zoom, col, row, seconds] = r.doubles;
       const size = 512 * 2 ** zoom;
