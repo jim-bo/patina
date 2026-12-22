@@ -4,7 +4,7 @@ Clickable mockups of the web slide viewer, for trying layouts in minutes
 instead of rebuilding the app. Svelte, like `web-shell/`, so a layout that is
 chosen can move there. Nothing here ships, and `web-shell/` does not use it.
 
-* `src/layouts/`: one file per layout (Canvas first, Workbench, By task).
+* `src/layouts/`: one file per layout (Together combines Canvas and Task; it is the current direction).
 * `src/parts/`: the controls they share (channels, annotations, cell types, …).
 * `src/lib/state.svelte.js`: the shared state; switching layouts keeps the view.
 * `src/lib/gl.js` and `src/parts/Stage.svelte` stand in for the Rust canvas.

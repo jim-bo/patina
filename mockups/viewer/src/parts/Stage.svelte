@@ -8,6 +8,7 @@
   let host, glc, ov, gl, queued = false;
   let draft = $state(null), busy = $state(0), failed = $state(false);
 
+  const area = $derived(m.layout === "both" && m.mode === "compare" ? { x: m.phone ? 0 : m.pad.l, h: m.phone ? m.stage.h - m.pad.b : m.stage.h } : { x: 0, h: m.stage.h });
   const panes = () => {
     const { w, h } = m.stage, a = slide();
     if (m.mode !== "compare") return [{ s: a, v: m.view, box: [0, 0, w, h], clip: [0, 0, w, h], main: true }];
@@ -16,8 +17,11 @@
       const c = w * m.curtain;
       return [{ s: a, v: m.view, box: [0, 0, w, h], clip: [0, 0, c, h], main: true }, { s: b, v: v2, box: [0, 0, w, h], clip: [c, 0, w - c, h], linked }];
     }
-    if (m.phone) return [{ s: a, v: m.view, box: [0, 0, w, h / 2 - 1], clip: [0, 0, w, h / 2 - 1], main: true }, { s: b, v: v2, box: [0, h / 2 + 1, w, h / 2 - 1], clip: [0, h / 2 + 1, w, h / 2 - 1], linked }];
-    return [{ s: a, v: m.view, box: [0, 0, w / 2 - 1, h], clip: [0, 0, w / 2 - 1, h], main: true }, { s: b, v: v2, box: [w / 2 + 1, 0, w / 2 - 1, h], clip: [w / 2 + 1, 0, w / 2 - 1, h], linked }];
+    // Centre each side in what the card or sheet leaves in view, and let the
+    // picture run on underneath.
+    const x = area.x, H = area.h, half = (w - x) / 2;
+    if (m.phone) return [{ s: a, v: m.view, box: [0, 0, w, H / 2 - 1], clip: [0, 0, w, H / 2 - 1], main: true, tag: [14, H / 2] }, { s: b, v: v2, box: [0, H - h + H / 2 + 1, w, 2 * h - 1.5 * H], clip: [0, H / 2 + 1, w, h - H / 2 - 1], linked, tag: [14, H] }];
+    return [{ s: a, v: m.view, box: [0, 0, 2 * x + half - 1, h], clip: [0, 0, x + half - 1, h], main: true, tag: [x + 14, h] }, { s: b, v: v2, box: [x + half + 1, 0, half - 1, h], clip: [x + half + 1, 0, half - 1, h], linked, tag: [x + half + 14, h] }];
   };
 
   function paint() {
@@ -39,7 +43,7 @@
     g.save(); g.beginPath(); g.rect(...p.clip); g.clip();
     if (m.cellsOn && p.s.space === "crc33") drawCells(g, p, sx, sy, z);
     if (m.annOn) for (const a of m.ann[p.s.id] ?? []) region(g, a, sx, sy, p.main && a.id === m.selected, p.clip);
-    if (m.mode === "compare") { g.font = "600 13px system-ui, sans-serif"; const t = g.measureText(p.s.name).width + 18, y0 = p.clip[1] + p.clip[3] - (m.layout === "canvas" ? (m.phone && p.clip[1] + p.clip[3] > m.stage.h - 9 ? 146 : 92) : 74); g.fillStyle = "#101213e6"; g.beginPath(); g.roundRect(p.clip[0] + 14, y0, t, 26, 6); g.fill(); g.fillStyle = "#fff"; g.fillText(p.s.name, p.clip[0] + 23, y0 + 18); }
+    if (m.mode === "compare") { g.font = "600 13px system-ui, sans-serif"; const t = g.measureText(p.s.name).width + 18, [u, v] = p.tag ?? [p.clip[0] + 14, m.stage.h], y0 = v - (m.phone ? (m.layout === "canvas" && v === m.stage.h ? 146 : 40) : m.layout === "both" ? 118 : m.layout === "canvas" ? 92 : 74); g.fillStyle = "#101213e6"; g.beginPath(); g.roundRect(u, y0, t, 26, 6); g.fill(); g.fillStyle = "#fff"; g.fillText(p.s.name, u + 9, y0 + 18); }
     if (p.main && draft) {
       g.strokeStyle = classColor(m.cls); g.lineWidth = 2; g.setLineDash([6, 4]); g.beginPath();
       draft.pts.forEach(([a, b], i) => (i ? g.lineTo(sx(a), sy(b)) : g.moveTo(sx(a), sy(b))));
@@ -94,7 +98,7 @@
 
   // Repaint when anything drawn changes.
   $effect(() => {
-    JSON.stringify([m.view, m.view2, m.stage, m.slide, m.other, m.mode, m.compare, m.curtain, m.phone, m.channels.map((c) => [c.on, c.color, c.min, c.max]), m.adjust, m.annOn, m.names, m.fill,
+    JSON.stringify([m.view, m.view2, m.stage, m.slide, m.other, m.mode, m.compare, m.curtain, area, m.layout, m.phone, m.channels.map((c) => [c.on, c.color, c.min, c.max]), m.adjust, m.annOn, m.names, m.fill,
       m.cellsOn, m.cellStyle, m.hiddenTypes, m.selected, m.cls, m.loading, m.picked, draft]);
     for (const a of list()) { a.cls; a.name; a.pts.length; }
     list().length; ask();
@@ -204,7 +208,7 @@
     {#if m.compare === "curtain" && slide().space === slideOf(m.other).space}
       <button class="curtain" style:left="{m.curtain * 100}%" aria-label="Drag to uncover the other slide" onpointerdown={curtain}
         onkeydown={(e) => { if (e.key === "ArrowLeft") m.curtain = Math.max(0.03, m.curtain - 0.03); if (e.key === "ArrowRight") m.curtain = Math.min(0.97, m.curtain + 0.03); }}><Icon name="handle" /></button>
-    {:else if m.phone}<i class="split h"></i>{:else}<i class="split"></i>{/if}
+    {:else if m.phone}<i class="split h" style:top="{area.h / 2}px"></i>{:else}<i class="split" style:left="{area.x + (m.stage.w - area.x) / 2}px"></i>{/if}
   {/if}
   <div class="scale" style:width="{bar.w}px">{bar.label}</div>
   {#if draft?.kind === "polygon" && draft.pts.length > 2}<button class="solid finish" onclick={finish}>Finish shape</button>

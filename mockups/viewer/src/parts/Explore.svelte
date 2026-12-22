@@ -2,7 +2,8 @@
   // Two markers against each other for the cells in the sharp area. Drag a
   // box to pick cells: they light up on the slide.
   import { m, cells, MARKERS, TYPES, redraw } from "../lib/state.svelte.js";
-  let cv, W = $state(260); const H = 210;
+  import { tick } from "svelte";
+  let result = $state(), cv, W = $state(260); const H = 190;
   let box = $state(null), start = null;
   const ix = $derived(MARKERS.indexOf(m.axes[0])), iy = $derived(MARKERS.indexOf(m.axes[1]));
   const X = (v) => (v / 255) * W, Y = (v) => H - (v / 255) * H;
@@ -20,6 +21,7 @@
     const r = cells.region, mask = new Uint8Array(r.n), by = TYPES.map(() => 0), off = new Set(m.hiddenTypes); let n = 0;
     for (let i = 0; i < r.n; i++) { const x = X(r.log[i * 12 + ix]), y = Y(r.log[i * 12 + iy]); if (!off.has(r.type[i]) && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) { mask[i] = 1; n++; by[r.type[i]]++; } }
     cells.pickedMask = mask; m.picked = { n, by, of: r.n }; m.cellsOn = true; redraw.fn();
+    tick().then(() => result?.scrollIntoView({ block: "nearest" }));
   }
   function clear() { box = null; cells.pickedMask = null; m.picked = null; redraw.fn(); }
   $effect(() => () => { cells.pickedMask = null; m.picked = null; });
@@ -30,6 +32,6 @@
   <div class="plot" bind:clientWidth={W} style:height="{H}px"><canvas bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} aria-label="{m.axes[1]} against {m.axes[0]}, one dot per cell"></canvas>{#if box}<i style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{box.h}px"></i>{/if}</div>
   {#if m.picked}
     <p class="big">{m.picked.n.toLocaleString()} <small>of {m.picked.of.toLocaleString()} cells picked</small> <button class="quiet" onclick={clear}>Clear</button></p>
-    <ul class="bars">{#each top as t}<li><span>{t.name}</span><i><b style:width="{(t.n / m.picked.n) * 100}%" style:background={t.color}></b></i><small>{Math.round((t.n / m.picked.n) * 100)}%</small></li>{/each}</ul>
+    <ul class="bars" bind:this={result}>{#each top as t}<li><span>{t.name}</span><i><b style:width="{(t.n / m.picked.n) * 100}%" style:background={t.color}></b></i><small>{Math.round((t.n / m.picked.n) * 100)}%</small></li>{/each}</ul>
   {:else}<p class="facts">Drag a box on the plot to pick cells. They light up on the slide.</p>{/if}
 </div>

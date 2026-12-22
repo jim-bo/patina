@@ -52,7 +52,7 @@ export const MODES = [
 ];
 
 export const m = $state({
-  layout: "canvas", phone: false,
+  layout: "both", phone: false,
   slide: "orion", other: "he", mode: "slide", task: "look", compare: "split", curtain: 0.5,
   view: { x: 0, y: 0, z: 0.1 }, view2: { x: 0, y: 0, z: 0.05 },
   stage: { w: 0, h: 0 },
@@ -162,7 +162,7 @@ export function select(id, go = true) {
   m.annOn = true;
   const [x0, y0, x1, y1] = bounds(a);
   // On a phone the details sheet covers the lower half.
-  const p = m.phone && m.layout === "canvas" ? { ...m.pad, b: m.stage.h * 0.47 } : m.pad;
+  const p = m.phone && m.layout !== "task" ? { ...m.pad, b: m.stage.h * 0.47 } : m.pad;
   const w = paneW() - p.l - p.r, h = m.stage.h - p.t - p.b;
   const z = a.pts.length === 1 ? 0.3 : Math.min(1, Math.min(w / (x1 - x0), h / (y1 - y0)) * 0.72);
   glide({ x: (x0 + x1) / 2 - (p.l - p.r) / 2 / z, y: (y0 + y1) / 2 - (p.t - p.b) / 2 / z, z });
