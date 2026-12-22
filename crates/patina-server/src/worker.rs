@@ -51,6 +51,9 @@ pub struct JobsConfig {
     /// workers. Give a worker its own account, not a person's.
     #[serde(default)]
     pub workers: Vec<String>,
+    /// Where worker jobs may run (`[[jobs.compute]]`): see [`crate::compute`].
+    #[serde(default)]
+    pub compute: Vec<crate::compute::ComputeTarget>,
 }
 
 fn may_work(st: &Server, c: &Caller) -> ApiResult<()> {
@@ -86,6 +89,10 @@ pub(crate) struct Claim {
     /// Where its networks run: `cpu`, `cuda:0`, `metal:0`.
     #[serde(default)]
     device: Option<String>,
+    /// The compute target it serves (`[[jobs.compute]]`); needed when the
+    /// server lists any.
+    #[serde(default)]
+    target: Option<String>,
 }
 
 #[utoipa::path(
@@ -103,12 +110,38 @@ pub(crate) async fn claim(
 ) -> ApiResult<Json<Value>> {
     may_work(&st, &c)?;
     let name = worker_name(&c, body.name.as_deref());
+    let targets = &st.config().jobs.compute;
+    let target = body
+        .target
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
+    match target {
+        None if !targets.is_empty() => {
+            return Err(ApiError::bad(
+                "this server lists compute targets ([[jobs.compute]]): say which one this worker serves (worker --target NAME)",
+            ));
+        }
+        None => {}
+        Some(t) => {
+            let found = targets.iter().find(|x| x.name == t).ok_or_else(|| {
+                ApiError::bad(format!("no compute target {t} in [[jobs.compute]]"))
+            })?;
+            if !found.admits(&c.user.login) {
+                return Err(ApiError::forbidden(format!(
+                    "{} may not serve the compute target {t}",
+                    c.user.login
+                )));
+            }
+        }
+    }
     let Some(job) = st.jobs.claim(
         &name,
         &body.locations,
         &body.kinds,
         &body.detectors,
         body.device.as_deref(),
+        target,
     ) else {
         return Ok(Json(json!({ "job": null })));
     };
@@ -121,7 +154,12 @@ pub(crate) async fn claim(
             json!({ "job": job.id, "worker": name }),
         )
         .map_err(ApiError::internal)?;
-    Ok(Json(json!({
+    Ok(Json(handed_out(&job, &name)))
+}
+
+/// A claimed job as a worker sees it.
+fn handed_out(job: &crate::jobs::Job, worker: &str) -> Value {
+    json!({
         "job": {
             "id": job.id,
             "kind": job.spec.kind,
@@ -131,9 +169,29 @@ pub(crate) async fn claim(
             "location": job.spec.location,
             "task": job.spec.task,
         },
-        "worker": name,
+        "worker": worker,
         "lease_seconds": crate::jobs::LEASE.as_secs(),
-    })))
+    })
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/worker/jobs/{id}",
+    tag = "jobs",
+    summary = "Workers: a job this worker claimed, for the batch job a launcher started",
+    params(("id" = String, Path, description = "Job id"), ("name" = Option<String>, Query, description = "The worker's name, as it claimed the job")),
+    responses((status = 200, body = serde_json::Value), (status = 403, description = "Not a worker", body = crate::error::ErrorBody), (status = 409, description = "Not this worker's job", body = crate::error::ErrorBody))
+)]
+pub(crate) async fn claimed(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Query(q): Query<Named>,
+) -> ApiResult<Json<Value>> {
+    may_work(&st, &c)?;
+    let name = worker_name(&c, q.name.as_deref());
+    let job = st.jobs.held_job(&id, &name).map_err(conflict)?;
+    Ok(Json(handed_out(&job, &name)))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -292,6 +350,7 @@ pub(crate) async fn list_workers(State(st): St, c: Caller) -> ApiResult<Json<Val
                 "kinds": w.kinds,
                 "detectors": w.detectors,
                 "device": w.device,
+                "target": w.target,
                 "last_seen": w.last_seen,
                 "seconds_ago": w.seconds_ago().round(),
                 "live": w.seconds_ago() < crate::jobs::RECENT.as_secs_f64(),
@@ -306,6 +365,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
     Router::new()
         .route("/api/v1/workers", axum::routing::get(list_workers))
         .route("/api/v1/worker/claim", post(claim))
+        .route("/api/v1/worker/jobs/{id}", axum::routing::get(claimed))
         .route("/api/v1/worker/jobs/{id}/report", post(report))
         .route("/api/v1/worker/jobs/{id}/detections", post(detections))
         .route("/api/v1/worker/jobs/{id}/fail", post(fail))
@@ -338,18 +398,30 @@ Options:
   --poll SECS      seconds between asks when there is nothing to do (default 10)
   --ca-cert FILE   PEM certificate of the server's own CA, if it has one
 
+  --target NAME    the compute target this worker serves, when the server
+                   lists targets in [[jobs.compute]]
+
 On a cluster login node, add --slurm: each job then runs as a Slurm batch
 job (on a compute node, which reads the slide from the cluster's storage)
-rather than on this computer.
+rather than on this computer. With --processes, each job runs in a process
+of its own here instead (in a container too, with --wrap-with).
 
   --slurm              submit each job with sbatch
+  --processes          run each job as a child process
   --sbatch-args ARGS   more sbatch options, such as \"--partition gpu --gres gpu:1\"
   --wrap-with CMD      run the job inside CMD, such as
                        \"apptainer exec --nv /opt/patina/patina.sif\"
-  --spool DIR          a folder the compute nodes also see, for each job's
-                       details and log (default ./patina-spool)
-  --max-jobs N         Slurm jobs submitted at once (default 4)
-  --exe PATH           the patina-server the compute nodes run (default: this one)";
+  --spool DIR          a folder the jobs also see, for each job's details and
+                       log (default ./patina-spool)
+  --max-jobs N         jobs given to Slurm (or run) at once (default 4)
+  --exe PATH           the patina-server the jobs run (default: this one)
+
+A launcher runs each job with one of:
+
+  patina-server worker exec FILE       the details a launcher wrote to FILE
+  patina-server worker exec --job ID   the job a launcher claimed, read from
+                                       the server; the rest comes from the
+                                       environment (see docs/compute.md)";
 
 /// How a worker runs.
 pub struct WorkerOptions {
@@ -364,8 +436,26 @@ pub struct WorkerOptions {
     pub locations: Vec<String>,
     /// Where networks run (`cpu`, `cuda:0`), told to the server.
     pub device: String,
-    /// Run each job as a Slurm batch job instead of here.
-    pub slurm: Option<crate::slurm::SlurmOptions>,
+    /// The compute target it serves (`[[jobs.compute]]` on the server).
+    pub target: Option<String>,
+    /// Hand each job to a launcher instead of running it here.
+    pub launch: Option<Launch>,
+}
+
+/// Where a worker hands its jobs.
+pub enum Launch {
+    Slurm(crate::slurm::SlurmOptions),
+    Processes(crate::launcher::LaunchOptions),
+}
+
+impl WorkerOptions {
+    /// What the worker says when it asks for a job.
+    pub(crate) fn claim_body(&self, locations: &[String], detectors: &[String]) -> Value {
+        json!({
+            "name": self.name, "locations": locations, "kinds": ["detect"],
+            "detectors": detectors, "device": self.device, "target": self.target,
+        })
+    }
 }
 
 /// `patina-server worker ...`.
@@ -382,6 +472,8 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut poll = 10u64;
     let mut ca_cert = None;
     let mut slurm = false;
+    let mut processes = false;
+    let mut target = None;
     let mut sbatch_args = String::new();
     let mut wrap_with = String::new();
     let mut spool = PathBuf::from("patina-spool");
@@ -389,10 +481,13 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut exe = None;
     let mut device = None;
     if args.first().map(String::as_str) == Some("exec") {
-        let file = args
-            .get(1)
-            .ok_or_else(|| format!("exec needs a file\n\n{USAGE}"))?;
-        return crate::slurm::exec(std::path::Path::new(file));
+        return match (args.get(1).map(String::as_str), args.get(2)) {
+            (Some("--job"), Some(id)) => crate::launcher::exec_job(id),
+            (Some(file), None) if !file.starts_with('-') => {
+                crate::launcher::exec_file(std::path::Path::new(file))
+            }
+            _ => Err(format!("exec needs a file, or --job ID\n\n{USAGE}")),
+        };
     }
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -414,6 +509,8 @@ pub fn main(args: &[String]) -> Result<(), String> {
             }
             "--ca-cert" => ca_cert = Some(PathBuf::from(value()?)),
             "--slurm" => slurm = true,
+            "--processes" => processes = true,
+            "--target" => target = Some(value()?),
             "--sbatch-args" => sbatch_args = value()?,
             "--wrap-with" => wrap_with = value()?,
             "--spool" => spool = PathBuf::from(value()?),
@@ -428,6 +525,9 @@ pub fn main(args: &[String]) -> Result<(), String> {
         }
     }
     let server = server.ok_or_else(|| format!("--server is needed\n\n{USAGE}"))?;
+    if slurm && processes {
+        return Err("--slurm and --processes do not go together".into());
+    }
     let storage = storage.ok_or_else(|| format!("--storage is needed\n\n{USAGE}"))?;
     // The device is opened here, before any job, so a worker asked for a
     // GPU it cannot use stops at once rather than fail every job.
@@ -467,13 +567,13 @@ pub fn main(args: &[String]) -> Result<(), String> {
         ca_cert,
         locations: Vec::new(),
         device: device.clone(),
-        slurm: if slurm {
+        target,
+        launch: if slurm || processes {
             let exe = match exe {
                 Some(e) => e,
                 None => std::env::current_exe().map_err(|e| format!("this program's path: {e}"))?,
             };
-            Some(crate::slurm::SlurmOptions {
-                sbatch_args: sbatch_args.split_whitespace().map(str::to_owned).collect(),
+            let launch = crate::launcher::LaunchOptions {
                 wrap_with: wrap_with.split_whitespace().map(str::to_owned).collect(),
                 spool: std::path::absolute(&spool)
                     .map_err(|e| format!("{}: {e}", spool.display()))?,
@@ -482,6 +582,14 @@ pub fn main(args: &[String]) -> Result<(), String> {
                 storage: std::path::absolute(&storage)
                     .map_err(|e| format!("{}: {e}", storage.display()))?,
                 models: std::path::absolute(&models).ok(),
+            };
+            Some(if slurm {
+                Launch::Slurm(crate::slurm::SlurmOptions {
+                    sbatch_args: sbatch_args.split_whitespace().map(str::to_owned).collect(),
+                    launch,
+                })
+            } else {
+                Launch::Processes(launch)
             })
         } else {
             None
@@ -515,14 +623,20 @@ pub fn run(
         opts.name,
         opts.server
     );
-    if let Some(slurm) = &opts.slurm {
-        return crate::slurm::run(&client, opts, slurm, &locations, &ids, stop);
+    match &opts.launch {
+        Some(Launch::Slurm(s)) => {
+            let mut l = crate::slurm::Slurm { opts: s.clone() };
+            return crate::launcher::drive(opts, &mut l, &locations, &ids, stop);
+        }
+        Some(Launch::Processes(p)) => {
+            let mut l = crate::launcher::Processes::new(p.clone());
+            return crate::launcher::drive(opts, &mut l, &locations, &ids, stop);
+        }
+        None => {}
     }
     while !stop.load(Ordering::Relaxed) {
-        let claimed = client.post_json(
-            "/api/v1/worker/claim",
-            &json!({ "name": opts.name, "locations": locations, "kinds": ["detect"], "detectors": ids, "device": opts.device }),
-        )?;
+        let claimed =
+            client.post_json("/api/v1/worker/claim", &opts.claim_body(&locations, &ids))?;
         let job = &claimed["job"];
         if job.is_null() {
             if opts.once {
@@ -644,7 +758,7 @@ pub(crate) fn run_detect(
     Ok(n)
 }
 
-fn urlencode(s: &str) -> String {
+pub(crate) fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| {
             if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
@@ -724,6 +838,15 @@ impl Client {
             .header("authorization", &self.auth)
             .header("content-type", "application/json")
             .send(body.to_string());
+        self.answer(path, r)
+    }
+
+    pub(crate) fn get_json(&self, path: &str) -> Result<Value, String> {
+        let r = self
+            .agent
+            .get(format!("{}{path}", self.base))
+            .header("authorization", &self.auth)
+            .call();
         self.answer(path, r)
     }
 

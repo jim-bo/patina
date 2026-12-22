@@ -438,7 +438,7 @@ pub(crate) async fn start_analysis(
                 .as_str()
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
             let location = patina_slide::locations::name_in(&rec.uri).map(str::to_owned);
-            let (on_worker, placement) = place(&st, &rec.uri, id);
+            let (on_worker, placement) = place(&st, &rec.uri, id)?;
             // On a worker near the data, the worker has the models, so the
             // server need not.
             let det = match st.detector(id) {
@@ -584,13 +584,26 @@ pub(crate) async fn start_analysis(
 /// (`true`) or the server, and why, for the job's status. Data is never
 /// moved to reach compute: a location set to `worker` waits for a worker
 /// rather than fall back to the server.
-fn place(st: &Server, uri: &str, detector: &str) -> (bool, String) {
+fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, String)> {
     use patina_slide::locations::JobsAt;
     let Some(loc) = patina_slide::locations::location_of(uri) else {
-        return (false, "on the server".into());
+        return Ok((false, "on the server".into()));
     };
+    // With compute targets listed, a job no target may run is refused
+    // (jobs = worker) or kept on the server (auto), never sent elsewhere.
+    let targets = st.jobs.targets();
+    if !targets.is_empty()
+        && loc.jobs != JobsAt::Server
+        && !targets.iter().any(|t| t.may_run(&loc.name))
+    {
+        let why = crate::compute::why_none(&loc.name);
+        return match loc.jobs {
+            JobsAt::Worker => Err(ApiError::bad(why)),
+            _ => Ok((false, format!("on the server ({why})"))),
+        };
+    }
     let live = st.jobs.live_worker(&loc.name, "detect", Some(detector));
-    match (loc.jobs, live) {
+    Ok(match (loc.jobs, live) {
         (JobsAt::Server, _) => (
             false,
             format!("on the server ({} has jobs = server)", loc.name),
@@ -617,7 +630,7 @@ fn place(st: &Server, uri: &str, detector: &str) -> (bool, String) {
                 loc.name
             ),
         ),
-    }
+    })
 }
 
 /// Cell detection over `region` of a project's slide, run on this

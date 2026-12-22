@@ -260,6 +260,7 @@ impl Server {
             .map_err(PatinaError::Backend)?
             .with_local_docs(cfg.docs_dir.is_some());
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
+        crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
         let s = Self::with_db(cfg, db, sso, site);
@@ -602,7 +603,11 @@ impl Server {
         patina_phi::register_versions();
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
-            jobs: Arc::new(open_jobs(workers, &cfg.data_dir)),
+            jobs: Arc::new({
+                let j = open_jobs(workers, &cfg.data_dir);
+                j.set_targets(cfg.jobs.compute.clone());
+                j
+            }),
             throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
             rate: crate::limits::RateLimiter::new(cfg.limits.rate.clone()),
             touched: moka::sync::Cache::builder()

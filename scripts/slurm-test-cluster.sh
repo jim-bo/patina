@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A one-node Slurm cluster on this computer, for the `--slurm` worker test
-# (crates/patina-server/tests/slurm.rs). Ubuntu or Debian, with sudo.
-# Afterwards: PATINA_TEST_SLURM=1 cargo test -p patina-server --test slurm
+# (crates/patina-server/tests/launchers.rs). Ubuntu or Debian, with sudo.
+# Afterwards: PATINA_TEST_SLURM=1 cargo test -p patina-server --test launchers
 set -euo pipefail
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq slurm-wlm munge >/dev/null
