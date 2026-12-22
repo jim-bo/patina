@@ -76,6 +76,10 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../../../catalog/tcga-dlbc.toml"),
     ),
     (
+        "tcga-rad-path.toml",
+        include_str!("../../../catalog/tcga-rad-path.toml"),
+    ),
+    (
         "tcga-uvm.toml",
         include_str!("../../../catalog/tcga-uvm.toml"),
     ),

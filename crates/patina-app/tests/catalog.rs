@@ -93,6 +93,7 @@ fn catalog_commands_offline() {
             "our-bucket",
             "tcga-chol",
             "tcga-dlbc",
+            "tcga-rad-path",
             "tcga-uvm"
         ],
         "{list}"

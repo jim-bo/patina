@@ -1,0 +1,33 @@
+# H&E slides of three TCGA patients whose radiology is in the Imaging Data
+# Commons too, for showing a scan and a slide of the same patient side by
+# side (deploy/cloudflare/public/radiology/studies.json holds the radiology
+# series). DICOM whole-slide images in s3://idc-open-data, one series folder
+# per slide, converted by IDC from the TCGA scans. Checked 2026-12-22 with
+# idc-index-data 26.0.0: one FFPE diagnostic slide per patient. The table
+# has make-idc-table.py's columns.
+schema = 1
+id = "tcga-rad-path"
+version = "idc-v26"
+title = "TCGA: patients with radiology and pathology"
+homepage = "https://portal.imaging.datacommons.cancer.gov/"
+citation = "Clunie et al., DICOM converted Slide Microscopy images for the TCGA-KIRC, TCGA-LUAD and TCGA-PRAD collections, doi:10.5281/zenodo.12689952, doi:10.5281/zenodo.12689915, doi:10.5281/zenodo.12689935"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the IDC conversions (the three DOIs above) and the TCGA Research Network."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 3
+size_bytes = 4111350908
+description = "One diagnostic H&E slide from each of three TCGA patients (kidney, lung and prostate cancer) whose CT, MR or PET is also in the Imaging Data Commons. Case is the TCGA patient barcode. Served by the Imaging Data Commons as DICOM, streamed tile by tile."
+
+organs = ["kidney", "lung", "prostate"]
+contents = ["slides"]
+kb = "tcga"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_kirc, tcga_luad, tcga_prad"
+table = "tcga-rad-path.tsv"

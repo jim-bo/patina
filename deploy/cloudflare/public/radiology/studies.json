@@ -1,0 +1,32 @@
+{
+  "about": "The radiology half of the showcase: patients whose scans and slides are both in the NCI Imaging Data Commons. The viewer reads the images from its public bucket; <uuid>.json beside this file holds a series' slice positions (examples/idc_index.rs) and <uuid>.jpg its card picture. `slice` counts from 0, foot to head.",
+  "studies": [
+    {
+      "project": "770d3e4f-8ddb-4006-be01-50bcd4c9b890",
+      "slide": "1",
+      "title": "Kidney cancer",
+      "description": "A clear cell kidney cancer patient: abdominal CT with a large kidney mass, and the H&E slide of the tumour.",
+      "series": [{ "id": "233c2e3c-2f02-493d-9ed8-c5f215502fab", "label": "CT", "slices": 132, "slice": 44 }],
+      "source": { "name": "TCGA-KIRC", "case": "TCGA-CJ-6033", "doi": "10.7937/K9/TCIA.2016.V6PBVTDR", "slideDoi": "10.5281/zenodo.12689952", "licence": "CC BY 3.0" }
+    },
+    {
+      "project": "66ae7494-4f4f-4e03-a35a-c56cff8660d0",
+      "slide": "1",
+      "title": "Prostate cancer",
+      "description": "A prostate cancer patient: T2-weighted MRI of the prostate, and the H&E slide of the tumour.",
+      "series": [{ "id": "b02978bf-eccf-472e-b179-a7de0a8d4f8c", "label": "MRI", "slices": 32, "slice": 15 }],
+      "source": { "name": "TCGA-PRAD", "case": "TCGA-EJ-5542", "doi": "10.7937/K9/TCIA.2016.YXOGLM4Y", "slideDoi": "10.5281/zenodo.12689935", "licence": "CC BY 3.0" }
+    },
+    {
+      "project": "43421f96-9917-43da-923d-bc9b2010873a",
+      "slide": "1",
+      "title": "Lung cancer",
+      "description": "A lung adenocarcinoma patient: chest CT and the FDG PET taken with it, and the H&E slide of the tumour.",
+      "series": [
+        { "id": "0e5b96e1-82e5-4d61-b952-d3b53433d0c8", "label": "CT", "slices": 91, "slice": 73 },
+        { "id": "5165d4d2-84c5-4a91-8cec-e797322fd390", "label": "PET", "slices": 91, "slice": 73 }
+      ],
+      "source": { "name": "TCGA-LUAD", "case": "TCGA-50-6594", "doi": "10.7937/K9/TCIA.2016.JGNIHEP5", "slideDoi": "10.5281/zenodo.12689915", "licence": "CC BY 3.0" }
+    }
+  ]
+}
