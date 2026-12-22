@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use candle_core::pickle::PthTensors;
-use candle_core::{D, DType, Device, Module, Tensor};
+use candle_core::{D, DType, Module, Tensor};
 use candle_nn::{Linear, ops};
 use rayon::prelude::*;
 
@@ -129,7 +129,7 @@ fn read_strided(path: &Path, info: &candle_core::pickle::TensorInfo) -> Result<T
             idx[d] = 0;
         }
     }
-    Tensor::from_vec(out, dims, &Device::Cpu).map_err(e)
+    Tensor::from_vec(out, dims, &crate::device::device()).map_err(e)
 }
 
 /// `get_rel_pos(GRID, GRID, rel_pos)`: (query, key, head_dim).
@@ -145,7 +145,7 @@ fn rel_pos(t: &Tensor) -> Result<Tensor> {
             out.extend_from_slice(&r[idx * cols..(idx + 1) * cols]);
         }
     }
-    Tensor::from_vec(out, (GRID, GRID, cols), &Device::Cpu).map_err(e)
+    Tensor::from_vec(out, (GRID, GRID, cols), &crate::device::device()).map_err(e)
 }
 
 /// LayerNorm over channels of an NCHW tensor (`LayerNorm2d`).
@@ -174,7 +174,9 @@ impl CpSam {
             } else {
                 read_strided(path, info)?
             };
-            t.to_dtype(DType::F32).map_err(e)
+            t.to_dtype(DType::F32)
+                .and_then(|t| t.to_device(&crate::device::device()))
+                .map_err(e)
         };
         let norm = |p: &str| -> Result<(Tensor, Tensor)> {
             Ok((get(&format!("{p}.weight"))?, get(&format!("{p}.bias"))?))
@@ -381,7 +383,7 @@ impl Network for CpSam {
     /// flow and cell probability, channels last.
     fn run(&self, input: &Image) -> Result<Vec<Output>> {
         let (h, w, c) = (input.height, input.width, input.channels);
-        let x = Tensor::from_slice(&input.data, (1, h, w, c), &Device::Cpu)
+        let x = Tensor::from_slice(&input.data, (1, h, w, c), &crate::device::device())
             .and_then(|t| t.permute((0, 3, 1, 2)))
             .and_then(|t| t.contiguous())
             .map_err(e)?;

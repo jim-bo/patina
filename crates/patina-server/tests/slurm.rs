@@ -141,6 +141,7 @@ fn slurm_runs_the_job_on_a_compute_node() {
         poll: Duration::from_millis(200),
         ca_cert: None,
         locations: Vec::new(),
+        device: "cpu".into(),
         slurm: Some(SlurmOptions {
             sbatch_args: vec!["--time=5".into()],
             wrap_with: vec!["env".into()],
