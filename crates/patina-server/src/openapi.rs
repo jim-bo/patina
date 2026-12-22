@@ -200,6 +200,15 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::server::list_trash,
         crate::server::relink,
         crate::server::list_files,
+        crate::dicomweb::stow,
+        crate::dicomweb::stow_study,
+        crate::dicomweb::get_study,
+        crate::dicomweb::get_series,
+        crate::dicomweb::get_instance,
+        crate::dicomweb::study_metadata,
+        crate::dicomweb::series_metadata,
+        crate::dicomweb::instance_metadata,
+        crate::dicomweb::delete_study,
     ),
     tags(
         (name = "server", description = "About this server"),
@@ -222,6 +231,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         (name = "review", description = "PHI review queue and decision sheets"),
         (name = "studies", description = "Reader studies"),
         (name = "figures", description = "Multipanel figures from project slides"),
+        (name = "dicom", description = "Radiology studies over DICOMweb: store (STOW-RS) and retrieve (WADO-RS)"),
         (name = "audit", description = "The audit log"),
         (name = "viewers", description = "The viewer relay: your open windows, driven by your agents"),
     )

@@ -163,6 +163,64 @@ fn int(obj: &DefaultDicomObject, tag: dicom_core::Tag) -> Option<i64> {
         .and_then(|e| e.to_int::<i64>().ok())
 }
 
+/// What one Part 10 file would be indexed as, without storing it: STOW
+/// checks the study before anything is written.
+pub fn identify(bytes: &[u8]) -> Result<Instance> {
+    read(bytes).map(|p| p.instance)
+}
+
+/// One instance's attributes as DICOM JSON (PS3.18 F.2), for WADO-RS
+/// metadata. The file meta group is left out, and so is Pixel Data, which
+/// is never read; other binary values come inline.
+pub fn metadata(bytes: &[u8]) -> Result<serde_json::Value> {
+    let obj = parse(bytes)?;
+    let mut v = dicom_json::to_value(&*obj).map_err(|e| Error::NotDicom(e.to_string()))?;
+    numbers(&mut v);
+    Ok(v)
+}
+
+/// PS3.18 F.2.3: DS and IS values are JSON numbers. dicom-json gives them
+/// as the strings they were read as; turn each into a number, keeping the
+/// string when it is not one (a malformed file says what it says).
+fn numbers(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    let Value::Object(attrs) = v else { return };
+    for a in attrs.values_mut() {
+        let vr = a.get("vr").and_then(Value::as_str).unwrap_or("").to_owned();
+        let Some(Value::Array(values)) = a.get_mut("Value") else {
+            continue;
+        };
+        match vr.as_str() {
+            "DS" | "IS" => {
+                for x in values.iter_mut() {
+                    if let Value::String(s) = x {
+                        let t = s.trim();
+                        let n = if vr == "IS" {
+                            t.parse::<i64>().ok().map(Value::from)
+                        } else {
+                            t.parse::<f64>()
+                                .ok()
+                                .and_then(serde_json::Number::from_f64)
+                                .map(|n| {
+                                    // "2" in a DS stays an integer, as Orthanc
+                                    // and DCMJS write it.
+                                    t.parse::<i64>()
+                                        .map(Value::from)
+                                        .unwrap_or(Value::Number(n))
+                                })
+                        };
+                        if let Some(n) = n {
+                            *x = n;
+                        }
+                    }
+                }
+            }
+            "SQ" => values.iter_mut().for_each(numbers),
+            _ => {}
+        }
+    }
+}
+
 fn parse(bytes: &[u8]) -> Result<DefaultDicomObject> {
     let preamble = if bytes.len() >= 132 && &bytes[128..132] == b"DICM" {
         ReadPreamble::Always

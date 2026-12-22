@@ -12,6 +12,8 @@ publish.workspace = true
 dicom-object = "0.10"
 dicom-core = "0.10"
 dicom-dictionary-std = "0.10"
+# WADO-RS metadata as DICOM JSON (PS3.18 F).
+dicom-json = "0.10"
 rusqlite = { version = "0.44", features = ["bundled"] }
 sha2 = "0.10"
 serde.workspace = true
