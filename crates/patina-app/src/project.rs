@@ -937,11 +937,15 @@ impl Library {
     pub fn refresh_work(&mut self) {
         let me = self.store.actor();
         let mut items = Vec::new();
+        let mut notes = Vec::new();
         for p in &self.projects {
             let q = patina_core::project::SlideQuery::default();
             match block_on(self.store.query_slides(&p.id, &q)) {
                 Ok(slides) => {
-                    items.extend(patina_core::work::local_items(&me, &p.id, &p.name, &slides))
+                    items.extend(patina_core::work::local_items(&me, &p.id, &p.name, &slides));
+                    notes.extend(patina_core::work::notes_items(
+                        None, &p.id, &p.name, &slides,
+                    ));
                 }
                 Err(e) => log::warn!("my work: {}: {e}", p.name),
             }
@@ -950,6 +954,7 @@ impl Library {
         items.extend(runs);
         self.work = patina_core::work::my_work(&me, items);
         self.work.tasks = tasks;
+        self.work.notes = notes;
     }
 
     /// The project a `project.open` argument names: the library itself, a

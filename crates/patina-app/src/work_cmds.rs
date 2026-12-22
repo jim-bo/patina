@@ -93,16 +93,21 @@ impl Extension for WorkCommands {
                     json!({
                         "server": {"type": "string", "description": "The server's URL or name; leave out for this computer's library"},
                         "project": {"type": "string", "description": "Project id"},
-                        "slide": {"type": "string", "description": "Slide id; its decision sheet opens with it"}
+                        "slide": {"type": "string", "description": "Slide id; its decision sheet opens with it"},
+                        "notes": {"type": "boolean", "description": "Open the Notes panel too, for the agents' findings and questions"}
                     }),
                     &["project"],
                 ),
                 |v, args| {
-                    v.open_work(
+                    let out = v.open_work(
                         opt_str(args, "server").as_deref(),
                         &need(args, "project")?,
                         opt_str(args, "slide").as_deref(),
-                    )
+                    )?;
+                    if args["notes"].as_bool() == Some(true) {
+                        v.set_layer_visible(patina_api::Layer::NotesPanel, true);
+                    }
+                    Ok(out)
                 },
             )
             .hidden()

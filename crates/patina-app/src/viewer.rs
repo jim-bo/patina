@@ -5481,6 +5481,11 @@ impl ViewerApp {
             .as_ref()
             .and_then(|p| Some((p.id.clone(), p.open.as_ref()?.slide.clone())));
         let auto = st.prefs.review_auto_advance();
+        let notes = st
+            .slide
+            .as_ref()
+            .map(|s| crate::review_mode::AgentNotes::of(&s.notes.set))
+            .unwrap_or_default();
         egui::Panel::top("case-bar")
             .frame(
                 egui::Frame::side_top_panel(ui.style())
@@ -5492,6 +5497,7 @@ impl ViewerApp {
                     m,
                     open.as_ref().map(|(p, s)| (p.as_str(), s.as_str())),
                     auto,
+                    &notes,
                     &mut self.pending,
                 );
             });
