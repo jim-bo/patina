@@ -114,6 +114,22 @@ impl Prefs {
             .unwrap_or(true)
     }
 
+    /// Whether review mode takes the riskiest cases first; off unless
+    /// turned on (then by project and case).
+    pub fn review_risk_first(&self) -> bool {
+        self.raw
+            .get("review_risk_first")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn set_review_risk_first(&mut self, on: bool) {
+        if self.review_risk_first() != on {
+            self.raw.insert("review_risk_first".into(), Value::Bool(on));
+            self.save();
+        }
+    }
+
     pub fn set_review_auto_advance(&mut self, on: bool) {
         if self.review_auto_advance() != on {
             self.raw

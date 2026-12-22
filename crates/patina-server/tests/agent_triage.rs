@@ -674,6 +674,17 @@ fn an_agent_triages_a_case_and_approves_nothing() {
         (2, 1)
     );
 
+    // The risk order: the agent's tier puts its case first.
+    let tri = ok(&call(
+        &t,
+        alice.token(),
+        "phi_triage",
+        json!({"project": p}),
+    ))
+    .clone();
+    assert_eq!(tri["agent"]["triaged"], 2, "{tri}");
+    assert!(work.contains(r#""risk":"#), "{work}");
+
     // Once a person has signed a slide off, its triage stands.
     pollster::block_on(alice.set_metadata(
         &p,

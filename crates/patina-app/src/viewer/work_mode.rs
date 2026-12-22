@@ -119,7 +119,8 @@ impl State {
             (None, None) => None,
         }
         .filter(|x| !x.is_empty());
-        let m = ReviewMode::new(server.as_deref(), workflow.as_deref(), &w, LOCAL_NAME);
+        let mut m = ReviewMode::new(server.as_deref(), workflow.as_deref(), &w, LOCAL_NAME);
+        m.order(self.prefs.review_risk_first());
         if m.cases.is_empty() {
             return Err(match &workflow {
                 Some(x) => format!("no cases of workflow {x} are yours"),
@@ -413,6 +414,14 @@ impl State {
                 let on = args["on"].as_bool().ok_or("on is true or false")?;
                 self.prefs.set_review_auto_advance(on);
                 Ok(json!({ "auto_advance": on }))
+            }
+            "risk-first" => {
+                let on = args["on"].as_bool().ok_or("on is true or false")?;
+                self.prefs.set_review_risk_first(on);
+                if let Some(m) = &mut self.review_mode {
+                    m.order(on);
+                }
+                Ok(json!({ "risk_first": on }))
             }
             "leave" => self.leave_mode(),
             "after-done" => {
