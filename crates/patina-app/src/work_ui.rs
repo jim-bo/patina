@@ -182,7 +182,8 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
 }
 
 /// Slides of the person's own cases (not second checks) waiting for
-/// review whose check found nothing, by project.
+/// review whose check found nothing, and that no agent's triage saw
+/// anything on, by project.
 pub(crate) fn clean_slides(work: &MyWork) -> Vec<(String, String, Vec<String>)> {
     let mut out: Vec<(String, String, Vec<String>)> = Vec::new();
     for item in &work.items {
@@ -194,7 +195,13 @@ pub(crate) fn clean_slides(work: &MyWork) -> Vec<(String, String, Vec<String>)> 
             .case
             .slides
             .iter()
-            .filter(|s| s.stage == Stage::Review && s.findings == 0 && !s.stale)
+            .filter(|s| {
+                s.stage == Stage::Review
+                    && s.findings == 0
+                    && !s.stale
+                    && s.tier
+                        .is_none_or(|t| t == patina_core::review_triage::Tier::None)
+            })
             .map(|s| s.id.clone());
         match out.iter_mut().find(|(p, _, _)| *p == item.project) {
             Some((_, _, v)) => v.extend(ids),

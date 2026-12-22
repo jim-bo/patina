@@ -62,6 +62,9 @@ pub struct ServerFile {
     /// [`patina_slide::locations`]).
     #[serde(default)]
     pub storage: Vec<patina_slide::locations::LocationConfig>,
+    /// Jobs run by workers near the data (`[jobs]`, see [`crate::worker`]).
+    #[serde(default)]
+    pub jobs: crate::worker::JobsConfig,
     /// The DICOM archive (`[dicom]`, see [`crate::dicomweb`]).
     #[serde(default)]
     pub dicom: crate::dicomweb::DicomConfig,

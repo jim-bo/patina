@@ -60,6 +60,10 @@ side panel, so it never covers either:
   grey waiting for the check or a second check), the open case outlined.
   Hover for the case's stage; click to open it. Then slides per stage and
   a progress bar of cases done.
+  **Riskiest first** (shown when cases differ in risk; `work.risk-first`)
+  orders the cases by what the PHI check and an agent's triage saw
+  together ([phi.md](phi.md#triage-and-the-certificate)) instead; the
+  choice is kept between sessions.
 - **Row 3**: what an agent's triage said of the open case, when there is
   one ([review.md](review.md#an-agents-triage)); the open case's slides when it has more than one (click to
   open), and what moving on just did, with **Stay on …** to go back.

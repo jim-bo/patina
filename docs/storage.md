@@ -104,10 +104,83 @@ file.
 The test `crates/patina-slide/tests/locations.rs` runs against a real gateway
 when `PATINA_TEST_VERSITYGW` names the `versitygw` binary.
 
+## Jobs next to the data
+
+Cell detection normally runs on the Patina server. For a location whose
+slides are better read where they sit (a cluster's parallel file system, a
+GPU box beside the archive), set `jobs = "worker"`:
+
+```toml
+[[storage]]
+name = "archive"
+kind = "posix"
+root = "/mnt/pathology/archive"
+jobs = "worker"
+
+[jobs]
+workers = ["svc-worker"]   # accounts allowed to run jobs as workers
+```
+
+Detection on those slides is then queued for a worker instead of run by the
+server. A worker is the same `patina-server` program, started on a computer
+that reaches the storage, with its own `[[storage]]` tables using the same
+names (the path may differ there):
+
+```sh
+PATINA_TOKEN=... patina-server worker --server https://patina.example.org \
+  --storage /etc/patina/storage.toml --models /opt/patina/models --name gpu-1
+```
+
+The worker signs in with an API token of an administrator or an account in
+`[jobs] workers`, asks for queued jobs on the locations it has, reads the
+slide from its own storage, runs the detector there, and sends back only the
+detections. People see the job's progress and which worker runs it, and can
+cancel it, as with any job. A worker that stops reporting for a minute loses
+the job to the next worker (after three tries the job fails). The worker
+needs no inbound port: it only calls the server.
+
+Jobs are kept in `jobs.db` in the server's data folder, so they outlive a
+restart: finished jobs stay listed, jobs waiting for a worker keep waiting,
+and cell detection the server was running itself starts again (other jobs
+fail with a note to start them again).
+
+### On a Slurm cluster
+
+On a cluster, run the worker on a login node with `--slurm`. It claims jobs
+the same way, but runs each one as a Slurm batch job, so the work happens on
+a compute node next to the cluster's storage:
+
+```sh
+PATINA_TOKEN=... patina-server worker --server https://patina.example.org \
+  --storage /shared/patina/storage.toml --models /shared/patina/models \
+  --slurm --spool /shared/patina/spool \
+  --sbatch-args "--partition gpu --gres gpu:1 --time 2:00:00" \
+  --wrap-with "apptainer exec --nv /shared/patina/patina.sif"
+```
+
+For each job the worker writes the job's details to the spool folder (which
+the compute nodes must also see) and submits `patina-server worker exec`
+with `sbatch`, inside the `--wrap-with` command if one is given. The token
+reaches the batch job only through its environment, never a file, so
+`--export=NONE` in `--sbatch-args` would leave it without one. While the job
+waits in Slurm's queue, people see "Waiting in the Slurm queue as job N", and
+cancelling the Patina job cancels it there (`scancel`). Once it runs, the
+batch job reports its own progress. A batch job that ends without sending
+results fails the Patina job, with the end of its log. `--max-jobs` (default
+4) caps how many batch jobs are submitted at once.
+
+`scripts/slurm-test-cluster.sh` starts a one-node Slurm cluster on an Ubuntu
+computer, and `PATINA_TEST_SLURM=1 cargo test -p patina-server --test slurm`
+runs a job through it. CI does both.
+
+The protocol is in [`crates/patina-server/src/worker.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-server/src/worker.rs)
+and the API reference (`/api/v1/worker/...`).
+
 ## Not yet
 
-Storage locations are the first step of the plan for institutional storage
-and compute. Still to come: studies that limit which locations their members
-may use, jobs that run next to a location's data (a Slurm cluster first),
-Google Cloud Storage and Azure Blob locations, and credentials delegated per
-person rather than one key per location.
+Storage locations and workers are the first steps of the plan for
+institutional storage and compute. Still to come: GPU inference in the
+worker, slurmrestd as well as `sbatch`, placement rules that choose where a
+job runs, studies that limit which locations their members may use, Google Cloud Storage and Azure Blob
+locations, and credentials delegated per person rather than one key per
+location.

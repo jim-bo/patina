@@ -10,9 +10,16 @@
 //! | `not_checked` | No PHI check yet |
 //! | `writing` | The check saw possible writing or read text on the slide itself |
 //! | `leak` | Metadata, the file name or an associated image (label, macro, thumbnail) was flagged: in a submission that a de-identification pipeline made, something it should have removed |
+//! | `look` | An agent's triage could not settle something on the slide |
 //! | `marks` | Only pen marks on the slide: one quick look each |
 //! | `clean` | The check found nothing: sign off together |
 //! | `signed_off` | Signed off by a person |
+//!
+//! A slide is in the riskier of two buckets: its check's, and the one its
+//! agent's triage tier maps to ([`crate::review_triage`]: `text` with
+//! `writing`, `look`, `pen` with `marks`, `none` with `clean`). An agent can
+//! only move a slide up. The report keeps both, and says where they differ
+//! on what is on the slide (`disagree`), so neither hides the other.
 //!
 //! A slide with both writing and a leak is `writing`. The report also groups
 //! the leaks by kind and field across every slide (`leaks`), so a fault in
@@ -28,30 +35,34 @@
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::project::{KEY_PHI_REPORT, SOURCE_PHI, Slide};
 use crate::review::{self, KEY_AT, KEY_BY};
 use crate::review_sheet::{KEY_OUTCOME, KEY_SECOND, KEY_SECOND_AT, KEY_SECOND_BY};
+use crate::review_triage::{self, Tier};
 
 /// A slide's triage bucket, riskiest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Bucket {
     NotChecked,
     Writing,
     Leak,
+    Look,
     Marks,
     Clean,
     SignedOff,
 }
 
 impl Bucket {
-    pub const ALL: [Bucket; 6] = [
+    pub const ALL: [Bucket; 7] = [
         Bucket::NotChecked,
         Bucket::Writing,
         Bucket::Leak,
+        Bucket::Look,
         Bucket::Marks,
         Bucket::Clean,
         Bucket::SignedOff,
@@ -62,6 +73,7 @@ impl Bucket {
             Bucket::NotChecked => "not_checked",
             Bucket::Writing => "writing",
             Bucket::Leak => "leak",
+            Bucket::Look => "look",
             Bucket::Marks => "marks",
             Bucket::Clean => "clean",
             Bucket::SignedOff => "signed_off",
@@ -131,8 +143,59 @@ pub fn field_of(location: &str) -> String {
     out
 }
 
-/// The bucket a slide is in.
+/// The bucket an agent's tier maps to.
+pub fn tier_bucket(t: Tier) -> Bucket {
+    match t {
+        Tier::Text => Bucket::Writing,
+        Tier::Look => Bucket::Look,
+        Tier::Pen => Bucket::Marks,
+        Tier::None => Bucket::Clean,
+    }
+}
+
+/// The bucket a slide is in: the riskier of its check's and its agent's
+/// tier's. Signed off is signed off, whatever either said.
 pub fn bucket(slide: &Slide) -> Bucket {
+    let check = check_bucket(slide);
+    match review_triage::of(slide) {
+        Some(t) if check != Bucket::SignedOff => check.min(tier_bucket(t.tier)),
+        _ => check,
+    }
+}
+
+/// The riskiest bucket of a case: of its slides, and of the tier set for
+/// the case as a whole while any of it is still in review.
+pub fn case_bucket<'a>(slides: impl IntoIterator<Item = &'a Slide> + Clone) -> Option<Bucket> {
+    let worst = slides.clone().into_iter().map(bucket).min()?;
+    let set = review_triage::case_call(slides).and_then(|c| c.tier);
+    Some(match set {
+        Some(t) if worst != Bucket::SignedOff => worst.min(tier_bucket(t)),
+        _ => worst,
+    })
+}
+
+/// Where a checked slide's PHI check and its agent's triage differ on what
+/// is on the slide itself (metadata and labels are the check's alone):
+/// which of the two saw more.
+fn disagreement(slide: &Slide) -> Option<&'static str> {
+    let agent = tier_bucket(review_triage::of(slide)?.tier);
+    let (_, found) = findings(slide)?;
+    let check = if found.iter().any(|f| on_slide(f) && !is_mark(f)) {
+        Bucket::Writing
+    } else if found.iter().any(is_mark) {
+        Bucket::Marks
+    } else {
+        Bucket::Clean
+    };
+    match agent.cmp(&check) {
+        std::cmp::Ordering::Less => Some("agent_saw_more"),
+        std::cmp::Ordering::Equal => None,
+        std::cmp::Ordering::Greater => Some("check_saw_more"),
+    }
+}
+
+/// The bucket the stored PHI check alone puts a slide in.
+pub fn check_bucket(slide: &Slide) -> Bucket {
     if review::pair(slide, KEY_OUTCOME).is_some() {
         return Bucket::SignedOff;
     }
@@ -157,7 +220,8 @@ pub fn bucket(slide: &Slide) -> Bucket {
 pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize) -> Value {
     let mut counts: BTreeMap<Bucket, usize> = Bucket::ALL.iter().map(|b| (*b, 0)).collect();
     let mut cases: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    let mut case_bucket: BTreeMap<String, Bucket> = BTreeMap::new();
+    let mut by_case: BTreeMap<String, Vec<&Slide>> = BTreeMap::new();
+    let (mut triaged, mut agent_more, mut check_more) = (0, 0, 0);
     // (kind, field) -> (slides, example names)
     let mut leaks: BTreeMap<(String, String), (usize, Vec<String>)> = BTreeMap::new();
     for s in slides {
@@ -178,10 +242,7 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
             }
         }
         let case = crate::work::case_of(s);
-        let worst = case_bucket.entry(case.clone()).or_insert(b);
-        if b < *worst {
-            *worst = b;
-        }
+        by_case.entry(case.clone()).or_default().push(s);
         let mut kinds: Vec<&str> = found.iter().map(|f| f.kind.as_str()).collect();
         kinds.sort_unstable();
         kinds.dedup();
@@ -194,6 +255,19 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
             "high": high,
             "kinds": kinds,
         });
+        if let Some(t) = review_triage::of(s) {
+            triaged += 1;
+            row["check"] = json!(check_bucket(s));
+            row["agent"] = json!({ "tier": t.tier, "why": t.why });
+            if let Some(d) = disagreement(s) {
+                row["disagree"] = json!(d);
+                if d == "agent_saw_more" {
+                    agent_more += 1;
+                } else {
+                    check_more += 1;
+                }
+            }
+        }
         if let Some(p) = phi.get(&s.id) {
             row["phi"] = json!(p);
         }
@@ -201,7 +275,10 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
     }
     let mut case_list: Vec<(Bucket, String, Vec<Value>)> = cases
         .into_iter()
-        .map(|(c, rows)| (case_bucket[&c], c, rows))
+        .map(|(c, rows)| {
+            let b = case_bucket(by_case[&c].iter().copied()).unwrap_or(Bucket::Clean);
+            (b, c, rows)
+        })
         .collect();
     // Riskiest cases first, then by name.
     case_list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
@@ -226,6 +303,12 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
         "cases": case_list.len(),
         "buckets": as_map(&counts),
         "case_buckets": as_map(&case_counts),
+        "agent": {
+            "triaged": triaged,
+            "not_triaged": slides.len() - triaged,
+            "agent_saw_more": agent_more,
+            "check_saw_more": check_more,
+        },
         "leaks": leak_list,
         "by_case": case_list
             .into_iter()
@@ -505,6 +588,60 @@ mod tests {
             (date["slides"].as_u64(), date["field"].as_str()),
             (Some(1), Some("tiff/ifd[]/tag 306"))
         );
+    }
+
+    #[test]
+    fn an_agents_tier_moves_a_slide_up_and_never_down() {
+        let tier = |t: &str| json!({"tier": t, "why": "w", "agent": "a", "model": "m"}).to_string();
+        let mark = ("image/overview/ink[0]", "pen-mark", "low");
+        let k = review_triage::KEY_TRIAGE;
+        let s = vec![
+            slide("clean", "C1", Some(report(&[])), &[]),
+            // Fluorescence: the check finds nothing, the agent does.
+            slide("mif", "C2", Some(report(&[])), &[(k, &tier("look"))]),
+            slide("he", "C3", Some(report(&[mark])), &[(k, &tier("none"))]),
+            slide("new", "C4", None, &[(k, &tier("none"))]),
+            slide(
+                "done",
+                "C5",
+                Some(report(&[])),
+                &[(k, &tier("text")), (KEY_OUTCOME, "deidentified")],
+            ),
+            slide("same", "C6", Some(report(&[mark])), &[(k, &tier("pen"))]),
+        ];
+        let b: Vec<Bucket> = s.iter().map(bucket).collect();
+        assert_eq!(
+            b,
+            [
+                Bucket::Clean,
+                Bucket::Look,
+                Bucket::Marks,
+                Bucket::NotChecked,
+                Bucket::SignedOff,
+                Bucket::Marks
+            ]
+        );
+        let t = triage(&s, &BTreeMap::new(), 5);
+        let order: Vec<&str> = t["by_case"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["case"].as_str().unwrap())
+            .collect();
+        assert_eq!(order, ["C4", "C2", "C3", "C6", "C1", "C5"]);
+        let mif = &t["by_case"][1]["slides"][0];
+        assert_eq!(mif["check"], "clean", "{mif}");
+        assert_eq!(mif["agent"]["tier"], "look", "{mif}");
+        assert_eq!(mif["disagree"], "agent_saw_more", "{mif}");
+        assert_eq!(t["by_case"][2]["slides"][0]["disagree"], "check_saw_more");
+        assert!(t["by_case"][3]["slides"][0]["disagree"].is_null());
+        assert_eq!(t["agent"]["not_triaged"], 1);
+        assert_eq!(t["agent"]["agent_saw_more"], 2);
+        // A tier set for the case as a whole counts too.
+        let c = review_triage::KEY_CASE_TRIAGE;
+        let call = json!({"tier": "text", "summary": "s", "agent": "a", "model": "m"}).to_string();
+        let one = [slide("x", "C", Some(report(&[])), &[(c, &call)])];
+        assert_eq!(case_bucket(&one), Some(Bucket::Writing));
     }
 
     #[test]

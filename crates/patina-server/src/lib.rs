@@ -51,11 +51,13 @@ pub mod regions;
 pub mod review;
 pub mod server;
 pub mod site;
+pub mod slurm;
 pub mod sso;
 pub mod studies;
 pub mod throttle;
 pub mod tiles_only;
 pub mod viewers;
+pub mod worker;
 pub mod workflows;
 
 use std::net::SocketAddr;

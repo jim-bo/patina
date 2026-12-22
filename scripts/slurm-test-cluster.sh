@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# A one-node Slurm cluster on this computer, for the `--slurm` worker test
+# (crates/patina-server/tests/slurm.rs). Ubuntu or Debian, with sudo.
+# Afterwards: PATINA_TEST_SLURM=1 cargo test -p patina-server --test slurm
+set -euo pipefail
+sudo apt-get update -qq
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq slurm-wlm munge >/dev/null
+host=$(hostname -s)
+cpus=$(nproc)
+mem=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 - 512 ))
+sudo mkdir -p /etc/slurm /var/spool/slurmctld /var/spool/slurmd /var/log/slurm /run/munge
+sudo tee /etc/slurm/slurm.conf >/dev/null <<CONF
+ClusterName=patina-test
+SlurmctldHost=$host
+SlurmUser=root
+AuthType=auth/munge
+StateSaveLocation=/var/spool/slurmctld
+SlurmdSpoolDir=/var/spool/slurmd
+SlurmctldLogFile=/var/log/slurm/slurmctld.log
+SlurmdLogFile=/var/log/slurm/slurmd.log
+ProctrackType=proctrack/linuxproc
+TaskPlugin=task/none
+SelectType=select/cons_tres
+SchedulerType=sched/backfill
+ReturnToService=2
+NodeName=$host CPUs=$cpus RealMemory=$mem State=UNKNOWN
+PartitionName=debug Nodes=$host Default=YES MaxTime=INFINITE State=UP
+CONF
+if [ ! -s /etc/munge/munge.key ]; then
+  sudo dd if=/dev/urandom of=/etc/munge/munge.key bs=1024 count=1 status=none
+fi
+sudo chown munge:munge /etc/munge/munge.key /run/munge
+sudo chmod 400 /etc/munge/munge.key
+pgrep -x munged >/dev/null || sudo -u munge /usr/sbin/munged
+pgrep -x slurmctld >/dev/null || sudo /usr/sbin/slurmctld
+pgrep -x slurmd >/dev/null || sudo /usr/sbin/slurmd
+for _ in $(seq 30); do
+  sinfo -h -o %T 2>/dev/null | grep -q idle && break
+  sleep 1
+done
+sinfo
