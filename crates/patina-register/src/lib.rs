@@ -7,9 +7,9 @@
 //!   slides into comparable single-channel images, normalise their
 //!   intensities, match features and fit a similarity (or rigid, or
 //!   affine) transform with RANSAC, then optionally compute a smooth dense
-//!   displacement field for non-rigid alignment. The error estimate is the
-//!   median distance between matched features after alignment, VALIS's
-//!   rTRE.
+//!   displacement field for non-rigid alignment. The result is then checked
+//!   on tissue patches the fit did not choose ([`validate`]); only a result
+//!   that passes carries an error.
 //!
 //! All transforms map level-0 pixels of the **moving** slide onto level-0
 //! pixels of the **fixed** slide (see [`patina_core::Transform`]).
@@ -24,6 +24,7 @@ pub mod validate;
 use std::time::Instant;
 
 pub use patina_core::PointPair;
+use patina_core::project::RegistrationStatus;
 use patina_core::transform::{Affine, apply, compose, invert};
 use patina_core::{DisplacementField, PatinaError, TileSource, Transform, Vec2};
 use serde::{Deserialize, Serialize};
@@ -91,6 +92,10 @@ pub struct Options {
     pub fixed_modality: Option<Modality>,
     pub moving_modality: Option<Modality>,
     pub flow: nonrigid::FlowOptions,
+    /// Bend a rough guess: run the non-rigid step even when the slides
+    /// could not be matched. Off by default, because the field can bend
+    /// tissue into a convincing wrong answer.
+    pub continue_anyway: bool,
 }
 
 impl Default for Options {
@@ -104,6 +109,7 @@ impl Default for Options {
             fixed_modality: None,
             moving_modality: None,
             flow: nonrigid::FlowOptions::default(),
+            continue_anyway: false,
         }
     }
 }
@@ -116,25 +122,26 @@ pub struct Registration {
     /// Feature matches found, and how many RANSAC kept.
     pub matches: usize,
     pub inliers: usize,
-    /// Median distance between matched features after the rigid step and
-    /// after the whole registration (VALIS's rTRE), in microns when both
-    /// slides have a pixel size (else in fixed-slide pixels). Measured at
-    /// the matching resolution, so an upper bound on whole slides.
-    pub rigid_error: f64,
-    pub feature_error: f64,
-    /// Estimated error: median and 90th percentile of the remaining shift
-    /// in tissue patches checked at near-cell resolution ([`validate`]),
-    /// never below `resolution`; the feature distances when too few
-    /// patches could be checked. A self-check, not a validation against
-    /// ground truth.
-    pub error: f64,
-    pub error_p90: f64,
-    /// Patches checked for `error`, and their resolution in µm per pixel.
-    pub checks: usize,
-    pub check_um_per_px: f64,
-    /// The finest error the check can measure (in `error_unit`): `error`
-    /// and `error_p90` are never below it, and at it mean "at most this".
-    #[serde(default)]
+    /// Whether the result was checked, and held up.
+    pub status: RegistrationStatus,
+    /// Median distance between the matched features the fit kept, after the
+    /// rigid step and after the whole registration (VALIS's rTRE), in
+    /// `error_unit`. `None` when there are none. The fit chose these
+    /// features because they agree, so this is a fit residual, not an
+    /// error, and bounds nothing.
+    pub rigid_residual: Option<f64>,
+    pub fit_residual: Option<f64>,
+    /// The error that half (and 90%) of the checked places are within, by
+    /// [`validate::check`]. `None` unless `status` is verified, or when too
+    /// few places could be matched to know.
+    pub error: Option<f64>,
+    pub error_p90: Option<f64>,
+    /// The same median for the rigid step, when a warp was fitted on top of
+    /// it: the warp itself cannot be checked this way.
+    pub error_before_warp: Option<f64>,
+    /// Every place checked, on the rigid step when `error_before_warp`.
+    pub check: validate::Outcome,
+    /// The finest error the check could measure (in `error_unit`).
     pub resolution: f64,
     pub error_unit: String,
     /// Correlation of the processed fixed and aligned moving images inside
@@ -305,7 +312,52 @@ pub fn register(
     let mut transform = rigid_t.clone();
     let mut final_err = rigid_err.clone();
 
-    if opts.method == Method::NonRigid {
+    // Check at every fixed-slide feature, not only the matches the fit
+    // kept: those are by definition where the fit is good (N31).
+    let processed_um = unit_scale.map_or(f.downsample, |u| u * f.downsample);
+    let vopts = validate::ValidateOptions {
+        um_per_px: (processed_um / 12.0).max(0.25),
+        ..Default::default()
+    };
+    // Not at the very edge of the tissue, where only its outline could match.
+    let inside = validate::Inside::new(&f);
+    let at_features: Vec<(Vec2, Vec2)> = kf
+        .iter()
+        .map(|k| lift(k.pos, f.downsample))
+        .filter(|p| validate::can_check(fixed, moving, &inside, *p, &vopts))
+        .map(|p| (p, p))
+        .collect();
+    let points: Vec<Vec2> = spread(&at_features, CHECK_PLACES)
+        .iter()
+        .map(|p| Vec2::new(p.fixed[0], p.fixed[1]))
+        .collect();
+    let modalities = (f.modality, m.modality);
+    let check_of =
+        |t: &Transform| validate::check(fixed, moving, t, &inside, &points, modalities, &vopts);
+    let check = check_of(&rigid_t)?;
+    let error = check.median();
+    let status = match error {
+        Some(_) => RegistrationStatus::Verified,
+        None if n_in == 0 => RegistrationStatus::Failed,
+        None => RegistrationStatus::NotVerified,
+    };
+    let (mut status, mut error, mut error_p90) = (status, error, check.quantile(0.9));
+    let mut error_before_warp = None;
+
+    if opts.method == Method::NonRigid && status == RegistrationStatus::Failed {
+        notes.push(if opts.continue_anyway {
+            "the slides could not be matched, and the non-rigid step was run on the rough guess \
+             anyway: it can bend tissue into a convincing wrong answer"
+                .into()
+        } else {
+            "the slides could not be matched, so the non-rigid step was not run: it would bend \
+             tissue to fit a rough guess"
+                .to_owned()
+        });
+    }
+    if opts.method == Method::NonRigid
+        && (status != RegistrationStatus::Failed || opts.continue_anyway)
+    {
         let (f2, m2) = if opts.non_rigid_dim == opts.rigid_dim {
             (f.clone(), m.clone())
         } else {
@@ -328,98 +380,66 @@ pub fn register(
             field,
         };
         let nr_err = errors(&warp);
-        if fit::median(&nr_err) <= fit::median(&rigid_err) * 1.05 || inlier_pairs.is_empty() {
-            transform = warp;
-            final_err = nr_err;
-        } else {
+        let worse_features =
+            !inlier_pairs.is_empty() && fit::median(&nr_err) > fit::median(&rigid_err) * 1.05;
+        // The check reads the detail the field was fitted to, so it cannot
+        // confirm a warp, but it can catch one that made things worse.
+        let worse_check = match (error, check_of(&warp)?.median()) {
+            (Some(before), Some(after)) => after > before * 1.05,
+            (Some(_), None) => true,
+            _ => false,
+        };
+        if worse_features {
             notes.push(format!(
                 "the non-rigid field made matched features worse (median {:.2} vs {:.2}); \
                  kept the rigid result",
                 fit::median(&nr_err),
                 fit::median(&rigid_err)
             ));
+        } else if worse_check {
+            notes.push(
+                "the non-rigid field made the checked tissue patches worse; kept the rigid result"
+                    .into(),
+            );
+        } else {
+            transform = warp;
+            final_err = nr_err;
+            error_before_warp = error.take();
+            error_p90 = None;
+            if status == RegistrationStatus::Verified {
+                status = RegistrationStatus::NotVerified;
+            }
+            notes.push(
+                "a non-rigid result cannot be verified automatically: the field was fitted to \
+                 the same tissue detail a check would compare"
+                    .into(),
+            );
         }
     }
     let correlation_after = gray::correlation(&f.image, &warp_moving(&transform), Some(&f.mask));
-
-    // Check the result at close to cell resolution, at matched features
-    // spread over the tissue.
-    let processed_um = unit_scale.map_or(f.downsample, |u| u * f.downsample);
-    let vopts = validate::ValidateOptions {
-        um_per_px: (processed_um / 12.0).max(0.25),
-        ..Default::default()
-    };
-    // At every fixed-slide feature, not only the matches the fit kept:
-    // RANSAC inliers are by definition where the fit is good, so checking
-    // only there overstates accuracy (N31).
-    let at_features: Vec<(Vec2, Vec2)> = kf
-        .iter()
-        .map(|k| {
-            let p = lift(k.pos, f.downsample);
-            (p, p)
-        })
-        .collect();
-    let points: Vec<Vec2> = spread(&at_features, 24)
-        .iter()
-        .map(|p| Vec2::new(p.fixed[0], p.fixed[1]))
-        .collect();
-    let checks = validate::measure(fixed, moving, &transform, &points, &vopts)?;
-    let check_errors: Vec<f64> = checks.iter().map(|c| c.error).collect();
-    // The check cannot see a shift finer than one of its own pixels (or
-    // the slides'): below that, sub-pixel peaks are noise, not accuracy.
-    // (In fixed-slide pixels when the slides have no pixel size.)
-    let resolution = match unit_scale {
-        Some(_) => vopts
-            .um_per_px
-            .max(fixed.info().microns_per_pixel.unwrap_or(0.0))
-            .max(moving.info().microns_per_pixel.unwrap_or(0.0)),
-        None => vopts.um_per_px.max(1.0),
-    };
-    let (error, error_p90) = if check_errors.len() >= 5 {
-        let mut p90 = fit::quantile(&check_errors, 0.9).max(resolution);
-        // Patches the check could not match may be off by more than it
-        // searches: with many of them, the tail is at least that far.
-        if check_errors.len() * 3 < points.len() * 2 {
-            let reach = vopts.search as f64 * resolution;
-            notes.push(format!(
-                "only {} of {} tissue patches could be matched; the others may be off by more \
-                 than the check searches ({reach:.1} {}), so the error may be larger",
-                check_errors.len(),
-                points.len(),
-                if unit_scale.is_some() { "µm" } else { "px" }
-            ));
-            p90 = p90.max(reach);
-        }
-        (fit::median(&check_errors).max(resolution), p90)
-    } else {
+    if check.patches.len() < check.sampled {
         notes.push(format!(
-            "only {} tissue patches could be checked at {:.2} µm/px; the error shown is the \
-             feature distance, an upper bound",
-            check_errors.len(),
-            vopts.um_per_px
+            "{} of {} places in the tissue could be matched between the slides; the others are \
+             unverified and may be off by more",
+            check.patches.len(),
+            check.sampled
         ));
-        (fit::median(&final_err), fit::quantile(&final_err, 0.9))
-    };
-    if opts.method == Method::NonRigid {
-        notes.push(
-            "the non-rigid field was fitted to the same tissue detail the check compares, so \
-             the estimate is optimistic; check it against landmarks you place"
-                .into(),
-        );
     }
+    let known = |v: &[f64]| (!v.is_empty()).then(|| fit::median(v));
 
     Ok(Registration {
         method: opts.method,
         transform,
         matches: pairs.len(),
         inliers: n_in,
-        rigid_error: fit::median(&rigid_err),
-        feature_error: fit::median(&final_err),
+        status,
+        rigid_residual: known(&rigid_err),
+        fit_residual: known(&final_err),
         error,
         error_p90,
-        checks: check_errors.len(),
-        check_um_per_px: vopts.um_per_px,
-        resolution,
+        error_before_warp,
+        resolution: check.resolution(),
+        check,
         error_unit: if unit_scale.is_some() { "um" } else { "px" }.into(),
         correlation_before,
         correlation_after,
@@ -428,6 +448,9 @@ pub fn register(
         notes,
     })
 }
+
+/// Places in the tissue [`register`] checks its result at.
+const CHECK_PLACES: usize = 40;
 
 /// Sample a processed-grid flow onto a coarse field in fixed level-0
 /// pixels, at most `max_nodes` nodes on the longer side.

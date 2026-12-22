@@ -185,6 +185,13 @@ pub enum Layer {
 
 /// The viewer as commands see it.
 ///
+/// What scrolling over a slide does, when a person has chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlideScroll {
+    Zoom,
+    Move,
+}
+
 /// The app implements this; commands get `&mut dyn Viewer` and never touch
 /// egui state directly, so they are easy to test with a mock.
 pub trait Viewer {
@@ -310,6 +317,10 @@ pub trait Viewer {
     /// screen points, something outside the viewer covers (a web page's
     /// own panels).
     fn set_insets(&mut self, _insets: [f64; 4]) {}
+
+    /// What scrolling over a slide does; `None` leaves it to what scrolls
+    /// (a mouse wheel zooms, a trackpad moves the slide).
+    fn set_slide_scroll(&mut self, _does: Option<SlideScroll>) {}
 
     /// The open slide's annotations; `None` with no slide open.
     fn annotations(&self) -> Option<&Annotations> {

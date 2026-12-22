@@ -1,17 +1,26 @@
 <script>
-  // The project's slides: a strip along the bottom, or a list.
-  import { route, href } from "../lib/router.svelte.js";
-  import { thumbnail } from "../lib/api.js";
+  // The project's images, scans and slides alike, by patient: a strip along
+  // the bottom, or a list.
+  import { route } from "../lib/router.svelte.js";
   import { ui, act } from "../lib/shell.svelte.js";
+  import { images } from "../lib/images.svelte.js";
+  import { open } from "../lib/flip.svelte.js";
+  import Picture from "./Picture.svelte";
   let { strip = false, compare = false, done = () => {} } = $props();
-  const go = (s) => { location.hash = href.slide(route.project, s.id).replace(/^#/, ""); done(); };
+  const isNow = (i) => i.key === (i.kind === "scan" ? route.scan : route.slide);
+  // One heading per patient, where there are scans to tell apart.
+  const named = $derived(images.scans.length > 0 && images.patients.length > 1);
 </script>
+{#snippet item(i)}
+  <li class={{ now: isNow(i) }}>
+    <button aria-current={isNow(i) ? "true" : undefined} title={i.name} onclick={() => { open(i); done(); }}>
+      <Picture image={i} /><span><strong>{i.name}</strong>{#if i.kind === "scan"}<small>{i.label === i.name ? i.detail : `${i.label} · ${i.detail}`}</small>{:else if i.label !== "Slide" || i.tags?.length}<small>{i.label === "Slide" ? i.tags.join(", ") : i.label}</small>{/if}</span></button>
+    {#if compare && i.kind === "slide" && i.key !== route.slide && route.slide && !route.scan}<button class="quiet" onclick={() => { act("compare.open", { slide: i.id }); ui.task = "compare"; done(); }}>Compare</button>{/if}
+  </li>
+{/snippet}
 <ul class={strip ? "strip" : "slides"}>
-  {#each ui.slides as s (s.id)}
-    <li class={{ now: s.id === route.slide }}>
-      <button aria-current={s.id === route.slide ? "true" : undefined} title={s.name} onclick={() => go(s)}>
-        <img src={thumbnail(route.project, s.id)} alt="" loading="lazy" /><span><strong>{s.name}</strong>{#if s.stain || s.tags?.length}<small>{s.stain ?? s.tags.join(", ")}</small>{/if}</span></button>
-      {#if compare && s.id !== route.slide}<button class="quiet" onclick={() => { act("compare.open", { slide: s.id }); ui.task = "compare"; done(); }}>Compare</button>{/if}
-    </li>
+  {#each images.patients as p (p.key)}
+    {#if named && !strip}<li class="who">{p.name ?? "Other images"}</li>{/if}
+    {#each [...p.scans, ...p.slides] as i (i.kind + i.key)}{@render item(i)}{/each}
   {/each}
 </ul>

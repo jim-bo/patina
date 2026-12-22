@@ -9,13 +9,15 @@
   const size = $derived(s?.size ?? [1, 1]);
   const k = $derived(Math.min(width / size[0], (width * 0.8) / size[1]));
   const view = $derived(viewer.page?.place?.view);
+  // The slide's part of the canvas: all of it, unless a scan is beside it.
+  const part = $derived(viewer.page?.parts?.slide);
   // Shown once the slide's thumbnail has loaded; some slides have none.
   let loaded = $state(false);
   $effect(() => { route.slide; loaded = false; });
   const box = $derived.by(() => {
     if (!view || !stage) return null;
     const [cx, cy, z] = view;
-    const w = stage.w / z, h = stage.h / z;
+    const w = (part ? part[2] - part[0] : stage.w) / z, h = (part ? part[3] - part[1] : stage.h) / z;
     const x0 = Math.max(0, cx - w / 2), y0 = Math.max(0, cy - h / 2), x1 = Math.min(size[0], cx + w / 2), y1 = Math.min(size[1], cy + h / 2);
     return { x: x0 * k, y: y0 * k, w: Math.max(5, (x1 - x0) * k), h: Math.max(5, (y1 - y0) * k) };
   });

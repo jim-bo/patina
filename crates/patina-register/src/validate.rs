@@ -1,32 +1,89 @@
-//! Measuring a registration's error at fine resolution.
+//! Measuring a registration's error on tissue the fit did not choose.
 //!
-//! Matched-feature distances (VALIS's rTRE) are measured at the resolution
-//! the features were found at, about 1000 pixels across the slide, so on a
-//! whole slide they say "within 30 µm" even when the alignment is within 5.
-//! This module checks the alignment where it matters: it samples patches of
-//! tissue spread over the fixed slide at close to cell resolution, resamples
-//! the moving slide onto each through the transform, and finds the
-//! remaining shift by normalised cross-correlation. The median and 90th
-//! percentile of those shifts are the expected error the lens shows.
+//! Matched-feature distances (VALIS's rTRE) only say how well the fit
+//! agrees with the features it kept. This module checks the alignment
+//! independently: it samples patches of tissue spread over the fixed slide,
+//! resamples the moving slide onto each through the transform, and finds
+//! the remaining shift by normalised cross-correlation.
+//!
+//! Each patch is tried at several scales, finest first. On one section (or
+//! a restained one) single nuclei match, so the finest scale answers. On
+//! neighbouring sections the nuclei are different cells and only larger
+//! structure (glands, vessels, the tissue's edge) matches, so a coarser
+//! scale does. Coarser scales also search further. A patch that matches at
+//! no scale is not evidence of anything: [`Outcome`] counts it as unknown,
+//! never leaves it out of the median.
 //! (VALIS's micro-registration looks at the same kind of high-resolution
 //! patches to refine its result; here they are only measured.)
 
 use patina_analysis::image::{Bands, read_region};
 use patina_core::{PatinaError, TileSource, Transform, Vec2};
+use serde::{Deserialize, Serialize};
 
+use crate::fit;
 use crate::gray::Gray;
 use crate::nonrigid::local_normalise;
 use crate::preprocess::{self, Modality};
 
 /// One checked patch.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Check {
     /// Patch centre on the fixed slide, level-0 pixels.
-    pub at: Vec2,
+    pub at: [f64; 2],
     /// Remaining shift, microns (or fixed pixels without a pixel size).
     pub error: f64,
     /// Peak normalised cross-correlation, 0..1: how sure the match is.
     pub score: f64,
+    /// The size of a patch pixel, in the unit of `error`: a shift smaller
+    /// than this cannot be told from none.
+    pub resolution: f64,
+}
+
+/// What [`check`] found at the sampled places.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Outcome {
+    /// Places looked at.
+    pub sampled: usize,
+    /// Those where the two slides could be matched.
+    pub patches: Vec<Check>,
+}
+
+/// Fewer matched patches than this say nothing about a slide.
+pub const MIN_PATCHES: usize = 5;
+
+impl Outcome {
+    /// The error that a share `q` of all sampled places is within, `None`
+    /// when too few could be matched to know. Unmatched places count as
+    /// worse than any matched one, and no error is finer than its patch
+    /// could resolve.
+    pub fn quantile(&self, q: f64) -> Option<f64> {
+        if self.patches.len() < MIN_PATCHES {
+            return None;
+        }
+        let mut v: Vec<f64> = self
+            .patches
+            .iter()
+            .map(|c| c.error.max(c.resolution))
+            .collect();
+        v.sort_by(f64::total_cmp);
+        let i = (q * (self.sampled.max(v.len()) - 1) as f64).round() as usize;
+        v.get(i).copied()
+    }
+
+    pub fn median(&self) -> Option<f64> {
+        self.quantile(0.5)
+    }
+
+    /// The typical size of a patch pixel among the matched patches.
+    pub fn resolution(&self) -> f64 {
+        fit::median(
+            &self
+                .patches
+                .iter()
+                .map(|c| c.resolution)
+                .collect::<Vec<_>>(),
+        )
+    }
 }
 
 /// Settings for [`measure`].
@@ -38,7 +95,12 @@ pub struct ValidateOptions {
     pub search: usize,
     /// Patch resolution, microns per pixel (never finer than the slides).
     pub um_per_px: f64,
-    /// Correlation below which a patch is ignored (no shared structure).
+    /// Correlation below which a patch counts as unmatched. Of 3,380
+    /// patches compared with the wrong tissue on purpose (two ORION pairs
+    /// and HTAN SARDANA, neighbouring sections), none scored above 0.194.
+    /// Correlation below which a patch counts as unmatched. Unrelated tissue
+    /// passes it at well under 1 place in 50, and half the places must match
+    /// before an error is given.
     pub min_score: f64,
 }
 
@@ -48,10 +110,93 @@ impl Default for ValidateOptions {
             patch: 160,
             search: 24,
             um_per_px: 1.0,
-            min_score: 0.3,
+            min_score: 0.22,
         }
     }
 }
+
+/// Where the fixed slide's tissue lies, without the holes in it. The check
+/// compares only what is inside: two different tissues can share an outline
+/// (round cores do), and a rough guess lines outlines up on purpose, so an
+/// outline that matches says nothing.
+pub struct Inside {
+    width: usize,
+    height: usize,
+    downsample: f64,
+    tissue: Vec<bool>,
+}
+
+impl Inside {
+    pub fn new(p: &preprocess::Prepared) -> Self {
+        let (width, height) = (p.image.width, p.image.height);
+        // Glass reachable from the slide's border is outside; the rest is a
+        // hole.
+        let mut tissue = vec![true; width * height];
+        let mut open: Vec<(usize, usize)> = (0..width)
+            .flat_map(|x| [(x, 0), (x, height - 1)])
+            .chain((0..height).flat_map(|y| [(0, y), (width - 1, y)]))
+            .collect();
+        while let Some((x, y)) = open.pop() {
+            let i = y * width + x;
+            if p.mask[i] || !tissue[i] {
+                continue;
+            }
+            tissue[i] = false;
+            if x > 0 {
+                open.push((x - 1, y));
+            }
+            if y > 0 {
+                open.push((x, y - 1));
+            }
+            if x + 1 < width {
+                open.push((x + 1, y));
+            }
+            if y + 1 < height {
+                open.push((x, y + 1));
+            }
+        }
+        Self {
+            width,
+            height,
+            downsample: p.downsample,
+            tissue,
+        }
+    }
+
+    fn at(&self, p: Vec2) -> bool {
+        let (x, y) = (p.x / self.downsample, p.y / self.downsample);
+        x >= 0.0
+            && y >= 0.0
+            && (x as usize) < self.width
+            && (y as usize) < self.height
+            && self.tissue[y as usize * self.width + x as usize]
+    }
+
+    /// 1 for the pixels of a `w` x `w` patch that are inside, with everything
+    /// within `rim` pixels of them, 0 for the others.
+    fn patch(&self, w: usize, rim: usize, at: &dyn Fn(f64, f64) -> Vec2) -> Gray {
+        let side = w + 2 * rim;
+        let coord = |i: usize| i as f64 - rim as f64 + 0.5;
+        let raw = Gray::from_fn(side, side, |x, y| {
+            f32::from(u8::from(self.at(at(coord(x), coord(y)))))
+        });
+        let window = 2 * rim + 1;
+        let rows = Gray::from_fn(w, side, |x, y| {
+            (x..x + window).fold(1.0, |m, k| raw.get(k, y).min(m))
+        });
+        Gray::from_fn(w, w, |x, y| {
+            (y..y + window).fold(1.0, |m, k| rows.get(x, k).min(m))
+        })
+    }
+}
+
+/// Reach of the local normalisation, in patch pixels: an edge changes what
+/// is this near to it.
+const SIGMA: f32 = 4.0;
+const RIM: usize = 2 * SIGMA as usize;
+
+/// Least share of a patch that must be inside the tissue to compare it.
+const MIN_INSIDE: f64 = 0.2;
 
 fn process(img: Gray, rgb: Option<(&[f32], usize)>, modality: Modality) -> Gray {
     match (modality, rgb) {
@@ -156,14 +301,15 @@ fn sample_channel(
 }
 
 /// Normalised cross-correlation of the centre of `a` against `b` shifted by
-/// (dx, dy), over a window `margin` pixels in from the edge.
-fn ncc(a: &Gray, b: &Gray, dx: i64, dy: i64, margin: usize) -> f64 {
+/// (dx, dy), over the pixels `inside` in a window `margin` pixels in from
+/// the edge.
+fn ncc(a: &Gray, b: &Gray, inside: &Gray, dx: i64, dy: i64, margin: usize) -> f64 {
     let (w, h) = (a.width, a.height);
     let (mut sa, mut sb, mut saa, mut sbb, mut sab, mut n) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     for y in margin..h - margin {
         for x in margin..w - margin {
             let (bx, by) = (x as i64 + dx, y as i64 + dy);
-            if bx < 0 || by < 0 || bx >= w as i64 || by >= h as i64 {
+            if inside.get(x, y) < 0.99 || bx < 0 || by < 0 || bx >= w as i64 || by >= h as i64 {
                 continue;
             }
             let va = f64::from(a.get(x, y));
@@ -186,15 +332,15 @@ fn ncc(a: &Gray, b: &Gray, dx: i64, dy: i64, margin: usize) -> f64 {
 
 /// Best shift of `b` against `a` within `range`, with sub-pixel refinement,
 /// and its score.
-fn best_shift(a: &Gray, b: &Gray, range: i64, margin: usize) -> (f64, f64, f64) {
+fn best_shift(a: &Gray, b: &Gray, inside: &Gray, range: i64, margin: usize) -> (f64, f64, f64) {
     // Coarse to fine: half resolution first.
-    let (ah, bh) = (a.half(), b.half());
+    let (ah, bh, ih) = (a.half(), b.half(), inside.half());
     let r2 = (range / 2).max(1);
     let m2 = (margin / 2).max(1);
     let mut best = (0i64, 0i64, f64::MIN);
     for dy in -r2..=r2 {
         for dx in -r2..=r2 {
-            let s = ncc(&ah, &bh, dx, dy, m2);
+            let s = ncc(&ah, &bh, &ih, dx, dy, m2);
             if s > best.2 {
                 best = (dx, dy, s);
             }
@@ -205,7 +351,7 @@ fn best_shift(a: &Gray, b: &Gray, range: i64, margin: usize) -> (f64, f64, f64) 
     let mut scores = std::collections::HashMap::new();
     for dy in cy - 2..=cy + 2 {
         for dx in cx - 2..=cx + 2 {
-            let s = ncc(a, b, dx, dy, margin);
+            let s = ncc(a, b, inside, dx, dy, margin);
             scores.insert((dx, dy), s);
             if s > fine.2 {
                 fine = (dx, dy, s);
@@ -228,49 +374,181 @@ fn best_shift(a: &Gray, b: &Gray, range: i64, margin: usize) -> (f64, f64, f64) 
     (fx as f64 + ox, fy as f64 + oy, fine.2)
 }
 
-/// Check `transform` (moving → fixed) at `points` (fixed level-0 pixels).
-pub fn measure(
+/// How much coarser than the finest scale each further try is. The last is
+/// the resolution the features were matched at.
+pub const SCALES: [f64; 5] = [1.0, 2.0, 4.0, 8.0, 12.0];
+
+/// Check `transform` (moving → fixed) at `points` (fixed level-0 pixels),
+/// each at the finest of [`SCALES`] (times `opts.um_per_px`) that matches.
+pub fn check(
     fixed: &dyn TileSource,
     moving: &dyn TileSource,
     transform: &Transform,
+    inside: &Inside,
     points: &[Vec2],
+    modalities: (Modality, Modality),
     opts: &ValidateOptions,
-) -> Result<Vec<Check>, PatinaError> {
-    let (fi, mi) = (fixed.info(), moving.info());
-    let fu = fi.microns_per_pixel.filter(|u| *u > 0.0);
-    let mu = mi.microns_per_pixel.filter(|u| *u > 0.0);
-    let um_px = opts.um_per_px.max(fu.unwrap_or(0.0)).max(mu.unwrap_or(0.0));
-    // Level-0 fixed pixels per patch pixel.
-    let ds_f = fu.map_or(1.0, |u| um_px / u).max(1.0);
-    let ds_m = mu.map_or(ds_f, |u| um_px / u).max(1.0);
-    let w = opts.patch;
-    let fm = preprocess::modality(fixed);
-    let mm = preprocess::modality(moving);
-    let mut out = Vec::new();
-    for &c in points {
-        let half = w as f64 / 2.0;
-        let fmap =
-            |i: f64, j: f64| Some(Vec2::new(c.x + (i - half) * ds_f, c.y + (j - half) * ds_f));
-        let mmap = |i: f64, j: f64| {
-            transform.inverse(Vec2::new(c.x + (i - half) * ds_f, c.y + (j - half) * ds_f))
-        };
-        let (Some(a), Some(b)) = (
-            read_mapped(fixed, fm, w, &fmap, ds_f)?,
-            read_mapped(moving, mm, w, &mmap, ds_m)?,
-        ) else {
-            continue;
-        };
-        let (a, b) = (local_normalise(&a, 4.0), local_normalise(&b, 4.0));
-        let (dx, dy, score) = best_shift(&a, &b, opts.search as i64, opts.search);
-        if score < opts.min_score {
-            continue;
+) -> Result<Outcome, PatinaError> {
+    let one = |p: Vec2| -> Result<Option<Check>, PatinaError> {
+        for k in SCALES {
+            let o = ValidateOptions {
+                um_per_px: opts.um_per_px * k,
+                ..*opts
+            };
+            if let Some(c) = measure_at(fixed, moving, transform, inside, p, modalities, &o)? {
+                return Ok(Some(c));
+            }
         }
-        let px = dx.hypot(dy) * ds_f;
-        out.push(Check {
-            at: c,
-            error: fu.map_or(px, |u| px * u),
-            score,
-        });
+        Ok(None)
+    };
+    let n = crate::gray::threads().clamp(1, points.len().max(1));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut found: Vec<(usize, Check)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..n)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(p) = points.get(i) else {
+                            return Ok::<_, PatinaError>(out);
+                        };
+                        if let Some(c) = one(*p)? {
+                            out.push((i, c));
+                        }
+                    }
+                })
+            })
+            .collect();
+        let mut all = Vec::new();
+        for w in workers {
+            match w.join() {
+                Ok(r) => all.extend(r?),
+                Err(e) => std::panic::resume_unwind(e),
+            }
+        }
+        Ok::<_, PatinaError>(all)
+    })?;
+    found.sort_by_key(|(i, _)| *i);
+    Ok(Outcome {
+        sampled: points.len(),
+        patches: found.into_iter().map(|(_, c)| c).collect(),
+    })
+}
+
+/// Level-0 pixels per patch pixel of the fixed and the moving slide, and the
+/// size of a patch pixel in the error's unit.
+fn sizes(
+    fixed: &dyn TileSource,
+    moving: &dyn TileSource,
+    opts: &ValidateOptions,
+) -> (f64, f64, f64) {
+    let mpp = |s: &dyn TileSource| s.info().microns_per_pixel.filter(|u| *u > 0.0);
+    match (mpp(fixed), mpp(moving)) {
+        (Some(f), Some(m)) => {
+            let um = opts.um_per_px.max(f).max(m);
+            (um / f, um / m, um)
+        }
+        // Without both pixel sizes `um_per_px` counts fixed pixels.
+        _ => {
+            let d = opts.um_per_px.max(1.0);
+            (d, d, d)
+        }
     }
-    Ok(out)
+}
+
+/// What of the patch around `c` can be compared, `None` when it is too
+/// little.
+fn comparable(inside: &Inside, c: Vec2, ds_f: f64, opts: &ValidateOptions) -> Option<Gray> {
+    let half = opts.patch as f64 / 2.0;
+    let at = |i: f64, j: f64| Vec2::new(c.x + (i - half) * ds_f, c.y + (j - half) * ds_f);
+    let patch = inside.patch(opts.patch, RIM, &at);
+    // Only the middle is compared; the rest is room to shift.
+    let (lo, hi) = (opts.search, opts.patch - opts.search);
+    let n: f64 = (lo..hi)
+        .flat_map(|y| (lo..hi).map(move |x| (x, y)))
+        .map(|(x, y)| f64::from(patch.get(x, y)))
+        .sum();
+    (n >= MIN_INSIDE * ((hi - lo) * (hi - lo)) as f64).then_some(patch)
+}
+
+/// Whether there is enough tissue around `c` to compare there at all. The
+/// very edge of the tissue cannot be checked.
+pub fn can_check(
+    fixed: &dyn TileSource,
+    moving: &dyn TileSource,
+    inside: &Inside,
+    c: Vec2,
+    opts: &ValidateOptions,
+) -> bool {
+    comparable(inside, c, sizes(fixed, moving, opts).0, opts).is_some()
+}
+
+/// The remaining shift at one place and one scale, `None` when the slides
+/// do not match there.
+pub fn measure_at(
+    fixed: &dyn TileSource,
+    moving: &dyn TileSource,
+    transform: &Transform,
+    inside: &Inside,
+    c: Vec2,
+    (fm, mm): (Modality, Modality),
+    opts: &ValidateOptions,
+) -> Result<Option<Check>, PatinaError> {
+    let (ds_f, ds_m, unit) = sizes(fixed, moving, opts);
+    let w = opts.patch;
+    let half = w as f64 / 2.0;
+    let at = |i: f64, j: f64| Vec2::new(c.x + (i - half) * ds_f, c.y + (j - half) * ds_f);
+    let Some(inside) = comparable(inside, c, ds_f, opts) else {
+        return Ok(None);
+    };
+    let fmap = |i: f64, j: f64| Some(at(i, j));
+    let mmap = |i: f64, j: f64| transform.inverse(at(i, j));
+    let Some(a) = read_mapped(fixed, fm, w, &fmap, ds_f)? else {
+        return Ok(None);
+    };
+    let Some(b) = read_mapped(moving, mm, w, &mmap, ds_m)? else {
+        return Ok(None);
+    };
+    let (a, b) = (local_normalise(&a, SIGMA), local_normalise(&b, SIGMA));
+    let (dx, dy, score) = best_shift(&a, &b, &inside, opts.search as i64, opts.search);
+    // A best match at the edge of the search is one that lies beyond it.
+    let edge = opts.search as f64 - 1.0;
+    if score < opts.min_score || dx.abs() >= edge || dy.abs() >= edge {
+        return Ok(None);
+    }
+    Ok(Some(Check {
+        at: [c.x, c.y],
+        error: dx.hypot(dy) * unit,
+        score,
+        resolution: unit,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Places that did not match count as worse than all that did.
+    #[test]
+    fn unmatched_places_make_the_error_unknown() {
+        let outcome = |sampled, matched: usize| Outcome {
+            sampled,
+            patches: (0..matched)
+                .map(|i| Check {
+                    at: [0.0; 2],
+                    error: 1.0 + i as f64,
+                    score: 1.0,
+                    resolution: 0.5,
+                })
+                .collect(),
+        };
+        assert_eq!(outcome(40, 0).median(), None);
+        assert_eq!(outcome(0, 0).median(), None);
+        assert_eq!(outcome(4, 4).median(), None, "too few to tell");
+        assert_eq!(outcome(40, 15).median(), None);
+        assert!(outcome(40, 25).median().is_some());
+        assert_eq!(outcome(40, 25).quantile(0.9), None);
+        assert!(outcome(40, 40).quantile(0.9) > outcome(40, 40).median());
+    }
 }

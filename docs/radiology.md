@@ -27,21 +27,48 @@ see [the catalog page](reference/catalog.md).
 
 ### In the browser and on a phone
 
-A project's page lists the radiology studies in its DICOM archive (stored with
-STOW-RS or pulled from IDC, see [the DICOM server](dicom-server.md)) above its
-slides. A study opens at `#/projects/P/studies/STUDY` (add `?series=UID` for
+A project's page shows the studies in its DICOM archive (stored with STOW-RS
+or pulled from IDC, see [the DICOM server](dicom-server.md)) with its slides,
+patient by patient; see [Scans and slides together](#scans-and-slides-together).
+A study opens at `#/projects/P/studies/STUDY` (add `?series=UID` for
 one series). The server sends each slice already decoded, so every transfer
 syntax the server reads shows, and the pixels are the same as the desktop's
 (the browser check compares them byte for byte).
 
 `#radiology=idc:<CRDC series UUID>&slice=N` opens one public IDC series read
 straight from the bucket, first showing slice N (from 0, in patient order). Add
-`&window=W,L` to start with a window W wide centred on L.
+`&window=W,L` to start with a window W wide centred on L. On a view-only site
+that lists the series the link goes to `#/projects/P/scans/UUID`, in the
+patient's project.
 
 Slices load six at a time, always the not-yet-loaded slice nearest the one on
 screen, so after a fast scroll the slice you stop on comes next. The browser
 keeps up to 256 MB of decoded slices (about 500 CT slices); past that the ones
 farthest from the slice shown are dropped and fetched again when you come back.
+
+### Scans and slides together
+
+In the browser a scan and a slide open in the same viewer, with the same name,
+tasks, card, strip of images and zoom buttons around them.
+
+- The project page groups images by patient. A slide's patient is its `Case`; a
+  scan's is its DICOM Patient ID. A slide without a case goes with a scan
+  whose Patient ID its name starts with. A Patient ID that no slide carries is
+  not shown.
+- The switch beside the name (above the tasks on a phone) goes between the
+  patient's kinds of image, **CT | H&E** say. Both stay open, so each comes back at
+  the slice, zoom and contrast it was left at. **X** goes to the next kind.
+- The last button of the switch, or **\\**, shows a scan and a slide side by side (one above
+  the other on a phone), at `#/projects/P/slides/S?with=study:UID` or
+  `?with=idc:UUID`. Each moves on its own: Patina does not know where on the
+  scan the slide was cut.
+- Over a scan scrolling moves through slices and dragging sets the contrast;
+  over a slide scrolling zooms. **Scroll** and **Drag** by the zoom buttons
+  (**Swipe** on a phone) switch either to what the other does, and a hint says so
+  the first time. The browser remembers the choice.
+
+Drawing, cells and review are for slides only so far. The desktop app shows
+one at a time.
 
 ## Moving around
 
@@ -57,7 +84,7 @@ The controls follow the OHIF viewer that the Imaging Data Commons uses.
 | Double-click, or **Fit** | Fit the image to the view |
 | The bar on the right | Jump to a slice |
 | Touch: one finger up or down | Move through slices |
-| Touch: **W/L** on, then one finger | Window/level |
+| Touch: **Swipe** set to **Contrast** (**W/L** on the desktop), then one finger | Window/level |
 | Touch: two fingers | Pinch to zoom, move to pan |
 
 Over a network the slices next to the one shown come first, then every
@@ -67,13 +94,13 @@ shown, with a note saying which ("Loading slice 60, showing 57").
 **Window** presets for CT are the OHIF ones: Soft tissue (W 400, L 40), Lung
 (1500, −600), Liver (150, 90), Bone (2500, 480) and Brain (80, 40). **Default**
 is the window stored in the file and **Auto** spans the 1st to 99th percentile
-of the slice. **Invert** shows black on white. **Overlay** hides or shows the
-corner text.
+of the slice. **Invert** (**Black on white** in the browser) turns the greys
+round. **Overlay** (**Text in the corners**) hides or shows the corner text.
 
 The corners show the modality, series description and body part; the slice
 number, its position in mm, the slice thickness and the image size; the
 window and zoom; and, under the pointer, the value in Hounsfield units (CT).
-Patient names, IDs and dates are never read.
+Patient names, IDs and dates are never drawn over the image.
 
 ## For agents and scripts
 
@@ -81,6 +108,8 @@ Every control is a command, so the same view can be driven over MCP or with
 `--automation` scripts: `series.open`, `series.state`, `series.slice`,
 `series.window`, `series.invert`, `series.zoom`, `series.choose`,
 `series.probe` (the value at a pixel), `series.overlay`,
+`series.show` (beside, over or behind the open slide, in the browser),
+`series.gestures` (what scrolling, dragging and swiping do),
 `series.touch-window`, `series.rendered` (a hash of the slice as shown, to
 compare builds) and `series.close`. `series.open` takes `path` (files on
 disk), `project` and `study` (a server's archive) or `source: "idc:<uuid>"`,
@@ -109,6 +138,9 @@ screenshot chest-lung.png
 - `node e2e/radiology/series.mjs` opens a real IDC CT study (6 series, 583
   images) on a fresh server at laptop and phone sizes, works every control,
   swipes, pinches and compares three rendered slices with the desktop app's.
+- `node e2e/radiology/together.mjs SNAPSHOT` works the project page, the
+  switch, side by side and the scroll and drag choices on a copy of the
+  view-only site, at both sizes.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,
   fast scrolling to the end and back before slices load, flicking back and
   forth, zoom, pan, window drags, presets and the corner text on a throttled

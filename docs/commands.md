@@ -82,7 +82,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `compare.link` | Link panes | yes |  |  | Choose how panes follow the pane being moved, and turn the shared cursor on or off. |
 | `compare.nudge` | Nudge pane | yes |  |  | Shift a pane's offset in microns (offset link, or a correction on top of a registration). |
 | `compare.overlay` | Registered overlay | yes |  |  | Draw another slide over pane 0 through a registration (warped for non-rigid), with an opacity. |
-| `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with the expected error on its rim. |
+| `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with how far to trust the alignment on its rim. |
 | `compare.lens-split` | Lens: split |  |  |  | A split lens: the other slide in the right half, the pane's own in the left. |
 | `compare.lens-off` | Lens off (compare) |  |  |  | Hide the registered-image lens. |
 | `compare.lens` | Registered-image lens | yes |  |  | Show a lens over the pane under the pointer: the other slide (the second one over the main slide, the main one over any other pane), a split view, or a magnifier. Pin it with `at` and `pane` for screenshots. |
@@ -385,12 +385,12 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `registration.run-similarity` | Register panes (rigid) |  |  |  | Align pane 1's slide onto pane 0's: features, RANSAC and a similarity transform (VALIS's rigid step). |
 | `registration.run-non-rigid` | Register panes (non-rigid) |  |  |  | Align pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS). |
-| `registration.run` | Register slides | yes |  |  | Start an automatic registration in the background; poll registration.status. The result is saved in the project with its expected error. |
-| `registration.status` | Registration status | yes | yes |  | The running or last registration: state, registration id, median and p90 error in microns. |
-| `registration.list` | Registrations | yes | yes |  | Every registration in the project with its slides, method, kind and expected error. |
+| `registration.run` | Register slides | yes |  |  | Start an automatic registration in the background; poll registration.status. The result is saved in the project with a status: verified (with its error), not_verified or failed. |
+| `registration.status` | Registration status | yes | yes |  | The running or last registration: state, registration id, status (verified, not_verified, failed) and, only when verified, the median and p90 error in microns. fit_residual_um is how closely the fit follows its own points, not an error. |
+| `registration.list` | Registrations | yes | yes |  | Every registration in the project with its slides, method, kind, status and, only when verified, its error in microns. |
 | `registration.delete` | Delete registration | yes |  |  | Delete a registration from the project. |
 | `registration.landmark-mode` | Place landmarks |  |  |  | Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. |
-| `registration.add-landmark` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns. |
+| `registration.add-landmark` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns: how closely the fit follows these points, not its error elsewhere. |
 | `registration.remove-landmark` | Remove landmark pair | yes |  |  | Remove a landmark pair by index and refit. |
 | `registration.import` | Import registration | yes |  |  | Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON). |
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
@@ -445,6 +445,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `series.invert` | Invert series | yes |  |  | Show the series black on white, or back. |
 | `series.zoom` | Zoom series | yes |  |  | Zoom the slice view: fit it, set a zoom (1 = fit) or multiply by a factor. |
 | `series.overlay` | Series overlay | yes |  |  | Show or hide the corner text (slice, location, window) over the image. |
+| `series.show` | Show series with slide | yes |  |  | Web viewer: which of the open series and the open slide is on screen. Both stay open where they were, each with its own place, zoom and contrast. Side by side they move on their own: the scan and the slide are not aligned. |
+| `series.gestures` | Series mouse and touch | yes |  |  | What scrolling, dragging and swiping do over a series, for every series opened in this window: as in a radiology viewer (the default), or as on a slide (zoom and move). What is left out stays as it is. |
 | `series.touch-window` | Touch window/level | yes |  |  | On a touch screen, make one finger set window/level (on) or move through slices (off, the default). |
 | `series.rendered` | Rendered slice | yes | yes |  | A slice as shown with the current window and invert, at its own size: a hash of its 8-bit pixels (to compare builds) and optionally a PNG. |
 | `series.choose` | Choose series | yes |  |  | Show another series found at the opened path (see the state's series list). |
@@ -557,6 +559,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
 | `view.insets` | Set covered edges | yes |  |  | Say how much of the canvas's edges a page's own panels cover, in screen points (CSS pixels in a browser); sides left out are 0. Fitting the slide, going to an annotation, region or cell, the compare panes, the overview map and the scale bar then use the uncovered part. Kept for this window until set again. |
+| `view.scroll` | Scrolling over a slide | yes |  |  | What scrolling does over a slide: zoom at the pointer, or move the slide. Pinching, and scrolling with Ctrl or Cmd held, always zoom. Kept for this window until set again. |
 | `view.mode` | Viewer mode | yes |  |  | Switch what the Viewer does with the open slide, as its task tabs do: slide (Look: annotations, cells and channels), annotate (drawing tools, classes and the list of shapes), explore (Cells: types, gates, selections, populations and plots), compare (linked panes side by side, with the project's slides to drag into them), review (work through the cases handed to you) or figure (Figure mode). Leaving a mode closes its panes and panels. go.where reports the mode. |
 | `view.detections` | Show detections |  |  |  | Show or hide detected nuclei and cells. |
 | `view.fill-detections` | Fill detections |  |  |  | Fill detections with their class colour. |

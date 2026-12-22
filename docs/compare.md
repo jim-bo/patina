@@ -4,7 +4,7 @@ Phase 7 lets you look at several slides at once and line them up: an H&E
 beside its IHC or multiplex section, two channel sets of one image, or a
 re-scan. Panes move together through a link; a registration says exactly how
 one slide's pixels map onto another's; a registered slide can be drawn over
-the main one, or seen through a lens with its expected error on the rim.
+the main one, or seen through a lens with how far to trust the alignment on the rim.
 Everything is a registry command, so scripts and AI agents (MCP) can do all
 of it. The design and the research behind it are in
 [reference/viewer-research/](reference/viewer-research/README.md).
@@ -55,7 +55,7 @@ drives; the others follow, so there are no feedback loops):
 
 **Shared cursor** (`compare.link {"cursor": true}`) draws the pointer's
 matching position in every other pane. Each pane's header shows its slide,
-the link mode and, when registered, the expected error. Panes do not rotate:
+the link mode and, when registered, how far to trust it. Panes do not rotate:
 a registered follower shows the right place at the right scale but keeps
 north up; the overlay and the lens show the rotation.
 
@@ -63,26 +63,45 @@ north up; the overlay and the lens show the rotation.
 
 A registration maps level-0 pixels of a **moving** slide onto a **fixed**
 slide. It is stored in the project (`registration` table: slides, transform,
-method, landmarks, expected error, author, revision), so synced panes,
+method, landmarks, status, error, author, revision), so synced panes,
 overlays and the lens reuse it, and it survives reopening the project.
 Transforms are affine (rigid, similarity or full affine) or a warp: an
 affine plus a smooth displacement field on a coarse grid (non-rigid).
 Registrations chain: two slides registered to the same reference link to
 each other through it.
 
+Every registration has a **status**, and only a verified one carries an error:
+
+| Status | Meaning |
+| --- | --- |
+| `verified` | An independent check matched the tissue in at least half of the places it looked at; the error is what it measured |
+| `not_verified` | No error is known. Too few places matched, the result is non-rigid (a warp is fitted to the same detail the check reads), or it comes from landmarks or an import |
+| `failed` | The slides could not be matched. What is saved is a rough guess, and no distance is given |
+
+An unknown error is saved as unknown, never as 0. Registrations saved by
+older versions with nothing checked read as not verified. Between two slides
+Patina uses the newest registration, and a failed one only when there is no
+other. `fit_residual_um` is how closely a fit follows its own points: it is
+not an error.
+
 Three ways to make one:
 
 - **Landmarks.** **Compare > Place landmarks**, then click a point in pane 0
   and the same point in another pane; repeat. One pair fits a translation,
   two a similarity, three or more an affine. Each landmark shows its
-  residual in microns, and the median residual becomes the expected error
-  (from the fourth pair, when it means something).
+  residual in microns; the median is saved as the fit residual (from the
+  fourth pair, when it means something). The status stays not verified, as
+  nothing but the landmarks themselves was compared.
   `registration.add-landmark {"fixed_px": [x, y], "moving_px": [x, y]}`
   does the same for agents.
 - **Automatic.** **Compare > Register panes (rigid)** or **(non-rigid)**, or
   `registration.run {"method": "similarity" | "rigid" | "affine" |
   "non_rigid"}`. It runs in the background (seconds for rigid, 10 to 30 s for
-  non-rigid); poll `registration.status`. See below for how it works.
+  non-rigid); poll `registration.status`, or call the `wait` tool. The result
+  is saved whatever is on screen by then. When the slides cannot be matched
+  the non-rigid step is not run, as it would bend tissue into a convincing
+  wrong answer; `"continue_anyway": true` runs it all the same, and the
+  result stays failed. See below for how it works.
 - **Import.** `registration.import` reads landmark CSVs
   (`moving_x,moving_y,fixed_x,fixed_y`, level-0 pixels, as written by
   `scripts/make-registration-pairs.py`) and Patina's own JSON (a transform or
@@ -114,9 +133,11 @@ with `"at": [x, y]` and `"pane"` for screenshots. Modes:
 - **magnifier:** the pane's own slide magnified (2 to 16 x).
 
 No fisheye: pathologists rejected it for distorting cell shape. The rim
-shows the slide's name and the registration's expected error, with a plain
-reading: "cell level" up to 5 µm, "a few cells" up to 30 µm, "region level
-only" beyond. A cell is about 10 µm across.
+shows the slide's name and how far to trust the alignment. A verified one
+gives its error with a plain reading: "cell level" up to 5 µm, "a few cells"
+up to 30 µm, "region level only" beyond (a cell is about 10 µm across). Any
+other says "not verified" or "alignment failed", and a failed one turns the
+rim red.
 
 ## How automatic registration works
 
@@ -148,16 +169,20 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    Gaussian regularisation and a confidence weight, so regions with no
    structure in one stain (fat in DAPI) follow their neighbours. If the
    field makes matched features worse, the rigid result is kept.
-5. **Expected error.** VALIS reports the distance between matched features
-   (rTRE). Those are found at about 1000 pixels across the slide, so on a
-   whole slide they overstate the error several times over (30 µm reported
-   for a 5 µm alignment on the demo pair). Patina also checks 24 tissue
-   patches spread over the slide at near-cell resolution (about 1/12 of the
-   matching pixel size, never finer than the slides), finds the remaining
-   shift in each by normalised cross-correlation, and reports their median
-   and 90th percentile. Both numbers are kept in the registration's details.
-   For non-rigid results the check is optimistic, because the field was fitted to the same
-   images (below).
+5. **The check.** VALIS reports the distance between matched features (rTRE).
+   That is how well the fit follows its own points, so Patina keeps it only as
+   the fit residual. To measure the error it looks at 40 places spread over
+   the tissue and finds the shift left in each by normalised
+   cross-correlation. Every place is tried at five scales, from near-cell
+   resolution to 12 times coarser: the same section matches at the finest,
+   neighbouring sections, which share layers and glands but not nuclei, at the
+   coarser ones. The finest scale that matches counts, and no place reports
+   less than its own pixel size. Places that match at no scale count as worse
+   than all that do, so the median is known only when at least half match, and
+   the 90th percentile when 90% do. Only what lies inside
+   the tissue's outline is compared, as different tissues can share an
+   outline (round cores do), so the very edge of the tissue is not checked.
+   Black fill around an aligned slide is not taken for tissue.
 
 ### Accuracy on the Orion CRC01 pairs
 
@@ -168,22 +193,46 @@ landmark pairs. True error against those landmarks (for the same-section
 pairs, against the identity at the landmarks' positions), with the defaults
 (`cargo test -p patina-register --test orion`, on a 4-core container):
 
-| Pair | Method | Target | True median | True p90 | Reported (patch check) | Time |
+| Pair | Method | Target | True median | True p90 | Reported | Time |
 | --- | --- | --- | --- | --- | --- | --- |
-| Tile (0.325 µm/px), H&E ← warped H&E | non-rigid | 0.65 µm | 0.03 µm | 0.04 µm | 0.01 µm | 16 s |
-| Tile, IF ← warped H&E | non-rigid | 1.3 µm | 0.56 µm | 1.21 µm | 0.04 µm | 16 s |
-| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.57 µm | 0.70 µm | 0.62 µm | 1 s |
-| Whole slide (10.4 µm/px), H&E ← warped H&E | non-rigid | 20.8 µm | 0.88 µm | 2.4 µm | 0.45 µm | 12 s |
-| Whole, IF ← warped H&E | non-rigid | 41.6 µm | 1.14 µm | 5.3 µm | 0.52 µm | 12 s |
-| Whole, IF ← H&E (same section) | similarity | 20.8 µm | 1.50 µm | 2.0 µm | 1.28 µm | 1 s |
+| Tile (0.325 µm/px), H&E ← warped H&E | non-rigid | 0.65 µm | 0.03 µm | 0.04 µm | not verified | 16 s |
+| Tile, IF ← warped H&E | non-rigid | 1.3 µm | 0.56 µm | 1.21 µm | not verified | 16 s |
+| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.57 µm | 0.70 µm | 0.60 µm | 1 s |
+| Whole slide (10.4 µm/px), H&E ← warped H&E | non-rigid | 20.8 µm | 0.88 µm | 2.4 µm | not verified | 12 s |
+| Whole, IF ← warped H&E | non-rigid | 41.6 µm | 1.14 µm | 5.3 µm | not verified | 12 s |
+| Whole, IF ← H&E (same section) | similarity | 20.8 µm | 1.50 µm | 2.0 µm | 10.4 µm (one pixel) | 1 s |
 
 Targets are from the script's `pairs.json`: two pixels for the synthetic
 warps, 2 µm for the same section. The same-section "truth" is the released
 H&E's own registration (PALOM), so errors there include PALOM's. Worst
 landmarks: 93 µm (whole, H&E) and 138 µm (whole, IF), both in fat at the
-tissue edge, where there is little to match. The patch check agrees with the
-truth for rigid results (0.62 vs 0.57, 1.28 vs 1.50, demo 5.2 vs 5.1 µm) and
-is low for non-rigid ones, as noted.
+tissue edge, where there is little to match. The whole-slide
+pair cannot report less than its 10.4 µm pixels.
+
+### Neighbouring sections and wrong alignments
+
+HTAN SARDANA (public, NCI Imaging Data Commons, CC BY 4.0) has an H&E of a
+section next to its multiplex one, already aligned by its authors. At
+1.3 µm/px, from an unaligned start, the similarity fit lands a median 4.4 µm
+from theirs. The check matches 26 of 40 places and reports 28 µm: the
+sections themselves differ, so it reads high rather than low. The non-rigid
+step makes this pair worse (11.5 µm from theirs), which is why a warp is never
+called verified.
+
+Shifts put in on purpose, as measured by the check on the places that match:
+
+| Shift | Orion whole (same section) | SARDANA (neighbouring) |
+| --- | --- | --- |
+| 20 µm | 19 µm | 24 µm |
+| 60 µm | 58 µm | 61 µm |
+| 170 µm | 169 µm | 171 µm |
+| 400 µm | 398 µm | 400 µm |
+| 800 µm and more | no place matches | 0 or 1 of 26 places match: no error given |
+
+Of 3,380 patches compared with the wrong tissue on purpose, 4 passed the
+check's cut-off; half the places must pass before an error is given. A
+mirrored slide fails with no error given, and so did all 7 pairs of round
+cores cut from separate parts of the SARDANA H&E.
 
 **Not compared with VALIS's own numbers yet.** Running VALIS needs Java
 (Bio-Formats), libvips and PyTorch, which this container could not install;
@@ -203,10 +252,10 @@ skip without them, and CI runs the synthetic tests instead.
 | `compare.link` | `mode` (`off`, `screen`, `physical`, `offset`, `registered`), `cursor` | compare state |
 | `compare.nudge` | `pane`, `dx_um`, `dy_um`, `reset` | compare state |
 | `compare.state` | | layout, panes (centre in pixels and microns, zoom, offset, display), link, overlay, lens, registrations, running job |
-| `registration.run` | `fixed`, `moving`, `method`, `non_rigid_dim` | `{"state": "running"}` |
-| `registration.status` | | state, registration id, `error_um`, `error_p90_um`, notes |
-| `registration.list` / `registration.delete` | `registration` | registrations with error and details |
-| `registration.add-landmark` | `fixed_px`, `moving_px`, optional `fixed`, `moving`, `registration` | model, residuals in µm, error |
+| `registration.run` | `fixed`, `moving`, `method`, `non_rigid_dim`, `continue_anyway` | `{"state": "running"}` |
+| `registration.status` | | state, registration id, `status`, `trust`, `error_um` and `error_p90_um` (verified only), `fit_residual_um`, notes |
+| `registration.list` / `registration.delete` | `registration` | registrations with status, error and details |
+| `registration.add-landmark` | `fixed_px`, `moving_px`, optional `fixed`, `moving`, `registration` | model, residuals in µm, status |
 | `registration.remove-landmark` | `registration`, `index` | as above |
 | `registration.import` / `registration.export` | `path`, `format` / `registration`, `path` | registration id |
 | `compare.overlay` | `slide`, `registration`, `opacity`, `visible`, `remove` | compare state |
@@ -221,7 +270,8 @@ wait on `registration.status`, `compare.link registered`, `compare.overlay`,
 ## Testing
 
 - `crates/patina-register/tests/synthetic.rs`: rotations, a non-rigid bump,
-  landmark fits and the demo pair, against known transforms. Runs in CI.
+  landmark fits, the demo pair, slides that do not match, shifts put in on
+  purpose and black fill, against known transforms. Runs in CI.
 - `crates/patina-register/tests/orion.rs`: the table above; skipped
   without the Orion pairs.
 - `crates/patina-project/tests/store.rs`: registrations saved, revised,

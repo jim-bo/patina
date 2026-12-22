@@ -150,43 +150,97 @@ export function isOn(id) {
   return !!viewer.page?.commands?.find((c) => c.id === id)?.on;
 }
 
-/// Show `slide` of `project` (on this server), at `view` if given.
-/// Open a series in the slice viewer: a study in a project's DICOM archive
-/// on this server, or another source (`idc:<uuid>`). Resolves once the
-/// series is listed and its first slice is on screen.
-/// `index` is a URL of the series' slice headers that the site keeps (the
-/// view-only site has them for the IDC series it links to); `slice` the
-/// slice to show first, `window` the [width, centre] to show it with.
-export async function openSeries({ project, study, series, source, index, slice, window: wl }) {
-  const patina = window.patina;
-  const args = source ? { source, ...(index ? { index } : {}) } : { project, study, ...(series ? { series } : {}) };
-  if (Number.isInteger(slice)) args.slice = slice;
-  await run("series.open", args);
-  for (let i = 0; i < 1200; i++) {
-    const s = patina.page()?.series;
+const page = () => window.patina.page();
+const pause = () => new Promise((r) => setTimeout(r, 50));
+
+/// The scan the viewer holds: its route key, project, and the last link
+/// (key, series, slice, window) it was opened or moved by.
+let held = null;
+let want = null;
+let working = null;
+
+/// Show what the address asks for: `slide` of `project` (at `view` if
+/// given), a scan, or both side by side. A scan is { key, open } with
+/// `open` what series.open takes, and `link`, `slice` and `window` from the
+/// address. Both stay open underneath, so flipping between a patient's scan
+/// and slide is instant and each keeps its place. Asked again before it is
+/// done, it goes straight to the newest.
+export function show(what) {
+  want = what;
+  working ??= (async () => {
+    try {
+      let done = null;
+      while (done !== want) {
+        done = want;
+        await settle(done).catch((e) => {
+          if (done === want) throw e;
+        });
+      }
+    } finally {
+      working = null;
+    }
+  })();
+  return working;
+}
+
+async function settle(w) {
+  if (held && held.project !== w.project) {
+    if (page()?.series) await run("series.close");
+    held = null;
+  }
+  const mode = w.slide ? (w.scan ? "beside" : "hidden") : "only";
+  // Two slides being compared give way to a scan.
+  if (w.scan && page()?.mode === "compare") await run("compare.layout", { rows: 1, cols: 1 });
+  const slideIsOpen = () => {
+    const p = page();
+    return !!p?.slide && p.place?.slide === w.slide && p.place?.project === w.project && !p.place?.browser;
+  };
+  const holds = () => !!(held && page()?.series);
+  if (w.scan && !(holds() && held.key === w.scan.key && held.series === w.scan.series)) {
+    await run("series.open", { ...w.scan.open, show: mode });
+    held = { key: w.scan.key, series: w.scan.series, project: w.project, link: w.scan.link };
+  } else if (w.scan) {
+    await run("series.show", { mode });
+    // A link to a slice of the scan already open.
+    if (w.scan.link !== held.link) {
+      held.link = w.scan.link;
+      if (w.scan.slice != null) await run("series.slice", { index: w.scan.slice });
+    } else w.scan.window = null;
+  }
+  if (w.slide) {
+    // Until another slide arrives the scan stays: it then steps aside.
+    if (!slideIsOpen()) await openSlide(w, slideIsOpen);
+    if (want !== w) return;
+    if (holds()) await run("series.show", { mode });
+    for (let i = 0; i < 100 && !page()?.place?.view; i++) await pause();
+    if (w.view) await run("view.set", { center: [w.view[0], w.view[1]], zoom: w.view[2] });
+  }
+  if (w.scan) await firstSlice(w);
+}
+
+/// Wait until the scan's series are listed and a slice is on screen.
+async function firstSlice(w) {
+  let wl = w.scan.window;
+  for (let i = 0; i < 1200 && want === w; i++) {
+    const s = page()?.series;
     if (wl && s && !s.opening && !s.error) {
       await run("series.window", { width: wl[0], center: wl[1] });
       wl = null;
     }
     if (s && !s.opening && (s.loaded > 0 || s.error)) break;
-    if (!s && i > 40) throw new Error("the series could not be opened");
-    await new Promise((r) => setTimeout(r, 50));
+    if (!s && i > 40) {
+      held = null;
+      throw new Error("the scan could not be opened");
+    }
+    await pause();
   }
 }
 
-export async function openSlide(project, slide, view) {
-  const patina = window.patina;
-  const now = patina.page()?.place || {};
-  if (now.project !== project) {
-    await run("server.open-project", { server: location.origin, project });
+async function openSlide(w, there) {
+  if (page()?.place?.project !== w.project) {
+    await run("server.open-project", { server: location.origin, project: w.project });
   }
-  const cur = patina.page()?.place || {};
-  if (cur.slide !== slide || cur.browser) await run("project.open-slide", { slide });
-  await patina.call("wait", {});
-  // Opening finishes in the background on the web: set the view once the
-  // slide is drawn.
-  for (let i = 0; i < 600 && !(patina.page()?.slide && patina.page()?.place?.view); i++) {
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  if (view) await run("view.set", { center: [view[0], view[1]], zoom: view[2] });
+  await run("project.open-slide", { slide: w.slide });
+  // Opening finishes in the background on the web.
+  for (let i = 0; i < 600 && !there() && want === w; i++) await pause();
 }
