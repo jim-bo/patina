@@ -2641,6 +2641,21 @@ impl crate::notes::NotesHost for State {
         Ok(v["id"].as_str().unwrap_or_default().to_owned())
     }
 
+    fn agent_views(&self) -> Result<Option<serde_json::Value>, String> {
+        let Some((p, server)) = self
+            .project
+            .as_ref()
+            .and_then(|p| Some((p, p.server.as_ref()?)))
+        else {
+            return Ok(None);
+        };
+        let Some(open) = &p.open else { return Ok(None) };
+        server
+            .slide_views(&p.id, &open.slide, crate::notes::LOOKED_CELLS)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    }
+
     fn request_notes_file(&mut self, kind: &'static str) {
         self.analysis_file = Some(kind.to_owned());
     }
@@ -5825,6 +5840,28 @@ impl ViewerApp {
                     ui.weak(format!("{}, {}", a.describe(), short_time(&a.at)));
                 }
                 ui.weak("A suggestion only: it answers nothing below.");
+                // A server records where agents looked; a library doesn't.
+                if self.state.project.as_ref().is_some_and(|p| p.is_remote()) {
+                    let mut on = self
+                        .state
+                        .slide
+                        .as_ref()
+                        .is_some_and(|s| s.notes.show_trail);
+                    let steps: Vec<String> = crate::notes::LOOKED_STEPS
+                        .iter()
+                        .map(|s| s.2.to_owned())
+                        .collect();
+                    if ui
+                        .checkbox(&mut on, "Show where agents looked")
+                        .on_hover_text(format!(
+                            "Shades every part of the slide an agent has seen, darkest where it zoomed in most ({}). No shade: nobody looked.",
+                            steps.join("; ")
+                        ))
+                        .changed()
+                    {
+                        run = Some(("notes.trail", serde_json::json!({ "on": on })));
+                    }
+                }
             });
             ui.add_space(4.0);
         }
@@ -7237,7 +7274,7 @@ impl ViewerApp {
             &opts,
         );
         if !st.hidden.contains(&Layer::Notes)
-            && (!s.notes.set.notes.is_empty() || s.notes.focus.is_some())
+            && (!s.notes.set.notes.is_empty() || s.notes.focus.is_some() || s.notes.show_trail)
         {
             let to_screen = |p: [f64; 2]| {
                 let q = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);

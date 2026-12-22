@@ -580,6 +580,13 @@ impl ServerStore {
         self.req("GET", "/my-work", None)
     }
 
+    /// `GET .../slides/{s}/views`: where agents have looked, as cells
+    /// (`grid` along the long edge) with the finest zoom of each.
+    pub fn slide_views(&self, project: &str, slide: &str, grid: usize) -> Result<Value> {
+        let base = Self::s(project, slide);
+        self.req("GET", &format!("{base}/views?grid={grid}"), None)
+    }
+
     /// `GET /projects/{p}/workflows`, or one workflow in full.
     pub fn workflows(&self, project: &str, workflow: Option<&str>) -> Result<Value> {
         let base = format!("{}/workflows", Self::p(project));

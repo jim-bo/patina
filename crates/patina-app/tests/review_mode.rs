@@ -522,6 +522,39 @@ fn review_mode_on_a_server_with_a_second_checker() {
             .query_by_label("Scanner serials count as identifiers.")
             .is_some()
     );
+    // An agent looked at part of the slide and triaged it: she can see
+    // where it looked, and it is off until she asks.
+    let post = |path: &str, body: Value| {
+        ureq::post(format!("{url}/api/v1/projects/{project}/{path}"))
+            .header("authorization", format!("Bearer {}", owner.token()))
+            .header("content-type", "application/json")
+            .header("x-patina-agent", "1")
+            .send(body.to_string())
+            .unwrap()
+    };
+    // The left half from afar, and a corner of it closer.
+    for region in [[0, 0, 60000, 80000], [0, 0, 20000, 20000]] {
+        post(
+            &format!("slides/{}/region", slides[0]),
+            json!({"region": region, "max_size": 1000}),
+        );
+    }
+    post(
+        "review/triage",
+        json!({"slides": [{"slide": slides[0], "tier": "none", "why": "nothing seen"}],
+            "agent": "triage-bot", "model": "m1"}),
+    );
+    run(&mut alice, "work.open-case", json!({"case": "C-1"}));
+    settle(&mut alice);
+    alice.get_by_label("Show where agents looked").click();
+    settle(&mut alice);
+    shot(&mut alice, "agents-looked.png");
+    let t = run(&mut alice, "notes.trail", json!({"on": true}));
+    assert_eq!(t["views"], 2, "{t}");
+    assert!(t["coverage"][0]["slide"].as_f64().unwrap() > 0.0, "{t}");
+    alice.get_by_label("Show where agents looked").click();
+    settle(&mut alice);
+
     let first = p["current"]["case"].as_str().unwrap().to_owned();
     answer(&mut alice, "keep");
     let sheet = run(&mut alice, "review.sheet", json!({}));

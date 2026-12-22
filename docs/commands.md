@@ -276,7 +276,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `notes.wait` | Wait for the person | yes | yes |  | Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes. |
 | `notes.control` | Pause or stop an agent | yes |  |  | Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused. |
 | `notes.follow` | Follow the agent's view | yes |  |  | Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead. |
-| `notes.trail` | Show the agent's trail | yes | yes |  | Show or hide where the agent has looked on this slide while taking notes. |
+| `notes.trail` | Show the agent's trail | yes | yes |  | Show or hide where agents have looked on this slide: outlines of where one looked while taking notes, and on a server a shade over every region agents have seen, stronger the finer the zoom. Off until asked for. On a server it returns the number of views and the coverage at each zoom. |
 | `notes.panel` | Notes panel | yes |  |  | Show or hide the Notes panel. |
 
 ## `objects`

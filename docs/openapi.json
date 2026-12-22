@@ -4191,6 +4191,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "grid",
+            "in": "query",
+            "description": "Also return the slide as cells, this many along its long edge (1 to 512), each with the finest downsample it was seen at, or null",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
