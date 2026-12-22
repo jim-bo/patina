@@ -398,7 +398,8 @@ impl Note {
 }
 
 /// What a post asks for, after the app has resolved the anchor.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Post {
     pub session: Option<String>,
     pub kind: Option<Kind>,
@@ -432,6 +433,83 @@ pub struct NoteSet {
     /// The last number given to a session or note id.
     #[serde(default)]
     pub seq: u64,
+    /// Goes up on every change made through [`NoteSet::apply`], so a
+    /// window can tell cheaply whether it has the latest notes.
+    #[serde(default)]
+    pub rev: u64,
+}
+
+/// One change to a slide's notes. The app resolves anchors first
+/// ("view", "selection"), so an op carries only exact anchors and can be
+/// sent to the slide's server, which applies it to its own copy as the
+/// signed-in user (see [`NoteSet::apply`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Op {
+    Start {
+        title: String,
+        #[serde(default)]
+        goal: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+    },
+    Post(Post),
+    /// A field left out stays as it is; `null` clears it.
+    Update {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        anchor: Option<Option<Anchor>>,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        confidence: Option<Option<Confidence>>,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        class: Option<Option<String>>,
+    },
+    /// `decision: null` clears a person's decision.
+    Review {
+        id: String,
+        decision: Option<Decision>,
+    },
+    /// Ends `session`, or the author's latest live one, after posting the
+    /// summary when there is one.
+    End {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        summary: Option<String>,
+    },
+}
+
+/// A field that is present, even as `null`.
+fn present<'de, T, D>(d: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    T::deserialize(d).map(Some)
+}
+
+/// What [`NoteSet::apply`] made: the new session's or note's id (`End`
+/// gives its session and the summary note).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Applied {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
 }
 
 impl NoteSet {
@@ -449,6 +527,79 @@ impl NoteSet {
 
     pub fn decode(s: &str) -> Result<NoteSet, String> {
         serde_json::from_str(s).map_err(|e| format!("notes: {e}"))
+    }
+
+    /// Make one change as `who`, with every rule the methods below keep,
+    /// and count it in [`NoteSet::rev`]. Nothing changes on an error.
+    pub fn apply(&mut self, op: Op, who: &Author, now: Option<String>) -> Result<Applied, String> {
+        let mut next = self.clone();
+        let out = match op {
+            Op::Start { title, goal, model } => {
+                let id = next.start(&title, &goal, who, model, now)?;
+                Applied {
+                    session: Some(id.clone()),
+                    id: Some(id),
+                }
+            }
+            Op::Post(p) => {
+                let id = next.post(p, who, now)?;
+                let session = next.note(&id).map(|n| n.session.clone());
+                Applied {
+                    id: Some(id),
+                    session,
+                }
+            }
+            Op::Update {
+                id,
+                text,
+                anchor,
+                confidence,
+                class,
+            } => {
+                next.update(&id, who, text, anchor, confidence, class)?;
+                Applied {
+                    id: Some(id),
+                    session: None,
+                }
+            }
+            Op::Review { id, decision } => {
+                next.review(&id, decision, who, now, None)?;
+                Applied {
+                    id: Some(id),
+                    session: None,
+                }
+            }
+            Op::End { session, summary } => {
+                let session = match session {
+                    Some(s) => s,
+                    None => next
+                        .current(who)
+                        .map(|s| s.id.clone())
+                        .ok_or("session: you have no live session on this slide")?,
+                };
+                let id = match summary {
+                    Some(text) => Some(next.post(
+                        Post {
+                            session: Some(session.clone()),
+                            kind: Some(Kind::Summary),
+                            text,
+                            ..Default::default()
+                        },
+                        who,
+                        now.clone(),
+                    )?),
+                    None => None,
+                };
+                next.end(&session, who, now)?;
+                Applied {
+                    id,
+                    session: Some(session),
+                }
+            }
+        };
+        next.rev += 1;
+        *self = next;
+        Ok(out)
     }
 
     fn next(&mut self, prefix: &str) -> String {
@@ -894,5 +1045,60 @@ mod tests {
         r.reply_to = Some(q);
         s.post(r, &person(), None).unwrap();
         assert_eq!(s.open_questions(), 0);
+    }
+
+    #[test]
+    fn ops_travel_as_json_and_count_revisions() {
+        let mut s = NoteSet::new();
+        let a = agent();
+        let op: Op = serde_json::from_value(json!({"op": "post", "text": "Look here", "kind": "finding", "anchor": {"type": "point", "at": [1.0, 2.0]}})).unwrap();
+        let made = s.apply(op, &a, None).unwrap();
+        let id = made.id.unwrap();
+        assert_eq!(s.rev, 1);
+        assert_eq!(made.session.as_deref(), Some(s.sessions[0].id.as_str()));
+        // A field left out stays; null clears.
+        let op: Op =
+            serde_json::from_value(json!({"op": "update", "id": id, "confidence": "high"}))
+                .unwrap();
+        s.apply(op, &a, None).unwrap();
+        let op: Op =
+            serde_json::from_value(json!({"op": "update", "id": id, "confidence": null})).unwrap();
+        assert_eq!(
+            op,
+            Op::Update {
+                id: id.clone(),
+                text: None,
+                anchor: None,
+                confidence: Some(None),
+                class: None
+            }
+        );
+        s.apply(op.clone(), &a, None).unwrap();
+        assert_eq!(s.note(&id).unwrap().confidence, None);
+        assert!(s.note(&id).unwrap().anchor.is_some());
+        // Round trip.
+        let back: Op = serde_json::from_value(serde_json::to_value(&op).unwrap()).unwrap();
+        assert_eq!(back, op);
+        // A refused op changes nothing, not even rev.
+        let before = s.clone();
+        let op = Op::End {
+            session: None,
+            summary: Some("  ".into()),
+        };
+        assert!(s.apply(op, &a, None).is_err());
+        assert_eq!(s, before);
+        let made = s
+            .apply(
+                Op::End {
+                    session: None,
+                    summary: Some("Done".into()),
+                },
+                &a,
+                None,
+            )
+            .unwrap();
+        assert!(made.id.is_some());
+        assert_eq!(s.sessions[0].status, SessionStatus::Done);
+        assert_eq!(s.rev, 4);
     }
 }

@@ -222,6 +222,9 @@ impl Automation {
 type AssocResult = Vec<(String, Result<Decoded, String>)>;
 type StatsResult = Result<Vec<ChannelStats>, String>;
 
+/// A newer note set found for a slide (`None`: it has none now).
+type NotesFound = (String, Option<String>);
+
 /// Seconds between checks for annotations saved elsewhere (live sync).
 const SYNC_EVERY: f64 = 10.0;
 /// Seconds between tries to save while the server is out of reach.
@@ -860,6 +863,11 @@ struct State {
     ann_poll_at: f64,
     /// The server said the open slide's annotations changed: look now.
     ann_pushed: bool,
+    /// Live sync of the open server slide's agent notes, like `ann_poll`:
+    /// the stored note set when it is newer than ours.
+    notes_poll: Option<crate::loader::Job<Option<NotesFound>>>,
+    notes_poll_at: f64,
+    notes_pushed: bool,
     /// Phase 7: more panes, links, registrations, overlay and lens.
     compare: compare::CompareState,
     /// The compartment measurement running in the background.
@@ -1577,12 +1585,61 @@ impl State {
         }
     }
 
+    /// Live sync of agent notes on the open server slide: take in a newer
+    /// note set when the server says so (viewer relay) or, every
+    /// [`SYNC_EVERY`] seconds, when its revision has moved on.
+    fn sync_notes_inner(&mut self, now: f64) {
+        if let Some(job) = &mut self.notes_poll {
+            let Some(found) = job.take() else { return };
+            self.notes_poll = None;
+            let Some((slide, json)) = found else { return };
+            let open = self
+                .project
+                .as_ref()
+                .and_then(|p| p.open.as_ref())
+                .is_some_and(|o| o.slide == slide);
+            if open {
+                crate::notes::absorb(self, json);
+            }
+            return;
+        }
+        let Some(p) = &self.project else { return };
+        if !p.is_remote() {
+            return;
+        }
+        let Some(open) = &p.open else { return };
+        let Some(have) = self.slide.as_ref().map(|s| s.notes.set.rev) else {
+            return;
+        };
+        // As for annotations: no blocking checks in the browser for
+        // someone who can only view.
+        #[cfg(target_arch = "wasm32")]
+        if !self.notes_pushed && !p.access.allows(patina_core::Action::Annotate) {
+            return;
+        }
+        let pushed = std::mem::take(&mut self.notes_pushed);
+        if !pushed && now - self.notes_poll_at < SYNC_EVERY {
+            return;
+        }
+        self.notes_poll_at = now;
+        let (store, project, slide) = (p.store.clone(), p.id.clone(), open.slide.clone());
+        self.notes_poll = Some(crate::loader::Job::spawn(&self.ctx, move || {
+            let rev = crate::loader::block_on(store.notes_rev(&project, &slide)).ok()?;
+            if rev == have {
+                return None;
+            }
+            let json = crate::loader::block_on(store.load_notes(&project, &slide)).ok()?;
+            Some((slide, json))
+        }));
+    }
+
     /// Live sync: pick up annotations saved elsewhere on the open server
     /// slide. The server says so over the viewer relay when it can; the
     /// stored revision is also checked every [`SYNC_EVERY`] seconds. A newer
     /// revision is loaded when nothing here is unsaved, else merged
     /// through the save (see [`merge_and_save`]).
     fn sync_annotations(&mut self, now: f64) {
+        self.sync_notes_inner(now);
         // Notes the server pushed about the open slide.
         let notes = match &self.project {
             Some(p) if p.is_remote() => match &p.open {
@@ -1594,6 +1651,7 @@ impl State {
         for c in notes {
             match c.what.as_str() {
                 "annotations" => self.ann_pushed = true,
+                "notes" => self.notes_pushed = true,
                 "detections" => self.detections_saved_elsewhere(c.fingerprint, now),
                 _ => {}
             }
@@ -2512,24 +2570,35 @@ impl crate::notes::NotesHost for State {
         self.slide.as_ref().map(|s| &s.notes)
     }
 
-    fn save_notes(&mut self, json: Option<String>) -> Result<(), String> {
+    fn store_notes(
+        &mut self,
+        op: &patina_core::notes::Op,
+        who: &patina_core::notes::Author,
+        now: Option<String>,
+    ) -> crate::notes::Stored {
+        use crate::notes::Stored;
+        use patina_core::PatinaError;
         const KEPT: &str = "Kept until this slide closes";
-        let Some(p) = &self.project else {
-            return Err(format!(
+        let (Some(p), Some(open)) = (
+            &self.project,
+            self.project.as_ref().and_then(|p| p.open.as_ref()),
+        ) else {
+            return Stored::NotKept(format!(
                 "{KEPT}: open the slide from a project to save notes"
             ));
         };
-        let Some(open) = &p.open else {
-            return Err(format!(
-                "{KEPT}: open the slide from a project to save notes"
-            ));
-        };
-        match crate::loader::block_on(p.store.save_notes(&p.id, &open.slide, json)) {
-            Ok(()) => Ok(()),
-            Err(patina_core::PatinaError::Unsupported(_)) => Err(format!(
+        match crate::loader::block_on(p.store.apply_notes(&p.id, &open.slide, op, who, now)) {
+            Ok((made, json)) => Stored::Saved(made, json),
+            Err(PatinaError::Unsupported(_)) => Stored::NotKept(format!(
                 "{KEPT}: this project's store does not keep notes yet"
             )),
-            Err(e) => Err(format!("{KEPT}: could not save notes: {e}")),
+            // The notes' own rules (an agent reviewing, a frozen finding).
+            Err(PatinaError::Forbidden(m)) => Stored::Failed(m),
+            Err(PatinaError::Backend(m)) => Stored::Failed(
+                m.strip_prefix("server answered 400: ")
+                    .map_or_else(|| format!("could not save the note: {m}"), str::to_owned),
+            ),
+            Err(e) => Stored::Failed(format!("could not save the note: {e}")),
         }
     }
 
@@ -4335,6 +4404,9 @@ impl ViewerApp {
                 ann_poll: None,
                 ann_poll_at: f64::NEG_INFINITY,
                 ann_pushed: false,
+                notes_poll: None,
+                notes_poll_at: f64::NEG_INFINITY,
+                notes_pushed: false,
                 review: None,
                 review_note: ReviewNote::default(),
                 review_mode: None,
@@ -7232,6 +7304,42 @@ impl ViewerApp {
         };
     }
 
+    /// The open slide's display, for a page drawing its own Display
+    /// panel: brightness, contrast and gamma; each channel's colour,
+    /// visibility, range and gamma; the channels' statistics, which bound
+    /// their range sliders.
+    fn display_json(&self, sl: &OpenSlide) -> serde_json::Value {
+        let a = self.state.adjust;
+        let info = sl.info();
+        let names: Vec<String> = match &info.channels {
+            Channels::Rgb => Vec::new(),
+            Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
+        };
+        let channels: Vec<_> = names
+            .iter()
+            .zip(&sl.displays)
+            .enumerate()
+            .map(|(i, (name, d))| {
+                let [r, g, b] = d.color;
+                let st = sl.stats.as_ref().and_then(|s| s.get(i));
+                serde_json::json!({
+                    "name": name,
+                    "visible": d.visible,
+                    "color": format!("#{r:02x}{g:02x}{b:02x}"),
+                    "min": d.min,
+                    "max": d.max,
+                    "gamma": d.gamma,
+                    "stats": st.map(|c| serde_json::json!({"min": c.min, "max": c.max, "mean": c.mean})),
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "adjust": { "brightness": a.brightness, "contrast": a.contrast, "gamma": a.gamma },
+            "channels": channels,
+            "selected_channel": self.state.selected_channel,
+        })
+    }
+
     fn publish_page_state(&self) {
         let Some(page) = &self.page else { return };
         let commands: Vec<serde_json::Value> = self
@@ -7267,6 +7375,7 @@ impl ViewerApp {
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),
                 "detections": sl.detections.len(),
+                "display": self.display_json(sl),
             })
         });
         let text = serde_json::json!({

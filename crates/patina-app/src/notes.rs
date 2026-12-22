@@ -10,7 +10,8 @@
 
 use patina_api::{Command, Extension, Layer, Menu, Registry, Viewer};
 use patina_core::notes::{
-    self, Anchor, AnchorArg, Author, Confidence, Decision, Kind, NoteSet, Post, SessionStatus,
+    self, Anchor, AnchorArg, Applied, Author, Confidence, Decision, Kind, NoteSet, Op, Post,
+    SessionStatus,
 };
 use serde_json::{Value, json};
 
@@ -48,13 +49,23 @@ pub struct PanelUi {
     pub replies: std::collections::HashMap<String, String>,
 }
 
+/// How a change to the notes went where the project keeps them.
+pub enum Stored {
+    /// Made and saved: what it made, and the notes as they now stand.
+    Saved(Applied, String),
+    /// Nowhere keeps notes for this slide; the reason, for the person.
+    NotKept(String),
+    /// The change was refused, or could not be saved.
+    Failed(String),
+}
+
 /// What the app gives this file.
 pub trait NotesHost: Viewer {
     fn notes_slot(&mut self) -> Option<&mut Notes>;
     fn notes_ref(&self) -> Option<&Notes>;
-    /// Save the open slide's notes where its project keeps them. `Err`
-    /// says why they are only kept for now.
-    fn save_notes(&mut self, json: Option<String>) -> Result<(), String>;
+    /// Make one change where the open slide's project keeps its notes (on
+    /// a server, the server makes it).
+    fn store_notes(&mut self, op: &Op, who: &Author, now: Option<String>) -> Stored;
     /// The visible slide region `[x0, y0, x1, y1]` and the zoom.
     fn visible_region(&self) -> Option<([f64; 4], f64)>;
 }
@@ -140,21 +151,53 @@ fn opt_str(args: &Value, key: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Run an edit on the slide's notes, then save them.
-fn change<H: NotesHost + ?Sized, T>(
-    h: &mut H,
-    f: impl FnOnce(&mut NoteSet) -> Result<T, String>,
-) -> Result<(T, Option<String>), String> {
+/// Make one change to the slide's notes where they are kept, or here
+/// only when nowhere keeps them. Returns what it made and, when the notes
+/// are not saved, why.
+fn change<H: NotesHost + ?Sized>(h: &mut H, op: Op) -> Result<(Applied, Option<String>), String> {
+    h.notes_ref().ok_or("no slide open")?;
+    let who = author(h);
+    let now = h.now();
+    let (out, warning) = match h.store_notes(&op, &who, now.clone()) {
+        Stored::Saved(out, json) => {
+            let set = NoteSet::decode(&json)?;
+            let n = h.notes_slot().ok_or("no slide open")?;
+            n.set = set;
+            (out, None)
+        }
+        Stored::NotKept(why) => {
+            let n = h.notes_slot().ok_or("no slide open")?;
+            (n.set.apply(op, &who, now)?, Some(why))
+        }
+        Stored::Failed(e) => return Err(e),
+    };
     let n = h.notes_slot().ok_or("no slide open")?;
-    let out = f(&mut n.set)?;
     n.generation += 1;
-    let json = (!n.set.is_empty()).then(|| n.set.encode());
-    let saved = h.save_notes(json);
-    let warning = saved.err();
-    if let Some(n) = h.notes_slot() {
-        n.unsaved = warning.clone();
-    }
+    n.unsaved = warning.clone();
     Ok((out, warning))
+}
+
+/// Take in notes saved elsewhere (another window, the server's own MCP).
+pub fn absorb<H: NotesHost + ?Sized>(h: &mut H, json: Option<String>) {
+    let set = match json.as_deref().map(NoteSet::decode) {
+        Some(Ok(s)) => s,
+        Some(Err(e)) => {
+            log::warn!("notes sync: {e}");
+            return;
+        }
+        None => NoteSet::new(),
+    };
+    let Some(n) = h.notes_slot() else { return };
+    if n.set == set {
+        return;
+    }
+    let first_agent_note = !n.shown && set.notes.iter().any(|x| !x.by_person);
+    n.set = set;
+    n.generation += 1;
+    if first_agent_note {
+        n.shown = true;
+        h.set_layer_visible(Layer::NotesPanel, true);
+    }
 }
 
 fn with_warning(mut v: Value, warning: Option<String>) -> Value {
@@ -179,10 +222,9 @@ fn start<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String
         h.notes_slot().ok_or("no slide open")?.agent_name = Some(name.to_owned());
     }
     let who = author(h);
-    let now = h.now();
-    let (id, warn) = change(h, |s| s.start(&title, &goal, &who, model, now))?;
+    let (made, warn) = change(h, Op::Start { title, goal, model })?;
     Ok(with_warning(
-        json!({ "session": id, "agent": who.name }),
+        json!({ "session": made.id, "agent": who.name }),
         warn,
     ))
 }
@@ -223,10 +265,9 @@ fn post<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String>
         evidence,
         reply_to: opt_str(args, "reply_to")?,
     };
-    let who = author(h);
-    let now = h.now();
-    let (id, warn) = change(h, |s| s.post(p, &who, now))?;
-    let agent = !who.by_person;
+    let agent = !h.by_person();
+    let (made, warn) = change(h, Op::Post(p))?;
+    let id = made.id.ok_or("the note was not made")?;
     let mpp = mpp(h);
     let n = h.notes_slot().ok_or("no slide open")?;
     // The panel opens for the first note an agent posts on a slide.
@@ -264,8 +305,16 @@ fn update<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
         Value::String(c) => Some(Some(c.clone())),
         _ => return Err("class must be a string or null".into()),
     };
-    let who = author(h);
-    let (_, warn) = change(h, |s| s.update(&id, &who, text, anchor, confidence, class))?;
+    let (_, warn) = change(
+        h,
+        Op::Update {
+            id: id.clone(),
+            text,
+            anchor,
+            confidence,
+            class,
+        },
+    )?;
     let mpp = mpp(h);
     let n = h.notes_ref().ok_or("no slide open")?;
     let note = n.set.note(&id).expect("just changed");
@@ -370,24 +419,14 @@ fn end<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> 
             .ok_or("session: you have no live session on this slide")?,
     };
     let summary = opt_str(args, "summary")?;
-    let now = h.now();
-    let (summary_id, warn) = change(h, |s| {
-        let id = match summary {
-            Some(text) => Some(s.post(
-                Post {
-                    session: Some(session.clone()),
-                    kind: Some(Kind::Summary),
-                    text,
-                    ..Default::default()
-                },
-                &who,
-                now.clone(),
-            )?),
-            None => None,
-        };
-        s.end(&session, &who, now)?;
-        Ok(id)
-    })?;
+    let (made, warn) = change(
+        h,
+        Op::End {
+            session: Some(session.clone()),
+            summary,
+        },
+    )?;
+    let summary_id = made.id;
     if let Some(n) = h.notes_slot() {
         n.focus = None;
     }
@@ -412,9 +451,13 @@ fn review<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
         }
         Some(d) => Some(Decision::parse(d)?),
     };
-    let who = author(h);
-    let now = h.now();
-    let (_, warn) = change(h, |s| s.review(&id, decision, &who, now, None))?;
+    let (_, warn) = change(
+        h,
+        Op::Review {
+            id: id.clone(),
+            decision,
+        },
+    )?;
     let mpp = mpp(h);
     let n = h.notes_ref().ok_or("no slide open")?;
     let note = n.set.note(&id).expect("just reviewed");

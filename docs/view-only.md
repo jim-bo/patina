@@ -102,14 +102,21 @@ the data catalog, with the dataset's annotation layers
 server's REST API), runs `publish-static --tiles` and copies the result to
 the R2 bucket, the pointer last.
 
-Each row of `showcase.tsv` names a dataset, a project, a filter (a slide
-name or case) and, optionally, which annotation layers to add (blank for
+Each row of `showcase.tsv` names a dataset, a project and its id, a filter
+(a slide name or case), the slides it adds with their ids and, optionally, which annotation layers to add (blank for
 all, `none`, or layer ids), a GeoJSON file of annotations to add to the
 row's slides (`tour/normal_108.geojson` is the annotation tour: one of
 each drawing tool, labelled as a demonstration), and the project's
 description. Multiplex slides are saved with the quick look's four
 channels as their display, so the web viewer opens them the same way
 rather than with every channel on.
+
+Shared links (`/app/#project=ID&slide=ID`, `/look/#ID/ID`) hold those
+ids, so they keep working from one publish to the next. The project is
+made with the id in the list; a slide's id is its place in the order the
+project's slides were added, and the run stops before publishing if a
+slide does not get the id listed for it. Rename or redescribe a project
+freely, but keep its id, and add new slides after the old ones.
 
 Detection layers are large (the ORION cell table is 443,514 cells, about
 99 MB as Patina stores them), and the web viewer reads a slide's

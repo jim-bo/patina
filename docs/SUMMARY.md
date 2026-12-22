@@ -32,6 +32,7 @@
 # Server and browser
 
 - [The Patina server](server.md)
+- [Storage locations](storage.md)
 - [Single sign-on](sign-in.md)
 - [Front page, sign-in page and themes](site.md)
 - [Running a public server](deploy.md)

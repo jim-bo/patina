@@ -153,6 +153,8 @@ keeps up with the others:
   with how many changes wait (they stay in the window and are saved when
   the server answers again), or how many shapes are in conflict (click to
   select them). `state_json` has the same under `sync`.
+- Agent notes are changed one at a time on the server, so they never
+  conflict; windows take in the newest notes ([notes.md](notes.md)).
 - Detections are replaced whole: the newest run wins. A window showing an
   older run takes the newer one in and says so; a window whose own run is
   not saved yet replaces the other run when it saves, and says that.
@@ -164,7 +166,8 @@ groups, the project index, images and their links to project slides, annotation
 history, slide flags and the audit log)
 and `projects/`, one Patina project file per project, the same SQLite format
 the desktop app writes. Slide files stay where they are; members may add
-slides only from the `--slides` folders (administrators from anywhere the
+slides only from the `--slides` folders and the storage locations set up in
+`server.toml` ([storage.md](storage.md)) (administrators from anywhere the
 server can read), and the server opens each one when it is added. Clients
 see a slide's URL on the server, never its path. Deleted projects move to
 `trash/`.
@@ -338,7 +341,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
-| `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
+| `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one; an administrator may give a new project its `id` (a lower-case UUID), so one made again keeps its links |
 | `GET, POST /projects/{p}/slides`, `POST .../slides/query`, `POST .../slides/remove`, `GET, PATCH .../slides/{s}` | slides |
 | `POST /projects/{p}/slides/register` | add up to 200 server files (or, for administrators, streamed `s3://` / `gs://` URLs) at once, each with its case (the `Case` key-value) and key-values, into a dataset and under tags; `source` names the key-values' metadata source (`user`, or `catalog:<id>`); files already in the project are reused, failures reported per file; the registration finishes even if the client stops waiting |
 | `GET, PUT /projects/{p}/phi` | each slide's PHI status; set `flagged` or `contains_phi` (annotate), or `unknown` (organise); `no_findings`, `deidentified` and `public_source` are refused by hand |

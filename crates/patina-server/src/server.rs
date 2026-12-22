@@ -821,6 +821,13 @@ impl Server {
         {
             return Ok(());
         }
+        // A storage location set up in server.toml is open to members, as
+        // the --slides folders are; resolving refuses paths that climb out.
+        if patina_slide::locations::is_location_url(uri) {
+            return patina_slide::locations::resolve(uri)
+                .map(|_| ())
+                .map_err(|e| ApiError::forbidden(e.to_string()));
+        }
         let p = Path::new(uri)
             .canonicalize()
             .map_err(|e| ApiError::bad(format!("{uri}: {e}")))?;
@@ -1839,6 +1846,11 @@ pub(crate) struct NewProject {
     /// Group name. Optional when the caller is in exactly one group.
     #[serde(default)]
     group: Option<String>,
+    /// The project's id, a lower-case UUID no project has yet, so that a
+    /// project made again elsewhere keeps its links (administrators only).
+    /// Left out: a new one.
+    #[serde(default)]
+    id: Option<String>,
 }
 
 #[utoipa::path(
@@ -1847,7 +1859,7 @@ pub(crate) struct NewProject {
     tag = "projects",
     summary = "Make a project in one of your groups",
     request_body = NewProject,
-    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 409, description = "A project has that id already", body = ErrorBody))
 )]
 pub(crate) async fn create_project(
     State(st): St,
@@ -1856,6 +1868,24 @@ pub(crate) async fn create_project(
 ) -> ApiResult<Json<ServerProject>> {
     if b.name.trim().is_empty() {
         return Err(ApiError::bad("a project needs a name"));
+    }
+    if let Some(id) = &b.id {
+        if !c.user.admin {
+            return Err(ApiError::forbidden(
+                "only an administrator may choose a project's id",
+            ));
+        }
+        if !patina_project::is_project_id(id) {
+            return Err(ApiError::bad(format!(
+                "{id:?} is not a project id: use a lower-case UUID"
+            )));
+        }
+        if st.db.project(id)?.is_some() {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                format!("there is already a project {id}"),
+            ));
+        }
     }
     let limit = st.cfg.limits.max_projects_per_user;
     if limit > 0 && !c.user.admin && st.db.owned_projects(c.user.id)? >= limit {
@@ -1892,7 +1922,11 @@ pub(crate) async fn create_project(
         auth::new_token()?.replace(['-', '_'], "x"),
         patina_project::EXTENSION
     );
-    let store = LocalStore::create(st.cfg.data_dir.join(&file), b.name.trim(), &c.user.login)?;
+    let path = st.cfg.data_dir.join(&file);
+    let store = match &b.id {
+        Some(id) => LocalStore::create_with_id(path, b.name.trim(), &c.user.login, id)?,
+        None => LocalStore::create(path, b.name.trim(), &c.user.login)?,
+    };
     if !b.description.is_empty() {
         store
             .update_project(&store.id().to_owned(), None, Some(b.description.clone()))
@@ -3154,6 +3188,129 @@ pub(crate) async fn set_detections(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A slide's agent notes and their sessions (see docs/notes.md): the
+/// note set as the app keeps it, or 204 when there are none.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes",
+    tag = "annotations",
+    summary = "A slide's agent notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "The note set: sessions, notes, seq and rev"), (status = 204, description = "No notes"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Response> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    match h.store.load_notes(&p_id(&h), &s).await? {
+        Some(json) => Ok(([(header::CONTENT_TYPE, "application/json")], json).into_response()),
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
+}
+
+/// The notes' revision, for windows checking whether they have the latest.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes/rev",
+    tag = "annotations",
+    summary = "A slide's notes revision",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "{\"rev\": n}, 0 with no notes"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_notes_rev(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(
+        json!({ "rev": h.store.notes_rev(&p_id(&h), &s).await? }),
+    ))
+}
+
+/// Make one change to a slide's notes as the signed-in user: start or end
+/// a session, post, change or review a note. A window driven by an agent
+/// says so with `via: "agent"` and the agent's name; then the change is
+/// the agent's (it may not review findings, and changes only its own
+/// notes). Anyone who may annotate the project may take part.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/{s}/notes",
+    tag = "annotations",
+    summary = "Change a slide's notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body(content = Value, description = "{op: start|post|update|review|end, ...} as patina_core::notes::Op, plus via and agent"),
+    responses((status = 200, description = "{applied: {id, session}, notes: the note set}"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn change_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+    Json(mut b): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let via = b.as_object_mut().and_then(|o| o.remove("via"));
+    let agent = b.as_object_mut().and_then(|o| o.remove("agent"));
+    let by_agent = match via.as_ref().and_then(Value::as_str) {
+        Some("agent") => true,
+        None if via.is_none() => headers.contains_key(AGENT_HEADER),
+        _ => return Err(ApiError::bad("via must be agent")),
+    };
+    let op: patina_core::notes::Op =
+        serde_json::from_value(b).map_err(|e| ApiError::bad(format!("notes: {e}")))?;
+    let who = notes_author(&c.user, by_agent, agent.as_ref().and_then(Value::as_str))?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let pid = p_id(&h);
+    let mut set = match h.store.load_notes(&pid, &s).await? {
+        Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
+        None => patina_core::notes::NoteSet::new(),
+    };
+    let applied = set
+        .apply(op, &who, Some(db::now()))
+        .map_err(ApiError::bad)?;
+    let json = set.encode();
+    h.store.save_notes(&pid, &s, Some(json.clone())).await?;
+    st.notify_changed(&p, &s, json!({ "what": "notes", "rev": set.rev }));
+    Ok(Json(json!({
+        "applied": applied,
+        "notes": serde_json::from_str::<Value>(&json).map_err(ApiError::internal)?,
+    })))
+}
+
+/// Who a notes change is from: the signed-in person, or their agent.
+pub(crate) fn notes_author(
+    user: &User,
+    by_agent: bool,
+    agent: Option<&str>,
+) -> ApiResult<patina_core::notes::Author> {
+    let person = if user.display_name.trim().is_empty() {
+        user.login.clone()
+    } else {
+        user.display_name.clone()
+    };
+    Ok(if by_agent {
+        let name = agent.map(str::trim).unwrap_or("agent");
+        if name.is_empty() || name.len() > 60 {
+            return Err(ApiError::bad("agent: 1 to 60 characters"));
+        }
+        patina_core::notes::Author {
+            name: name.to_owned(),
+            by_person: false,
+            user: user.login.clone(),
+            source: "mcp".into(),
+        }
+    } else {
+        patina_core::notes::Author {
+            name: person,
+            by_person: true,
+            user: user.login.clone(),
+            source: "person".into(),
+        }
+    })
+}
+
 #[utoipa::path(
     delete,
     path = "/api/v1/projects/{p}/slides/{s}/detections",
@@ -3751,18 +3908,48 @@ pub(crate) async fn list_files(
         return Ok(Json(Vec::new()));
     }
     let Some(dir) = q.dir else {
+        let folders = st.cfg.slide_roots.iter().map(|r| FileEntry {
+            name: r.display().to_string(),
+            path: r.display().to_string(),
+            dir: true,
+        });
+        // Then the storage locations, by their description when they have one.
+        let locations = patina_slide::locations::all()
+            .into_iter()
+            .map(|l| FileEntry {
+                name: l.description.clone().unwrap_or_else(|| l.name.clone()),
+                path: format!("{}{}/", patina_slide::locations::SCHEME, l.name),
+                dir: true,
+            });
+        return Ok(Json(folders.chain(locations).collect()));
+    };
+    if patina_slide::locations::is_location_url(&dir) {
+        let list = tokio::task::spawn_blocking(move || patina_slide::locations::list(&dir))
+            .await
+            .map_err(|e| ApiError::bad(e.to_string()))?
+            .map_err(|e| ApiError::bad(e.to_string()))?;
+        let exts = patina_slide::supported_extensions();
         return Ok(Json(
-            st.cfg
-                .slide_roots
-                .iter()
-                .map(|r| FileEntry {
-                    name: r.display().to_string(),
-                    path: r.display().to_string(),
-                    dir: true,
+            list.into_iter()
+                .filter(|e| {
+                    e.dir || {
+                        let ext = e.name.rsplit_once('.').map(|(_, x)| x.to_lowercase());
+                        ext.is_some_and(|x| exts.contains(&x.as_str()))
+                    }
+                })
+                .map(|e| FileEntry {
+                    // OME-Zarr "files" are folders; show them as slides.
+                    dir: e.dir && !e.name.to_lowercase().ends_with(".zarr"),
+                    path: if e.dir && e.name.to_lowercase().ends_with(".zarr") {
+                        e.url.trim_end_matches('/').to_owned()
+                    } else {
+                        e.url
+                    },
+                    name: e.name,
                 })
                 .collect(),
         ));
-    };
+    }
     st.check_slide_path(&c.user, &dir)?;
     let mut out = Vec::new();
     for e in std::fs::read_dir(&dir).map_err(|e| ApiError::bad(format!("{dir}: {e}")))? {
@@ -3944,6 +4131,8 @@ pub fn api(server: Arc<Server>) -> Router {
             &format!("{slide}/annotations"),
             get(load_annotations).put(save_annotations),
         )
+        .route(&format!("{slide}/notes"), get(get_notes).post(change_notes))
+        .route(&format!("{slide}/notes/rev"), get(get_notes_rev))
         .route(
             &format!("{slide}/annotations/revisions"),
             get(annotation_revisions),

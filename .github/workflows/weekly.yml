@@ -39,17 +39,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Cache corpus
-        uses: actions/cache@v4
+      - name: Restore slides
+        uses: actions/cache/restore@v4
         with:
           path: test-data/corpus
-          key: corpus-extended-${{ hashFiles('test-corpus/corpus.toml', 'scripts/*.py') }}
-          restore-keys: |
-            corpus-extended-
-            corpus-core-
+          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
+          restore-keys: corpus-core-
       - name: Download corpus
-        # Extended slides are best effort: a dead link is reported in the
-        # matrix rather than failing the run.
+        # The core slides are cached (slides.yml); the extended ones are
+        # downloaded each time, to leave the 10 GB cache to the builds. They
+        # are best effort: a dead link is reported in the matrix rather than
+        # failing the run.
         run: python3 scripts/fetch-corpus.py --tier extended
       - name: Generate OME-TIFF and OME-Zarr samples
         run: |
@@ -84,14 +84,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore corpus
-        uses: actions/cache@v4
+      - name: Restore slides
+        uses: actions/cache/restore@v4
         with:
           path: test-data/corpus
-          key: corpus-extended-${{ hashFiles('test-corpus/corpus.toml', 'scripts/*.py') }}
-          restore-keys: |
-            corpus-extended-
-            corpus-core-
+          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
+          restore-keys: corpus-core-
       - name: Download corpus
         run: |
           python3 scripts/fetch-corpus.py --tier extended
@@ -124,11 +122,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore core corpus
-        uses: actions/cache@v4
+      - name: Restore slides
+        uses: actions/cache/restore@v4
         with:
           path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml', 'scripts/*.py') }}
+          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
           restore-keys: corpus-core-
       - name: Download corpus
         run: |

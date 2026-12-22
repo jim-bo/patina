@@ -749,6 +749,43 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("agent notes")
     }
 
+    /// Make one change to the slide's notes as `who` and return what it
+    /// made and the notes as they now stand. Stores that keep notes
+    /// whole apply it here; a server applies it to its own copy as the
+    /// signed-in user, so two windows posting at once both land.
+    async fn apply_notes(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        op: &crate::notes::Op,
+        who: &crate::notes::Author,
+        now: Option<String>,
+    ) -> Result<(crate::notes::Applied, String)> {
+        let mut set = match self.load_notes(project, slide).await? {
+            Some(json) => crate::notes::NoteSet::decode(&json).map_err(PatinaError::Backend)?,
+            None => crate::notes::NoteSet::new(),
+        };
+        let out = set
+            .apply(op.clone(), who, now)
+            .map_err(PatinaError::Forbidden)?;
+        let json = set.encode();
+        self.save_notes(project, slide, Some(json.clone())).await?;
+        Ok((out, json))
+    }
+
+    /// The slide's notes revision ([`crate::notes::NoteSet::rev`]), 0
+    /// with none: a cheap check for live sync.
+    async fn notes_rev(&self, project: &ProjectId, slide: &SlideId) -> Result<u64> {
+        Ok(match self.load_notes(project, slide).await? {
+            Some(json) => {
+                crate::notes::NoteSet::decode(&json)
+                    .map_err(PatinaError::Backend)?
+                    .rev
+            }
+            None => 0,
+        })
+    }
+
     // ---- Phase 3: organising a project ----
 
     async fn update_project(
