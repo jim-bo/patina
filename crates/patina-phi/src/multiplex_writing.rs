@@ -136,7 +136,8 @@ impl Random {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         ((z ^ (z >> 31)) >> 32) as u32
     }
-    fn below(&mut self, n: usize) -> usize {
+    /// A whole number under `n`.
+    pub fn below(&mut self, n: usize) -> usize {
         self.next() as usize % n.max(1)
     }
     fn between(&mut self, (lo, hi): (f32, f32)) -> f32 {

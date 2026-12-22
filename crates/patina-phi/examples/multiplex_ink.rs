@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run --release -p patina-phi --example multiplex_ink -- fetch SLIDES.txt CACHE
-//! cargo run --release -p patina-phi --example multiplex_ink -- run SLIDES.txt CACHE FONTS SEED [OUT]
+//! cargo run --release -p patina-phi --example multiplex_ink -- run SLIDES.txt CACHE FONTS SEED [OUT] [--channels N]
 //! ```
 //!
 //! `fetch` reads each slide of a list (`NAME URL`, one per line) and keeps
@@ -13,7 +13,8 @@
 //! writing and rings in several inks (see `patina_phi::multiplex_writing`),
 //! in the handwriting fonts (`.ttf`) of the folder FONTS, and prints what
 //! the ink pass finds. The same SEED draws the same marks. With OUT it saves
-//! a picture of each case.
+//! a picture of each case. With `--channels N` each slide keeps its first
+//! channel and N - 1 others picked by the SEED, as on a small panel.
 
 use std::path::Path;
 
@@ -23,13 +24,18 @@ use patina_phi::multiplex_ink::{Seen, look, marks as sort};
 use patina_phi::multiplex_writing::{Drawn, Marker, Random, Shape, Side, draw, wavelengths};
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut channels = None;
+    if let Some(at) = args.iter().position(|a| a == "--channels") {
+        channels = args.get(at + 1).and_then(|n| n.parse().ok());
+        args.drain(at..(at + 2).min(args.len()));
+    }
     let r = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["fetch", list, cache] => fetch(Path::new(list), Path::new(cache)),
-        ["run", list, cache, fonts, seed] => run(list, cache, fonts, seed, None),
-        ["run", list, cache, fonts, seed, out] => run(list, cache, fonts, seed, Some(out)),
+        ["run", list, cache, fonts, seed] => run(list, cache, fonts, seed, channels, None),
+        ["run", list, cache, fonts, seed, out] => run(list, cache, fonts, seed, channels, Some(out)),
         _ => Err(
-            "usage: multiplex_ink fetch SLIDES.txt CACHE | run SLIDES.txt CACHE FONTS SEED [OUT]"
+            "usage: multiplex_ink fetch SLIDES.txt CACHE | run SLIDES.txt CACHE FONTS SEED [OUT] [--channels N]"
                 .into(),
         ),
     };
@@ -188,7 +194,14 @@ fn covered(d: &Drawn, marks: &[InkMark], w: usize, writing_only: bool) -> f32 {
     hit / f32::max(all, 1e-6)
 }
 
-fn run(list: &str, cache: &str, fonts: &str, seed: &str, out: Option<&str>) -> Result<(), String> {
+fn run(
+    list: &str,
+    cache: &str,
+    fonts: &str,
+    seed: &str,
+    channels: Option<usize>,
+    out: Option<&str>,
+) -> Result<(), String> {
     let slides = slides(Path::new(list))?;
     let seed: u64 = seed.parse().map_err(|_| "SEED is a number")?;
     let mut files: Vec<_> = std::fs::read_dir(fonts)
@@ -219,7 +232,7 @@ fn run(list: &str, cache: &str, fonts: &str, seed: &str, out: Option<&str>) -> R
                         break;
                     };
                     let seed = seed.wrapping_mul(1000) + i as u64;
-                    match one_slide(Path::new(cache), name, &fonts, seed, out) {
+                    match one_slide(Path::new(cache), name, &fonts, seed, channels, out) {
                         Ok(l) => lines.lock().expect("lock").extend(l),
                         Err(e) => eprintln!("{name}: {e}"),
                     }
@@ -283,10 +296,19 @@ fn one_slide(
     name: &str,
     fonts: &[ab_glyph::FontArc],
     seed: u64,
+    channels: Option<usize>,
     out: Option<&str>,
 ) -> Result<Vec<Line>, String> {
-    let (clean, um, names) = cached(cache, name)?;
-    let nm = wavelengths(&names);
+    let (mut clean, um, names) = cached(cache, name)?;
+    let mut nm = wavelengths(&names);
+    if let Some(n) = channels {
+        let mut rng = Random(seed * 7919 + name.bytes().map(u64::from).sum::<u64>());
+        while clean.planes.len() > n.max(1) {
+            let drop = 1 + rng.below(clean.planes.len() - 1);
+            clean.planes.remove(drop);
+            nm.remove(drop);
+        }
+    }
     let dark = dark_level(&clean);
     let mut cases = vec![None];
     cases.extend(Marker::ALL.map(|m| Some((m, Side::Front, Shape::Writing))));

@@ -18,7 +18,7 @@ Run it again:
 
 ```text
 cargo run --release -p patina-phi --example multiplex_ink -- fetch SLIDES.txt CACHE
-cargo run --release -p patina-phi --example multiplex_ink -- run SLIDES.txt CACHE FONTS SEED [OUT]
+cargo run --release -p patina-phi --example multiplex_ink -- run SLIDES.txt CACHE FONTS SEED [OUT] [--channels N]
 ```
 
 FONTS held Caveat, Indie Flower, Kalam, Permanent Marker and Reenie Beanie
@@ -66,11 +66,52 @@ than 12 slides where the marks did not fit on the tissue.
 In that first run, before the fixes, on the eight large sections: black 8 of
 8, green 8, blue 7, red 4, glowing 3.
 
+## Small panels
+
+The first version of the pass was scored only on slides with 19 channels or
+more. The PHI test pilot then ran it on slides with six, and it called
+writing on 3 of 5 clean ones: half of six channels are often dark together
+by chance. With the first channel and five others picked at random, it put
+27 false writing boxes on the 35 slides listed below. Writing now needs at
+least eight channels, or all but one on a slide with fewer, which leaves 7,
+all on HTA7_947_1000 and HTA7_966_1000. The price is some faint coloured
+ink: blue writing found on 21 of 31 slides instead of 27. Slides with 16
+channels or more get the same answers as before.
+
+Scored after that change on six more ORION slides that the pass had never
+seen, seed 41, with six channels:
+
+| case | slides | found as writing | found as any ink | other writing boxes | other pen boxes |
+|---|---|---|---|---|---|
+| clean | 6 | 0 | 0 | 0 | 0 |
+| ring black | 6 | 0 | 6 | 0 | 0 |
+| ring blue | 6 | 1 | 5 | 0 | 0 |
+| write black | 6 | 6 | 6 | 0 | 0 |
+| write black back | 6 | 2 | 2 | 0 | 0 |
+| write blue | 6 | 5 | 5 | 0 | 0 |
+| write glowing | 6 | 6 | 6 | 0 | 0 |
+| write green | 6 | 6 | 6 | 0 | 0 |
+| write red | 6 | 0 | 0 | 0 | 0 |
+
+and with all 19:
+
+| case | slides | found as writing | found as any ink | other writing boxes | other pen boxes |
+|---|---|---|---|---|---|
+| clean | 6 | 0 | 0 | 0 | 0 |
+| ring black | 6 | 0 | 6 | 0 | 0 |
+| ring blue | 6 | 0 | 6 | 0 | 0 |
+| write black | 6 | 6 | 6 | 0 | 0 |
+| write black back | 6 | 1 | 1 | 0 | 0 |
+| write blue | 6 | 6 | 6 | 0 | 0 |
+| write glowing | 6 | 6 | 6 | 0 | 0 |
+| write green | 6 | 5 | 5 | 0 | 0 |
+| write red | 6 | 0 | 0 | 0 | 0 |
+
 ## What it misses
 
-- **Red marker on a one-round spectral scan**: 0 of 6. Red ink lets the
+- **Red marker on a one-round spectral scan**: 0 of 12. Red ink lets the
   far-red channels through, and fewer than half of the channels show it.
-- **Writing on the back of the slide**: 2 of 6 on ORION, 1 of 10 on HTAN. It
+- **Writing on the back of the slide**: 3 of 12 on ORION, 1 of 10 on HTAN. It
   is a slide's thickness out of focus.
 - **Small core biopsies**, where most of the writing lies over bare glass:
   bare glass has no light for the ink to take away.
@@ -93,6 +134,15 @@ not stated, so no picture of them is kept here). Scored above:
 - ORION_CRC17: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC17/P37_S49_Full_A24_C59mX_E15_20220129_015121_911264-zlib.ome.tiff
 - ORION_CRC23: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC23/P37_S60_Full_A24_C59nX_E15_20220224_011127_971497-zlib.ome.tiff
 - ORION_CRC31: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC31/P37_S74_Full_A24_C59qX_E15_20220302_234837_137590-zlib.ome.tiff
+
+Scored above, small panels:
+
+- ORION_CRC04: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC04/P37_S32_A24_C59kX_E15_20220106_014630_553652-zlib.ome.tiff
+- ORION_CRC08: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC08/P37_S57_Full_A24_C59nX_E15_20220224_011032_774034-zlib.ome.tiff
+- ORION_CRC15: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC15/P37_S47_Full_A24_C59mX_E15_20220128_020654_901143-zlib.ome.tiff
+- ORION_CRC20: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC20/P37_S52_Full_A24_C59mX_E15_20220129_015324_574779-zlib.ome.tiff
+- ORION_CRC26: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC26/P37_S63_Full_A24_C59nX_E15_20220224_011246_458738-zlib.ome.tiff
+- ORION_CRC35: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC35/P37_S78_Full_A24_C59qX_E15_20220302_235239_498836-zlib.ome.tiff
 
 Used while building the pass:
 

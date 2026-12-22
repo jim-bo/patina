@@ -141,7 +141,8 @@ more channels, at 20 µm a pixel:
    pixel is ink where at least three quarters of the channels are darker
    together, or brighter together (ink that glows). For writing alone, half
    of the channels is enough, because red ink lets the far-red channels
-   through. Open glass, the frame's rim and parts that were not scanned do
+   through; but at least eight, or all but one on a slide with fewer, since
+   a few channels are often dark together by chance. Open glass, the frame's rim and parts that were not scanned do
    not count.
 2. Strokes of an even width of 0.12-1.5 mm that stand in a row, or one long
    line that winds back and forth, are possible writing. A long stroke or a
@@ -161,7 +162,8 @@ in handwriting fonts into every channel, with the light each ink lets
 through at that channel's wavelength. On six ORION slides that the pass had
 never seen, black, blue and green writing was found on six of six, glowing
 ink on five, black ink on the back of the slide on two and red ink on none,
-with no false boxes on the clean slides. HTAN slides gave some false boxes.
+with no false boxes on the clean slides; six more, cut down to six channels,
+gave much the same. HTAN slides gave some false boxes.
 [The full results](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-multiplex.md)
 list the limits. Real marker on a multiplex slide has not been tested, so a
 person still looks at every image.

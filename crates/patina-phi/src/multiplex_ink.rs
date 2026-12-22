@@ -32,6 +32,9 @@ const MIDDLE: f32 = 0.35;
 /// Red ink lets far-red light through, so it darkens only the channels at
 /// shorter wavelengths: this share is enough for writing, not for a pen mark.
 const SOME: f32 = 0.5;
+/// ... but at least this many, or all but one on a slide with fewer: half of
+/// six channels are often dark together by chance.
+const SOME_AT_LEAST: f32 = 8.0;
 /// Glass reaching this far (mm) from any tissue is open glass, wider than any
 /// stroke, not ink that happens to be as dark.
 const OPEN_MM: f64 = 0.85;
@@ -587,7 +590,8 @@ pub fn look(img: &Planes, um_per_px: f64) -> Option<Seen> {
         } else if !open[i] {
             let down = share(&change, &|v| v < -STEP);
             let some = change.iter().filter(|v| **v < -STEP).count() as f32;
-            seen.some[i] = some >= SOME * change.len() as f32;
+            let n = change.len() as f32;
+            seen.some[i] = some >= (SOME * n).max(SOME_AT_LEAST.min(n - 1.0));
             let up = share(&rise, &|v| v > STEP);
             let middle = median(&mut change);
             seen.dark[i] = down && middle < -MIDDLE;
@@ -803,15 +807,15 @@ mod tests {
     const W: usize = 900;
     const H: usize = 600;
 
-    /// Eight channels of an 18 by 12 mm frame: tissue with its own pattern
+    /// A slide with this many channels, an 18 by 12 mm frame: tissue with its own pattern
     /// in each channel, glass round it, and a tear through it.
-    fn slide() -> Planes {
+    fn slide_of(channels: usize) -> Planes {
         let mut seed = 7u32;
         let mut noise = move || {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (seed >> 16) as f32 / 65_536.0
         };
-        let planes = (0..8)
+        let planes = (0..channels)
             .map(|c| {
                 let mut p = vec![0f32; W * H];
                 for y in 0..H {
@@ -836,6 +840,10 @@ mod tests {
             height: H as u32,
             planes,
         }
+    }
+
+    fn slide() -> Planes {
+        slide_of(8)
     }
 
     /// Four letters, 3 mm tall in a 0.4 mm stroke ("HEHE"), over tissue, as
@@ -906,8 +914,8 @@ mod tests {
 
     #[test]
     fn ink_that_lets_far_red_through_is_writing() {
-        let mut img = slide();
-        change(&mut img, 0..5, |_, v| v * 0.3);
+        let mut img = slide_of(16);
+        change(&mut img, 0..9, |_, v| v * 0.3);
         assert_found(&writing(&img));
     }
 
@@ -918,6 +926,17 @@ mod tests {
         change(&mut img, 0..2, |_, v| v * 3.0);
         change(&mut img, 2..3, |_, v| v * 0.3);
         assert_eq!(ink_marks(&img, UM), Vec::new());
+    }
+
+    #[test]
+    fn half_of_a_small_panel_is_not_enough() {
+        let mut img = slide_of(6);
+        let clean = img.clone();
+        change(&mut img, 0..3, |_, v| v * 0.3);
+        assert_eq!(ink_marks(&img, UM), Vec::new());
+        let mut img = clean;
+        change(&mut img, 0..5, |_, v| v * 0.3);
+        assert_found(&writing(&img));
     }
 
     #[test]
