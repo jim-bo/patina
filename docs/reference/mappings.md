@@ -1,4 +1,4 @@
-# Dataset mappings: clean channel names and groups
+# Dataset mappings: clean channel, group and annotation names
 
 Publishers name channels for their own pipeline: `06_CD68_Argo535` is the
 sixth channel, the marker CD68 and the dye ArgoFluor 535. A **mapping** is a
@@ -15,7 +15,8 @@ go back to its published names.
 | File | Holds |
 | --- | --- |
 | `catalog/lists/markers.toml` | The shared marker list: a fixed id, the short label, the full name, gene symbols and other spellings |
-| `catalog/mappings/<dataset>.toml` | One dataset version: its channels, its groups and the sources |
+| `catalog/lists/labels.toml` | The shared label list for annotations: a fixed id, the class shown, its colour, what one shape stands for and a standard term |
+| `catalog/mappings/<dataset>.toml` | One dataset version: its channels, its groups, its annotation labels and the sources |
 
 Both are built into Patina, so a new mapping reaches people with the next
 release or deploy. **Merging a change to a mapping is how it is approved.**
@@ -61,7 +62,64 @@ A channel with no antibody has a `role` (`autofluorescence`, `blank`) and,
 where the marker's label would say too little, its own `label`
 (`Blank (Argo 550)`).
 
-## How a slide gets clean names
+## Annotation labels
+
+The same word means different things in different datasets, so a published
+label is never only renamed. A row says which entry of the shared list it is
+shown as, how closely it fits that entry's standard term, and what it means
+here:
+
+```toml
+[[labels]]
+layer = "regions"                  # the layer's id in the catalog entry
+source = "inflamed stroma"         # exactly as in the file
+label = "inflamed-stroma"          # an id from the label list
+fit = "narrower"                   # than the standard term: see below
+meaning = "Tumour-associated stroma dense with lymphocytes: an area, not a count of cells"
+evidence = ["data"]
+```
+
+**Kind** is in the shared list and says what one shape stands for:
+
+| Kind | One shape is | Has a standard term |
+| --- | --- | --- |
+| `region` | an area of tissue | yes, from the NCI Thesaurus |
+| `cell` | one cell or its nucleus | yes, from the Cell Ontology, or the publisher's own code |
+| `cut-out` | a part taken out of another outline | no |
+| `frame` | the area that was labelled | no |
+| `other` | everything the other labels leave over | no |
+
+**Fit** compares the published label with the standard term: `exact`,
+`narrower` (a lymph node metastasis is one kind of malignant neoplasm),
+`broader`, or `close`. Compare two datasets only where both labels fit the
+same term.
+
+`source = "*"` describes every shape of a layer that has no classes, such as
+TCGA-UVM's nuclei. `was` names the class Patina gave the label before it had
+a mapping, where that differed.
+
+Labels that look alike stay apart: TIGER's `invasive tumor` is **Tumor** and
+its `tumor-bulk`, one outline around the whole tumour, is **Tumor bulk**. A
+label nobody mapped keeps its published name.
+
+The layer's details in the app, and the layer at the top of the annotation
+list on the web, show each class with its published label, meaning, term, fit
+and sources. Agents get the same from `layers.list` and `layers.describe`.
+
+Every shape keeps its published label in the GeoJSON property `catalogLabel`,
+with its kind, term, code and fit, so they go along in an export:
+
+```json
+{"published": "inflamed stroma", "kind": "region", "system": "NCI Thesaurus",
+ "term": "Stroma", "code": "C67387", "fit": "narrower"}
+```
+
+Shapes already in a project keep the classes they have. Their details show
+the mapping where the class came from one label only. To take the clean
+classes, add the layer again from the data catalog; that replaces the layer's
+shapes and nothing else.
+
+## How a slide gets clean channel names
 
 - **A slide newly loaded from the catalog** gets them at load, when the
   dataset has a mapping for that version. The groups become its
@@ -110,5 +168,10 @@ published column of exactly that name on that slide's detections.
 4. List the file in `crates/patina-core/src/mapping.rs` and run
    `cargo test -p patina-core mapping`.
 
-Annotation labels, agent drafting and private datasets are planned next and
-are not built.
+For annotation labels, count the labels in every file of the layer, take what
+each means from the dataset's own description, and look up the codes in a
+release of the Cell Ontology or the NCI Thesaurus. Two tests hold the rows to
+the catalog: every layer has labels, and every row names a layer it has.
+
+Agent drafting, private datasets and an export of the label rows as SSSOM are
+planned next and are not built.

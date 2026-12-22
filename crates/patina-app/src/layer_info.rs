@@ -10,6 +10,10 @@
 //! computed, so they stay true after edits. A field nothing records is
 //! null, which the panel shows as "not stated".
 
+use std::collections::BTreeMap;
+
+use patina_core::labels::{self, LabelCard};
+
 use patina_api::{Annotation, Annotations, Detections, PathClass, Value, json};
 
 use crate::analysis;
@@ -26,9 +30,84 @@ fn text(v: &Value) -> Value {
     }
 }
 
-/// The class rows of a legend, with each class's meaning where the layer
-/// gives one.
-fn classes(legend: &[(String, [u8; 3], usize)], meanings: &Value, detections: bool) -> Value {
+/// A label card as the record gives it, with how many shapes carry it.
+fn card_json(card: LabelCard, n: usize) -> Value {
+    let mut v = json!({
+        "count": n,
+        "lines": card.lines(),
+        "standard": card.standard(),
+    });
+    if let (Some(o), Ok(Value::Object(c))) = (v.as_object_mut(), serde_json::to_value(card)) {
+        o.extend(c);
+    }
+    v
+}
+
+/// The published labels behind each class of a catalog layer's shapes,
+/// most common first: what the dataset's mapping says about each. A shape
+/// loaded before shapes kept their published label is matched by its class,
+/// where only one label can have given it.
+fn published<'a>(
+    shapes: impl Iterator<Item = &'a Annotation>,
+    tag: &str,
+) -> BTreeMap<String, Vec<Value>> {
+    let mut counts: BTreeMap<(&str, Option<&str>), usize> = BTreeMap::new();
+    for a in shapes {
+        let label = a.extra.get("catalogLabel");
+        let label = label.and_then(|l| l["published"].as_str());
+        let class = a.class.as_deref().unwrap_or_default();
+        *counts.entry((class, label)).or_insert(0) += 1;
+    }
+    let mut out: BTreeMap<String, Vec<(usize, LabelCard)>> = BTreeMap::new();
+    for ((class, label), n) in counts {
+        let card = match label {
+            Some(l) => labels::card(tag, l),
+            None => labels::card_of_class(tag, class),
+        };
+        let Some(card) = card else { continue };
+        let of = out.entry(class.to_owned()).or_default();
+        match of.iter_mut().find(|(_, c)| *c == card) {
+            Some(same) => same.0 += n,
+            None => of.push((n, card)),
+        }
+    }
+    out.into_iter()
+        .map(|(class, mut v)| {
+            v.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+            let v = v.into_iter().map(|(n, c)| card_json(c, n)).collect();
+            (class, v)
+        })
+        .collect()
+}
+
+/// The hover text of each class of a catalog layer: its published labels'
+/// cards. Classes with nothing to add are left out.
+pub fn class_hints<'a>(
+    shapes: impl Iterator<Item = &'a Annotation>,
+    tag: &str,
+) -> BTreeMap<String, String> {
+    published(shapes, tag)
+        .into_iter()
+        .map(|(class, cards)| {
+            let text: Vec<String> = cards
+                .iter()
+                .map(|c| {
+                    let lines = c["lines"].as_array().into_iter().flatten();
+                    let lines: Vec<&str> = lines.filter_map(Value::as_str).collect();
+                    lines.join("\n")
+                })
+                .collect();
+            (class, text.join("\n\n"))
+        })
+        .collect()
+}
+
+/// The class rows of a legend, with the published labels behind each.
+fn classes(
+    legend: &[(String, [u8; 3], usize)],
+    labels: &BTreeMap<String, Vec<Value>>,
+    detections: bool,
+) -> Value {
     legend
         .iter()
         .map(|(name, color, n)| {
@@ -42,7 +121,7 @@ fn classes(legend: &[(String, [u8; 3], usize)], meanings: &Value, detections: bo
                 "label": label,
                 "count": n,
                 "color": color,
-                "meaning": text(&meanings[name.as_str()]),
+                "published": labels.get(name).cloned().unwrap_or_default(),
             })
         })
         .collect()
@@ -155,7 +234,8 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
         "citation": text(&run["citation"]),
         "homepage": text(&run["homepage"]),
         "count": d.count,
-        "classes": classes(&d.classes, &run["meanings"], true),
+        "classes": classes(&d.classes, &BTreeMap::new(), true),
+        "each": labels::card(&d.tag, labels::EVERY).map(|c| card_json(c, d.count)),
         "measurements": dets.columns(),
     })
 }
@@ -201,7 +281,7 @@ fn catalog_shapes_record(set: &Annotations, tag: &str) -> Value {
         "homepage": text(&info["homepage"]),
         "count": shapes.len(),
         "locked": shapes.iter().all(|a| a.locked),
-        "classes": classes(&crate::annotate::annotation_legend(set, shapes.iter().copied()), &info["meanings"], false),
+        "classes": classes(&crate::annotate::annotation_legend(set, shapes.iter().copied()), &published(shapes.iter().copied(), tag), false),
     })
 }
 
@@ -223,7 +303,7 @@ fn my_annotations_record(set: &Annotations) -> Value {
         "made_by": if authors.is_empty() { Value::Null } else { json!(authors.join(", ")) },
         "method": "Drawn in Patina",
         "count": mine.len(),
-        "classes": classes(&crate::annotate::annotation_legend(set, mine.iter().copied()), &Value::Null, false),
+        "classes": classes(&crate::annotate::annotation_legend(set, mine.iter().copied()), &BTreeMap::new(), false),
     })
 }
 
@@ -310,7 +390,11 @@ pub fn register(r: &mut patina_api::Registry) {
         .describe(
             "The layers on the open slide, as the layer panel shows them: each source of \
              detections, each catalog annotation layer, and the annotations drawn here, with \
-             title, description, who made it, method, licence, citation, count and classes. \
+             title, description, who made it, method, licence, citation, count and classes. A \
+             catalog layer's classes list the published labels behind them, each with what it \
+             marks (an area, single cells, or no type of tissue), its standard term, how closely \
+             it fits that term, its meaning and sources; for cells without classes, `each` says \
+             what every shape is. Compare datasets only where both labels fit the same term. \
              Use the id with layers.describe for the measurement columns.",
         ),
     );

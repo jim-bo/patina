@@ -51,9 +51,8 @@ role = "sidecar"
 [[layers]]
 id = "tumour-contours"
 title = "Tumour contours"
-maker = "Pathologists of the CAMELYON17 challenge"
+maker = "The CAMELYON17 team at Radboud UMC"
 role = "annotation"
 format = "asap-xml"
 description = "Metastases outlined by hand on 50 slides, 10 per hospital."
-method = "Drawn by hand in ASAP"
-classes = { "Tumor" = "Tumor", "metastases" = "Tumor", "normal" = "Exclusion" }
+method = "Drawn by hand by experienced observers, helped by a cytokeratin stain; each one checked by a second observer or a pathology resident"

@@ -1,0 +1,28 @@
+# CAMELYON16's published annotation labels. Counted in all 160 files on
+# 2026-12-22: Tumor 3,781 outlines, Exclusion 525, and one dot in no group.
+# The format is described in docs/reference/mappings.md.
+schema = 1
+dataset = "camelyon16@2016.1"
+
+[evidence.readme]
+text = "CAMELYON16 README, Annotations"
+url = "https://camelyon-dataset.s3.us-west-2.amazonaws.com/CAMELYON16/README.md"
+
+[evidence.paper]
+text = "Litjens, Bandi, Ehteshami Bejnordi et al., GigaScience 2018"
+url = "https://doi.org/10.1093/gigascience/giy065"
+
+[[labels]]
+layer = "tumour-contours"
+source = "Tumor"
+label = "tumor"
+fit = "narrower"
+meaning = "A breast cancer metastasis in the lymph node, outlined along its edge"
+evidence = ["readme", "paper"]
+
+[[labels]]
+layer = "tumour-contours"
+source = "Exclusion"
+label = "exclusion"
+meaning = "An area inside a tumour outline that is not tumour"
+evidence = ["readme"]

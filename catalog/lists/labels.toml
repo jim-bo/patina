@@ -1,0 +1,147 @@
+# The shared label list: what published annotations are called in Patina,
+# whichever dataset they come from.
+#
+# `id` is fixed for good: mappings point to it. `label` is the class people
+# see. `kind` says what one shape stands for, so an area rich in lymphocytes
+# never counts as a lymphocyte:
+#
+#   region   an area of tissue
+#   cell     one cell or its nucleus
+#   cut-out  a part taken out of another outline; not a tissue type
+#   frame    where the labelling was done; not a tissue type
+#   other    everything the other labels leave over; not a tissue type
+#
+# Regions and cells have a standard term: the Cell Ontology for cells, the
+# NCI Thesaurus for tissue, SNOMED CT where the publisher's own files use it.
+# How closely a dataset's label fits the term is the dataset's to say, in
+# catalog/mappings/. Codes were read from the Cell Ontology release of
+# 2026-11-13 and the NCI Thesaurus OBO edition of 2026-03-19.
+#
+# The format is described in docs/reference/mappings.md.
+schema = 1
+
+[[labels]]
+id = "tumor"
+label = "Tumor"
+kind = "region"
+color = "c80000"
+system = "NCI Thesaurus"
+term = "Malignant Neoplasm"
+code = "C9305"
+
+[[labels]]
+id = "tumor-in-situ"
+label = "Tumor in situ"
+kind = "region"
+color = "e07020"
+system = "NCI Thesaurus"
+term = "Carcinoma In Situ"
+code = "C2917"
+
+[[labels]]
+id = "tumor-bulk"
+label = "Tumor bulk"
+kind = "region"
+color = "d0409a"
+system = "NCI Thesaurus"
+term = "Tumor Mass"
+code = "C98275"
+
+[[labels]]
+id = "stroma"
+label = "Stroma"
+kind = "region"
+color = "96c896"
+system = "NCI Thesaurus"
+term = "Stroma"
+code = "C67387"
+
+[[labels]]
+id = "inflamed-stroma"
+label = "Inflamed stroma"
+kind = "region"
+color = "3c9a5f"
+system = "NCI Thesaurus"
+term = "Stroma"
+code = "C67387"
+
+[[labels]]
+id = "necrosis"
+label = "Necrosis"
+kind = "region"
+color = "00b4b4"
+system = "NCI Thesaurus"
+term = "Necrosis"
+code = "C36184"
+
+[[labels]]
+id = "healthy-breast-glands"
+label = "Healthy glands"
+kind = "region"
+color = "4060d0"
+system = "NCI Thesaurus"
+term = "Mammary Gland Tissue"
+code = "C12370"
+
+[[labels]]
+id = "lymphocyte"
+label = "Lymphocyte"
+kind = "cell"
+color = "8a4fd0"
+system = "Cell Ontology"
+term = "lymphocyte"
+code = "CL:0000542"
+
+[[labels]]
+id = "lymphocyte-or-plasma-cell"
+label = "Lymphocyte or plasma cell"
+kind = "cell"
+color = "a05aa0"
+system = "Cell Ontology"
+term = "lymphocyte"
+code = "CL:0000542"
+
+[[labels]]
+id = "monocyte"
+label = "Monocyte"
+kind = "cell"
+color = "e0a000"
+system = "Cell Ontology"
+term = "monocyte"
+code = "CL:0000576"
+
+[[labels]]
+id = "cell"
+label = "Cell"
+kind = "cell"
+color = "ffc800"
+system = "Cell Ontology"
+term = "cell"
+code = "CL:0000000"
+
+[[labels]]
+id = "nucleus"
+label = "Nucleus"
+kind = "cell"
+color = "ffc800"
+system = "SNOMED CT"
+term = "Nucleus"
+code = "84640000"
+
+[[labels]]
+id = "exclusion"
+label = "Exclusion"
+kind = "cut-out"
+color = "0078c8"
+
+[[labels]]
+id = "region-of-interest"
+label = "Region of interest"
+kind = "frame"
+color = "6b7f9e"
+
+[[labels]]
+id = "other-tissue"
+label = "Other tissue"
+kind = "other"
+color = "a89070"
