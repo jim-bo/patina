@@ -659,8 +659,10 @@ pub fn register(r: &mut Registry) {
                 }
                 if let Some(r) = region {
                     let (w, h) = ((r[2] - r[0]).abs().max(1.0), (r[3] - r[1]).abs().max(1.0));
-                    vp.center = patina_core::Vec2::new((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
-                    vp.zoom = (canvas.width() / w).min(canvas.height() / h);
+                    let clear = v.clear_canvas();
+                    vp.zoom = (clear.width() / w).min(clear.height() / h);
+                    let mid = patina_core::Vec2::new((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
+                    vp.look_at(mid, canvas, clear);
                 }
                 if let Some(c) = args["center"].as_array().filter(|c| c.len() == 2) {
                     let x = c[0].as_f64().ok_or("center x")?;
@@ -686,6 +688,33 @@ pub fn register(r: &mut Registry) {
         .hidden()
         .needs_slide()
         .describe("Move the view: fit a slide region or an annotation, or set the centre and zoom."),
+    );
+
+    r.add(
+        Command::with_args(
+            "view.insets",
+            "Set covered edges",
+            Menu::View,
+            json!({"type": "object", "properties": {
+                "left": {"type": "number", "minimum": 0},
+                "top": {"type": "number", "minimum": 0},
+                "right": {"type": "number", "minimum": 0},
+                "bottom": {"type": "number", "minimum": 0}
+            }}),
+            |v, args| {
+                let side = |k: &str| match &args[k] {
+                    Value::Null => Ok(0.0),
+                    x => x
+                        .as_f64()
+                        .filter(|x| *x >= 0.0)
+                        .ok_or_else(|| format!("{k} must be a number of screen points, 0 or more")),
+                };
+                v.set_insets([side("left")?, side("top")?, side("right")?, side("bottom")?]);
+                Ok(Value::Null)
+            },
+        )
+        .hidden()
+        .describe("Say how much of the canvas's edges a page's own panels cover, in screen points (CSS pixels in a browser); sides left out are 0. Fitting the slide, going to an annotation, region or cell, the compare panes, the overview map and the scale bar then use the uncovered part. Kept for this window until set again."),
     );
 
     // ---- Objects ----

@@ -418,3 +418,41 @@ fn a_person_pauses_an_agent_and_it_waits_for_them() {
     );
     assert!(!err, "{out}");
 }
+
+/// My work lists the slides whose agent findings, written for you, wait
+/// for your review; not other people's, and not once reviewed (Phase 15).
+#[test]
+fn my_work_lists_slides_with_agent_findings_for_you() {
+    let lab = lab();
+    let my_work = |login: &str| -> Value {
+        let mut r = http()
+            .get(format!("{}/api/v1/my-work", lab.server.url))
+            .header("authorization", format!("Bearer {}", token(login)))
+            .call()
+            .unwrap();
+        serde_json::from_str(&r.body_mut().read_to_string().unwrap()).unwrap()
+    };
+    assert!(my_work("alice")["notes"].is_null());
+    let (status, out) = post(
+        &lab,
+        "alice",
+        true,
+        json!({"op": "post", "kind": "finding", "text": "Atypical cells"}),
+    );
+    assert_eq!(status, 200, "{out}");
+    let id = out["applied"]["id"].as_str().unwrap().to_owned();
+    let w = my_work("alice");
+    assert_eq!(w["notes"][0]["slide"], lab.slide.as_str(), "{w}");
+    assert_eq!(w["notes"][0]["notes"]["proposed"], 1, "{w}");
+    assert_eq!(w["notes"][0]["project_name"], "Biopsies", "{w}");
+    // bob sees the slide, but the agent worked for alice.
+    assert!(my_work("bob")["notes"].is_null());
+    let (status, out) = post(
+        &lab,
+        "alice",
+        false,
+        json!({"op": "review", "id": id, "decision": "accepted"}),
+    );
+    assert_eq!(status, 200, "{out}");
+    assert!(my_work("alice")["notes"].is_null());
+}
