@@ -329,7 +329,43 @@ pub struct Review {
 #[serde(rename_all = "snake_case")]
 pub enum SessionStatus {
     Live,
+    /// A person paused it: the agent's notes and window calls wait.
+    Paused,
+    /// A person stopped it: the agent may not go on on this slide until
+    /// they resume it.
+    Stopped,
     Done,
+}
+
+impl SessionStatus {
+    pub fn name(self) -> &'static str {
+        match self {
+            SessionStatus::Live => "live",
+            SessionStatus::Paused => "paused",
+            SessionStatus::Stopped => "stopped",
+            SessionStatus::Done => "done",
+        }
+    }
+}
+
+/// What a person does to an agent's session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Control {
+    Pause,
+    Resume,
+    Stop,
+}
+
+impl Control {
+    pub fn parse(s: &str) -> Result<Control, String> {
+        match s {
+            "pause" => Ok(Control::Pause),
+            "resume" => Ok(Control::Resume),
+            "stop" => Ok(Control::Stop),
+            _ => Err(format!("unknown control {s:?}: use pause, resume or stop")),
+        }
+    }
 }
 
 /// One agent run: the notes it posted belong to it.
@@ -353,6 +389,12 @@ pub struct Session {
     pub started: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<String>,
+    /// The person who paused or stopped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_by: Option<String>,
+    /// The note set's [`NoteSet::rev`] when it last changed.
+    #[serde(default)]
+    pub changed: u64,
 }
 
 /// One note.
@@ -388,6 +430,10 @@ pub struct Note {
     pub review: Option<Review>,
     #[serde(default)]
     pub revision: u32,
+    /// The note set's [`NoteSet::rev`] when it last changed (posted,
+    /// edited or reviewed): `notes.wait` reports what changed since.
+    #[serde(default)]
+    pub changed: u64,
 }
 
 impl Note {
@@ -483,6 +529,11 @@ pub enum Op {
         id: String,
         decision: Option<Decision>,
     },
+    /// A person pauses, resumes or stops an agent's session.
+    Control {
+        session: String,
+        state: Control,
+    },
     /// Ends `session`, or the author's latest live one, after posting the
     /// summary when there is one.
     End {
@@ -491,6 +542,21 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         summary: Option<String>,
     },
+}
+
+/// Why a held agent may not go on.
+pub fn held_error(s: &Session) -> String {
+    let by = s.held_by.as_deref().unwrap_or("a person");
+    match s.status {
+        SessionStatus::Paused => format!(
+            "{by} paused your session {} on this slide: wait (notes_wait returns when they resume it) and do nothing else here until then",
+            s.id
+        ),
+        _ => format!(
+            "{by} stopped your session {} on this slide: stop working on it, and tell your user",
+            s.id
+        ),
+    }
 }
 
 /// A field that is present, even as `null`.
@@ -569,6 +635,13 @@ impl NoteSet {
                     session: None,
                 }
             }
+            Op::Control { session, state } => {
+                next.control(&session, state, who, now)?;
+                Applied {
+                    id: None,
+                    session: Some(session),
+                }
+            }
             Op::End { session, summary } => {
                 let session = match session {
                     Some(s) => s,
@@ -598,6 +671,19 @@ impl NoteSet {
             }
         };
         next.rev += 1;
+        // Stamp what this change touched. Notes and sessions are only ever
+        // added at the end, so the old ones line up by position.
+        let rev = next.rev;
+        for (i, n) in next.notes.iter_mut().enumerate() {
+            if self.notes.get(i) != Some(n) {
+                n.changed = rev;
+            }
+        }
+        for (i, x) in next.sessions.iter_mut().enumerate() {
+            if self.sessions.get(i) != Some(x) {
+                x.changed = rev;
+            }
+        }
         *self = next;
         Ok(out)
     }
@@ -624,6 +710,9 @@ impl NoteSet {
         model: Option<String>,
         now: Option<String>,
     ) -> Result<String, String> {
+        if let Some(h) = self.held(agent) {
+            return Err(held_error(h));
+        }
         let title = title.trim();
         if title.is_empty() || title.len() > 200 {
             return Err("title: 1 to 200 characters".into());
@@ -643,6 +732,8 @@ impl NoteSet {
             status: SessionStatus::Live,
             started: now,
             ended: None,
+            held_by: None,
+            changed: 0,
         });
         Ok(id)
     }
@@ -655,6 +746,86 @@ impl NoteSet {
         })
     }
 
+    /// The author's latest session a person has paused or stopped, if
+    /// that is where they stand on this slide: an agent so held may not
+    /// post or start another session here until the person resumes it.
+    pub fn held(&self, author: &Author) -> Option<&Session> {
+        if author.by_person {
+            return None;
+        }
+        self.sessions
+            .iter()
+            .rev()
+            .find(|s| s.agent == author.name && s.user == author.user)
+            .filter(|s| matches!(s.status, SessionStatus::Paused | SessionStatus::Stopped))
+    }
+
+    /// A person pauses, resumes or stops an agent's session.
+    pub fn control(
+        &mut self,
+        id: &str,
+        state: Control,
+        by: &Author,
+        now: Option<String>,
+    ) -> Result<(), String> {
+        if !by.by_person {
+            return Err("only a person pauses, resumes or stops a session".into());
+        }
+        let s = self
+            .sessions
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or_else(|| format!("no session {id} on this slide"))?;
+        match (state, s.status) {
+            (_, SessionStatus::Done) => return Err(format!("session {id} has ended")),
+            (Control::Pause, SessionStatus::Live) => {
+                s.status = SessionStatus::Paused;
+                s.held_by = Some(by.name.clone());
+            }
+            (Control::Stop, SessionStatus::Live | SessionStatus::Paused) => {
+                s.status = SessionStatus::Stopped;
+                s.held_by = Some(by.name.clone());
+                s.ended = now;
+            }
+            (Control::Resume, SessionStatus::Paused | SessionStatus::Stopped) => {
+                s.status = SessionStatus::Live;
+                s.held_by = None;
+                s.ended = None;
+            }
+            (state, status) => {
+                return Err(format!(
+                    "session {id} is {}; it can't {}",
+                    status.name(),
+                    match state {
+                        Control::Pause => "be paused",
+                        Control::Resume => "be resumed",
+                        Control::Stop => "be stopped",
+                    }
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// What changed after revision `since` that `me` did not do: others'
+    /// notes (people's replies and requests, other agents' posts), reviews
+    /// of my findings, and my sessions (paused, resumed or stopped).
+    pub fn changes_since(&self, since: u64, me: &Author) -> (Vec<&Note>, Vec<&Session>) {
+        let mine = |n: &Note| n.author == me.name && n.by_person == me.by_person;
+        let notes = self
+            .notes
+            .iter()
+            .filter(|n| n.changed > since)
+            .filter(|n| !mine(n) || n.review.is_some())
+            .collect();
+        let sessions = self
+            .sessions
+            .iter()
+            .filter(|s| s.changed > since && s.agent == me.name && s.user == me.user)
+            .collect();
+        (notes, sessions)
+    }
+
     /// Add a note; starts a session for the author when there is none.
     /// Returns the note's id.
     pub fn post(
@@ -663,6 +834,9 @@ impl NoteSet {
         author: &Author,
         now: Option<String>,
     ) -> Result<String, String> {
+        if let Some(h) = self.held(author) {
+            return Err(held_error(h));
+        }
         let text = p.text.trim();
         if text.is_empty() {
             return Err("text: say something".into());
@@ -753,6 +927,7 @@ impl NoteSet {
             created: now,
             review: None,
             revision: 0,
+            changed: 0,
         });
         Ok(id)
     }
@@ -768,6 +943,9 @@ impl NoteSet {
         confidence: Option<Option<Confidence>>,
         class: Option<Option<String>>,
     ) -> Result<(), String> {
+        if let Some(h) = self.held(author) {
+            return Err(held_error(h));
+        }
         let n = self
             .notes
             .iter_mut()
@@ -846,6 +1024,9 @@ impl NoteSet {
             .ok_or_else(|| format!("no session {id} on this slide"))?;
         if !author.by_person && (s.agent != author.name || s.user != author.user) {
             return Err(format!("session {id} belongs to {}", s.agent));
+        }
+        if !author.by_person && matches!(s.status, SessionStatus::Paused | SessionStatus::Stopped) {
+            return Err(held_error(s));
         }
         s.status = SessionStatus::Done;
         s.ended = now;
@@ -1100,5 +1281,122 @@ mod tests {
         assert!(made.id.is_some());
         assert_eq!(s.sessions[0].status, SessionStatus::Done);
         assert_eq!(s.rev, 4);
+    }
+
+    #[test]
+    fn people_pause_and_stop_agents_and_agents_see_what_changed() {
+        let mut s = NoteSet::new();
+        let a = agent();
+        let p = person();
+        let made = s
+            .apply(Op::Post(post("first", Kind::Finding)), &a, None)
+            .unwrap();
+        let (finding, session) = (made.id.unwrap(), made.session.unwrap());
+        let since = s.rev;
+        // Only a person controls a session.
+        let pause = Op::Control {
+            session: session.clone(),
+            state: Control::Pause,
+        };
+        assert!(s.apply(pause.clone(), &a, None).is_err());
+        s.apply(pause, &p, None).unwrap();
+        // A paused agent may not post, start afresh, change or end.
+        assert!(
+            s.apply(Op::Post(post("more", Kind::Observation)), &a, None)
+                .unwrap_err()
+                .contains("paused")
+        );
+        assert!(
+            s.apply(
+                Op::Start {
+                    title: "again".into(),
+                    goal: String::new(),
+                    model: None
+                },
+                &a,
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            s.apply(
+                Op::End {
+                    session: Some(session.clone()),
+                    summary: None
+                },
+                &a,
+                None
+            )
+            .is_err()
+        );
+        // What changed since, as the agent sees it: its session, held.
+        let (notes, sessions) = s.changes_since(since, &a);
+        assert!(notes.is_empty());
+        assert_eq!(sessions[0].status, SessionStatus::Paused);
+        assert_eq!(sessions[0].held_by.as_deref(), Some(p.name.as_str()));
+        // A person's review shows; the agent's own post does not.
+        s.apply(
+            Op::Control {
+                session: session.clone(),
+                state: Control::Resume,
+            },
+            &p,
+            None,
+        )
+        .unwrap();
+        let since = s.rev;
+        s.apply(Op::Post(post("mine", Kind::Observation)), &a, None)
+            .unwrap();
+        assert_eq!(s.changes_since(since, &a), (vec![], vec![]));
+        s.apply(
+            Op::Review {
+                id: finding.clone(),
+                decision: Some(Decision::Accepted),
+            },
+            &p,
+            None,
+        )
+        .unwrap();
+        let (notes, _) = s.changes_since(since, &a);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].id, finding);
+        // Stopped, and a done session can't be resumed.
+        s.apply(
+            Op::Control {
+                session: session.clone(),
+                state: Control::Stop,
+            },
+            &p,
+            None,
+        )
+        .unwrap();
+        assert!(
+            s.apply(Op::Post(post("x", Kind::Observation)), &a, None)
+                .unwrap_err()
+                .contains("stopped")
+        );
+        s.apply(
+            Op::End {
+                session: Some(session.clone()),
+                summary: None,
+            },
+            &p,
+            None,
+        )
+        .unwrap();
+        assert!(
+            s.apply(
+                Op::Control {
+                    session,
+                    state: Control::Resume
+                },
+                &p,
+                None
+            )
+            .is_err()
+        );
+        // Ended by a person: the agent may start again.
+        s.apply(Op::Post(post("back", Kind::Observation)), &a, None)
+            .unwrap();
     }
 }

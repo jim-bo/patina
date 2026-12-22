@@ -269,6 +269,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `notes.focus` | Show where the agent is looking | yes |  |  | Draw a labelled box on the slide where you are looking now, without moving the person's view. It fades after 10 seconds; nothing is saved. |
 | `notes.end` | End notes session | yes |  |  | End your notes session on the open slide, with a closing summary. |
 | `notes.review` | Review a finding | yes |  |  | Accept or reject an agent's finding (a person only). |
+| `notes.ask` | Ask the person | yes |  |  | Ask the person watching a question in the Notes panel (with a pin when anchored) and wait for their answer: returns answer (their words, or null if they have not answered within timeout; ask again later with notes_wait or notes_list). Ask when the answer changes what you do next, not for things you can check yourself. |
+| `notes.wait` | Wait for the person | yes | yes |  | Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes. |
+| `notes.control` | Pause or stop an agent | yes |  |  | Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused. |
+| `notes.follow` | Follow the agent's view | yes |  |  | Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead. |
+| `notes.trail` | Show the agent's trail | yes | yes |  | Show or hide where the agent has looked on this slide while taking notes. |
 | `notes.panel` | Notes panel | yes |  |  | Show or hide the Notes panel. |
 
 ## `objects`
