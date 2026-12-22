@@ -1,0 +1,29 @@
+// The tile server's own Worker (docs/view-only.md, "The tile server").
+// Apart from the site's Worker because deploying a Worker restarts its
+// Durable Objects, and with them the connections to the tile containers:
+// the site changes often, this rarely. The deploy workflow deploys it only
+// when this folder or the server image changed (scripts/tiles.mjs).
+{
+  "name": "patina-tiles",
+  "main": "index.js",
+  "compatibility_date": "2026-12-17",
+  // No address of its own.
+  "workers_dev": false,
+  "preview_urls": false,
+  // One container per image, asleep when idle.
+  "containers": [
+    {
+      "class_name": "TileServer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "exports": {
+    "TileServer": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "vars": {
+    // The container's size (Cloudflare instance types).
+    "TILE_INSTANCE": "standard-1"
+  },
+  "observability": { "enabled": true }
+}
