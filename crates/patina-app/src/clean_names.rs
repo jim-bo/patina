@@ -250,3 +250,31 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
     }
     pick
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use patina_core::KeyValue;
+
+    #[test]
+    fn unread_slides_of_the_same_dataset_and_stain_are_covered() {
+        let slide = |id: &str, dataset: &str, stain: &str| Slide {
+            id: id.into(),
+            metadata: vec![KeyValue {
+                source: format!("catalog:{dataset}"),
+                key: "Stain".into(),
+                value: stain.into(),
+            }],
+            ..Default::default()
+        };
+        let all = [
+            slide("if-1", "orion-crc", "IF"),
+            slide("if-2", "orion-crc", "IF"),
+            slide("he", "orion-crc", "H&E"),
+            slide("other", "htan-ohsu", "IF"),
+        ];
+        let m = patina_core::mapping::for_dataset("orion-crc", "2023.1").unwrap();
+        let ids = covered(m, &all, &all[0]);
+        assert_eq!(ids, ["if-1", "if-2"]);
+    }
+}

@@ -74,6 +74,10 @@ where the marker's label would say too little, its own `label`
 - **A slide that has them** keeps its own copy. When the mapping changes, the
   panel offers the newer one in the same way.
 
+On a Patina server, slides that were added by hand and never read have no
+stored channel names, so "all the project's slides" there means those loaded
+from the same catalog dataset; others are taken one at a time.
+
 The offer matches on the channel names themselves, so it also covers a copy
 of a public image added from disk.
 
