@@ -78,9 +78,13 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   to Explicit VR Little Endian, the DICOMweb default; each part names its
   transfer syntax. A request for some other transfer syntax is refused
   (406), since Patina does not re-encode. Decoding covers JPEG baseline,
-  RLE, deflate, JPEG-LS and JPEG 2000 (the last two through the C libraries
-  CharLS and OpenJPEG, which the server is built with). 12-bit JPEG
-  Extended does not decode yet. Decoded colour frames are RGB.
+  RLE, deflate, JPEG-LS, JPEG 2000 and 12-bit JPEG Extended. The last three
+  go through the C libraries CharLS, OpenJPEG and libjpeg-turbo, which the
+  server is built with. libjpeg-turbo is called from `crates/patina-jpeg12`,
+  which, like patina-macos, may use `unsafe`. Some scanners write a sequential
+  JPEG scan with a spectral end of 0 instead of 63; libjpeg 6b ignores it,
+  libjpeg-turbo refuses it, so Patina corrects it before decoding. Decoded
+  colour frames are RGB.
 - **Bulk data.** As in Orthanc, metadata refers to every binary value at
   the top level (Pixel Data and any other OB, OW, OF, OD, OL, OV or UN
   attribute) by an absolute `BulkDataURI`, `.../instances/{sop}/bulk/{tag}`,
