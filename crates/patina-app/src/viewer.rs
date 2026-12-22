@@ -7118,6 +7118,42 @@ impl ViewerApp {
         }
     }
 
+    /// The open slide's display, for a page drawing its own Display
+    /// panel: brightness, contrast and gamma; each channel's colour,
+    /// visibility, range and gamma; the channels' statistics, which bound
+    /// their range sliders.
+    fn display_json(&self, sl: &OpenSlide) -> serde_json::Value {
+        let a = self.state.adjust;
+        let info = sl.info();
+        let names: Vec<String> = match &info.channels {
+            Channels::Rgb => Vec::new(),
+            Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
+        };
+        let channels: Vec<_> = names
+            .iter()
+            .zip(&sl.displays)
+            .enumerate()
+            .map(|(i, (name, d))| {
+                let [r, g, b] = d.color;
+                let st = sl.stats.as_ref().and_then(|s| s.get(i));
+                serde_json::json!({
+                    "name": name,
+                    "visible": d.visible,
+                    "color": format!("#{r:02x}{g:02x}{b:02x}"),
+                    "min": d.min,
+                    "max": d.max,
+                    "gamma": d.gamma,
+                    "stats": st.map(|c| serde_json::json!({"min": c.min, "max": c.max, "mean": c.mean})),
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "adjust": { "brightness": a.brightness, "contrast": a.contrast, "gamma": a.gamma },
+            "channels": channels,
+            "selected_channel": self.state.selected_channel,
+        })
+    }
+
     fn publish_page_state(&self) {
         let Some(page) = &self.page else { return };
         let commands: Vec<serde_json::Value> = self
@@ -7153,6 +7189,7 @@ impl ViewerApp {
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),
                 "detections": sl.detections.len(),
+                "display": self.display_json(sl),
             })
         });
         let text = serde_json::json!({

@@ -48,7 +48,10 @@ for them next, once per version. The account menu at the top right signs
 out.
 
 In the viewer the side panel is **Layers** (cells, annotations and
-classes) and **Slides** (the project's slides, to switch or compare). On a
+classes), **Display** (each channel's on/off, colour and display range,
+Auto / Min/Max / Full range and saved channel views on a multichannel
+slide; brightness, contrast and gamma on a brightfield one) and **Slides**
+(the project's slides, to switch or compare). On a
 laptop it opens beside the slide; closed, it stays a labelled tab down the
 right edge with a count. On a phone it is a sheet under the slide that
 starts closed, with a bar along the bottom and a one-time pointer to it.
