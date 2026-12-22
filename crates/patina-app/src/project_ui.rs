@@ -1136,11 +1136,15 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
             ui.disable();
         }
         let id = s.id.clone();
+        // The fields fit beside their labels, or a narrow panel would push
+        // the labels off its other edge.
+        let field = (ui.available_width() - 84.0).clamp(80.0, 280.0);
         egui::Grid::new("slide-fields")
             .num_columns(2)
+            .max_col_width(field)
             .show(ui, |ui| {
                 ui.label("Name");
-                let r = ui.text_edit_singleline(&mut p.ui.name);
+                let r = ui.add(egui::TextEdit::singleline(&mut p.ui.name).desired_width(field));
                 if r.lost_focus() && p.ui.name.trim() != s.name && !p.ui.name.trim().is_empty() {
                     pending.push((
                         "project.update-slide",
@@ -1222,7 +1226,9 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                 ui.end_row();
                 if !s.channel_names.is_empty() {
                     ui.label("Channels");
-                    let r = ui.text_edit_singleline(&mut p.ui.channel_names);
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut p.ui.channel_names).desired_width(field),
+                    );
                     if r.lost_focus() {
                         let names = split_commas(&p.ui.channel_names);
                         if names != s.channel_names && names.len() == s.channel_names.len() {
@@ -1391,8 +1397,10 @@ fn kv_section(
         if s.metadata.is_empty() {
             ui.weak("None yet");
         }
+        let column = ((ui.available_width() - 72.0) / 2.0).max(60.0);
         egui::Grid::new("kv")
             .num_columns(3)
+            .max_col_width(column)
             .striped(true)
             .show(ui, |ui| {
                 for kv in &s.metadata {
@@ -1400,8 +1408,8 @@ fn kv_section(
                     if kv.key == patina_core::KEY_PHI_REPORT {
                         continue;
                     }
-                    ui.label(&kv.key);
-                    ui.label(&kv.value);
+                    ui.add(egui::Label::new(&kv.key).truncate());
+                    ui.add(egui::Label::new(&kv.value).truncate());
                     ui.horizontal(|ui| {
                         ui.weak(RichText::new(&kv.source).small());
                         // What the slide reader found (width, levels...)

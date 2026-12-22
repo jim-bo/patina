@@ -152,9 +152,9 @@ fn detects_cells_and_shows_the_table() {
     // The table and overlay are visible; centre on the first cell.
     let st = h.state().state_json();
     assert_eq!(st["detections"], n, "{st}");
-    // The table's heading and the status bar both give the count.
+    // The table's heading gives the count.
     let label = format!("{n} detections");
-    assert!(h.query_all_by_label(&label).count() >= 2, "{label}");
+    assert!(h.query_by_label(&label).is_some(), "{label}");
     assert!(h.query_by_label("Export CSV…").is_some());
     run(
         &mut h,

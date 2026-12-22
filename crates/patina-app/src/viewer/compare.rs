@@ -506,15 +506,14 @@ fn paint_overlay(
 }
 
 impl State {
-    /// Side panels squeeze every pane, so with more than one pane they
-    /// fold to their rails; back to one pane, the ones folded here come
-    /// back (N33).
+    /// With more than one pane, the sections the panes don't need fold and
+    /// the measurement table goes; back to one pane, the ones folded here
+    /// come back (N33).
     fn make_room_for_panes(&mut self) {
         if self.compare.pane_count() > 1 {
             for l in [
                 Layer::SlidePanel,
                 Layer::AdjustPanel,
-                Layer::AnnotationPanel,
                 Layer::MeasurementPanel,
                 Layer::ExplorePanel,
                 Layer::GatingPanel,
@@ -1811,7 +1810,7 @@ impl ViewerApp {
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     if has_project {
-                        format!("Pane {k}: drag a slide here from the Slides drawer")
+                        format!("Pane {k}: drag a slide here from the list on the left")
                     } else {
                         format!("Pane {k}: open a project, then drag its slides here")
                     },
@@ -1865,7 +1864,12 @@ impl ViewerApp {
             painter.add(pane.renderer.paint_callback(*rect, &quads, st.adjust));
             pane.renderer
                 .evict(MAX_TEXTURES, |key| key.level == info.coarsest_level());
-            draw_scale_bar(&painter, *rect, &info, &vp);
+            // Above the zoom bar where a small pane has both along its foot.
+            let mut foot = *rect;
+            if k == rects.len() - 1 && rect.width() < 360.0 {
+                foot.max.y -= workspace::ZOOM_ROOM;
+            }
+            draw_scale_bar(&painter, foot, &info, &vp);
             // Header: slide name, link mode and expected error.
             let header = pane_header(st, k);
             let galley =

@@ -199,61 +199,102 @@ pub struct RailState {
 
 const RAIL_WIDTH: f32 = 68.0;
 
-/// The rail: the places at the top, Settings and Help at the foot. Going
-/// to a place runs its `go.*` command, as the Go menu and agents do.
-/// What the Viewer is doing with the open slide. One switcher picks it,
-/// and each mode keeps one panel on the right (navigation slice 3).
+/// What the person is doing with the open slide. The tabs over the slide
+/// pick it, and it decides what the card on the left holds. (Commands and
+/// agents call these modes; `slide` and `explore` are the first names Look
+/// and Cells had.)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
     Slide,
-    Compare,
+    Annotate,
     Explore,
-    Figure,
+    Compare,
     Review,
+    Figure,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 5] = [
+    pub const ALL: [Mode; 6] = [
         Mode::Slide,
-        Mode::Compare,
+        Mode::Annotate,
         Mode::Explore,
+        Mode::Compare,
+        Mode::Review,
         Mode::Figure,
+    ];
+
+    /// The tabs over the slide. Figure mode is a window, opened from its
+    /// menu or by name.
+    pub const TASKS: [Mode; 5] = [
+        Mode::Slide,
+        Mode::Annotate,
+        Mode::Explore,
+        Mode::Compare,
         Mode::Review,
     ];
 
     pub fn id(self) -> &'static str {
         match self {
             Mode::Slide => "slide",
-            Mode::Compare => "compare",
+            Mode::Annotate => "annotate",
             Mode::Explore => "explore",
-            Mode::Figure => "figure",
+            Mode::Compare => "compare",
             Mode::Review => "review",
+            Mode::Figure => "figure",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Slide => "Slide",
+            Mode::Slide => "Look",
+            Mode::Annotate => "Annotate",
+            Mode::Explore => "Cells",
             Mode::Compare => "Compare",
-            Mode::Explore => "Explore",
-            Mode::Figure => "Figure",
             Mode::Review => "Review",
+            Mode::Figure => "Figure",
+        }
+    }
+
+    /// The title of the task's card.
+    pub fn title(self) -> &'static str {
+        match self {
+            Mode::Slide | Mode::Figure | Mode::Review => "On this slide",
+            Mode::Annotate => "Annotations",
+            Mode::Explore => "Cells",
+            Mode::Compare => "Compare slides",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Mode::Slide => crate::icons::EYE,
+            Mode::Annotate => crate::icons::PENCIL,
+            Mode::Explore => crate::icons::CELLS,
+            Mode::Compare => crate::icons::COLUMNS,
+            Mode::Review => crate::icons::CHECK_CIRCLE,
+            Mode::Figure => crate::icons::IMAGES,
         }
     }
 
     pub fn about(self) -> &'static str {
         match self {
-            Mode::Slide => "View, annotate and adjust one slide",
-            Mode::Compare => "Slides side by side in linked panes; drag slides in from the project",
-            Mode::Explore => "Select cells, build populations, linked plots and density maps",
-            Mode::Figure => "Build a multipanel figure from views of your slides",
+            Mode::Slide => "What is on the slide: annotations, cells and channels",
+            Mode::Annotate => "Draw and label regions",
+            Mode::Explore => "Cell types, marker gates, selections and plots",
+            Mode::Compare => "Slides side by side in linked panes",
             Mode::Review => "Work through the cases a workflow hands you",
+            Mode::Figure => "Build a multipanel figure from views of your slides",
         }
     }
 
+    /// By id, or by the name on its tab.
     pub fn parse(s: &str) -> Option<Mode> {
-        Mode::ALL.into_iter().find(|m| m.id() == s)
+        Mode::ALL.into_iter().find(|m| m.id() == s).or(match s {
+            "look" => Some(Mode::Slide),
+            "cells" => Some(Mode::Explore),
+            _ => None,
+        })
     }
 }
 
@@ -263,37 +304,73 @@ pub struct DraggedSlide {
     pub id: String,
 }
 
-/// The mode switcher: one segmented row. `why_not` says why a mode can't
-/// be chosen now (shown on hover), or `None` when it can.
-pub fn mode_switch(
+/// The task tabs. `why_not` says why a task can't be chosen now (shown on
+/// hover), or `None` when it can. Short of room, only the chosen task keeps
+/// its word.
+pub fn task_tabs(
     ui: &mut Ui,
     now: Mode,
+    compact: bool,
     why_not: impl Fn(Mode) -> Option<&'static str>,
     pending: &mut Vec<Edit>,
 ) {
-    ui.spacing_mut().item_spacing.x = 0.0;
-    // In a right-to-left row, add them last first so they read left to right.
-    let mut order = Mode::ALL;
-    if ui.layout().prefer_right_to_left() {
-        order.reverse();
-    }
-    for m in order {
-        let on = m == now;
-        let why = why_not(m);
-        let text = RichText::new(m.label()).size(13.0);
-        let b =
-            egui::Button::selectable(on, if on { text.strong() } else { text }).corner_radius(4.0);
-        let r = ui.add_enabled(why.is_none() || on, b);
-        let r = match why {
-            Some(w) if !on => r.on_disabled_hover_text(w),
-            _ => r.on_hover_text(m.about()),
-        };
-        if r.clicked() && !on {
-            pending.push(("view.mode", json!({ "mode": m.id() })));
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let style = ui.visuals_mut();
+        style.selection.bg_fill = tokens::ACCENT;
+        style.selection.stroke.color = tokens::ON_ACCENT;
+        for m in Mode::TASKS {
+            let on = m == now;
+            let why = why_not(m);
+            let text: egui::WidgetText = if compact && !on {
+                crate::icons::icon(m.icon()).into()
+            } else {
+                crate::icons::with_label(ui, m.icon(), m.label())
+            };
+            let b = egui::Button::selectable(on, text)
+                .corner_radius(8.0)
+                .min_size(egui::vec2(34.0, 32.0));
+            let r = ui.add_enabled(why.is_none() || on, b);
+            r.widget_info(|| {
+                WidgetInfo::selected(Role::Button, why.is_none() || on, on, m.label())
+            });
+            let r = match why {
+                Some(w) if !on => r.on_disabled_hover_text(w),
+                _ => r.on_hover_text(m.about()),
+            };
+            if r.clicked() && !on {
+                pending.push(("view.mode", json!({ "mode": m.id() })));
+            }
         }
+    });
+}
+
+/// The search that finds every command, in the title or menu bar.
+pub fn find_anything(ui: &mut Ui, compact: bool, pending: &mut Vec<Edit>) {
+    let key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+        egui::Modifiers::COMMAND,
+        egui::Key::K,
+    ));
+    let text: egui::WidgetText = if compact {
+        crate::icons::icon(crate::icons::MAGNIFYING_GLASS).into()
+    } else {
+        crate::icons::with_label(ui, crate::icons::MAGNIFYING_GLASS, "Find anything")
+    };
+    let mut b = egui::Button::new(text).min_size(egui::vec2(0.0, 26.0));
+    if !compact {
+        b = b.shortcut_text(&key);
+    }
+    let r = ui
+        .add(b)
+        .on_hover_text(format!("Type what you want to do and run it ({key})"));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Find anything"));
+    if r.clicked() {
+        pending.push(("go.find-command", json!({})));
     }
 }
 
+/// The rail: the places at the top, Settings and Help at the foot. Going
+/// to a place runs its `go.*` command, as the Go menu and agents do.
 pub fn rail(ui: &mut Ui, s: &RailState, pending: &mut Vec<Edit>) -> Option<RailAction> {
     let mut action = None;
     egui::Panel::left("rail")
@@ -405,7 +482,7 @@ fn rail_button(
             let galley = p.layout_no_wrap(text, egui::FontId::proportional(10.0), Color32::WHITE);
             let w = (galley.size().x + 8.0).max(16.0);
             let pill = egui::Rect::from_center_size(at, egui::vec2(w, 15.0));
-            p.rect_filled(pill, 7.5, tokens::ACCENT);
+            p.rect_filled(pill, 7.5, tokens::ACCENT_STRONG);
             p.galley(pill.center() - galley.size() / 2.0, galley, Color32::WHITE);
         }
     }
@@ -552,7 +629,7 @@ impl Extension for NavCommands {
                 Menu::View,
                 json!({"type": "object", "properties": {
                     "mode": {"type": "string", "enum": Mode::ALL.map(Mode::id),
-                             "description": "slide, compare, explore, figure or review"}
+                             "description": "slide (Look), annotate, explore (Cells), compare, review or figure"}
                 }, "required": ["mode"]}),
                 |v, args| {
                     let m = args["mode"].as_str().ok_or("mode is required")?;
@@ -561,7 +638,7 @@ impl Extension for NavCommands {
             )
             // The switcher is its menu; a menu item can't say which mode.
             .hidden()
-            .describe("Switch what the Viewer does with the open slide: slide (one slide with its tools), compare (linked panes side by side, with the project's slides in a drawer to drag into panes), explore (cell selection, populations and plots), figure (Figure mode) or review (review mode over the cases handed to you). Leaving a mode closes its panes and panel; each mode keeps one panel on the right. go.where reports the mode."),
+            .describe("Switch what the Viewer does with the open slide, as its task tabs do: slide (Look: annotations, cells and channels), annotate (drawing tools, classes and the list of shapes), explore (Cells: types, gates, selections, populations and plots), compare (linked panes side by side, with the project's slides to drag into them), review (work through the cases handed to you) or figure (Figure mode). Leaving a mode closes its panes and panels. go.where reports the mode."),
         );
         let place = |id: &'static str,
                      label: &'static str,

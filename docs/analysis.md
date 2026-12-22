@@ -127,7 +127,7 @@ rounding; check a few tiles against a CPU run before relying on it.
    typical cell diameter, the cytoplasm (or membrane) and nuclear channels
    on fluorescence slides, and the cell probability and flow thresholds.
    Tick **Whole slide** to skip the annotation.
-3. **Run.** The status bar shows progress with a Cancel button; you can keep
+3. **Run.** A note at the bottom left shows progress with a Cancel button; you can keep
    panning. Cancelling leaves the detections as they were.
 
 Running again over the same region replaces the detections inside it.
@@ -138,7 +138,7 @@ shaded by how many cells fall in each, in their class colour). **D** shows
 or hides them, **G** fills them by class, and **View > Measurement table**
 opens the table.
 
-The left panel's **Layers** list shows what is on the slide, each with its
+The card on the left shows what is on the slide, each with its
 count and an eye to show or hide it: annotations, detections, and, under
 detections, each catalog layer they came from (such as Orion CRC's cell
 table). **Classes** lists the classes in use on the slide first, with how
