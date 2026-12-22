@@ -5783,6 +5783,40 @@ impl ViewerApp {
         }
     }
 
+    /// The case's other slides nobody has marked to black out, by name,
+    /// when the open `slide` has something to black out.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn same_glass(
+        &self,
+        slide: &patina_core::Slide,
+        sheet: &patina_core::review_sheet::Sheet,
+    ) -> Vec<String> {
+        use patina_core::review_sheet::{Answer, redacted_marks, related_unredacted};
+        let Some(p) = &self.state.project else {
+            return Vec::new();
+        };
+        // Marks answered redact; drawn Redact regions are known only for
+        // the slide that is open.
+        let here = sheet.items.iter().any(|i| i.answer == Some(Answer::Redact))
+            || self.state.slide.as_ref().is_some_and(|s| {
+                let redact = Some(patina_core::review::REDACT_CLASS);
+                s.annotations
+                    .all()
+                    .iter()
+                    .any(|a| a.class.as_deref() == redact)
+            });
+        related_unredacted(slide, &p.slides, |s| {
+            if s.id == slide.id {
+                here
+            } else {
+                !redacted_marks(s).is_empty()
+            }
+        })
+        .into_iter()
+        .map(|s| s.name.clone())
+        .collect()
+    }
+
     /// The PHI decision sheet ([`patina_core::review_sheet`]): sections in
     /// working order, each with its question, guidance and items; then the
     /// outcome, a note and sign-off. Returns the command a button asked
@@ -5908,6 +5942,8 @@ impl ViewerApp {
                 }
             });
         }
+        // A copy with something blacked out waits for a second person.
+        let blackouts = patina_core::review_sheet::copy_blackouts(slide);
         // A second checker's verdict, or the controls to give one.
         let second = patina_core::review_sheet::second_check_of(slide);
         if let Some((v, by, at, note)) = second {
@@ -5941,7 +5977,11 @@ impl ViewerApp {
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.strong("Second check");
-                ui.weak("Look over the answers below. Confirm them, or send the slide back to its reviewer with a note saying what to change.");
+                ui.weak(if blackouts > 0 {
+                    "Look at every blacked-out area and around it, up close, in each channel with its contrast stretched, then over the rest of the image. Confirm that no writing is left, or send it back with a note saying what to change."
+                } else {
+                    "Look over the answers below. Confirm them, or send the slide back to its reviewer with a note saying what to change."
+                });
                 let id = ui.scope_id().with(("second-check-note", &slide.id));
                 let mut note: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
                 let l = ui.label("Note for the reviewer");
@@ -6189,6 +6229,18 @@ impl ViewerApp {
             ui.strong("Outcome so far:");
             ui.label(&o.summary);
         });
+        // The same glass can be in another image of the case.
+        let related = self.same_glass(slide, sheet);
+        if !related.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                ui.colored_label(WARNING, "Check this case's other images");
+            });
+            ui.label(format!(
+                "Something here is to be blacked out. An image of the same slide can show the same writing: {}.",
+                related.join(", ")
+            ));
+        }
         if sheet.signed_off.is_some() {
             // Signed off: nothing more to decide here (a second checker
             // uses the box above). What is left is the shared copy.
@@ -6200,6 +6252,16 @@ impl ViewerApp {
                 ui.add_space(6.0);
                 ui.colored_label(SUCCESS, "This is a de-identified copy");
                 ui.weak("Made from a signed-off slide's answers and checked again; it says nothing about the original.");
+                if patina_core::review_sheet::blackouts_unchecked(slide) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                        ui.colored_label(WARNING, "Needs a second check before it is shared");
+                    });
+                    ui.label(format!(
+                        "{blackouts} area{} blacked out. Someone other than the person who made the copy looks at it and confirms it.",
+                        if blackouts == 1 { " is" } else { "s are" }
+                    ));
+                }
             } else if !sent_back
                 // A server slide's address here is the server's; only a
                 // library slide's says where the file is.

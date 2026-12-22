@@ -318,7 +318,7 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
 }
 
 /// Columns of the certificate's CSV, in order.
-pub const CERTIFICATE_COLUMNS: [&str; 18] = [
+pub const CERTIFICATE_COLUMNS: [&str; 19] = [
     "case",
     "slide_id",
     "name",
@@ -336,15 +336,16 @@ pub const CERTIFICATE_COLUMNS: [&str; 18] = [
     "second_at",
     "copy_slide",
     "is_copy",
+    "blackouts",
     "file_changed",
 ];
 
 /// Every slide with what makes its PHI status checkable, and whether the
 /// set is complete (every slide signed off, none still needing a copy
-/// without one). `phi` is each slide's PHI status by id.
+/// without one, every blacked-out copy confirmed by a second person). `phi` is each slide's PHI status by id.
 pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
     let mut rows = Vec::with_capacity(slides.len());
-    let (mut signed, mut copies_missing) = (0, 0);
+    let (mut signed, mut copies_missing, mut unchecked) = (0, 0, 0);
     for s in slides {
         let report = findings(s);
         let file = report.as_ref().map(|(r, _)| r["file"].clone());
@@ -355,6 +356,9 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             if outcome == "contains_phi" && copy_slide.is_empty() {
                 copies_missing += 1;
             }
+        }
+        if crate::review_sheet::blackouts_unchecked(s) {
+            unchecked += 1;
         }
         let p = |k: &str| review::pair(s, k).unwrap_or_default().to_owned();
         let row = json!({
@@ -383,6 +387,8 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             "second_at": p(KEY_SECOND_AT),
             "copy_slide": copy_slide,
             "is_copy": !p("review.copy_profile").is_empty(),
+            // Regions blacked out in this copy.
+            "blackouts": crate::review_sheet::copy_blackouts(s),
             // Filled in by whoever can read the files (`mark_changed`).
             "file_changed": Value::Null,
         });
@@ -396,7 +402,11 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
         "signed_off": signed,
         "not_signed_off": slides.len() - signed,
         "copies_missing": copies_missing,
-        "complete": signed == slides.len() && copies_missing == 0 && !slides.is_empty(),
+        "blackouts_unchecked": unchecked,
+        "complete": signed == slides.len()
+            && copies_missing == 0
+            && unchecked == 0
+            && !slides.is_empty(),
         "rows": rows,
     })
 }
@@ -701,6 +711,29 @@ mod tests {
             (c["complete"].as_bool(), c["copies_missing"].as_u64()),
             (Some(false), Some(1))
         );
+
+        // A blacked-out copy counts once a second person confirmed it.
+        let copy = |second: &str| {
+            let s = slide(
+                "a",
+                "C",
+                Some(report(&[])),
+                &[
+                    (KEY_OUTCOME, "deidentified"),
+                    ("review.copy_profile", "patina-basic-1"),
+                    (crate::review_sheet::KEY_COPY_BLACKOUTS, "2"),
+                    (KEY_SECOND, second),
+                ],
+            );
+            certificate(&[s], &BTreeMap::new())
+        };
+        let c = copy("");
+        assert_eq!(
+            (c["complete"].as_bool(), c["blackouts_unchecked"].as_u64()),
+            (Some(false), Some(1))
+        );
+        assert_eq!(c["rows"][0]["blackouts"], 2);
+        assert_eq!(copy("confirmed")["complete"], true);
     }
 
     #[test]

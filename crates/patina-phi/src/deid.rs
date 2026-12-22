@@ -102,6 +102,9 @@ const NDPI_MARKER: u16 = 65420;
 /// How far a blackout reaches past the drawn box, in pixels of each level.
 pub const MARGIN: u64 = 3;
 
+/// The namespace of the annotation that records a copy's blackouts.
+pub const BLACKOUT_NAMESPACE: &str = "patina.bio/Blackout";
+
 /// What making a copy did.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CopyReport {
@@ -124,6 +127,11 @@ pub struct CopyReport {
     /// Things worth saying, such as "the macro was dropped: cropping is not
     /// built yet".
     pub notes: Vec<String>,
+    /// Regions blacked out. A copy with any needs a second person's look.
+    pub blackouts: usize,
+    /// Other slides of the same case with nothing blacked out, by name:
+    /// an image of the same glass can show the same writing.
+    pub related: Vec<String>,
     /// The PHI check of the copy.
     pub check: Option<Report>,
 }
@@ -269,6 +277,54 @@ fn scrub_ome(xml: &str) -> String {
         s = re.replace_all(&s, *with).into_owned();
     }
     s
+}
+
+/// The plan's regions as whole level-0 pixels `[x, y, width, height]`,
+/// for the record a copy carries of what was blacked out.
+pub(crate) fn boxes(plan: &CopyPlan) -> Vec<[u64; 4]> {
+    plan.redact
+        .iter()
+        .map(|b| {
+            let (x, y) = (b[0].floor().max(0.0) as u64, b[1].floor().max(0.0) as u64);
+            let (r, d) = (b[2].ceil().max(0.0) as u64, b[3].ceil().max(0.0) as u64);
+            [x, y, r.saturating_sub(x), d.saturating_sub(y)]
+        })
+        .collect()
+}
+
+/// `xml` with a record of the blackouts as an OME `XMLAnnotation`: that
+/// pixels were zeroed, and where, never what was there. Unchanged when the
+/// plan blacks nothing out.
+fn blackout_record(xml: &str, plan: &CopyPlan) -> R<String> {
+    if plan.redact.is_empty() {
+        return Ok(xml.to_owned());
+    }
+    let mut note = format!(
+        "<XMLAnnotation ID=\"Annotation:Blackout\" Namespace=\"{BLACKOUT_NAMESPACE}\">\
+         <Value><Blackout Fill=\"zero\" Margin=\"{MARGIN}\">"
+    );
+    for [x, y, w, h] in boxes(plan) {
+        note.push_str(&format!(
+            "<Box X=\"{x}\" Y=\"{y}\" Width=\"{w}\" Height=\"{h}\"/>"
+        ));
+    }
+    note.push_str("</Blackout></Value></XMLAnnotation>");
+    // The schema allows one StructuredAnnotations, after the images and
+    // before any ROI.
+    let (at, note) = if let Some(at) = xml.find("</StructuredAnnotations>") {
+        (at, note)
+    } else {
+        let place = regex::Regex::new(r"<ROI\b|</OME\s*>").expect("OME record regex");
+        let at = place
+            .find(xml)
+            .ok_or("the blackouts could not be recorded in the copy's OME-XML")?
+            .start();
+        (
+            at,
+            format!("<StructuredAnnotations>{note}</StructuredAnnotations>"),
+        )
+    };
+    Ok(format!("{}{note}{}", &xml[..at], &xml[at..]))
 }
 
 /// The pixel size in an Aperio description (`|MPP = 0.2520|`).
@@ -1050,7 +1106,7 @@ fn write_copy(
             images.push((kind.clone(), tiff.image(x.off).map_err(e)?, None));
         }
         let original = vendor_metadata(src, plan, rules, &mut report);
-        let xml = ome_xml(&images, &original);
+        let xml = blackout_record(&ome_xml(&images, &original), plan)?;
         let mut subs = Vec::new();
         for l in levels.iter().skip(1) {
             let (at, _) = write_ifd(
@@ -1252,7 +1308,7 @@ fn write_ifd(
                 &aperio(&at, t, plan, &mut report.fields_dropped),
             ));
         } else if t.contains("<OME") {
-            entries.push(ascii(DESCRIPTION, &scrub_ome(t)));
+            entries.push(ascii(DESCRIPTION, &blackout_record(&scrub_ome(t), plan)?));
             report.notes.push(
                 "OME-XML kept without people, dates, serial numbers, descriptions and annotations."
                     .into(),
@@ -1564,7 +1620,9 @@ pub async fn make_copy(
     }
     let dst = destination(out_dir, &src).map_err(|e| PatinaError::Io(std::io::Error::other(e)))?;
     let rules = crate::rules::Rules::default_rules();
-    let report = copy(&src, &dst, &plan, &rules).map_err(PatinaError::Unsupported)?;
+    let mut report = copy(&src, &dst, &plan, &rules).map_err(PatinaError::Unsupported)?;
+    report.blackouts = plan.redact.len();
+    report.related = related(store, project, &s).await?;
     let name = dst
         .file_name()
         .and_then(|n| n.to_str())
@@ -1592,12 +1650,17 @@ pub async fn make_copy(
             .await?;
     }
     let now = patina_core::time::now_rfc3339().unwrap_or_default();
+    let blackouts = match report.blackouts {
+        0 => String::new(),
+        n => n.to_string(),
+    };
     store
         .set_metadata(
             project,
             one,
             patina_core::review::SOURCE,
             &[
+                (sheet::KEY_COPY_BLACKOUTS.into(), blackouts),
                 (sheet::KEY_OUTCOME.into(), "deidentified".into()),
                 (patina_core::review::KEY_BY.into(), by.into()),
                 (patina_core::review::KEY_AT.into(), now),
@@ -1626,6 +1689,28 @@ pub async fn make_copy(
         name,
         report,
     })
+}
+
+/// The names of the case's other slides that have nothing to black out,
+/// when `slide` has.
+async fn related(
+    store: &dyn patina_core::project::ProjectStore,
+    project: &patina_core::project::ProjectId,
+    slide: &patina_core::project::Slide,
+) -> patina_core::Result<Vec<String>> {
+    use patina_core::review_sheet::related_unredacted;
+    let all = store
+        .query_slides(project, &patina_core::project::SlideQuery::default())
+        .await?;
+    // By case first, so only that case's annotations are read.
+    let mut out = Vec::new();
+    for s in related_unredacted(slide, &all, |s| s.id == slide.id) {
+        let features = store.load_annotations(project, &s.id).await?.features;
+        if patina_core::review::slide_redactions(s, &features).is_empty() {
+            out.push(s.name.clone());
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -2038,6 +2123,56 @@ mod tests {
                 assert_eq!(samples(&dst, x, y), was, "{what} at {x}, {y}");
             }
         }
+    }
+
+    #[test]
+    fn a_copy_records_its_blackouts_and_nothing_about_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = crate::rules::Rules::default_rules();
+        let src = dir.path().join("m.ome.tif");
+        multiplex(&src, 8, 2, false, false);
+        let dst = dir.path().join("copy.ome.tif");
+        let plan = CopyPlan {
+            redact: vec![[100.4, 60.0, 180.0, 89.2]],
+            ..Default::default()
+        };
+        copy(&src, &dst, &plan, &rules).unwrap();
+        let t = Tiff::open(&dst).unwrap();
+        let xml = t.description(t.ifd_offsets().unwrap()[0]).unwrap().unwrap();
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let of = |n: &str| {
+            doc.descendants()
+                .filter(|x| x.tag_name().name() == n)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of("StructuredAnnotations").len(), 1, "{xml}");
+        assert_eq!(of("Blackout")[0].attribute("Margin"), Some("3"));
+        let b = of("Box")[0];
+        let at = ["X", "Y", "Width", "Height"].map(|k| b.attribute(k).unwrap());
+        assert_eq!(at, ["100", "60", "80", "30"]);
+        // Nothing blacked out, nothing recorded.
+        let plain = dir.path().join("plain.ome.tif");
+        copy(&src, &plain, &CopyPlan::default(), &rules).unwrap();
+        assert!(!String::from_utf8_lossy(&std::fs::read(&plain).unwrap()).contains("Blackout"));
+    }
+
+    #[test]
+    fn the_record_joins_the_annotations_there_and_precedes_regions() {
+        let plan = CopyPlan {
+            redact: vec![INK_BOX],
+            ..Default::default()
+        };
+        let x = "<OME><Image><ROIRef ID=\"ROI:0\"/></Image><ROI ID=\"ROI:0\"/></OME>";
+        let s = blackout_record(x, &plan).unwrap();
+        assert!(
+            s.contains("</Image><StructuredAnnotations><XMLAnnotation"),
+            "{s}"
+        );
+        assert!(s.contains("</StructuredAnnotations><ROI ID"), "{s}");
+        let x = "<OME><StructuredAnnotations><A/></StructuredAnnotations></OME>";
+        let s = blackout_record(x, &plan).unwrap();
+        assert_eq!(s.matches("<StructuredAnnotations>").count(), 1, "{s}");
+        assert!(blackout_record("<ome:OME></ome:OME>", &plan).is_err());
     }
 
     #[test]

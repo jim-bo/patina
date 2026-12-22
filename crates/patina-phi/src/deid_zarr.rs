@@ -278,12 +278,19 @@ impl Out {
     }
 
     /// A group's metadata at `dir` ("" or ending in `/`).
-    fn group(&mut self, dir: &str, v3: bool, attrs: Value) -> R<()> {
+    /// `extra` attributes sit beside the format's own.
+    fn group(&mut self, dir: &str, v3: bool, attrs: Value, extra: Map<String, Value>) -> R<()> {
         if v3 {
+            let mut all = extra;
+            all.insert("ome".into(), attrs);
             return self.json(
                 &format!("{dir}zarr.json"),
-                &json!({"zarr_format": 3, "node_type": "group", "attributes": {"ome": attrs}}),
+                &json!({"zarr_format": 3, "node_type": "group", "attributes": all}),
             );
+        }
+        let mut attrs = attrs;
+        if let Value::Object(m) = &mut attrs {
+            m.extend(extra);
         }
         self.json(&format!("{dir}.zgroup"), &json!({"zarr_format": 2}))?;
         self.json(&format!("{dir}.zattrs"), &attrs)
@@ -494,9 +501,21 @@ pub(crate) fn write(
         if let Some(v) = version.clone().filter(|_| s.v3) {
             root.insert("version".into(), v);
         }
-        out.group("", s.v3, Value::Object(root))?;
+        out.group("", s.v3, Value::Object(root), Map::new())?;
     }
-    out.group(prefix, s.v3, meta)?;
+    // That pixels were zeroed, and where; never what was there.
+    let mut record = Map::new();
+    if !plan.redact.is_empty() {
+        record.insert(
+            "patina".into(),
+            json!({"blackout": {
+                "fill": "zero",
+                "margin": crate::deid::MARGIN,
+                "boxes": crate::deid::boxes(plan),
+            }}),
+        );
+    }
+    out.group(prefix, s.v3, meta, record)?;
     let axes: BTreeSet<String> = s.attrs["multiscales"][0]["axes"]
         .as_array()
         .into_iter()
@@ -522,7 +541,7 @@ pub(crate) fn write(
             if let Some(v) = version.clone().filter(|_| s.v3) {
                 series.insert("version".into(), v);
             }
-            out.group("OME/", s.v3, Value::Object(series))?;
+            out.group("OME/", s.v3, Value::Object(series), Map::new())?;
             out.put("OME/METADATA.ome.xml", xml.as_bytes())?;
         }
         for at in l.chunks() {

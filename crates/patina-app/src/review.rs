@@ -786,14 +786,18 @@ fn make_copy(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     if let Some(n) = r["tiles_redacted"].as_u64().filter(|n| *n > 0) {
         what.push(format!("{n} tiles redacted"));
     }
-    v.notify(format!(
+    let mut said = format!(
         "Made de-identified copy {name}{}",
         if what.is_empty() {
             String::new()
         } else {
             format!(" (left out {})", what.join(", "))
         }
-    ));
+    );
+    if r["blackouts"].as_u64().is_some_and(|n| n > 0) {
+        said.push_str(". Someone else needs to check it before it is shared");
+    }
+    v.notify(said);
     Ok(made)
 }
 

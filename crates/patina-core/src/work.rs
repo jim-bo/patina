@@ -189,6 +189,12 @@ impl Workflow {
         if self.second_check == 0 {
             return None;
         }
+        self.other_checker(case, assignee)
+    }
+
+    /// Someone other than `assignee` to look at `case`, whether or not the
+    /// workflow samples it: a blacked-out copy always needs one.
+    fn other_checker(&self, case: &str, assignee: Option<&str>) -> Option<String> {
         let pool: Vec<&String> = if self.second_checkers.is_empty() {
             &self.reviewers
         } else {
@@ -331,12 +337,14 @@ pub fn slide_stage(slide: &Slide) -> Stage {
 }
 
 /// The slide's stage in `wf`: a signed-off slide the workflow samples
-/// waits for its second check until someone confirms it.
+/// waits for its second check until someone confirms it. So does every
+/// de-identified copy with something blacked out, whatever `wf` samples.
 pub fn stage_in(wf: &Workflow, slide: &Slide) -> Stage {
     let s = slide_stage(slide);
     if s == Stage::SignedOff
-        && wf.samples(&slide.id)
-        && review::pair(slide, review_sheet::KEY_SECOND) != Some("confirmed")
+        && (review_sheet::blackouts_unchecked(slide)
+            || wf.samples(&slide.id)
+                && review::pair(slide, review_sheet::KEY_SECOND) != Some("confirmed"))
     {
         return Stage::SecondCheck;
     }
@@ -368,12 +376,13 @@ pub fn is_copy(slide: &Slide) -> bool {
     review::pair(slide, KEY_COPY_PROFILE).is_some()
 }
 
-/// The ids of the de-identified copies the slides' originals name.
-fn copies(slides: &[Slide]) -> std::collections::HashSet<&str> {
+/// The ids of the de-identified copies the slides' originals name, each
+/// with its original's case.
+fn copies(slides: &[Slide]) -> HashMap<&str, String> {
     slides
         .iter()
-        .filter_map(|s| review::pair(s, review_sheet::KEY_COPY_SLIDE))
-        .filter(|c| !c.is_empty())
+        .filter_map(|s| Some((review::pair(s, review_sheet::KEY_COPY_SLIDE)?, case_of(s))))
+        .filter(|(c, _)| !c.is_empty())
         .collect()
 }
 
@@ -455,11 +464,16 @@ pub fn case_rows(
     let mut by_case: BTreeMap<String, Vec<&Slide>> = BTreeMap::new();
     for s in slides {
         // A de-identified copy is what a case's review produced, not more
-        // work: it stays out of every run's cases and totals.
-        if copies.contains(s.id.as_str()) || is_copy(s) {
-            continue;
-        }
-        let c = case_of(s);
+        // work: it stays out of every run's cases and totals. Unless
+        // something is blacked out in it: then a second person looks at it,
+        // in its original's case.
+        let original = copies.get(s.id.as_str());
+        let c = match original {
+            Some(case) if template.is_none() && review_sheet::copy_blackouts(s) > 0 => case.clone(),
+            Some(_) => continue,
+            None if is_copy(s) => continue,
+            None => case_of(s),
+        };
         if wf.covers(&c) {
             by_case.entry(c).or_default().push(s);
         }
@@ -539,7 +553,11 @@ pub fn case_rows(
                     .is_none()
                     .then(|| crate::phi_triage::case_bucket(list.iter().copied()))
                     .flatten(),
-                second_checker: wf.second_checker(&case, assignee.as_deref()),
+                second_checker: if list.iter().any(|s| review_sheet::blackouts_unchecked(s)) {
+                    wf.other_checker(&case, assignee.as_deref())
+                } else {
+                    wf.second_checker(&case, assignee.as_deref())
+                },
                 assignee,
                 findings: slides.iter().map(|s| s.findings).sum(),
                 total: slides.len(),
@@ -1219,6 +1237,64 @@ mod tests {
         let items = local_items("ann", "p", "P", &slides);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].case.total, 2);
+    }
+
+    /// A copy with something blacked out is the exception: someone else
+    /// looks at it, in its original's case, even when the run samples none.
+    #[test]
+    fn a_blacked_out_copy_waits_for_someone_else() {
+        let original = slide(
+            "1",
+            Some("C1"),
+            &[
+                checked(),
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "contains_phi"),
+                (review::SOURCE, review_sheet::KEY_COPY_SLIDE, "9"),
+            ],
+        );
+        let copy = |more: &[(&str, &str, &str)]| {
+            let mut pairs = vec![
+                checked(),
+                (review::SOURCE, KEY_COPY_PROFILE, "default"),
+                (review::SOURCE, review_sheet::KEY_COPY_BLACKOUTS, "2"),
+            ];
+            pairs.extend_from_slice(more);
+            slide("9", None, &pairs)
+        };
+        let signed = (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified");
+        let mut wf = Workflow {
+            id: "w".into(),
+            reviewers: vec!["ann".into(), "bob".into()],
+            ..Workflow::phi("p")
+        };
+        wf.second_check = 0;
+        let to = [Assignment {
+            case: "C1".into(),
+            assignee: "ann".into(),
+            assigned_by: String::new(),
+            assigned_at: String::new(),
+        }];
+        let rows = |c: Slide| case_rows(&wf, &[original.clone(), c], &to, None);
+
+        let r = rows(copy(&[signed]));
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert_eq!((r[0].total, r[0].done), (2, 1));
+        assert_eq!(r[0].second_checker.as_deref(), Some("bob"));
+        let bob = my_items("bob", &wf, "P", r);
+        assert_eq!(bob.len(), 1);
+        assert_eq!(bob[0].role, Role::SecondCheck);
+        assert_eq!(bob[0].case.next.as_ref().unwrap().id, "9");
+
+        let confirmed = (review::SOURCE, review_sheet::KEY_SECOND, "confirmed");
+        let r = rows(copy(&[signed, confirmed]));
+        assert_eq!(r[0].stage, Stage::SignedOff);
+        assert_eq!(r[0].second_checker, None);
+
+        // Sent back: its maker's again.
+        let back = (review::SOURCE, review_sheet::KEY_SECOND, "sent_back");
+        let r = rows(copy(&[back]));
+        assert_eq!(r[0].stage, Stage::SentBack);
+        assert_eq!(r[0].next.as_ref().unwrap().id, "9");
     }
 
     #[test]

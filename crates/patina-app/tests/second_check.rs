@@ -263,6 +263,73 @@ fn a_second_reviewer_sends_back_then_confirms() {
     assert_eq!(item["stage"], "signed_off", "{item}");
     assert_eq!(item["done"], 1, "{item}");
 
+    // alice's copy with something blacked out is bob's to check, in the
+    // original's case; alice is told so and gets no buttons.
+    let copy = pollster::block_on(owner.add_slide(
+        &project,
+        NewSlide {
+            name: "deid-abc.ome.tif".into(),
+            uri: "patina:synthetic?size=4096x4096".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let set = |id: &String, source: &str, pairs: &[(&str, &str)]| {
+        let pairs: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        pollster::block_on(owner.set_metadata(&project, std::slice::from_ref(id), source, &pairs))
+            .unwrap();
+    };
+    let clean = json!({"schema": 1, "status": "no_findings", "checked_at": "2026-12-14T10:00:00Z", "findings": [], "regions": []}).to_string();
+    set(
+        &copy,
+        "phi",
+        &[("PHI check", "no_findings"), ("PHI report", &clean)],
+    );
+    set(
+        &copy,
+        "review",
+        &[
+            ("review.outcome", "deidentified"),
+            ("review.by", "alice"),
+            ("review.copy_profile", "patina-basic-1"),
+            ("review.copy_blackouts", "2"),
+        ],
+    );
+    set(&slide, "review", &[("review.copy_slide", &copy)]);
+    person(
+        &mut alice,
+        "work.open",
+        json!({ "server": url, "project": project, "slide": copy }),
+    );
+    settle(&mut alice);
+    let waits = "Needs a second check before it is shared";
+    assert!(alice.query_by_label(waits).is_some());
+    assert!(alice.query_by_label("Confirm sign-off").is_none());
+    run(&mut bob, "project.close", json!({}));
+    let item = my_item(&mut bob);
+    assert_eq!(item["role"], "second_check", "{item}");
+    bob.get_by_label("Check").click();
+    settle(&mut bob);
+    let st = bob.state().state_json();
+    assert_eq!(st["project"]["open_slide"], copy.as_str(), "{st}");
+    assert!(bob.query_by_label(waits).is_some());
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        bob.render()
+            .unwrap()
+            .save(out.join("copy-check.png"))
+            .unwrap();
+    }
+    bob.get_by_label("Confirm sign-off").click();
+    settle(&mut bob);
+    assert!(bob.query_by_label(waits).is_none());
+    let checked = pollster::block_on(owner.get_slide(&project, &copy)).unwrap();
+    assert!(!patina_core::review_sheet::blackouts_unchecked(&checked));
+
     // alice owns the project: Progress… shows the case done, who checked
     // it, and each reviewer's share.
     run(&mut alice, "project.close", json!({}));
@@ -271,7 +338,7 @@ fn a_second_reviewer_sends_back_then_confirms() {
     settle(&mut alice);
     assert!(alice.query_by_label("Review progress: Biopsies").is_some());
     assert!(alice.query_by_label("second check: every slide").is_some());
-    assert!(alice.query_by_label("1 / 1").is_some());
+    assert!(alice.query_by_label("2 / 2").is_some());
     // The run's steps, from the PHI review template.
     assert!(alice.query_by_label("Steps (phi-review@1)").is_some());
     assert!(alice.query_by_label("De-identified copy").is_some());
@@ -288,4 +355,37 @@ fn a_second_reviewer_sends_back_then_confirms() {
     alice.get_by_label("Close").click();
     settle(&mut alice);
     assert!(alice.query_by_label("Review progress: Biopsies").is_none());
+
+    // With writing to black out, the sheet names the case's other images.
+    let roi = pollster::block_on(owner.add_slide(
+        &project,
+        NewSlide {
+            name: "Demo region".into(),
+            uri: "patina:synthetic?size=2048x2048".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    set(&roi, "user", &[("Case", "C-1")]);
+    person(
+        &mut alice,
+        "work.open",
+        json!({ "server": url, "project": project, "slide": slide }),
+    );
+    settle(&mut alice);
+    let warning = "Check this case's other images";
+    assert!(alice.query_by_label(warning).is_none());
+    run(&mut alice, "objects.add-class", json!({ "name": "Redact" }));
+    run(
+        &mut alice,
+        "objects.add",
+        json!({ "rectangle": [100, 100, 400, 200], "class": "Redact" }),
+    );
+    settle(&mut alice);
+    assert!(alice.query_by_label(warning).is_some());
+    assert!(
+        alice
+            .query_by_label_contains("same writing: Demo region.")
+            .is_some()
+    );
 }
