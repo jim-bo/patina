@@ -6,6 +6,7 @@
 
 mod common;
 
+use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{Source, StartOptions, ViewerApp};
 use patina_core::SyntheticSource;
@@ -291,4 +292,204 @@ fn side_panels_make_room_for_panes() {
     assert!(hidden(&mut h).contains("SlidePanel"), "{}", hidden(&mut h));
     run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
     assert!(!hidden(&mut h).contains("SlidePanel"), "{}", hidden(&mut h));
+}
+
+/// A stained slide on the left, a multiplex one on the right. Returns
+/// their slide ids.
+fn stained_and_multiplex(
+    h: &mut Harness<'_, ViewerApp>,
+    dir: &std::path::Path,
+) -> (String, String) {
+    let path = dir.join("two.patina");
+    run(
+        h,
+        "project.new",
+        json!({"path": path.to_string_lossy(), "name": "Two"}),
+    );
+    run(
+        h,
+        "project.add-slides",
+        json!({"paths": ["patina:demo", "patina:demo-multiplex"]}),
+    );
+    let list = run(h, "project.list-slides", json!({}));
+    let id = |uri: &str| {
+        let s = list["slides"].as_array().unwrap();
+        let s = s.iter().find(|s| s["uri"] == uri).unwrap();
+        s["id"].as_str().unwrap().to_owned()
+    };
+    let (stained, multiplex) = (id("patina:demo"), id("patina:demo-multiplex"));
+    run(h, "project.open-slide", json!({"slide": stained}));
+    run(h, "compare.open", json!({"pane": 1, "slide": multiplex}));
+    settle(h);
+    (stained, multiplex)
+}
+
+fn channel(h: &mut Harness<'_, ViewerApp>, pane: usize, i: usize) -> Value {
+    let s = run(h, "compare.state", json!({}));
+    s["panes"][pane]["display"]["channels"][i].clone()
+}
+
+/// The middle of pane `k` in the window.
+fn middle(h: &mut Harness<'_, ViewerApp>, k: usize) -> egui::Pos2 {
+    let r = run(h, "compare.state", json!({}))["panes"][k]["rect"].clone();
+    let at = |i: usize| r[i].as_f64().unwrap() as f32;
+    egui::pos2(at(0) + at(2) / 2.0, at(1) + at(3) / 2.0)
+}
+
+/// The second slide's channels, ranges and brightness are its own, from
+/// the card, the keyboard and commands, and are kept with it.
+#[test]
+fn second_pane_has_its_own_display_controls() {
+    let dir = temp_dir("compare-controls");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (_, multiplex) = stained_and_multiplex(&mut h, &dir);
+    assert_eq!(channel(&mut h, 1, 0)["visible"], true);
+
+    // By command, naming the pane; the main slide is the default.
+    run(
+        &mut h,
+        "image.set-channel",
+        json!({"pane": 1, "index": 0, "visible": false, "min": 100, "max": 900}),
+    );
+    let c = channel(&mut h, 1, 0);
+    assert_eq!(
+        (c["visible"].as_bool(), c["max"].as_f64()),
+        (Some(false), Some(900.0))
+    );
+    let err = h
+        .state_mut()
+        .invoke("image.set-channel", &json!({"index": 0}), Source::Agent)
+        .unwrap_err();
+    assert!(err.contains("no separate channels"), "{err}");
+    let err = h
+        .state_mut()
+        .invoke("image.auto-range", &json!({"pane": 3}), Source::Agent)
+        .unwrap_err();
+    assert_eq!(err, "no slide in pane 3");
+    run(
+        &mut h,
+        "image.adjust",
+        json!({"pane": 1, "brightness": 0.2}),
+    );
+    let s = run(&mut h, "compare.state", json!({}));
+    let bright = |k: usize| {
+        s["panes"][k]["display"]["adjust"]["brightness"]
+            .as_f64()
+            .unwrap()
+    };
+    assert_eq!(bright(0), 0.0);
+    assert!((bright(1) - 0.2).abs() < 1e-6);
+    run(&mut h, "image.reset", json!({"pane": 1}));
+
+    // From the card: the right slide's section shows without asking, and
+    // a channel's name switches it off.
+    settle(&mut h);
+    let c = channel(&mut h, 1, 1);
+    assert_eq!(c["visible"], true);
+    let name = c["name"].as_str().unwrap().to_owned();
+    h.get_by_label("Right: channels");
+    h.get_by_label("Left: brightness and colour");
+    h.get_by_label(&name).click();
+    settle(&mut h);
+    assert_eq!(channel(&mut h, 1, 1)["visible"], false);
+
+    // Keys act on the pane last pressed.
+    let at = middle(&mut h, 1);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerMoved(at));
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    }
+    h.key_press(egui::Key::Num2);
+    settle(&mut h);
+    assert_eq!(run(&mut h, "compare.state", json!({}))["active"], 1);
+    assert_eq!(channel(&mut h, 1, 1)["visible"], true);
+    snapshot(&mut h, "compare_second_pane_controls");
+
+    // Kept with the slide: there when it is opened again.
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
+    run(
+        &mut h,
+        "compare.open",
+        json!({"pane": 1, "slide": multiplex}),
+    );
+    settle(&mut h);
+    let c = channel(&mut h, 1, 0);
+    assert_eq!(
+        (c["visible"].as_bool(), c["max"].as_f64()),
+        (Some(false), Some(900.0))
+    );
+}
+
+/// The lens needs only a second pane, and shows the other slide whichever
+/// pane the pointer is over.
+#[test]
+fn lens_shows_the_other_slide_from_either_pane() {
+    let dir = temp_dir("compare-lens");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let err = h
+        .state_mut()
+        .invoke(
+            "compare.lens",
+            &json!({"mode": "registered"}),
+            Source::Agent,
+        )
+        .unwrap_err();
+    assert!(err.contains("second slide"), "{err}");
+    stained_and_multiplex(&mut h, &dir);
+    // Tell the two apart: the multiplex slide all black.
+    run(&mut h, "image.hide-all-channels", json!({"pane": 1}));
+    for pane in [0, 1] {
+        run(
+            &mut h,
+            "compare.view",
+            json!({"pane": pane, "center_px": [2000.0, 2000.0], "zoom": 0.2}),
+        );
+    }
+    let brightness = |h: &mut Harness<'_, ViewerApp>, at: egui::Pos2| {
+        let img = h.render().unwrap();
+        // Inside the lens, clear of the drawn pointer.
+        let p = img.get_pixel(at.x as u32 - 40, at.y as u32 - 40).0;
+        u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])
+    };
+    let (left, right) = (middle(&mut h, 0), middle(&mut h, 1));
+    settle(&mut h);
+    assert!(brightness(&mut h, left) > 300);
+    assert!(brightness(&mut h, right) < 60);
+
+    run(&mut h, "compare.lens-registered", json!({}));
+    h.event(egui::Event::PointerMoved(left));
+    settle(&mut h);
+    assert!(
+        brightness(&mut h, left) < 60,
+        "multiplex over the stained slide"
+    );
+    h.event(egui::Event::PointerMoved(right));
+    settle(&mut h);
+    assert!(
+        brightness(&mut h, right) > 300,
+        "stained over the multiplex slide"
+    );
+    assert!(
+        brightness(&mut h, left) > 300,
+        "one lens, under the pointer"
+    );
+
+    // Pinned in the second pane, for screenshots.
+    run(&mut h, "image.show-all-channels", json!({"pane": 1}));
+    let s = run(
+        &mut h,
+        "compare.lens",
+        json!({"mode": "split", "pane": 1, "at": [2000.0, 2000.0], "radius": 90}),
+    );
+    assert_eq!(s["lens"]["pane"], 1);
+    settle(&mut h);
+    snapshot(&mut h, "compare_lens_second_pane");
 }

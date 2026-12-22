@@ -250,6 +250,7 @@ impl Extension for Builtins {
                 v.set_display_adjust(DisplayAdjust::IDENTITY);
             })
             .shortcut(shift, Key::R)
+            .on_pane()
             .describe("Reset brightness, contrast and gamma to unchanged."),
         );
         r.add(
@@ -282,6 +283,7 @@ impl Extension for Builtins {
             )
             .hidden()
             .needs_slide()
+            .on_pane()
             .describe(
                 "Set the display's brightness, contrast and gamma (only the ones given). \
                  Changes the picture only; measurements use the raw pixels.",
@@ -297,6 +299,7 @@ impl Extension for Builtins {
                 preset(RangePreset::Auto),
             )
             .needs_slide()
+            .on_pane()
             .describe("Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated."),
         );
         r.add(
@@ -307,6 +310,7 @@ impl Extension for Builtins {
                 preset(RangePreset::MinMax),
             )
             .needs_slide()
+            .on_pane()
             .describe("Set every channel's display range to its smallest and largest value."),
         );
         r.add(
@@ -317,6 +321,7 @@ impl Extension for Builtins {
                 preset(RangePreset::Full),
             )
             .needs_slide()
+            .on_pane()
             .describe(
                 "Set every channel's display range to the whole pixel type, such as 0 to 65535.",
             ),
@@ -337,6 +342,7 @@ impl Extension for Builtins {
                 }
             })
             .needs_slide()
+            .on_pane()
             .describe("Put every channel back to its default colour, visibility and Auto range."),
         );
         r.add(
@@ -347,6 +353,7 @@ impl Extension for Builtins {
                 |v| edit_channels(v, |_, c| c.visible = true),
             )
             .needs_slide()
+            .on_pane()
             .describe("Show every channel of a multichannel slide."),
         );
         r.add(
@@ -357,6 +364,7 @@ impl Extension for Builtins {
                 |v| edit_channels(v, |_, c| c.visible = false),
             )
             .needs_slide()
+            .on_pane()
             .describe("Hide every channel of a multichannel slide."),
         );
         for (n, (((id, label), key), desc)) in CHANNEL_IDS
@@ -380,6 +388,8 @@ impl Extension for Builtins {
                 })
                 .shortcut(none, key)
                 .needs_slide()
+                .on_pane()
+                .on_pane()
                 .hidden()
                 .describe(desc),
             );

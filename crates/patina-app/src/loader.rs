@@ -256,6 +256,24 @@ mod native {
             }
         }
 
+        /// Add tiles after those already wanted, for a second view of the
+        /// slide (a lens over another pane) in the same frame.
+        pub fn also_want(&self, keys: Vec<(TileKey, Option<Vec<u32>>)>) {
+            let mut q = self.shared.queue.lock().expect("loader lock");
+            for (k, channels) in keys {
+                if q.in_flight.contains(&k) || q.wanted.contains(&k) {
+                    continue;
+                }
+                if let Some(c) = channels {
+                    q.partial.insert(k, c);
+                }
+                q.wanted.push_back(k);
+            }
+            if !q.wanted.is_empty() {
+                self.shared.cv.notify_all();
+            }
+        }
+
         /// Blend tiles read from now on with `displays`, tagged with
         /// `generation`. Queued tiles are dropped; the viewer asks again.
         pub fn set_displays(&self, generation: u64, displays: Vec<ChannelDisplay>) {
@@ -439,6 +457,21 @@ mod web {
 
         pub fn set_wanted(&self, keys: Vec<TileKey>) {
             self.set_wanted_partial(keys.into_iter().map(|k| (k, None)).collect());
+        }
+
+        /// Add tiles after those already wanted, for a second view of the
+        /// slide (a lens over another pane) in the same frame.
+        pub fn also_want(&self, keys: Vec<(TileKey, Option<Vec<u32>>)>) {
+            let mut inner = self.inner.borrow_mut();
+            for (k, channels) in keys {
+                if inner.in_flight.contains_key(&k) || inner.wanted.contains(&k) {
+                    continue;
+                }
+                if let Some(c) = channels {
+                    inner.partial.insert(k, c);
+                }
+                inner.wanted.push(k);
+            }
         }
 
         pub fn set_displays(&self, generation: u64, displays: Vec<ChannelDisplay>) {
