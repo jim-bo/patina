@@ -1314,6 +1314,32 @@ pub fn register(r: &mut Registry) {
     );
     r.add(
         Command::with_args(
+            "tools.class",
+            "Class for new shapes",
+            Menu::Annotate,
+            json!({"type": "object", "properties": {
+                "class": {"type": "string", "description": "A class from objects.classes; empty or absent for none"}
+            }}),
+            |v, args| {
+                let c = args["class"].as_str().filter(|c| !c.is_empty()).map(str::to_owned);
+                if let Some(c) = &c {
+                    let known = v
+                        .annotations()
+                        .map(|s| s.classes().to_vec())
+                        .unwrap_or_else(PathClass::defaults);
+                    if !known.iter().any(|k| &k.name == c) {
+                        return Err(format!("no class {c:?}; add it with objects.add-class"));
+                    }
+                }
+                v.set_drawing_class(c.clone());
+                Ok(json!({ "class": c }))
+            },
+        )
+        .hidden()
+        .describe("Pick the class that new shapes get, as the toolbar's class picker does."),
+    );
+    r.add(
+        Command::with_args(
             "objects.classes",
             "List classes",
             Menu::Annotate,

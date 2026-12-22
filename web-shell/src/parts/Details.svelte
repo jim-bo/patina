@@ -1,0 +1,46 @@
+<script>
+  // The selected annotation: its name, class, size, the cells inside it,
+  // delete.
+  import { ui, act, selectedFeature, featureName, featureClass, area, classColor, hasCells, keys } from "../lib/shell.svelte.js";
+  import { untrack } from "svelte";
+  import { viewer, run } from "../lib/viewer.svelte.js";
+  import Icon from "./Icon.svelte";
+  let { close = false } = $props();
+  const f = $derived(selectedFeature());
+  let inside = $state(null);
+  $effect(() => {
+    const id = f?.id;
+    keys.cells;
+    inside = null;
+    if (!id || !untrack(hasCells) || !f.geometry?.type?.includes("Polygon")) return;
+    run("stats.summary", { scope: "annotation", columns: [] })
+      .then((r) => (inside = r))
+      .catch(() => (inside = null));
+  });
+  const total = $derived(inside?.count ?? inside?.cells ?? 0);
+  const top = $derived(
+    Object.entries(inside?.classes ?? inside?.by_class ?? {})
+      .map(([name, v]) => [name, typeof v === "number" ? v : v.count])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4),
+  );
+  function rename(e) {
+    const v = e.currentTarget.value.trim();
+    if (v && v !== featureName(f)) act("objects.update", { id: f.id, name: v });
+  }
+</script>
+{#if f}
+  <div class="details">
+    <div class="line"><input class="name" aria-label="Name" value={featureName(f)} onchange={rename} /></div>
+    <div class="line"><p class="facts">{area(f) || f.geometry?.type || ""}{f.properties?.patina?.author ? ` · ${f.properties.patina.author}` : ""}</p>
+      <button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>
+      {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
+    <div class="chips" role="group" aria-label="Class">
+      {#each ui.classes as k (k.name)}<button aria-pressed={featureClass(f) === k.name} onclick={() => act("objects.set-class", { class: featureClass(f) === k.name ? "" : k.name })}><i class="dot" style:background={classColor(k.name)}></i>{k.name}</button>{/each}
+    </div>
+    {#if inside && total}
+      <p class="big">{total.toLocaleString()} <small>cells inside</small></p>
+      <ul class="bars">{#each top as [name, n]}<li><span>{name || "No class"}</span><i><b style:width="{(n / total) * 100}%" style:background={classColor(name)}></b></i><small>{Math.round((n / total) * 100)}%</small></li>{/each}</ul>
+    {/if}
+  </div>
+{/if}

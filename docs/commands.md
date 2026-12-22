@@ -105,6 +105,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `detections.export-geojson` | Export detections as GeoJSON… | yes |  | desktop only | Write the detections as QuPath-compatible GeoJSON cells with measurements. |
 | `detections.import-geojson` | Import detections… | yes |  | desktop only | Add cells or detections from GeoJSON written by QuPath or Patina. |
 | `detections.clear` | Clear detections | yes |  |  | Delete all detections, or those inside the selected annotation. |
+| `detections.show-class` | Show a cell class | yes |  |  | Show or hide the cells of one class on the slide, as the layer legend does. |
 
 ## `edit`
 
@@ -478,6 +479,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `stats.scatter` | Scatter points | yes | yes |  | Two measurements of an even sample of the cells, for drawing a scatter plot, with each point's class and whether it is in the cell selection. |
 | `stats.summary` | Summarise cells | yes | yes |  | Statistics of the cells in a scope (slide, view, lens, annotation, selection, population or any query): count, class counts, and per measurement the mean, standard deviation, quantiles, minimum and maximum, optionally per class. |
 | `stats.histogram` | Histogram of a measurement | yes | yes |  | A histogram of one measurement over a scope, with the selected cells counted separately (highlighted). |
 | `stats.class-means` | Class by measurement means | yes | yes |  | Mean of each measurement per class over a scope, and the same as z-scores across classes: the data of the heatmap plot. |
@@ -524,6 +526,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `tools.wand` | Wand |  |  |  | Wand tool: like the brush, but grows into nearby pixels of similar colour so it snaps to tissue edges. Hold Alt to erase. |
 | `tools.points` | Points |  |  |  | Points tool: click to add points, such as cell counts. |
 | `tools.selection-mode` | Selection mode |  |  |  | Turn selection mode on or off: the rectangle, ellipse, polygon, brush and wand tools select the annotations whose centre lies inside the shape, and line tools select what they cross, instead of drawing. |
+| `tools.class` | Class for new shapes | yes |  |  | Pick the class that new shapes get, as the toolbar's class picker does. |
 
 ## `view`
 

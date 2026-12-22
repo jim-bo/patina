@@ -2847,6 +2847,26 @@ impl Viewer for State {
         self.adjust = adjust.clamped();
     }
 
+    fn drawing_class(&self) -> Option<String> {
+        self.draw.picked_class.clone()
+    }
+
+    fn set_drawing_class(&mut self, class: Option<String>) {
+        self.draw.picked_class = class;
+    }
+
+    fn hidden_cell_classes(&self) -> Vec<String> {
+        self.det_filter.hidden_classes.iter().cloned().collect()
+    }
+
+    fn set_cell_class_shown(&mut self, class: &str, shown: bool) {
+        if shown {
+            self.det_filter.hidden_classes.remove(class);
+        } else {
+            self.det_filter.hidden_classes.insert(class.to_owned());
+        }
+    }
+
     fn layer_visible(&self, layer: Layer) -> bool {
         !self.hidden.contains(&layer)
     }
@@ -6773,6 +6793,7 @@ impl ViewerApp {
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
+        let shell = self.options.shell;
         let ctx = ui.ctx().clone();
         // With several panes the main slide is pane 0, the first cell.
         let multi = self.state.compare.pane_count() > 1;
@@ -6868,11 +6889,12 @@ impl ViewerApp {
             _ => {}
         }
 
-        // The overview takes clicks before the canvas does.
+        // The overview takes clicks before the canvas does. A page drawing
+        // its own HTML around the canvas draws its own overview.
         let overview_rect = s
             .overview
             .as_ref()
-            .filter(|_| !st.hidden.contains(&Layer::Overview))
+            .filter(|_| !st.hidden.contains(&Layer::Overview) && !shell)
             .map(|t| {
                 let bar = !st.hidden.contains(&Layer::ScaleBar) && info.microns_per_pixel.is_some();
                 overview_rect(
@@ -7445,6 +7467,15 @@ impl ViewerApp {
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),
                 "detections": sl.detections.len(),
+                // Bumped when cells are added, removed or re-classified,
+                // so a cell table or gating panel knows to re-read.
+                "cells_rev": sl.detections.generation(),
+                "cell": sl.detections.selected(),
+                "cells_selected": sl.detections.cell_selection().count(),
+                "size": [sl.info().width(), sl.info().height()],
+                "mpp": sl.info().microns_per_pixel,
+                "hidden_cells": s.det_filter.hidden_classes,
+                "draw_class": s.draw.picked_class,
                 "display": self.display_json(sl),
             })
         });

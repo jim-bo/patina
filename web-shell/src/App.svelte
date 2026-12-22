@@ -49,7 +49,7 @@
 
 <svelte:window onclick={closeMenu} />
 
-<header class="top">
+<header class="top" hidden={ready && route.name === "viewer"}>
   <a class="brand" href={href.home()}>Patina</a>
   {#if ready}
     <nav class="crumbs" aria-label="Breadcrumb">
