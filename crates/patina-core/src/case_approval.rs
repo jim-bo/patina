@@ -113,6 +113,15 @@ pub fn plan(
     }
 }
 
+/// Why this slide would stop its case being approved, if it would. (A
+/// file changed since its check is found only on approving.)
+pub fn blocker(slide: &Slide, sh: &Sheet) -> Option<String> {
+    if sh.signed_off.is_some() {
+        return None;
+    }
+    slide_plan(slide, sh, "", None, None).err()
+}
+
 fn slide_plan(
     s: &Slide,
     sh: &Sheet,

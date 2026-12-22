@@ -607,3 +607,137 @@ fn review_mode_on_a_server_with_a_second_checker() {
     );
     drop(slides);
 }
+
+/// The whole case on one screen, then approved with one key: an agent's
+/// suggestions become the person's answers, and any slide in the way
+/// stops the whole case.
+#[test]
+fn a_case_is_seen_whole_and_approved_with_one_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    let ids = project(
+        &mut h,
+        files.path(),
+        "Alpha",
+        &[
+            ("A", "s1.svs"),
+            ("A", "s2.svs"),
+            ("A", "s3.svs"),
+            ("B", "s4.svs"),
+        ],
+    );
+    let id = |n: &str| ids[n].clone();
+    let suggest = |h: &mut Harness<'_, ViewerApp>, slide: &str, date: &str| {
+        run(
+            h,
+            "review.suggest",
+            json!({"slide": id(slide), "suggestions": [
+                {"key": DATE, "answer": date, "why": "a scan date"},
+                {"key": LABEL, "answer": "keep", "why": "a stock label"}]}),
+        );
+    };
+    run(&mut h, "project.open", json!({ "path": "Alpha" }));
+    suggest(&mut h, "s1", "keep");
+    suggest(&mut h, "s2", "keep");
+    run(
+        &mut h,
+        "review.triage",
+        json!({"slides": [{"slide": id("s1"), "tier": "none", "why": "nothing seen"},
+                {"slide": id("s2"), "tier": "pen", "why": "a ring around the tissue"}],
+            "case": "A", "summary": "One ring, no writing",
+            "agent": "triage-bot", "model": "m1"}),
+    );
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+
+    run(&mut h, "work.enter", json!({ "case": "A" }));
+    settle(&mut h);
+    // Alt+G shows the case; s3 has no answers, so it is in the way.
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::G);
+    settle(&mut h);
+    let view = |h: &mut Harness<'_, ViewerApp>| {
+        run(h, "work.case-view", json!({"show": true}))["view"].clone()
+    };
+    let v = view(&mut h);
+    assert_eq!(v["loading"], false, "{v}");
+    assert_eq!(v["ready"], false, "{v}");
+    assert_eq!(v["slides"].as_array().unwrap().len(), 3, "{v}");
+    for i in 0..3 {
+        assert_eq!(v["slides"][i]["picture"], true, "{v}");
+    }
+    assert_eq!(v["slides"][0]["suggested"], 2, "{v}");
+    assert!(
+        v["slides"][2]["blocked"]
+            .as_str()
+            .unwrap()
+            .contains("still need an answer"),
+        "{v}"
+    );
+    assert!(h.query_by_label("One ring, no writing").is_some());
+    assert!(h.query_by_label_contains("agent: Pen mark").is_some());
+    shot(&mut h, "case-view.png");
+    let e = h
+        .state_mut()
+        .invoke("work.approve-case", &json!({}), Source::User)
+        .unwrap_err();
+    assert!(
+        e.contains("nothing was signed off") && e.contains("s3"),
+        "{e}"
+    );
+    assert_eq!(view(&mut h)["case"], "A", "a refusal stays on the case");
+    assert_eq!(position(&mut h)["current"]["slides"][0]["stage"], "review");
+
+    // Clicking the slide in the way opens it.
+    h.get_by_label_contains("Open s3").click();
+    settle(&mut h);
+    assert_eq!(open_slide(&h), id("s3"));
+    assert!(h.query_by_label("PHI review").is_some(), "with its sheet");
+    answer(&mut h, "strip");
+    // Something to remove is not approved with one key either.
+    run(&mut h, "work.case-view", json!({"show": true}));
+    settle(&mut h);
+    let v = view(&mut h);
+    assert!(
+        v["slides"][2]["blocked"]
+            .as_str()
+            .unwrap()
+            .contains("something to remove"),
+        "{v}"
+    );
+    run(&mut h, "work.case-view", json!({"show": false}));
+    answer(&mut h, "keep");
+    run(&mut h, "work.case-view", json!({"show": true}));
+    settle(&mut h);
+    assert_eq!(view(&mut h)["ready"], true);
+    assert!(
+        h.query_by_label("Ready to approve: 4 suggestions become your answers")
+            .is_some()
+    );
+
+    // An agent may look but not approve.
+    let e = h
+        .state_mut()
+        .invoke("work.approve-case", &json!({}), Source::Agent)
+        .unwrap_err();
+    assert!(e.contains("a person's to do"), "{e}");
+
+    // One key signs the case off and shows the next one, in the same view.
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Enter);
+    settle(&mut h);
+    let p = position(&mut h);
+    assert_eq!(p["cases"][0]["finished"], true, "{p}");
+    assert_eq!(p["counts"]["signed_off"], 3, "{p}");
+    assert_eq!(p["current"]["case"], "B", "{p}");
+    let said = p["moved"]["text"].as_str().unwrap();
+    assert!(
+        said.starts_with("Approved A: 3 slides signed off, 4 suggestions accepted"),
+        "{said}"
+    );
+    let v = view(&mut h);
+    assert_eq!(v["case"], "B", "{v}");
+    shot(&mut h, "case-approved.png");
+    let s = run(&mut h, "review.sheet", json!({"slide": id("s1")}));
+    assert_eq!(s["items"][0]["answer"], "keep", "{s}");
+}

@@ -191,6 +191,39 @@ impl Extension for WorkCommands {
         }
         r.add(
             Command::with_args(
+                "work.case-view",
+                "Case view",
+                Menu::Review,
+                obj(
+                    json!({"show": {"type": "boolean", "description": "Show it (true) or go back to the slide (false); left out, the other way round"}}),
+                    &[],
+                ),
+                |v, args| v.work_mode("case-view", args),
+            )
+            .needs_work_mode()
+            .shortcut(crate::review_mode::CASE_MODIFIERS, crate::review_mode::GRID_KEY)
+            .describe("Show every slide of review mode's open case on one screen: overviews with the boxes on them, the agent's tier, and whether each slide is signed off, ready to approve, or in the way and why. Clicking one opens it. Next and previous case keep the view. Returns what the tiles say (loading while they are read)."),
+        );
+        r.add(
+            Command::with_args(
+                "work.approve-case",
+                "Approve case",
+                Menu::Review,
+                obj(
+                    json!({
+                        "note": {"type": "string"},
+                        "advance": {"type": "boolean", "description": "Open the next case afterwards; left out, as Move on after sign-off is set"}
+                    }),
+                    &[],
+                ),
+                |v, args| v.work_mode("approve-case", args),
+            )
+            .needs_work_mode()
+            .shortcut(crate::review_mode::CASE_MODIFIERS, crate::review_mode::APPROVE_KEY)
+            .describe("Sign off every slide of the open case not signed off yet, each as deidentified, taking the suggestions on unanswered items as the person's answers, then open the next case. All or nothing: refused, naming each slide in the way, while an item is unanswered or unsure, something must be removed, a slide waits for a second look, or a file changed since its check. A person's to do."),
+        );
+        r.add(
+            Command::with_args(
                 "work.open-case",
                 "Open a case in review mode",
                 Menu::Review,

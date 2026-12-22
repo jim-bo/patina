@@ -920,6 +920,9 @@ struct State {
     /// Review mode, while the person works through a workflow's cases
     /// ([`crate::review_mode`]).
     review_mode: Option<crate::review_mode::ReviewMode>,
+    /// Every slide of the open case on one screen, over the slide
+    /// ([`crate::case_view`]); only in review mode.
+    case_view: Option<crate::case_view::CaseView>,
     /// The right-hand panel's width last frame, so messages keep clear of
     /// the decision sheet.
     side_width: f32,
@@ -4451,6 +4454,7 @@ impl ViewerApp {
                 review: None,
                 review_note: ReviewNote::default(),
                 review_mode: None,
+                case_view: None,
                 side_width: 0.0,
                 overview_screen: None,
                 sheet_epoch: 0,
@@ -5453,10 +5457,33 @@ impl ViewerApp {
                     m,
                     open.as_ref().map(|(p, s)| (p.as_str(), s.as_str())),
                     auto,
+                    st.case_view.is_some(),
                     &mut self.pending,
                 );
             });
         crate::review_mode::summary_window(ui.ctx(), m, &mut self.pending);
+    }
+
+    /// The open case's slides side by side, in place of the slide.
+    fn case_view(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        let (Some(v), Some(m), Some(p)) = (&mut st.case_view, &st.review_mode, &mut st.project)
+        else {
+            return;
+        };
+        let loading = v.poll(ui.ctx(), p);
+        if let Some(e) = m.entry(&v.project, &v.case) {
+            egui::CentralPanel::default().show(ui, |ui| {
+                crate::case_view::show(ui, v, e, p, &mut self.pending);
+            });
+        }
+        if loading {
+            self.idle_frames = 0;
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        } else {
+            self.idle_frames = self.idle_frames.saturating_add(1);
+        }
     }
 
     fn adjust_section(&mut self, ui: &mut egui::Ui) {
@@ -9820,6 +9847,8 @@ impl eframe::App for ViewerApp {
                     .collect();
                 crate::workflows_ui::work_page(ui, local, &servers, &mut self.pending);
                 self.idle_frames = self.idle_frames.saturating_add(1);
+            } else if self.state.case_view_open() {
+                self.case_view(ui);
             } else if self.state.project_browser_visible() {
                 let st = &mut self.state;
                 if let Some(p) = &mut st.project {
