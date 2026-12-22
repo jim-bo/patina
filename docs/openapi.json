@@ -12362,6 +12362,107 @@
         }
       }
     },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/bulk/{tag}": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "One attribute's value of an instance (WADO-RS bulkdata)",
+        "operationId": "get_bulk",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sop",
+            "in": "path",
+            "description": "SOP Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "description": "The attribute's tag as eight hex digits, such as 7fe00010",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "multipart/related; type=\"application/octet-stream\": the value, or the offset table and each fragment of compressed Pixel Data"
+          },
+          "400": {
+            "description": "Not a tag, or a sequence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, study, instance or attribute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not application/octet-stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/dicomweb/series": {
       "get": {
         "tags": [

@@ -26,6 +26,9 @@ cp "$HERE/app-config.js" ohif/dist/app-config.js
 
 # A fresh server with one account.
 rm -rf data && mkdir data
+# dicomweb-client sends Host without the port, so the server is told its
+# address rather than reading it from Host (for Retrieve and BulkData URLs).
+printf '[server]\npublic_url = "http://127.0.0.1:7390"\n' > data/server.toml
 PATINA_PASSWORD="a good password" "$ROOT/target/debug/patina-server" --data data user add alice --admin >/dev/null
 "$ROOT/target/debug/patina-server" --data data --addr 127.0.0.1:7390 --no-web --no-docs > server.log 2>&1 &
 SERVER=$!

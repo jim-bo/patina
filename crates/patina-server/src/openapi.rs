@@ -221,6 +221,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::frames::get_frames,
         crate::frames::rendered_instance,
         crate::frames::rendered_frame,
+        crate::frames::get_bulk,
         crate::qido::search_studies,
         crate::qido::search_all_series,
         crate::qido::search_study_series,

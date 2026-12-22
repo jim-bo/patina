@@ -39,8 +39,9 @@ the first time a study arrives. Each project's studies are under
 | `GET studies/{study}` | The study's files (WADO-RS), `multipart/related` |
 | `GET studies/{study}/series/{series}` | One series' files |
 | `GET studies/{study}/series/{series}/instances/{sop}` | One file |
-| `GET .../metadata` (at each of the three levels) | Attributes as DICOM JSON, one object per instance, without Pixel Data |
+| `GET .../metadata` (at each of the three levels) | Attributes as DICOM JSON, one object per instance, binary values by `BulkDataURI` |
 | `GET .../instances/{sop}/frames/{1,2,...}` | Frames (WADO-RS), `multipart/related; type="application/octet-stream"`, one part per frame |
+| `GET .../instances/{sop}/bulk/{tag}` | One attribute's value (bulk data), `multipart/related; type="application/octet-stream"` |
 | `GET .../instances/{sop}/rendered`, `.../frames/{n}/rendered` | The frame as a JPEG, or a PNG with `Accept: image/png` |
 | `DELETE studies/{study}` | Take the study out of the project and the archive |
 | `GET studies` | Search the project's studies (QIDO-RS) |
@@ -80,6 +81,14 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   RLE, deflate, JPEG-LS and JPEG 2000 (the last two through the C libraries
   CharLS and OpenJPEG, which the server is built with). 12-bit JPEG
   Extended does not decode yet. Decoded colour frames are RGB.
+- **Bulk data.** As in Orthanc, metadata refers to every binary value at
+  the top level (Pixel Data and any other OB, OW, OF, OD, OL, OV or UN
+  attribute) by an absolute `BulkDataURI`, `.../instances/{sop}/bulk/{tag}`,
+  instead of sending it inline. Binary values inside sequences stay inline.
+  The bulk data route gives the value as one part, or for compressed Pixel
+  Data the offset table and then each fragment, one part each, the same
+  bytes Orthanc gives. `Accept: application/octet-stream` gets a single
+  value as a bare body.
 - **Rendered** images use the file's first window, or a window from the
   pixel values when it has none.
 - **Limits.** A request body may be at most `[limits] max_request_mb`
@@ -100,9 +109,7 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   `includefield` is accepted, and every indexed attribute is always
   returned. Searching by any other attribute is refused (400) rather than
   ignored, and `fuzzymatching` is not offered.
-- **Not yet:** BulkDataURI links in metadata and the bulk data route
-  (OHIF does not need them for images), and opening a study in 3D Slicer
-  itself.
+- **Not yet:** opening a study in 3D Slicer itself.
 
 To use an Orthanc server as the archive instead, add to `server.toml`:
 
