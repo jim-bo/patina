@@ -24,21 +24,26 @@ case $by in
   area) ;;
   *) echo "BY is one of slide, day, page, country, device, detail, area" >&2; exit 2 ;;
 esac
+# Analytics Engine has no TabSeparatedWithNames, so the header is ours.
 if [ "$by" = area ]; then
+  header="project slide channels zoom col row seconds looks"
   sql="SELECT blob2 AS project, blob3 AS slide, blob7 AS channels, double2 AS zoom, double3 AS col, double4 AS row,
   SUM(double5 * _sample_interval) AS seconds, SUM(_sample_interval) AS looks
 FROM patina_usage
 WHERE blob1 = 'look' AND timestamp > NOW() - INTERVAL '$days' DAY
 GROUP BY project, slide, channels, zoom, col, row
 ORDER BY project, slide, seconds DESC
-FORMAT TabSeparatedWithNames"
+FORMAT TabSeparated"
 else
+  header="event ${group//,/} count"
   sql="SELECT blob1 AS event, $col, SUM(_sample_interval) AS count
 FROM patina_usage
 WHERE blob1 != 'look' AND timestamp > NOW() - INTERVAL '$days' DAY
 GROUP BY event, $group
 ORDER BY event, count DESC
-FORMAT TabSeparatedWithNames"
+FORMAT TabSeparated"
 fi
-curl -fsS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID:?}/analytics_engine/sql" \
-  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN:?}" --data-binary "$sql" | sed $'s/\t\t/\t-\t/g' | column -t -s $'\t'
+rows=$(curl -sS --fail-with-body "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID:?}/analytics_engine/sql" \
+  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN:?}" --data-binary "$sql") || { echo "$rows" >&2; exit 1; }
+{ tr ' ' '\t' <<<"$header"; echo "$rows"; } | awk -F'\t' -v OFS='\t' '{ for (i = 1; i <= NF; i++) if ($i == "") $i = "-"; print }' |
+  if command -v column >/dev/null; then column -t -s $'\t'; else cat; fi
