@@ -375,7 +375,11 @@ fn a_second_reviewer_sends_back_then_confirms() {
     settle(&mut alice);
     let warning = "Check this case's other images";
     assert!(alice.query_by_label(warning).is_none());
-    run(&mut alice, "objects.add-class", json!({ "name": "Redact" }));
+    run(
+        &mut alice,
+        "objects.add-class",
+        json!({ "name": "Redact", "color": "#000000" }),
+    );
     run(
         &mut alice,
         "objects.add",
