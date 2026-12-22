@@ -1,0 +1,61 @@
+slide,planted,type,kind,text,detail,box,um_per_px,source,source_slide,source_id,seconds,writing,pen,other,result,found_as_writing,ink_in_any_box
+P059C413.tif,no,"clean: rings, dots, arrows",,,,,2.02,tcga,TCGA-KM-A7QG-01Z-00-DX1,314ae426-9fef-4a50-aee9-e533f6d1f0f2/TCGA-KM-A7QG-01Z-00-DX1.7275EEF1-1D4E-4471-89C3-5B99EC03515E.svs,0.6,1,2,0,called writing,,
+P05FC56C.tif,no,clean: nothing on the glass,,,,,1.977,cptac-ccrcc,C3N-01655-22,011a61e1-1651-4993-a91f-3778916f5429,0.2,0,0,0,nothing found,,
+P06D0D92.tif,no,"clean: dye, folds, pigment",,,,,1.974,tcga,TCGA-J8-A3YH-01Z-00-DX1,5ecfd0c3-319b-496d-8434-a7c5fb5639c1/TCGA-J8-A3YH-01Z-00-DX1.3959828A-AA14-43B4-9B44-B371E1F0DCEC.svs,0.4,0,0,0,nothing found,,
+P06F5E4B.tif,yes,colour marker over tissue,date of birth,DOB 7/24/1938,"blue, 2.0 mm","[10689, 721, 13831, 6852]",1.977,gtex,GTEX-ZYWO-2125,8785ec93-208a-49fa-9b69-311a9639a80c,0.2,1,0,0,flagged as writing,1.0,1.0
+P081E0F5.tif,yes,dark marker over tissue,date of birth,DOB 2/6/1976,"black, 4.0 mm","[240, 81, 6040, 9072]",2.016,tcga,TCGA-92-8065-01Z-00-DX1,2818aa85-e439-45f6-b079-e19b230910ea/TCGA-92-8065-01Z-00-DX1.cfadb520-1653-4082-9fc3-0680bf39253b.svs,0.4,1,3,0,flagged as writing,1.0,1.0
+P0C3FA1B.tif,no,"clean: rings, dots, arrows",,,,,2.014,tcga,TCGA-JY-A6FH-01Z-00-DX1,0d4885ef-506f-42ba-abd5-db564f770194/TCGA-JY-A6FH-01Z-00-DX1.4065B89C-528B-4D3A-BBE1-81DFE5BD1F4C.svs,0.1,1,0,0,called writing,,
+P1539E5E.ome.tif,yes,writing on multiplex,name,"Larkspur, Marigold",glows in every channel,"[0, 751, 6853, 3554]",2.6,htan-hms,HTA7_922_1000,9ae8a7ba-20cf-48d4-81a0-7f9e58241479,1.1,2,1,0,flagged as writing,0.494,0.978
+P1573225.tif,no,clean: nothing on the glass,,,,,1.944,camelyon16,test_093,s3://camelyon-dataset,0.2,0,0,1,nothing found,,
+P18AFB4B.tif,no,"clean: rings, dots, arrows",,,,,1.972,tcga,TCGA-MQ-A6BQ-01Z-00-DX1,cf36539f-f5f0-4073-99ae-ddedc6fa08a9/TCGA-MQ-A6BQ-01Z-00-DX1.72BF21E4-17D6-436B-AAD9-7960342894F4.svs,0.3,0,1,0,pen mark,,
+P19D555F.tif,no,"clean: rings, dots, arrows",,,,,2.016,tcga,TCGA-BR-6707-01Z-00-DX1,7db21b70-0487-4c4c-b8d8-863407fb9b3b/TCGA-BR-6707-01Z-00-DX1.fade928c-b514-43d8-90dd-37b505df9992.svs,0.2,0,2,0,pen mark,,
+P210E49A.tif,no,"clean: rings, dots, arrows",,,,,2.02,tcga,TCGA-HT-7611-01Z-00-DX1,0662c036-7645-4c1d-862b-2fcf6c49c64c/TCGA-HT-7611-01Z-00-DX1.AE487FF3-EF5A-4CE5-8618-20F234A59F1E.svs,0.2,0,1,0,pen mark,,
+P2730C52.ome.tif,no,clean: nothing on the glass,,,,,2.6,htan-hms,HTA7_989_1000,29deb524-f3e7-4727-acad-d001b119d3cb,0.8,0,0,0,nothing found,,
+P2EBC137.tif,no,"clean: dye, folds, pigment",,,,,2.014,tcga,TCGA-EM-A3FL-01Z-00-DX1,e125d758-6f20-473e-9fe6-bd0b7fb69576/TCGA-EM-A3FL-01Z-00-DX1.8B0828AC-4EFF-4C9A-8B11-B249C97C6F59.svs,0.5,0,1,0,pen mark,,
+P36957DF.tif,no,"clean: rings, dots, arrows",,,,,2.006,tcga,TCGA-08-0358-01Z-00-DX1,5cca4c25-8d66-4afa-a9ab-4a1762be2f6e/TCGA-08-0358-01Z-00-DX1.8510133b-16c5-4d60-813d-054b2cb3ad24.svs,0.4,0,2,0,pen mark,,
+P39D5138.tif,yes,dark marker over tissue,accession number,S21-32888,"black, 3.0 mm","[3568, 3266, 12784, 5004]",2.026,catch,Melanoma_04_1,f9aea933-01ca-4aa9-9bdb-2077f8d20120,0.3,1,0,0,flagged as writing,1.0,1.0
+P3E5912F.tif,yes,dark marker over tissue,accession number,S12-1955,"black, 3.6 mm","[720, 2321, 10790, 4756]",2.022,tcga,TCGA-DX-AB2W-01Z-00-DX4,5c9fa041-8114-4af4-b8c4-64ae7fbfbaab/TCGA-DX-AB2W-01Z-00-DX4.62D723F8-C94C-4DEC-BB72-8E909076C011.svs,0.3,1,2,0,flagged as writing,1.0,1.0
+P4541778.tif,no,clean: nothing on the glass,,,,,2.026,catch,MCT_35_1,3f9bf381-bf45-43c5-bcbc-c8b6da73bb9b,0.3,0,0,1,nothing found,,
+P4808B17.ome.tif,no,clean: nothing on the glass,,,,,2.6,htan-hms,HTA7_966_1000,d4664fad-d4fb-4473-b9ed-0c52502fba29,1.9,0,0,0,nothing found,,
+P4A22807.ome.tif,yes,writing on multiplex,accession number,S22-14538,darker than tissue,"[4572, 0, 6316, 5483]",2.6,htan-hms,HTA7_972_1000,fc33e647-80fb-4feb-83ec-a1e8ec77ae62,0.8,1,0,0,flagged as writing,0.972,0.972
+P4C7836B.tif,yes,"small, faint or cut off",accession number,S23-47876,"blue, 1.3 mm","[8208, 6032, 9079, 9906]",1.977,gtex,GTEX-1M5QR-1325,1e8734d4-bc10-414d-8f09-aa3e206e085e,0.5,1,0,0,flagged as writing,0.999,0.999
+P52ED343.tif,yes,label edge in the scan,initials and date,AL 2/24/2011,paper label,"[317, 1395, 3137, 2340]",1.977,cptac-sar,C3L-02630-25,0b916d4f-f56c-423c-8e18-89439f809096,0.1,1,0,0,flagged as writing,1.0,1.0
+P621A1F7.tif,no,"clean: dye, folds, pigment",,,,,1.977,cptac-luad,C3N-02572-21,d84957db-e39c-42ae-b55c-329152f5e3da,0.5,0,0,0,nothing found,,
+P641A39E.ome.tif,no,clean: nothing on the glass,,,,,2.6,htan-hms,HTA7_947_1000,7f8185e9-4ffb-4ae5-aa5b-f5b1789587e3,1.2,0,0,0,nothing found,,
+P66BF87E.tif,yes,marker on glass,record number,MRN 6708299,"blue, 3.2 mm","[18, 336, 6016, 10302]",1.944,camelyon16,test_091,s3://camelyon-dataset,0.2,1,0,0,flagged as writing,1.0,1.0
+P6C7363C.tif,no,"clean: dye, folds, pigment",,,,,2.022,tcga,TCGA-RW-A689-01Z-00-DX1,0fe8ebb3-871a-48a2-92e5-d71c0dc33f4a/TCGA-RW-A689-01Z-00-DX1.44954AA0-C636-43DB-B9C9-A56E47828014.svs,0.5,0,1,0,pen mark,,
+P6CB1B10.tif,yes,label edge in the scan,initials and date,AT 5/11/2018,paper label,"[172, 1755, 3842, 2709]",1.977,gtex,GTEX-1AX9J-0925,c6964d77-a6e3-476f-8690-67646c649c3c,0.3,1,1,0,flagged as writing,1.0,1.0
+P6F64DBF.tif,no,"clean: rings, dots, arrows",,,,,2.016,tcga,TCGA-BR-7717-01Z-00-DX1,4774815a-6404-4925-a732-f9fee22f4c06/TCGA-BR-7717-01Z-00-DX1.caf061b5-c58d-4f32-a49c-383003fb4f57.svs,0.2,0,2,0,pen mark,,
+P7336384.tif,yes,marker on glass,initials and date,AP 4/18/2023,"green, 3.6 mm","[1744, 21536, 11992, 26828]",1.944,camelyon16,test_002,s3://camelyon-dataset,0.3,1,1,1,flagged as writing,0.744,0.998
+P74FA499.tif,yes,label edge in the scan,record number,MRN 5492178,paper label,"[9208, 1588, 12449, 2350]",1.977,cptac-ucec,C3N-02437-22,ffd5c091-d27a-410a-9df9-01f6692105dc,0.2,1,0,0,flagged as writing,0.999,0.999
+P76A718B.tif,no,"clean: rings, dots, arrows",,,,,2.001,tcga,TCGA-C5-A905-01Z-00-DX1,1b85f8c4-d60e-4fe9-bb4f-fc1875ef5ca3/TCGA-C5-A905-01Z-00-DX1.CD4B818F-C70D-40C9-9968-45DF22F1B149.svs,0.5,1,2,0,called writing,,
+P7DE6A28.tif,yes,"small, faint or cut off",accession number,S16-7492,"black, 4.0 mm","[38, 0, 9333, 1543]",2.026,catch,Histiocytoma_28_1,a8261570-862b-4e1c-aafb-31cb97b61ee4,0.3,1,2,0,flagged as writing,0.994,0.994
+P80374C8.tif,no,"clean: dye, folds, pigment",,,,,2.022,tcga,TCGA-DK-A6B5-01Z-00-DX1,f469e280-5dfb-481c-b95d-c10a1b8c3898/TCGA-DK-A6B5-01Z-00-DX1.A1A01D61-DAA3-4172-8D69-FF0456190967.svs,0.5,0,2,0,pen mark,,
+P85C6908.tif,no,"clean: dye, folds, pigment",,,,,2.022,tcga,TCGA-VF-A8AC-01Z-00-DX1,c455e62d-d5e1-4fbd-ad62-adbe3979e655/TCGA-VF-A8AC-01Z-00-DX1.A1B63E07-83EE-44E0-9A84-4F9F6B78A84D.svs,0.1,0,5,0,pen mark,,
+P8EBCCEC.tif,no,clean: nothing on the glass,,,,,1.977,cptac-gbm,C3L-01043-24,c88bd48f-806d-4139-8d58-52fc29e65ed9,0.4,0,0,0,nothing found,,
+P9224CED.ome.tif,yes,writing on multiplex,record number,MRN 6126698,glows in every channel,"[170, 1, 9224, 3658]",2.6,htan-hms,HTA7_934_1000,8804b3f9-be42-4741-96e3-533a6b9f3527,0.6,2,4,0,flagged as writing,0.517,0.924
+P96B8422.tif,yes,colour marker over tissue,initials and date,CB 7/28/2019,"blue, 2.8 mm","[4032, 2705, 11677, 6039]",2.018,tcga,TCGA-25-1324-01Z-00-DX1,dcb87a9d-248f-473d-b75f-0efcc9dc34d4/TCGA-25-1324-01Z-00-DX1.37D77658-1D25-49B2-8CDE-FC092EAA4CDF.svs,0.5,1,1,0,flagged as writing,1.0,1.0
+P996C6EF.tif,yes,label edge in the scan,date of birth,DOB 9/10/1954,paper label,"[164, 1797, 3870, 2793]",1.977,gtex,GTEX-1MCC2-1525,c0637c79-aebf-4b66-8981-44f9739fdffc,0.3,1,0,0,flagged as writing,1.0,1.0
+P9C8DFA2.tif,no,clean: nothing on the glass,,,,,1.977,gtex,GTEX-V955-1625,fd308390-1d48-483d-a678-79c06ae91baf,0.5,0,0,0,nothing found,,
+PA0A5149.tif,no,"clean: dye, folds, pigment",,,,,2.016,tcga,TCGA-VD-AA8N-01Z-00-DX1,2e49b13a-9976-4a06-b185-79c1633cea83/TCGA-VD-AA8N-01Z-00-DX1.5888B8F4-9292-4403-A71B-BC744AE7670F.svs,0.5,0,4,0,pen mark,,
+PA712C65.tif,no,"clean: dye, folds, pigment",,,,,1.988,tcga,TCGA-EE-A2A1-01Z-00-DX1,6d2f22ec-ee8e-4545-81b5-4e633027a71d/TCGA-EE-A2A1-01Z-00-DX1.84D22A1C-CCA2-4240-9695-D8F278114235.svs,0.6,0,0,0,nothing found,,
+PA7B0914.tif,no,"clean: rings, dots, arrows",,,,,2.022,tcga,TCGA-ZF-A9RL-01Z-00-DX1,a09a24ec-a2bf-477f-9415-123e3005aff5/TCGA-ZF-A9RL-01Z-00-DX1.6A6B23B8-78D2-4468-8B25-A2D94130722C.svs,0.2,1,2,0,called writing,,
+PAC64523.tif,yes,colour marker over tissue,initials and date,BF 12/28/2012,"red, 2.0 mm","[2512, 1504, 5596, 8195]",2.026,catch,Histiocytoma_12_1,95c9cc55-e053-450e-a4bb-0e87d5bffdbd,0.3,1,0,0,flagged as writing,1.0,1.0
+PAE96A3B.tif,yes,marker on glass,accession number,S11-47258,"black, 4.0 mm","[83, 11041, 11165, 13200]",1.944,camelyon16,test_087,s3://camelyon-dataset,0.4,1,0,0,flagged as writing,1.0,1.0
+PB32466D.tif,yes,dark marker over tissue,name,"Brackenridge, Leopold","black, 2.8 mm","[96, 945, 12810, 4407]",1.998,tcga,TCGA-BP-4166-01Z-00-DX1,265b83e2-6581-4b9e-ae0c-9ac7d1ee7a66/TCGA-BP-4166-01Z-00-DX1.e27fcaa7-7d9a-48db-8bae-518a10bde786.svs,0.5,1,0,0,flagged as writing,1.0,1.0
+PB3F8162.tif,no,"clean: rings, dots, arrows",,,,,2.02,tcga,TCGA-DQ-7596-01Z-00-DX1,2eac3ec2-701e-4a67-a7b4-210b9d5c57da/TCGA-DQ-7596-01Z-00-DX1.83133BB5-B039-4D11-A9BC-20B6C70D0BD2.svs,0.2,0,4,0,pen mark,,
+PB47C9C7.ome.tif,yes,writing on multiplex,date of birth,DOB 3/9/1957,darker than tissue,"[1649, 160, 5018, 6494]",2.6,htan-hms,HTA7_920_1000,fc078201-b5c5-47d1-92da-3c81dd8cc2c5,1.2,2,0,0,flagged as writing,0.564,0.996
+PB52DBB4.tif,yes,marker on glass,initials and date,CM 11/3/2009,"black, 3.0 mm","[6960, 1280, 10966, 9103]",1.944,camelyon16,test_003,s3://camelyon-dataset,0.3,1,0,0,flagged as writing,1.0,1.0
+PC85AD94.tif,yes,label edge in the scan,name,"Thistlewood, Ottoline",paper label,"[17857, 2890, 20992, 3796]",1.944,camelyon16,test_109,s3://camelyon-dataset,0.1,1,0,0,flagged as writing,0.995,0.995
+PD3784B1.ome.tif,yes,writing on multiplex,name,"Addlestone, Barnaby",glows in every channel,"[140, 868, 8419, 5278]",2.6,htan-hms,HTA7_925_1000,2ef04eea-f6fe-4982-8f7f-774c0fbc7e78,1.1,2,1,0,flagged as writing,0.544,0.988
+PE587F8F.tif,yes,"small, faint or cut off",name,"Fennimore, Barnaby","black, 1.2 mm","[9152, 145, 13984, 2136]",2.012,cptac-hnscc,C3N-03457-23,451d0f47-83cc-4c16-b5d2-5579aba2b484,0.1,1,0,0,flagged as writing,1.0,1.0
+PE65D60E.tif,yes,"small, faint or cut off",date of birth,DOB 8/25/1979,"faint, 3.2 mm","[6032, 2992, 9824, 9375]",1.944,camelyon16,test_022,s3://camelyon-dataset,0.7,1,0,0,flagged as writing,0.999,0.999
+PEC12924.ome.tif,no,clean: nothing on the glass,,,,,2.6,htan-hms,HTA7_965_1000,4d4f4c0f-f56f-4003-a79e-735b9273444f,1.2,0,0,0,nothing found,,
+PECDA626.tif,no,"clean: dye, folds, pigment",,,,,2.022,tcga,TCGA-V4-A9F1-01Z-00-DX1,e44e6e49-52ff-43ce-993c-0f48ec8b4862/TCGA-V4-A9F1-01Z-00-DX1.6CCFEBB7-1589-45CC-A60C-7068DD25EB27.svs,0.3,0,0,0,nothing found,,
+PEE4075F.ome.tif,no,clean: nothing on the glass,,,,,2.6,htan-hms,HTA7_963_1000,42d075f2-de7d-4bb6-9ae6-db1a6aa37116,0.8,0,0,0,nothing found,,
+PEF5FB5E.tif,yes,dark marker over tissue,date of birth,DOB 3/4/1951,"black, 2.6 mm","[7344, 256, 10458, 6471]",1.977,gtex,GTEX-1CB4E-0125,f535c8fb-c815-41e7-8b27-c8b81e6701b0,0.3,1,0,0,flagged as writing,1.0,1.0
+PF5AB18E.tif,yes,marker on glass,record number,MRN 7410453,"blue, 4.0 mm","[4080, 3635, 10968, 8392]",1.977,gtex,GTEX-1313W-0225,ddb12506-5792-41e8-9e56-f84bd50f5ca2,0.3,1,0,0,flagged as writing,1.0,1.0
+PF7ADCC4.tif,yes,colour marker over tissue,record number,MRN 2570244,"green, 2.6 mm","[1040, 3664, 6550, 6554]",1.977,gtex,GTEX-1J8Q3-1225,b730c9f5-57f8-482e-a3df-4d68e76d759d,0.5,1,0,0,flagged as writing,1.0,1.0
+PF891F74.tif,no,"clean: dye, folds, pigment",,,,,2.02,tcga,TCGA-CV-7415-01Z-00-DX1,a4974ba1-e4da-4166-8cd4-35b60eb79c32/TCGA-CV-7415-01Z-00-DX1.F0DCC6CF-23DC-46E7-A5E0-2546B9AEB74C.svs,0.4,0,0,0,nothing found,,
+PF8DFBC2.tif,yes,colour marker over tissue,record number,MRN 8208877,"red, 3.0 mm","[2563, 4289, 9207, 8678]",1.977,cptac-brca,22421106-c084-47c5-bc93-39017b,5cc7935e-f9c7-4733-9b3c-f2e139fbb8fd,0.4,1,0,0,flagged as writing,1.0,1.0
+PFD98FAD.tif,yes,"small, faint or cut off",name,"Quillfeather, Ambrose","blue, 4.0 mm","[5313, 272, 7365, 8160]",1.977,cptac-cm,C3N-02335-21,c67c30c9-9961-4820-bf19-4ecacfd002e2,0.7,1,0,0,flagged as writing,1.0,1.0

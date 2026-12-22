@@ -6,7 +6,7 @@
 //! ```
 //!
 //! `fetch` streams each slide (from a manifest, or a list of `tcga-2-open`
-//! keys or `s3://`/`https://` URLs, one per line) and keeps its overview in
+//! keys, `s3://`/`https://` URLs or full local paths, one per line) and keeps its overview in
 //! CACHE as `<slide>.png` with `<slide>.json` (micrometres per overview
 //! pixel), so later runs read no slide again. `run` prints, for each slide in
 //! the manifest (see `crates/patina-phi/eval/ink-tcga.toml`), the marks the
@@ -42,7 +42,7 @@ fn slide_name(key: &str) -> String {
 }
 
 fn url(key: &str) -> String {
-    if key.contains("://") {
+    if key.contains("://") || key.starts_with('/') {
         key.to_owned()
     } else {
         format!("s3://tcga-2-open/{key}")

@@ -96,7 +96,19 @@ lays down strokes, while stained tissue and margin dye come out as
 scattered pixels. Strokes broken by less than 0.25 mm are joined. Red
 marker shares its hue with eosin and blood, so pinkish red (hue
 325-351°, bright and saturated, unlike scarlet blood) counts only as a
-thin line at least 6 mm long: a ring or an arc round tissue.
+thin line at least 6 mm long (a ring or an arc round tissue) or as a line of
+writing, below.
+
+**Lines of writing.** A second look takes one marker colour at a time (dark,
+green or blue, red, worn grey) and joins ink less than 0.8 mm apart into
+bands. Nine lines are drawn along each band. Writing is crossed at least four
+times on most of them, by strokes 0.08-1.6 mm wide (from 0.3 mm for red and
+grey); a ring or an arc is crossed once or twice. This finds letters that
+touch, dark and red marker over tissue, and small print on a label caught in
+the scan. Grey counts only with clear glass between the strokes, and a mark
+that encloses a quarter of its box is a ring. A mark 2.15-7 mm long that runs
+into the edge of the scan is possible writing too: the rest of the word may be
+on glass that was not scanned.
 
 **Classes.**
 
@@ -104,7 +116,7 @@ thin line at least 6 mm long: a ring or an arc round tissue.
 |---|---|---|
 | speck | shorter than 1 mm, under 0.01 mm² of ink, narrower than 0.2 mm, or ink scattered over less than 1% of its joined-up area | none: listed in the report's `specks` only |
 | pen mark | anything else: strokes, dots, arrows, edge lines, loops and rings (a loop at least 5 mm across is marked as a ring) | `image/overview/ink[n]`, `pen-mark`, low |
-| possible writing | parts 1-8 mm long, at least three in a row; or one part 4-40 mm long and 1-8 mm tall that winds back and forth (outline at least 1.8 times its length), covers 12-50% of its box, has strokes under 1.2 mm, encloses no big loop and is drawn in one colour; or light marks knocked out of a dark patch (a label or sticker) | `image/overview/writing[n]`, `possible-writing`, medium; with OCR loaded, text read in it becomes `image/overview/text[n]`, `slide-writing`, high |
+| possible writing | parts 1-8 mm long, at least three in a row; or one part 4-40 mm long and 1-8 mm tall that winds back and forth (outline at least 1.8 times its length), covers 12-50% of its box, has strokes under 1.2 mm, encloses no big loop and is drawn in one colour; light marks knocked out of a dark patch (a label or sticker); or a line of writing or a cut-off letter as above | `image/overview/writing[n]`, `possible-writing`, medium; with OCR loaded, text read in it becomes `image/overview/text[n]`, `slide-writing`, high |
 
 **Why these sizes.** Handwriting in marker is about 1-5 mm tall (up to
 about 8 mm for a sprawling capital or digit) with strokes about 0.2-0.5 mm
@@ -121,13 +133,19 @@ diagnostic slides from the open bucket `s3://tcga-2-open`, each labelled by
 eye (clean, dye, pen marks, rings, writing). `cargo run --release -p
 patina-phi --example ink_eval -- fetch MANIFEST CACHE` saves their
 overviews; `... -- run MANIFEST CACHE [OUT]` prints a table per slide and
-draws the boxes. The pass before this change met the target on 35 of 51
-slides with 11 questions on clean slides
-([before](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-before.md)); now 48 of 51 with
-none on clean slides ([after](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-after.md)).
+draws the boxes. It meets the
+target on 42 of 51 with no questions on clean slides
+([table](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-after.md)).
+Six of the nine misses are drawings in several colours, or marks cut off by
+the edge, that it now calls possible writing: the rules prefer a needless look
+to a missed name. On slides it was not tuned on
+([held-out scores](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-held-out.md))
+it called possible writing on 129 of 143 with drawn-in writing (74 before) and
+on 29 of 900 public slides (8 before), 26 of which do have marker on them.
 Known misses: a pale teal ring and a ring of sub-millimetre dots are found
 only in part (the slide still gets a pen-mark question), a single 0.8 mm
-dot is a speck, and dark or red marker drawn over tissue is not ink.
+dot is a speck, and widely spaced single letters in red or worn ink are not
+joined into a line.
 
 ### Ink on multiplex slides
 

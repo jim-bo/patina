@@ -49,6 +49,22 @@ After #239 was changed because of those false alarms (`3a281cc`), all 5
 planted multiplex slides are still flagged and none of the 5 clean ones is.
 That second score is not independent: these slides prompted the change.
 
+### With the ink rules of 2026-12-22
+
+The rules for brightfield slides were changed because of these results, so this
+score is what they were tuned to, not an independent one:
+
+- **Planted:** all 30 flagged as writing (10 at first, 15 with the multiplex check).
+- **Clean:** 4 of the 10 slides with rings, dots or arrows are now called
+  writing. In each a stroke runs off the edge of the scan, where it cannot be
+  told from the end of a word. The other 20 are unchanged.
+- **Blackout with only Patina's own boxes:** at most 0.01% of the ink is left in
+  any of the 25 brightfield copies. The worst kept 61% before.
+
+On slides the rules were not tuned on, `heldout.py` draws new writing in other
+hands: [scores](../../crates/patina-phi/eval/ink-held-out.md),
+[per slide](results/held-out.csv).
+
 ## Limits
 
 - The writing is drawn: handwriting fonts, warped, with ink that lets light

@@ -1,0 +1,144 @@
+slide,type,ink,height_mm,kind,background,before,after
+X000,cut off,blue,3.2,record number,TCGA-D1-A1NX-01Z-00-DX1,possible writing,possible writing
+X001,label edge,label,,initials and date,TCGA-DX-AB30-01Z-00-DX5,pen mark,possible writing
+X002,faint,faint,2.6,name,TCGA-D9-A6EG-01Z-00-DX1,nothing,possible writing
+X003,small,blue,1.5,record number,TCGA-AA-3519-01Z-00-DX1,possible writing,possible writing
+X005,faint,faint,2.7,accession number,TCGA-D5-6535-01Z-00-DX1,nothing,possible writing
+X006,cut off,blue,5.0,initials and date,TCGA-M9-A5M8-01Z-00-DX1,pen mark,pen mark
+X008,colour marker over tissue,green,2.2,record number,TCGA-AD-6889-01Z-00-DX1,pen mark,possible writing
+X009,cut off,green,4.2,accession number,TCGA-RP-A690-01Z-00-DX1,pen mark,possible writing
+X011,colour marker over tissue,blue,2.4,name,TCGA-12-3651-01Z-00-DX1,pen mark,possible writing
+X012,cut off,black,4.0,accession number,TCGA-LI-A67I-01Z-00-DX7,possible writing,possible writing
+X013,dark marker over tissue,black,3.2,record number,TCGA-V1-A9ZK-01Z-00-DX1,possible writing,possible writing
+X014,small,green,1.3,initials and date,TCGA-D3-A3CF-06Z-00-DX1,possible writing,possible writing
+X015,label edge,label,,accession number,TCGA-BP-4349-01Z-00-DX1,possible writing,possible writing
+X017,small,green,1.1,date of birth,TCGA-E2-A15S-01Z-00-DX1,pen mark,possible writing
+X020,colour marker over tissue,blue,3.8,name,TCGA-DJ-A4V2-01Z-00-DX1,pen mark,possible writing
+X024,colour marker over tissue,blue,3.3,initials and date,TCGA-2H-A9GQ-01Z-00-DX1,possible writing,possible writing
+X025,label edge,label,,date of birth,TCGA-A3-A8OU-01Z-00-DX1,possible writing,possible writing
+X026,label edge,label,,date of birth,TCGA-AK-3425-01Z-00-DX1,possible writing,possible writing
+X027,cut off,blue,3.1,record number,TCGA-GN-A4U9-06Z-00-DX1,possible writing,possible writing
+X028,cut off,black,3.2,date of birth,TCGA-2G-AAHN-01Z-00-DX2,pen mark,possible writing
+X029,dark marker over tissue,black,4.8,initials and date,TCGA-AA-3511-01Z-00-DX1,possible writing,possible writing
+X030,marker on glass,red,2.3,accession number,TCGA-A5-A1OK-01Z-00-DX1,nothing,possible writing
+X031,small,red,1.0,accession number,TCGA-C8-A131-01Z-00-DX1,nothing,possible writing
+X032,colour marker over tissue,blue,4.1,record number,TCGA-08-0359-01Z-00-DX1,possible writing,possible writing
+X033,label edge,label,,date of birth,TCGA-MQ-A6BN-01Z-00-DX1,possible writing,possible writing
+X035,small,black,1.2,name,TCGA-D8-A1XF-01Z-00-DX1,possible writing,possible writing
+X036,colour marker over tissue,red,4.6,initials and date,TCGA-2G-AAH5-01Z-00-DX1,nothing,possible writing
+X037,label edge,label,,record number,TCGA-R5-A804-01Z-00-DX1,possible writing,possible writing
+X038,colour marker over tissue,green,2.3,record number,TCGA-XF-A8HI-01Z-00-DX1,pen mark,possible writing
+X039,dark marker over tissue,black,3.4,name,TCGA-G7-6797-01Z-00-DX1,possible writing,possible writing
+X040,dark marker over tissue,black,3.4,initials and date,TCGA-BS-A0TI-01Z-00-DX1,possible writing,possible writing
+X041,colour marker over tissue,red,4.3,date of birth,TCGA-GV-A3QG-01Z-00-DX1,pen mark,possible writing
+X043,colour marker over tissue,blue,3.5,record number,TCGA-CA-6715-01Z-00-DX1,possible writing,possible writing
+X045,dark marker over tissue,black,3.6,record number,TCGA-D1-A3DH-01Z-00-DX1,possible writing,possible writing
+X048,cut off,green,3.9,record number,TCGA-DX-A3M1-01Z-00-DX1,pen mark,pen mark
+X050,marker on glass,red,2.4,initials and date,TCGA-R6-A6Y2-01Z-00-DX1,nothing,possible writing
+X051,colour marker over tissue,red,2.6,accession number,TCGA-12-1600-01Z-00-DX2,pen mark,possible writing
+X053,cut off,blue,3.9,name,TCGA-KB-A93H-01Z-00-DX1,pen mark,pen mark
+X054,cut off,blue,3.5,accession number,TCGA-73-7498-01Z-00-DX1,possible writing,possible writing
+X055,dark marker over tissue,black,3.0,accession number,TCGA-DH-A7UU-01Z-00-DX1,pen mark,possible writing
+X057,label edge,label,,record number,TCGA-DJ-A3UX-01Z-00-DX1,possible writing,possible writing
+X058,label edge,label,,record number,TCGA-B5-A11I-01Z-00-DX1,possible writing,possible writing
+X059,cut off,green,4.2,initials and date,TCGA-DV-5574-01Z-00-DX1,possible writing,possible writing
+X060,dark marker over tissue,black,3.3,name,TCGA-V5-A7RC-01Z-00-DX1,possible writing,possible writing
+X061,label edge,label,,name,TCGA-EY-A1GH-01Z-00-DX1,pen mark,possible writing
+X062,dark marker over tissue,black,3.9,date of birth,TCGA-B0-5711-01Z-00-DX1,possible writing,possible writing
+X063,dark marker over tissue,black,4.3,initials and date,TCGA-IB-A5SO-01Z-00-DX1,possible writing,possible writing
+X064,faint,faint,2.5,record number,TCGA-FG-8181-01Z-00-DX1,nothing,possible writing
+X065,colour marker over tissue,blue,2.3,initials and date,TCGA-TS-A7OZ-01Z-00-DX1,pen mark,possible writing
+X066,dark marker over tissue,black,3.7,record number,TCGA-DC-6681-01Z-00-DX1,possible writing,possible writing
+X068,cut off,red,3.0,accession number,TCGA-AR-A2LE-01Z-00-DX1,nothing,possible writing
+X070,small,green,1.2,name,TCGA-K1-A42W-01Z-00-DX1,possible writing,possible writing
+X073,label edge,label,,name,TCGA-26-5133-01Z-00-DX1,possible writing,possible writing
+X075,small,blue,1.4,accession number,TCGA-AX-A05T-01Z-00-DX1,pen mark,possible writing
+X076,dark marker over tissue,black,2.4,record number,TCGA-XJ-A83H-01Z-00-DX1,pen mark,pen mark
+X077,label edge,label,,record number,TCGA-DU-7290-01Z-00-DX1,possible writing,possible writing
+X079,cut off,black,4.8,name,TCGA-77-7141-01Z-00-DX1,possible writing,possible writing
+X080,small,black,1.2,record number,TCGA-Q3-A5QY-01Z-00-DX1,possible writing,possible writing
+X081,cut off,blue,4.2,record number,TCGA-HF-7132-01Z-00-DX1,pen mark,possible writing
+X082,dark marker over tissue,black,3.3,initials and date,TCGA-EJ-5526-01Z-00-DX1,possible writing,possible writing
+X083,colour marker over tissue,green,4.0,initials and date,TCGA-CV-6962-01Z-00-DX1,possible writing,possible writing
+X084,label edge,label,,accession number,TCGA-3B-A9HY-01Z-00-DX1,possible writing,possible writing
+X085,colour marker over tissue,blue,2.4,accession number,TCGA-22-5471-01Z-00-DX1,pen mark,possible writing
+X086,colour marker over tissue,red,2.6,accession number,TCGA-06-0646-01Z-00-DX2,nothing,possible writing
+X087,label edge,label,,date of birth,TCGA-A6-6141-01Z-00-DX1,pen mark,possible writing
+X088,dark marker over tissue,black,4.6,name,TCGA-25-2399-01Z-00-DX1,possible writing,possible writing
+X089,label edge,label,,date of birth,TCGA-UY-A8OC-01Z-00-DX1,possible writing,possible writing
+X090,label edge,label,,date of birth,TCGA-CV-5979-01Z-00-DX1,possible writing,possible writing
+X091,colour marker over tissue,blue,2.3,accession number,TCGA-ER-A19E-01Z-00-DX1,possible writing,possible writing
+X092,label edge,label,,initials and date,TCGA-BF-A1PZ-01Z-00-DX1,possible writing,possible writing
+X093,small,black,1.3,date of birth,TCGA-HT-8114-01Z-00-DX1,possible writing,possible writing
+X095,label edge,label,,date of birth,TCGA-IQ-7631-01Z-00-DX1,possible writing,possible writing
+X096,label edge,label,,date of birth,TCGA-22-5491-01Z-00-DX1,possible writing,possible writing
+X097,dark marker over tissue,black,3.1,record number,TCGA-AP-A0LF-01Z-00-DX1,possible writing,possible writing
+X099,colour marker over tissue,blue,3.4,initials and date,TCGA-BH-A5IZ-01Z-00-DX1,possible writing,possible writing
+X100,cut off,blue,3.5,date of birth,TCGA-EJ-A46F-01Z-00-DX1,possible writing,possible writing
+X103,colour marker over tissue,blue,2.7,record number,TCGA-BJ-A2NA-01Z-00-DX1,pen mark,possible writing
+X104,small,red,1.2,initials and date,TCGA-FG-5965-01Z-00-DX1,nothing,nothing
+X105,colour marker over tissue,green,2.3,initials and date,TCGA-27-2518-01Z-00-DX1,pen mark,possible writing
+X106,small,red,1.6,initials and date,TCGA-C5-A1MF-01Z-00-DX1,nothing,possible writing
+X107,cut off,red,2.9,date of birth,TCGA-UZ-A9PS-01Z-00-DX1,nothing,possible writing
+X109,marker on glass,blue,2.4,date of birth,TCGA-FS-A1ZE-06Z-00-DX1,pen mark,possible writing
+X112,colour marker over tissue,red,3.5,initials and date,TCGA-XJ-A9DQ-01Z-00-DX1,nothing,possible writing
+X113,cut off,red,3.7,accession number,TCGA-IG-A4QS-01Z-00-DX1,nothing,possible writing
+X115,colour marker over tissue,blue,4.6,record number,TCGA-3C-AALJ-01Z-00-DX1,pen mark,pen mark
+X116,cut off,blue,3.6,date of birth,TCGA-JX-A3PZ-01Z-00-DX1,pen mark,possible writing
+X117,label edge,label,,accession number,TCGA-IA-A83W-01Z-00-DX1,possible writing,possible writing
+X119,colour marker over tissue,green,3.6,record number,TCGA-BH-A0BZ-01Z-00-DX1,pen mark,pen mark
+X121,colour marker over tissue,red,4.2,accession number,TCGA-D1-A1NS-01Z-00-DX1,nothing,nothing
+X123,colour marker over tissue,green,3.9,initials and date,TCGA-15-1449-01Z-00-DX3,possible writing,possible writing
+X124,small,black,1.3,name,TCGA-22-5478-01Z-00-DX1,pen mark,possible writing
+X126,dark marker over tissue,black,2.6,date of birth,TCGA-AG-3891-01Z-00-DX1,pen mark,possible writing
+X128,label edge,label,,initials and date,TCGA-G4-6303-01Z-00-DX1,possible writing,possible writing
+X129,label edge,label,,accession number,TCGA-D3-A1QA-07Z-00-DX1,possible writing,possible writing
+X130,small,black,1.5,accession number,TCGA-02-0071-01Z-00-DX1,possible writing,possible writing
+X131,dark marker over tissue,black,3.0,accession number,TCGA-KK-A59Z-01Z-00-DX1,possible writing,possible writing
+X132,cut off,red,4.0,record number,TCGA-DH-A669-01Z-00-DX1,nothing,possible writing
+X133,small,red,1.2,initials and date,TCGA-OR-A5J3-01Z-00-DX1,nothing,possible writing
+X134,small,blue,1.5,date of birth,TCGA-BP-4972-01Z-00-DX1,possible writing,possible writing
+X135,dark marker over tissue,black,2.8,initials and date,TCGA-S9-A6U2-01Z-00-DX1,possible writing,possible writing
+X137,small,red,1.3,accession number,TCGA-F7-A622-01Z-00-DX1,nothing,possible writing
+X138,marker on glass,black,3.4,accession number,TCGA-37-3789-01Z-00-DX1,possible writing,possible writing
+X139,colour marker over tissue,blue,3.2,accession number,TCGA-V1-A9OX-01Z-00-DX1,pen mark,possible writing
+X141,label edge,label,,name,TCGA-AP-A3K1-01Z-00-DX1,possible writing,possible writing
+X142,colour marker over tissue,green,2.8,name,TCGA-IR-A3LB-01Z-00-DX1,pen mark,possible writing
+X145,marker on glass,red,2.5,record number,TCGA-A7-A0D9-01Z-00-DX1,nothing,possible writing
+X146,cut off,blue,3.5,initials and date,TCGA-CQ-5326-01Z-00-DX1,pen mark,pen mark
+X147,dark marker over tissue,black,2.3,record number,TCGA-B8-5551-01Z-00-DX1,possible writing,possible writing
+X151,dark marker over tissue,black,3.4,initials and date,TCGA-BP-5192-01Z-00-DX1,pen mark,possible writing
+X152,dark marker over tissue,black,2.2,date of birth,TCGA-Z6-A8JE-01Z-00-DX1,possible writing,possible writing
+X154,colour marker over tissue,green,3.8,initials and date,TCGA-A3-3328-01Z-00-DX1,pen mark,pen mark
+X155,marker on glass,blue,3.0,record number,TCGA-X7-A8M0-01Z-00-DX1,possible writing,possible writing
+X156,colour marker over tissue,blue,2.6,accession number,TCGA-BH-A1EV-01Z-00-DX1,pen mark,possible writing
+X157,cut off,green,2.3,name,TCGA-WC-A888-01Z-00-DX1,pen mark,pen mark
+X158,small,red,1.0,name,TCGA-UT-A88G-01Z-00-DX1,nothing,possible writing
+X162,marker on glass,green,2.9,date of birth,TCGA-D5-6530-01Z-00-DX1,pen mark,possible writing
+X163,colour marker over tissue,blue,2.9,date of birth,TCGA-BH-A0HA-01Z-00-DX1,pen mark,possible writing
+X164,colour marker over tissue,red,3.1,accession number,TCGA-E9-A295-01Z-00-DX1,nothing,possible writing
+X165,label edge,label,,name,TCGA-A3-3336-01Z-00-DX1,possible writing,possible writing
+X166,label edge,label,,date of birth,TCGA-EO-A2CH-01Z-00-DX1,possible writing,possible writing
+X167,label edge,label,,name,TCGA-VQ-A8PQ-01Z-00-DX1,possible writing,possible writing
+X172,small,red,1.1,date of birth,TCGA-2G-AAI7-01Z-00-DX1,nothing,nothing
+X173,dark marker over tissue,black,4.6,accession number,TCGA-AR-A1AT-01Z-00-DX1,possible writing,possible writing
+X174,small,red,1.3,accession number,TCGA-TQ-A7RF-01Z-00-DX1,nothing,possible writing
+X175,cut off,blue,3.6,date of birth,TCGA-XF-AAN5-01Z-00-DX1,pen mark,possible writing
+X176,small,blue,1.1,name,TCGA-AR-A1AV-01Z-00-DX1,pen mark,possible writing
+X177,cut off,green,2.7,name,TCGA-IB-7891-01Z-00-DX1,pen mark,possible writing
+X180,label edge,label,,record number,TCGA-73-4675-01Z-00-DX1,possible writing,possible writing
+X181,label edge,label,,record number,TCGA-P5-A72X-01Z-00-DX1,possible writing,possible writing
+X182,label edge,label,,name,TCGA-HT-A5RA-01Z-00-DX1,possible writing,possible writing
+X184,small,black,1.0,record number,TCGA-A6-2671-01Z-00-DX1,possible writing,possible writing
+X185,cut off,green,4.0,initials and date,TCGA-S9-A7R1-01Z-00-DX1,pen mark,pen mark
+X186,colour marker over tissue,blue,2.8,name,TCGA-2G-AAH4-01Z-00-DX2,pen mark,possible writing
+X187,label edge,label,,record number,TCGA-EW-A1PE-01Z-00-DX1,possible writing,possible writing
+X188,colour marker over tissue,blue,2.6,name,TCGA-WB-A817-01Z-00-DX1,pen mark,pen mark
+X190,cut off,blue,2.6,name,TCGA-AK-3458-01Z-00-DX1,possible writing,possible writing
+X191,small,green,1.2,accession number,TCGA-Y6-A8TL-01Z-00-DX4,pen mark,possible writing
+X192,colour marker over tissue,green,2.9,accession number,TCGA-CV-A45U-01Z-00-DX1,possible writing,possible writing
+X193,small,green,1.5,record number,TCGA-3A-A9IS-01Z-00-DX1,possible writing,possible writing
+X194,small,black,1.3,accession number,TCGA-N6-A4VG-01Z-00-DX1,possible writing,possible writing
+X195,cut off,black,4.3,name,TCGA-ZF-A9RN-01Z-00-DX1,possible writing,possible writing
+X197,dark marker over tissue,black,3.3,initials and date,TCGA-MJ-A850-01Z-00-DX1,possible writing,possible writing
+X199,label edge,label,,date of birth,TCGA-CN-4739-01Z-00-DX1,pen mark,possible writing

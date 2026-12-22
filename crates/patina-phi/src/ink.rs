@@ -11,9 +11,11 @@
 //!   lines. Worth one low-cost look per slide.
 //! - **possible writing**: marks the size of letters or digits
 //!   ([`CHAR_MIN_MM`] to [`CHAR_MAX_MM`]) with several parts in a row, a
-//!   single part with far more stroke than its size (joined-up writing), or
-//!   light text knocked out of a dark patch (a label or sticker). These get
-//!   a closer look, and OCR when a reader is loaded.
+//!   single part with far more stroke than its size (joined-up writing),
+//!   light text knocked out of a dark patch (a label or sticker), a band of
+//!   any marker colour that crosses as many strokes as letters would (see
+//!   [`written_lines`]), or a letter-sized mark cut off by the edge of the
+//!   scan. These get a closer look, and OCR when a reader is loaded.
 //!
 //! The thresholds and how they were chosen are in `docs/phi.md` ("Ink on
 //! the slide"); the evaluation on TCGA slides is in `crates/patina-phi/eval`.
@@ -21,7 +23,7 @@
 use crate::images::Rgb;
 
 /// The ink rules' version, recorded in the report's engines.
-pub const RULES: &str = "2026-12-15: specks <1 mm, letters 1-8 mm, rings by shape";
+pub const RULES: &str = "2026-12-22: letters by strokes crossed, red, faint and cut-off writing";
 
 /// Overview pixels finer than this are averaged to about this size before
 /// classifying, so stained nuclei blur into the tissue around them.
@@ -240,6 +242,10 @@ pub fn ink_marks(img: &Rgb, um_per_px: f64) -> Vec<InkMark> {
             pens.extend(group);
         }
     }
+    let lines = written_lines(img, um);
+    // A pen mark inside a line of writing is part of it.
+    pens.retain(|p| !lines.iter().any(|l| covers(l, p)));
+    writing.push(lines);
     let mut out: Vec<InkMark> = Vec::new();
     let merge_px = PEN_MERGE_MM / px_mm;
     for (class, boxes) in [
@@ -291,7 +297,8 @@ pub fn ink_marks(img: &Rgb, um_per_px: f64) -> Vec<InkMark> {
 ///   sits at about 220–300°, eosin at 300–360°, DAB brown at 20–40°.
 ///
 /// Pure black (no channel above 8) is a missing tile, not ink. Red marker
-/// is left out: blood and eosin share its hue.
+/// is left out: blood and eosin share its hue, so it is told by shape (see
+/// [`is_red_ink`] and [`written_lines`]).
 pub fn is_ink(p: [u8; 3]) -> bool {
     ink_colour(p).is_some()
 }
@@ -649,6 +656,257 @@ fn two_colours(p: &Part, labels: &[u32], solid: &[bool], img: &Rgb, w: usize) ->
     }
     counts.sort_unstable();
     counts[1] * 5 >= p.n
+}
+
+/// Whether `line`'s box holds the middle of `p`'s.
+fn covers(line: &Part, p: &Part) -> bool {
+    let (x, y) = (p.x0.midpoint(p.x1), p.y0.midpoint(p.y1));
+    (line.x0..=line.x1).contains(&x) && (line.y0..=line.y1).contains(&y)
+}
+
+/// A marker looked for by [`written_lines`]: how its pixels look and how
+/// narrow its strokes may be.
+struct LinePen {
+    is_ink: fn([u8; 3]) -> bool,
+    /// Narrower strokes are stain texture, not this pen.
+    min_stroke_mm: f64,
+    /// Worn grey ink looks like out-of-focus dirt and pale tissue: only
+    /// solid strokes with clear glass between them count.
+    faint: bool,
+}
+
+/// The pens, one colour at a time so that a ring in one colour does not
+/// swallow writing in another. Printed label text is dark and thin; blood
+/// breaks up into finer red pieces than red marker.
+const LINE_PENS: [LinePen; 4] = [
+    LinePen {
+        is_ink: is_dark_line,
+        min_stroke_mm: 0.08,
+        faint: false,
+    },
+    LinePen {
+        is_ink: is_colour_line,
+        min_stroke_mm: 0.12,
+        faint: false,
+    },
+    LinePen {
+        is_ink: is_red_line,
+        min_stroke_mm: 0.3,
+        faint: false,
+    },
+    LinePen {
+        is_ink: is_faint_line,
+        min_stroke_mm: 0.3,
+        faint: true,
+    },
+];
+/// Marks closer than this belong to one line of writing.
+const LINE_JOIN_MM: f64 = 0.8;
+/// Strokes in a line of writing are no wider than this (a broad marker
+/// pressed flat).
+const LINE_MAX_STROKE_MM: f64 = 1.6;
+/// A mark cut off by the edge of the scan counts as part of a letter from
+/// this length: the crosses some scanners print at the edge are about 2 mm.
+const CUT_MIN_MM: f64 = 2.15;
+/// Longer marks into the edge are lines and arcs round tissue.
+const CUT_MAX_MM: f64 = 7.0;
+
+/// Lines of writing found by their strokes: for each marker colour, marks
+/// close together in a band as tall as one or two lines of letters, where
+/// lines drawn along the band cross many strokes of a pen's width. Unlike
+/// the part shapes in [`ink_marks`], this holds when letters touch, when
+/// tissue shows through the ink and when the marker is red or worn. A
+/// letter-sized mark cut off by the edge of the scan counts too: the rest
+/// of the word may be on the glass.
+fn written_lines(img: &Rgb, um: f64) -> Vec<Part> {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let px_mm = um / 1000.0;
+    let px = |mm: f64| ((mm / px_mm).round() as usize).max(1);
+    let mut out: Vec<Part> = Vec::new();
+    for pen in &LINE_PENS {
+        let mut mask = smooth_mask(img, pen.is_ink);
+        if pen.faint {
+            // The rim of stained tissue blurs to grey: keep only grey wider
+            // than that.
+            let r = px(0.12);
+            let not: Vec<bool> = mask.iter().map(|m| !m).collect();
+            let core: Vec<bool> = dilate(&not, w, h, r).iter().map(|m| !m).collect();
+            mask = dilate(&core, w, h, r);
+        }
+        let grown = dilate(&mask, w, h, px(LINE_JOIN_MM / 2.0));
+        let (labels, n) = label(&grown, w, h);
+        for mut p in measure(&labels, n, &mask, w, h) {
+            if p.n == 0 {
+                continue;
+            }
+            let written = is_written_line(&p, &mask, &labels, w, px_mm, pen.min_stroke_mm)
+                && (!pen.faint || on_glass(&p, img, &mask));
+            if !written && (pen.faint || !is_cut_letter(&p, w, h, px_mm)) {
+                continue;
+            }
+            // Drawn round something: a ring, whatever its outline crosses.
+            let (pw, ph) = p.size_px();
+            if pw.max(ph) as f64 * px_mm >= RING_MIN_MM {
+                holes(&mut p, &labels, w, h, px_mm * px_mm);
+                if p.biggest_hole * 4 >= pw * ph {
+                    continue;
+                }
+            }
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Hue in degrees, saturation and value (0 to 1).
+fn hsv(p: [u8; 3]) -> (f32, f32, f32) {
+    let (r, g, b) = (f32::from(p[0]), f32::from(p[1]), f32::from(p[2]));
+    let max = r.max(g).max(b);
+    let d = max - r.min(g).min(b);
+    let h = if d <= 0.0 {
+        0.0
+    } else if max == r {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    (h, if max > 0.0 { d / max } else { 0.0 }, max / 255.0)
+}
+
+/// Dark ink, also over tissue or a coloured label, where it takes on their
+/// hue: nothing stained is this dark over a whole stroke. Pure black is a
+/// missing tile.
+fn is_dark_line(p: [u8; 3]) -> bool {
+    let (_, _, v) = hsv(p);
+    v > 8.0 / 255.0 && (v < 0.21 || ink_colour(p) == Some(Colour::Dark))
+}
+
+fn is_colour_line(p: [u8; 3]) -> bool {
+    matches!(ink_colour(p), Some(Colour::Green | Colour::Blue))
+}
+
+/// Red ink on glass or over tissue. Blood passes too; its shape does not.
+fn is_red_line(p: [u8; 3]) -> bool {
+    let (h, s, v) = hsv(p);
+    s >= 0.72 && v >= 0.45 && !(6.0..335.0).contains(&h)
+}
+
+/// Worn or thinned black ink: a colourless grey.
+fn is_faint_line(p: [u8; 3]) -> bool {
+    let (_, s, v) = hsv(p);
+    s < 0.12 && (0.40..0.82).contains(&v)
+}
+
+/// Pixels where most of the three by three round them pass `test`.
+fn smooth_mask(img: &Rgb, test: fn([u8; 3]) -> bool) -> Vec<bool> {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let px = img.pixels.as_chunks::<3>().0;
+    let ink: Vec<u8> = px.iter().map(|p| u8::from(test(*p))).collect();
+    let mut out = vec![false; w * h];
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            let n: u8 = (y - 1..=y + 1)
+                .map(|yy| ink[yy * w + x - 1] + ink[yy * w + x] + ink[yy * w + x + 1])
+                .sum();
+            out[y * w + x] = n >= 5;
+        }
+    }
+    out
+}
+
+/// Whether nine lines drawn along a mark cross as many strokes, of a pen's
+/// width, as writing would give. A ring or an arc is crossed once or twice.
+fn is_written_line(
+    p: &Part,
+    mask: &[bool],
+    labels: &[u32],
+    w: usize,
+    px_mm: f64,
+    min_stroke_mm: f64,
+) -> bool {
+    let (pw, ph) = p.size_px();
+    let across = pw >= ph;
+    let (long, short) = (pw.max(ph), pw.min(ph));
+    let (long_mm, short_mm) = (long as f64 * px_mm, short as f64 * px_mm);
+    let fill = p.n as f64 / (pw * ph) as f64;
+    if !(3.0..=60.0).contains(&long_mm)
+        || !(0.8..=12.0).contains(&short_mm)
+        || !(0.10..0.55).contains(&fill)
+    {
+        return false;
+    }
+    let mut crossed = [0usize; 9];
+    let mut strokes: Vec<usize> = Vec::new();
+    for (q, count) in crossed.iter_mut().enumerate() {
+        let off = short * (q + 1) / 10;
+        let mut run = 0usize;
+        for t in 0..=long {
+            let on = t < long && {
+                let i = if across {
+                    (p.y0 + off) * w + p.x0 + t
+                } else {
+                    (p.y0 + t) * w + p.x0 + off
+                };
+                mask[i] && labels[i] == p.id
+            };
+            if on {
+                run += 1;
+            } else if run > 0 {
+                *count += 1;
+                strokes.push(run);
+                run = 0;
+            }
+        }
+    }
+    if strokes.is_empty() {
+        return false;
+    }
+    crossed.sort_unstable();
+    strokes.sort_unstable();
+    let stroke_mm = strokes[strokes.len() / 2] as f64 * px_mm;
+    // Several letters: four strokes on most lines, or many on a third of
+    // them (two rows of text with a gap between).
+    let row = crossed[4] >= 4 || (crossed[4] >= 3 && crossed[6] >= 6);
+    // Two or three big characters.
+    let few = long_mm <= 9.0 && crossed[6] >= 4 && stroke_mm >= 0.3 && fill >= 0.2;
+    // Strokes per letter height: writing gives about two.
+    let density = crossed[4] as f64 * short_mm / long_mm;
+    (row || few) && (min_stroke_mm..=LINE_MAX_STROKE_MM).contains(&stroke_mm) && density >= 0.8
+}
+
+/// Whether most of the box between a mark's strokes is clear glass.
+fn on_glass(p: &Part, img: &Rgb, mask: &[bool]) -> bool {
+    let w = img.width as usize;
+    let px = img.pixels.as_chunks::<3>().0;
+    let (mut clear, mut all) = (0usize, 0usize);
+    for y in p.y0..=p.y1 {
+        for i in y * w + p.x0..=y * w + p.x1 {
+            if !mask[i] {
+                let (_, s, v) = hsv(px[i]);
+                all += 1;
+                clear += usize::from(s < 0.12 && v > 0.82);
+            }
+        }
+    }
+    clear * 10 >= all * 6
+}
+
+/// A letter-sized mark with a pen's stroke that runs into the edge of the
+/// scan. Usually the end of a word on the part of the glass that was not
+/// scanned, sometimes the end of an arrow or a ring.
+fn is_cut_letter(p: &Part, w: usize, h: usize, px_mm: f64) -> bool {
+    let near = (0.15 / px_mm).ceil() as usize;
+    let cut = p.x0 <= near || p.y0 <= near || p.x1 + near + 1 >= w || p.y1 + near + 1 >= h;
+    let (pw, ph) = p.size_px();
+    let (long, short) = (pw.max(ph) as f64 * px_mm, pw.min(ph) as f64 * px_mm);
+    let fill = p.n as f64 / (pw * ph) as f64;
+    let stroke = 2.0 * p.n as f64 / p.perimeter.max(1) as f64 * px_mm;
+    cut && (CUT_MIN_MM..=CUT_MAX_MM).contains(&long)
+        && (0.8..=7.0).contains(&short)
+        && (0.12..0.65).contains(&fill)
+        && (0.22..=1.4).contains(&stroke)
 }
 
 /// A thin dark band along the image edge: the scanner's view of the slide's
@@ -1198,6 +1456,83 @@ mod tests {
             vec![InkClass::PenMark, InkClass::Writing],
             "{m:?}"
         );
+    }
+
+    /// `text` like [`write`], in ink that lets light through: each pixel is
+    /// multiplied by the ink's colour, as marker over tissue is.
+    fn write_over(img: &mut Rgb, text: &str, at: (f32, f32), height: f32, ink: [f32; 3]) {
+        let mut drawn = Rgb {
+            width: img.width,
+            height: img.height,
+            pixels: vec![255; img.pixels.len()],
+        };
+        write(&mut drawn, text, at.0, at.1, height, 0.5, &mut Lcg(99));
+        for (p, d) in img
+            .pixels
+            .chunks_exact_mut(3)
+            .zip(drawn.pixels.chunks_exact(3))
+        {
+            if d[0] < 128 {
+                for c in 0..3 {
+                    p[c] = (f32::from(p[c]) * ink[c]) as u8;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn red_dark_and_faint_writing_is_possible_writing() {
+        for (ink, over_tissue) in [
+            ([0.88, 0.10, 0.14], true),
+            ([0.88, 0.10, 0.14], false),
+            ([0.14, 0.14, 0.17], true),
+            ([0.72, 0.72, 0.75], false),
+        ] {
+            let mut rng = Lcg(21);
+            let mut img = glass(36.0, 24.0, &mut rng);
+            if over_tissue {
+                tissue(&mut img, [2.0, 2.0, 34.0, 22.0], 0, [0, 0, 0], &mut rng);
+            }
+            write_over(&mut img, "247358", (6.0, 9.0), 3.0, ink);
+            let marks = ink_marks(&img, UM);
+            let writing = of(&marks, InkClass::Writing);
+            assert!(!writing.is_empty(), "{ink:?} {over_tissue}: {marks:?}");
+            assert!(writing[0].size_mm[0] > 10.0, "{ink:?}: {marks:?}");
+        }
+    }
+
+    #[test]
+    fn letter_cut_off_by_the_scan_edge_is_possible_writing() {
+        let mut rng = Lcg(22);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        write(&mut img, "2", 28.6, 8.0, 4.0, 0.5, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert_eq!(of(&marks, InkClass::Writing).len(), 1, "{marks:?}");
+        // The same mark away from the edge stays a pen mark.
+        let mut img = glass(30.0, 20.0, &mut rng);
+        write(&mut img, "2", 14.0, 8.0, 4.0, 0.5, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert!(of(&marks, InkClass::Writing).is_empty(), "{marks:?}");
+    }
+
+    #[test]
+    fn blood_grey_dirt_and_rings_are_not_writing() {
+        let mut rng = Lcg(23);
+        let mut img = glass(40.0, 30.0, &mut rng);
+        for i in 0..5u8 {
+            let x = 4.0 + 6.0 * f32::from(i);
+            dot(&mut img, x, 5.0, 1.8, [205, 25, 30], &mut rng);
+            dot(&mut img, x, 11.0, 1.6, [160, 160, 162], &mut rng);
+        }
+        stroke(
+            &mut img,
+            &ring(20.0, 21.0, 9.0, 6.0),
+            0.6,
+            [205, 25, 35],
+            &mut rng,
+        );
+        let marks = ink_marks(&img, UM);
+        assert!(of(&marks, InkClass::Writing).is_empty(), "{marks:?}");
     }
 
     #[test]
