@@ -25,7 +25,7 @@ y down).
 ## How to read a slide
 
 1. **Look first.** `state_get` gives the slide, its size and its pixel size
-   (`microns_per_pixel`). Take an overview `screenshot` before zooming in.
+   (`microns_per_pixel`). Take an overview `screenshot` before zooming in; with `window: true` it shows the whole app as the person sees it.
 2. **Start a session.** `notes_start` with a short `title` ("Metastasis
    screen"), the person's request as `goal` in their words, and
    `agent: "Claude Code"`. Read `notes_list` first: earlier sessions'

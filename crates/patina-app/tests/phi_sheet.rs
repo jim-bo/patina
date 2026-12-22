@@ -635,3 +635,136 @@ fn sign_off_stays_put_when_the_last_item_is_answered() {
     settle(&mut h);
     assert!(h.query_by_label("Signed off:").is_some());
 }
+
+/// Ask for a picture as an agent does and drive the frames as `--headless`
+/// does. `drawn` sees the frame that is the picture.
+fn agent_shot(
+    h: &mut Harness<'_, ViewerApp>,
+    args: Value,
+    drawn: impl FnOnce(&Harness<'_, ViewerApp>),
+) -> Value {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let ask = h.state_mut().agent_channel();
+    let cmd = patina_app::mcp::to_cmd("screenshot", &args, &[]).unwrap();
+    ask.send((cmd, Some(tx))).unwrap();
+    let mut drawn = Some(drawn);
+    for _ in 0..4000 {
+        h.step();
+        if h.state().wants_render() {
+            drawn.take().expect("one picture")(h);
+            let img = h.render().unwrap();
+            let size = [img.width() as usize, img.height() as usize];
+            let img = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
+            h.state_mut().deliver_render(img);
+        }
+        if let Ok(reply) = rx.try_recv() {
+            return patina_app::mcp::call_result("screenshot", &reply);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("no picture");
+}
+
+/// An agent's picture of the whole window: everything the person sees, on
+/// any screen, but with the decision sheet's real values masked and label
+/// and macro images covered, and the person's own view back afterwards.
+#[test]
+fn an_agents_window_picture_hides_what_the_sheet_shows_the_person() {
+    use base64::Engine;
+    let dir = tempfile::tempdir().unwrap();
+    let file = fake_slide(dir.path());
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        headless: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+
+    // Home, with no slide open: a window picture, but no canvas.
+    let r = agent_shot(&mut h, json!({ "window": true }), |_| {});
+    assert_eq!(r["content"][0]["type"], "image", "{r}");
+    let meta: Value = serde_json::from_str(r["content"][1]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(meta["width"], 1348, "{meta}");
+    assert_eq!(meta["height"], 1400, "{meta}");
+    assert_eq!(meta["canvas"], Value::Null, "{meta}");
+    assert_eq!(meta["settled"], true, "{meta}");
+
+    run(&mut h, "project.new", json!({ "name": "Fake PHI" }));
+    run(&mut h, "project.add-slides", json!({ "paths": [file] }));
+    for _ in 0..600 {
+        settle(&mut h);
+        let s = run(&mut h, "project.slide", json!({ "slide": "fake-phi.tif" }));
+        if s.to_string().contains("PHI report") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    open(&mut h);
+    let real = ["2026:12:01 10:30:00", "SS7788", "MRN 4455667"];
+    let shown = |h: &Harness<'_, ViewerApp>| real.map(|v| h.query_by_label_contains(v).is_some());
+    assert_eq!(shown(&h), [true; 3], "the person reads the real values");
+
+    let r = agent_shot(&mut h, json!({ "window": true }), |h| {
+        assert_eq!(shown(h), [false; 3], "the agent must not");
+        assert!(h.query_by_label_contains("M** 4*****7").is_some());
+        // The rest of the sheet is there.
+        assert!(
+            h.query_by_label_contains("Vendor private tag 40001")
+                .is_some()
+        );
+    });
+    let meta: Value = serde_json::from_str(r["content"][1]["text"].as_str().unwrap()).unwrap();
+    let c: Vec<u64> = serde_json::from_value(meta["canvas"].clone()).unwrap();
+    assert!(c[2] < 1348, "the sheet is beside the canvas: {meta}");
+    assert_eq!(meta["region"].as_array().map(Vec::len), Some(4), "{meta}");
+    settle(&mut h);
+    assert_eq!(shown(&h), [true; 3], "back for the person");
+
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        let data = base64::engine::general_purpose::STANDARD
+            .decode(r["content"][0]["data"].as_str().unwrap())
+            .unwrap();
+        std::fs::write(out.join("agent-window.png"), data).unwrap();
+    }
+
+    // The canvas alone is smaller than the window.
+    let r = agent_shot(&mut h, json!({ "max_size": 4096 }), |_| {});
+    let canvas: Value = serde_json::from_str(r["content"][1]["text"].as_str().unwrap()).unwrap();
+    assert!(canvas["width"].as_u64().unwrap() < 1348, "{canvas}");
+}
+
+/// Label and macro images can show a name: covered in an agent's picture.
+#[test]
+fn an_agents_window_picture_covers_label_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let truth =
+        patina_phi::corpus::make(&dir.path().join("slides"), 6, 7).expect("synthetic slides");
+    let labelled = truth
+        .iter()
+        .find(|t| t.label_with_text)
+        .expect("one with a label");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        headless: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "file.open-path",
+        json!({ "target": labelled.file.to_string_lossy() }),
+    );
+    settle(&mut h);
+    run(&mut h, "view.slide-panel", json!({}));
+    run(&mut h, "view.annotation-panel", json!({}));
+    settle(&mut h);
+    let covered = |h: &Harness<'_, ViewerApp>| h.query_all_by_label("Covered for agents").count();
+    assert_eq!(covered(&h), 0);
+    agent_shot(&mut h, json!({ "window": true }), |h| {
+        assert_eq!(covered(h), 2, "the label and the macro");
+    });
+    settle(&mut h);
+    assert_eq!(covered(&h), 0, "back for the person");
+}

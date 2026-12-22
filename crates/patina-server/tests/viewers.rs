@@ -253,11 +253,13 @@ fn an_agent_drives_its_own_window_and_nobody_elses() {
         v.calls()[1],
         ("screenshot".into(), json!({"max_size": 256}))
     );
+    mcp(&t, &alice, "viewer_screenshot", json!({"window": true}));
+    assert_eq!(v.calls()[2], ("screenshot".into(), json!({"window": true})));
 
     // A tool the window does not offer never reaches it.
     let r = mcp(&t, &alice, "viewer_call", json!({"tool": "file_open_path"}));
     assert_eq!(r["isError"], true);
-    assert_eq!(v.calls().len(), 2);
+    assert_eq!(v.calls().len(), 3);
 
     // Other users, admins included, neither see nor drive it.
     for other in [&bob, &admin] {
@@ -271,7 +273,7 @@ fn an_agent_drives_its_own_window_and_nobody_elses() {
         );
         assert_eq!(r["isError"], true);
     }
-    assert_eq!(v.calls().len(), 2);
+    assert_eq!(v.calls().len(), 3);
 
     // Closing the window takes it off the list.
     v.close();
