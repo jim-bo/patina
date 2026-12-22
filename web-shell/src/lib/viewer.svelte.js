@@ -154,9 +154,13 @@ export function isOn(id) {
 /// Open a series in the slice viewer: a study in a project's DICOM archive
 /// on this server, or another source (`idc:<uuid>`). Resolves once the
 /// series is listed and its first slice is on screen.
-export async function openSeries({ project, study, series, source }) {
+/// `index` is a URL of the series' slice headers that the site keeps (the
+/// view-only site has them for the IDC series it links to); `slice` the
+/// slice to show first.
+export async function openSeries({ project, study, series, source, index, slice }) {
   const patina = window.patina;
-  const args = source ? { source } : { project, study, ...(series ? { series } : {}) };
+  const args = source ? { source, ...(index ? { index } : {}) } : { project, study, ...(series ? { series } : {}) };
+  if (Number.isInteger(slice)) args.slice = slice;
   await run("series.open", args);
   for (let i = 0; i < 1200; i++) {
     const s = patina.page()?.series;

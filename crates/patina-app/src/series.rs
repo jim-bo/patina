@@ -298,7 +298,8 @@ fn loaders(source: &Source) -> usize {
     // Remote sources wait on the network: six requests at once, a
     // browser's limit per server over HTTP/1.1. Files on disk wait on the
     // decoder: one per core, up to four.
-    if source.name().starts_with("http") {
+    let remote = cfg!(target_arch = "wasm32") || !std::path::Path::new(&source.name()).exists();
+    if remote {
         6
     } else {
         std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4))
@@ -1214,10 +1215,13 @@ impl Extension for SeriesCommands {
                        "project": {"type": "string", "description": "With study: the server project whose DICOM archive holds it"},
                        "study": {"type": "string", "description": "A Study Instance UID in that project's archive"},
                        "series": {"type": "string", "description": "Only this Series Instance UID of the study"},
-                       "server": {"type": "string", "description": "Which signed-in server (default: the first; in the browser, this page's)"}}),
+                       "server": {"type": "string", "description": "Which signed-in server (default: the first; in the browser, this page's)"},
+                       "source": {"type": "string", "description": "Another series source: idc:<CRDC series UUID> reads one series straight from the Imaging Data Commons' public bucket"},
+                       "index": {"type": "string", "description": "With source idc:...: a URL of the series' slice headers (JSON) that a site keeps, for a faster first slice"},
+                       "slice": {"type": "integer", "minimum": 0, "description": "The slice to show first, from 0 in patient order (default: the middle)"}}),
                 &[],
             ),
-            "Open a radiology series in the slice viewer: from DICOM files on disk (path), or a study in a server project's DICOM archive (project and study). Returns the series found and the view.",
+            "Open a radiology series in the slice viewer: from DICOM files on disk (path), a study in a server project's DICOM archive (project and study), or a public IDC series (source idc:<uuid>). Returns the series found and the view, or {opening} while a fetched listing is on its way.",
         ));
         r.add(
             with_args(

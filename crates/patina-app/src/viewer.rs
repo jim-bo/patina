@@ -2810,11 +2810,17 @@ impl Viewer for State {
         match op {
             "open" => {
                 if let Some(src) = text("source") {
-                    return Err(format!(
-                        "this build cannot open {src}: give project and study (a server's archive) or path (files on disk)"
-                    ));
-                }
-                if let Some(study) = text("study") {
+                    let Some(uuid) = src.strip_prefix("idc:") else {
+                        return Err(format!(
+                            "unknown series source {src}: use idc:<CRDC series UUID>, project and study, or path"
+                        ));
+                    };
+                    let mut idc = patina_radiology::IdcSource::new(uuid.trim());
+                    if let Some(index) = text("index") {
+                        idc = idc.with_index(index);
+                    }
+                    self.open_series_source(std::sync::Arc::new(idc), start)?;
+                } else if let Some(study) = text("study") {
                     let project = text("project").ok_or("give project with study")?;
                     self.open_server_series(text("server"), project, study, text("series"), start)?;
                 } else {

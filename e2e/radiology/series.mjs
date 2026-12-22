@@ -79,8 +79,14 @@ try {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     const before = (await seriesState(page)).slice;
     for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 120);
-    await until(page, (b) => window.patina.page().series.slice !== b, before, 5000).catch(() => {});
-    const afterWheel = (await seriesState(page)).slice;
+    // The wheel scrolls smoothly over a few frames: wait for it to settle.
+    let afterWheel = before;
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(100);
+      const k = (await seriesState(page)).slice;
+      if (k === afterWheel && k !== before) break;
+      afterWheel = k;
+    }
     check(afterWheel > before, `the wheel moves through slices (${before} → ${afterWheel})`);
     // Keys go to the canvas once it has been clicked.
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -140,6 +146,11 @@ try {
     await page.locator("a.study").first().click();
     await until(page, () => window.patina?.page?.()?.series?.shown);
     check((await barWhole(page)) === null, `series toolbar whole on a phone: ${await barWhole(page)}`);
+    const px = await page.evaluate(() => {
+      const c = document.querySelector("canvas#patina");
+      return [c.width, Math.round(c.clientWidth * devicePixelRatio)];
+    });
+    check(Math.abs(px[0] - px[1]) <= 2, `the canvas has a pixel per device pixel (${px[0]} for ${px[1]})`);
     check(await noSideways(page), "no sideways scroll on a phone");
     await shot(page, "phone");
 
@@ -183,6 +194,21 @@ try {
     s1 = await seriesState(page);
     check(s1.slice === s0.slice && s1.window[1] !== s0.window[1], `with W/L on a swipe changes the level, not the slice (${s0.window} → ${s1.window})`);
     check(errors.length === 0, `no page errors on the phone (${errors.join("; ")})`);
+    await page.context().close();
+  }
+
+  // ---- a series straight from IDC's bucket, as patina.bio links to it ----
+  if (process.env.RAD_SKIP_IDC !== "1") {
+    const uuid = process.env.RAD_IDC_SERIES || "233c2e3c-2f02-493d-9ed8-c5f215502fab";
+    const { page, errors } = await signedIn(browser, srv, { viewport: { width: 1280, height: 800 } });
+    const t0 = Date.now();
+    await page.goto(`${srv.url}/app/shell/#radiology=idc:${uuid}&slice=44`);
+    await until(page, () => window.patina?.page?.()?.series?.shown, null, 180000);
+    const s = await seriesState(page);
+    console.log(`     IDC series on screen ${Date.now() - t0} ms after the link (no index)`);
+    check(s.slice === 44, `a link with &slice=44 opens on slice 44 (${s.slice} of ${s.slices})`);
+    check(errors.length === 0, `no page errors on the IDC link (${errors.join("; ")})`);
+    await shot(page, "idc-link");
     await page.context().close();
   }
 
