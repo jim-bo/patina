@@ -36,6 +36,15 @@ tenth of the ink. Per-slide results are in [`results/`](results/).
 Three slide names (`P` and seven digits) also drew a file-name finding. That
 comes from the test's own names and is not counted.
 
+### With the multiplex ink check
+
+The same slides with the check from #239 (`7663d24`, not merged when tested):
+all 5 planted multiplex slides were flagged as writing, up from none. It also
+called writing on 3 of the 5 clean multiplex slides, where the boxes sit on
+ordinary tissue. The other 50 slides gave the same result as before. The
+writing here comes from a different generator than the one that check was tuned
+on, but it was tuned on tissue from the same 16 patients.
+
 ## Limits
 
 - The writing is drawn: handwriting fonts, warped, with ink that lets light
