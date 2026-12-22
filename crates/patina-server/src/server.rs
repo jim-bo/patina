@@ -1839,6 +1839,11 @@ pub(crate) struct NewProject {
     /// Group name. Optional when the caller is in exactly one group.
     #[serde(default)]
     group: Option<String>,
+    /// The project's id, a lower-case UUID no project has yet, so that a
+    /// project made again elsewhere keeps its links (administrators only).
+    /// Left out: a new one.
+    #[serde(default)]
+    id: Option<String>,
 }
 
 #[utoipa::path(
@@ -1847,7 +1852,7 @@ pub(crate) struct NewProject {
     tag = "projects",
     summary = "Make a project in one of your groups",
     request_body = NewProject,
-    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
+    responses((status = 200, body = ServerProject), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 409, description = "A project has that id already", body = ErrorBody))
 )]
 pub(crate) async fn create_project(
     State(st): St,
@@ -1856,6 +1861,24 @@ pub(crate) async fn create_project(
 ) -> ApiResult<Json<ServerProject>> {
     if b.name.trim().is_empty() {
         return Err(ApiError::bad("a project needs a name"));
+    }
+    if let Some(id) = &b.id {
+        if !c.user.admin {
+            return Err(ApiError::forbidden(
+                "only an administrator may choose a project's id",
+            ));
+        }
+        if !patina_project::is_project_id(id) {
+            return Err(ApiError::bad(format!(
+                "{id:?} is not a project id: use a lower-case UUID"
+            )));
+        }
+        if st.db.project(id)?.is_some() {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                format!("there is already a project {id}"),
+            ));
+        }
     }
     let limit = st.cfg.limits.max_projects_per_user;
     if limit > 0 && !c.user.admin && st.db.owned_projects(c.user.id)? >= limit {
@@ -1892,7 +1915,11 @@ pub(crate) async fn create_project(
         auth::new_token()?.replace(['-', '_'], "x"),
         patina_project::EXTENSION
     );
-    let store = LocalStore::create(st.cfg.data_dir.join(&file), b.name.trim(), &c.user.login)?;
+    let path = st.cfg.data_dir.join(&file);
+    let store = match &b.id {
+        Some(id) => LocalStore::create_with_id(path, b.name.trim(), &c.user.login, id)?,
+        None => LocalStore::create(path, b.name.trim(), &c.user.login)?,
+    };
     if !b.description.is_empty() {
         store
             .update_project(&store.id().to_owned(), None, Some(b.description.clone()))

@@ -338,7 +338,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
-| `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one |
+| `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one; an administrator may give a new project its `id` (a lower-case UUID), so one made again keeps its links |
 | `GET, POST /projects/{p}/slides`, `POST .../slides/query`, `POST .../slides/remove`, `GET, PATCH .../slides/{s}` | slides |
 | `POST /projects/{p}/slides/register` | add up to 200 server files (or, for administrators, streamed `s3://` / `gs://` URLs) at once, each with its case (the `Case` key-value) and key-values, into a dataset and under tags; `source` names the key-values' metadata source (`user`, or `catalog:<id>`); files already in the project are reused, failures reported per file; the registration finishes even if the client stops waiting |
 | `GET, PUT /projects/{p}/phi` | each slide's PHI status; set `flagged` or `contains_phi` (annotate), or `unknown` (organise); `no_findings`, `deidentified` and `public_source` are refused by hand |
