@@ -80,6 +80,10 @@ mod work_cmds;
 mod work_ui;
 mod workflows_ui;
 
+/// The app icon, 1024 px PNG (brand/icons/app-icon-mac.svg): the window's
+/// icon and the picture in About.
+pub const APP_ICON: &[u8] = include_bytes!("../../../packaging/icons/patina.png");
+
 pub use actions::Source;
 pub use automation::{Cmd as AutomationCmd, Toggle, parse_script};
 pub use builtin::Builtins;

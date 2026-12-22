@@ -29,7 +29,7 @@ button.ghost { background: transparent; }
 /* Header */
 .top { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--panel);
   border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.brand { font-weight: 700; text-decoration: none; letter-spacing: 0.02em; }
+.brand { flex: none; } .brand img { display: block; }
 .crumbs { display: flex; gap: 8px; align-items: center; min-width: 0; color: var(--muted); }
 .crumbs a { text-decoration: none; color: var(--muted); }
 .crumbs a:hover { color: var(--text); text-decoration: underline; }

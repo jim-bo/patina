@@ -229,6 +229,11 @@ fn main() -> eframe::Result {
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([720.0, 480.0])
         .with_drag_and_drop(true);
+    // Without one, eframe puts its own icon in the Dock and the task bar.
+    match eframe::icon_data::from_png_bytes(patina_app::APP_ICON) {
+        Ok(icon) => viewport = viewport.with_icon(icon),
+        Err(e) => log::warn!("the app icon: {e}"),
+    }
     // On the Mac: the content runs up under a transparent title bar, where
     // Patina draws its own toolbar around the traffic lights, and the menus
     // go to the system menu bar.

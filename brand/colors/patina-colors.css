@@ -1,0 +1,21 @@
+:root {
+  /* on light backgrounds */
+  --patina-copper: #B8703A;
+  --patina-copper-light: #E0A766;
+  --patina-green-pale: #8CC9B9;
+  --patina-green-mid: #64A694;
+  --patina-green-deep: #2F7D6D;
+  --patina-ink: #14191C;
+  --patina-ground: #FFFFFF;
+}
+
+/* on dark backgrounds */
+.patina-dark {
+  --patina-copper: #C98248;
+  --patina-copper-light: #EDBB80;
+  --patina-green-pale: #A3DACB;
+  --patina-green-mid: #6FB8A4;
+  --patina-green-deep: #3C9683;
+  --patina-ink: #E9ECEF;
+  --patina-ground: #0E1113;
+}
