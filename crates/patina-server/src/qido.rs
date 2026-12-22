@@ -419,11 +419,12 @@ fn instance_url(base: &str, r: &Instance) -> String {
 /// Series search, the study filters already applied to `studies`.
 async fn series_answer(
     st: &Server,
+    headers: &HeaderMap,
     p: &str,
     studies: Vec<String>,
     s: &Search,
 ) -> ApiResult<Response> {
-    let base = base(p);
+    let base = base(st, headers, p);
     let rows = find_series(st, studies, s, None).await?;
     Ok(answer(
         s.page(rows)
@@ -435,11 +436,12 @@ async fn series_answer(
 
 async fn instances_answer(
     st: &Server,
+    headers: &HeaderMap,
     p: &str,
     series: Vec<String>,
     s: &Search,
 ) -> ApiResult<Response> {
-    let base = base(p);
+    let base = base(st, headers, p);
     let rows = find_instances(st, series, s).await?;
     Ok(answer(
         s.page(rows)
@@ -470,7 +472,7 @@ pub(crate) async fn search_studies(
     check_accept(&headers, false)?;
     st.visible(&c.user, &p)?;
     let s = search(&params, Level::Study)?;
-    let base = base(&p);
+    let base = base(&st, &headers, &p);
     let rows = find_studies(&st, &p, &s, None).await?;
     Ok(answer(
         s.page(rows)
@@ -504,7 +506,7 @@ pub(crate) async fn search_all_series(
         .into_iter()
         .map(|r| r.0.study_instance_uid)
         .collect();
-    series_answer(&st, &p, studies, &s).await
+    series_answer(&st, &headers, &p, studies, &s).await
 }
 
 /// `GET .../dicomweb/studies/{study}/series`.
@@ -531,7 +533,7 @@ pub(crate) async fn search_study_series(
         .into_iter()
         .map(|r| r.0.study_instance_uid)
         .collect();
-    series_answer(&st, &p, studies, &s).await
+    series_answer(&st, &headers, &p, studies, &s).await
 }
 
 /// `GET .../dicomweb/instances`: matching instances across the project.
@@ -553,7 +555,7 @@ pub(crate) async fn search_all_instances(
     check_accept(&headers, false)?;
     st.visible(&c.user, &p)?;
     let s = search(&params, Level::Instance)?;
-    instances_in(&st, &p, None, None, &s).await
+    instances_in(&st, &headers, &p, None, None, &s).await
 }
 
 /// `GET .../dicomweb/studies/{study}/instances`.
@@ -575,7 +577,7 @@ pub(crate) async fn search_study_instances(
     check_accept(&headers, false)?;
     held(&st, &c, &p, &study)?;
     let s = search(&params, Level::Instance)?;
-    instances_in(&st, &p, Some(&study), None, &s).await
+    instances_in(&st, &headers, &p, Some(&study), None, &s).await
 }
 
 /// `GET .../dicomweb/studies/{study}/series/{series}/instances`.
@@ -598,11 +600,12 @@ pub(crate) async fn search_series_instances(
     held(&st, &c, &p, &study)?;
     uid(&series)?;
     let s = search(&params, Level::Instance)?;
-    instances_in(&st, &p, Some(&study), Some(&series), &s).await
+    instances_in(&st, &headers, &p, Some(&study), Some(&series), &s).await
 }
 
 async fn instances_in(
     st: &Arc<Server>,
+    headers: &HeaderMap,
     p: &str,
     study: Option<&str>,
     series: Option<&str>,
@@ -618,7 +621,7 @@ async fn instances_in(
         .into_iter()
         .map(|r| r.0.series_instance_uid)
         .collect();
-    instances_answer(st, p, series, s).await
+    instances_answer(st, headers, p, series, s).await
 }
 
 #[cfg(test)]

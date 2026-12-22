@@ -414,7 +414,6 @@ impl Server {
         self.db.remove_project(p)?;
         self.db.delete_project_workflows(p)?;
         self.db.delete_project_figures(p)?;
-        self.release_project_studies(p);
         let trash = self.cfg.data_dir.join("trash");
         std::fs::create_dir_all(&trash)?;
         let from = self.cfg.data_dir.join(&row.file);

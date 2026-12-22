@@ -9,7 +9,7 @@ in steps; see the radiology plan. Orthanc stays supported as a backup.
 | S1 | Store files, index them, find, retrieve, delete (`patina-dicom-store`) | Done |
 | S2 | DICOMweb upload (STOW) and retrieve (WADO) in patina-server | Done |
 | S3 | DICOMweb search (QIDO) | Done |
-| S4 | Conformance: OHIF and 3D Slicer open studies from it | Next |
+| S4 | Conformance: OHIF and 3D Slicer open studies from it | In progress: frames and rendered images done |
 | S5 | Pulling from a hospital PACS (DIMSE) | Later |
 
 ## How it stores
@@ -40,6 +40,8 @@ the first time a study arrives. Each project's studies are under
 | `GET studies/{study}/series/{series}` | One series' files |
 | `GET studies/{study}/series/{series}/instances/{sop}` | One file |
 | `GET .../metadata` (at each of the three levels) | Attributes as DICOM JSON, one object per instance, without Pixel Data |
+| `GET .../instances/{sop}/frames/{1,2,...}` | Frames (WADO-RS), `multipart/related; type="application/octet-stream"`, one part per frame |
+| `GET .../instances/{sop}/rendered`, `.../frames/{n}/rendered` | The frame as a JPEG, or a PNG with `Accept: image/png` |
 | `DELETE studies/{study}` | Take the study out of the project and the archive |
 | `GET studies` | Search the project's studies (QIDO-RS) |
 | `GET series`, `GET studies/{study}/series` | Search series, across the project or in one study |
@@ -54,14 +56,32 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
 - **One project per study.** A study belongs to the project that first
   stored it. Another project's files for the same study are refused (failure
   reason `0124`, not authorised), and other projects cannot see it. When a
-  project goes to the trash, its studies leave the archive.
+  project goes to the trash, its studies stay in the archive, still held
+  by it, so bringing the project back loses nothing.
+- **Cut-off and damaged files are refused** (`C000`) before anything is
+  written, so they never replace a good copy of the same instance.
+- **Retrieve URLs are absolute**, built from `[server] public_url` or the
+  request's host.
+- **One instance** may also be asked for as a bare `application/dicom`
+  body instead of `multipart/related`.
 - **STOW answers** follow PS3.18 10.5.3: 200 when every file was stored,
   202 when some were, 409 when none were. The DICOM JSON body lists the
   stored instances (`00081199`) and the refused ones with a reason
   (`00081198`): `C000` not DICOM, `C409` another study than the URL's,
   `0124` another project's study, `0110` could not be stored.
-- **Files come back as stored.** WADO does not transcode yet; each part's
-  `Content-Type` names the file's transfer syntax.
+- **Files come back as stored.** WADO does not transcode whole files; each
+  part's `Content-Type` names the file's transfer syntax.
+- **Frames** come as stored when the request accepts `transfer-syntax=*`
+  (OHIF's default) or an image type: native pixel data split per frame, or
+  each frame's compressed bitstream. Otherwise compressed frames are decoded
+  to Explicit VR Little Endian, the DICOMweb default; each part names its
+  transfer syntax. A request for some other transfer syntax is refused
+  (406), since Patina does not re-encode. Decoding covers JPEG baseline,
+  RLE, deflate, JPEG-LS and JPEG 2000 (the last two through the C libraries
+  CharLS and OpenJPEG, which the server is built with). 12-bit JPEG
+  Extended does not decode yet. Decoded colour frames are RGB.
+- **Rendered** images use the file's first window, or a window from the
+  pixel values when it has none.
 - **Limits.** A request body may be at most `[limits] max_request_mb`
   (256 MB by default), so send a large study in several requests. Answers
   are built in memory.
@@ -80,7 +100,8 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   `includefield` is accepted, and every indexed attribute is always
   returned. Searching by any other attribute is refused (400) rather than
   ignored, and `fuzzymatching` is not offered.
-- **Not yet:** frames, rendered images, bulk data and transcoding (S4).
+- **Not yet:** BulkDataURI links in metadata and the bulk data route, and
+  checking OHIF and 3D Slicer against a running server.
 
 To use an Orthanc server as the archive instead, add to `server.toml`:
 
@@ -102,7 +123,7 @@ difference is a bug in ours or a written-down exception in that file. It runs
 when `PATINA_TEST_ORTHANC` names an Orthanc server.
 `crates/patina-server/tests/dicomweb.rs` sends the same files to Patina's
 and Orthanc's DICOMweb and checks that the STOW answers, the metadata (every
-attribute with a value), nine searches and the retrieved files agree. Patina writes DS and
+attribute with a value), nine searches, the retrieved files and frames agree. Patina writes DS and
 IS values as JSON numbers, as PS3.18 F.2.3 and DICOMweb plugin 1.16 do;
 plugin 1.22 writes them as strings, so the test compares them as numbers. CI installs Ubuntu's
 `orthanc` and `orthanc-dicomweb` packages and starts one with

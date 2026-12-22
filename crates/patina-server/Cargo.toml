@@ -18,8 +18,9 @@ patina-phi.workspace = true
 patina-catalog.workspace = true
 # Multipanel figures from project slides, built over /mcp.
 patina-figure.workspace = true
-# Radiology: the DICOM archive behind /dicomweb.
-patina-dicom-store.workspace = true
+# Radiology: the DICOM archive behind /dicomweb, with the C codecs so it
+# can decode JPEG-LS and JPEG 2000 frames for viewers that need it.
+patina-dicom-store = { workspace = true, features = ["c-codecs"] }
 pollster.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "form", "ws"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
