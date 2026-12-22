@@ -43,6 +43,11 @@
 
   async function call(name, args = {}) {
     await ready;
+    if (name === "screenshot" && args?.window === true && !args.region && shellMode()) return pageShot(args);
+    return viewerCall(name, args);
+  }
+
+  async function viewerCall(name, args) {
     return parse(await bindings.patina_call(name, JSON.stringify(args ?? {})));
   }
 
@@ -79,6 +84,119 @@
     page: () => pageState(),
   };
   Object.defineProperty(window, "patina", { value: Object.freeze(patina) });
+
+  // ---- the whole page as a picture ----
+  //
+  // In shell mode the panels are HTML around the canvas, so the viewer's
+  // own picture of its window holds only the slide. No browser lets a page
+  // photograph itself without asking the person each time, so this draws
+  // the page again: a copy of the document with its styles, every canvas
+  // and image replaced by what it shows now, as an SVG image. Hover and
+  // focus styles are not in it.
+
+  async function pageShot(args) {
+    const fail = (text) => ({ content: [{ type: "text", text }], isError: true });
+    const W = innerWidth, H = innerHeight;
+    const max = Math.min(4096, Math.max(64, Number(args.max_size) || 1568));
+    const scale = Math.min(devicePixelRatio || 1, max / Math.max(W, H));
+    const meta = { region: null, width: Math.round(W * scale), height: Math.round(H * scale), scale, settled: true, canvas: null };
+    try {
+      // The slide, once its tiles have loaded; not while Home covers it (a
+      // hidden canvas draws no frames).
+      const main = document.getElementById("patina");
+      let slide = null;
+      if (main?.checkVisibility() && main.clientWidth) {
+        const r = await viewerCall("screenshot", { window: true, max_size: 4096 });
+        if (r.isError) return r;
+        const [img, text] = r.content;
+        slide = `data:${img.mimeType};base64,${img.data}`;
+        const m = JSON.parse(text.text);
+        const box = main.getBoundingClientRect();
+        meta.region = m.region;
+        meta.settled = m.settled;
+        meta.canvas = m.canvas?.map((v, i) => Math.round((v / m.scale + (i % 2 ? box.top : box.left)) * scale)) ?? null;
+      }
+      const svg = pageSvg(W, H, (el) => (el === main ? slide : null));
+      const pic = new Image();
+      pic.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      await pic.decode();
+      const out = document.createElement("canvas");
+      out.width = meta.width;
+      out.height = meta.height;
+      out.getContext("2d").drawImage(pic, 0, 0, out.width, out.height);
+      let url = out.toDataURL("image/png");
+      if (url.length > 2 << 20) url = out.toDataURL("image/jpeg", 0.9);
+      const [, mimeType, data] = url.match(/^data:([^;]+);base64,(.*)$/s);
+      return { content: [{ type: "image", data, mimeType }, { type: "text", text: JSON.stringify(meta) }] };
+    } catch (e) {
+      return fail(`this browser could not draw the whole page (${e?.message || e}); screenshot without window shows the slide`);
+    }
+  }
+
+  /// The document as it shows now, as the text of an SVG image. `picture`
+  /// may give a canvas's contents as a data: URL.
+  function pageSvg(W, H, picture) {
+    const root = document.documentElement;
+    const copy = root.cloneNode(true);
+    const from = [root, ...root.querySelectorAll("*")];
+    const to = [copy, ...copy.querySelectorAll("*")];
+    const still = (el) => {
+      const c = document.createElement("canvas");
+      c.width = el.naturalWidth || el.width;
+      c.height = el.naturalHeight || el.height;
+      if (!c.width || !c.height) return "";
+      c.getContext("2d").drawImage(el, 0, 0);
+      return c.toDataURL();
+    };
+    const drop = [];
+    from.forEach((el, i) => {
+      const c = to[i];
+      if (el.matches("script, link, style, noscript, iframe")) {
+        drop.push(c);
+      } else if (el instanceof HTMLCanvasElement) {
+        const img = document.createElement("img");
+        for (const a of el.attributes) if (a.name !== "width" && a.name !== "height") img.setAttribute(a.name, a.value);
+        // An img does not stretch to inset: 0 as sized canvases do.
+        img.style.width = `${el.offsetWidth}px`;
+        img.style.height = `${el.offsetHeight}px`;
+        const src = picture(el) ?? (el.checkVisibility() ? still(el) : "");
+        if (src) img.src = src;
+        c.replaceWith(img);
+      } else if (el instanceof HTMLImageElement) {
+        c.removeAttribute("srcset");
+        c.removeAttribute("loading");
+        if (el.complete && el.naturalWidth && el.checkVisibility()) c.setAttribute("src", still(el));
+        else c.removeAttribute("src");
+      } else if (el instanceof HTMLInputElement) {
+        if (el.type !== "password" && el.type !== "file") c.setAttribute("value", el.value);
+        c.toggleAttribute("checked", el.checked);
+      } else if (el instanceof HTMLTextAreaElement) {
+        c.textContent = el.value;
+      } else if (el instanceof HTMLOptionElement) {
+        c.toggleAttribute("selected", el.selected);
+      }
+      // A copy cannot be scrolled: move what is inside instead.
+      if (el !== root && (el.scrollTop || el.scrollLeft)) {
+        for (const k of c.children) k.style.translate = `${-el.scrollLeft}px ${-el.scrollTop}px`;
+        c.style.overflow = "hidden";
+      }
+    });
+    for (const c of drop) c.remove();
+    if (scrollX || scrollY) copy.querySelector("body").style.translate = `${-scrollX}px ${-scrollY}px`;
+    copy.style.cssText += `;display:block;width:${W}px;height:${H}px;overflow:hidden`;
+    const style = document.createElement("style");
+    for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
+      try {
+        // The SVG is the root of its own image, not <html>.
+        for (const r of sheet.cssRules) style.append(r.cssText.replaceAll(":root", ":is(:root, html)"), "\n");
+      } catch {
+        // Another site's style sheet cannot be read.
+      }
+    }
+    copy.querySelector("head").append(style);
+    const xhtml = new XMLSerializer().serializeToString(copy);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  }
 
   // ---- WebMCP ----
 
