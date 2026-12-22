@@ -156,7 +156,7 @@ async function sweep(page) {
   const box = await page.locator("canvas#patina").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.evaluate(() => {
-    const w = (window.__sweep = { on: true, frames: 0, waiting: 0, longest: 0, wait: 0, gaps: [], seen: new Set() });
+    const w = (window.__sweep = { on: true, frames: 0, waiting: 0, longest: 0, wait: 0, gaps: [], seen: new Set(), off: [], at: null });
     let last = performance.now();
     const tick = (now) => {
       if (!w.on) return;
@@ -165,6 +165,11 @@ async function sweep(page) {
       const s = window.patina.page().series;
       w.frames++;
       w.gaps.push(dt);
+      // Which slice the picture is of: the last one shown, in a viewer that
+      // does not say.
+      if (s.shown) w.at = s.slice;
+      const at = s.showing ?? w.at;
+      if (at !== null) w.off.push(Math.abs(at - s.slice));
       if (s.shown) {
         w.seen.add(s.slice);
         w.wait = 0;
@@ -194,8 +199,10 @@ async function sweep(page) {
     const w = window.__sweep;
     w.on = false;
     w.gaps.sort((a, b) => a - b);
+    w.off.sort((a, b) => a - b);
     return {
       waiting: Math.round(w.waiting), longest: Math.round(w.longest), seen: w.seen.size,
+      off50: w.off[w.off.length >> 1], off95: w.off[Math.floor(w.off.length * 0.95)], offWorst: w.off.at(-1),
       p50: Math.round(w.gaps[w.gaps.length >> 1]), p95: Math.round(w.gaps[Math.floor(w.gaps.length * 0.95)]), worst: Math.round(w.gaps.at(-1)),
     };
   });
@@ -252,9 +259,13 @@ try {
     const big = studies.flatMap((c) => c.series.map((s) => ({ ...s, title: c.title }))).sort((a, b) => b.slices - a.slices)[0];
     console.log(`---- speed: ${big.title} ${big.label}, ${big.slices} slices, ${mbit} Mbit/s, empty cache`);
     const { context, page } = await visitor({ viewport: { width: 1280, height: 800 } });
-    const cdp = await context.newCDPSession(page);
-    await cdp.send("Network.enable");
-    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 20, downloadThroughput: (mbit * 1e6) / 8, uploadThroughput: 1e6 });
+    const slow = async (context, page) => {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 20, downloadThroughput: (mbit * 1e6) / 8, uploadThroughput: 1e6 });
+      return cdp;
+    };
+    const cdp = await slow(context, page);
     let idc = 0;
     const from = new Map();
     cdp.on("Network.requestWillBeSent", (e) => from.set(e.requestId, e.request.url));
@@ -266,7 +277,7 @@ try {
     await until(page, () => window.patina?.page?.()?.series?.shown, null, 120000);
     console.log(`     first slice ${Date.now() - t0} ms after the link, app download included`);
     const say = (name, r) =>
-      console.log(`     ${name}: ${r.ms} ms, ${r.seen} slices drawn, waiting for a slice ${r.waiting} ms in all, ${r.longest} ms at most; frame p50 ${r.p50}, p95 ${r.p95}, worst ${r.worst} ms`);
+      console.log(`     ${name}: ${r.ms} ms, ${r.seen} slices drawn, waiting for a slice ${r.waiting} ms in all, ${r.longest} ms at most; picture off by ${r.off50} slices (median), ${r.off95} (p95), ${r.offWorst} (worst); frame p50 ${r.p50}, p95 ${r.p95}, worst ${r.worst} ms`);
     say("fast scroll while loading", await sweep(page));
     await until(page, () => window.patina.page().series.done, null, 180000);
     console.log(`     whole series ${Date.now() - t0} ms after the link, ${(idc / 1e6).toFixed(1)} MB from IDC`);
@@ -288,6 +299,22 @@ try {
     console.log(`     corner text on and off 20 times: median ${toggles[10]} ms, worst ${toggles.at(-1)} ms`);
     check((await seriesState(page)).shown, "the slice is still on screen after the toggles");
     await context.close();
+
+    // A jump to a slice not loaded yet: the nearest one stands in, and says so.
+    const phone = await visitor(devices["Pixel 7"]);
+    await slow(phone.context, phone.page);
+    await phone.page.goto(`${origin}/app/#radiology=idc:${big.id}&slice=${big.slice}`);
+    await until(phone.page, () => window.patina?.page?.()?.series?.loaded > 8, null, 120000);
+    await act(phone.page, "series.slice", { index: big.slices - 5 });
+    const stood = await until(phone.page, () => {
+      const s = window.patina.page().series;
+      return s.showing !== null && s.showing !== s.slice && { slice: s.slice, showing: s.showing };
+    }, null, 3000).catch(() => null);
+    await shot(phone.page, "phone-stand-in");
+    check(!!stood, `while slice ${big.slices - 4} loads another stands in (${stood && stood.showing + 1})`);
+    await until(phone.page, () => window.patina.page().series.shown, null, 20000);
+    check(true, "and gives way to it");
+    await phone.context.close();
   }
 } finally {
   await browser.close();
