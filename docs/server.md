@@ -394,7 +394,12 @@ with no Patina window open. It works on every format the server reads.
 Shrinking averages every pixel of the pyramid level it reads, so a thin pen
 line stays in an overview. The reply has the region shown, the level it was
 read from, `downsample`, `um_per_px` (microns per pixel of the picture; null
-when the scan's pixel size is not known) and each channel's range.
+when the scan's pixel size is not known) and each channel's range. On a
+multichannel slide `channels_not_shown` names the channels left out: unless
+`channels` names them, that is every channel the slide opens with switched
+off, such as autofluorescence and blank ones. Writing can be in one of those
+only, so an agent looking for it must ask for them too; `channels_never_shown`
+in the views below says which nobody has looked at.
 
 Every region is recorded before it is sent (table `slide_view` in
 `server.db`, append-only) and audited as `slide_region`: who, when, where,

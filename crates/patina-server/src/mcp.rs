@@ -52,7 +52,9 @@ and the Redact regions as GeoJSON. review_sheet shows what a person must answer 
 signing it off; suggest_answers puts an agent's suggested answer (with a reason) on its items for \
 the reviewer to accept or overrule; only a person signs off. To look at slides with no window \
 open, get_region gives any area as one picture (the whole slide, then closer; on a multichannel \
-slide choose channels, and contrast region brings out faint marks); viewed_regions says what has \
+slide choose channels, and contrast region brings out faint marks; writing can be in one channel \
+only, so when looking for it show every channel, also those the reply lists as not shown); \
+viewed_regions says what has \
 been looked at and how much of the slide and its edge that covers. suggest_triage then records how \
 risky each slide looks (none, pen, look, text) with a reason, and a line for the case, for the \
 reviewer to see; it approves nothing. To hand review out to people: create_workflow with \
@@ -644,7 +646,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "get_region",
         title: "Look at a region",
-        description: "Any region of a slide as one picture, with no Patina window needed. Give region [x, y, width, height] in level-0 pixels, or annotation (an id from get_annotations, shown with a small margin); leave both out for the whole slide. max_size is the picture's longest side in pixels (default 1024, at most 1932); a small region is not enlarged beyond the scan. On a multichannel slide choose channels (names or indices, or objects with their own min, max and color) and contrast: saved (default) uses the slide's saved display, or auto when none is saved; auto ranges each channel over the slide; region stretches each channel to the values in this region, which brings out faint writing. On an RGB slide auto shows it as scanned. The reply says which region was shown, the pyramid level read, downsample and um_per_px (microns per pixel of the picture, null when the scan's pixel size is not known), and the channels with their ranges. To find a point of the picture on the slide: region x + picture x * downsample. Every look is recorded (viewed_regions) and audited.",
+        description: "Any region of a slide as one picture, with no Patina window needed. Give region [x, y, width, height] in level-0 pixels, or annotation (an id from get_annotations, shown with a small margin); leave both out for the whole slide. max_size is the picture's longest side in pixels (default 1024, at most 1932); a small region is not enlarged beyond the scan. On a multichannel slide choose channels (names or indices, or objects with their own min, max and color) and contrast: saved (default) uses the slide's saved display, or auto when none is saved; auto ranges each channel over the slide; region stretches each channel to the values in this region, which brings out faint writing. On an RGB slide auto shows it as scanned. The reply says which region was shown, the pyramid level read, downsample and um_per_px (microns per pixel of the picture, null when the scan's pixel size is not known), the channels with their ranges, and channels_not_shown: writing can be in one channel only, and background channels (AF1, blank) are left out unless you name them. To find a point of the picture on the slide: region x + picture x * downsample. Every look is recorded (viewed_regions) and audited.",
         schema: || {
             props(
                 json!({
@@ -698,7 +700,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "viewed_regions",
         title: "What was looked at",
-        description: "Which regions of a slide were looked at with get_region (or get_tile): when, by whom, at what zoom and with which channels, newest first, and coverage: the fraction (0 to 1) of the slide, and of a band along its edge where writing often is, seen at each zoom or finer. Give um_per_px (or downsample) for one zoom, channel to count only views that showed it, since (a time such as 2026-12-22T15:04:05Z, or with an offset) for one session's views. Looking in the desktop app or the browser is not recorded.",
+        description: "Which regions of a slide were looked at with get_region (or get_tile): when, by whom, at what zoom and with which channels, newest first, and coverage: the fraction (0 to 1) of the slide, and of a band along its edge where writing often is, seen at each zoom or finer; on a multichannel slide also channels_never_shown, the channels no view had on. Give um_per_px (or downsample) for one zoom, channel to count only views that showed it, since (a time such as 2026-12-22T15:04:05Z, or with an offset) for one session's views. Looking in the desktop app or the browser is not recorded.",
         schema: || {
             props(
                 json!({

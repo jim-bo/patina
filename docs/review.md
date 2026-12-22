@@ -115,6 +115,11 @@ replaces an earlier one, and the audit log keeps both; once a slide is
 signed off its triage no longer changes. A reason should say what kind of
 writing there is and where, never copy it.
 
+Writing can be in one fluorescence channel only, and a slide opens with its
+autofluorescence and blank channels off and at most six others on. Under the
+triage the sheet names the channels that are off, with **Show every
+channel**; `get_region` names them to an agent.
+
 On a server the agent needs no Patina window for this. `get_region` gives
 it any part of a slide as a picture, and the server records every region
 it was given, so a tier can be read next to what was looked at
