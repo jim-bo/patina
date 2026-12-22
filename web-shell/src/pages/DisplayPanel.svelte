@@ -99,7 +99,7 @@
       {/each}
     </ul>
     <div class="row">
-      <button title="Every channel: 0.1% of pixels saturate at each end" onclick={() => act("image.auto-range")}>Auto</button>
+      <button title="Every channel: black at its background, brightest 0.1% of pixels saturated" onclick={() => act("image.auto-range")}>Auto</button>
       <button title="Every channel: its smallest to largest value" onclick={() => act("image.min-max-range")}>Min/Max</button>
       <button title="Every channel: the whole pixel range" onclick={() => act("image.full-range")}>Full range</button>
       <button class="ghost" title="Default colours, all shown, Auto range" onclick={() => act("image.reset-channels")}>Reset</button>

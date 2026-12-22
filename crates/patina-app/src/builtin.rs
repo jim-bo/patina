@@ -297,7 +297,7 @@ impl Extension for Builtins {
                 preset(RangePreset::Auto),
             )
             .needs_slide()
-            .describe("Set every channel's display range so 0.1% of pixels saturate at each end."),
+            .describe("Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated."),
         );
         r.add(
             Command::new(
