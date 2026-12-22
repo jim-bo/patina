@@ -17,7 +17,7 @@ use std::collections::HashMap;
 
 use patina_api::{Compare, json};
 use patina_core::Transform;
-use patina_core::project::RegistrationRecord;
+use patina_core::project::{RegistrationRecord, RegistrationStatus};
 use patina_core::transform::PointPair;
 
 use super::*;
@@ -165,6 +165,9 @@ pub(super) struct Overlay {
 /// A registration running in the background.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) struct RegJob {
+    /// The project it was started in, where its result goes.
+    pub store: Arc<dyn patina_core::project::ProjectStore>,
+    pub project: String,
     pub fixed: String,
     pub moving: String,
     pub method: patina_register::Method,
@@ -267,31 +270,39 @@ impl CompareState {
         self.registrations.iter().find(|r| r.id == id)
     }
 
-    /// The best registration between two slides, as a map from `from`'s
-    /// pixels to `to`'s: direct, inverted, or through a shared fixed slide.
+    /// The registration to use between two slides, as a map from `from`'s
+    /// pixels to `to`'s: direct, inverted, or through a shared fixed slide,
+    /// the newest of each. One that failed is used only when there is no
+    /// other.
     fn path(&self, from: &str, to: &str) -> Option<RegPath> {
         if from == to {
             return Some(RegPath::Same);
         }
-        let newest = |f: &dyn Fn(&RegistrationRecord) -> bool| {
+        let failed = |r: &RegistrationRecord| r.status() == RegistrationStatus::Failed;
+        let best = |f: &dyn Fn(&RegistrationRecord) -> bool| {
             self.registrations
                 .iter()
                 .filter(|r| f(r))
-                .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+                .max_by(|a, b| {
+                    let key = |r: &RegistrationRecord| (!failed(r), r.updated_at.clone());
+                    key(a).cmp(&key(b))
+                })
                 .cloned()
         };
-        if let Some(r) = newest(&|r| r.moving == from && r.fixed == to) {
-            return Some(RegPath::Forward(Box::new(r)));
+        let mut found = Vec::new();
+        if let Some(r) = best(&|r| r.moving == from && r.fixed == to) {
+            found.push(RegPath::Forward(Box::new(r)));
         }
-        if let Some(r) = newest(&|r| r.moving == to && r.fixed == from) {
-            return Some(RegPath::Inverse(Box::new(r)));
+        if let Some(r) = best(&|r| r.moving == to && r.fixed == from) {
+            found.push(RegPath::Inverse(Box::new(r)));
         }
         for a in self.registrations.iter().filter(|r| r.moving == from) {
-            if let Some(b) = newest(&|r| r.moving == to && r.fixed == a.fixed) {
-                return Some(RegPath::Via(Box::new(a.clone()), Box::new(b)));
+            if let Some(b) = best(&|r| r.moving == to && r.fixed == a.fixed) {
+                found.push(RegPath::Via(Box::new(a.clone()), Box::new(b)));
             }
         }
-        None
+        let good = found.iter().position(|p| !p.records().any(failed));
+        (!found.is_empty()).then(|| found.swap_remove(good.unwrap_or(0)))
     }
 }
 
@@ -323,12 +334,47 @@ impl RegPath {
         }
     }
 
-    /// The worse of the registrations' median errors.
+    fn records(&self) -> impl Iterator<Item = &RegistrationRecord> {
+        let (a, b) = match self {
+            Self::Same => (None, None),
+            Self::Forward(r) | Self::Inverse(r) => (Some(r), None),
+            Self::Via(a, b) => (Some(a), Some(b)),
+        };
+        a.into_iter().chain(b).map(Box::as_ref)
+    }
+
+    /// The least trusted of its registrations' statuses.
+    fn status(&self) -> RegistrationStatus {
+        let all: Vec<_> = self.records().map(RegistrationRecord::status).collect();
+        [RegistrationStatus::Failed, RegistrationStatus::NotVerified]
+            .into_iter()
+            .find(|s| all.contains(s))
+            .unwrap_or(RegistrationStatus::Verified)
+    }
+
+    /// The median error, when every registration on the way was checked.
     fn error_um(&self) -> Option<f64> {
         match self {
             Self::Same => Some(0.0),
-            Self::Forward(r) | Self::Inverse(r) => r.error_um,
-            Self::Via(a, b) => Some(a.error_um?.max(b.error_um?) * 1.4),
+            Self::Forward(r) | Self::Inverse(r) => Some(r.verified_error_um()?.0),
+            Self::Via(a, b) => Some(a.verified_error_um()?.0.max(b.verified_error_um()?.0) * 1.4),
+        }
+    }
+
+    /// How far to trust it, in words.
+    fn trust(&self) -> String {
+        match self {
+            Self::Same => "the same slide".into(),
+            Self::Forward(r) | Self::Inverse(r) => r.trust(),
+            Self::Via(a, b) => match (self.error_um(), self.status()) {
+                (Some(e), _) => format!("±{e:.1} µm, through a third slide"),
+                (None, RegistrationStatus::Failed) => {
+                    "alignment failed on the way through a third slide".into()
+                }
+                // The first that is not verified says why.
+                _ if a.status() == RegistrationStatus::NotVerified => a.trust(),
+                _ => b.trust(),
+            },
         }
     }
 
@@ -414,14 +460,16 @@ impl SlideMap {
         }
     }
 
-    /// Median error and, from a single registration, its 90th percentile.
-    fn error_um(&self) -> Option<(f64, Option<f64>)> {
-        let Self::Path(path) = self else { return None };
-        let p90 = match path {
-            RegPath::Forward(r) | RegPath::Inverse(r) => r.error_p90_um,
-            _ => None,
-        };
-        Some((path.error_um()?, p90))
+    /// How far to trust it, in words.
+    fn trust(&self) -> String {
+        match self {
+            Self::Physical(_) => "not aligned, same position on the glass".into(),
+            Self::Path(p) => p.trust(),
+        }
+    }
+
+    fn failed(&self) -> bool {
+        matches!(self, Self::Path(p) if p.status() == RegistrationStatus::Failed)
     }
 
     /// The scale of the map around `p`.
@@ -1234,8 +1282,12 @@ impl State {
             "moving_name": self.slide_name(&r.moving),
             "method": r.method,
             "kind": r.transform.kind(),
-            "error_um": r.error_um,
-            "error_p90_um": r.error_p90_um,
+            "status": r.status(),
+            "trust": r.trust(),
+            "error_um": r.verified_error_um().map(|e| e.0),
+            "error_p90_um": r.verified_error_um().and_then(|e| e.1),
+            "fit_residual_um": r.fit_residual_um(),
+            "updated_at": r.updated_at,
             "landmarks": r.landmarks.len(),
             "revision": r.revision,
             "details": r.details,
@@ -1272,6 +1324,8 @@ impl State {
                 json!({
                     "pane": k,
                     "registrations": path.as_ref().map(RegPath::ids),
+                    "status": path.as_ref().map(RegPath::status),
+                    "trust": path.as_ref().map(RegPath::trust),
                     "error_um": path.as_ref().and_then(RegPath::error_um),
                 })
             })
@@ -1332,17 +1386,19 @@ impl State {
                     transform: reg.transform.clone(),
                     method: reg.method.name().into(),
                     landmarks: reg.landmarks.clone(),
-                    error_um: um.then_some(reg.error),
-                    error_p90_um: um.then_some(reg.error_p90),
+                    error_um: reg.error.filter(|_| um),
+                    error_p90_um: reg.error_p90.filter(|_| um),
                     details: json!({
+                        "status": reg.status,
                         "matches": reg.matches,
                         "inliers": reg.inliers,
-                        "rigid_error": reg.rigid_error,
-                        "feature_error": reg.feature_error,
-                        "checks": reg.checks,
-                        "check_um_per_px": reg.check_um_per_px,
+                        "rigid_residual": reg.rigid_residual,
+                        "fit_residual": reg.fit_residual,
+                        "places_checked": reg.check.sampled,
+                        "places_matched": reg.check.patches.len(),
                         "resolution": reg.resolution,
                         "error": reg.error,
+                        "error_before_warp": reg.error_before_warp,
                         "error_unit": reg.error_unit,
                         "correlation_before": reg.correlation_before,
                         "correlation_after": reg.correlation_after,
@@ -1355,46 +1411,24 @@ impl State {
                     created_at: String::new(),
                     updated_at: String::new(),
                 };
-                let saved = self
-                    .project
-                    .as_ref()
-                    .ok_or_else(|| "the project closed".to_owned())
-                    .and_then(|p| {
-                        block_on(p.store.save_registration(&p.id, &record))
-                            .map_err(|e| e.to_string())
-                    });
+                // Into the project it was started in, whichever is open now.
+                let saved = block_on(j.store.save_registration(&j.project, &record))
+                    .map_err(|e| e.to_string());
                 match saved {
                     Ok(r) => {
+                        let error = r.verified_error_um();
                         self.compare.last_run = json!({
                             "state": "done",
                             "registration": r.id,
-                            "error_um": r.error_um,
-                            "error_p90_um": r.error_p90_um,
+                            "status": r.status(),
+                            "trust": r.trust(),
+                            "error_um": error.map(|e| e.0),
+                            "error_p90_um": error.and_then(|e| e.1),
+                            "fit_residual_um": r.fit_residual_um(),
                             "notes": reg.notes,
                             "seconds": seconds,
                         });
-                        // A self-check, not a validation: never finer
-                        // than it can measure (N31). No word the toasts
-                        // read as an error.
-                        let unit = if um { "µm" } else { "px" };
-                        let estimate = if reg.error <= reg.resolution * 1.001 {
-                            format!(
-                                "off by at most {:.2} {unit}, the finest this check can measure",
-                                reg.resolution
-                            )
-                        } else {
-                            format!(
-                                "off by about {:.2} {unit} (median; 90% within {:.2})",
-                                reg.error, reg.error_p90
-                            )
-                        };
-                        self.notice = Some(format!(
-                            "Registered {} onto {}: {estimate}, by a self-check on {} tissue patches \
-                             (not ground truth; place landmarks to validate)",
-                            self.slide_name(&j.moving),
-                            self.slide_name(&j.fixed),
-                            reg.checks
-                        ));
+                        self.notice = Some(self.registration_notice(&j, &reg));
                     }
                     Err(e) => {
                         self.compare.last_run = json!({"state": "failed", "error": e});
@@ -1406,6 +1440,48 @@ impl State {
                 self.compare.last_run = json!({"state": "failed", "error": e});
                 self.notice = Some(format!("Registration failed: {e}"));
             }
+        }
+    }
+
+    /// What a finished registration tells the person. A self-check, not a
+    /// validation: never finer than it can measure (N31), and no distance
+    /// without a check that supports it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn registration_notice(&self, j: &RegJob, reg: &patina_register::Registration) -> String {
+        let pair = format!(
+            "{} onto {}",
+            self.slide_name(&j.moving),
+            self.slide_name(&j.fixed)
+        );
+        let unit = if reg.error_unit == "um" { "µm" } else { "px" };
+        let places = format!(
+            "{} of {} places in the tissue",
+            reg.check.patches.len(),
+            reg.check.sampled
+        );
+        match (reg.status, reg.error, reg.error_before_warp) {
+            (RegistrationStatus::Failed, ..) => format!(
+                "Registration failed: could not match {pair}. What is saved is a rough guess \
+                 only; place landmarks to align them"
+            ),
+            (_, Some(e), _) if e <= reg.resolution * 1.001 => format!(
+                "Registered {pair}: off by at most {e:.2} {unit} in most of the tissue, the \
+                 finest this check can measure ({places} matched)"
+            ),
+            (_, Some(e), _) => format!(
+                "Registered {pair}: off by about {e:.2} {unit} (median{}), by a self-check that \
+                 matched {places}",
+                reg.error_p90
+                    .map_or_else(String::new, |p| format!("; 90% within {p:.2}"))
+            ),
+            (_, None, Some(e)) => format!(
+                "Registered {pair}, not verified: {e:.2} {unit} off before the warp, and a warp \
+                 cannot be checked automatically. Compare the slides by eye"
+            ),
+            _ => format!(
+                "Registered {pair}, not verified: only {places} could be matched to check it. \
+                 Compare the slides by eye"
+            ),
         }
     }
 
@@ -1433,9 +1509,16 @@ impl State {
         rec.method = "landmarks".into();
         // With exactly enough points the residuals are zero and say nothing.
         let informative = rec.landmarks.len() > model.min_points();
-        rec.error_um = informative.then(|| patina_register::fit::median(&res_um));
-        rec.error_p90_um = informative.then(|| patina_register::fit::quantile(&res_um, 0.9));
-        rec.details = json!({"model": model.name(), "residuals_um": res_um});
+        // The fit was made from these very points, so how closely it follows
+        // them is no measure of its error elsewhere.
+        let residual = informative.then(|| patina_register::fit::median(&res_um));
+        (rec.error_um, rec.error_p90_um) = (None, None);
+        rec.details = json!({
+            "status": RegistrationStatus::NotVerified,
+            "model": model.name(),
+            "fit_residual": residual,
+            "residuals_um": res_um,
+        });
         let p = self.project.as_ref().ok_or("no project is open")?;
         let saved = block_on(p.store.save_registration(&p.id, &rec)).map_err(|e| e.to_string())?;
         self.refresh_registrations();
@@ -1444,7 +1527,9 @@ impl State {
             "model": model.name(),
             "landmarks": saved.landmarks.len(),
             "residuals_um": res_um,
-            "error_um": saved.error_um,
+            "status": saved.status(),
+            "trust": saved.trust(),
+            "fit_residual_um": residual,
         }))
     }
 
@@ -1687,8 +1772,10 @@ impl State {
                     p.open_slide(&r.uri)
                 };
                 let (fs, ms) = (open(&fixed)?, open(&moving)?);
+                let (store, project) = (p.store.clone(), p.id.clone());
                 let mut opts = patina_register::Options {
                     method,
+                    continue_anyway: args["continue_anyway"].as_bool() == Some(true),
                     ..Default::default()
                 };
                 if let Some(d) = args["non_rigid_dim"].as_u64() {
@@ -1700,6 +1787,8 @@ impl State {
                 });
                 let now = self.ctx.input(|i| i.time);
                 self.compare.job = Some(RegJob {
+                    store,
+                    project,
                     fixed: fixed.clone(),
                     moving: moving.clone(),
                     method,
@@ -2071,11 +2160,6 @@ impl ViewerApp {
         let mut loaded = true;
         let hover = ctx.input(|i| i.pointer.hover_pos());
         let st = &mut self.state;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let now = ctx.input(|i| i.time);
-            st.poll_registration(now);
-        }
         // Pane 0 drives when the pointer is over it.
         let mut driver = None;
         if pane0_response.hovered() {
@@ -2293,14 +2377,14 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
         center: centre,
         radius,
     };
-    let mut partner_label = (String::new(), None);
+    let mut partner_label = (String::new(), String::new(), false);
     let (source, map, clip, view) = match lens.mode {
         LensMode::Registered | LensMode::Split => {
             let Some((w, map)) = st.lens_partner(host) else {
                 return true;
             };
             let name = st.on_canvas(w).map(|s| s.info().name.clone());
-            partner_label = (name.unwrap_or_default(), map.error_um());
+            partner_label = (name.unwrap_or_default(), map.trust(), map.failed());
             let clip = if lens.mode == LensMode::Split {
                 MeshClip::RightHalf {
                     center: centre,
@@ -2363,7 +2447,11 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
     );
     want(s, renderer, wanted, !alone);
     // Rim and label: what the lens shows and how far to trust it.
-    let rim = Color32::from_rgb(255, 210, 80);
+    let rim = if partner_label.2 {
+        crate::theme::tokens::ERROR
+    } else {
+        Color32::from_rgb(255, 210, 80)
+    };
     painter.circle_stroke(centre, radius, egui::Stroke::new(2.0, rim));
     if lens.mode == LensMode::Split {
         painter.line_segment(
@@ -2376,25 +2464,7 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
     }
     let label = match lens.mode {
         LensMode::Magnifier => format!("{:.0}×", lens.magnification),
-        _ => {
-            let (name, err) = &partner_label;
-            match err {
-                Some((e, p90)) => {
-                    let level = if *e <= 5.0 {
-                        "cell level"
-                    } else if *e <= 30.0 {
-                        "a few cells"
-                    } else {
-                        "region level only"
-                    };
-                    match p90 {
-                        Some(p) => format!("{name}\n±{e:.1} µm (p90 {p:.1} µm), {level}"),
-                        None => format!("{name}\n±{e:.1} µm, {level}"),
-                    }
-                }
-                None => format!("{name}\nalignment error unknown"),
-            }
-        }
+        _ => format!("{}\n{}", partner_label.0, partner_label.1),
     };
     let pos = centre + EVec2::new(0.0, radius + 4.0);
     let galley = painter.layout_no_wrap(label, egui::FontId::proportional(13.0), Color32::WHITE);
@@ -2421,11 +2491,10 @@ fn pane_header(st: &State, k: usize) -> String {
                 .pane_slide_id(0)
                 .zip(st.pane_slide_id(k))
                 .and_then(|(a, b)| c.path(&a, &b));
-            match path.as_ref().and_then(RegPath::error_um) {
-                Some(e) => format!("registered, ±{e:.1} µm"),
-                None if path.is_some() => "registered".to_owned(),
-                None => "registered: none for this pair, physical".to_owned(),
-            }
+            path.as_ref().map_or_else(
+                || "registered: none for this pair, physical".to_owned(),
+                |p| format!("registered, {}", p.trust()),
+            )
         }
         m => m.name().to_owned(),
     };
@@ -2485,5 +2554,47 @@ fn draw_landmarks(st: &State, painter: &egui::Painter, k: usize, vp: &Viewport, 
         && let Some(p) = st.compare.pending_fixed
     {
         mark([p.x, p.y], "?".into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A failed run never stands in for a good one, however new it is, and
+    /// whichever way round either was made.
+    #[test]
+    fn a_failed_registration_never_beats_a_good_one() {
+        let reg = |id: &str, moving: &str, fixed: &str, status: &str, at: &str| {
+            serde_json::from_value::<RegistrationRecord>(json!({
+                "id": id, "fixed": fixed, "moving": moving, "method": "similarity",
+                "transform": patina_core::Transform::affine([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+                "error_um": 0.0, "details": {"status": status}, "updated_at": at,
+            }))
+            .unwrap()
+        };
+        let mut c = CompareState {
+            registrations: vec![
+                reg("old", "a", "b", "not_verified", "2026-01-01"),
+                reg("new", "a", "b", "not_verified", "2026-01-02"),
+                reg("bad", "a", "b", "failed", "2026-01-03"),
+            ],
+            ..Default::default()
+        };
+        let used = |c: &CompareState| {
+            let p = c.path("a", "b").unwrap();
+            (p.records().next().unwrap().id.clone(), p.error_um())
+        };
+        assert_eq!(used(&c), ("new".to_owned(), None));
+        // Only the other way round is good.
+        c.registrations = vec![
+            reg("bad", "a", "b", "failed", "2026-01-03"),
+            reg("back", "b", "a", "verified", "2026-01-01"),
+        ];
+        assert_eq!(used(&c).0, "back");
+        // Nothing better: shown, and called what it is.
+        c.registrations.truncate(1);
+        assert_eq!(used(&c), ("bad".to_owned(), None));
+        assert!(c.path("a", "b").unwrap().trust().contains("failed"));
     }
 }

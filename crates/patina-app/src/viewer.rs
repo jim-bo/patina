@@ -7626,7 +7626,7 @@ impl ViewerApp {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.download.is_some() {
+        if self.state.download.is_some() || self.state.compare.job.is_some() {
             return false;
         }
         self.idle_frames >= 3 && !crate::home_ui::covers_busy()
@@ -10056,6 +10056,12 @@ impl eframe::App for ViewerApp {
         // wait between frames.
         if let Some(cpu) = frame.info().cpu_usage {
             self.stats.push(cpu);
+        }
+        // On every screen, not only while slides are compared.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let now = ctx.input(|i| i.time);
+            self.state.poll_registration(now);
         }
         self.step_automation(&ctx);
         self.publish_page_state();

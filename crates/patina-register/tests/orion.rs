@@ -9,7 +9,9 @@ mod common;
 
 use patina_register::{Method, Options, fit, register};
 
-fn run(region: &str, fixed: &str, moving: &str, method: Method) -> Option<(Vec<f64>, (f64, f64))> {
+type Reported = (Option<f64>, Option<f64>);
+
+fn run(region: &str, fixed: &str, moving: &str, method: Method) -> Option<(Vec<f64>, Reported)> {
     // (true errors at the landmarks in µm, the error the registration reported)
     let dir = common::orion_dir()?.join(region);
     let f = patina_slide::open(dir.join(fixed)).unwrap();
@@ -45,12 +47,12 @@ fn run(region: &str, fixed: &str, moving: &str, method: Method) -> Option<(Vec<f
             .collect::<Vec<f64>>()
     };
     eprintln!(
-        "{region} {fixed} <- {moving} ({}): reported {:.3} (p90 {:.3}) {} checks {} floor {:.2}; true median {:.2} um, p90 {:.2} um, max {:.2} um, {:.1} s",
+        "{region} {fixed} <- {moving} ({}): reported {:.3?} (p90 {:.3?}) {} checks {} floor {:.2}; true median {:.2} um, p90 {:.2} um, max {:.2} um, {:.1} s",
         method.name(),
         reg.error,
         reg.error_p90,
         reg.error_unit,
-        reg.checks,
+        reg.check.patches.len(),
         reg.resolution,
         fit::median(&errors),
         fit::quantile(&errors, 0.9),
@@ -65,7 +67,7 @@ fn check(region: &str, fixed: &str, moving: &str, method: Method, median_um: f64
         eprintln!("Orion registration pairs not found; skipping (set PATINA_REGISTRATION_DATA)");
         return;
     };
-    honest(&e, reported);
+    honest(method, &e, reported);
     assert!(fit::median(&e) < median_um, "median {} um", fit::median(&e));
     assert!(
         fit::quantile(&e, 0.9) < p90_um,
@@ -77,7 +79,16 @@ fn check(region: &str, fixed: &str, moving: &str, method: Method, median_um: f64
 /// The error a registration reports is not far below the true one (N31:
 /// it once said 0.006 µm on 0.325 µm pixels): its median within a factor
 /// of three of the true median, and its p90 no better than that median.
-fn honest(truth: &[f64], (median, p90): (f64, f64)) {
+///
+/// A non-rigid result reports no error at all: nothing independent supports
+/// one.
+fn honest(method: Method, truth: &[f64], reported: Reported) {
+    if method == Method::NonRigid {
+        assert_eq!(reported, (None, None));
+        return;
+    }
+    // An unknown 90th percentile is honest: too few places matched.
+    let (median, p90) = (reported.0.unwrap(), reported.1.unwrap_or(f64::INFINITY));
     let t = fit::median(truth);
     assert!(
         median >= t / 3.0 && p90 >= t,
@@ -98,7 +109,7 @@ fn similarity_on_a_warped_pair_says_how_far_off_it_is() {
         ) else {
             return;
         };
-        honest(&e, reported);
+        honest(Method::Similarity, &e, reported);
     }
 }
 
