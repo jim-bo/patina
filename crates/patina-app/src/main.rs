@@ -43,6 +43,18 @@ fn main() -> eframe::Result {
     )
     .init();
 
+    // Storage locations (`loc://`) set up in storage.toml in the settings
+    // folder, for the app and for `patina serve` alike.
+    if let Some(f) = patina_app::default_config_dir()
+        .map(|d| d.join("storage.toml"))
+        .filter(|f| f.is_file())
+    {
+        match patina_slide::locations::load_file(&f) {
+            Ok(l) => patina_slide::locations::set(l),
+            Err(e) => log::warn!("{e}"),
+        }
+    }
+
     // `patina serve`: the optional server, with one account, on this
     // computer. Same code as `patina-server`.
     if std::env::args().nth(1).as_deref() == Some("serve") {

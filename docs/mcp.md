@@ -214,7 +214,7 @@ ignored. A command that takes no arguments refuses any.
 | `selection_set`, `stats_summary`, `stats_histogram`, `stats_open_plot`, `population_save`, `embedding_compute`, `density_create`, `explore_state`, ... | Explore: the shared cell selection, statistics for a scope (slide, view, lens, annotation, selection, population), linked plots, populations, UMAP/PCA and density maps. See [explore.md](explore.md) |
 | `view_lens`, `lens_set`, `lens_state`, `lens_stats` | The channel lens |
 | `detections_summary`, `detections_table`, `detections_select`, `detections_classify`, `detections_export_csv`, `detections_export_geojson`, `detections_import_geojson`, `detections_clear` | The detections and their measurement table |
-| `notes_start`, `notes_post`, `notes_list`, `notes_focus`, `notes_end`, ... | Post what you see into Patina's Notes panel, with pins on the slide, and read the person's replies and reviews. On `patina-server` without a window: `post_note`, `list_notes` and the rest. See [notes.md](notes.md) |
+| `notes_start`, `notes_post`, `notes_ask`, `notes_wait`, `notes_list`, `notes_focus`, `notes_end`, ... | Post what you see into Patina's Notes panel, with pins on the slide, and read the person's replies and reviews. On `patina-server` without a window: `post_note`, `wait_for_notes`, `list_notes` and the rest. A person can pause or stop an agent from the panel. See [notes.md](notes.md) |
 | `state_action_log` | Recent commands: who ran them (`user`, `script` or `agent`), arguments, results |
 | `view_*`, `image_*`, `tools_*` | Everything in the menus |
 

@@ -76,7 +76,8 @@ When you read a slide shown in a window, post what you see there with viewer_cal
 Notes panel and as pins on the slide. \
 With no window, post_note (and start_notes, list_notes, update_note, end_notes) posts to a server \
 slide directly: anyone with it open sees the notes live, and list_notes shows their replies and \
-which findings they accepted. Pass your name as agent. \
+which findings they accepted. Pass your name as agent. wait_for_notes waits for a person to \
+reply, review a finding, or pause, resume or stop your session (a paused or stopped session refuses your notes). \
 This is patina-server; patina-desktop (`patina --mcp`) is the fallback that drives one window \
 with no server.";
 
@@ -814,6 +815,42 @@ const TOOLS: &[Tool] = &[
                 }
             }
             notes_call(a, body)
+        },
+    },
+    Tool {
+        name: "wait_for_notes",
+        title: "Wait for people on a slide's notes",
+        description: "Wait until someone replies or asks something on a slide's notes, accepts or rejects one of your findings, or pauses, resumes or stops your session (a paused or stopped session refuses your notes until resumed). Returns the notes and sessions that changed and rev, to pass as since next time; timed_out when nothing did. Post a question with post_note (kind question, options) and then wait for the reply here.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "since": { "type": "integer", "minimum": 0, "description": "The rev a notes tool returned; default: now." },
+                    "timeout": { "type": "number", "minimum": 0, "maximum": 100, "description": "Seconds (default 50)." },
+                    "agent": { "type": "string", "description": "Your name, as you pass it to the other notes tools." }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = Vec::new();
+            if let Some(v) = a["since"].as_u64() {
+                q.push(format!("since={v}"));
+            }
+            if let Some(v) = a["timeout"].as_f64() {
+                q.push(format!("timeout={v}"));
+            }
+            if let Some(v) = a["agent"].as_str() {
+                q.push(format!("agent={}", seg(v)));
+            }
+            let q = if q.is_empty() {
+                String::new()
+            } else {
+                format!("?{}", q.join("&"))
+            };
+            Ok(ApiCall::get(format!("{}/notes/changes{q}", slide(a)?)))
         },
     },
     Tool {

@@ -821,6 +821,13 @@ impl Server {
         {
             return Ok(());
         }
+        // A storage location set up in server.toml is open to members, as
+        // the --slides folders are; resolving refuses paths that climb out.
+        if patina_slide::locations::is_location_url(uri) {
+            return patina_slide::locations::resolve(uri)
+                .map(|_| ())
+                .map_err(|e| ApiError::forbidden(e.to_string()));
+        }
         let p = Path::new(uri)
             .canonicalize()
             .map_err(|e| ApiError::bad(format!("{uri}: {e}")))?;
@@ -3272,6 +3279,68 @@ pub(crate) async fn change_notes(
     })))
 }
 
+#[derive(Deserialize, utoipa::IntoParams)]
+pub(crate) struct NotesWait {
+    /// The rev to wait past; default: now.
+    since: Option<u64>,
+    /// Seconds to wait, at most 100 (default 50).
+    timeout: Option<f64>,
+    /// The agent's name, to leave out its own changes.
+    agent: Option<String>,
+}
+
+/// Wait until someone else changes a slide's notes: replies, asks, reviews
+/// a finding, or pauses, resumes or stops the caller's agent session.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes/changes",
+    tag = "annotations",
+    summary = "Wait for changes to a slide's notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), NotesWait),
+    responses((status = 200, description = "{rev, notes, sessions, timed_out}"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn wait_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+    Query(q): Query<NotesWait>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let by_agent = q.agent.is_some() || headers.contains_key(AGENT_HEADER);
+    let who = notes_author(&c.user, by_agent, q.agent.as_deref())?;
+    let pid = p_id(&h);
+    let load = || async {
+        Ok::<_, ApiError>(match h.store.load_notes(&pid, &s).await? {
+            Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
+            None => patina_core::notes::NoteSet::new(),
+        })
+    };
+    let since = match q.since {
+        Some(v) => v,
+        None => load().await?.rev,
+    };
+    let timeout = q.timeout.unwrap_or(50.0).clamp(0.0, 100.0);
+    let until = tokio::time::Instant::now() + std::time::Duration::from_secs_f64(timeout);
+    loop {
+        let set = load().await?;
+        let (notes, sessions) = set.changes_since(since, &who);
+        let now = tokio::time::Instant::now();
+        if !notes.is_empty() || !sessions.is_empty() || now >= until {
+            let timed_out = notes.is_empty() && sessions.is_empty();
+            return Ok(Json(json!({
+                "rev": set.rev.max(since),
+                "notes": notes,
+                "sessions": sessions.iter().map(|x| json!({
+                    "id": x.id, "status": x.status.name(), "held_by": x.held_by,
+                })).collect::<Vec<_>>(),
+                "timed_out": timed_out,
+            })));
+        }
+        tokio::time::sleep((until - now).min(std::time::Duration::from_millis(500))).await;
+    }
+}
+
 /// Who a notes change is from: the signed-in person, or their agent.
 pub(crate) fn notes_author(
     user: &User,
@@ -3909,18 +3978,48 @@ pub(crate) async fn list_files(
         return Ok(Json(Vec::new()));
     }
     let Some(dir) = q.dir else {
+        let folders = st.cfg.slide_roots.iter().map(|r| FileEntry {
+            name: r.display().to_string(),
+            path: r.display().to_string(),
+            dir: true,
+        });
+        // Then the storage locations, by their description when they have one.
+        let locations = patina_slide::locations::all()
+            .into_iter()
+            .map(|l| FileEntry {
+                name: l.description.clone().unwrap_or_else(|| l.name.clone()),
+                path: format!("{}{}/", patina_slide::locations::SCHEME, l.name),
+                dir: true,
+            });
+        return Ok(Json(folders.chain(locations).collect()));
+    };
+    if patina_slide::locations::is_location_url(&dir) {
+        let list = tokio::task::spawn_blocking(move || patina_slide::locations::list(&dir))
+            .await
+            .map_err(|e| ApiError::bad(e.to_string()))?
+            .map_err(|e| ApiError::bad(e.to_string()))?;
+        let exts = patina_slide::supported_extensions();
         return Ok(Json(
-            st.cfg
-                .slide_roots
-                .iter()
-                .map(|r| FileEntry {
-                    name: r.display().to_string(),
-                    path: r.display().to_string(),
-                    dir: true,
+            list.into_iter()
+                .filter(|e| {
+                    e.dir || {
+                        let ext = e.name.rsplit_once('.').map(|(_, x)| x.to_lowercase());
+                        ext.is_some_and(|x| exts.contains(&x.as_str()))
+                    }
+                })
+                .map(|e| FileEntry {
+                    // OME-Zarr "files" are folders; show them as slides.
+                    dir: e.dir && !e.name.to_lowercase().ends_with(".zarr"),
+                    path: if e.dir && e.name.to_lowercase().ends_with(".zarr") {
+                        e.url.trim_end_matches('/').to_owned()
+                    } else {
+                        e.url
+                    },
+                    name: e.name,
                 })
                 .collect(),
         ));
-    };
+    }
     st.check_slide_path(&c.user, &dir)?;
     let mut out = Vec::new();
     for e in std::fs::read_dir(&dir).map_err(|e| ApiError::bad(format!("{dir}: {e}")))? {
@@ -4104,6 +4203,7 @@ pub fn api(server: Arc<Server>) -> Router {
         )
         .route(&format!("{slide}/notes"), get(get_notes).post(change_notes))
         .route(&format!("{slide}/notes/rev"), get(get_notes_rev))
+        .route(&format!("{slide}/notes/changes"), get(wait_notes))
         .route(
             &format!("{slide}/annotations/revisions"),
             get(annotation_revisions),
