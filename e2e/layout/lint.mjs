@@ -88,7 +88,8 @@ function lintInPage({ touch }) {
     // Cut off by its own box, or by a parent that hides overflow.
     const field = ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
     if (!field && el.scrollWidth > el.clientWidth + 1 && s.overflowX !== "visible" && s.overflowX !== "auto" && s.overflowX !== "scroll") {
-      if (s.textOverflow === "ellipsis") problems.push({ level: "warn", kind: "ellipsis", what: describe(el), detail: `${el.scrollWidth}px of text in ${el.clientWidth}px` });
+      // A line clamp ends in an ellipsis too, also inside one long word.
+      if (s.textOverflow === "ellipsis" || s.webkitLineClamp !== "none") problems.push({ level: "warn", kind: "ellipsis", what: describe(el), detail: `${el.scrollWidth}px of text in ${el.clientWidth}px` });
       else problems.push({ level: "error", kind: "clipped", what: describe(el), detail: `${el.scrollWidth}px of text in ${el.clientWidth}px, no ellipsis` });
     }
     if (!field && el.scrollHeight > el.clientHeight + 2 && (s.overflowY === "hidden" || s.overflowY === "clip") && s.webkitLineClamp === "none") {
@@ -109,7 +110,10 @@ function lintInPage({ touch }) {
       if (n.nodeType !== 3 || !n.textContent.trim()) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) boxes.push({ el, r });
+      // Lines past a line clamp are laid out but not drawn.
+      const own = el.getBoundingClientRect();
+      const cut = getComputedStyle(el).webkitLineClamp !== "none" ? own.bottom - 2 : Infinity;
+      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1 && r.top < cut) boxes.push({ el, r });
     }
   }
   // Clip each box to what its scrolling or clipping ancestors show.

@@ -175,7 +175,11 @@ request to the server's own `/api/v1` routes with the caller's credentials,
 so an agent can see and change exactly what its user can: the same group
 levels, the same per-owner annotation rules, the same "not found" for
 projects it may not see, and every change in the audit log under the user's
-name. Requests from another site's page (an `Origin` that is not the server)
+name. Tools that list every slide or case of a project (`list_slides`,
+`phi_status`, `phi_triage`, `phi_certificate`, `review_status`,
+`workflow_status`) answer with the first rows only when there are many; `page`
+then gives the total and the `offset` to ask for next, `limit` sets how many,
+and counts always cover them all. Requests from another site's page (an `Origin` that is not the server)
 are refused. A per-slide PHI rule, once designed, is enforced in the routes
 that read pixels and associated images, so it covers the desktop, the
 browser and agents alike.

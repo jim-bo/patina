@@ -68,3 +68,43 @@ fn non_dicom_folders_are_not_radiology() {
     assert!(!is_radiology(dir.path()));
     assert!(scan(dir.path()).is_err());
 }
+
+/// Reformats of one scan often share a series UID: each orientation is a
+/// stack to choose, and a scout or two is counted, not hidden silently.
+#[test]
+fn orientations_of_one_series_are_separate_stacks() {
+    let dir = tempfile::tempdir().unwrap();
+    let axial = Phantom::default();
+    let sagittal = Phantom {
+        slices: 5,
+        sagittal: true,
+        ..Phantom::default()
+    };
+    let scouts = Phantom {
+        slices: 2,
+        size: 32,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("a"), &axial).unwrap();
+    let sag = write_phantom(&dir.path().join("b"), &sagittal).unwrap();
+    write_phantom(&dir.path().join("c"), &scouts).unwrap();
+    let s = scan(dir.path()).unwrap();
+    let got: Vec<_> = s
+        .iter()
+        .map(|s| (s.label(), s.slices.len(), s.skipped))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("CT Phantom, axial, 12 slices".to_owned(), 12, 2),
+            ("CT Phantom, sagittal, 5 slices".to_owned(), 5, 0),
+        ]
+    );
+    // Opening one file of the smaller stack shows that stack.
+    std::fs::copy(&sag[0], dir.path().join("a/sag.dcm")).unwrap();
+    for (k, p) in sag.iter().enumerate().skip(1) {
+        std::fs::copy(p, dir.path().join(format!("a/sag{k}.dcm"))).unwrap();
+    }
+    let one = scan(&dir.path().join("a/sag.dcm")).unwrap();
+    assert_eq!(one[0].plane(), "sagittal");
+}
