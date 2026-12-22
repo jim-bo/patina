@@ -188,6 +188,11 @@ try {
     await page.evaluate(() => window.patina.call("wait"));
     await page.screenshot({ path: join(out, "shell-viewer.png") });
 
+    // An agent's picture of the whole window has the HTML panels in it, and
+    // matches what the browser itself shows.
+    await page.mouse.move(640, 400);
+    await sameAsBrowser(page, "shell-agent-window.png");
+
     // Undo from the toolbar.
     await page.getByRole("button", { name: "Undo" }).click();
     await page.waitForTimeout(300);
@@ -284,6 +289,38 @@ try {
 } finally {
   await browser.close();
   server.kill();
+}
+
+/// The screenshot tool's whole-window picture against the browser's own.
+async function sameAsBrowser(page, name) {
+  const shot = await page.evaluate(() => window.patina.call("screenshot", { window: true }));
+  check(!shot.isError, `window screenshot: ${shot.content[0].text}`);
+  const [img, text] = shot.content;
+  writeFileSync(join(out, name), Buffer.from(img.data, "base64"));
+  const meta = JSON.parse(text.text);
+  check(meta.canvas && meta.region?.length === 4, `no canvas in ${text.text}`);
+  const real = (await page.screenshot()).toString("base64");
+  // Mean difference per 8 x 8 block, so font smoothing does not count but
+  // a missing or moved panel does.
+  const off = await page.evaluate(async ([a, b]) => {
+    const load = async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      const c = document.createElement("canvas");
+      c.width = innerWidth >> 3;
+      c.height = innerHeight >> 3;
+      const x = c.getContext("2d");
+      x.imageSmoothingQuality = "high";
+      x.drawImage(i, 0, 0, c.width, c.height);
+      return x.getImageData(0, 0, c.width, c.height).data;
+    };
+    const [p, q] = [await load(a), await load(b)];
+    let n = 0;
+    for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 60) n++;
+    return n / (p.length / 4);
+  }, [`data:${img.mimeType};base64,${img.data}`, `data:image/png;base64,${real}`]);
+  check(off < 0.02, `the window screenshot differs from the page in ${(off * 100).toFixed(1)}% of blocks`);
 }
 
 function check(cond, what) {

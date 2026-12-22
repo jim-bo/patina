@@ -70,7 +70,7 @@ a project as a job. Figures: create_figure starts a multipanel figure at a journ
 add_figure_panel adds slide regions (inset_of for magnified insets), get_figure lists the issues \
 found against figure guidance and a draft legend, preview_figure shows it and export_figure \
 gives PNG, TIFF or SVG at print resolution with legend and methods text. Your open Patina windows (and browser tabs that allow it) can be driven from \
-here too: list_viewers, then viewer_tools and viewer_call (viewer_screenshot to look, \
+here too: list_viewers, then viewer_tools and viewer_call (viewer_screenshot to look, window: true for the whole app, \
 open_in_viewer to show a slide); on this computer's own server start_viewer opens Patina \
 when no window is (viewer_call and open_in_viewer do too). Each change there is the person's to see and undo. \
 When you read a slide shown in a window, post what you see there with viewer_call notes_post \
@@ -2298,12 +2298,13 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "viewer_screenshot",
         title: "Viewer screenshot",
-        description: "See your open window's slide canvas as an image, with annotations drawn, once its tiles have loaded. With region [x, y, width, height] (level-0 slide pixels, as in the figure tools) it shows that region and puts the view back.",
+        description: "See your open window's slide canvas as an image, with annotations drawn, once its tiles have loaded. With region [x, y, width, height] (level-0 slide pixels, as in the figure tools) it shows that region and puts the view back. With window: true it shows the whole app window as the person sees it (bars, panels, open menus, dialogs), on any screen, with no slide needed; identifying details on the PHI decision sheet and label and macro images are masked, and the system's own menu bar and file pickers are not in it.",
         schema: || {
             viewer_schema(
                 json!({
                     "region": region_xywh(),
-                    "max_size": {"type": "integer", "description": "Longest edge in pixels (default 1024)."}
+                    "window": {"type": "boolean", "description": "The whole app window, not only the slide (default false). Not with region."},
+                    "max_size": {"type": "integer", "description": "Longest edge in pixels (default 1024, or 1568 with window)."}
                 }),
                 &[],
             )
@@ -2313,6 +2314,9 @@ const TOOLS: &[Tool] = &[
             let mut args = json!({});
             if let Some(v) = a.get("max_size") {
                 args["max_size"] = v.clone();
+            }
+            if let Some(v) = a.get("window") {
+                args["window"] = v.clone();
             }
             if let Some(r) = corners(a)? {
                 args["region"] = r;
