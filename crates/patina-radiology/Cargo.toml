@@ -21,16 +21,25 @@ dicom-object = "0.10"
 dicom-core = "0.10"
 dicom-dictionary-std = "0.10"
 dicom-pixeldata = { version = "0.10", default-features = false, features = ["native"] }
-# JPEG-LS and 12-bit JPEG, in pure Rust.
-patina-dicom-codecs.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 log.workspace = true
+# SeriesSource: async so the browser build fetches without blocking.
+async-trait.workspace = true
+# DICOM JSON from DICOMweb servers.
+serde_json.workspace = true
+
+# JPEG-LS and 12-bit JPEG, in pure Rust, but only for x86_64 and aarch64
+# (its j2k crates refuse wasm32). In the browser, a Patina server decodes
+# those frames instead.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+patina-dicom-codecs.workspace = true
 
 [dev-dependencies]
+patina-dicom-store.workspace = true
+pollster.workspace = true
 j2k-jpegls = "0.15"
 tempfile = "3"
-serde_json.workspace = true
 
 [lints]
 workspace = true

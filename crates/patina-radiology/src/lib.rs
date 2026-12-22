@@ -24,7 +24,12 @@ use dicom_dictionary_std::tags;
 use dicom_object::{DefaultDicomObject, OpenFileOptions};
 use serde::Serialize;
 
+pub mod source;
 pub mod testing;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use source::DiskSource;
+pub use source::{SeriesSource, header_from_json, series_from_json};
 
 /// What can go wrong reading a series.
 #[derive(Debug, thiserror::Error)]
@@ -89,11 +94,13 @@ pub fn presets(modality: &str) -> &'static [(&'static str, Window)] {
     }
 }
 
-/// One slice of a [`Series`]: where its file is and where it sits.
+/// One slice of a [`Series`]: where its pixels are and where it sits.
 #[derive(Debug, Clone, Serialize)]
 pub struct Slice {
+    /// Where its source finds the pixels: a file path on disk, the SOP
+    /// Instance UID on a DICOMweb server, an object URL in a bucket.
     #[serde(skip)]
-    pub path: PathBuf,
+    pub key: String,
     pub sop_instance_uid: String,
     pub instance_number: Option<i32>,
     /// Image Position (Patient) of the first pixel, in mm.
@@ -128,6 +135,11 @@ pub struct Series {
     pub inverted: bool,
     /// 1 for greyscale. Colour series are found but do not decode yet.
     pub samples_per_pixel: u16,
+    /// Bits Allocated, Bits Stored and Pixel Representation (signed),
+    /// to read native frames a server has already decoded.
+    pub bits_allocated: u16,
+    pub bits_stored: u16,
+    pub signed: bool,
     /// Frames in the first file; above 1 is a multi-frame (enhanced)
     /// object, of which only the first frame decodes yet.
     pub frames: u32,
@@ -347,34 +359,45 @@ fn collect(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The header fields Patina needs from one file, read without its pixels.
-#[derive(Debug, Clone)]
-struct Header {
-    path: PathBuf,
-    sop_class: String,
-    sop_instance: String,
-    series: String,
-    study: String,
-    modality: String,
-    description: String,
-    body_part: String,
-    instance: Option<i32>,
-    rows: u32,
-    cols: u32,
-    samples: u16,
-    frames: u32,
-    photometric: String,
-    position: Option<[f64; 3]>,
-    orientation: Option<[f64; 6]>,
-    pixel_spacing: Option<[f64; 2]>,
-    thickness: Option<f64>,
-    slope: f64,
-    intercept: f64,
-    window: Option<Window>,
+/// The header fields Patina needs from one image, however they were
+/// read: a file's header ([`header_from_object`]) or DICOM JSON from a
+/// DICOMweb server ([`header_from_json`]). Never patient details.
+#[derive(Debug, Clone, Default)]
+pub struct SliceHeader {
+    /// What the source needs to fetch this image's pixels again (see
+    /// [`Slice::key`]).
+    pub key: String,
+    pub sop_class: String,
+    pub sop_instance: String,
+    pub series: String,
+    pub study: String,
+    pub modality: String,
+    pub description: String,
+    pub body_part: String,
+    pub instance: Option<i32>,
+    pub rows: u32,
+    pub cols: u32,
+    pub samples: u16,
+    pub frames: u32,
+    pub bits_allocated: u16,
+    pub bits_stored: u16,
+    pub signed: bool,
+    pub photometric: String,
+    pub position: Option<[f64; 3]>,
+    pub orientation: Option<[f64; 6]>,
+    pub pixel_spacing: Option<[f64; 2]>,
+    pub thickness: Option<f64>,
+    pub slope: f64,
+    pub intercept: f64,
+    pub window: Option<Window>,
 }
 
-impl Header {
-    fn is_slice(&self) -> bool {
+type Header = SliceHeader;
+
+impl SliceHeader {
+    /// An image of a series to scroll through, not a slide, mask, report
+    /// or presentation state.
+    pub fn is_slice(&self) -> bool {
         self.rows > 0 && self.cols > 0 && !NOT_SLICES.contains(&self.sop_class.as_str())
     }
 }
@@ -411,44 +434,80 @@ fn read_header(path: &Path) -> Result<Header> {
         .read_until(tags::PIXEL_DATA)
         .open_file(path)
         .map_err(|e| Error::Decode(path.to_path_buf(), e.to_string()))?;
-    let arr = |tag, n: usize| floats(&obj, tag).filter(|v| v.len() >= n);
+    Ok(header_from_object(
+        &obj,
+        path.to_string_lossy().into_owned(),
+    ))
+}
+
+/// The header of a Part 10 file held in memory (pixels need not be there).
+pub fn header_from_part10(bytes: &[u8], key: impl Into<String>) -> Result<SliceHeader> {
+    let key = key.into();
+    let obj = open_bytes(bytes, true).map_err(|e| Error::Decode(PathBuf::from(&key), e))?;
+    Ok(header_from_object(&obj, key))
+}
+
+fn open_bytes(bytes: &[u8], header_only: bool) -> std::result::Result<DefaultDicomObject, String> {
+    use dicom_object::file::ReadPreamble;
+    let preamble = if bytes.len() >= 132 && &bytes[128..132] == b"DICM" {
+        ReadPreamble::Always
+    } else {
+        ReadPreamble::Never
+    };
+    let o = OpenFileOptions::new().read_preamble(preamble);
+    let o = if header_only {
+        o.read_until(tags::PIXEL_DATA)
+    } else {
+        o
+    };
+    o.from_reader(bytes).map_err(|e| e.to_string())
+}
+
+/// The header fields of an opened file.
+pub fn header_from_object(obj: &DefaultDicomObject, key: String) -> SliceHeader {
+    let arr = |tag, n: usize| floats(obj, tag).filter(|v| v.len() >= n);
     let window = match (
-        float(&obj, tags::WINDOW_WIDTH),
-        float(&obj, tags::WINDOW_CENTER),
+        float(obj, tags::WINDOW_WIDTH),
+        float(obj, tags::WINDOW_CENTER),
     ) {
         (Some(w), Some(c)) if w > 0.0 => Some(Window::new(w, c)),
         _ => None,
     };
-    Ok(Header {
-        path: path.to_path_buf(),
+    Header {
+        key,
         sop_class: obj
             .meta()
             .media_storage_sop_class_uid()
             .trim_end_matches('\0')
             .to_owned(),
-        sop_instance: text(&obj, tags::SOP_INSTANCE_UID),
-        series: text(&obj, tags::SERIES_INSTANCE_UID),
-        study: text(&obj, tags::STUDY_INSTANCE_UID),
-        modality: text(&obj, tags::MODALITY),
-        description: text(&obj, tags::SERIES_DESCRIPTION),
-        body_part: text(&obj, tags::BODY_PART_EXAMINED),
-        instance: int(&obj, tags::INSTANCE_NUMBER).map(|v| v as i32),
-        rows: int(&obj, tags::ROWS).unwrap_or(0) as u32,
-        cols: int(&obj, tags::COLUMNS).unwrap_or(0) as u32,
-        samples: int(&obj, tags::SAMPLES_PER_PIXEL).unwrap_or(1) as u16,
-        frames: int(&obj, tags::NUMBER_OF_FRAMES).unwrap_or(1).max(1) as u32,
-        photometric: text(&obj, tags::PHOTOMETRIC_INTERPRETATION),
+        sop_instance: text(obj, tags::SOP_INSTANCE_UID),
+        series: text(obj, tags::SERIES_INSTANCE_UID),
+        study: text(obj, tags::STUDY_INSTANCE_UID),
+        modality: text(obj, tags::MODALITY),
+        description: text(obj, tags::SERIES_DESCRIPTION),
+        body_part: text(obj, tags::BODY_PART_EXAMINED),
+        instance: int(obj, tags::INSTANCE_NUMBER).map(|v| v as i32),
+        rows: int(obj, tags::ROWS).unwrap_or(0) as u32,
+        cols: int(obj, tags::COLUMNS).unwrap_or(0) as u32,
+        samples: int(obj, tags::SAMPLES_PER_PIXEL).unwrap_or(1) as u16,
+        bits_allocated: int(obj, tags::BITS_ALLOCATED).unwrap_or(16) as u16,
+        bits_stored: int(obj, tags::BITS_STORED)
+            .or_else(|| int(obj, tags::BITS_ALLOCATED))
+            .unwrap_or(16) as u16,
+        signed: int(obj, tags::PIXEL_REPRESENTATION) == Some(1),
+        frames: int(obj, tags::NUMBER_OF_FRAMES).unwrap_or(1).max(1) as u32,
+        photometric: text(obj, tags::PHOTOMETRIC_INTERPRETATION),
         position: arr(tags::IMAGE_POSITION_PATIENT, 3).map(|v| [v[0], v[1], v[2]]),
         orientation: arr(tags::IMAGE_ORIENTATION_PATIENT, 6)
             .map(|v| [v[0], v[1], v[2], v[3], v[4], v[5]]),
         pixel_spacing: arr(tags::PIXEL_SPACING, 2).map(|v| [v[0], v[1]]),
-        thickness: float(&obj, tags::SLICE_THICKNESS),
-        slope: float(&obj, tags::RESCALE_SLOPE)
+        thickness: float(obj, tags::SLICE_THICKNESS),
+        slope: float(obj, tags::RESCALE_SLOPE)
             .filter(|s| *s != 0.0)
             .unwrap_or(1.0),
-        intercept: float(&obj, tags::RESCALE_INTERCEPT).unwrap_or(0.0),
+        intercept: float(obj, tags::RESCALE_INTERCEPT).unwrap_or(0.0),
         window,
-    })
+    }
 }
 
 fn normal(o: &[f64; 6]) -> [f64; 3] {
@@ -509,11 +568,12 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
     if series.is_empty() {
         return Err(Error::NoImages(path.to_path_buf()));
     }
+    let picked = picked.map(|p| p.to_string_lossy().into_owned());
     series.sort_by(|a, b| {
         // The stack the picked file is in, then the rest of its series.
         let first = |s: &Series| {
             let same = Some(&s.series_instance_uid) == picked_series.as_ref();
-            let holds = same && s.slices.iter().any(|x| Some(&x.path) == picked.as_ref());
+            let holds = same && s.slices.iter().any(|x| Some(&x.key) == picked.as_ref());
             (holds, same)
         };
         first(b)
@@ -521,6 +581,19 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
             .then(b.slices.len().cmp(&a.slices.len()))
     });
     Ok(series)
+}
+
+/// The series in a set of image headers from any source, largest first:
+/// grouped by Series Instance UID, split into stacks and sorted along the
+/// slice normal as [`scan`] does for files.
+pub fn series_from_headers(headers: Vec<SliceHeader>) -> Vec<Series> {
+    let mut groups: BTreeMap<String, Vec<Header>> = BTreeMap::new();
+    for h in headers.into_iter().filter(SliceHeader::is_slice) {
+        groups.entry(h.series.clone()).or_default().push(h);
+    }
+    let mut series: Vec<Series> = groups.into_values().flat_map(build_series).collect();
+    series.sort_by_key(|s| std::cmp::Reverse(s.slices.len()));
+    series
 }
 
 /// Fewest images of one orientation and size, beside the largest stack of
@@ -582,7 +655,7 @@ fn build_stack(kept: Vec<Header>) -> Option<Series> {
                 .position
                 .unwrap_or([0.0, 0.0, f64::from(h.instance.unwrap_or(0))]);
             Slice {
-                path: h.path.clone(),
+                key: h.key.clone(),
                 sop_instance_uid: h.sop_instance.clone(),
                 instance_number: h.instance,
                 position,
@@ -624,6 +697,9 @@ fn build_stack(kept: Vec<Header>) -> Option<Series> {
         orientation,
         inverted: first.photometric == "MONOCHROME1",
         samples_per_pixel: first.samples,
+        bits_allocated: first.bits_allocated,
+        bits_stored: first.bits_stored,
+        signed: first.signed,
         frames: first.frames,
         skipped: 0,
         several: false,
@@ -687,52 +763,113 @@ fn decode_error(path: &Path, e: &dicom_pixeldata::Error) -> Error {
     Error::Decode(path.to_owned(), format!("{e}{why}"))
 }
 
-/// Decode slice `index` of `series` to modality values.
+/// The pixels of one slice, as a source delivers them.
+pub enum SlicePixels {
+    /// A whole Part 10 file (any transfer syntax this build decodes).
+    Part10(Vec<u8>),
+    /// The first frame already decoded to native little-endian stored
+    /// values, as WADO-RS gives frames when asked for Explicit VR Little
+    /// Endian: read with the series' bits and sign.
+    Native(Vec<u8>),
+}
+
+/// Decode slice `index` of `series` from its file on disk.
 pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
-    use dicom_pixeldata::PixelDecoder;
     let slice = series
         .slices
         .get(index)
         .ok_or_else(|| Error::Unsupported(format!("no slice {index}")))?;
-    let path = &slice.path;
-    let obj =
-        dicom_object::open_file(path).map_err(|e| Error::Decode(path.clone(), e.to_string()))?;
-    let native;
-    let px = match obj.decode_pixel_data() {
-        Ok(px) => px,
-        // JPEG-LS and 12-bit JPEG, which DICOM-rs's Rust codecs do not read.
-        Err(e) => {
-            let frame = patina_dicom_codecs::decode_frame(&obj, 1)
-                .map_err(|e| Error::Decode(path.clone(), e.to_string()))?
-                .ok_or_else(|| decode_error(path, &e))?;
-            native = frame.into_object(&obj);
-            native
-                .decode_pixel_data()
-                .map_err(|e| decode_error(path, &e))?
+    let path = PathBuf::from(&slice.key);
+    let bytes = std::fs::read(&path).map_err(|e| Error::Io(path.clone(), e))?;
+    decode_pixels(series, index, SlicePixels::Part10(bytes))
+}
+
+/// Turn slice `index`'s pixels, however they arrived, into modality
+/// values: stored values through its Rescale Slope and Intercept.
+pub fn decode_pixels(series: &Series, index: usize, pixels: SlicePixels) -> Result<Plane> {
+    let slice = series
+        .slices
+        .get(index)
+        .ok_or_else(|| Error::Unsupported(format!("no slice {index}")))?;
+    let (w, h) = (series.cols, series.rows);
+    let n = (w as usize) * (h as usize);
+    let mut stored = match pixels {
+        SlicePixels::Part10(bytes) => {
+            let (pw, ph, stored) = part10_stored(&slice.key, &bytes)?;
+            if (pw, ph) != (w, h) {
+                return Err(Error::Decode(
+                    PathBuf::from(&slice.key),
+                    format!("{pw} x {ph} where the series is {w} x {h}"),
+                ));
+            }
+            stored
+        }
+        SlicePixels::Native(bytes) => {
+            if series.samples_per_pixel != 1 {
+                return Err(colour());
+            }
+            stored_values(
+                &bytes,
+                series.bits_allocated,
+                series.bits_stored,
+                series.signed,
+            )
+            .ok_or_else(|| {
+                Error::Unsupported(format!("{} bits allocated", series.bits_allocated))
+            })?
         }
     };
-    if px.samples_per_pixel() != 1 {
-        return Err(Error::Unsupported(
-            "colour images (ultrasound, screenshots) are not supported yet".into(),
-        ));
-    }
-    let (w, h) = (px.columns(), px.rows());
-    let n = (w as usize) * (h as usize);
-    let signed = matches!(
-        px.pixel_representation(),
-        dicom_pixeldata::PixelRepresentation::Signed
-    );
-    let mut stored = stored_values(px.data(), px.bits_allocated(), px.bits_stored(), signed)
-        .ok_or_else(|| Error::Unsupported(format!("{} bits allocated", px.bits_allocated())))?;
     // Multi-frame files: the first frame only, for now.
     stored.truncate(n);
     if stored.len() < n {
         return Err(Error::Decode(
-            path.clone(),
+            PathBuf::from(&slice.key),
             "pixel data is shorter than rows × columns".into(),
         ));
     }
-    let (m, b) = (slice.slope, slice.intercept);
+    Ok(to_plane(w, h, &stored, slice.slope, slice.intercept))
+}
+
+fn colour() -> Error {
+    Error::Unsupported("colour images (ultrasound, screenshots) are not supported yet".into())
+}
+
+/// Columns, rows and stored values of a Part 10 file's first frame.
+fn part10_stored(key: &str, bytes: &[u8]) -> Result<(u32, u32, Vec<i64>)> {
+    use dicom_pixeldata::PixelDecoder;
+    let path = PathBuf::from(key);
+    let obj = open_bytes(bytes, false).map_err(|e| Error::Decode(path.clone(), e))?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let native;
+    let px = match obj.decode_pixel_data() {
+        Ok(px) => px,
+        #[cfg(target_arch = "wasm32")]
+        Err(e) => return Err(decode_error(&path, &e)),
+        // JPEG-LS and 12-bit JPEG, which DICOM-rs's Rust codecs do not read.
+        #[cfg(not(target_arch = "wasm32"))]
+        Err(e) => {
+            let frame = patina_dicom_codecs::decode_frame(&obj, 1)
+                .map_err(|e| Error::Decode(path.clone(), e.to_string()))?
+                .ok_or_else(|| decode_error(&path, &e))?;
+            native = frame.into_object(&obj);
+            native
+                .decode_pixel_data()
+                .map_err(|e| decode_error(&path, &e))?
+        }
+    };
+    if px.samples_per_pixel() != 1 {
+        return Err(colour());
+    }
+    let signed = matches!(
+        px.pixel_representation(),
+        dicom_pixeldata::PixelRepresentation::Signed
+    );
+    let stored = stored_values(px.data(), px.bits_allocated(), px.bits_stored(), signed)
+        .ok_or_else(|| Error::Unsupported(format!("{} bits allocated", px.bits_allocated())))?;
+    Ok((px.columns(), px.rows(), stored))
+}
+
+fn to_plane(width: u32, height: u32, stored: &[i64], m: f64, b: f64) -> Plane {
     let integral = m.fract() == 0.0 && b.fract() == 0.0;
     let values = if integral {
         let out: Vec<i64> = stored.iter().map(|&v| v * m as i64 + b as i64).collect();
@@ -747,11 +884,11 @@ pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
     } else {
         Values::F32(stored.iter().map(|&v| (v as f64 * m + b) as f32).collect())
     };
-    Ok(Plane {
-        width: w,
-        height: h,
+    Plane {
+        width,
+        height,
         values,
-    })
+    }
 }
 
 #[cfg(test)]

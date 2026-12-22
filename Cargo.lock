@@ -6118,6 +6118,7 @@ dependencies = [
 name = "patina-radiology"
 version = "0.2.0"
 dependencies = [
+ "async-trait",
  "dicom-core 0.10.1",
  "dicom-dictionary-std 0.10.1",
  "dicom-object 0.10.1",
@@ -6125,6 +6126,8 @@ dependencies = [
  "j2k-jpegls",
  "log",
  "patina-dicom-codecs",
+ "patina-dicom-store",
+ "pollster",
  "serde",
  "serde_json",
  "tempfile",

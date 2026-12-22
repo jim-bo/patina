@@ -22,7 +22,7 @@ fn slices_sort_by_position_and_decode_to_hu() {
     assert_eq!(s.default_window(), Some(Window::new(400.0, 40.0)));
     // Sorted by z, not by file name or (reversed) instance number.
     for (k, slice) in s.slices.iter().enumerate() {
-        assert_eq!(slice.path, paths[k], "slice {k}");
+        assert_eq!(std::path::PathBuf::from(&slice.key), paths[k], "slice {k}");
     }
     for k in [0, p.slices / 2, p.slices - 1] {
         let plane = decode_slice(s, k).unwrap();
