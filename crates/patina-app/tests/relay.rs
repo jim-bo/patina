@@ -279,3 +279,71 @@ fn windows_hear_when_a_slide_is_saved() {
         Some(patina_core::Detections::fingerprint(&bytes).as_str())
     );
 }
+
+/// `patina claude-code hook` (the opt-in mirror hook): what Claude wrote
+/// in the chat goes through the server's /mcp into the window's live
+/// notes session as narration.
+#[test]
+fn the_claude_code_mirror_hook_posts_chat_text_into_the_window() {
+    use patina_app::claude_kit;
+    let (bg, token, _dir) = server();
+    let (tx, rx) = std::sync::mpsc::channel::<(Cmd, Option<std::sync::mpsc::Sender<String>>)>();
+    let (posted_tx, posted) = std::sync::mpsc::channel::<Value>();
+    std::thread::spawn(move || {
+        for (cmd, reply) in rx {
+            let line = match &cmd {
+                Cmd::Run(id, _) if id == "notes.list" => json!({"ok": true, "result": {
+                    "sessions": [{"id": "s1", "status": "live", "source": "mcp", "agent": "Claude Code"}],
+                    "notes": [], "count": 0}}),
+                Cmd::Run(id, args) if id == "notes.post" => {
+                    posted_tx.send(args.clone()).unwrap();
+                    json!({"ok": true, "result": {"id": "n1"}})
+                }
+                other => json!({"ok": false, "error": format!("{other:?}")}),
+            };
+            if let Some(r) = reply {
+                let _ = r.send(line.to_string());
+            }
+        }
+    });
+    let cmd =
+        |id: &str| json!({"id": id, "label": id, "params": {"type": "object", "properties": {}}});
+    let r = relay::spawn(
+        Target {
+            url: bg.url.clone(),
+            token: token.clone(),
+            files: false,
+            name: "Patina on test".into(),
+        },
+        vec![cmd("notes.list"), cmd("notes.post")],
+        tx,
+        || {},
+    );
+    wait_connected(&r);
+
+    let profile = tempfile::tempdir().unwrap();
+    let chat = profile.path().join("transcript.jsonl");
+    std::fs::write(
+        &chat,
+        [
+            json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "read this node"}}),
+            json!({"type": "assistant", "uuid": "a1", "message": {"content": [{"type": "text", "text": "Checking the subcapsular sinus."}]}}),
+        ]
+        .iter()
+        .map(|l| l.to_string() + "\n")
+        .collect::<String>(),
+    )
+    .unwrap();
+    let input =
+        json!({"session_id": "c1", "transcript_path": chat, "hook_event_name": "PostToolUse"})
+            .to_string();
+    let live = claude_kit::Live {
+        url: bg.url.clone(),
+        token: token.clone(),
+    };
+    claude_kit::hook_for(&input, profile.path(), &live).unwrap();
+    let args = posted.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(args["text"], "Checking the subcapsular sinus.", "{args}");
+    assert_eq!(args["kind"], "narration");
+    assert_eq!(args["session"], "s1");
+}

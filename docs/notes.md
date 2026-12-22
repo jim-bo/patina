@@ -22,8 +22,12 @@ comes later.
 - **Narration** lines show what the agent is doing now.
 - **Cards** for observations, findings, questions and summaries, each with its confidence and
   the place it refers to. **Show** moves the view there.
-- **Findings** stay *proposed* until a person clicks **Accept** or **Reject** (and **Undo** puts
-  them back). Once reviewed, the agent can no longer change them.
+- **Findings** stay *proposed* until a person acts on them: **Accept**, **Reject**, **Edit** (accept
+  it in your own words; the card keeps "The agent wrote: ..." and the report quotes it) or **Make
+  annotation** (accept it and draw it as an annotation where it is anchored, named "Finding N",
+  with its class when the project has that class and its text as the description). **Undo** puts
+  a finding back to proposed and brings back the agent's words; an annotation made from it stays.
+  Once reviewed, the agent can no longer change a finding.
 - **Questions** show the agent's suggested answers as buttons, and a reply box. A reply is saved
   as a note the agent reads back with `notes.list`.
 - **Pins** on the slide, numbered like the cards, with a dashed outline of the region; hover a
@@ -39,6 +43,21 @@ comes later.
   as its focus box, and the agent is told so.
 - **Trail**: where the agent has looked on this slide while taking notes, as faint outlines.
   Kept until the slide closes.
+
+## Reviewing a project's notes
+
+- The project's slide list shows each slide's notes: an **AI** chip with the number of findings
+  to review and questions to answer on the slide's card, and an **Agent notes** column in the
+  list view ("2 findings to review, 1 question"). The slide's details show the counts too.
+- **Agent notes to review** in the filter bar keeps only slides with findings to review or
+  questions to answer (`project.list-slides` with `filter.notes_to_review`).
+- **File > Export agent notes…** writes the open slide's notes as a markdown report (`.md`:
+  each session's summary, findings with who reviewed them, questions with their answers and
+  observations; narration is left out) or as GeoJSON (`.geojson`: one feature per note, anchored
+  notes with their place as the geometry and the note under `patina.note`, which QuPath
+  ignores). `notes_report` returns the same report as text.
+- **File > Import agent notes…** reads such a GeoJSON file into the open slide's notes, with new
+  ids, as finished sessions; notes already there are skipped. A person only.
 
 ## Where notes are kept
 
@@ -79,7 +98,8 @@ Every tool acts on the open slide. Coordinates are level-0 slide pixels.
 | `notes_end` | End the session, with an optional closing `summary` |
 | `notes_ask` | Post a question (`text`, `options`, `anchor`) and wait up to `timeout` seconds (default 50, at most 100) for the person's answer. Returns `answer` (`null` if none yet) and `rev` |
 | `notes_wait` | Wait up to `timeout` seconds for the person to reply or ask, review one of your findings, or pause, resume or stop you. Returns what changed and `rev`, to pass as `since` next time; `timed_out` when nothing did |
-| `notes_review` | Accept, reject or clear a finding. A person only; an agent's call is refused |
+| `notes_review` | Accept, `amend` (with `text`, `class`, `anchor`), reject, `promote` (make an annotation) or `clear` a finding. A person only; an agent's call is refused |
+| `notes_report` | The slide's notes as a markdown report |
 | `notes_control` | Pause, resume or stop an agent session. A person only |
 | `notes_follow`, `notes_trail` | Follow on or off (a person only); show the trail |
 | `notes_panel` | Show or hide the Notes panel |
@@ -128,3 +148,9 @@ agent that has finished its turn does not see new notes until it is asked to loo
 
 A note's text is up to 4 KB, a question has up to 8 options, a session holds up to 2,000 notes
 and a slide up to 10,000.
+
+## Claude Code
+
+`patina claude-code install` adds a skill that tells Claude Code how to read a slide with these
+tools, and `--mirror` adds an optional hook that copies Claude's chat text into its session as
+narration (refused for the PHI profile). See [Claude Code](claude-code.md).

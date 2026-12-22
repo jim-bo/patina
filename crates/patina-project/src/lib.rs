@@ -224,6 +224,14 @@ fn parse_id(id: &str, what: &str) -> Result<i64> {
         .map_err(|_| PatinaError::NotFound(format!("{what} {id}")))
 }
 
+/// A saved note set's counts, as stored beside it.
+fn tally_of(json: &str) -> String {
+    let t = serde_json::from_str::<patina_core::notes::NoteSet>(json)
+        .map(|n| n.tally())
+        .unwrap_or_default();
+    serde_json::to_string(&t).expect("tally serialises")
+}
+
 fn now() -> String {
     patina_core::time::now_rfc3339().unwrap_or_default()
 }
@@ -467,7 +475,22 @@ impl LocalStore {
                 json TEXT NOT NULL
             );",
         )
-        .map_err(db)
+        .map_err(db)?;
+        // Agent notes counts (Phase 15, N5), for slide lists: added to
+        // note_set tables made before them, filled on the next save.
+        let has_tally: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('note_set') WHERE name = 'tally'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(db)?
+            > 0;
+        if !has_tally {
+            conn.execute_batch("ALTER TABLE note_set ADD COLUMN tally TEXT")
+                .map_err(db)?;
+        }
+        Ok(())
     }
 
     /// Write slides' PHI status (the rules are the callers').
@@ -951,6 +974,27 @@ impl LocalStore {
                     s.channel_names.push(n);
                 }
             }
+            // Agent notes counts; computed once for sets saved before
+            // there were counts.
+            let mut st = c.prepare(&format!(
+                "SELECT slide_id, tally, CASE WHEN tally IS NULL THEN json END FROM note_set{}",
+                sid("slide_id")
+            ))?;
+            for row in st.query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            })? {
+                let (id, tally, json) = row?;
+                if let Some(s) = slides.get_mut(&id) {
+                    let t = tally.or_else(|| json.map(|j| tally_of(&j)));
+                    s.notes = t
+                        .and_then(|t| serde_json::from_str(&t).ok())
+                        .unwrap_or_default();
+                }
+            }
             // Reader pairs sort after the others.
             for s in slides.values_mut() {
                 s.metadata
@@ -1370,10 +1414,10 @@ impl ProjectStore for LocalStore {
             match json {
                 None => c.execute("DELETE FROM note_set WHERE slide_id = ?1", [id])?,
                 Some(j) => c.execute(
-                    "INSERT INTO note_set (slide_id, json, created_by, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?4)
-                     ON CONFLICT (slide_id) DO UPDATE SET json = ?2, updated_at = ?4",
-                    params![id, j, actor, t],
+                    "INSERT INTO note_set (slide_id, json, tally, created_by, created_at, updated_at)
+                     VALUES (?1, ?2, ?5, ?3, ?4, ?4)
+                     ON CONFLICT (slide_id) DO UPDATE SET json = ?2, tally = ?5, updated_at = ?4",
+                    params![id, j, actor, t, tally_of(&j)],
                 )?,
             };
             Ok(())

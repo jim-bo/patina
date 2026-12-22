@@ -14514,6 +14514,10 @@
               "type": "string"
             }
           },
+          "notes": {
+            "$ref": "#/components/schemas/Tally",
+            "description": "Its agent notes in numbers, as last saved."
+          },
           "has_thumbnail": {
             "type": "boolean"
           },
@@ -14548,6 +14552,10 @@
             "items": {
               "$ref": "#/components/schemas/KvCondition"
             }
+          },
+          "notes_to_review": {
+            "type": "boolean",
+            "description": "Only slides with agent findings to review or questions to answer."
           }
         }
       },
@@ -14992,6 +15000,41 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "Tally": {
+        "type": "object",
+        "description": "A slide's notes in numbers, for slide lists and My work.",
+        "properties": {
+          "notes": {
+            "type": "integer",
+            "description": "All notes.",
+            "default": 0,
+            "minimum": 0
+          },
+          "findings": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "proposed": {
+            "type": "integer",
+            "description": "Findings nobody has decided yet.",
+            "default": 0,
+            "minimum": 0
+          },
+          "questions": {
+            "type": "integer",
+            "description": "Agents' questions nobody has answered.",
+            "default": 0,
+            "minimum": 0
+          },
+          "live": {
+            "type": "integer",
+            "description": "Sessions still running (live or paused).",
+            "default": 0,
+            "minimum": 0
           }
         }
       },
