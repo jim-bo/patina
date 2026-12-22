@@ -420,6 +420,7 @@ fn sheet_of(v: &dyn Viewer, args: &Value) -> Result<(Ctx, Slide, sheet::Sheet), 
 
 fn sheet_reply(v: &dyn Viewer, s: &Slide, built: &sheet::Sheet) -> Value {
     let mut out = built.to_json();
+    patina_core::review_triage::add_to_sheet(&mut out, s);
     out["slide"] = json!({"id": s.id});
     if !v.review().is_some_and(|r| r.blind) {
         out["slide"]["name"] = json!(s.name);
@@ -499,6 +500,51 @@ fn suggest_items(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     v.project_changed();
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     Ok(sheet_reply(v, &s, &built))
+}
+
+/// An agent's (or anyone's) triage: how risky slides look and why, and a
+/// line on their case. Kept beside the sheet; it answers and signs nothing.
+fn triage(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    use patina_core::review_triage as triage;
+    let req: triage::Request =
+        serde_json::from_value(args.clone()).map_err(|e| format!("triage: {e}"))?;
+    let author = req.author(&v.actor(), patina_core::time::now_rfc3339())?;
+    let ctx = project(v)?;
+    let all = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
+    let mut found = Vec::with_capacity(req.slides.len());
+    for x in &req.slides {
+        let s = match all.iter().find(|s| s.id == x.slide) {
+            Some(s) => s,
+            None => {
+                let mut named = all.iter().filter(|s| s.name == x.slide);
+                let s = named
+                    .next()
+                    .ok_or_else(|| format!("no slide {}", x.slide))?;
+                if named.next().is_some() {
+                    return Err(format!(
+                        "several slides are named {}; use the slide id",
+                        x.slide
+                    ));
+                }
+                s
+            }
+        };
+        found.push(s.clone());
+    }
+    let case: Vec<Slide> = all
+        .into_iter()
+        .filter(|s| req.case.as_deref() == Some(patina_core::work::case_of(s).as_str()))
+        .collect();
+    let pairs = req.pairs(&author, &found, &case)?;
+    for (id, pairs) in &pairs {
+        block_on(
+            ctx.0
+                .set_metadata(&ctx.1, std::slice::from_ref(id), SOURCE, pairs),
+        )
+        .map_err(e)?;
+    }
+    v.project_changed();
+    Ok(json!({ "slides": found.len(), "case": req.case }))
 }
 
 /// The person takes the suggested answers on unanswered items (or those
@@ -1039,6 +1085,38 @@ impl Extension for ReviewCommands {
             .needs_project()
             .requires(Permission::Annotate)
             .describe("Suggest answers to items on a slide's PHI decision sheet, each with a reason, for the person reviewing to accept or overrule. A suggestion is never an answer, and nothing is signed off. For agents triaging a review; refused on a slide not checked yet or signed off."),
+        );
+        r.add(
+            Command::with_args(
+                "review.triage",
+                "Suggest a triage",
+                Menu::Review,
+                obj(
+                    json!({
+                        "slides": {
+                            "type": "array",
+                            "description": "{slide, tier, why}: none (nothing that could identify anyone), pen (pen marks, no characters), look (not settled) or text (writing, a label, a sticker), and one line for the reviewer",
+                            "items": {"type": "object", "properties": {
+                                "slide": {"type": "string"},
+                                "tier": {"type": "string", "enum": ["none", "pen", "look", "text"]},
+                                "why": {"type": "string"}
+                            }, "required": ["slide", "tier", "why"]}
+                        },
+                        "case": {"type": "string", "description": "The case summary is about"},
+                        "summary": {"type": "string", "description": "One line on the case"},
+                        "case_tier": {"type": "string", "enum": ["none", "pen", "look", "text"], "description": "Only to rate the case higher than its slides"},
+                        "agent": {"type": "string", "description": "The agent's name"},
+                        "model": {"type": "string", "description": "The model it runs on"},
+                        "prompt_version": {"type": "string"}
+                    }),
+                    &["agent", "model"],
+                ),
+                triage,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Record how risky slides look before a person reviews them, with a reason, and a line on their case. Shown on the decision sheet and in review mode's case bar. It answers nothing, changes no PHI status and signs nothing off; refused on a slide already signed off."),
         );
         r.add(
             Command::with_args(

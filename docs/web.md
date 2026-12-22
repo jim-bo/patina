@@ -154,13 +154,15 @@ compares them). `patina serve` prints this command for its own address and
 token file.
 
 Tools: `whoami`, `list_projects`, `project_access`, `list_slides`,
-`get_slide`, `slide_info`, `get_tile` (an image), `get_annotations`,
+`get_slide`, `slide_info`, `get_tile` (an image), `get_region` (any
+area as an image), `viewed_regions`, `get_annotations`,
 `save_annotations`, `annotation_revisions`, `list_datasets`, `list_tags`,
 `tag_slides`, `set_metadata`, `audit_log`; for setting up a study
 `create_project`, `list_server_files`, `register_slides`, `create_dataset`,
 `link_slides`, `unlink_slides`, `phi_check`, `phi_status` and `set_phi`; for
 working through a review queue `review_status`, `review_start`,
-`review_decide`, `review_export` and `review_import_candidates`
+`review_decide`, `review_sheet`, `suggest_answers`, `suggest_triage`,
+`review_export` and `review_import_candidates`
 ([review.md](review.md#on-a-patina-server)); and for analysis
 on the server `list_detectors`, `list_models`, `download_models`
 (administrators), `detect_cells`, `measure_cells`, `job_status`, `list_jobs`,

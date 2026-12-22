@@ -3960,6 +3960,290 @@
         }
       }
     },
+    "/api/v1/projects/{p}/review/triage": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Record an agent's triage of slides and their case, for the reviewer to read",
+        "operationId": "triage",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Request"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/slides/{s}/region": {
+      "post": {
+        "tags": [
+          "pixels"
+        ],
+        "summary": "Any region of a slide as one JPEG or PNG, with chosen channels and contrast",
+        "operationId": "slide_region",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The picture (`file_base64`, `mime`), the region it shows, its size, the pyramid level read, level-0 pixels and microns per pixel, and the channels shown",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/slides/{s}/views": {
+      "get": {
+        "tags": [
+          "pixels"
+        ],
+        "summary": "The regions of a slide that were looked at, and how much of it they cover",
+        "operationId": "slide_views",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "um_per_px",
+            "in": "query",
+            "description": "Coverage at this many microns per pixel or finer",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "downsample",
+            "in": "query",
+            "description": "The same as level-0 pixels per pixel",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "description": "Count only views that showed this channel (name or index)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Count only views at or after this time (RFC 3339, UTC)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/review/sign-off-clean": {
       "post": {
         "tags": [
@@ -12229,6 +12513,24 @@
             "type": "integer",
             "description": "PHI findings across the case's slides.",
             "minimum": 0
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tier",
+                "description": "The riskiest tier an agent's triage gave the case or its slides."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "triage_summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's line on the case."
           }
         }
       },
@@ -12295,6 +12597,22 @@
           }
         }
       },
+      "ChannelAsk": {
+        "oneOf": [
+          {
+            "type": "integer",
+            "format": "u-int32",
+            "minimum": 0
+          },
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/ChannelFull"
+          }
+        ],
+        "description": "A channel to show, by name or index, with its own range and colour."
+      },
       "ChannelDisplay": {
         "type": "object",
         "description": "How one channel is shown: colour, intensity window, gamma, on or off.",
@@ -12332,6 +12650,40 @@
             "type": "boolean"
           }
         }
+      },
+      "ChannelFull": {
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "properties": {
+          "channel": {
+            "description": "Name or index."
+          },
+          "min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Intensity shown black, and intensity shown at full colour."
+          },
+          "max": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`#rrggbb`."
+          }
+        },
+        "additionalProperties": false
       },
       "ChannelInfo": {
         "type": "object",
@@ -12516,6 +12868,15 @@
             "description": "The template as TOML."
           }
         }
+      },
+      "Contrast": {
+        "type": "string",
+        "description": "How multichannel intensities become brightness.",
+        "enum": [
+          "saved",
+          "auto",
+          "region"
+        ]
       },
       "CopyBody": {
         "type": "object",
@@ -12781,6 +13142,13 @@
             }
           }
         }
+      },
+      "Encoding": {
+        "type": "string",
+        "enum": [
+          "jpeg",
+          "png"
+        ]
       },
       "ErrorBody": {
         "type": "object",
@@ -14187,6 +14555,62 @@
           }
         }
       },
+      "RegionBody": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "x, y, width, height in level-0 pixels; the whole slide when both\nthis and `annotation` are left out."
+          },
+          "annotation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An annotation's id: its bounds with a small margin."
+          },
+          "max_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int32",
+            "description": "Longest side of the picture in pixels (default 1024, at most 1932).",
+            "minimum": 0
+          },
+          "channels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChannelAsk"
+            },
+            "description": "Channels to show (multichannel slides); the slide's visible ones\nwhen left out."
+          },
+          "contrast": {
+            "$ref": "#/components/schemas/Contrast"
+          },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Encoding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "RegisterEntry": {
         "type": "object",
         "required": [
@@ -14433,6 +14857,61 @@
             }
           }
         }
+      },
+      "Request": {
+        "type": "object",
+        "description": "A request to record calls: some slides, a case, or both.",
+        "required": [
+          "agent",
+          "model"
+        ],
+        "properties": {
+          "slides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlideCall"
+            },
+            "description": "The calls on slides (at most 200)."
+          },
+          "case": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The case `summary` (and `case_tier`) are about."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One line on the case for the reviewer."
+          },
+          "case_tier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tier",
+                "description": "The case's tier; the riskiest of its slides when left out, and\nnever shown lower than that."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "prompt_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "RevisionInfo": {
         "type": "object",
@@ -15004,6 +15483,28 @@
           }
         }
       },
+      "SlideCall": {
+        "type": "object",
+        "required": [
+          "slide",
+          "tier",
+          "why"
+        ],
+        "properties": {
+          "slide": {
+            "type": "string",
+            "description": "Slide id (or a name unique in the project)."
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "why": {
+            "type": "string",
+            "description": "One line for the reviewer."
+          }
+        },
+        "additionalProperties": false
+      },
       "SlideFilter": {
         "type": "object",
         "description": "Stackable conditions over a project's slides; every condition must pass.",
@@ -15171,6 +15672,17 @@
           "stale": {
             "type": "boolean",
             "description": "Checked under older PHI rules and not signed off: the stage is\n`check`, but unlike a slide waiting for its first check it is the\nreviewer's to check again (Check again on the sheet)."
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tier",
+                "description": "How risky an agent's triage found it ([`crate::review_triage`])."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -15710,6 +16222,16 @@
             "type": "string"
           }
         }
+      },
+      "Tier": {
+        "type": "string",
+        "description": "How risky an image looks, least first.",
+        "enum": [
+          "none",
+          "pen",
+          "look",
+          "text"
+        ]
       },
       "TrailStep": {
         "type": "object",

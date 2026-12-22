@@ -372,8 +372,11 @@ pub async fn read_only(State(st): State<Arc<Server>>, req: Request<Body>, next: 
     let changes = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let path = req.uri().path();
     let sign_in = path.starts_with("/api/v1/auth/") || path == "/api/v1/terms/accept";
-    // Finding slides is a POST only because the query is a body.
-    let read = *req.method() == Method::POST && path.ends_with("/slides/query");
+    // Finding slides and drawing a region are POSTs only because what is
+    // asked for is a body.
+    let read = *req.method() == Method::POST
+        && (path.ends_with("/slides/query")
+            || (path.contains("/slides/") && path.ends_with("/region")));
     if st.config().read_only && changes && path.starts_with("/api/") && !sign_in && !read {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
