@@ -6,7 +6,9 @@
 #
 # DAYS: how far back (default 7, at most 90, which is how long rows are
 # kept). BY: what to break the counts down by, besides the event: slide
-# (default), day, page, country, device or detail.
+# (default), day, page, country, device or detail; or `area`, the parts of
+# each slide people looked at longest: an area is 512 * 2^zoom slide pixels
+# square, so it starts at x = col * 512 * 2^zoom.
 # The token needs "Account Analytics: Read".
 set -euo pipefail
 days=${1:-7}
@@ -19,13 +21,24 @@ case $by in
   country) col="blob5 AS country" group="country" ;;
   device) col="blob6 AS device" group="device" ;;
   detail) col="blob7 AS detail" group="detail" ;;
-  *) echo "BY is one of slide, day, page, country, device, detail" >&2; exit 2 ;;
+  area) ;;
+  *) echo "BY is one of slide, day, page, country, device, detail, area" >&2; exit 2 ;;
 esac
-sql="SELECT blob1 AS event, $col, SUM(_sample_interval) AS count
+if [ "$by" = area ]; then
+  sql="SELECT blob2 AS project, blob3 AS slide, blob7 AS channels, double2 AS zoom, double3 AS col, double4 AS row,
+  SUM(double5 * _sample_interval) AS seconds, SUM(_sample_interval) AS looks
 FROM patina_usage
-WHERE timestamp > NOW() - INTERVAL '$days' DAY
+WHERE blob1 = 'look' AND timestamp > NOW() - INTERVAL '$days' DAY
+GROUP BY project, slide, channels, zoom, col, row
+ORDER BY project, slide, seconds DESC
+FORMAT TabSeparatedWithNames"
+else
+  sql="SELECT blob1 AS event, $col, SUM(_sample_interval) AS count
+FROM patina_usage
+WHERE blob1 != 'look' AND timestamp > NOW() - INTERVAL '$days' DAY
 GROUP BY event, $group
 ORDER BY event, count DESC
 FORMAT TabSeparatedWithNames"
+fi
 curl -fsS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID:?}/analytics_engine/sql" \
-  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN:?}" --data-binary "$sql" | column -t -s $'\t'
+  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN:?}" --data-binary "$sql" | sed $'s/\t\t/\t-\t/g' | column -t -s $'\t'

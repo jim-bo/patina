@@ -176,6 +176,18 @@ fn wait(store: &ServerStore, job: &JobStatus) -> JobStatus {
     panic!("job {} did not finish", job.id);
 }
 
+/// Whether the audit log comes to hold `actor`'s `action`: a job says it is
+/// finished a moment before the server writes that down.
+fn audited(store: &ServerStore, p: &str, actor: &str, action: &str) -> bool {
+    (0..500).any(|i| {
+        if i > 0 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let log = store.audit_log(Some(p), 50).unwrap();
+        log.iter().any(|e| e.actor == actor && e.action == action)
+    })
+}
+
 fn stored(store: &ServerStore, p: &str, s: &str) -> Detections {
     let bytes = pollster::block_on(store.load_detections(&p.to_owned(), &s.to_owned()))
         .unwrap()
@@ -234,6 +246,7 @@ fn detection_runs_in_the_background_and_is_stored_with_the_slide() {
     assert_eq!(summary["cells"], 150);
 
     // The audit log records who ran what.
+    assert!(audited(&alice, &p, "bob", "analysis_done"));
     let log = alice.audit_log(Some(&p), 50).unwrap();
     let actions: Vec<(&str, &str)> = log
         .iter()
@@ -243,7 +256,6 @@ fn detection_runs_in_the_background_and_is_stored_with_the_slide() {
         actions.contains(&("alice", "analysis_start")),
         "{actions:?}"
     );
-    assert!(actions.contains(&("bob", "analysis_done")), "{actions:?}");
 }
 
 #[test]
@@ -327,8 +339,7 @@ fn cancelling_leaves_detections_as_they_were() {
     assert_eq!(wait(&alice, &queued).state, "cancelled");
     let none = pollster::block_on(alice.load_detections(&p, &s)).unwrap();
     assert!(none.is_none());
-    let log = alice.audit_log(Some(&p), 50).unwrap();
-    assert!(log.iter().any(|e| e.action == "analysis_cancelled"));
+    assert!(audited(&alice, &p, "alice", "analysis_cancelled"));
 }
 
 #[test]

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Patina</title>
+<meta name="description" content="What this site counts about how its slides are viewed, and how to turn it off.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --accent: #2f7d6d; --ink: #15191d; --muted: #59636d; --line: #e3e6e9; --bg: #fbfbfa; --night: #12161a; --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #8cc9b9; --ink: #e9ecef; --muted: #a5adb6; --line: #2b333b; --bg: #16191d; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 var(--font); color: var(--ink); background: var(--bg); }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  header { background: var(--night); }
+  header a { display: inline-flex; align-items: center; gap: 10px; min-height: 60px; color: #e9ecef; text-decoration: none; font-weight: 700; font-size: 18px; }
+  header svg { width: 28px; height: 28px; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+  main.wrap { padding-top: 40px; padding-bottom: 60px; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 36px 0 8px; }
+  p, ul { margin: 0 0 14px; }
+  li { margin-bottom: 6px; }
+  .muted { color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin-bottom: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--accent); background: none; color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2f7d6d"/><circle cx="12" cy="13" r="5" fill="#cfe9e2"/><circle cx="20.5" cy="19" r="6" fill="#8cc9b9"/></svg>Patina</a></div></header>
+<main class="wrap">
+<!-- Says what src/usage.js and track.js do: change them together. -->
+<h1>Privacy</h1>
+<p class="muted">Last changed 22 December 2026</p>
+<p>This site shows public research slides, with no accounts. We count how the slides are used so we can make the parts people look at load faster and decide what to improve. The counts don't include your name, IP address or any visitor id, and we don't use them for advertising or sell them.</p>
+
+<h2>What we count</h2>
+<table>
+<thead><tr><th>What</th><th>What is kept with it</th></tr></thead>
+<tbody>
+<tr><td><b>Where people look on a slide</b></td><td>The slide, the area on screen, how far it is zoomed in, how many seconds it stayed there, and which colour channels were on. Counting starts once you move the slide.</td></tr>
+<tr><td><b>What people open</b></td><td>Slides opened, a few buttons used (such as Download), and full-detail image tiles loaded, with the country and whether it was a phone or a computer.</td></tr>
+<tr><td><b>Page visits</b></td><td>Cloudflare Web Analytics counts page views, the site a visitor came from, the country, the kind of browser and device, and how fast pages load.</td></tr>
+</tbody>
+</table>
+<p>For where people look, your browser adds up the seconds for each area and sends the totals about once a minute and when you leave. The order you moved in is not sent, and neither your country nor your device is kept with those totals. Totals sent together share the same time.</p>
+
+<h2>What we don't do</h2>
+<ul>
+<li>We don't set cookies or give you an id, so we can't connect one visit with the next.</li>
+<li>We don't record your mouse, your keystrokes, what you search for, or your screen.</li>
+<li>We don't put your IP address in our counts.</li>
+</ul>
+<p>Your browser's storage on this device holds a few settings, such as having closed a notice or turned counting off below. They aren't sent to us.</p>
+
+<h2>Turn it off</h2>
+<p id="state">Turning counting off needs JavaScript. Without it, no slide areas or buttons are counted.</p>
+<p><button type="button" id="choice" hidden></button></p>
+<p>The button stops the counts of slide areas and buttons in this browser. Slides opened, full-detail tiles loaded and page visits are still counted.</p>
+<p>If your browser sends Do Not Track or Global Privacy Control, we also leave out slides opened and tiles loaded. Cloudflare's page visit counts are separate from ours; a content blocker stops those.</p>
+
+<h2>Who handles the data, and for how long</h2>
+<p>Cloudflare hosts this site and stores the counts for us for about three months. We may keep summaries for longer, such as the most viewed areas of a slide. Like any web host, Cloudflare receives your IP address and browser details when you load a page, to deliver and protect the site, and may keep them in short-lived technical logs. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
+
+<h2>What this page covers</h2>
+<p>Only this website. The Patina app for Mac and Patina servers run by other people don't send these counts to us.</p>
+
+<h2>Questions and changes</h2>
+<p>Ask on <a href="https://github.com/jim-bo/patina/issues">Patina's GitHub page</a>; what you write there is public. If we start counting something new, we'll change this page first. See also the <a href="/terms/">terms of use</a>.</p>
+
+<script type="module">
+import { asksNotToTrack, optedOut, setOptedOut } from "../track.js";
+const state = document.getElementById("state");
+const button = document.getElementById("choice");
+state.setAttribute("role", "status");
+function show(failed) {
+  const off = optedOut();
+  state.textContent = failed
+    ? "Your browser did not let this site keep that choice, so nothing changed."
+    : asksNotToTrack()
+      ? "Your browser asks sites not to track you, so counting is off."
+      : off
+        ? "Counting of slide areas and buttons is off in this browser."
+        : "Counting of slide areas and buttons is on in this browser.";
+  button.textContent = off ? "Turn counting on" : "Turn counting off";
+  button.hidden = asksNotToTrack();
+}
+button.addEventListener("click", () => {
+  try {
+    setOptedOut(!optedOut());
+    show(false);
+  } catch {
+    show(true);
+  }
+});
+show(false);
+</script>
+</main>
+</body>
+</html>
