@@ -37,7 +37,8 @@ pub(crate) const UI_ONLY: [&str; 8] = [
     "file.demo-multiplex",
 ];
 
-pub const INSTRUCTIONS: &str = "Patina is a whole-slide image viewer for digital pathology. \
+pub const INSTRUCTIONS: &str = "Patina is a viewer for cancer imaging: pathology slides and radiology scans (CT, MRI, PET). \
+The series_* tools open and read a scan slice by slice; the rest of this is about slides. \
 Coordinates are level-0 slide pixels (x right, y down). Start with state_get to see the open slide, \
 its size, pixel size (microns_per_pixel) and the visible region; open one with file_open_path or file_demo. \
 Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view, or window: true to see the whole app as the person does). \

@@ -6806,7 +6806,7 @@ impl ViewerApp {
                 ui.label(egui::RichText::new("Patina").size(22.0).strong());
                 ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                 ui.add_space(6.0);
-                ui.label("A whole-slide image viewer and analysis tool. MIT licence.");
+                ui.label("Cancer imaging: pathology slides and radiology scans. MIT licence.");
                 ui.weak("Inter typeface: SIL Open Font License 1.1. Phosphor icons: MIT.");
                 ui.hyperlink("https://github.com/jim-bo/patina");
             });
@@ -6961,7 +6961,7 @@ impl ViewerApp {
             painter.text(
                 screen_e.center(),
                 egui::Align2::CENTER_CENTER,
-                "Open a slide, drop one here, or try the demo slide (File menu).",
+                "Open a slide or a scan, drop one here, or try the demo slide (File menu).",
                 egui::FontId::proportional(18.0),
                 Color32::from_gray(180),
             );

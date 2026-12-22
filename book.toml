@@ -2,7 +2,7 @@
 # publishes to GitHub Pages and release archives carry as docs/.
 [book]
 title = "Patina"
-description = "An open-source whole-slide image viewer and annotator for digital pathology, written in Rust."
+description = "An open-source viewer for cancer imaging: pathology slides and radiology scans, in one place."
 authors = ["Patina contributors"]
 language = "en"
 src = "docs"

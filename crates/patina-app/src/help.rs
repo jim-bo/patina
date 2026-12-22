@@ -21,10 +21,10 @@ pub struct Page {
 const GETTING_AROUND: &str = include_str!("../../../docs/getting-around.md");
 const CATALOG: &str = "# The Data catalog
 
-Public pathology datasets that Patina can stream or download: search by
-words or facets such as `organ:breast` or `stain:H&E`, open a dataset to
-see its slides and annotation layers, then add slides (with their layers)
-to a project.
+Public cancer imaging datasets that Patina can stream or download: slides,
+and CT, MRI and PET scans. Search by words or facets such as `organ:breast`
+or `stain:H&E`, open a dataset to see its slides and annotation layers,
+then add slides (with their layers) to a project.
 
 Public data is not checked for PHI unless you tick **Scan for PHI as they
 load**. Agents can search and load from the catalog over MCP.";
