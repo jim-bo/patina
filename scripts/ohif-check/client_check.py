@@ -1,6 +1,6 @@
 """Exercise Patina's DICOMweb with dicomweb-client, the library 3D Slicer's
-DICOMweb browser uses: search, metadata, whole series, frames, rendered,
-and upload. Run after setup.py; prints one line per check."""
+DICOMweb browser uses: search, metadata, whole series, frames, bulk data,
+rendered, and upload. Run after setup.py; prints one line per check."""
 import json, os, sys
 from dicomweb_client.api import DICOMwebClient
 
@@ -28,6 +28,9 @@ frames = c.retrieve_instance_frames(st, se, sop, frame_numbers=[1], media_types=
 print("frames as stored", len(frames), len(frames[0]))
 frames = c.retrieve_instance_frames(st, se, sop, frame_numbers=[1])
 print("frames decoded", len(frames), len(frames[0]), "expected", one.Rows * one.Columns * one.BitsAllocated // 8)
+uri = next(m for m in meta if m["00080018"]["Value"][0] == sop)["7FE00010"]["BulkDataURI"]
+bulk = c.retrieve_bulkdata(uri)
+print("bulk pixel data", len(bulk), sum(len(b) for b in bulk))
 img = c.retrieve_instance_rendered(st, se, sop, media_types=("image/png",))
 print("rendered png", img[:4] == b"\x89PNG", len(img))
 c.store_instances([one], study_instance_uid=st)

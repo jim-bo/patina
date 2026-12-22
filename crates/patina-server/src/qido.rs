@@ -409,13 +409,6 @@ fn series_url(base: &str, r: &SeriesRow) -> String {
     )
 }
 
-fn instance_url(base: &str, r: &Instance) -> String {
-    format!(
-        "{base}/studies/{}/series/{}/instances/{}",
-        r.study_instance_uid, r.series_instance_uid, r.sop_instance_uid
-    )
-}
-
 /// Series search, the study filters already applied to `studies`.
 async fn series_answer(
     st: &Server,
@@ -446,7 +439,7 @@ async fn instances_answer(
     Ok(answer(
         s.page(rows)
             .iter()
-            .map(|(r, rec)| to_json(rec, instance_url(&base, r)))
+            .map(|(r, rec)| to_json(rec, crate::dicomweb::instance_url(&base, r)))
             .collect(),
     ))
 }

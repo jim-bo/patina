@@ -29,7 +29,7 @@ window.config = {
         supportsWildcard: true,
         staticWado: false,
         dicomUploadEnabled: false,
-        bulkDataURI: { enabled: false },
+        bulkDataURI: { enabled: true },
         omitQuotationForMultipartRequest: true,
       },
     },
