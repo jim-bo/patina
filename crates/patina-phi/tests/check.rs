@@ -467,7 +467,7 @@ fn converted_zarr_labels_pass_by_default_and_fail_a_submission_check() {
         kinds(&r)
     );
     assert!(r.rules_version.ends_with("+site:submission-2026-12-18.1"));
-    // No ink pass on a fluorescence slide.
+    // The brightfield ink pass is not for a fluorescence slide.
     assert!(!r.engines.contains_key("ink"), "{:?}", r.engines);
 }
 
@@ -545,4 +545,71 @@ fn a_changed_file_is_noticed_since_its_check() {
         patina_phi::file_changed(&z, &stored).as_deref(),
         Some("its metadata changed")
     );
+}
+
+#[test]
+fn writing_across_the_channels_of_a_multiplex_slide_is_found() {
+    // 16 x 10 mm at 20 um a pixel, glass round the tissue; "HHHH" in
+    // marker over it.
+    let (w, h) = (800usize, 512usize);
+    let make = |inked: bool| -> Vec<u8> {
+        let mut px = vec![40u8; w * h];
+        for y in 60..450 {
+            for x in 60..740 {
+                px[y * w + x] = 120 + ((x * 7 + y * 13) % 40) as u8;
+            }
+        }
+        if inked {
+            for n in 0..4 {
+                let x0 = 120 + n * 130;
+                for y in 180..330 {
+                    for x in x0..x0 + 90 {
+                        let upright = x < x0 + 20 || x >= x0 + 70;
+                        if upright || (245..265).contains(&y) {
+                            px[y * w + x] /= 6;
+                        }
+                    }
+                }
+            }
+        }
+        px
+    };
+    let d = dir();
+    let rules = Rules::default_rules();
+    let run = |name: &str, inked: [bool; 4]| {
+        let path = d.path().join(name);
+        let channels: Vec<(&str, Vec<u8>)> = ["DAPI", "CD8", "PanCK", "Blank"]
+            .into_iter()
+            .zip(inked)
+            .map(|(n, i)| (n, make(i)))
+            .collect();
+        patina_phi::synth::multiplex_ome_tiff(&path, w as u32, h as u32, &channels, 20.0).unwrap();
+        patina_phi::check_with(
+            &path,
+            &patina_phi::Options {
+                rules: &rules,
+                reader: None,
+                overview: true,
+            },
+        )
+    };
+    let r = run("inked.ome.tif", [true; 4]);
+    assert!(
+        has(&r, "image/overview/writing[0]", "possible-writing"),
+        "{:?}",
+        kinds(&r)
+    );
+    let b = &r.regions[0];
+    assert_eq!(b.image, "slide");
+    assert!(b.bbox[0] < 140.0 && b.bbox[2] > 580.0, "{:?}", b.bbox);
+    assert!(r.engines.contains_key("multiplex-ink"), "{:?}", r.engines);
+    // The same shape in one channel is a stain; none is a clean slide.
+    for (name, inked) in [
+        ("stain.ome.tif", [false, true, false, false]),
+        ("clean.ome.tif", [false; 4]),
+    ] {
+        let r = run(name, inked);
+        assert_eq!(r.status, Status::NoFindings, "{:?}", kinds(&r));
+        assert!(r.engines.contains_key("multiplex-ink"));
+    }
 }
