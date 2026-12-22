@@ -4,6 +4,7 @@
 // it directly; every change to the slide itself still goes through a
 // registry command, as an agent's would.
 import { viewer, run } from "./viewer.svelte.js";
+import { viewOnly } from "./session.svelte.js";
 
 export const TASKS = [
   ["look", "Look", "eye"],
@@ -12,6 +13,9 @@ export const TASKS = [
   ["compare", "Compare", "compare"],
   ["review", "Review", "review"],
 ];
+/// The tasks offered here: a view-only site has nothing to annotate or
+/// review.
+export const tasks = () => (viewOnly() ? TASKS.filter(([id]) => id !== "annotate" && id !== "review") : TASKS);
 export const TITLE = {
   look: "On this slide",
   annotate: "Annotations",

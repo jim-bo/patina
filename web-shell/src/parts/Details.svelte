@@ -4,6 +4,7 @@
   import { ui, act, selectedFeature, featureName, featureClass, area, classColor, hasCells, keys } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
+  import { viewOnly } from "../lib/session.svelte.js";
   import Icon from "./Icon.svelte";
   let { close = false } = $props();
   const f = $derived(selectedFeature());
@@ -31,13 +32,21 @@
 </script>
 {#if f}
   <div class="details">
-    <div class="line"><input class="name" aria-label="Name" value={featureName(f)} onchange={rename} /></div>
+    {#if viewOnly()}
+      <div class="line"><h3 class="name">{featureName(f)}</h3></div>
+    {:else}
+      <div class="line"><input class="name" aria-label="Name" value={featureName(f)} onchange={rename} /></div>
+    {/if}
     <div class="line"><p class="facts">{area(f) || f.geometry?.type || ""}{f.properties?.patina?.author ? ` · ${f.properties.patina.author}` : ""}</p>
-      <button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>
+      {#if !viewOnly()}<button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>{/if}
       {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
+    {#if viewOnly()}
+      {#if featureClass(f)}<p class="facts"><i class="dot" style:background={classColor(featureClass(f))}></i> {featureClass(f)}</p>{/if}
+    {:else}
     <div class="chips" role="group" aria-label="Class">
       {#each ui.classes as k (k.name)}<button aria-pressed={featureClass(f) === k.name} onclick={() => act("objects.set-class", { class: featureClass(f) === k.name ? "" : k.name })}><i class="dot" style:background={classColor(k.name)}></i>{k.name}</button>{/each}
     </div>
+    {/if}
     {#if inside && total}
       <p class="big">{total.toLocaleString()} <small>cells inside</small></p>
       <ul class="bars">{#each top as [name, n]}<li><span>{name || "No class"}</span><i><b style:width="{(n / total) * 100}%" style:background={classColor(name)}></b></i><small>{Math.round((n / total) * 100)}%</small></li>{/each}</ul>

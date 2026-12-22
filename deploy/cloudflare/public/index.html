@@ -294,9 +294,10 @@ import { track, trackOnce } from "./track.js";
   const $ = (id) => document.getElementById(id);
   const enc = encodeURIComponent;
   const text = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  // Phones and small tablets get the quick look; the full viewer needs room.
+  // Every card opens the viewer, which has a phone layout of its own;
+  // small screens only change how the live slide takes gestures.
   const small = matchMedia("(max-width: 720px), (pointer: coarse) and (max-width: 1024px)");
-  const link = (p, s) => (small.matches ? `/look/#${enc(p)}/${enc(s)}` : `/app/#project=${enc(p)}&slide=${enc(s)}`);
+  const link = (p, s) => `/app/#/projects/${enc(p)}/slides/${enc(s)}`;
 
   async function json(path) {
     const r = await fetch(path);
@@ -404,11 +405,11 @@ import { track, trackOnce } from "./track.js";
     $("live-name").textContent = `${pick.s.name} · ${pick.p.name}`;
     const open = $("live-open");
     open.href = link(pick.p.id, pick.s.id);
-    open.textContent = small.matches ? "Full screen" : "Open in the viewer";
+    open.textContent = "Open in the viewer";
     open.hidden = false;
     hint.textContent = small.matches ? "Pinch to zoom" : `Drag · ${zoomHint}`;
     open.addEventListener("click", () =>
-      track("hero_open", { project: pick.p.id, slide: pick.s.id, where: "front", detail: small.matches ? "look" : "app" }),
+      track("hero_open", { project: pick.p.id, slide: pick.s.id, where: "front", detail: "app" }),
     );
     try {
       await viewer.open(imageId(pick.s.uri));
@@ -430,7 +431,7 @@ import { track, trackOnce } from "./track.js";
   // Count which example people open, and which download they pick.
   $("gallery").addEventListener("click", (e) => {
     const a = e.target.closest("a.slide");
-    if (a) track("showcase_open", { project: a.dataset.project, slide: a.dataset.slide, where: "front", detail: small.matches ? "look" : "app" });
+    if (a) track("showcase_open", { project: a.dataset.project, slide: a.dataset.slide, where: "front", detail: "app" });
   });
   for (const a of document.querySelectorAll('a[href$="/releases/latest"]')) {
     a.addEventListener("click", () => track("download", { where: "front", detail: "mac" }));

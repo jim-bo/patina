@@ -36,12 +36,18 @@ function loadScript(src) {
 
 /// Where trunk put the wasm and its loader: read from the wasm build's own
 /// index.html, so the shell needs no build step of its own to find them.
+/// Where /app/ is this shell itself (patina.bio), trunk's page is
+/// /app/classic.html.
 async function findBuild() {
-  const html = await (await fetch("/app/index.html", { credentials: "same-origin" })).text();
-  const js = html.match(/from '([^']+\.js)'/)?.[1];
-  const wasm = html.match(/module_or_path: '([^']+\.wasm)'/)?.[1];
-  if (!js || !wasm) throw new Error("no wasm build at /app/");
-  return { js, wasm };
+  for (const page of ["/app/index.html", "/app/classic.html"]) {
+    const r = await fetch(page, { credentials: "same-origin" });
+    if (!r.ok) continue;
+    const html = await r.text();
+    const js = html.match(/from '([^']+\.js)'/)?.[1];
+    const wasm = html.match(/module_or_path: '([^']+\.wasm)'/)?.[1];
+    if (js && wasm) return { js, wasm };
+  }
+  throw new Error("no wasm build at /app/");
 }
 
 /// The wasm as a streaming Response that counts bytes as they arrive, so
