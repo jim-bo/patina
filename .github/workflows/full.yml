@@ -86,7 +86,8 @@ jobs:
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
       - run: cargo build --profile ci --workspace --all-targets
-      - run: cargo test --profile ci --workspace
+      # Every failure in one run, not only the first crate's.
+      - run: cargo test --profile ci --workspace --no-fail-fast
       # The example extension compiled into the app, as EXTENDING.md describes.
       - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
       - name: Upload snapshot diffs
