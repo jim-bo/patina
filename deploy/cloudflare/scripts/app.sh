@@ -16,3 +16,8 @@ rm -rf "$out"
 cp -r "$dist" "$out"
 mv "$out/index.html" "$out/classic.html"
 cp "$out/shell/index.html" "$out/index.html"
+# This site counts usage (public/track.js) and says so; the shell counts
+# nothing, and shows no notice, without this line, as on any Patina server.
+sed -i.bak 's#</head>#<meta name="patina:usage" content="/track.js"></head>#' "$out/index.html"
+rm "$out/index.html.bak"
+grep -q 'patina:usage' "$out/index.html" || { echo "no </head> in the shell's page" >&2; exit 1; }
