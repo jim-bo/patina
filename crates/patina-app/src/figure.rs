@@ -240,7 +240,7 @@ fn current_view<H: FigureHost + ?Sized>(
     let uri = uri.unwrap_or_else(|| format!("session:{}", info.name));
     h.figures().sources.insert(uri.clone(), src);
     let vp = h.viewport().ok_or("no view yet")?;
-    let r = vp.visible_slide_rect(h.canvas());
+    let r = vp.slide_rect_under(h.clear_canvas(), h.canvas());
     let (w, ht) = (info.width() as f64, info.height() as f64);
     let x0 = r.min.x.clamp(0.0, w);
     let y0 = r.min.y.clamp(0.0, ht);

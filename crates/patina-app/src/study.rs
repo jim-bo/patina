@@ -614,9 +614,7 @@ fn set_ai<H: StudyHost>(h: &mut H, show: bool) -> CommandResult {
 
 /// Record where the reader is looking, at most once a second.
 pub fn tick<H: StudyHost>(h: &mut H) {
-    let (Some(vp), screen) = (h.viewport(), h.canvas()) else {
-        return;
-    };
+    let Some(r) = h.seen_region() else { return };
     let Some(cur) = h.study_slot().as_mut().and_then(|s| s.current.as_mut()) else {
         return;
     };
@@ -624,7 +622,6 @@ pub fn tick<H: StudyHost>(h: &mut H) {
     if t - cur.last_trail < 1.0 {
         return;
     }
-    let r = vp.visible_slide_rect(screen);
     let step = TrailStep {
         t: (t * 10.0).round() / 10.0,
         x: r.min.x.round(),

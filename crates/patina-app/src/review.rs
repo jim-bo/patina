@@ -832,10 +832,13 @@ fn show_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     anns.select(std::slice::from_ref(&id));
     let mut vp = v.viewport().ok_or("no slide is open")?;
     let (w, h) = ((b[2] - b[0]).max(1.0), (b[3] - b[1]).max(1.0));
-    vp.center = patina_core::viewport::Vec2::new((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
     // The box at about a third of a typical canvas.
     vp.zoom = (300.0 / w.max(h)).min(patina_core::viewport::MAX_ZOOM);
     v.set_viewport(vp);
+    v.look_at(patina_core::viewport::Vec2::new(
+        (b[0] + b[2]) / 2.0,
+        (b[1] + b[3]) / 2.0,
+    ));
     Ok(json!({"key": key, "annotation": id, "bounds": b}))
 }
 
