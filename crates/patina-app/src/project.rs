@@ -722,7 +722,7 @@ fn scan_slide(
 }
 
 /// A slide's thumbnail as PNG.
-fn thumbnail_png(source: &dyn TileSource) -> Result<Vec<u8>, String> {
+pub(crate) fn thumbnail_png(source: &dyn TileSource) -> Result<Vec<u8>, String> {
     let info = source.info();
     let mut displays = ChannelDisplay::defaults(&info.channels);
     // Multichannel thumbnails use Auto ranges, as the viewer does on open.

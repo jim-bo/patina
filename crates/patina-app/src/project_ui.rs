@@ -120,8 +120,16 @@ fn source_line(p: &Session) -> String {
     line
 }
 
-fn tree_row(ui: &mut Ui, selected: bool, text: String) -> egui::Response {
-    ui.selectable_label(selected, text)
+/// A row of a list at the side: as wide as the panel, its text cut where
+/// the panel ends (whole on hover), so a long name neither widens the
+/// panel nor runs out of it.
+pub(crate) fn tree_row(ui: &mut Ui, selected: bool, text: String) -> egui::Response {
+    let width = ui.available_width();
+    ui.add(
+        egui::Button::selectable(selected, (text, egui::Atom::grow()))
+            .truncate()
+            .min_size(egui::vec2(width, 0.0)),
+    )
 }
 
 fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
@@ -582,8 +590,16 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
 fn slide_grid(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     let size = p.ui.thumb_size;
     let gap = 10.0;
+    // As many columns as fit at the chosen size, then stretched to fill the
+    // row, so no strip is left empty beside them.
+    let width = ui.available_width() - 2.0;
+    let cols = (((width + gap) / (size + gap)).floor() as usize).max(1);
+    let size = if p.visible.len() < cols {
+        size
+    } else {
+        ((width - gap * (cols - 1) as f32) / cols as f32).max(size.min(width))
+    };
     let card = egui::vec2(size, size + 22.0);
-    let cols = (((ui.available_width() + gap) / (card.x + gap)).floor() as usize).max(1);
     let rows = p.visible.len().div_ceil(cols);
     let ctx = ui.ctx().clone();
     let mut budget = 12;
@@ -965,6 +981,13 @@ fn details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 }
 
+/// A value in a details grid: one line, cut to the panel with the whole
+/// of it on hover, so a long name can't push the panel's contents out of
+/// view. (egui shows the whole of a cut label on hover.)
+fn value(ui: &mut Ui, text: &str) -> egui::Response {
+    ui.add(egui::Label::new(text).truncate())
+}
+
 pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     ui.heading(if p.library_view { "Library" } else { "Project" });
     if p.library_view {
@@ -975,21 +998,20 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
         .num_columns(2)
         .show(ui, |ui| {
             ui.label("Name");
-            ui.label(&p.info.name);
+            value(ui, &p.info.name);
             ui.end_row();
             if p.is_remote() {
                 ui.label("Server");
-                ui.label(&p.source)
-                    .on_hover_text(p.server_url.clone().unwrap_or_default());
+                value(ui, &p.source).on_hover_text(p.server_url.clone().unwrap_or_default());
                 ui.end_row();
                 if let Some(g) = &p.access.group {
                     ui.label("Group");
                     let level = p.access.level.map_or("", |l| l.as_str());
-                    ui.label(format!("{g} ({level})"));
+                    value(ui, &format!("{g} ({level})"));
                     ui.end_row();
                 }
                 ui.label("Owner");
-                ui.label(&p.access.owner);
+                value(ui, &p.access.owner);
                 ui.end_row();
             }
             if p.in_library && !p.library_view {
@@ -1002,7 +1024,7 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
                 let name = std::path::Path::new(path)
                     .file_name()
                     .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                ui.label(name).on_hover_text(path);
+                value(ui, &name).on_hover_text(path);
                 ui.end_row();
             }
             ui.label("Slides");
@@ -1012,11 +1034,14 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
             ui.label(p.datasets.len().to_string());
             ui.end_row();
             ui.label("Created");
-            ui.label(format!(
-                "{} by {}",
-                p.info.details.created_at.get(..10).unwrap_or(""),
-                p.info.details.created_by
-            ));
+            value(
+                ui,
+                &format!(
+                    "{} by {}",
+                    p.info.details.created_at.get(..10).unwrap_or(""),
+                    p.info.details.created_by
+                ),
+            );
             ui.end_row();
         });
     if !p.info.description.is_empty() {
@@ -1740,456 +1765,6 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
         if close {
             p.ui.confirm_remove = None;
         }
-    }
-}
-
-/// What shows with nothing open: ways in, then the library's projects and
-/// recent slides side by side.
-pub fn start_screen(
-    ui: &mut Ui,
-    library: Option<&crate::project::Library>,
-    recent_slides: &[String],
-    open: Option<&str>,
-    pending: &mut Vec<Edit>,
-) {
-    let projects = library.map_or(&[][..], |l| l.projects.as_slice());
-    let any = !projects.is_empty() || !recent_slides.is_empty();
-    // Sit a little above the middle when there is nothing to list.
-    ui.add_space(if any {
-        48.0
-    } else {
-        (ui.available_height() * 0.28).max(48.0)
-    });
-    ui.vertical_centered(|ui| {
-        ui.label(RichText::new("Patina").size(28.0).strong());
-        ui.add_space(2.0);
-        ui.weak("Open a slide, drop one here, or start a project.");
-        ui.add_space(18.0);
-        // Home over an open slide: the way back to it comes first.
-        if let Some(name) = open {
-            if ui
-                .add(crate::theme::primary_button(format!(
-                    "Continue with {name}"
-                )))
-                .on_hover_text("Back to the open slide (⌘3)")
-                .clicked()
-            {
-                pending.push(("go.viewer", json!({})));
-            }
-            ui.add_space(12.0);
-        }
-        let mut buttons = vec![("Try the demo slide", "file.demo")];
-        if library.is_some() {
-            buttons.push(("Slide library", "library.open"));
-        }
-        buttons.push(("New project…", "project.new"));
-        buttons.push(("Open project file…", "project.open"));
-        ui.horizontal(|ui| {
-            // Centre the row of buttons.
-            let width = if library.is_some() { 640.0 } else { 540.0 };
-            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-            if ui
-                .add(crate::theme::primary_button("Open a slide…"))
-                .clicked()
-            {
-                pending.push(("file.open", json!({})));
-            }
-            for (label, id) in buttons {
-                if ui.button(label).clicked() {
-                    pending.push((id, json!({})));
-                }
-            }
-        });
-        if let Some(lib) = library {
-            ui.add_space(8.0);
-            ui.weak(format!(
-                "The library holds {} slide{}.",
-                lib.slides,
-                if lib.slides == 1 { "" } else { "s" }
-            ));
-        }
-    });
-    if let Some(lib) = library
-        && !lib.work.items.is_empty()
-    {
-        ui.add_space(28.0);
-        let width = 760.0_f32.min(ui.available_width() - 32.0);
-        ui.horizontal_top(|ui| {
-            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                crate::work_ui::my_work(ui, &lib.work, None, pending);
-            });
-        });
-    }
-    if !any {
-        return;
-    }
-    ui.add_space(28.0);
-    let col = 320.0;
-    let gap = 32.0;
-    let both = !projects.is_empty() && !recent_slides.is_empty();
-    let total = if both { 2.0 * col + gap } else { col };
-    ui.horizontal_top(|ui| {
-        ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
-        if !projects.is_empty() {
-            ui.vertical(|ui| {
-                ui.set_width(col);
-                ui.strong("Projects");
-                ui.add_space(4.0);
-                for p in projects.iter().take(10) {
-                    let mut line =
-                        format!("{} slide{}", p.slides, if p.slides == 1 { "" } else { "s" });
-                    if p.datasets > 0 {
-                        line += &format!(
-                            ", {} dataset{}",
-                            p.datasets,
-                            if p.datasets == 1 { "" } else { "s" }
-                        );
-                    }
-                    if let Some(at) = p.opened_at.as_deref().and_then(|t| t.get(..10)) {
-                        line += &format!(" · opened {at}");
-                    }
-                    recent_entry(ui, &p.name, &line, &p.name, true, || {
-                        pending.push(("project.open", json!({ "path": p.id })));
-                    });
-                }
-                if projects.len() > 10 {
-                    ui.weak(format!("{} more in the library", projects.len() - 10));
-                }
-            });
-        }
-        if both {
-            ui.add_space(gap);
-        }
-        if !recent_slides.is_empty() {
-            ui.vertical(|ui| {
-                ui.set_width(col);
-                ui.strong("Recent slides");
-                ui.add_space(4.0);
-                for path in recent_slides {
-                    let p = std::path::Path::new(path);
-                    let name = p
-                        .file_name()
-                        .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                    let there = p.exists() || crate::project::is_stream_url(path);
-                    recent_entry(ui, &name, path, path, there, || {
-                        pending.push(("file.open-path", json!({ "target": path })));
-                    });
-                }
-            });
-        }
-    });
-}
-
-/// One start-screen item: its name as a link-like button, a detail line
-/// (a path, or a project's size) underneath.
-fn recent_entry(
-    ui: &mut Ui,
-    name: &str,
-    detail: &str,
-    hover: &str,
-    exists: bool,
-    open: impl FnOnce(),
-) {
-    let r = ui
-        .add_enabled(exists, egui::Button::new(name).frame(false))
-        .on_hover_text(hover)
-        .on_disabled_hover_text(format!("{hover} (not found)"));
-    if r.clicked() {
-        open();
-    }
-    ui.add(egui::Label::new(RichText::new(detail).small().weak()).truncate());
-    ui.add_space(6.0);
-}
-
-/// The list of sources on the start screen: this computer, then each
-/// server. Returns `Some(choice)` when one is clicked (`None` inside is
-/// this computer).
-pub fn sources(
-    ui: &mut Ui,
-    servers: &crate::servers::Servers,
-    current: Option<&str>,
-    pending: &mut Vec<Edit>,
-) -> Option<Option<String>> {
-    let mut choice = None;
-    ui.add_space(8.0);
-    ui.strong("Sources");
-    ui.add_space(4.0);
-    if tree_row(ui, current.is_none(), "This computer".into()).clicked() {
-        choice = Some(None);
-    }
-    for s in &servers.entries {
-        let selected = current == Some(s.url.as_str());
-        let mut text = s.label();
-        if s.local {
-            text.push_str(" (local server)");
-        }
-        let r = tree_row(ui, selected, text).on_hover_text(&s.url);
-        if r.clicked() {
-            choice = Some(Some(s.url.clone()));
-        }
-        ui.horizontal(|ui| {
-            ui.add_space(12.0);
-            if let Some(w) = &s.waiting {
-                ui.spinner();
-                waiting_note(ui, w);
-            } else if s.connecting() {
-                ui.spinner();
-                ui.weak("Connecting…");
-            } else if let Some(t) = &s.terms {
-                ui.weak(RichText::new(format!("{} to accept", t.title)).small());
-            } else if let Some(e) = &s.error {
-                ui.colored_label(crate::theme::tokens::ERROR, RichText::new(e).small());
-            } else if s.store.is_some() {
-                ui.weak(RichText::new(format!("Signed in as {}", s.login)).small());
-            } else {
-                ui.weak(RichText::new("Not signed in").small());
-            }
-        });
-    }
-    ui.add_space(8.0);
-    if ui.button("Sign in to a server…").clicked() {
-        pending.push(("server.sign-in", json!({})));
-    }
-    choice
-}
-
-/// What a single sign-on in progress needs from the person.
-fn waiting_note(ui: &mut Ui, w: &crate::servers::Waiting) {
-    use crate::servers::Waiting;
-    ui.vertical(|ui| match w {
-        Waiting::Browser { url } => {
-            ui.weak(RichText::new("Finish signing in in your browser").small());
-            ui.hyperlink_to(RichText::new("Open the sign-in page again").small(), url);
-        }
-        Waiting::Device {
-            code,
-            uri,
-            complete,
-        } => {
-            ui.label(RichText::new(format!("Open {uri} and type")).small());
-            ui.label(RichText::new(code).monospace().strong());
-            ui.hyperlink_to(RichText::new("Open it here").small(), complete);
-        }
-    });
-}
-
-/// A server's projects, with the group, level and owner of each, and
-/// controls to open, create and sign out.
-/// The parts of the server's Home page (`/home`) that the projects list
-/// below doesn't show: the slide to continue with, recent slides and
-/// reader studies. The same model as the web page, so the app's Home and
-/// the server's say the same.
-fn server_home(
-    ui: &mut Ui,
-    server: &str,
-    home: &patina_core::home::HomeSummary,
-    pending: &mut Vec<Edit>,
-) {
-    let open = |pending: &mut Vec<Edit>, r: &patina_core::home::RecentSlide| {
-        pending.push((
-            "server.open-project",
-            json!({ "server": server, "project": r.project }),
-        ));
-        pending.push(("project.open-slide", json!({ "slide": r.slide })));
-    };
-    if let Some(c) = &home.continue_with {
-        let b = ui
-            .add(egui::Button::new(format!("Continue with {}", c.slide_name)))
-            .on_hover_text(format!(
-                "{} · last opened {}",
-                c.project_name,
-                c.at.get(..10).unwrap_or("")
-            ));
-        if b.clicked() {
-            open(pending, c);
-        }
-        ui.add_space(8.0);
-    }
-    let recent: Vec<_> = home
-        .recent
-        .iter()
-        .filter(|r| home.continue_with.as_ref() != Some(*r))
-        .take(5)
-        .collect();
-    if !recent.is_empty() {
-        ui.strong("Recent slides");
-        for r in recent {
-            ui.horizontal(|ui| {
-                if ui.link(&r.slide_name).clicked() {
-                    open(pending, r);
-                }
-                ui.weak(&r.project_name);
-            });
-        }
-        ui.add_space(8.0);
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    if !home.studies.is_empty() {
-        ui.strong("Reader studies");
-        for st in &home.studies {
-            let text = |k: &str| st[k].as_str().unwrap_or_default().to_owned();
-            ui.horizontal(|ui| {
-                if ui.link(text("title")).clicked() {
-                    pending.push((
-                        "study.open",
-                        json!({ "server": server, "study": text("id") }),
-                    ));
-                }
-                ui.weak(format!("{} · {}", text("role"), text("status")));
-            });
-        }
-        ui.add_space(8.0);
-    }
-}
-
-pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
-    ui.add_space(16.0);
-    ui.horizontal(|ui| {
-        ui.heading(server.label());
-        ui.weak(&server.url);
-    });
-    if let Some(w) = &server.waiting {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            waiting_note(ui, w);
-        });
-        return;
-    }
-    if server.connecting() {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            ui.label("Connecting…");
-        });
-        return;
-    }
-    if let Some(e) = &server.error {
-        ui.colored_label(crate::theme::tokens::ERROR, e);
-    }
-    if server.store.is_none() {
-        if ui.button("Sign in…").clicked() {
-            pending.push(("server.sign-in", json!({ "url": server.url })));
-        }
-        return;
-    }
-    if let Some(t) = &server.terms {
-        crate::terms_ui::terms(ui, server, t, pending);
-        return;
-    }
-    ui.horizontal(|ui| {
-        ui.label(format!("Signed in as {}", server.login));
-        if !server.local && ui.button("Sign out").clicked() {
-            pending.push(("server.sign-out", json!({ "server": server.url })));
-        }
-    });
-    ui.add_space(12.0);
-    if let Some(home) = &server.home {
-        server_home(ui, &server.url, home, pending);
-    }
-    if let Some(w) = &server.work
-        && !w.is_empty()
-    {
-        crate::work_ui::my_work(ui, w, Some(&server.url), pending);
-        ui.add_space(16.0);
-    }
-
-    // New project: name kept in egui's memory between frames.
-    let id = new_project_name_id(&server.url);
-    let mut name: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
-    ui.horizontal(|ui| {
-        let label = ui.label("New project");
-        let r = ui
-            .add(egui::TextEdit::singleline(&mut name).hint_text("Name"))
-            .labelled_by(label.id);
-        let go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            | ui.add_enabled(!name.trim().is_empty(), egui::Button::new("Create"))
-                .clicked();
-        if go && !name.trim().is_empty() {
-            // The name stays until the project is made (the viewer clears
-            // it then), so a refusal does not lose what was typed.
-            pending.push((
-                "server.new-project",
-                json!({ "server": server.url, "name": name.trim() }),
-            ));
-        }
-    });
-    ui.data_mut(|d| d.insert_temp(id, name));
-    ui.add_space(12.0);
-
-    if server.projects.is_empty() {
-        ui.weak("No projects you can see yet.");
-        return;
-    }
-    let setup_id = ui.scope_id().with(("workflow-setup", &server.url));
-    let mut setup: Option<crate::work_ui::Setup> = None;
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        egui::Grid::new(("server-projects", &server.url))
-            .num_columns(5)
-            .striped(true)
-            .spacing([16.0, 6.0])
-            .show(ui, |ui| {
-                ui.strong("Project");
-                ui.strong("Group");
-                ui.strong("Level");
-                ui.strong("Owner");
-                ui.label("");
-                ui.end_row();
-                for p in &server.projects {
-                    ui.vertical(|ui| {
-                        ui.label(&p.info.name).on_hover_text(&p.info.description);
-                        if let Some(at) = &p.expires_at {
-                            ui.small(expires_note(at)).on_hover_text(
-                                "A personal project on this server is deleted when \
-                                 nobody has opened it for a while. Opening it starts \
-                                 the count again.",
-                            );
-                        }
-                    });
-                    ui.label(&p.group.name);
-                    ui.label(p.group.level.as_str());
-                    ui.label(&p.owner);
-                    ui.horizontal(|ui| {
-                        if ui.button("Open").clicked() {
-                            pending.push((
-                                "server.open-project",
-                                json!({ "server": server.url, "project": p.info.id }),
-                            ));
-                        }
-                        if p.access.allows(Action::Organise)
-                            && ui
-                                .button("Set up review…")
-                                .on_hover_text(
-                                    "Hand this project's cases out to reviewers for PHI review",
-                                )
-                                .clicked()
-                        {
-                            setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
-                        }
-                        if p.access.allows(Action::Organise)
-                            && ui
-                                .button("Progress…")
-                                .on_hover_text(
-                                    "How far this project's review has got, case by case",
-                                )
-                                .clicked()
-                        {
-                            pending.push((
-                                "workflow.progress",
-                                json!({ "server": server.url, "project": p.info.id }),
-                            ));
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
-    });
-    if setup.is_some() {
-        ui.data_mut(|d| d.insert_temp(setup_id, setup.clone()));
-    }
-    crate::work_ui::setup_dialog(ui.ctx(), setup_id, &server.url, pending);
-    if let Some(p) = &server.progress {
-        crate::work_ui::progress_window(ui.ctx(), &server.url, p, pending);
     }
 }
 

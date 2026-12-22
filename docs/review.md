@@ -12,7 +12,7 @@ shared by copying the `.patina` file, and be read by scripts.
 
 ## The PHI decision sheet
 
-Cases to review are listed on My work, at the top of the start screen, and
+Cases to review are listed on My work, on Home and under Work, and
 **Continue** opens the next slide with its sheet ([workflows.md](workflows.md)).
 On a slide the PHI check ([phi.md](phi.md)) has flagged, the review panel
 opens by itself, whether or not a review is running, and shows the
