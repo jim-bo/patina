@@ -51,6 +51,13 @@ comes later.
   list view ("2 findings to review, 1 question"). The slide's details show the counts too.
 - **Agent notes to review** in the filter bar keeps only slides with findings to review or
   questions to answer (`project.list-slides` with `filter.notes_to_review`).
+- **My work** lists slides whose agent findings wait for review or whose questions wait for an
+  answer, under **From agents**, with **Open** (the slide, with its Notes panel). On a server it
+  lists the slides whose agents worked for you, in every project you can see
+  (`GET /api/v1/my-work`, `notes`).
+- **Review mode**: the case bar shows **AI: n findings to review** for the open slide; its menu
+  lists them with **Show**, **Accept** and **Reject**, so you can decide them while stepping
+  through cases.
 - **File > Export agent notes…** writes the open slide's notes as a markdown report (`.md`:
   each session's summary, findings with who reviewed them, questions with their answers and
   observations; narration is left out) or as GeoJSON (`.geojson`: one feature per note, anchored

@@ -8,8 +8,8 @@ in steps; see the radiology plan. Orthanc stays supported as a backup.
 |---|---|---|
 | S1 | Store files, index them, find, retrieve, delete (`patina-dicom-store`) | Done |
 | S2 | DICOMweb upload (STOW) and retrieve (WADO) in patina-server | Done |
-| S3 | DICOMweb search (QIDO) | Next |
-| S4 | Conformance: OHIF and 3D Slicer open studies from it | Planned |
+| S3 | DICOMweb search (QIDO) | Done |
+| S4 | Conformance: OHIF and 3D Slicer open studies from it | Next |
 | S5 | Pulling from a hospital PACS (DIMSE) | Later |
 
 ## How it stores
@@ -41,6 +41,9 @@ the first time a study arrives. Each project's studies are under
 | `GET studies/{study}/series/{series}/instances/{sop}` | One file |
 | `GET .../metadata` (at each of the three levels) | Attributes as DICOM JSON, one object per instance, without Pixel Data |
 | `DELETE studies/{study}` | Take the study out of the project and the archive |
+| `GET studies` | Search the project's studies (QIDO-RS) |
+| `GET series`, `GET studies/{study}/series` | Search series, across the project or in one study |
+| `GET instances`, `GET studies/{study}/instances`, `GET studies/{study}/series/{series}/instances` | Search instances |
 
 Sign in as for the rest of the API (`Authorization: Bearer <token>`).
 
@@ -62,8 +65,22 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
 - **Limits.** A request body may be at most `[limits] max_request_mb`
   (256 MB by default), so send a large study in several requests. Answers
   are built in memory.
-- **Not yet:** search (QIDO-RS, S3); frames, rendered images, bulk data
-  and transcoding (S4).
+- **Search** runs on the index, so it can match and return the indexed
+  attributes only: at study level StudyInstanceUID, PatientName, PatientID,
+  PatientBirthDate, PatientSex, StudyDate, StudyTime, AccessionNumber,
+  StudyID, StudyDescription, ReferringPhysicianName, ModalitiesInStudy and
+  the counts; at series level SeriesInstanceUID, Modality, SeriesNumber,
+  SeriesDescription, BodyPartExamined; at instance level SOPInstanceUID,
+  SOPClassUID, InstanceNumber, Rows, Columns, NumberOfFrames,
+  AvailableTransferSyntaxUID. Give them by keyword or tag (`PatientID` or
+  `00100020`). A search may use attributes of the levels above it. Matching
+  follows PS3.4 C.2.2.2: UID lists (`1.2.3,1.2.4`), date and time ranges
+  (`20240101-20241231`, `-2024`, `2024-`), `*` and `?` wildcards, and person
+  names regardless of case. `limit` and `offset` page the results;
+  `includefield` is accepted, and every indexed attribute is always
+  returned. Searching by any other attribute is refused (400) rather than
+  ignored, and `fuzzymatching` is not offered.
+- **Not yet:** frames, rendered images, bulk data and transcoding (S4).
 
 To use an Orthanc server as the archive instead, add to `server.toml`:
 
@@ -85,7 +102,7 @@ difference is a bug in ours or a written-down exception in that file. It runs
 when `PATINA_TEST_ORTHANC` names an Orthanc server.
 `crates/patina-server/tests/dicomweb.rs` sends the same files to Patina's
 and Orthanc's DICOMweb and checks that the STOW answers, the metadata (every
-attribute with a value) and the retrieved files agree. Patina writes DS and
+attribute with a value), nine searches and the retrieved files agree. Patina writes DS and
 IS values as JSON numbers, as PS3.18 F.2.3 and DICOMweb plugin 1.16 do;
 plugin 1.22 writes them as strings, so the test compares them as numbers. CI installs Ubuntu's
 `orthanc` and `orthanc-dicomweb` packages and starts one with

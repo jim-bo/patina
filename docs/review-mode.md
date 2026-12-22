@@ -64,7 +64,10 @@ side panel, so it never covers either:
   orders the cases by what the PHI check and an agent's triage saw
   together ([phi.md](phi.md#triage-and-the-certificate)) instead; the
   choice is kept between sessions.
-- **Row 3**: what an agent's triage said of the open case, when there is
+- **Row 3**: **AI: n findings to review** when an agent left findings or
+  questions on the open slide ([notes.md](notes.md#reviewing-a-projects-notes)):
+  its menu has **Show**, **Accept** and **Reject** for each; then what an
+  agent's triage said of the open case, when there is
   one ([review.md](review.md#an-agents-triage)); the open case's slides when it has more than one (click to
   open; hidden while the case view shows them), and what moving on just did, with **Stay on …** to go back.
 

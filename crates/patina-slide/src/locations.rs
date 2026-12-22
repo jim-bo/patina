@@ -68,6 +68,11 @@ pub struct LocationConfig {
     /// `public`. Recorded now; used by study rules later.
     #[serde(default)]
     pub data_class: Option<String>,
+    /// Where analysis jobs on this location's slides run: `server` (the
+    /// default, on the Patina server's own threads) or `worker` (a
+    /// `patina-server worker` that can reach the same storage claims them).
+    #[serde(default)]
+    pub jobs: Option<String>,
 
     /// `posix`: the folder, an absolute path.
     #[serde(default)]
@@ -132,6 +137,9 @@ pub struct Location {
     pub description: Option<String>,
     pub site: Option<String>,
     pub data_class: Option<String>,
+    /// Analysis jobs on this location's slides are run by a worker near
+    /// the data rather than by the server.
+    pub jobs_on_worker: bool,
     pub kind: Kind,
 }
 
@@ -173,6 +181,16 @@ impl Location {
                 c.name
             )));
         }
+        let jobs_on_worker = match c.jobs.as_deref() {
+            None | Some("server") => false,
+            Some("worker") => true,
+            Some(other) => {
+                return Err(err(format!(
+                    "{}: jobs {other:?} is not server or worker",
+                    c.name
+                )));
+            }
+        };
         let s3_only = c.endpoint.is_some()
             || c.region.is_some()
             || c.bucket.is_some()
@@ -270,6 +288,7 @@ impl Location {
             description: c.description,
             site: c.site,
             data_class: c.data_class,
+            jobs_on_worker,
             kind,
         })
     }
@@ -376,6 +395,18 @@ pub fn get(name: &str) -> Option<Arc<Location>> {
 /// True for a `loc://` URL.
 pub fn is_location_url(s: &str) -> bool {
     s.starts_with(SCHEME)
+}
+
+/// The location a `loc://` URL is in, if it is one and that location is
+/// set up here.
+pub fn location_of(url: &str) -> Option<Arc<Location>> {
+    split(url).ok().map(|(l, _)| l)
+}
+
+/// The location name in a `loc://` URL, whether or not it is set up here.
+pub fn name_in(url: &str) -> Option<&str> {
+    let rest = url.strip_prefix(SCHEME)?;
+    Some(rest.split_once('/').map_or(rest, |(n, _)| n))
 }
 
 /// What a `loc://` URL points at.

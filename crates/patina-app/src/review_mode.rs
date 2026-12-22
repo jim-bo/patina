@@ -501,12 +501,101 @@ impl ReviewMode {
 
 /// The case bar, along the top of the window while the mode lasts. Every
 /// control pushes a `work.*` command.
+/// The open slide's agent findings waiting for review, for the case bar.
+pub struct OpenFinding {
+    pub id: String,
+    pub pin: Option<usize>,
+    pub text: String,
+    pub rect: Option<[f64; 4]>,
+}
+
+/// What agents left on the open slide (Phase 15): findings to review and
+/// how many questions wait.
+#[derive(Default)]
+pub struct AgentNotes {
+    pub findings: Vec<OpenFinding>,
+    pub questions: usize,
+}
+
+impl AgentNotes {
+    pub fn of(set: &patina_core::notes::NoteSet) -> Self {
+        AgentNotes {
+            findings: set
+                .notes
+                .iter()
+                .filter(|n| n.proposed())
+                .map(|n| OpenFinding {
+                    id: n.id.clone(),
+                    pin: set.pin_of(&n.id),
+                    text: n.text.clone(),
+                    rect: n.anchor.as_ref().map(|a| a.rect()),
+                })
+                .collect(),
+            questions: set.tally().questions,
+        }
+    }
+}
+
+/// Agent findings in the case bar: a button that lists them with Show,
+/// Accept and Reject, so a reviewer decides them while stepping through.
+fn agent_notes(ui: &mut Ui, notes: &AgentNotes, pending: &mut Vec<Edit>) {
+    if notes.findings.is_empty() && notes.questions == 0 {
+        return;
+    }
+    let tally = patina_core::notes::Tally {
+        proposed: notes.findings.len(),
+        questions: notes.questions,
+        ..Default::default()
+    };
+    let label = RichText::new(format!("AI: {}", tally.describe()))
+        .small()
+        .strong()
+        .color(AGENT_NOTES);
+    ui.menu_button(label, |ui| {
+        ui.set_max_width(380.0);
+        for f in &notes.findings {
+            ui.horizontal_wrapped(|ui| {
+                if let Some(p) = f.pin {
+                    ui.label(RichText::new(format!("{p}.")).strong());
+                }
+                ui.label(patina_core::review_triage::shorten(&f.text, 80));
+            });
+            ui.horizontal(|ui| {
+                if let Some(r) = f.rect
+                    && ui.small_button("Show").clicked()
+                {
+                    pending.push(("view.set", json!({ "region": r })));
+                }
+                if ui.small_button("Accept").clicked() {
+                    pending.push(("notes.review", json!({ "id": f.id, "decision": "accept" })));
+                }
+                if ui.small_button("Reject").clicked() {
+                    pending.push(("notes.review", json!({ "id": f.id, "decision": "reject" })));
+                }
+            });
+            ui.separator();
+        }
+        if ui.button("Open the Notes panel").clicked() {
+            pending.push(("notes.panel", json!({ "open": true })));
+            ui.close();
+        }
+    })
+    .response
+    .on_hover_text(
+        "An agent's findings on this slide wait for your review. Suggestions only; you decide.",
+    );
+    ui.add_space(10.0);
+}
+
+const AGENT_NOTES: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x92, 0xff);
+
 pub fn bar(
     ui: &mut Ui,
     m: &ReviewMode,
     open: Option<(&str, &str)>,
     auto_advance: bool,
     case_view: bool,
+    notes: &AgentNotes,
     pending: &mut Vec<Edit>,
 ) {
     let at = open.and_then(|(p, s)| m.position(p, s));
@@ -670,6 +759,7 @@ pub fn bar(
         ui.set_min_height(20.0);
         if let Some(i) = at {
             let e = &m.cases[i];
+            agent_notes(ui, notes, pending);
             if let Some(t) = e.item.case.tier {
                 ui.label(
                     RichText::new(format!("Agent: {}", t.label()))

@@ -83,6 +83,7 @@ fn dots(ui: &mut Ui, case: &CaseRow) {
 pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edit>) {
     if work.items.is_empty() {
         tasks(ui, work, server, pending);
+        agent_notes(ui, work, server, pending);
         return;
     }
     ui.horizontal(|ui| {
@@ -179,6 +180,55 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
     }
     ui.data_mut(|d| d.insert_temp(show_done_id, show_done));
     tasks(ui, work, server, pending);
+    agent_notes(ui, work, server, pending);
+}
+
+/// Slides where agents' findings wait for review or their questions for
+/// an answer (Phase 15): one row each, with Open, which opens the slide
+/// with its Notes panel.
+fn agent_notes(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edit>) {
+    if work.notes.is_empty() {
+        return;
+    }
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("From agents")
+                .size(tokens::HEADING_SIZE)
+                .strong(),
+        );
+        ui.weak("findings to review and questions to answer");
+    });
+    ui.add_space(4.0);
+    egui::Grid::new(("my-agent-notes", server.unwrap_or("local")))
+        .num_columns(4)
+        .striped(true)
+        .spacing([14.0, 6.0])
+        .show(ui, |ui| {
+            for h in ["Slide", "Project", "Waiting", ""] {
+                ui.label(RichText::new(h).small().color(tokens::TEXT_WEAK));
+            }
+            ui.end_row();
+            for n in work.notes.iter().take(50) {
+                ui.label(&n.slide_name);
+                ui.label(match &n.case {
+                    Some(c) => format!("{} · {c}", n.project_name),
+                    None => n.project_name.clone(),
+                });
+                ui.label(n.notes.describe());
+                if ui.button("Open").clicked() {
+                    let mut args = json!({ "project": n.project, "slide": n.slide, "notes": true });
+                    if let Some(s) = server {
+                        args["server"] = json!(s);
+                    }
+                    pending.push(("work.open", args));
+                }
+                ui.end_row();
+            }
+        });
+    if work.notes.len() > 50 {
+        ui.weak(format!("and {} more", work.notes.len() - 50));
+    }
 }
 
 /// Slides of the person's own cases (not second checks) waiting for

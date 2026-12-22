@@ -11,7 +11,7 @@
 //! as for slides. A study belongs to the project that first stored it;
 //! other projects may not add to it or read it.
 //!
-//! Not yet: QIDO-RS search (S3), frames, rendered images, bulk data and
+//! Search (QIDO-RS) is in [`crate::qido`]. Not yet: frames, rendered images, bulk data and
 //! transcoding (S4). Files come back in the transfer syntax they were
 //! stored in, and each part says which.
 
@@ -123,7 +123,7 @@ fn archive_error(e: patina_dicom_store::Error) -> ApiError {
 }
 
 /// Run a blocking archive call off the async workers.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, patina_dicom_store::Error> + Send + 'static,
 ) -> ApiResult<T> {
     tokio::task::spawn_blocking(f)
@@ -235,7 +235,7 @@ fn multipart(files: Vec<(Vec<u8>, String)>) -> ApiResult<Response> {
         .into_response())
 }
 
-fn dicom_json(status: StatusCode, v: Value) -> Response {
+pub(crate) fn dicom_json(status: StatusCode, v: Value) -> Response {
     (
         status,
         [(header::CONTENT_TYPE, "application/dicom+json")],
@@ -246,7 +246,7 @@ fn dicom_json(status: StatusCode, v: Value) -> Response {
 
 /// The caller asked for something WADO can give: multipart/related DICOM
 /// files (`want_files`) or DICOM JSON. No Accept header means anything.
-fn check_accept(headers: &HeaderMap, want_files: bool) -> ApiResult<()> {
+pub(crate) fn check_accept(headers: &HeaderMap, want_files: bool) -> ApiResult<()> {
     let Some(accept) = headers.get(header::ACCEPT).and_then(|v| v.to_str().ok()) else {
         return Ok(());
     };
@@ -278,11 +278,11 @@ fn check_accept(headers: &HeaderMap, want_files: bool) -> ApiResult<()> {
 
 // ---- URLs and checks ----
 
-fn base(p: &str) -> String {
+pub(crate) fn base(p: &str) -> String {
     format!("/api/v1/projects/{p}/dicomweb")
 }
 
-fn uid(u: &str) -> ApiResult<&str> {
+pub(crate) fn uid(u: &str) -> ApiResult<&str> {
     // Digits and dots: real archives hold UIDs with leading zeros, which
     // PS3.5 forbids but which do no harm.
     if !u.is_empty() && u.len() <= 64 && u.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
@@ -295,7 +295,7 @@ fn uid(u: &str) -> ApiResult<&str> {
 /// The project, if the caller may see it, and the study, if the project
 /// holds it. A study the project does not hold is "not found", whether or
 /// not the archive has it.
-fn held(st: &Server, c: &Caller, p: &str, study: &str) -> ApiResult<()> {
+pub(crate) fn held(st: &Server, c: &Caller, p: &str, study: &str) -> ApiResult<()> {
     st.visible(&c.user, p)?;
     uid(study)?;
     if st.db.holds_dicom_study(p, study)? {
@@ -319,11 +319,11 @@ mod reason {
     pub const STUDY_MISMATCH: u16 = 0xC409;
 }
 
-fn ui(v: &str) -> Value {
+pub(crate) fn ui(v: &str) -> Value {
     json!({"vr": "UI", "Value": [v]})
 }
 
-fn ur(v: String) -> Value {
+pub(crate) fn ur(v: String) -> Value {
     json!({"vr": "UR", "Value": [v]})
 }
 
@@ -749,7 +749,27 @@ pub(crate) async fn delete_study(
 pub(crate) fn routes() -> Router<Arc<Server>> {
     let b = "/api/v1/projects/{p}/dicomweb/studies";
     Router::new()
-        .route(b, post(stow))
+        .route(b, post(stow).get(crate::qido::search_studies))
+        .route(
+            "/api/v1/projects/{p}/dicomweb/series",
+            get(crate::qido::search_all_series),
+        )
+        .route(
+            "/api/v1/projects/{p}/dicomweb/instances",
+            get(crate::qido::search_all_instances),
+        )
+        .route(
+            &format!("{b}/{{study}}/series"),
+            get(crate::qido::search_study_series),
+        )
+        .route(
+            &format!("{b}/{{study}}/instances"),
+            get(crate::qido::search_study_instances),
+        )
+        .route(
+            &format!("{b}/{{study}}/series/{{series}}/instances"),
+            get(crate::qido::search_series_instances),
+        )
         .route(
             &format!("{b}/{{study}}"),
             post(stow_study).get(get_study).delete(delete_study),

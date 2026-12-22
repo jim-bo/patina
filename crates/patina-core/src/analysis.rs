@@ -141,6 +141,12 @@ impl Progress {
         self.total.store(total, Ordering::Relaxed);
     }
 
+    /// Set the units done, for work that reports its count from elsewhere
+    /// (a worker on another computer).
+    pub fn set_done(&self, done: usize) {
+        self.done.store(done, Ordering::Relaxed);
+    }
+
     pub fn step(&self) {
         self.done.fetch_add(1, Ordering::Relaxed);
     }
@@ -246,6 +252,8 @@ pub struct JobStatus {
     /// `detect`, `measure` or `models` (a model download).
     pub kind: String,
     /// `queued`, `running`, `cancelling`, `done`, `failed` or `cancelled`.
+    /// A job the server was running when it stopped is `failed` with an
+    /// error that says so, unless it could be started again.
     pub state: String,
     /// Who started it.
     pub user: String,
@@ -281,6 +289,13 @@ pub struct JobStatus {
     pub result: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The storage location the job's slide is in, when it is in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// The worker running it, when a worker near the data runs it rather
+    /// than the server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<String>,
 }
 
 impl JobStatus {

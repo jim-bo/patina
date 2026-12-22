@@ -363,6 +363,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `POST .../slides/{s}/analysis` | start cell detection (`kind: detect`, `detector`, `params`, and `region`, `rect`, `whole_slide` or `annotation`) or compartment measuring (`kind: measure`) as a background job |
 | `GET .../slides/{s}/detections`, `PUT`, `DELETE`, `GET .../detections/summary` | stored detections (the app's binary format), and their summary as JSON |
 | `GET /jobs?project=&slide=&active=`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | the caller's jobs (administrators: all), one job's progress, cancel |
+| `POST /worker/claim`, `POST /worker/jobs/{id}/report`, `.../detections`, `.../fail` | workers next to the data take jobs, report progress and send results ([storage.md](storage.md#jobs-next-to-the-data)) |
 | `GET /catalog?q=`, `GET /catalog/{id}`, `GET /catalog/{id}/slides`, `POST /projects/{p}/catalog/{id}/plan`, `.../load` | the public data catalog: search, a dataset and its slides, plan a load, and load slides and annotation layers as a job ([catalog.md](reference/catalog.md#on-a-server-the-catalog-over-mcp)) |
 | `/studies/...` | reader studies, with blinding enforced here; see [studies.md](studies.md) |
 
@@ -412,7 +413,8 @@ and are still recorded.
 
 ## Not yet
 
-- **Analysis jobs that survive a restart**, and GPU inference. Cell
+- **GPU inference.** Jobs survive a restart and can run on a worker next to
+  the data ([storage.md](storage.md#jobs-next-to-the-data)). Cell
   detection and measuring on the server are in
   [analysis.md](analysis.md#on-a-patina-server); the browser version,
   WebMCP and remote MCP are in [web.md](web.md).

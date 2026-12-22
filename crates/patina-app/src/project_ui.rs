@@ -918,7 +918,7 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                         }
                     }
                     if notes_col {
-                        let t = slide.notes;
+                        let t = &slide.notes;
                         if t.to_review() {
                             ui.colored_label(NOTES_CHIP, t.describe());
                         } else if t.findings > 0 {
@@ -1303,7 +1303,7 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
 
     if !s.notes.is_empty() {
         section(ui, "Agent notes");
-        let t = s.notes;
+        let t = &s.notes;
         let mut line = format!("{} notes, {} findings", t.notes, t.findings);
         if t.to_review() {
             line = format!("{line}: {}", t.describe());
@@ -2080,7 +2080,7 @@ pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pendin
         server_home(ui, &server.url, home, pending);
     }
     if let Some(w) = &server.work
-        && !(w.items.is_empty() && w.tasks.is_empty())
+        && !w.is_empty()
     {
         crate::work_ui::my_work(ui, w, Some(&server.url), pending);
         ui.add_space(16.0);

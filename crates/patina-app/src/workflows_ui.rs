@@ -76,10 +76,10 @@ fn my_work_body(
     servers: &[(String, String, Option<&MyWork>)],
     pending: &mut Vec<Edit>,
 ) {
-    let empty = local.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty())
+    let empty = local.is_none_or(|w| w.is_empty())
         && servers
             .iter()
-            .all(|(_, _, w)| w.is_none_or(|w| w.items.is_empty() && w.tasks.is_empty()));
+            .all(|(_, _, w)| w.is_none_or(|w| w.is_empty()));
     if empty {
         ui.weak(
             "Nothing to do. Cases show here when a project's slides have been \
@@ -87,13 +87,13 @@ fn my_work_body(
          on a server.",
         );
     }
-    if let Some(w) = local.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
+    if let Some(w) = local.filter(|w| !w.is_empty()) {
         ui.label(RichText::new("This computer").color(tokens::TEXT_WEAK));
         crate::work_ui::my_work(ui, w, None, pending);
         ui.add_space(12.0);
     }
     for (url, name, w) in servers {
-        if let Some(w) = w.filter(|w| !(w.items.is_empty() && w.tasks.is_empty())) {
+        if let Some(w) = w.filter(|w| !w.is_empty()) {
             ui.label(RichText::new(name).color(tokens::TEXT_WEAK));
             crate::work_ui::my_work(ui, w, Some(url), pending);
             ui.add_space(12.0);

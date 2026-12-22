@@ -455,6 +455,71 @@ fn stores_retrieves_and_guards_a_study() {
         assert!(m.get("7FE00010").is_none());
     }
 
+    // QIDO: search the project's studies, series and instances.
+    let q = |who: &str, rest: &str| {
+        let r = send(
+            "GET",
+            &url(&lab, &lab.project, rest),
+            Some(&bearer(who)),
+            None,
+            None,
+        );
+        (r.status, r.json())
+    };
+    let count = |rest: &str| {
+        let (status, v) = q("alice", rest);
+        assert_eq!(status, 200, "{rest}: {v}");
+        v.as_array().map(Vec::len).unwrap()
+    };
+    let (status, v) = q("bob", "studies");
+    assert_eq!(status, 200);
+    let study = &v[0];
+    assert_eq!(first(study, "0020000D"), STUDY);
+    assert_eq!(study["00100010"]["Value"][0]["Alphabetic"], "Phantom^Test");
+    assert_eq!(study["00201206"]["Value"][0], 2);
+    assert_eq!(study["00201208"]["Value"][0], 9);
+    assert!(first(study, "00081190").ends_with(&format!("/studies/{STUDY}")));
+    assert_eq!(count("studies?PatientName=phan*"), 1);
+    assert_eq!(count("studies?00100020=PHANTOM-001"), 1);
+    assert_eq!(count("studies?PatientID=nobody"), 0);
+    assert_eq!(count("studies?StudyDate=20261201-20261231"), 1);
+    assert_eq!(count("studies?StudyDate=-20251231"), 0);
+    assert_eq!(count("studies?ModalitiesInStudy=CT"), 1);
+    assert_eq!(count("studies?ModalitiesInStudy=MR"), 0);
+    assert_eq!(count(&format!("studies?StudyInstanceUID=1.2.3,{STUDY}")), 1);
+    assert_eq!(q("alice", "studies?Modality=CT").0, 400);
+    assert_eq!(q("alice", "studies?OperatorsName=x").0, 400);
+    assert_eq!(count("series"), 2);
+    assert_eq!(count("series?Modality=CT&PatientID=PHANTOM-001"), 2);
+    assert_eq!(count("series?PatientID=nobody"), 0);
+    let (_, v) = q("alice", &format!("studies/{STUDY}/series?SeriesNumber=2"));
+    assert_eq!(first(&v[0], "0020000E"), SERIES_B);
+    assert_eq!(v.as_array().unwrap().len(), 1);
+    assert_eq!(
+        count(&format!("studies/{STUDY}/series/{SERIES_A}/instances")),
+        6
+    );
+    assert_eq!(count(&format!("studies/{STUDY}/instances")), 9);
+    assert_eq!(count("instances?limit=4&offset=7"), 2);
+    assert_eq!(count(&format!("instances?SeriesInstanceUID={SERIES_B}")), 3);
+    assert_eq!(q("carol", "studies").0, 404);
+    let r = send(
+        "GET",
+        &url(&lab, &lab.other, "studies"),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(r.json(), Value::Array(Vec::new()));
+    let r = send(
+        "GET",
+        &url(&lab, &lab.other, &format!("studies/{STUDY}/series")),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(r.status, 404);
+
     // Asking for something WADO does not serve: 406.
     let r = send(
         "GET",
@@ -619,6 +684,80 @@ fn answers_as_orthanc_does() {
                     theirs.contains_key(tag),
                     "{rest}: {sop}: only Patina has {tag}"
                 );
+            }
+        }
+    }
+
+    // Searches: the same results, with the same values where both answer.
+    for rest in [
+        "studies".to_owned(),
+        "studies?PatientName=phan*".to_owned(),
+        "studies?PatientID=nobody".to_owned(),
+        "studies?StudyDate=20261201-20261231".to_owned(),
+        "studies?ModalitiesInStudy=CT".to_owned(),
+        "series?Modality=CT".to_owned(),
+        format!("studies/{STUDY}/series?SeriesNumber=2"),
+        format!("studies/{STUDY}/series/{SERIES_A}/instances"),
+        format!("instances?SeriesInstanceUID={SERIES_B}"),
+    ] {
+        let ours = send(
+            "GET",
+            &url(&lab, &lab.project, &rest),
+            Some(&alice),
+            None,
+            None,
+        );
+        let theirs = send(
+            "GET",
+            &format!("{orthanc}/dicom-web/{rest}"),
+            None,
+            None,
+            None,
+        );
+        assert_eq!(ours.status, 200, "{rest}");
+        assert!(
+            theirs.status == 200 || theirs.status == 204,
+            "{rest}: Orthanc {}",
+            theirs.status
+        );
+        let key = |m: &Value| {
+            format!(
+                "{}/{}/{}",
+                first(m, "0020000D"),
+                first(m, "0020000E"),
+                first(m, "00080018")
+            )
+        };
+        let by_key = |v: Value, only_ours: bool| -> BTreeMap<String, BTreeMap<String, Value>> {
+            v.as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|m| only_ours || first(m, "0020000D") == STUDY)
+                .map(|m| {
+                    let attrs = m
+                        .as_object()
+                        .unwrap()
+                        .iter()
+                        .filter(|(t, a)| *t != "00081190" && a.get("Value").is_some())
+                        .map(|(t, a)| (t.clone(), as_numbers(a.clone())))
+                        .collect();
+                    (key(&m), attrs)
+                })
+                .collect()
+        };
+        let a = by_key(ours.json(), true);
+        let b = by_key(theirs.json(), false);
+        assert_eq!(
+            a.keys().collect::<Vec<_>>(),
+            b.keys().collect::<Vec<_>>(),
+            "{rest}: results"
+        );
+        for (k, theirs) in &b {
+            for (tag, value) in theirs {
+                if let Some(ours) = a[k].get(tag) {
+                    assert_eq!(ours, value, "{rest}: {k} {tag}");
+                }
             }
         }
     }

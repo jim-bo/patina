@@ -412,11 +412,8 @@ fn register(r: &mut Registry) {
                 }
                 d.select(i);
                 let c = i.map(|i| d.centroid(i));
-                if let (Some(c), true) = (c, args["center"].as_bool().unwrap_or(false))
-                    && let Some(mut vp) = v.viewport()
-                {
-                    vp.center = Vec2::new(f64::from(c[0]), f64::from(c[1]));
-                    v.set_viewport(vp);
+                if let (Some(c), true) = (c, args["center"].as_bool().unwrap_or(false)) {
+                    v.look_at(Vec2::new(f64::from(c[0]), f64::from(c[1])));
                 }
                 Ok(json!({ "selected": i }))
             },

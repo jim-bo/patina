@@ -350,3 +350,62 @@ fn a_slide_opens_on_the_whole_canvas_with_panels_collapsed() {
     assert!(c2[2] < c[2] - 100.0, "the panel did not open: {c2:?}");
     assert_fitted(&st);
 }
+
+/// `view.insets` says which edges a page's own panels cover: the slide
+/// fits, and an annotation is shown, in the part left over.
+#[test]
+fn insets_keep_the_view_clear_of_a_pages_panels() {
+    let mut h = harness(StartOptions {
+        panels_collapsed: true,
+        ..demo()
+    });
+    settle(&mut h);
+    let run = |h: &mut Harness<'_, ViewerApp>, id: &str, args: serde_json::Value| {
+        h.state_mut().automate(Cmd::Run(id.into(), args));
+        settle(h);
+        h.state().state_json()
+    };
+    // Where a slide point lands on screen.
+    let at = |st: &serde_json::Value, p: [f64; 2]| {
+        let c: Vec<f64> = serde_json::from_value(st["canvas"].clone()).unwrap();
+        let m: Vec<f64> = serde_json::from_value(st["center"].clone()).unwrap();
+        let z = st["zoom"].as_f64().unwrap();
+        [
+            (c[0] + c[2]) / 2.0 + (p[0] - m[0]) * z,
+            (c[1] + c[3]) / 2.0 + (p[1] - m[1]) * z,
+        ]
+    };
+    let st = run(
+        &mut h,
+        "view.insets",
+        serde_json::json!({"left": 300, "bottom": 120}),
+    );
+    let c: Vec<f64> = serde_json::from_value(st["canvas"].clone()).unwrap();
+    let mid = [(c[0] + 300.0 + c[2]) / 2.0, (c[1] + c[3] - 120.0) / 2.0];
+    let (w, hgt) = (
+        st["width"].as_f64().unwrap(),
+        st["height"].as_f64().unwrap(),
+    );
+    // Still at its opening fit, the slide moves to the clear part.
+    let p = at(&st, [w / 2.0, hgt / 2.0]);
+    assert!(
+        (p[0] - mid[0]).abs() < 1.0 && (p[1] - mid[1]).abs() < 1.0,
+        "{p:?} {mid:?}"
+    );
+    let left = at(&st, [0.0, 0.0])[0];
+    assert!(left >= c[0] + 300.0 - 1.0, "under the panel: {left}");
+    // A region goes there too.
+    let st = run(
+        &mut h,
+        "view.set",
+        serde_json::json!({"region": [100, 100, 500, 400]}),
+    );
+    let p = at(&st, [300.0, 250.0]);
+    assert!(
+        (p[0] - mid[0]).abs() < 1.0 && (p[1] - mid[1]).abs() < 1.0,
+        "{p:?} {mid:?}"
+    );
+    // Left out again, nothing is covered.
+    let st = run(&mut h, "view.insets", serde_json::json!({}));
+    assert_eq!(st["clear"], st["canvas"]);
+}

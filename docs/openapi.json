@@ -2527,6 +2527,259 @@
         }
       }
     },
+    "/api/v1/worker/claim": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: take the oldest queued job on data this worker reaches",
+        "operationId": "claim",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Claim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/jobs/{id}/report": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: report progress on a claimed job; says whether to stop",
+        "operationId": "report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Report"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/jobs/{id}/detections": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: send a detection job's results, which finishes it",
+        "operationId": "detections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The worker's name, as it claimed the job",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "u-int8",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not detections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/jobs/{id}/fail": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: say a claimed job failed (or stopped, with error \"cancelled\")",
+        "operationId": "fail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Fail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/phi/check": {
       "post": {
         "tags": [
@@ -11035,6 +11288,78 @@
       }
     },
     "/api/v1/projects/{p}/dicomweb/studies": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search the project's studies (QIDO-RS)",
+        "operationId": "search_studies",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching studies in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "dicom"
@@ -11691,6 +12016,412 @@
         "responses": {
           "200": {
             "description": "DICOM JSON (application/dicom+json), one object per instance"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or study",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/series": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search series across the project's studies (QIDO-RS)",
+        "operationId": "search_all_series",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching series in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search a study's series (QIDO-RS)",
+        "operationId": "search_study_series",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching series in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or study",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/instances": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search instances across the project's studies (QIDO-RS)",
+        "operationId": "search_all_instances",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching instances in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/instances": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search a study's instances (QIDO-RS)",
+        "operationId": "search_study_instances",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching instances in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or study",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search a series' instances (QIDO-RS)",
+        "operationId": "search_series_instances",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching instances in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "description": "Not signed in",
@@ -12529,6 +13260,41 @@
           }
         }
       },
+      "Claim": {
+        "type": "object",
+        "required": [
+          "locations"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The storage locations the worker reaches."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The job kinds it runs; empty for any."
+          },
+          "detectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The detectors it has; empty for any."
+          }
+        }
+      },
       "Contrast": {
         "type": "string",
         "description": "How multichannel intensities become brightness.",
@@ -12855,6 +13621,23 @@
           }
         }
       },
+      "Fail": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
       "FileEntry": {
         "type": "object",
         "required": [
@@ -13142,7 +13925,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`queued`, `running`, `cancelling`, `done`, `failed` or `cancelled`."
+            "description": "`queued`, `running`, `cancelling`, `done`, `failed` or `cancelled`.\nA job the server was running when it stopped is `failed` with an\nerror that says so, unless it could be started again."
           },
           "user": {
             "type": "string",
@@ -13219,6 +14002,20 @@
               "string",
               "null"
             ]
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The storage location the job's slide is in, when it is in one."
+          },
+          "worker": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The worker running it, when a worker near the data runs it rather\nthan the server."
           }
         }
       },
@@ -13466,6 +14263,13 @@
               "$ref": "#/components/schemas/TaskItem"
             },
             "description": "Person steps of other workflows (slide QC, ...) waiting on this\nperson, one per slide and step ([`crate::workflow::my_tasks`])."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotesItem"
+            },
+            "description": "Slides with agent findings to review or questions to answer\n([`notes_items`])."
           }
         }
       },
@@ -13685,6 +14489,41 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "NotesItem": {
+        "type": "object",
+        "description": "A slide whose agent notes wait for the person: findings to review or\nquestions to answer (Phase 15).",
+        "required": [
+          "project",
+          "project_name",
+          "slide",
+          "slide_name",
+          "notes"
+        ],
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "slide": {
+            "type": "string"
+          },
+          "slide_name": {
+            "type": "string"
+          },
+          "case": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The slide's case, when it has one."
+          },
+          "notes": {
+            "$ref": "#/components/schemas/Tally"
           }
         }
       },
@@ -14515,6 +15354,31 @@
                 }
               ]
             }
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -15685,6 +16549,14 @@
             "description": "Sessions still running (live or paused).",
             "default": 0,
             "minimum": 0
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts the agents acted for whose findings or questions\nwait: their My work lists the slide.",
+            "default": []
           }
         }
       },
@@ -16181,7 +17053,7 @@
     },
     {
       "name": "dicom",
-      "description": "Radiology studies over DICOMweb: store (STOW-RS) and retrieve (WADO-RS)"
+      "description": "Radiology studies over DICOMweb: store (STOW-RS), search (QIDO-RS) and retrieve (WADO-RS)"
     },
     {
       "name": "audit",
