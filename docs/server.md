@@ -166,7 +166,8 @@ groups, the project index, images and their links to project slides, annotation
 history, slide flags and the audit log)
 and `projects/`, one Patina project file per project, the same SQLite format
 the desktop app writes. Slide files stay where they are; members may add
-slides only from the `--slides` folders (administrators from anywhere the
+slides only from the `--slides` folders and the storage locations set up in
+`server.toml` ([storage.md](storage.md)) (administrators from anywhere the
 server can read), and the server opens each one when it is added. Clients
 see a slide's URL on the server, never its path. Deleted projects move to
 `trash/`.

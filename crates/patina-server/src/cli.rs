@@ -710,6 +710,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
     }
     let publishing = a.rest.first().map(String::as_str) == Some("publish-static");
     let mut file = settings(&a, &data)?;
+    patina_slide::locations::set(file.locations()?);
     // One name for the server: `--name` and `[site] name` default to
     // each other, so the pages and the apps agree unless both are set.
     let name = a

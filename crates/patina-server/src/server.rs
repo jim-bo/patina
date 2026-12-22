@@ -821,6 +821,13 @@ impl Server {
         {
             return Ok(());
         }
+        // A storage location set up in server.toml is open to members, as
+        // the --slides folders are; resolving refuses paths that climb out.
+        if patina_slide::locations::is_location_url(uri) {
+            return patina_slide::locations::resolve(uri)
+                .map(|_| ())
+                .map_err(|e| ApiError::forbidden(e.to_string()));
+        }
         let p = Path::new(uri)
             .canonicalize()
             .map_err(|e| ApiError::bad(format!("{uri}: {e}")))?;
@@ -3901,18 +3908,48 @@ pub(crate) async fn list_files(
         return Ok(Json(Vec::new()));
     }
     let Some(dir) = q.dir else {
+        let folders = st.cfg.slide_roots.iter().map(|r| FileEntry {
+            name: r.display().to_string(),
+            path: r.display().to_string(),
+            dir: true,
+        });
+        // Then the storage locations, by their description when they have one.
+        let locations = patina_slide::locations::all()
+            .into_iter()
+            .map(|l| FileEntry {
+                name: l.description.clone().unwrap_or_else(|| l.name.clone()),
+                path: format!("{}{}/", patina_slide::locations::SCHEME, l.name),
+                dir: true,
+            });
+        return Ok(Json(folders.chain(locations).collect()));
+    };
+    if patina_slide::locations::is_location_url(&dir) {
+        let list = tokio::task::spawn_blocking(move || patina_slide::locations::list(&dir))
+            .await
+            .map_err(|e| ApiError::bad(e.to_string()))?
+            .map_err(|e| ApiError::bad(e.to_string()))?;
+        let exts = patina_slide::supported_extensions();
         return Ok(Json(
-            st.cfg
-                .slide_roots
-                .iter()
-                .map(|r| FileEntry {
-                    name: r.display().to_string(),
-                    path: r.display().to_string(),
-                    dir: true,
+            list.into_iter()
+                .filter(|e| {
+                    e.dir || {
+                        let ext = e.name.rsplit_once('.').map(|(_, x)| x.to_lowercase());
+                        ext.is_some_and(|x| exts.contains(&x.as_str()))
+                    }
+                })
+                .map(|e| FileEntry {
+                    // OME-Zarr "files" are folders; show them as slides.
+                    dir: e.dir && !e.name.to_lowercase().ends_with(".zarr"),
+                    path: if e.dir && e.name.to_lowercase().ends_with(".zarr") {
+                        e.url.trim_end_matches('/').to_owned()
+                    } else {
+                        e.url
+                    },
+                    name: e.name,
                 })
                 .collect(),
         ));
-    };
+    }
     st.check_slide_path(&c.user, &dir)?;
     let mut out = Vec::new();
     for e in std::fs::read_dir(&dir).map_err(|e| ApiError::bad(format!("{dir}: {e}")))? {

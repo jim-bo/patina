@@ -25,6 +25,11 @@ zstd = "0.13"
 j2k = "0.13.1"
 j2k-core = "0.13.1"
 roxmltree = "0.21"
+# Storage locations: settings and SigV4 signing for S3-compatible stores.
+toml = "1"
+serde.workspace = true
+hmac = "0.12"
+sha2 = "0.10"
 # Streaming slides from S3, GCS and HTTPS with range requests.
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
@@ -33,8 +38,6 @@ pollster.workspace = true
 tempfile = "3"
 jpeg-encoder = "0.6"
 image = { version = "0.25", default-features = false, features = ["png"] }
-sha2 = "0.10"
-serde.workspace = true
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support", "html_reports"] }
 
 [[bench]]

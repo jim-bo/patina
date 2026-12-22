@@ -27,8 +27,10 @@ use std::sync::Arc;
 use patina_core::{PatinaError, Result, TileSource};
 
 mod dicom;
+pub mod locations;
 mod ome_tiff;
 mod ome_zarr;
+pub mod sigv4;
 pub mod source;
 pub mod stream;
 mod tiff;
@@ -56,6 +58,9 @@ pub fn supported_extensions() -> &'static [&'static str] {
 /// Open a slide file with the default backend.
 pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
     let path = path.as_ref();
+    if let Some(url) = path.to_str().filter(|s| locations::is_location_url(s)) {
+        return open_url(url);
+    }
     if let Some(url) = path.to_str().filter(|s| is_stream_url(s)) {
         return open_url(url);
     }
@@ -103,6 +108,13 @@ fn damaged(path: &Path, e: PatinaError) -> PatinaError {
 /// holding one DICOM series (as the Imaging Data Commons keeps them): its
 /// `.dcm` files are the pyramid levels and associated images.
 pub fn open_url(url: &str) -> Result<Arc<dyn TileSource>> {
+    if locations::is_location_url(url) {
+        // A slide in a shared folder is a file; one in a bucket streams.
+        if let locations::Resolved::File(p) = locations::resolve(url)? {
+            return open(p);
+        }
+        return open_source(Arc::new(HttpSource::open(url)?));
+    }
     if url.ends_with('/') {
         return open_dicom_folder(url);
     }
