@@ -1,0 +1,220 @@
+//! Clean channel names in the app: a slide with ORION's published channel
+//! names keeps them until a person takes the clean ones, then shows CD68
+//! for `06_CD68_Argo535`, finds its cell table's measurements, and can go
+//! back.
+
+mod common;
+
+use egui_kittest::kittest::Queryable;
+use egui_kittest::{Harness, SnapshotOptions};
+use patina_app::{Source, StartOptions, ViewerApp};
+use serde_json::{Value, json};
+
+const SIZE: egui::Vec2 = egui::vec2(1280.0, 900.0);
+
+/// ORION's channel names as the OME-TIFF has them.
+const ORION: [&str; 19] = [
+    "01_Hoechst",
+    "AF1",
+    "04_CD31_Argo515",
+    "05_CD45_Argo555L",
+    "06_CD68_Argo535",
+    "07_Blank_Argo550",
+    "08_CD4_Argo572",
+    "09_FOXP3_Argo584",
+    "10_CD8a_Argo602",
+    "11_CD45RO_Argo624",
+    "12_CD20_Argo660L",
+    "13_PD-L1_Argo662",
+    "14_CD3e_Argo686",
+    "15_CD163_Argo706",
+    "16_E-Cadherin_Argo730",
+    "17_PD-1_Argo760",
+    "18_Ki-67_Argo795",
+    "19_Pan-CK_Argo845",
+    "20_SMA_Argo875",
+];
+
+fn orion(path: &std::path::Path) {
+    let (w, h) = (512u32, 512u32);
+    let channels: Vec<(&str, Vec<u8>)> = ORION
+        .iter()
+        .enumerate()
+        .map(|(k, n)| {
+            let px = (0..w * h)
+                .map(|i| {
+                    let (x, y) = ((i % w) as usize, (i / w) as usize);
+                    let on = (x / 32 + y / 32 * 3 + k) % 7 == 0;
+                    if on { 200 } else { (x + y + k) as u8 % 12 }
+                })
+                .collect();
+            (*n, px)
+        })
+        .collect();
+    patina_phi::synth::multiplex_ome_tiff(path, w, h, &channels, 0.5).unwrap();
+}
+
+fn settle(h: &mut Harness<'_, ViewerApp>) {
+    for _ in 0..6000 {
+        h.step();
+        if h.state().is_settled() && !h.state().automation_busy() {
+            h.run_steps(4);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("viewer did not settle: {}", h.state().state_json());
+}
+
+fn by(h: &mut Harness<'_, ViewerApp>, who: Source, id: &str, args: Value) -> Result<Value, String> {
+    let r = h.state_mut().invoke(id, &args, who);
+    settle(h);
+    r
+}
+
+fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
+    by(h, Source::User, id, args).unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+fn names(h: &Harness<'_, ViewerApp>) -> Vec<String> {
+    h.state().state_json()["channels"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no channels: {}", h.state().state_json()))
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
+    if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
+        let opts = SnapshotOptions::new()
+            .threshold(2.0)
+            .max_failed_pixels((SIZE.x * SIZE.y * 0.002) as usize);
+        h.snapshot_options(name, &opts);
+    } else {
+        let _ = h.render();
+    }
+}
+
+#[test]
+fn clean_names_are_offered_taken_and_given_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<std::path::PathBuf> = ["a", "b"]
+        .iter()
+        .map(|n| dir.path().join(format!("{n}.ome.tif")))
+        .collect();
+    files.iter().for_each(|f| orion(f));
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(SIZE)
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, options));
+    settle(&mut h);
+    run(&mut h, "project.new", json!({"name": "ORION"}));
+    let added = run(&mut h, "project.add-slides", json!({"paths": files}));
+    let ids: Vec<String> = added["slides"]
+        .as_array()
+        .or(added["ids"].as_array())
+        .unwrap_or_else(|| panic!("{added}"))
+        .iter()
+        .map(|s| s.as_str().or(s["id"].as_str()).unwrap().to_owned())
+        .collect();
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    assert_eq!(names(&h), ORION, "nothing changes by itself");
+
+    // An agent may look, not take.
+    let p = by(&mut h, Source::Agent, "channels.clean-names", json!({})).unwrap();
+    assert_eq!(p["state"], "offered", "{p}");
+    assert_eq!(p["slides"], 2, "{p}");
+    assert_eq!(p["channels"][4]["label"], "CD68");
+    assert_eq!(p["groups"][2]["published"], "Immune 2");
+    let e = by(
+        &mut h,
+        Source::Agent,
+        "channels.clean-names",
+        json!({"action": "apply"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("a person's"), "{e}");
+
+    // A person reads them side by side and takes them for both slides.
+    run(&mut h, "channels.save-view", json!({"name": "Mine"}));
+    h.get_by_label("Review…").click();
+    settle(&mut h);
+    snapshot(&mut h, "clean_names_window");
+    h.get_by_label("Use clean names on 2 slides").click();
+    settle(&mut h);
+    let now = names(&h);
+    assert_eq!(now[4], "CD68");
+    assert_eq!(now[12], "CD3");
+    assert_eq!(now[5], "Blank (Argo 550)");
+    let v = run(&mut h, "channels.views", json!({}));
+    let views: Vec<&str> = v["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        views.contains(&"Macrophages") && views.contains(&"Mine"),
+        "{views:?}"
+    );
+    let shown = run(&mut h, "channels.view", json!({"name": "Macrophages"}));
+    assert_eq!(
+        shown["shown"],
+        json!(["Hoechst", "CD68", "PD-L1", "CD163", "Ki-67"])
+    );
+    snapshot(&mut h, "clean_names_on");
+    let m = run(&mut h, "multiplex.markers", json!({}));
+    assert_eq!(m["markers"][4]["about"]["dye"], "ArgoFluor 535", "{m}");
+    assert_eq!(m["nuclear_channel"], 0);
+
+    // The other slide has them too, and both keep them when opened again.
+    run(&mut h, "project.open-slide", json!({"slide": ids[1]}));
+    assert_eq!(names(&h)[4], "CD68");
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    assert_eq!(names(&h)[4], "CD68");
+
+    // Back to the published names, for this slide only.
+    let r = run(&mut h, "channels.clean-names", json!({"action": "remove"}));
+    assert_eq!(r["state"], "offered", "{r}");
+    assert_eq!(names(&h), ORION);
+    let v = run(&mut h, "channels.views", json!({}));
+    let views = v.to_string();
+    assert!(
+        views.contains("Immune 2") && views.contains("Mine"),
+        "{views}"
+    );
+    assert!(!views.contains("Checkpoint"), "{views}");
+    run(&mut h, "project.open-slide", json!({"slide": ids[1]}));
+    assert_eq!(
+        names(&h)[4],
+        "CD68",
+        "the other slide keeps its clean names"
+    );
+
+    // A slide in a comparison pane follows too, and its own next save does
+    // not put the old views back.
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 2}));
+    run(&mut h, "compare.open", json!({"pane": 1, "slide": ids[1]}));
+    let beside =
+        |h: &mut Harness<'_, ViewerApp>| run(h, "channels.views", json!({"pane": 1})).to_string();
+    assert!(beside(&mut h).contains("Checkpoint"));
+    run(
+        &mut h,
+        "channels.clean-names",
+        json!({"action": "remove", "slides": "project"}),
+    );
+    assert!(!beside(&mut h).contains("Checkpoint"));
+    run(&mut h, "image.min-max-range", json!({"pane": 1}));
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
+    run(&mut h, "project.open-slide", json!({"slide": ids[1]}));
+    assert_eq!(names(&h), ORION);
+    let v = run(&mut h, "channels.views", json!({})).to_string();
+    assert!(!v.contains("Checkpoint"), "{v}");
+}

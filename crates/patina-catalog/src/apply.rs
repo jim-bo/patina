@@ -338,8 +338,48 @@ fn ucum(unit: &str) -> String {
     }
 }
 
+/// Put a dataset's mapping (clean channel names and groups, see
+/// [`patina_core::mapping`]) on slides just added. A slide that already has
+/// published views was loaded before the mapping, or its mapping was taken
+/// off: it stays as it is until someone takes the clean names.
+fn mapping_onto(
+    store: &dyn ProjectStore,
+    p: &patina_core::project::ProjectId,
+    m: &patina_core::mapping::Mapping,
+    slides: &[&String],
+) -> Value {
+    let (mut done, mut kept) = (0usize, 0usize);
+    let mut failed = Vec::new();
+    for sid in slides {
+        let r = pollster::block_on(async {
+            let has = store
+                .load_display(p, sid)
+                .await?
+                .is_some_and(|d| !d.views.is_empty());
+            if !has {
+                m.put_on(store, p, std::slice::from_ref(*sid)).await?;
+            }
+            Ok::<bool, patina_core::PatinaError>(has)
+        });
+        match r {
+            Ok(true) => kept += 1,
+            Ok(false) => done += 1,
+            Err(e) => failed.push(json!({"slide": sid, "error": e.to_string()})),
+        }
+    }
+    json!({
+        "from": format!("mapping:{}", m.dataset),
+        "views": m.groups.iter().map(|g| g.name.clone()).collect::<Vec<_>>(),
+        "channels": m.channels.len(),
+        "slides": done,
+        "unchanged": kept,
+        "failed": failed,
+    })
+}
+
 /// Put the dataset's channel views (see [`crate::Views`]) on project
-/// slides, given as (project slide id, slide name in the lock): the
+/// slides, given as (project slide id, slide name in the lock). A dataset
+/// with a mapping gets its clean channel names and groups; for others the
 /// Minerva story is read once and its groups saved with each matching
 /// slide's display settings, replacing views from the same story and
 /// keeping the rest of the display. None when the dataset has no views or
@@ -366,6 +406,11 @@ pub fn views_onto(
     if todo.is_empty() {
         return None;
     }
+    // The dataset's own mapping knows the channels and has better group
+    // names, checked by a person; nothing needs fetching then.
+    if let Some(m) = patina_core::mapping::for_dataset(&entry.id, &entry.version) {
+        return Some(mapping_onto(store, p, m, &todo));
+    }
     let views = crate::resolve::get_text(&crate::resolve::agent(), &spec.minerva, 8 << 20)
         .and_then(|t| patina_core::minerva_views(&t, &spec.minerva));
     let views = match views {
@@ -376,11 +421,7 @@ pub fn views_onto(
     let mut failed = Vec::new();
     for sid in todo {
         let r = pollster::block_on(store.load_display(p, sid)).and_then(|d| {
-            let mut d = d.unwrap_or(patina_core::DisplaySettings {
-                adjust: patina_core::DisplayAdjust::IDENTITY,
-                channels: Vec::new(),
-                views: Vec::new(),
-            });
+            let mut d = d.unwrap_or_default();
             d.views.retain(|v| v.source != spec.minerva);
             d.views.extend(views.iter().cloned());
             pollster::block_on(store.save_display(p, std::slice::from_ref(sid), Some(&d)))

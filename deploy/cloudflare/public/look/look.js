@@ -202,6 +202,19 @@ export function isMarker(name, marker) {
     .some((p) => p === m || (m === "autofluorescence" && /^af\d*$/.test(p)));
 }
 
+/** The channel names people see: a dataset's mapping, kept with the slide
+ * (patina-core's mapping), gives published names (`06_CD68_Argo535`) their
+ * clean ones (CD68). Names it does not know, or a slide without one, stay
+ * as published. */
+export function cleanNames(slide, names) {
+  const kv = (slide?.metadata ?? []).find((m) => m.source === "mapping" && m.key === "Channel mapping");
+  let cards = [];
+  try {
+    cards = JSON.parse(kv?.value ?? "{}").channels ?? [];
+  } catch {}
+  return names.map((n) => cards.find((c) => c.published === n)?.label || n);
+}
+
 /** A saved channel view (`{name, channels: [{marker, color}]}`) as a look
  * for an image with channels `names`, with each channel's range from the
  * slide's saved display when it has one, else from `fallback` (a look whose

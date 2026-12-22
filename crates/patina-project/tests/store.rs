@@ -265,6 +265,7 @@ fn everything_survives_closing_and_reopening() {
                     color: [0, 0, 255],
                 }],
                 source: "https://example.test/story".into(),
+                ..Default::default()
             }],
         };
         block_on(store.save_display(&p, std::slice::from_ref(&id), Some(&settings))).unwrap();

@@ -112,6 +112,8 @@ range reads instead of hosting any data. [catalog.md](catalog.md) documents
 what is built of it (13a and the first part of 13b): catalog schema 1, lock
 files, `patina catalog`, the `catalog.*` commands, the Data catalog screen
 (search with facets) and slide streaming from S3 with a disk block cache.
+[mappings.md](mappings.md) describes the files that turn published channel names
+and groups into clean ones.
 
 ## QuPath
 

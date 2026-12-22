@@ -802,6 +802,38 @@ impl State {
         }
     }
 
+    /// Names and views of the slides beside or over the main one, read
+    /// again after they changed in the store: a pane keeping the old views
+    /// would put them back at its next save.
+    pub(super) fn refresh_pane_names(&mut self, changed: &[String]) {
+        let Some(p) = &self.project else { return };
+        let read = |id: &String| {
+            let rec = block_on(p.store.get_slide(&p.id, id)).ok()?;
+            let views = block_on(p.store.load_display(&p.id, id))
+                .ok()?
+                .map(|d| d.views)
+                .unwrap_or_default();
+            Some((rec, views))
+        };
+        for pane in self.compare.panes.iter_mut().flatten() {
+            if pane.project == p.id
+                && changed.contains(&pane.slide_id)
+                && let Some((rec, views)) = read(&pane.slide_id)
+            {
+                pane.slide.apply_record(&rec);
+                pane.slide.views = views;
+                pane.saved = Some(pane.display_settings());
+            }
+        }
+        if let Some(ov) = &mut self.compare.overlay
+            && changed.contains(&ov.slide_id)
+            && let Some((rec, views)) = read(&ov.slide_id)
+        {
+            ov.slide.apply_record(&rec);
+            ov.slide.views = views;
+        }
+    }
+
     /// Save display changes made to the panes' slides, a second after the
     /// last one unless `force`. The main slide's are saved with it.
     pub(super) fn save_pane_displays(&mut self, now: f64, force: bool) {
@@ -821,8 +853,11 @@ impl State {
                 .saved
                 .as_ref()
                 .map_or(DisplayAdjust::IDENTITY, |s| s.adjust);
+            let saved_views = pane.saved.as_ref().map(|s| &s.views[..]);
             if Some(&d) == pane.saved.as_ref()
-                || !(pane.slide.displays_edited || d.adjust != adjusted)
+                || !(pane.slide.displays_edited
+                    || d.adjust != adjusted
+                    || d.views != saved_views.unwrap_or_default())
             {
                 pane.dirty_since = None;
                 continue;

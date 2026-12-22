@@ -248,6 +248,11 @@ pub trait Viewer {
     fn set_channel_views(&mut self, _views: Vec<patina_core::ChannelView>) -> Result<(), String> {
         Err("channel views are not available here".into())
     }
+    /// Clean channel names from the dataset's mapping: `preview`, `apply` or
+    /// `remove`, on the open slide or the project's like it.
+    fn clean_names(&mut self, _action: &str, _project: bool) -> CommandResult {
+        Err("clean channel names are not available here".into())
+    }
     /// Intensity statistics per channel, once they have been read from a
     /// low-resolution level. `None` while loading and for RGB slides.
     fn channel_stats(&self) -> Option<Vec<ChannelStats>>;

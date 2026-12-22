@@ -1146,7 +1146,7 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                 format!("{}, {}", short_number(x), short_number(y))
             }
         });
-        p.ui.channel_names = s.channel_names.join(", ");
+        p.ui.channel_names = s.shown_channel_names().join(", ");
     }
     ui.horizontal(|ui| {
         ui.heading("Slide");
@@ -1256,7 +1256,8 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                     );
                     if r.lost_focus() {
                         let names = split_commas(&p.ui.channel_names);
-                        if names != s.channel_names && names.len() == s.channel_names.len() {
+                        if names != s.shown_channel_names() && names.len() == s.channel_names.len()
+                        {
                             pending.push((
                                 "project.update-slide",
                                 json!({ "slide": id, "channel_names": names }),
@@ -1429,8 +1430,9 @@ fn kv_section(
             .striped(true)
             .show(ui, |ui| {
                 for kv in &s.metadata {
-                    // The whole PHI report is shown in the review panel.
-                    if kv.key == patina_core::KEY_PHI_REPORT {
+                    // The PHI report is shown in the review panel, a
+                    // channel mapping on the channels.
+                    if patina_core::project::is_internal_key(&kv.key) {
                         continue;
                     }
                     ui.add(egui::Label::new(&kv.key).truncate());

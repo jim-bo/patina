@@ -30,6 +30,26 @@
     run("channels.views", { pane }).then((r) => (views = r.views ?? [])).catch(() => (views = []));
   });
 
+  // Clean names from the dataset's mapping: published and clean side by
+  // side, before anyone takes them, and the way back.
+  let names = $state(null);
+  let dialog = $state();
+  const NOTE = { offered: "Cleaner names are available.", update: "Newer names are available.", on: "Clean names, with sources." };
+  const clean = $derived(display?.clean_names);
+  const mayChange = $derived(!!clean?.may_change);
+  async function review() {
+    names = await act("channels.clean-names");
+    if (names) dialog.showModal();
+  }
+  async function take(slides) {
+    dialog.close();
+    await act("channels.clean-names", { action: names.state === "on" ? "remove" : "apply", slides });
+  }
+  const about = (c) => [c.name, ...(c.about ?? [])].join("\n");
+  const viewTip = (v) => v.fits
+    ? [v.markers.join(", "), v.about, v.published && v.published !== v.name ? `Published as ${v.published}` : ""].filter(Boolean).join("\n")
+    : `This slide lacks ${v.missing.join(", ")}`;
+
   // Sliders send at most one command per frame while dragged.
   const waiting = new Map();
   function soon(key, f) {
@@ -53,9 +73,11 @@
 </script>
 {#if !display}<p class="empty">Open a slide to change how it looks.</p>
 {:else if channels.length}
+  {#snippet line(label)}<div class="line wrap"><small>{NOTE[clean.state]}</small><button class="quiet" onclick={review}>{label}</button></div>{/snippet}
+  {#if clean && clean.state !== "on" && mayChange}{@render line("Review…")}{/if}
   {#if showViews && views.length}
     <div class="chips views" role="group" aria-label="Saved views">
-      {#each views as v (v.name)}<button aria-pressed={v.shown} disabled={!v.fits} title={v.fits ? v.markers.join(", ") : `This slide lacks ${v.missing.join(", ")}`} onclick={() => change("channels.view", { name: v.name })}>{v.name}</button>{/each}
+      {#each views as v (v.name)}<button aria-pressed={v.shown} disabled={!v.fits} title={viewTip(v)} onclick={() => change("channels.view", { name: v.name })}>{v.name}</button>{/each}
     </div>
   {/if}
   <ul class="channels">
@@ -63,7 +85,7 @@
       <li>
         <div class="line">
           <label class="colour" style:background={c.color} title="Change {c.name}'s colour"><input type="color" value={c.color} aria-label="{c.name} colour" onchange={(e) => set(c, { color: e.currentTarget.value })} /></label>
-          <strong title={c.name}>{c.name}</strong><small>{fmt(c.min)} – {fmt(c.max)}</small>
+          <strong title={about(c)}>{c.name}</strong><small>{fmt(c.min)} – {fmt(c.max)}</small>
           <button class="quiet" title="Set {c.name}'s range automatically" onclick={() => set(c, { range: "auto" })}>Auto</button>
           <button class="icon" aria-label="Hide {c.name}" title="Hide {c.name}" onclick={() => set(c, { visible: false })}><Icon name="eye" /></button>
         </div>
@@ -76,7 +98,7 @@
   </ul>
   {#if off.length}
     <div class="chips add" role="group" aria-label="Show a channel">
-      {#each off as c (c.i)}<button title="Show {c.name}" onclick={() => set(c, { visible: true })}><i class="dot" style:background={c.color}></i>{c.name}</button>{/each}
+      {#each off as c (c.i)}<button title="Show {about(c)}" onclick={() => set(c, { visible: true })}><i class="dot" style:background={c.color}></i>{c.name}</button>{/each}
     </div>
   {/if}
   <div class="line wrap">
@@ -85,6 +107,31 @@
     <button class="quiet" title="Every channel: the whole pixel range" onclick={() => change("image.full-range")}>Full range</button>
     <button class="quiet" title="Default colours, all shown, Auto range" onclick={() => change("image.reset-channels")}>Reset</button>
   </div>
+  {#if clean?.state === "on"}{@render line("Details")}{/if}
+  <dialog class="names" bind:this={dialog} aria-label="Channel names" onclose={() => (names = null)}>
+    {#if names}
+      <h2>Channel names</h2>
+      <p>{names.state === "on" ? "These slides show clean names. The file keeps its own." : "Clean names for this dataset. The file keeps its own, and you can go back."}</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Published</th><th>Shown as</th><th>Dye</th><th>Shows</th></tr></thead>
+          <tbody>{#each names.channels as c (c.published)}<tr title={c.lines.join("\n")}><td>{c.published}</td><td><strong>{c.label}</strong>{#if c.dye}<small>{c.dye}</small>{/if}</td><td>{c.dye ?? ""}</td><td>{c.shows ?? ""}</td></tr>{/each}</tbody>
+        </table>
+        <h3>Views</h3>
+        <ul>{#each names.groups as g (g.name)}<li title={g.about}><strong>{g.name}</strong>{g.published ? (g.published === g.name ? "" : ` (was ${g.published})`) : " (new)"}: {g.markers.join(", ")}</li>{/each}</ul>
+        {#if names.panel}<h3>Why these markers</h3><p>{names.panel}</p>{/if}
+        <h3>Sources</h3>
+        <ul>{#each names.sources as s (s.text)}<li><a href={s.url} target="_blank" rel="noreferrer">{s.text}</a></li>{/each}</ul>
+      </div>
+      <div class="line wrap">
+        {#if mayChange}
+          <button class={names.state === "on" ? "quiet" : "primary"} onclick={() => take("open")}>{names.state === "on" ? "Use published names" : "Use clean names"}</button>
+          {#if names.slides > 1}<button class="quiet" onclick={() => take("project")}>On {names.slides} slides</button>{/if}
+        {/if}
+        <button class="quiet" onclick={() => dialog.close()}>Close</button>
+      </div>
+    {/if}
+  </dialog>
 {:else}
   <div class="adjust">
     {#each [["brightness", "Brightness", -1, 1], ["contrast", "Contrast", 0, 4], ["gamma", "Gamma", 0.1, 5]] as [k, n, lo, hi]}

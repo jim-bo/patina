@@ -68,7 +68,13 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
                 let on = p.shown_view == Some(v.name.as_str());
                 let markers: Vec<&str> = v.channels.iter().map(|c| c.marker.as_str()).collect();
                 let mut tip = format!("Show {}", markers.join(", "));
-                if !v.source.is_empty() {
+                if !v.about.is_empty() {
+                    tip.push_str(&format!("\n{}", v.about));
+                }
+                if !v.published.is_empty() && v.published != v.name {
+                    tip.push_str(&format!("\nPublished as {}", v.published));
+                }
+                if v.source.starts_with("http") {
                     tip.push_str(&format!("\nFrom {}", v.source));
                 }
                 if ui
@@ -135,7 +141,7 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
             {
                 let f = p.filter.to_lowercase();
                 for (d, info) in p.displays.iter_mut().zip(p.infos) {
-                    if info.name.to_lowercase().contains(&f) {
+                    if matches(info, &f) {
                         d.visible = true;
                     }
                 }
@@ -152,7 +158,7 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
     let filter = p.filter.to_lowercase();
     let (masks, markers): (Vec<usize>, Vec<usize>) = off
         .iter()
-        .filter(|&&i| filter.is_empty() || p.infos[i].name.to_lowercase().contains(&filter))
+        .filter(|&&i| matches(&p.infos[i], &filter))
         .partition(|&&i| patina_core::is_mask_channel(&p.infos[i].name));
     let mut chips = |ui: &mut egui::Ui, list: &[usize]| {
         ui.horizontal_wrapped(|ui| {
@@ -175,12 +181,27 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
     preset
 }
 
+/// Whether a channel fits the filter (lower case): by its name, or by its
+/// published name, dye or what it shows, from its card.
+fn matches(info: &ChannelInfo, filter: &str) -> bool {
+    let has = |s: &str| s.to_lowercase().contains(filter);
+    has(&info.name)
+        || info
+            .card
+            .as_ref()
+            .is_some_and(|k| has(&k.published) || has(&k.dye) || has(&k.shows))
+}
+
 fn channel_tip(i: usize, info: &ChannelInfo, what: &str) -> String {
     let mut tip = format!("Channel {}: {what}", i + 1);
     if i < 9 {
         tip += &format!(" (key {})", i + 1);
     }
-    if let Some(nm) = info.emission_nm {
+    if let Some(k) = &info.card {
+        for l in k.lines() {
+            tip += &format!("\n{l}");
+        }
+    } else if let Some(nm) = info.emission_nm {
         tip += &format!("\nEmission {nm:.0} nm");
     }
     tip

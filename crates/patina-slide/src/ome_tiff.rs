@@ -1083,6 +1083,7 @@ fn parse_image(
                     )
                 }),
                 color: n.and_then(|n| attr::<i64>(*n, "Color")).and_then(ome_color),
+                ..Default::default()
             }
         })
         .collect();

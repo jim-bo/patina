@@ -843,6 +843,8 @@ fn add_layer<H: CatalogHost>(
 pub(crate) fn views_message(v: &Value) -> String {
     match v["error"].as_str() {
         Some(e) => format!(", channel views not read ({e})"),
+        // Slides loaded before keep the names they had.
+        None if v["slides"] == 0 => String::new(),
         None => format!(
             ", with channel views ({}) on {} slides",
             v["views"]

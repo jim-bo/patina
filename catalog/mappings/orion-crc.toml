@@ -1,0 +1,330 @@
+# How Patina shows the Orion CRC images (Lin, Chen, Campton et al. 2023).
+#
+# All 41 immunofluorescence images name the same 19 channels (read from
+# every file's OME header, 2026-12-22), so one mapping covers them. Dyes,
+# wavelengths, antibodies and purposes are copied from the paper's
+# Supplementary Table 2. What each marker shows is in the authors' words
+# from their guided story for case CRC04, or that table where the story
+# does not say.
+#
+# Not copied: Supplementary Table 1 lists CD3 as a nuclear stain. CD3 is a
+# T cell surface protein, so that looks like a slip in the table.
+#
+# Merging a change to this file is how it is approved. The format is
+# described in docs/reference/mappings.md.
+schema = 1
+dataset = "orion-crc@2023.1"
+panel = "The authors chose markers of immune, epithelial and endothelial cells, of immune checkpoints and of cell state, to study the microenvironment and architecture of epithelial tumours and the normal tissue beside them."
+panel_evidence = ["paper"]
+
+[evidence.paper]
+text = "Lin, Chen, Campton et al., Nature Cancer 2023"
+url = "https://doi.org/10.1038/s43018-023-00576-1"
+
+[evidence.table-s2]
+text = "Lin, Chen, Campton et al., Nature Cancer 2023, Supplementary Table 2"
+url = "https://doi.org/10.1038/s43018-023-00576-1"
+
+[evidence.story-crc04]
+text = "The authors' guided story for case CRC04"
+url = "https://github.com/labsyspharm/orion-crc/blob/main/docs/minerva-story/P37_S32-CRC04/exhibit.json"
+
+[evidence.viewer]
+text = "The authors' viewer page for case CRC33"
+url = "https://labsyspharm.github.io/orion-crc/minerva/P37_S76_01-CRC33_01/index.html"
+
+[[channels]]
+source = "01_Hoechst"
+marker = "hoechst"
+role = "nuclear"
+number = 1
+dye = "Hoechst 33342"
+excitation_nm = 405
+emission_nm = 452
+target = "DNA"
+purpose = "Nuclear localization"
+shows = "DNA"
+evidence = ["table-s2"]
+
+[[channels]]
+source = "AF1"
+marker = "autofluorescence"
+role = "autofluorescence"
+excitation_nm = 445
+emission_nm = 485
+purpose = "Tissue architecture"
+shows = "Natural fluorescence of the tissue"
+evidence = ["table-s2"]
+
+[[channels]]
+source = "04_CD31_Argo515"
+marker = "cd31"
+number = 4
+dye = "ArgoFluor 515"
+excitation_nm = 470
+emission_nm = 513
+clone = "EPR3094"
+antibody = "RRID:AB_2922783"
+purpose = "Endothelium"
+shows = "Blood vessels (endothelium)"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "05_CD45_Argo555L"
+marker = "cd45"
+number = 5
+dye = "ArgoFluor 555L"
+excitation_nm = 470
+emission_nm = 560
+clone = "D9M8I"
+antibody = "RRID:AB_2922785"
+purpose = "Leukocyte"
+shows = "All immune cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "06_CD68_Argo535"
+marker = "cd68"
+number = 6
+dye = "ArgoFluor 535"
+excitation_nm = 520
+emission_nm = 540
+clone = "KP1 + C68/684"
+antibody = "RRID:AB_2922786"
+purpose = "Macrophage"
+shows = "Macrophages"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "07_Blank_Argo550"
+label = "Blank (Argo 550)"
+role = "blank"
+number = 7
+shows = "No marker: an empty channel"
+# The name says blank, and Supplementary Table 2 has no such channel.
+evidence = []
+
+[[channels]]
+source = "08_CD4_Argo572"
+marker = "cd4"
+number = 8
+dye = "ArgoFluor 572"
+excitation_nm = 555
+emission_nm = 572
+clone = "NIUG0"
+antibody = "RRID:AB_2922787"
+purpose = "T Helper"
+shows = "T-helper cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "09_FOXP3_Argo584"
+marker = "foxp3"
+number = 9
+dye = "ArgoFluor 584"
+excitation_nm = 555
+emission_nm = 586
+clone = "236A/E7"
+antibody = "RRID:AB_2922788"
+purpose = "T Regulatory"
+shows = "Naturally occurring T-regulatory cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "10_CD8a_Argo602"
+marker = "cd8"
+number = 10
+dye = "ArgoFluor 602"
+excitation_nm = 555
+emission_nm = 606
+target = "CD8a"
+clone = "AMC908"
+antibody = "RRID:AB_2922789"
+purpose = "T Cytotoxic"
+shows = "Cytotoxic T cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "11_CD45RO_Argo624"
+marker = "cd45ro"
+number = 11
+dye = "ArgoFluor 624"
+excitation_nm = 555
+emission_nm = 630
+clone = "UCHL1"
+antibody = "RRID:AB_2922790"
+purpose = "T Memory"
+shows = "Memory T cells"
+evidence = ["table-s2"]
+
+[[channels]]
+source = "12_CD20_Argo660L"
+marker = "cd20"
+number = 12
+dye = "ArgoFluor 660L"
+excitation_nm = 555
+emission_nm = 689
+clone = "L26"
+antibody = "RRID:AB_2922791"
+purpose = "B cell"
+shows = "B cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "13_PD-L1_Argo662"
+marker = "pd-l1"
+number = 13
+dye = "ArgoFluor 662"
+excitation_nm = 640
+emission_nm = 662
+clone = "E1L3N"
+antibody = "RRID:AB_2922792"
+purpose = "Immune Checkpoint"
+shows = "Immune checkpoint ligand"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "14_CD3e_Argo686"
+marker = "cd3"
+number = 14
+dye = "ArgoFluor 686"
+excitation_nm = 640
+emission_nm = 686
+target = "CD3e"
+clone = "D7A6E"
+antibody = "RRID:AB_2922793"
+purpose = "T cell"
+shows = "T cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "15_CD163_Argo706"
+marker = "cd163"
+number = 15
+dye = "ArgoFluor 706"
+excitation_nm = 640
+emission_nm = 706
+clone = "EPR14643"
+antibody = "RRID:AB_2922794"
+purpose = "Macrophage"
+shows = "Macrophages"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "16_E-Cadherin_Argo730"
+marker = "e-cadherin"
+number = 16
+dye = "ArgoFluor 730"
+excitation_nm = 640
+emission_nm = 732
+clone = "4A2"
+antibody = "RRID:AB_2922795"
+purpose = "Epithelium"
+shows = "Epithelial and tumor cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "17_PD-1_Argo760"
+marker = "pd-1"
+number = 17
+dye = "ArgoFluor 760"
+excitation_nm = 730
+emission_nm = 768
+clone = "EPR4877(2)"
+antibody = "RRID:AB_2922797"
+purpose = "Immune Checkpoint"
+shows = "Immune checkpoint regulator"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "18_Ki-67_Argo795"
+marker = "ki67"
+number = 18
+dye = "ArgoFluor 795"
+excitation_nm = 730
+emission_nm = 798
+clone = "D3B5"
+antibody = "RRID:AB_2922798"
+purpose = "Proliferation"
+shows = "Proliferating cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "19_Pan-CK_Argo845"
+marker = "panck"
+number = 19
+dye = "ArgoFluor 845"
+excitation_nm = 730
+emission_nm = 847
+clone = "AE1/AE3/C11"
+antibody = "RRID:AB_2922799"
+purpose = "Epithelium"
+shows = "Epithelial and tumor cells"
+evidence = ["table-s2", "story-crc04"]
+
+[[channels]]
+source = "20_SMA_Argo875"
+marker = "sma"
+number = 20
+dye = "ArgoFluor 875"
+excitation_nm = 730
+emission_nm = 877
+clone = "1A4"
+antibody = "RRID:AB_2922801"
+purpose = "Smooth Muscle"
+shows = "Vascular smooth muscle cells and myofibroblasts"
+evidence = ["table-s2", "story-crc04"]
+
+[[groups]]
+name = "Tissue overview"
+source = "Overview"
+markers = ["hoechst", "cd31", "cd45", "panck", "sma"]
+colors = ["ffffff", "ffff00", "ff00ff", "00ff00", "ff0000"]
+about = "The authors' name for this set in their CRC04 story"
+evidence = ["story-crc04", "viewer"]
+
+[[groups]]
+name = "Lymphocytes"
+source = "Immune 1"
+markers = ["hoechst", "cd45ro", "cd20", "cd3", "pd-1"]
+colors = ["ffffff", "ff9b00", "ff00ff", "0000ff", "00ff00"]
+about = "Patina's name: T cells, B cells, memory T cells and a checkpoint, by the purposes in Supplementary Table 2"
+evidence = ["table-s2", "viewer"]
+
+[[groups]]
+name = "Macrophages"
+source = "Immune 2"
+markers = ["hoechst", "cd68", "pd-l1", "cd163", "ki67"]
+colors = ["ffffff", "00ff00", "ff00ff", "ffff00", "007fff"]
+about = "The authors' name for this set in their CRC04 story"
+evidence = ["story-crc04", "viewer"]
+
+[[groups]]
+name = "T cells"
+source = "Immune 3"
+markers = ["hoechst", "cd4", "foxp3", "cd8", "e-cadherin"]
+colors = ["ffffff", "ff4298", "ffb500", "00ff00", "007fff"]
+about = "The authors call this set T Cells 1 in their CRC04 story"
+evidence = ["story-crc04", "viewer"]
+
+[[groups]]
+name = "Checkpoint"
+markers = ["hoechst", "pd-l1", "pd-1", "panck", "cd8"]
+colors = ["ffffff", "ff00ff", "00ff00", "00ffff", "ffff00"]
+about = "A set from the authors' CRC04 story"
+evidence = ["story-crc04"]
+
+[[groups]]
+name = "Tumor"
+markers = ["hoechst", "panck", "e-cadherin", "sma"]
+colors = ["ffffff", "00ffff", "3232df", "ff0000"]
+about = "A set from the authors' CRC04 story"
+evidence = ["story-crc04"]
+
+[[groups]]
+name = "Autofluorescence"
+source = "Autofluorescence"
+markers = ["hoechst", "autofluorescence", "cd31", "sma"]
+colors = ["ffffff", "7fd1ff", "ffff00", "ff0000"]
+about = "The authors' name for this set"
+evidence = ["viewer"]

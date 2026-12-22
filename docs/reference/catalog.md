@@ -328,6 +328,10 @@ a panel: `CD45` finds `05_CD45_Argo555L`, `α-SMA` finds `20_SMA_Argo875` and
 slide (the story's H&E group on an immunofluorescence slide) is not shown.
 If the story cannot be read the load goes on without views and says why.
 
+A dataset with a [mapping](mappings.md) gets the mapping's channel names and
+groups instead: the story's "Immune 2" is shown as "Macrophages", with the
+published name on hover.
+
 Importing a whole dataset as a project with cases (patients) on your own
 computer still waits for the bulk import pipeline (Phase 12a). On a Patina
 server it is one command, below.

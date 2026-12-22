@@ -49,6 +49,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `channels.view` | Show channel view | yes |  |  | Show a channel view: its channels on in its colours and every other channel off (ranges stay as they are). |
 | `channels.save-view` | Save channel view | yes |  |  | Save the channels shown now, with their colours, as a named view of this slide. |
 | `channels.delete-view` | Delete channel view | yes |  |  | Delete a channel view from this slide. |
+| `channels.clean-names` | Clean channel names | yes |  |  | Clean channel names and groups for a public dataset's slide, from the mapping Patina ships for it: each published name with its marker, dye, antibody, what it shows and the sources. The file and its own names never change. |
 
 ## `classify`
 
@@ -244,7 +245,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `multiplex.panel` | Gating panel |  |  |  | Show or hide the multiplex gating panel: marker thresholds, phenotypes and counts. |
-| `multiplex.markers` | List markers | yes | yes |  | List the slide's channels as markers: cycle, nuclear or background stain, the measurements each has and its gate, if any. |
+| `multiplex.markers` | List markers | yes | yes |  | List the slide's channels as markers: cycle, nuclear or background stain, the measurements each has and its gate, if any. `about` holds what the dataset's mapping says: published name, dye, antibody, what it shows and sources. |
 | `multiplex.set-channel-names` | Set channel names | yes |  |  | Rename the slide's channels from a list or an MCMICRO markers.csv (cycle-aware), saved with the project. Measure or detect again for measurement names to follow. |
 | `multiplex.measure-dialog` | Measure cell compartments… |  |  |  | Open the dialog to measure every channel in nucleus, cytoplasm, membrane and cell. |
 | `multiplex.measure` | Measure cell compartments | yes |  |  | Measure intensity per channel in each cell's nucleus, cytoplasm, membrane and whole cell, in the background, here or on the slide's server (poll analysis.status or call wait). Columns are named like 'Membrane: CD3 mean' and replace earlier ones. |

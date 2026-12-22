@@ -174,6 +174,48 @@ impl Gating {
         }
     }
 
+    /// Follow channels that were renamed since the gates were set (a
+    /// dataset's mapping put clean names on, or was taken off): each marker
+    /// name that is no channel's now becomes the name of the channel it
+    /// means ([`crate::mapping::channel_for`]). Gates themselves stay. True
+    /// when something changed.
+    pub fn follow_names(&mut self, channels: &[crate::ChannelInfo]) -> bool {
+        let new = |old: &str| -> Option<String> {
+            let i = crate::mapping::channel_for(old, channels)?;
+            (channels[i].name != old).then(|| channels[i].name.clone())
+        };
+        let taken: Vec<String> = self.markers.iter().map(|g| g.marker.clone()).collect();
+        let mut names = std::collections::BTreeMap::new();
+        for old in &taken {
+            // Two gates never end up under one name.
+            if let Some(n) = new(old)
+                && !taken.contains(&n)
+                && !names.values().any(|x| *x == n)
+            {
+                names.insert(old.clone(), n);
+            }
+        }
+        if names.is_empty() {
+            return false;
+        }
+        let rename = |m: &mut String| {
+            if let Some(n) = names.get(m) {
+                m.clone_from(n);
+            }
+        };
+        self.markers.iter_mut().for_each(|g| rename(&mut g.marker));
+        self.overrides
+            .iter_mut()
+            .for_each(|o| rename(&mut o.marker));
+        for p in &mut self.phenotypes {
+            p.positive
+                .iter_mut()
+                .chain(&mut p.negative)
+                .for_each(rename);
+        }
+        true
+    }
+
     /// Set or replace a phenotype by name.
     pub fn set_phenotype(&mut self, p: Phenotype) {
         match self.phenotypes.iter_mut().find(|q| q.name == p.name) {

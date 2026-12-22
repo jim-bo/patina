@@ -369,8 +369,7 @@ pub fn panel(
                             }
                         }
                         ui.separator();
-                        let needle = format!(": {name} ");
-                        for c in cols.iter().filter(|c| c.contains(&needle)) {
+                        for c in patina_core::markers::measurements_of(cols, name) {
                             if ui.selectable_label(*c == m.measurement, c).clicked() {
                                 edits.push(("multiplex.set-gate", json!({"marker": name, "measurement": c, "auto": "otsu-log"})));
                                 ui.close();

@@ -95,5 +95,6 @@
 - [Bulk import](reference/bulk-import.md)
 - [Public datasets](reference/public-datasets.md)
 - [Public dataset catalog](reference/catalog.md)
+- [Dataset mappings](reference/mappings.md)
 - [Institutional compute status](reference/compute-status.md)
 - [Good pathology figures](reference/figure-guidance.md)

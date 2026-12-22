@@ -54,8 +54,8 @@ from the pyramid level on screen.
 ## Channel views
 
 A 19-channel panel is easier to read a few markers at a time. **Views** are
-named channel sets with their colours, such as "Immune 1" (Hoechst,
-CD45RO, CD20, CD3e, PD-1): one tap on a view in the channel panel shows its
+named channel sets with their colours, such as "Lymphocytes" (Hoechst,
+CD45RO, CD20, CD3, PD-1): one tap on a view in the channel panel shows its
 channels in its colours and hides the rest, keeping each channel's range.
 The button of the view on screen is highlighted. Views are saved with the
 slide's display, so the web viewer and the view-only site have them too.
@@ -65,6 +65,14 @@ groups as views (see the catalog reference). `channels.save-view` saves
 the channels shown now as a view, `channels.delete-view` removes one,
 `channels.views` lists them (with any markers a slide lacks) and
 `channels.view` shows one.
+
+For a public dataset with a [mapping](reference/mappings.md) (ORION CRC so
+far) the channels carry clean marker names, `CD68` rather than
+`06_CD68_Argo535`, and the groups say what they show. Hover a channel for its
+dye, antibody, purpose and source, and a view for its published name. Slides
+already in a project keep their published names until someone chooses
+**Review…** in the channel panel and takes the clean ones
+(`channels.clean-names`); **Details** there goes back.
 
 ## Measuring compartments
 

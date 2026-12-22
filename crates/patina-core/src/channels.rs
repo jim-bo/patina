@@ -70,6 +70,10 @@ pub struct ChannelInfo {
     /// A display colour stored in the file, when there is one.
     #[serde(default)]
     pub color: Option<[u8; 3]>,
+    /// What a dataset's mapping says about it: the published name, dye,
+    /// antibody and sources (see [`crate::mapping`]). Files never carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<Box<crate::mapping::ChannelCard>>,
 }
 
 /// The channel layout of a slide.

@@ -275,6 +275,36 @@ pub fn cycle_rows(rows: &[MarkerRow], cycle: u32) -> Vec<MarkerRow> {
     out
 }
 
+/// The marker part of a measurement name: `CD3e` in `Cell: CD3e mean`.
+fn measured(column: &str) -> Option<&str> {
+    let (_, rest) = column.split_once(": ")?;
+    Some(rest.rsplit_once(' ')?.0)
+}
+
+/// The measurements of the channel called `name`: the columns that name it,
+/// or, when none does, those of the same marker under another spelling
+/// (`Cell: CD3e mean` for `CD3`; a publisher's cell table often spells its
+/// markers another way than the image). Two spellings at once are left
+/// alone: nothing says which is meant.
+pub fn measurements_of<'a>(columns: &'a [String], name: &str) -> Vec<&'a String> {
+    let needle = format!(": {name} ");
+    let own: Vec<&String> = columns.iter().filter(|c| c.contains(&needle)).collect();
+    if !own.is_empty() {
+        return own;
+    }
+    let Some(id) = crate::mapping::marker_id(name) else {
+        return own;
+    };
+    let same: Vec<&String> = columns
+        .iter()
+        .filter(|c| measured(c).and_then(crate::mapping::marker_id) == Some(id))
+        .collect();
+    let mut names: Vec<&str> = same.iter().filter_map(|c| measured(c)).collect();
+    names.sort_unstable();
+    names.dedup();
+    if names.len() == 1 { same } else { own }
+}
+
 /// The nuclear channel to segment on: the earliest cycle's DAPI, Hoechst or
 /// DNA channel (the first cycle has the least tissue loss), else 0.
 pub fn nuclear_channel(names: &[String]) -> usize {

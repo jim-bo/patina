@@ -14023,6 +14023,99 @@
         ],
         "description": "A channel to show, by name or index, with its own range and colour."
       },
+      "ChannelCard": {
+        "type": "object",
+        "description": "What is known about one channel beyond its name.",
+        "properties": {
+          "published": {
+            "type": "string",
+            "description": "The channel's name in the file.",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "description": "The clean name.",
+            "default": ""
+          },
+          "marker": {
+            "type": "string",
+            "description": "The marker's id in the shared list.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "description": "The marker's full name.",
+            "default": ""
+          },
+          "genes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "role": {
+            "type": "string",
+            "default": ""
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int32",
+            "default": null,
+            "minimum": 0
+          },
+          "dye": {
+            "type": "string",
+            "default": ""
+          },
+          "excitation_nm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "emission_nm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "target": {
+            "type": "string",
+            "default": ""
+          },
+          "clone": {
+            "type": "string",
+            "default": ""
+          },
+          "antibody": {
+            "type": "string",
+            "default": ""
+          },
+          "purpose": {
+            "type": "string",
+            "default": ""
+          },
+          "shows": {
+            "type": "string",
+            "default": ""
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "default": []
+          }
+        }
+      },
       "ChannelDisplay": {
         "type": "object",
         "description": "How one channel is shown: colour, intensity window, gamma, on or off.",
@@ -14133,6 +14226,17 @@
               "minimum": 0
             },
             "description": "A display colour stored in the file, when there is one."
+          },
+          "card": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChannelCard",
+                "description": "What a dataset's mapping says about it: the published name, dye,\nantibody and sources (see [`crate::mapping`]). Files never carry it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -14213,6 +14317,14 @@
           "source": {
             "type": "string",
             "description": "Where the view came from, such as a Minerva story's address; empty\nfor one made in Patina."
+          },
+          "published": {
+            "type": "string",
+            "description": "The publisher's name for the group, when a mapping renamed it."
+          },
+          "about": {
+            "type": "string",
+            "description": "Where the name comes from, for people."
           }
         }
       },
@@ -14653,6 +14765,22 @@
             "minimum": 0
           }
         }
+      },
+      "Evidence": {
+        "type": "object",
+        "description": "Where a fact comes from.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Fail": {
         "type": "object",
