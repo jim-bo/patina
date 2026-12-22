@@ -156,14 +156,18 @@ export function isOn(id) {
 /// series is listed and its first slice is on screen.
 /// `index` is a URL of the series' slice headers that the site keeps (the
 /// view-only site has them for the IDC series it links to); `slice` the
-/// slice to show first.
-export async function openSeries({ project, study, series, source, index, slice }) {
+/// slice to show first, `window` the [width, centre] to show it with.
+export async function openSeries({ project, study, series, source, index, slice, window: wl }) {
   const patina = window.patina;
   const args = source ? { source, ...(index ? { index } : {}) } : { project, study, ...(series ? { series } : {}) };
   if (Number.isInteger(slice)) args.slice = slice;
   await run("series.open", args);
   for (let i = 0; i < 1200; i++) {
     const s = patina.page()?.series;
+    if (wl && s && !s.opening && !s.error) {
+      await run("series.window", { width: wl[0], center: wl[1] });
+      wl = null;
+    }
     if (s && !s.opening && (s.loaded > 0 || s.error)) break;
     if (!s && i > 40) throw new Error("the series could not be opened");
     await new Promise((r) => setTimeout(r, 50));

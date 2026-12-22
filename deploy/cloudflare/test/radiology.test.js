@@ -15,6 +15,7 @@ test("every scan has its headers, from its own folder, and a picture", () => {
     const headers = JSON.parse(readFileSync(at(`${s.id}.json`), "utf8"));
     assert.equal(headers.length, s.slices, s.id);
     assert.ok(s.slice >= 0 && s.slice < s.slices, s.id);
+    if (s.window) assert.ok(s.window.length === 2 && s.window[0] > 0, s.id);
     const own = `https://storage.googleapis.com/idc-open-data/${s.id}/`;
     for (const h of headers) {
       assert.ok(h.key.startsWith(own) && h.key.endsWith(".dcm"), h.key);

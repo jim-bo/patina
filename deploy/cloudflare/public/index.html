@@ -373,7 +373,7 @@ import { track, trackOnce } from "./track.js";
 
   // Patients with a scan as well as a slide (radiology/studies.json). Only
   // those whose slide is published show, so no card leads nowhere.
-  const scan = (s) => `/app/#radiology=idc:${enc(s.id)}&slice=${enc(s.slice)}`;
+  const scan = (s) => `/app/#radiology=idc:${enc(s.id)}&slice=${enc(s.slice)}${s.window ? `&window=${s.window.map(enc).join(",")}` : ""}`;
   const doi = (d, name) => `<a href="https://doi.org/${text(d)}">${name}</a>`;
   function patients(studies) {
     if (!studies.length) return;

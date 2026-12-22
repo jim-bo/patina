@@ -53,7 +53,7 @@
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
-    const { project, slide, view, study, series, radiology, slice } = route;
+    const { project, slide, view, study, series, radiology, slice, window: wl } = route;
     opening = true;
     if (study || radiology) {
       // The view-only site keeps the slice headers of the IDC series it
@@ -61,7 +61,7 @@
       const uuid = radiology?.startsWith("idc:") ? radiology.slice(4) : null;
       const index = uuid && viewOnly() ? `/radiology/${uuid}.json` : undefined;
       startViewer(canvas)
-        .then(() => openSeries({ project, study, series, source: radiology, index, slice }))
+        .then(() => openSeries({ project, study, series, source: radiology, index, slice, window: wl }))
         .catch(say)
         .finally(() => (opening = false));
       return;

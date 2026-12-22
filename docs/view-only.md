@@ -113,7 +113,9 @@ server to decode DICOM, so the viewer reads the scans itself: it fetches
 the files from the Imaging Data Commons' public bucket and decodes them in
 the page (`patina_radiology::IdcSource`). Nothing is re-hosted. A button on
 a card opens `/app/#radiology=idc:SERIES&slice=N`, where `SERIES` is IDC's
-CRDC series UUID and `N` the slice to start at, from 0. The slides
+CRDC series UUID and `N` the slice to start at, from 0. `&window=W,L` sets
+the window's width and centre to start with, for a series whose own window
+is a poor one. The slides
 themselves are ordinary rows of `showcase.tsv` (the `tcga-rad-path`
 dataset); a patient's card shows only once their slide is published.
 
@@ -132,7 +134,10 @@ node e2e/radiology/idc-browser.mjs SERIES
 ```
 
 The last step decodes every slice in Chromium, compares each with the
-desktop decoders, and times the loading. Pick series stored uncompressed or
+desktop decoders, and times the loading. `node e2e/radiology/site.mjs
+SNAPSHOT` then runs the whole site from a snapshot folder: every card at a
+laptop and a phone size, the pixels against the desktop app, and fast
+scrolling. Pick series stored uncompressed or
 as RLE or 8-bit JPEG, which the browser build decodes, with a licence that
 allows reuse. Leave out scans that show a face: one can be rebuilt from the
 slices.

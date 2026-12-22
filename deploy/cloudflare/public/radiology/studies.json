@@ -1,5 +1,5 @@
 {
-  "about": "The radiology half of the showcase: patients whose scans and slides are both in the NCI Imaging Data Commons. The viewer reads the images from its public bucket; <uuid>.json beside this file holds a series' slice positions (examples/idc_index.rs) and <uuid>.jpg its card picture. `slice` counts from 0, foot to head.",
+  "about": "The radiology half of the showcase: patients whose scans and slides are both in the NCI Imaging Data Commons. The viewer reads the images from its public bucket; <uuid>.json beside this file holds a series' slice positions (examples/idc_index.rs) and <uuid>.jpg its card picture. `slice` counts from 0, foot to head; `window` is the width and centre to open with, where the file's own is a poor start.",
   "studies": [
     {
       "project": "770d3e4f-8ddb-4006-be01-50bcd4c9b890",
@@ -14,7 +14,7 @@
       "slide": "1",
       "title": "Prostate cancer",
       "description": "A prostate cancer patient: T2-weighted MRI of the prostate, and the H&E slide of the tumour.",
-      "series": [{ "id": "b02978bf-eccf-472e-b179-a7de0a8d4f8c", "label": "MRI", "slices": 32, "slice": 15 }],
+      "series": [{ "id": "b02978bf-eccf-472e-b179-a7de0a8d4f8c", "label": "MRI", "slices": 32, "slice": 15, "window": [1200, 550] }],
       "source": { "name": "TCGA-PRAD", "case": "TCGA-EJ-5542", "doi": "10.7937/K9/TCIA.2016.YXOGLM4Y", "slideDoi": "10.5281/zenodo.12689935", "licence": "CC BY 3.0" }
     },
     {
