@@ -166,18 +166,20 @@ try {
     await page.evaluate(() => window.patina.run("objects.add", { rectangle: [2000, 2000, 9000, 7000], class: "Tumor", name: "Tumour region" }));
     await page.evaluate(() => window.patina.run("objects.add", { ellipse: [12000, 4000, 18000, 9000], class: "Stroma" }));
     await page.evaluate(() => window.patina.run("objects.add", { geometry: { type: "Polygon", coordinates: [[[20000, 3000], [26000, 5000], [24000, 11000], [19000, 9000], [20000, 3000]]] }, class: "Immune cells", name: "Lymphoid aggregate" }));
-    await page.getByRole("option").nth(2).waitFor({ timeout: 10000 });
-    check((await page.getByRole("option").count()) === 3, "the panel does not list three annotations");
+    const anns = page.locator("section.card.left ul.anns button");
+    await anns.nth(2).waitFor({ timeout: 10000 });
+    check((await anns.count()) === 3, "the card does not list three annotations");
 
     // Clicking in HTML selects in the viewer; the class chips classify.
-    await page.getByRole("option").filter({ hasText: "Stroma" }).getByRole("button").click();
+    await anns.filter({ hasText: "Stroma" }).click();
     await waitFor(page, () => window.patina.page().slide.selected.length === 1);
-    await page.getByRole("button", { name: "Necrosis" }).click().catch(() => page.locator(".chips button").last().click());
+    await page.locator("section.card.right").getByRole("button", { name: "Necrosis" }).click();
     await waitFor(page, async () => {
       const fc = await window.patina.run("objects.get", { selected_only: true });
       return fc.features[0]?.properties?.classification?.name !== "Stroma";
     });
-    // A tool from the HTML toolbar is the viewer's tool.
+    // A tool from Annotate's bar is the viewer's tool.
+    await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Annotate" }).click();
     await page.getByRole("button", { name: "Polygon" }).click();
     await waitFor(page, () => window.patina.page().slide.tool === "polygon");
     check((await page.getByRole("button", { name: "Polygon" }).getAttribute("aria-pressed")) === "true", "toolbar does not show the tool");
@@ -191,7 +193,8 @@ try {
 
     // Back to the project page: the viewer stays running, hidden; coming
     // back is instant.
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Shell spike" }).click();
+    await page.locator(".acct > button").click();
+    await page.getByRole("menuitem", { name: /^All slides in Shell spike/ }).click();
     await page.getByRole("link", { name: "Synthetic multiplex" }).waitFor();
     const t2 = performance.now();
     await page.getByRole("link", { name: "Synthetic multiplex" }).click();
@@ -199,9 +202,9 @@ try {
     await page.evaluate(() => window.patina.call("wait"));
     const secondSlide = ms(t2);
 
-    // Compare from the Slides tab.
-    await page.getByRole("tab", { name: "Slides" }).click();
-    await page.locator(".slides li", { hasText: "Synthetic H&E" }).getByRole("button", { name: "Compare" }).click();
+    // Compare: pick the other slide.
+    await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Compare" }).click();
+    await page.getByLabel("Compare with").selectOption({ label: "Synthetic H&E" });
     await waitFor(page, () => window.patina.page()?.mode === "compare");
     await page.evaluate(() => window.patina.call("wait"));
     await page.screenshot({ path: join(out, "shell-compare.png") });

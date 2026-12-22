@@ -209,6 +209,17 @@ pub trait Viewer {
     fn layer_visible(&self, layer: Layer) -> bool;
     fn set_layer_visible(&mut self, layer: Layer, visible: bool);
 
+    /// The class new shapes get, if one is picked.
+    fn drawing_class(&self) -> Option<String> {
+        None
+    }
+    fn set_drawing_class(&mut self, _class: Option<String>) {}
+    /// Detection classes hidden on the slide (`""` is cells with no class).
+    fn hidden_cell_classes(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn set_cell_class_shown(&mut self, _class: &str, _shown: bool) {}
+
     /// Open the generated demo slide.
     fn open_demo(&mut self);
     /// Open the generated multiplex demo slide (6 channels, 16-bit).

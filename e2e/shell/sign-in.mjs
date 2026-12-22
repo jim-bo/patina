@@ -1,7 +1,9 @@
 // The HTML shell on a shared server, end to end: the sign-in page
 // (password, wrong password, guest), the terms of use, Home's project
-// cards, the account menu's Sign out, and the viewer's Layers tray and
-// mode tabs at laptop, narrow-laptop and phone sizes.
+// cards, and the viewer: its five task tabs (Look, Annotate, Cells,
+// Compare, Review), the card on the left, Find anything, channels, cell
+// detection, the cell table and gating, Sign out, at laptop,
+// narrow-laptop and phone sizes.
 //
 //   (cd crates/patina-app && trunk build --release)
 //   (cd web-shell && npm ci && npm run build)
@@ -120,20 +122,26 @@ async function waitFor(page, fn, arg, timeout = 120000) {
 const shot = (page, name) => page.screenshot({ path: join(out, `shell-signin-${name}.png`) });
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 
-/// Every mode tab shows whole inside the window, none covering another.
-async function modesWhole(page) {
+/// Every task tab shows whole inside the window, none covering another.
+async function tasksWhole(page) {
   return page.evaluate(() => {
-    const tabs = [...document.querySelectorAll('[aria-label="Mode"] [role="tab"]')].map((b) => b.getBoundingClientRect());
-    if (tabs.length !== 4) return `found ${tabs.length} mode tabs`;
+    const tabs = [...document.querySelectorAll('nav[aria-label="Task"] button')].map((b) => b.getBoundingClientRect());
+    if (tabs.length !== 5) return `found ${tabs.length} task tabs`;
     for (const [i, r] of tabs.entries()) {
-      if (r.width < 24 || r.left < 0 || r.right > innerWidth) return `mode tab ${i} is cut off`;
-      if (i && r.left < tabs[i - 1].right - 2) return `mode tabs ${i - 1} and ${i} overlap`;
+      if (r.width < 24 || r.left < 0 || r.right > innerWidth) return `task tab ${i} is cut off`;
+      if (i && r.left < tabs[i - 1].right - 2) return `task tabs ${i - 1} and ${i} overlap`;
     }
     const b = tabs[0];
     const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-    return el?.closest('[role="tab"]') ? null : "something covers the first mode tab";
+    return el?.closest('nav[aria-label="Task"]') ? null : "something covers the first task tab";
   });
 }
+const task = (page, name) => page.locator('nav[aria-label="Task"]').getByRole("button", { name, exact: true }).click();
+const setRange = (loc, v) =>
+  loc.evaluate((el, v) => {
+    el.value = String(v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, v);
 
 async function signInAsEve(page) {
   await page.goto(`${origin}/app/shell/`);
@@ -168,67 +176,119 @@ try {
     check(await noSideways(page), "Home scrolls sideways at 1280");
     await shot(page, "home");
 
-    // The viewer at a laptop size: Layers open beside the slide, the
-    // mode tabs whole.
+    // The viewer at a laptop size: the slide fills the window, the task
+    // tabs are whole, and Look's card lists the annotations.
     await page.getByRole("link", { name: /^Lab cases/ }).click();
     await page.getByRole("link", { name: "Synthetic H&E" }).click();
     await waitFor(page, () => window.patina?.page?.()?.place?.slide_name);
     await page.evaluate(() => window.patina.call("wait"));
     await page.evaluate(() => window.patina.run("objects.add", { rectangle: [2000, 2000, 9000, 7000], class: "Tumor", name: "Tumour region" }));
-    await page.getByRole("option").first().waitFor({ timeout: 10000 });
-    check(await page.getByRole("tab", { name: "Layers" }).isVisible(), "no Layers tab");
-    check((await modesWhole(page)) === null, await modesWhole(page));
+    const card = page.locator("section.card.left");
+    await card.getByRole("button", { name: /Tumour region/ }).waitFor({ timeout: 10000 });
+    check((await tasksWhole(page)) === null, await tasksWhole(page));
+    const canvasBox = await page.locator("#patina").boundingBox();
+    check(canvasBox.width >= 1279 && canvasBox.height >= 799, `the canvas is ${canvasBox.width}x${canvasBox.height}, not the window`);
     await shot(page, "viewer-laptop");
 
-    // Closed, the tray is a labelled strip with a count, not gone.
-    await page.getByRole("button", { name: "Hide the layers panel" }).click();
-    const strip = page.locator("button.strip");
-    await strip.waitFor();
-    check(/Layers\s*1/.test(await strip.innerText()), `strip says ${await strip.innerText()}`);
-    await shot(page, "viewer-closed");
-    await strip.click();
-    await page.getByRole("tab", { name: "Layers" }).waitFor();
+    // Picking an annotation selects it and shows its details on the right.
+    await card.getByRole("button", { name: /Tumour region/ }).click();
+    await page.locator("section.card.right").getByLabel("Name").waitFor({ timeout: 10000 });
+    check((await page.locator("section.card.right").getByLabel("Name").inputValue()) === "Tumour region", "details show another name");
+    await page.locator("section.card.right").getByRole("button", { name: "Stroma" }).click();
+    await waitFor(page, () => window.patina.run("objects.get").then((f) => f.features[0].properties.classification?.name === "Stroma"), undefined, 10000);
+    await page.locator("section.card.right").getByRole("button", { name: "Close" }).click();
 
-    // Display on a brightfield slide: brightness, contrast and gamma.
-    await page.getByRole("tab", { name: "Display" }).click();
-    const contrast = page.getByRole("slider", { name: /^Contrast/ });
+    // Folded, the card is a button that says what it holds.
+    await page.getByRole("button", { name: "Fold this card" }).click();
+    await page.locator("button.unfold").waitFor();
+    await shot(page, "viewer-folded");
+    await page.locator("button.unfold").click();
+    await card.waitFor();
+
+    // Colour on a brightfield slide: brightness, contrast and gamma.
+    const contrast = card.getByRole("slider", { name: "Contrast" });
     await contrast.waitFor();
-    await contrast.evaluate((el) => {
-      el.value = "1.5";
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await setRange(contrast, 1.5);
     await waitFor(page, () => Math.abs(window.patina.page().slide.display.adjust.contrast - 1.5) < 1e-3, undefined, 10000);
-    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await card.getByRole("button", { name: "Reset", exact: true }).click();
     await waitFor(page, () => window.patina.page().slide.display.adjust.contrast === 1, undefined, 10000);
 
-    // Display on a multiplex slide: a row per channel.
-    await page.getByRole("tab", { name: "Slides" }).click();
-    await page.locator(".slides a", { hasText: "Synthetic multiplex" }).click();
+    // Annotate: the drawing tools under the tabs, and the class new
+    // shapes get.
+    await task(page, "Annotate");
+    await page.getByRole("group", { name: "Drawing tools" }).getByRole("button", { name: "Rectangle" }).click();
+    await waitFor(page, () => window.patina.page().slide.tool === "rectangle", undefined, 10000);
+    await card.getByRole("group", { name: "Class for new shapes" }).getByRole("button", { name: "Tumor" }).click();
+    await waitFor(page, () => window.patina.page().slide.draw_class === "Tumor", undefined, 10000);
+    await shot(page, "viewer-annotate");
+    await page.getByRole("group", { name: "Drawing tools" }).getByRole("button", { name: "Move" }).click();
+    await waitFor(page, () => window.patina.page().slide.tool === "move", undefined, 10000);
+
+    // Find anything: Ctrl+K, a few letters, Enter.
+    const scaleBar = () => window.patina.page().commands.find((c) => c.id === "view.scale-bar")?.on;
+    const before = await page.evaluate(scaleBar);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("dialog", { name: "Find anything" }).waitFor();
+    await page.keyboard.type("scale bar");
+    await shot(page, "find");
+    await page.keyboard.press("Enter");
+    await waitFor(page, (b) => window.patina.page().commands.find((c) => c.id === "view.scale-bar")?.on !== b, before, 10000);
+    check((await page.getByRole("dialog", { name: "Find anything" }).count()) === 0, "Find anything stayed open");
+
+    // A multiplex slide from the slides strip: channels in use get a row,
+    // the rest are chips.
+    await task(page, "Look");
+    await page.locator(".filmstrip").getByRole("button", { name: /Synthetic multiplex/ }).click();
     await waitFor(page, () => /multiplex/i.test(window.patina.page()?.place?.slide_name || "") && window.patina.page()?.slide?.display?.channels?.length === 6);
     await page.evaluate(() => window.patina.call("wait"));
-    await page.getByRole("tab", { name: "Display" }).click();
     const first = await page.evaluate(() => window.patina.page().slide.display.channels[0]);
-    await page.locator(".channels li").first().getByRole("checkbox").uncheck();
+    await card.getByRole("button", { name: `Hide ${first.name}` }).click();
     await waitFor(page, () => window.patina.page().slide.display.channels[0].visible === false, undefined, 10000);
-    const minBox = page.getByLabel(`${first.name} minimum value`);
-    await minBox.fill("1234");
-    await minBox.press("Enter");
-    await waitFor(page, () => Math.abs(window.patina.page().slide.display.channels[0].min - 1234) < 1, undefined, 10000);
-    await page.locator(".channels li").first().getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Auto", exact: true }).last().click();
-    await waitFor(page, () => Math.abs(window.patina.page().slide.display.channels[0].min - 1234) > 1, undefined, 10000);
-    await page.evaluate(() => window.patina.call("wait"));
+    await card.getByRole("group", { name: "Show a channel" }).getByRole("button", { name: first.name }).click();
+    await waitFor(page, () => window.patina.page().slide.display.channels[0].visible === true, undefined, 10000);
+    await setRange(card.getByRole("slider", { name: `${first.name} darkest value` }), 400);
+    await waitFor(page, (m) => Math.abs(window.patina.page().slide.display.channels[0].min - m) > 1, first.min, 10000);
     await shot(page, "display-multiplex");
 
-    // A narrow laptop: modes still whole, the tools drop to glyphs.
+    // Cells: find them in view, then the classes, the plot, the table and
+    // the gating.
+    await task(page, "Cells");
+    // (A small square, so the test doesn't wait on the whole view.)
+    await card.getByRole("button", { name: "In view" }).waitFor();
+    await page.evaluate(() => {
+      const [x, y] = window.patina.page().place.view;
+      return window.patina.run("analysis.detect", { rect: [x - 400, y - 400, 800, 800] });
+    });
+    await waitFor(page, () => window.patina.page().slide.detections > 20, undefined, 180000);
+    await card.locator(".types li").first().waitFor({ timeout: 60000 });
+    await card.getByText("Table").click();
+    await card.locator("table.cells tbody tr").first().waitFor({ timeout: 30000 });
+    await card.locator("table.cells tbody tr").nth(2).click();
+    await waitFor(page, () => window.patina.page().slide.cell === 2, undefined, 10000);
+    const measure = card.getByRole("button", { name: "Measure the markers" });
+    if (await measure.count()) {
+      await measure.click();
+      await card.locator(".markers .marker").first().waitFor({ timeout: 120000 });
+    }
+    const markers = card.locator(".markers .marker");
+    if (await markers.count()) {
+      await markers.first().click();
+      await card.locator("svg.hist rect").first().waitFor({ timeout: 30000 });
+      await card.getByRole("button", { name: "Auto", exact: true }).first().click();
+      await waitFor(page, () => window.patina.run("multiplex.gating").then((g) => g.markers.length === 1), undefined, 20000);
+    }
+    await page.evaluate(() => window.patina.call("wait"));
+    await shot(page, "viewer-cells");
+
+    // A narrow laptop: the tabs still whole.
     await page.setViewportSize({ width: 900, height: 700 });
     await page.waitForTimeout(300);
-    check((await modesWhole(page)) === null, `at 900: ${await modesWhole(page)}`);
+    check((await tasksWhole(page)) === null, `at 900: ${await tasksWhole(page)}`);
     await shot(page, "viewer-900");
 
     // Sign out from the account menu: back to the sign-in page.
-    await page.locator(".account > button").click();
-    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.locator(".acct > button").click();
+    await page.getByRole("menuitem", { name: /^Sign out/ }).click();
     await page.getByRole("heading", { name: "Sign in to E2E Lab" }).waitFor({ timeout: 30000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
   }
@@ -259,36 +319,34 @@ try {
     await page.getByRole("link", { name: "Synthetic H&E" }).click();
     await waitFor(page, () => window.patina?.page?.()?.place?.slide_name);
     await page.evaluate(() => window.patina.call("wait"));
-    // The slide gets the screen: the tray starts closed, as a bar along the
-    // bottom, with a one-time pointer to it.
-    check(await page.locator("#side").isHidden(), "the layers sheet starts open on a phone");
-    await page.locator("button.strip").waitFor();
-    await page.getByRole("note").waitFor({ timeout: 10000 });
-    check((await modesWhole(page)) === null, `on a phone: ${await modesWhole(page)}`);
+    // The slide gets the screen: no sheet open, the tasks along the
+    // bottom with 40 px targets.
+    check((await page.locator("section.sheet").count()) === 0, "a sheet starts open on a phone");
+    check((await tasksWhole(page)) === null, `on a phone: ${await tasksWhole(page)}`);
     const tapSmall = await page.evaluate(() =>
-      [...document.querySelectorAll(".toolbar button, button.strip")]
-        .filter((b) => b.offsetParent)
+      [...document.querySelectorAll('nav[aria-label="Task"] button, .where button, .actions button')]
         .map((b) => b.getBoundingClientRect())
-        .filter((r) => r.right > 0 && r.left < innerWidth && (r.height < 40 || r.width < 40)).length,
+        .filter((r) => r.width && (r.height < 40 || r.width < 40)).length,
     );
-    check(tapSmall === 0, `${tapSmall} toolbar buttons are under 40 px`);
+    check(tapSmall === 0, `${tapSmall} buttons are under 40 px`);
     await shot(page, "phone-viewer");
-    await page.getByRole("button", { name: "Show layers" }).click();
-    await page.getByRole("tab", { name: "Layers" }).waitFor();
-    const canvasShare = await page.evaluate(() => document.querySelector("#patina").getBoundingClientRect().height / innerHeight);
-    check(canvasShare > 0.35, `the open sheet leaves the slide ${Math.round(canvasShare * 100)}% of the screen`);
-    await shot(page, "phone-layers");
-    await page.getByRole("tab", { name: "Display" }).click();
-    await page.getByRole("slider", { name: /^Brightness/ }).waitFor();
-    await shot(page, "phone-display");
-    await page.getByRole("tab", { name: "Layers" }).click();
-    // Seen once, the pointer does not come back.
-    await page.getByRole("button", { name: "Hide the layers panel" }).click();
+    // A task opens a sheet over the lower part; the slide keeps the rest.
+    await task(page, "Look");
+    await page.locator("section.sheet").waitFor();
+    const sheetTop = await page.evaluate(() => document.querySelector("section.sheet").getBoundingClientRect().top / innerHeight);
+    check(sheetTop > 0.45, `the sheet covers ${Math.round((1 - sheetTop) * 100)}% of the screen`);
+    await page.getByRole("slider", { name: "Brightness" }).waitFor();
+    await shot(page, "phone-look");
+    await task(page, "Annotate");
+    await page.locator("section.sheet").getByRole("button", { name: "Rectangle" }).waitFor();
+    await shot(page, "phone-annotate");
+    // Tapping the open task again closes its sheet.
+    await task(page, "Annotate");
     await page.waitForTimeout(200);
-    check((await page.getByRole("note").count()) === 0, "the pointer came back");
+    check((await page.locator("section.sheet").count()) === 0, "the sheet stayed open");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
   }
-  console.log("shell sign-in, terms, Home and tray: ok");
+  console.log("shell sign-in, terms, Home and viewer: ok");
 } catch (e) {
   console.error("FAILED:", e);
   if (last) await last.screenshot({ path: join(out, "shell-signin-failed.png") }).catch(() => {});

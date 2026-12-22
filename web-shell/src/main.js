@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import "./app.css";
+import "./viewer.css";
 import App from "./App.svelte";
 
 // A thumbnail the server has none of shows as its dark frame, not as a

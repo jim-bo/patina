@@ -358,8 +358,24 @@ fn register(r: &mut Registry) {
                                "std": finite(s.std), "min": finite(s.min), "max": finite(s.max)})
                     })
                     .collect();
+                let known = v
+                    .annotations()
+                    .map(|a| a.classes().to_vec())
+                    .unwrap_or_default();
+                let d = v.detections().ok_or("no slide open")?;
+                // The colour each class is drawn in, so a page listing the
+                // classes matches the slide.
+                let colors: serde_json::Map<String, Value> = d
+                    .class_counts()
+                    .keys()
+                    .map(|k| {
+                        let [r, g, b] = class_color(&known, Some(k));
+                        (k.clone(), json!(format!("#{r:02x}{g:02x}{b:02x}")))
+                    })
+                    .collect();
                 Ok(json!({
                     "count": d.len(),
+                    "colors": colors,
                     // Every detection is one cell, as Explore counts them; some also
                     // carry a cell outline around the nucleus (N64).
                     "cells": d.len(),
