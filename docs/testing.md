@@ -236,7 +236,10 @@ changed still fails. The slides are never committed or published.
 **Build cache.** Only runs on main save rust-cache caches, and only for
 ci.yml's three Rust jobs; full and weekly runs save none. The repository
 has 10 GB of Actions cache, and when every job saved one they evicted each
-other and PRs built from cold (about 14 min instead of 2).
+other and PRs built from cold (about 14 min instead of 2). After each CI
+run on main, [cache-tidy.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/cache-tidy.yml)
+deletes the build caches a newer one has replaced, so they do not push out
+the test slides.
 
 ## 5. The documentation site
 

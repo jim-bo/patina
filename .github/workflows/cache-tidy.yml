@@ -1,0 +1,43 @@
+name: Tidy caches
+
+# The repository has 10 GB of Actions cache. Every dependency change on main
+# saves about 2 GB of new build caches, and the ones they replace stay until
+# GitHub makes room by deleting whatever was read longest ago: on a busy
+# night that was the test slides (slides.yml), which cannot be downloaded
+# again while their site is down. So after each CI run on main, delete the
+# caches a newer one of the same kind has replaced.
+on:
+  workflow_run:
+    workflows: ["CI", "Test slides"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  tidy:
+    name: delete replaced caches
+    runs-on: ubuntu-latest
+    steps:
+      # main's copy, never a pull request's: this job can delete caches.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Delete replaced caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHES: repos/${{ github.repository }}/actions/caches
+        run: |
+          gh api "$CACHES?ref=refs/heads/main&per_page=100" > caches.json
+          jq -r '.actions_caches[] | "\(.size_in_bytes / 1e6 | floor) MB  \(.created_at)  \(.key)"' caches.json
+          jq -r -f scripts/superseded-caches.jq caches.json | while read -r id key; do
+            echo "deleting $key"
+            # Already gone is fine: GitHub deletes caches too.
+            gh api -X DELETE "$CACHES/$id" --silent || echo "::warning::could not delete $key"
+          done
