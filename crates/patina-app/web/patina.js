@@ -331,6 +331,15 @@
     document.title = place.slide_name && !place.browser ? `${place.slide_name} – Patina` : "Patina";
   }
 
+  /// Resolves once a slide is open with a view, or after 30 s.
+  async function slideShown() {
+    for (let i = 0; i < 600; i++) {
+      const p = pageState();
+      if (p?.slide && p.place?.view) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
   /// Go to a place from the address bar: open the project and slide and
   /// set the view, through the same commands an agent would use.
   async function goTo(want) {
@@ -347,7 +356,15 @@
           await patina.run("project.open-slide", { slide: want.slide });
         }
         await call("wait", {});
-        if (want.view) await patina.run("view.set", { center: [want.view[0], want.view[1]], zoom: want.view[2] });
+        // Opening finishes in the background on the web (the project's
+        // replies arrive by fetch), and a reload may find the slide already
+        // on its way: set the view once it is drawn.
+        await slideShown();
+        // Unless something else (an agent, a click) has moved on meanwhile.
+        const shown = pageState();
+        if (want.view && shown?.slide && shown.place?.slide === want.slide) {
+          await patina.run("view.set", { center: [want.view[0], want.view[1]], zoom: want.view[2] });
+        }
       } else if (!(pageState()?.place || {}).browser) {
         await patina.run("project.browser");
       }

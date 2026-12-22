@@ -304,6 +304,11 @@ jobs:
       # against /app/ on a throttled link.
       - name: HTML shell end to end
         run: timeout 900 node e2e/shell/shell.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
+      # The HTML shell on a shared server: sign-in, guests, terms of use,
+      # Home, Sign out, and the viewer's Layers tray at laptop and phone
+      # sizes.
+      - name: HTML shell sign-in and tray
+        run: timeout 600 node e2e/shell/sign-in.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # Layout at laptop and phone sizes on synthetic data at real scale
       # (e2e/layout/run.mjs): clipped, off-screen and overlapping text,
       # plus a few flows. Not blocking yet: it reports known phone layout

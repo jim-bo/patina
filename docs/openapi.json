@@ -13255,7 +13255,7 @@
       },
       "SessionLogin": {
         "type": "object",
-        "description": "Browser sign-in: a login and password, or a one-time code from a\nsign-in link.",
+        "description": "Browser sign-in: a login and password, a one-time code from a\nsign-in link, or (`guest`, on a server with `[guests]`) a new guest.",
         "properties": {
           "login": {
             "type": "string"
@@ -13268,6 +13268,10 @@
               "string",
               "null"
             ]
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "Try the server as a new guest instead of signing in."
           },
           "client": {
             "type": "string"

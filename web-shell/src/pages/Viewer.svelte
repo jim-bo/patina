@@ -13,8 +13,23 @@
   let features = $state([]);
   let classes = $state([]);
   let slides = $state([]);
-  let tab = $state("annotations");
-  let panelOpen = $state(true);
+  let tab = $state("layers");
+  // Open beside the slide on a laptop; on a phone it is a sheet that
+  // starts closed, so the slide gets the screen.
+  const narrow = () => matchMedia("(max-width: 720px)").matches;
+  let panelOpen = $state(!narrow());
+  // A one-time pointer to the closed panel, for people who have not found
+  // their annotations and cell layers yet.
+  const HINT = "patina.shell.layers-hint-seen";
+  let hintSeen = $state(localStorage.getItem(HINT) === "1");
+  function seen() {
+    hintSeen = true;
+    localStorage.setItem(HINT, "1");
+  }
+  function togglePanel() {
+    panelOpen = !panelOpen;
+    seen();
+  }
   let notice = $state(null);
   let opening = $state(false);
 
@@ -24,17 +39,17 @@
     ["explore", "Explore"],
     ["review", "Review"],
   ];
+  // Each tool's glyph stands alone when the window is narrow; the name is
+  // always its accessible label and tooltip.
   const TOOLS = [
-    ["move", "Move", "M"],
-    ["rectangle", "Rectangle", "R"],
-    ["ellipse", "Ellipse", "E"],
-    ["polygon", "Polygon", "P"],
-    ["brush", "Brush", "B"],
-    ["points", "Points", "."],
+    ["move", "Move", "M", "✥"],
+    ["rectangle", "Rectangle", "R", "▭"],
+    ["ellipse", "Ellipse", "E", "○"],
+    ["polygon", "Polygon", "P", "⬠"],
+    ["brush", "Brush", "B", "✎"],
+    ["points", "Points", ".", "⁘"],
   ];
   const TOGGLES = [
-    ["view.annotations", "Annotations"],
-    ["view.detections", "Cells"],
     ["view.overview", "Overview"],
     ["view.scale-bar", "Scale bar"],
   ];
@@ -91,6 +106,8 @@
   });
 
   const selected = $derived(new Set(s?.selected ?? []));
+  const cells = $derived(s?.detections ?? 0);
+  const layerCount = $derived(features.length + (cells ? 1 : 0));
 
   function centre(f) {
     const pts = [];
@@ -121,47 +138,45 @@
   const rgb = (c) => (Array.isArray(c) ? `rgb(${c.slice(0, 3).join(",")})` : "#888");
 </script>
 
-<div class="viewer" class:panel-closed={!panelOpen}>
+<div class={["viewer", { "panel-closed": !panelOpen }]}>
   <div class="toolbar" role="toolbar" aria-label="Viewer">
-    <div class="seg" role="tablist" aria-label="Mode">
+    <div class="seg modes" role="tablist" aria-label="Mode">
       {#each MODES as [id, label]}
         <button role="tab" aria-selected={viewer.page?.mode === id} onclick={() => act("view.mode", { mode: id })}>{label}</button>
       {/each}
     </div>
 
-    <div class="seg" aria-label="Tools" role="group">
-      {#each TOOLS as [id, label, key]}
-        {@const why = reason(`tools.${id}`)}
-        <button aria-pressed={s?.tool === id} aria-disabled={!!why} title={why ?? `${label} (${key})`}
-          onclick={() => !why && act(`tools.${id}`)}>{label}</button>
-      {/each}
+    <!-- Everything after the modes scrolls sideways rather than squeeze them. -->
+    <div class="tools">
+      <div class="seg" aria-label="Tools" role="group">
+        {#each TOOLS as [id, label, key, glyph]}
+          <button aria-pressed={s?.tool === id} aria-disabled={!!reason(`tools.${id}`)} aria-label={label} title={reason(`tools.${id}`) ?? `${label} (${key})`}
+            onclick={() => !reason(`tools.${id}`) && act(`tools.${id}`)}><span class="glyph" aria-hidden="true">{glyph}</span><span class="label">{label}</span></button>
+        {/each}
+      </div>
+
+      <div class="seg" role="group" aria-label="Zoom">
+        <button aria-label="Zoom out" title="Zoom out (−)" onclick={() => act("view.zoom-out")}>−</button>
+        <button title="Fit the slide (0)" onclick={() => act("view.fit")}>Fit</button>
+        <button aria-label="Zoom in" title="Zoom in (+)" onclick={() => act("view.zoom-in")}>+</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="History">
+        <button aria-disabled={!s?.undo} aria-label="Undo" title={s?.undo ? `Undo ${s.undo}` : "Nothing to undo"} onclick={() => act("edit.undo")}><span class="glyph" aria-hidden="true">↶</span><span class="label">Undo</span></button>
+        <button aria-disabled={!s?.redo} aria-label="Redo" title={s?.redo ? `Redo ${s.redo}` : "Nothing to redo"} onclick={() => act("edit.redo")}><span class="glyph" aria-hidden="true">↷</span><span class="label">Redo</span></button>
+      </div>
+
+      <div class="seg" role="group" aria-label="Show">
+        {#each TOGGLES as [id, label]}
+          <button aria-pressed={isOn(id)} aria-disabled={!!reason(id)} title={reason(id) ?? undefined} onclick={() => act(id)}>{label}</button>
+        {/each}
+      </div>
     </div>
 
-    <div class="seg" role="group" aria-label="Show">
-      {#each TOGGLES as [id, label]}
-        <button aria-pressed={isOn(id)} aria-disabled={!!reason(id)} title={reason(id) ?? undefined} onclick={() => act(id)}>{label}</button>
-      {/each}
-    </div>
-
-    <div class="seg" role="group" aria-label="Zoom">
-      <button aria-label="Zoom out" onclick={() => act("view.zoom-out")}>−</button>
-      <button onclick={() => act("view.fit")}>Fit</button>
-      <button aria-label="Zoom in" onclick={() => act("view.zoom-in")}>+</button>
-    </div>
-
-    <div class="seg" role="group" aria-label="History">
-      <button aria-disabled={!s?.undo} title={s?.undo ? `Undo ${s.undo}` : "Nothing to undo"} onclick={() => act("edit.undo")}>Undo</button>
-      <button aria-disabled={!s?.redo} title={s?.redo ? `Redo ${s.redo}` : "Nothing to redo"} onclick={() => act("edit.redo")}>Redo</button>
-    </div>
-
-    <span class="spacer"></span>
-    <button class="ghost" aria-expanded={panelOpen} aria-controls="side" onclick={() => (panelOpen = !panelOpen)}>
-      {panelOpen ? "Hide panel" : "Show panel"}
-    </button>
   </div>
 
-  <div class="stage">
-    <canvas bind:this={canvas} id="patina" role="application" aria-label="Slide viewer" tabindex="0"></canvas>
+<div class="stage">
+    <canvas bind:this={canvas} id="patina" aria-label="Slide viewer" tabindex="0"></canvas>
     {#if viewer.status === "loading"}
       <div class="loading" role="status">
         Loading the viewer… {(viewer.loaded / 1e6).toFixed(1)} MB
@@ -172,17 +187,51 @@
       <div class="loading subtle" role="status">Opening {slideName || "slide"}…</div>
     {/if}
     {#if notice}<div class="toast" role="status">{notice}</div>{/if}
+    {#if !panelOpen && !hintSeen && viewer.status === "ready" && viewer.page?.mode === "slide"}
+      <div class="hint" role="note">
+        <p>Annotations, cell layers and classes are under <strong>Layers</strong>.</p>
+        <div class="row">
+          <button class="primary" onclick={() => { panelOpen = true; seen(); }}>Show layers</button>
+          <button class="ghost" onclick={seen}>Got it</button>
+        </div>
+      </div>
+    {/if}
   </div>
+
+  {#if !panelOpen}
+    <button class="strip" aria-controls="side" aria-expanded="false" onclick={togglePanel} title="Show the layers panel">
+      <span>Layers</span><span class="badge">{layerCount}</span>
+    </button>
+  {/if}
 
   <aside id="side" class="side" hidden={!panelOpen} aria-label="Side panel">
     <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={tab === "annotations"} onclick={() => (tab = "annotations")}>Annotations</button>
+      <button role="tab" aria-selected={tab === "layers"} onclick={() => (tab = "layers")}>Layers</button>
       <button role="tab" aria-selected={tab === "slides"} onclick={() => (tab = "slides")}>Slides</button>
+      <button class="ghost close" aria-label="Hide the layers panel" title="Hide" onclick={togglePanel}>×</button>
     </div>
 
-    {#if tab === "annotations"}
+    {#if tab === "layers"}
+      {#if cells}
+        <section aria-labelledby="cells-h">
+          <div class="layer-head">
+            <h2 id="cells-h">Cells <span class="muted">{cells.toLocaleString()}</span></h2>
+            <button class="small" aria-pressed={isOn("view.detections")} aria-disabled={!!reason("view.detections")}
+              title={reason("view.detections") ?? "Show or hide the cells"} onclick={() => act("view.detections")}>
+              {isOn("view.detections") ? "Shown" : "Hidden"}
+            </button>
+          </div>
+        </section>
+      {/if}
+
       <section aria-labelledby="ann-h">
-        <h2 id="ann-h">Annotations <span class="muted">{features.length}</span></h2>
+        <div class="layer-head">
+          <h2 id="ann-h">Annotations <span class="muted">{features.length}</span></h2>
+          <button class="small" aria-pressed={isOn("view.annotations")} aria-disabled={!!reason("view.annotations")}
+            title={reason("view.annotations") ?? "Show or hide the annotations"} onclick={() => act("view.annotations")}>
+            {isOn("view.annotations") ? "Shown" : "Hidden"}
+          </button>
+        </div>
         {#if features.length === 0}
           <p class="muted">None yet. Pick a drawing tool above and draw on the slide.</p>
         {:else}
@@ -222,7 +271,7 @@
         <h2 id="sl-h">Slides in this project</h2>
         <ul class="slides">
           {#each slides as sl (sl.id)}
-            <li class:current={sl.id === route.slide}>
+            <li class={{ current: sl.id === route.slide }}>
               <a href={href.slide(route.project, sl.id)}>
                 <img src={thumbnail(route.project, sl.id)} alt="" loading="lazy" />
                 <span class="grow">{sl.name}</span>

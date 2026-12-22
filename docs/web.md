@@ -33,11 +33,27 @@ reload.
 
 ## The HTML shell (`/app/shell/`)
 
-Patina is moving the browser version's outer UI to HTML: Home, the project
-pages, the toolbar and the side panels are a Svelte app in `web-shell/`,
-and the slide canvas stays the Rust viewer. Home and the project pages need
-no WebAssembly, so they show at once; the viewer loads on the first slide
-and keeps running while you browse. The canvas runs in shell mode
+Patina is moving the browser version's outer UI to HTML: sign-in, the
+terms of use, Home, the project pages, the toolbar and the side panels are
+a Svelte app in `web-shell/`, and the slide canvas stays the Rust viewer.
+These pages need no WebAssembly, so they show at once; the viewer
+downloads in the background from the first page, starts on the first slide
+and keeps running while you browse.
+
+The shell signs in on its own page, with the methods the server offers
+(`GET /api/v1/server`): its single sign-on providers, a password, and "Try
+it as a guest" where `[guests]` is on (`POST /api/v1/auth/session` with
+`"guest": true` sets the session cookie). A server with terms of use asks
+for them next, once per version. The account menu at the top right signs
+out.
+
+In the viewer the side panel is **Layers** (cells, annotations and
+classes) and **Slides** (the project's slides, to switch or compare). On a
+laptop it opens beside the slide; closed, it stays a labelled tab down the
+right edge with a count. On a phone it is a sheet under the slide that
+starts closed, with a bar along the bottom and a one-time pointer to it.
+The mode tabs always show whole; the tools scroll sideways, and show only
+their symbols, when the window is narrow. The canvas runs in shell mode
 (`<canvas data-shell="html">`), drawing the slide and nothing else, and
 every button runs a registry command through `window.patina`. While this
 is being built, `/app/` stays the egui version.
@@ -45,7 +61,8 @@ is being built, `/app/` stays the egui version.
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
 [web-shell/README.md](https://github.com/jim-bo/patina/blob/main/web-shell/README.md) for working on the shell and
-`e2e/shell/shell.mjs` for its end-to-end check.
+`e2e/shell/shell.mjs` and `e2e/shell/sign-in.mjs` for its end-to-end
+checks.
 
 ## Signing in
 

@@ -1,7 +1,8 @@
 # web-shell
 
 The HTML shell around Patina's wasm slide canvas: the browser version's
-outer UI (Home, project pages, toolbar, side panels) in Svelte, while the
+outer UI (sign-in, terms of use, Home, project pages, toolbar, side
+panels) in Svelte, while the
 slide canvas stays Rust. Built by `scripts/build-web.sh` into the server's
 web folder and served at `/app/shell/`; `/app/` stays the egui version
 until the shell covers it. Not in the view-only site yet.
@@ -29,14 +30,20 @@ For live reloading, run `npm run dev` in this folder against a running
 
 `node e2e/shell/shell.mjs` runs the end-to-end check and times today's
 `/app/` against the shell on a throttled link (`MBPS`, `LATENCY_MS`).
+`node e2e/shell/sign-in.mjs` checks sign-in (password, guest), the terms of
+use, Home and the Layers tray at laptop and phone sizes on a
+`patina-server` with passwords, guests and terms.
 
 ## Layout
 
 | File | What it does |
 |------|--------------|
-| `src/lib/api.js` | REST calls with the session cookie; `#sign-in=CODE` links |
+| `src/lib/api.js` | REST calls with the session cookie and the server's error codes; `#sign-in=CODE` links |
+| `src/lib/session.svelte.js` | who is signed in; the stage: sign-in, terms, ready; sign in, guest, sign out |
 | `src/lib/router.svelte.js` | hash routes: `#/`, `#/projects/P`, `#/projects/P/slides/S?view=x,y,z` |
 | `src/lib/viewer.svelte.js` | starts the wasm once, keeps `page()` reactive, opens slides |
-| `src/pages/Home.svelte` | Continue, projects, recent slides (`GET /api/v1/home`) |
+| `src/pages/SignIn.svelte` | providers, password, "Try it as a guest" |
+| `src/pages/Terms.svelte` | the server's terms of use, accepted once per version |
+| `src/pages/Home.svelte` | Continue, project cards with covers, recent slides (`GET /api/v1/home`) |
 | `src/pages/Project.svelte` | slide grid with thumbnails and a filter |
-| `src/pages/Viewer.svelte` | modes, tools, view toggles, undo; annotations, classes, slides to compare |
+| `src/pages/Viewer.svelte` | modes, tools, view toggles, undo; the Layers tray (cells, annotations, classes) and slides to compare |

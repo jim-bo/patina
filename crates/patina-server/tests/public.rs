@@ -465,3 +465,57 @@ fn guests_try_the_server_without_an_account() {
     let closed = users.iter().find(|u| u.login == name).unwrap();
     assert!(closed.disabled);
 }
+
+#[test]
+fn a_browser_tries_the_server_as_a_guest() {
+    let t = start(|c| {
+        c.guests = GuestsConfig {
+            enabled: true,
+            ..Default::default()
+        };
+    });
+    // The web shell's "Try it as a guest": the session cookie, no token.
+    let mut r = agent()
+        .post(format!("{}/api/v1/auth/session", t.url))
+        .header("Content-Type", "application/json")
+        .header("x-patina-csrf", "1")
+        .send(json!({"guest": true, "client": "test"}).to_string())
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let cookie = r.headers()["set-cookie"].to_str().unwrap().to_owned();
+    assert!(cookie.contains("HttpOnly"), "{cookie}");
+    let body = r.body_mut().read_to_string().unwrap();
+    assert!(!body.contains("token"), "{body}");
+    let pair = cookie.split(';').next().unwrap().to_owned();
+    let me: Value = serde_json::from_str(
+        &agent()
+            .get(format!("{}/api/v1/me", t.url))
+            .header("Cookie", &pair)
+            .call()
+            .unwrap()
+            .body_mut()
+            .read_to_string()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        me["user"]["login"].as_str().unwrap().starts_with("guest-"),
+        "{me}"
+    );
+
+    // Not without the CSRF header, and not where guests are off.
+    let r = agent()
+        .post(format!("{}/api/v1/auth/session", t.url))
+        .header("Content-Type", "application/json")
+        .send(json!({"guest": true}).to_string())
+        .unwrap();
+    assert_eq!(r.status(), 403);
+    let off = start(|_| {});
+    let r = agent()
+        .post(format!("{}/api/v1/auth/session", off.url))
+        .header("Content-Type", "application/json")
+        .header("x-patina-csrf", "1")
+        .send(json!({"guest": true}).to_string())
+        .unwrap();
+    assert_eq!(r.status(), 403);
+}

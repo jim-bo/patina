@@ -210,9 +210,11 @@ try {
   await page.evaluate(() => window.patina.run("project.browser"));
   await page.waitForFunction((s) => !location.hash.includes("slide="), slide, { timeout: 5000 });
   await page.goBack();
+  // Back to the slide and to its view, which the address restores once the
+  // slide is drawn (opening finishes in the background on the web).
   await waitFor(page, async (s) => {
     const st = await window.patina.state();
-    return st.slide && st.project && st.project.open_slide === s && !st.project.browser;
+    return st.slide && st.project && st.project.open_slide === s && !st.project.browser && st.center && Math.abs(st.center[0] - 30000) < 2;
   }, slide, 30000);
 
   step = "a multiplex slide";
