@@ -101,13 +101,20 @@ pub fn prepare(
     })
 }
 
+/// Every channel at or below this (of 255) is fill, not tissue.
+const NO_DATA: f32 = 6.0;
+
 /// VALIS's `OD.process_image`: mean optical density, clipped at the 95th
-/// percentile, rescaled to 0..1.
+/// percentile, rescaled to 0..1. Pure black is what scanners and warped
+/// exports fill missing area with, not stain: it counts as glass.
 pub fn od_image(rgb: &[f32], channels: usize, w: usize, h: usize) -> Gray {
     let eps = f32::EPSILON;
     let mut g = Gray::from_fn(w, h, |x, y| {
         let i = (y * w + x) * channels;
         let n = channels.clamp(1, 3);
+        if rgb[i..i + n].iter().all(|v| *v <= NO_DATA) {
+            return 0.0;
+        }
         let s: f32 = (0..n)
             .map(|c| -((rgb[i + c] / 255.0).clamp(0.0, 1.0) + eps).log10())
             .sum();

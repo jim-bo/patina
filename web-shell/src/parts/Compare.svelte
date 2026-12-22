@@ -36,10 +36,13 @@
       (r) => [r.fixed, r.moving].map(String).includes(String(route.slide)) && [r.fixed, r.moving].map(String).includes(String(other)),
     ),
   );
-  const best = $derived([...aligned].sort((a, b) => (a.error_um ?? 1e9) - (b.error_um ?? 1e9))[0]);
+  // The one in use: the newest, and a failed one only when there is no other.
+  const failed = (r) => r.status === "failed";
+  const best = $derived(
+    [...aligned].sort((a, b) => failed(a) - failed(b) || String(b.updated_at).localeCompare(String(a.updated_at)))[0],
+  );
   const overlay = $derived(state?.overlay);
   const lens = $derived(state?.lens?.mode ?? "off");
-  const um = (v) => (v == null ? "" : v < 1000 ? `${v.toFixed(v < 10 ? 1 : 0)} µm` : `${(v / 1000).toFixed(2)} mm`);
   let opacity = $state(0.5);
   const lay = (on) => act("compare.overlay", on ? { slide: String(other), opacity } : { remove: true }).then((s) => s && (state = s));
   const fade = (v) => {
@@ -68,7 +71,7 @@
     <p class="facts">{link === "off" ? "Each side moves on its own." : link === "registered" ? "Both move together through the alignment, so the same tissue stays side by side." : "Both move together, by position on the glass."}</p>
     {#if aligned.length}
       <h3>Aligned</h3>
-      <p class="facts">{best.method === "landmarks" ? "From matching points" : `Automatic (${best.method.replace("_", "-")})`}{best.error_um != null ? `, expected error ${um(best.error_um)}` : ""}.</p>
+      <p class="facts">{best.method === "landmarks" ? "From matching points" : `Automatic (${best.method.replace("_", "-")})`}{best.trust ? `: ${best.trust}` : ""}.</p>
       <label class="check"><input type="checkbox" checked={!!overlay} onchange={(e) => lay(e.currentTarget.checked)} /> Lay the other slide over this one</label>
       {#if overlay}
         <div class="opacity"><span>See through</span><input type="range" min="0" max="1" step="0.05" value={overlay.opacity ?? opacity} aria-label="Opacity" oninput={(e) => fade(Number(e.currentTarget.value))} /><span>{Math.round((overlay.opacity ?? opacity) * 100)}%</span></div>

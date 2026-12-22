@@ -82,7 +82,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `compare.link` | Link panes | yes |  |  | Choose how panes follow the pane being moved, and turn the shared cursor on or off. |
 | `compare.nudge` | Nudge pane | yes |  |  | Shift a pane's offset in microns (offset link, or a correction on top of a registration). |
 | `compare.overlay` | Registered overlay | yes |  |  | Draw another slide over pane 0 through a registration (warped for non-rigid), with an opacity. |
-| `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with the expected error on its rim. |
+| `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with how far to trust the alignment on its rim. |
 | `compare.lens-split` | Lens: split |  |  |  | A split lens: the other slide in the right half, the pane's own in the left. |
 | `compare.lens-off` | Lens off (compare) |  |  |  | Hide the registered-image lens. |
 | `compare.lens` | Registered-image lens | yes |  |  | Show a lens over the pane under the pointer: the other slide (the second one over the main slide, the main one over any other pane), a split view, or a magnifier. Pin it with `at` and `pane` for screenshots. |
@@ -385,12 +385,12 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `registration.run-similarity` | Register panes (rigid) |  |  |  | Align pane 1's slide onto pane 0's: features, RANSAC and a similarity transform (VALIS's rigid step). |
 | `registration.run-non-rigid` | Register panes (non-rigid) |  |  |  | Align pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS). |
-| `registration.run` | Register slides | yes |  |  | Start an automatic registration in the background; poll registration.status. The result is saved in the project with its expected error. |
-| `registration.status` | Registration status | yes | yes |  | The running or last registration: state, registration id, median and p90 error in microns. |
-| `registration.list` | Registrations | yes | yes |  | Every registration in the project with its slides, method, kind and expected error. |
+| `registration.run` | Register slides | yes |  |  | Start an automatic registration in the background; poll registration.status. The result is saved in the project with a status: verified (with its error), not_verified or failed. |
+| `registration.status` | Registration status | yes | yes |  | The running or last registration: state, registration id, status (verified, not_verified, failed) and, only when verified, the median and p90 error in microns. fit_residual_um is how closely the fit follows its own points, not an error. |
+| `registration.list` | Registrations | yes | yes |  | Every registration in the project with its slides, method, kind, status and, only when verified, its error in microns. |
 | `registration.delete` | Delete registration | yes |  |  | Delete a registration from the project. |
 | `registration.landmark-mode` | Place landmarks |  |  |  | Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. |
-| `registration.add-landmark` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns. |
+| `registration.add-landmark` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns: how closely the fit follows these points, not its error elsewhere. |
 | `registration.remove-landmark` | Remove landmark pair | yes |  |  | Remove a landmark pair by index and refit. |
 | `registration.import` | Import registration | yes |  |  | Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON). |
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |

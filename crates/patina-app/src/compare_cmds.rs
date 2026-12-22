@@ -250,22 +250,23 @@ impl Extension for CompareCommands {
                 json!({"fixed": {"type": "string", "description": "Slide id, name or path; default pane 0"},
                        "moving": {"type": "string", "description": "Default pane 1, or the overlay slide"},
                        "method": {"type": "string", "enum": ["rigid", "similarity", "affine", "non_rigid"]},
-                       "non_rigid_dim": {"type": "integer", "description": "Longest side for the non-rigid field (default 2048)"}}),
+                       "non_rigid_dim": {"type": "integer", "description": "Longest side for the non-rigid field (default 2048)"},
+                       "continue_anyway": {"type": "boolean", "description": "Run the non-rigid step even when the slides could not be matched. Off by default: it can bend tissue into a convincing wrong answer"}}),
                 &[],
             ),
-            "Start an automatic registration in the background; poll registration.status. The result is saved in the project with its expected error.",
+            "Start an automatic registration in the background; poll registration.status. The result is saved in the project with a status: verified (with its error), not_verified or failed.",
         ));
         r.add(
             Command::with_args("registration.status", "Registration status", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "status", a))
                 .read_only()
                 .hidden()
-                .describe("The running or last registration: state, registration id, median and p90 error in microns."),
+                .describe("The running or last registration: state, registration id, status (verified, not_verified, failed) and, only when verified, the median and p90 error in microns. fit_residual_um is how closely the fit follows its own points, not an error."),
         );
         r.add(
             Command::with_args("registration.list", "Registrations", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "list", a))
                 .read_only()
                 .hidden()
-                .describe("Every registration in the project with its slides, method, kind and expected error."),
+                .describe("Every registration in the project with its slides, method, kind, status and, only when verified, its error in microns."),
         );
         r.add(with_args(
             "registration.delete",
@@ -297,7 +298,7 @@ impl Extension for CompareCommands {
                        "fixed_px": point(), "moving_px": point()}),
                 &["fixed_px", "moving_px"],
             ),
-            "Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns.",
+            "Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns: how closely the fit follows these points, not its error elsewhere.",
         ));
         r.add(with_args(
             "registration.remove-landmark",
@@ -357,7 +358,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "lens",
             json!({"mode": "registered"}),
-            "A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with the expected error on its rim.",
+            "A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with how far to trust the alignment on its rim.",
         ));
         r.add(preset(
             "compare.lens-split",

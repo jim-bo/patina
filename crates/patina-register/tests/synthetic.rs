@@ -5,6 +5,7 @@ mod common;
 
 use common::{MemorySlide, Tissue};
 use patina_core::Vec2;
+use patina_core::project::RegistrationStatus;
 use patina_core::transform::{apply, similarity};
 use patina_register::{Method, Options, fit, register};
 
@@ -101,22 +102,96 @@ fn non_rigid_recovers_a_bump() {
     // N31: the reported error is never finer than the check can measure,
     // nor than the slide's pixels, and the similarity fit, which cannot
     // follow the bump, says so.
-    for r in [&rigid, &reg] {
-        assert!(r.resolution >= MPP, "{r:?}");
-        assert!(r.error >= r.resolution && r.error_p90 >= r.error, "{r:?}");
-    }
+    assert_eq!(rigid.status, RegistrationStatus::Verified, "{rigid:?}");
+    let (error, p90) = (rigid.error.unwrap(), rigid.error_p90.unwrap());
+    assert!(rigid.resolution >= MPP && error >= rigid.resolution && p90 >= error);
     assert!(
-        rigid.error >= fit::median(&er) / 3.0 && rigid.error_p90 >= fit::median(&er),
-        "rigid reported {} (p90 {}) um, true median {} um",
-        rigid.error,
-        rigid.error_p90,
+        error >= fit::median(&er) / 3.0 && p90 >= fit::median(&er),
+        "rigid reported {error} (p90 {p90}) um, true median {} um",
         fit::median(&er)
     );
-    assert!(
-        reg.notes.iter().any(|n| n.contains("optimistic")),
-        "{:?}",
-        reg.notes
-    );
+    // The warp is good, but nothing independent says so.
+    assert_eq!(reg.status, RegistrationStatus::NotVerified, "{reg:?}");
+    assert_eq!((reg.error, reg.error_p90), (None, None));
+    assert_eq!(reg.error_before_warp, rigid.error);
+}
+
+/// Two different tissues with the same outline, which the rough guess lines
+/// up: no error is invented, and nothing is bent to fit
+/// unless asked.
+#[test]
+fn slides_that_do_not_match_fail_without_an_error() {
+    let slide = |seed| {
+        let t = Tissue::new(W as f64, H as f64, seed);
+        MemorySlide::new(W, H, MPP, |x, y| t.at(x, y))
+    };
+    let (fixed, moving) = (slide(1), slide(2));
+    for (continue_anyway, kind) in [(false, "affine"), (true, "warp")] {
+        let opts = Options {
+            method: Method::NonRigid,
+            continue_anyway,
+            ..Options::default()
+        };
+        let r = register(&fixed, &moving, &opts).unwrap();
+        assert_eq!(r.status, RegistrationStatus::Failed, "{r:?}");
+        assert_eq!((r.error, r.error_p90, r.fit_residual), (None, None, None));
+        assert_eq!(r.transform.kind(), kind, "{:?}", r.notes);
+    }
+}
+
+/// The check measures a shift put in on purpose, also one well beyond what
+/// its finest scale can reach, and gives no number for a hopeless one.
+#[test]
+fn the_check_measures_a_shift_put_in_on_purpose() {
+    use patina_register::validate::{Inside, ValidateOptions, check};
+    let (fixed, moving, _) = pair(false);
+    let brightfield = patina_register::Modality::Brightfield;
+    let inside =
+        Inside::new(&patina_register::preprocess::prepare(&fixed, 2.0, brightfield).unwrap());
+    let points: Vec<Vec2> = (3..9)
+        .flat_map(|i| (3..8).map(move |j| (i, j)))
+        .map(|(i, j)| Vec2::new(W as f64 * i as f64 / 12.0, H as f64 * j as f64 / 11.0))
+        .collect();
+    let measured = |um: f64| {
+        let px = um / MPP;
+        let t = patina_core::Transform::affine(similarity(1.0, 0.12, 60.0 + px, -35.0));
+        check(
+            &fixed,
+            &moving,
+            &t,
+            &inside,
+            &points,
+            (brightfield, brightfield),
+            &ValidateOptions {
+                um_per_px: MPP,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .median()
+    };
+    for um in [5.0, 40.0] {
+        let got = measured(um).unwrap();
+        assert!((got - um).abs() < 0.1 * um + 1.0, "{um} um read as {got}");
+    }
+    assert_eq!(measured(400.0), None);
+}
+
+/// Exports of an aligned slide fill the corners with black: that is not
+/// tissue, and must not hide the tissue there is.
+#[test]
+fn black_fill_is_not_tissue() {
+    let (fixed, _, tissue) = pair(false);
+    let moving = MemorySlide::new(W, H, MPP, |x, y| {
+        if x + y < 330.0 || x > W as f64 - 60.0 {
+            return [0; 3];
+        }
+        let q = truth(Vec2::new(x, y), false);
+        tissue.at(q.x, q.y)
+    });
+    let r = register(&fixed, &moving, &Options::default()).unwrap();
+    assert_eq!(r.status, RegistrationStatus::Verified, "{r:?}");
+    assert!(fit::median(&errors(&r.transform, false)) < 1.0);
 }
 
 #[test]
@@ -162,7 +237,7 @@ fn demo_slide_pair_registers_to_its_known_transform() {
         }
     }
     eprintln!(
-        "demo pair: true median {:.1} um, p90 {:.1} um; estimated {:.1} um",
+        "demo pair: true median {:.1} um, p90 {:.1} um; estimated {:.1?} um",
         fit::median(&errs),
         fit::quantile(&errs, 0.9),
         reg.error

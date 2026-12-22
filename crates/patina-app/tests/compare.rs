@@ -184,18 +184,26 @@ fn landmarks_auto_registration_overlay_and_lens() {
         );
     }
     assert_eq!(last["model"], "affine");
-    assert!(last["error_um"].as_f64().unwrap() < 1e-3, "{last}");
+    // The points fit perfectly, which says nothing about the rest.
+    assert!(last["fit_residual_um"].as_f64().unwrap() < 1e-3, "{last}");
+    assert_eq!(last["status"], "not_verified", "{last}");
+    assert_eq!(last["trust"], "from 4 landmarks, not verified");
     let regs = run(&mut h, "registration.list", json!({}));
     assert_eq!(regs.as_array().unwrap().len(), 1);
     assert_eq!(regs[0]["fixed"], fixed.as_str());
     assert_eq!(regs[0]["moving"], moving.as_str());
 
-    // Automatic registration in the background.
+    // Automatic registration in the background. It is collected, and waited
+    // for, also when the slides are no longer being compared.
     let started = run(&mut h, "registration.run", json!({"method": "similarity"}));
     assert_eq!(started["state"], "running");
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
     settle(&mut h);
     let status = run(&mut h, "registration.status", json!({}));
     assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["status"], "verified", "{status}");
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 2}));
+    run(&mut h, "compare.open", json!({"pane": 1, "slide": moving}));
     // Checked at near-cell resolution; the true error is about 5 µm.
     assert!(status["error_um"].as_f64().unwrap() < 15.0, "{status}");
     let auto_id = status["registration"].as_str().unwrap().to_owned();

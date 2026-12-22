@@ -57,6 +57,108 @@ pub struct RegistrationRecord {
     pub updated_at: String,
 }
 
+/// Whether a registration was checked, and held up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RegistrationStatus {
+    /// Checked on tissue the fit did not choose: its error is known.
+    Verified,
+    /// Nothing independent supports a distance.
+    #[default]
+    NotVerified,
+    /// The slides could not be matched: a rough guess at best.
+    Failed,
+}
+
+impl RegistrationStatus {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Verified => "verified",
+            Self::NotVerified => "not_verified",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+impl RegistrationRecord {
+    /// How far to trust it. Records saved before the status was kept are
+    /// judged by what their check found then.
+    pub fn status(&self) -> RegistrationStatus {
+        let d = &self.details;
+        if let Ok(s) = serde_json::from_value(d["status"].clone()) {
+            return s;
+        }
+        match (d["checks"].as_u64(), d["inliers"].as_u64()) {
+            (Some(n), _) if n >= 5 && !self.transform.is_non_rigid() => {
+                RegistrationStatus::Verified
+            }
+            (Some(n), Some(0)) if n < 5 => RegistrationStatus::Failed,
+            _ => RegistrationStatus::NotVerified,
+        }
+    }
+
+    /// Its error in microns, median and 90th percentile, only when a check
+    /// supports one.
+    pub fn verified_error_um(&self) -> Option<(f64, Option<f64>)> {
+        (self.status() == RegistrationStatus::Verified)
+            .then_some(self.error_um)
+            .flatten()
+            .map(|e| (e, self.error_p90_um))
+    }
+
+    /// How closely the fit follows its own points, in microns. Not an
+    /// error: the points are the ones the fit was made from.
+    pub fn fit_residual_um(&self) -> Option<f64> {
+        let d = &self.details;
+        if d["error_unit"] == "px" || (d["inliers"] == 0 && d["fit_residual"].is_null()) {
+            return None;
+        }
+        d["fit_residual"]
+            .as_f64()
+            .or_else(|| d["feature_error"].as_f64())
+            .or_else(|| {
+                (self.method == "landmarks")
+                    .then_some(self.error_um)
+                    .flatten()
+            })
+    }
+
+    /// The trust in words, for the lens, pane headers and lists.
+    pub fn trust(&self) -> String {
+        match self.status() {
+            RegistrationStatus::Failed => "alignment failed, a rough guess only".into(),
+            RegistrationStatus::Verified => match self.verified_error_um() {
+                Some((e, p90)) => {
+                    let level = if e <= 5.0 {
+                        "cell level"
+                    } else if e <= 30.0 {
+                        "a few cells"
+                    } else {
+                        "region level only"
+                    };
+                    match p90 {
+                        Some(p) => format!("±{e:.1} µm (p90 {p:.1} µm), {level}"),
+                        None => format!("±{e:.1} µm in half the tissue, the rest unknown, {level}"),
+                    }
+                }
+                None => "checked, but the slides have no pixel size".into(),
+            },
+            RegistrationStatus::NotVerified => {
+                match self.details["error_before_warp"]
+                    .as_f64()
+                    .filter(|_| self.details["error_unit"] != "px")
+                {
+                    Some(e) => format!("not verified (±{e:.1} µm before the warp)"),
+                    None if self.method == "landmarks" => {
+                        format!("from {} landmarks, not verified", self.landmarks.len())
+                    }
+                    None => "alignment not verified".into(),
+                }
+            }
+        }
+    }
+}
+
 /// Who made a row and when, kept on every project, dataset, slide and tag.
 /// Times are RFC 3339 in UTC.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1459,6 +1561,41 @@ impl ProjectStore for MemoryStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn registration(details: serde_json::Value, error_um: Option<f64>) -> RegistrationRecord {
+        serde_json::from_value(serde_json::json!({
+            "id": "r", "fixed": "a", "moving": "b",
+            "transform": crate::Transform::affine([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            "method": "similarity", "error_um": error_um, "details": details,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_registration_gives_an_error_only_when_verified() {
+        use serde_json::json;
+        // As saved before the status was kept: nothing checked, read as 0.
+        let old = registration(json!({"checks": 0, "inliers": 0}), Some(0.0));
+        assert_eq!(old.status(), RegistrationStatus::Failed);
+        assert_eq!(old.verified_error_um(), None);
+        assert!(old.trust().starts_with("alignment failed"));
+        let old = registration(json!({"checks": 2, "inliers": 143}), Some(14.4));
+        assert_eq!(old.status(), RegistrationStatus::NotVerified);
+        assert_eq!(old.trust(), "alignment not verified");
+        let old = registration(json!({"checks": 24, "inliers": 143}), Some(1.5));
+        assert_eq!(old.verified_error_um(), Some((1.5, None)));
+        // As saved now.
+        let new = registration(json!({"status": "verified"}), Some(12.0));
+        assert_eq!(
+            new.trust(),
+            "±12.0 µm in half the tissue, the rest unknown, a few cells"
+        );
+        let new = registration(
+            json!({"status": "not_verified", "error_before_warp": 0.6}),
+            None,
+        );
+        assert_eq!(new.trust(), "not verified (±0.6 µm before the warp)");
+    }
 
     #[test]
     fn stale_save_is_a_conflict() {

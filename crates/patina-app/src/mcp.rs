@@ -108,7 +108,7 @@ pub fn tools(commands: &[Value]) -> Vec<Value> {
     out.push(json!({
         "name": "wait",
         "title": "Wait for tiles and analysis",
-        "description": "Return once every visible tile, the overview and slide images have loaded, and any running cell detection has finished.",
+        "description": "Return once every visible tile, the overview and slide images have loaded, and any running cell detection or slide registration has finished.",
         "inputSchema": { "type": "object", "properties": {} },
         "annotations": { "readOnlyHint": true },
     }));
