@@ -133,6 +133,11 @@ fn files(root: &Path) -> Vec<PathBuf> {
     out
 }
 
+fn set_case(store: &LocalStore, project: &String, slide: &String, case: &str) {
+    let pairs = [("Case".to_owned(), case.to_owned())];
+    block_on(store.set_metadata(project, std::slice::from_ref(slide), "user", &pairs)).unwrap();
+}
+
 /// The three channels of a level-0 point, on both levels.
 fn samples(root: &Path, nested: bool, v3: bool, x: u64, y: u64) -> Vec<u16> {
     let mut out = vec![];
@@ -173,6 +178,17 @@ fn a_copy_is_ome_zarr_with_the_blackout_in_every_channel_and_level() {
             ..Default::default()
         };
         let id = block_on(store.add_slide(&p, slide)).unwrap();
+        // The same case's region image, and another case's slide.
+        for (name, case) in [("roi", "C1"), ("other", "C2")] {
+            let more = NewSlide {
+                name: name.into(),
+                uri: format!("/nowhere/{name}.tif"),
+                ..Default::default()
+            };
+            let id = block_on(store.add_slide(&p, more)).unwrap();
+            set_case(&store, &p, &id, case);
+        }
+        set_case(&store, &p, &id, "C1");
         let ring = json!([[[60, 60], [90, 60], [90, 80], [60, 80], [60, 60]]]);
         let features = json!({"type": "FeatureCollection", "features": [{
             "type": "Feature", "id": "r1", "geometry": {"type": "Polygon", "coordinates": ring},
@@ -193,8 +209,23 @@ fn a_copy_is_ome_zarr_with_the_blackout_in_every_channel_and_level() {
         let copy = out.join(&made.name);
         assert!(made.name.ends_with(".ome.zarr"), "{}", made.name);
         assert!(deid_zarr::is_zarr(&copy));
+        assert_eq!(made.report.related, ["roi"]);
 
+        // The copy says where it is blacked out, in the file and as a slide
+        // that waits for someone else's look.
         let nested = series.is_some();
+        let attrs = copy.join(if nested { "0" } else { "" });
+        let attrs = attrs.join(if v3 { "zarr.json" } else { ".zattrs" });
+        let attrs: Value = serde_json::from_slice(&std::fs::read(attrs).unwrap()).unwrap();
+        let attrs = if v3 { &attrs["attributes"] } else { &attrs };
+        assert_eq!(
+            attrs["patina"]["blackout"],
+            json!({"fill": "zero", "margin": 3, "boxes": [[60, 60, 30, 20]]})
+        );
+        let slide = block_on(store.get_slide(&p, &made.slide)).unwrap();
+        assert_eq!(patina_core::review_sheet::copy_blackouts(&slide), 1);
+        assert!(patina_core::review_sheet::blackouts_unchecked(&slide));
+
         for (x, y) in [(60, 60), (89, 79), (75, 70), (58, 58)] {
             assert_eq!(samples(&copy, nested, v3, x, y), [0; 6], "{x}, {y}");
         }

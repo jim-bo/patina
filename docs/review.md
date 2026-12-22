@@ -191,6 +191,23 @@ leaves the original as it is:
   attributes and stray files. Channel names answered *strip*, or flagged and
   not kept, become `Channel 1`, `Channel 2` and so on. A folder that holds a
   second tissue image is refused.
+- **The copy records its blackouts**: that pixels were set to zero, the
+  margin, and each box in full-resolution pixels, never what was there. In
+  an OME-TIFF it is an `XMLAnnotation` in the `patina.bio/Blackout`
+  namespace; in an OME-Zarr it is `patina.blackout` in the image group's
+  attributes.
+- **A second person checks every copy with something blacked out**, whatever
+  the workflow samples. The copy carries the pair `review.copy_blackouts`
+  (how many regions) and shows *Needs a second check before it is shared*.
+  Until someone other than its maker confirms it, it is in the original's
+  case at the second-check stage (in that person's My work) and the
+  [certificate](phi.md) is not complete. Sent back, it is its maker's again:
+  change the boxes on the original, make another copy and remove the old
+  one.
+- **Other images of the same slide**: when something is to be blacked out,
+  the sheet names the case's other slides with nothing marked, since a region
+  image cut from the slide can show the same writing. The copy's result lists
+  them too (`related`). Slides are matched by their `Case`.
 - **A new name** (`deid-` and 12 letters, `.ome.tif` or `.ome.zarr`) that says nothing about the
   original. The copy is added to the project as a new slide with PHI status
   `deidentified`, the reviewer's answers (carried fields answered *keep* at

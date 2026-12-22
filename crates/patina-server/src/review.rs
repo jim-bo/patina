@@ -1097,6 +1097,7 @@ pub(crate) async fn make_copy(
             "images_dropped": made.report.images_dropped,
             "fields_dropped": made.report.fields_dropped.len(),
             "tiles_redacted": made.report.tiles_redacted,
+            "blackouts": made.report.blackouts,
         }),
     );
     let mut v = json!(made);

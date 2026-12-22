@@ -1325,6 +1325,53 @@ pub struct CopyPlan {
 /// The pair on the original naming its de-identified copy's slide id.
 pub const KEY_COPY_SLIDE: &str = "review.copy_slide";
 
+/// The pair on a de-identified copy counting the regions blacked out in it.
+/// Only copies with a blackout have it: each waits for a second check.
+pub const KEY_COPY_BLACKOUTS: &str = "review.copy_blackouts";
+
+/// How many regions are blacked out in this de-identified copy (0 for a
+/// copy without any, and for a slide that is not a copy).
+pub fn copy_blackouts(slide: &Slide) -> usize {
+    review::pair(slide, KEY_COPY_BLACKOUTS)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
+
+/// Does this slide still need a second person's look at its blackouts?
+/// True for a copy with any until someone other than its maker confirms it.
+pub fn blackouts_unchecked(slide: &Slide) -> bool {
+    copy_blackouts(slide) > 0 && review::pair(slide, KEY_SECOND) != Some(Verdict::Confirm.id())
+}
+
+/// The other slides of `slide`'s case with nothing marked to black out,
+/// when `slide` itself has something: images of the same glass (an ROI cut
+/// from the slide) can show the same writing. Only slides that name their
+/// case can be matched. `redacted` says whether a slide has regions to
+/// black out.
+pub fn related_unredacted<'a>(
+    slide: &Slide,
+    slides: &'a [Slide],
+    redacted: impl Fn(&Slide) -> bool,
+) -> Vec<&'a Slide> {
+    let named = slide
+        .metadata
+        .iter()
+        .any(|kv| kv.key == crate::setup::CASE_KEY && !kv.value.trim().is_empty());
+    if !named || !redacted(slide) {
+        return Vec::new();
+    }
+    let case = crate::work::case_of(slide);
+    slides
+        .iter()
+        .filter(|s| {
+            s.id != slide.id
+                && !crate::work::is_copy(s)
+                && crate::work::case_of(s) == case
+                && !redacted(s)
+        })
+        .collect()
+}
+
 /// The copy plan for a signed-off slide. Refuses a slide that is not
 /// signed off, or that a second checker sent back.
 pub fn copy_plan(slide: &Slide, features: &Value) -> Result<CopyPlan, String> {
