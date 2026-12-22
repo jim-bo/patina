@@ -160,7 +160,13 @@ const tileServer = {
     },
   }),
 };
-const env = { SNAPSHOT: bucket, TILES: bucket, ASSETS: assets, TILE_SERVER: tileServer };
+// Usage counts (deploy/cloudflare/src/usage.js), kept to look at. Headless
+// Chromium's own user agent is skipped as a robot's, so the browser says it
+// is a person's (for all of it: a page's own setting misses the beacon sent
+// as it closes).
+const rows = [];
+const env = { SNAPSHOT: bucket, TILES: bucket, ASSETS: assets, TILE_SERVER: tileServer, EVENTS: { writeDataPoint: (p) => rows.push(p) } };
+const PERSON = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const ctx = { waitUntil: (p) => p?.catch?.(() => {}) };
 const refused = [];
 // Tiles of these channels are held back, as when the tile server still has
@@ -199,7 +205,7 @@ process.on("exit", () => http.close());
 
 // ---- the browser ----
 const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  args: [`--user-agent=${PERSON}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
 let last = null;
 async function freshPage(viewport = { width: 1280, height: 800 }) {
@@ -345,6 +351,65 @@ try {
     check(!/loading/.test(await title.first().textContent()), "the channels still say loading");
     await shot(page, "channels");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+
+  // ---- where people look is counted, said, and can be turned off ----
+  {
+    const looks = () => rows.filter((r) => r.blobs[0] === "look");
+    const { page, context, errors } = await freshPage();
+    const look = async () => {
+      await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${M}`);
+      await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
+      await waitFor(page, async () => !(await window.patina.state()).tiles_loading);
+      await page.waitForTimeout(2500);
+      await page.mouse.move(640, 400);
+      await page.mouse.wheel(0, -600);
+      await page.waitForTimeout(6000);
+      await page.goto(`${siteOrigin}/privacy/`); // leaving sends the totals
+      await page.waitForTimeout(500);
+    };
+    await look();
+    check(looks().length > 0, "looking at a slide counted nothing");
+    for (const r of looks()) {
+      const [, zoom, col, row, seconds] = r.doubles;
+      const size = 512 * 2 ** zoom;
+      check(r.blobs[1] === pid && r.blobs[2] === M && r.blobs[3] === "app", `a look is filed under ${r.blobs}`);
+      check(r.blobs[4] === "" && r.blobs[5] === "", "a look keeps a country or device");
+      check(/^\d(,\d)*$/.test(r.blobs[6]), `a look's channels are ${r.blobs[6]}`);
+      check(col * size < 8000 && row * size < 6000 && seconds > 0 && seconds < 15, `an odd look: ${r.doubles}`);
+    }
+    // The privacy page turns it off, for this browser.
+    await page.getByText("is on in this browser").waitFor({ timeout: 5000 });
+    await shot(page, "privacy");
+    await page.getByRole("button", { name: "Turn counting off" }).click();
+    await page.getByText("is off in this browser").waitFor({ timeout: 5000 });
+    const before = looks().length;
+    await look();
+    check(looks().length === before, "looks are counted after being turned off");
+    check((await context.cookies()).length === 0, "the site set a cookie");
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+  // The notice shows until it is closed, on a laptop and a phone.
+  for (const [name, size] of [["laptop", undefined], ["phone", { width: 390, height: 844 }]]) {
+    const { page, context } = await freshPage(size);
+    await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${H}`);
+    const notice = page.getByLabel("Privacy notice");
+    await notice.waitFor({ timeout: 120000 });
+    await page.waitForTimeout(1500);
+    await shot(page, `notice-${name}`);
+    await notice.getByRole("button", { name: "OK" }).click();
+    check(!(await notice.count()), "the privacy notice does not close");
+    await page.reload();
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, H);
+    await page.waitForTimeout(1500);
+    check(!(await notice.count()), "the privacy notice came back");
+    await page.goto(`${siteOrigin}/terms/`);
+    await shot(page, `terms-${name}`);
+    await page.goto(`${siteOrigin}/privacy/`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the privacy page scrolls sideways");
+    await shot(page, `privacy-${name}`);
     await context.close();
   }
 

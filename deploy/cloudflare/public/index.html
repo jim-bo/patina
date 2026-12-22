@@ -8,7 +8,9 @@
 <meta name="description" content="Patina is a free, open-source viewer for brightfield and multiplex whole-slide images. Explore public pathology datasets in your browser, no sign-up.">
 <!-- The slide shown live at the top: part of a slide name (else the first slide). -->
 <meta name="patina:hero" content="normal_108">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
   :root {
     --accent: #2f7d6d; --accent-2: #8cc9b9; --accent-soft: #e5f1ee;
@@ -32,7 +34,7 @@
   header.top { position: sticky; top: 0; z-index: 5; background: rgba(18,22,26,.94); backdrop-filter: blur(10px); color: var(--night-ink); }
   header.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
   .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 700; font-size: 18px; }
-  .brand svg { width: 28px; height: 28px; }
+  .brand svg { display: block; height: 28px; width: auto; }
   header nav { display: flex; gap: 22px; font-size: 14.5px; }
   header nav a { color: var(--night-muted); text-decoration: none; }
   header nav a:hover { color: #fff; }
@@ -51,6 +53,7 @@
   .btn.primary:hover { background: #36907d; }
   .btn.ghost { color: var(--night-ink); border: 1px solid #3a424b; }
   .btn small { font-weight: 500; opacity: .75; }
+  .fine a { color: var(--accent-2); }
   .fine { margin: 14px 0 0; font-size: 13.5px; color: var(--night-muted); }
 
   /* the live slide */
@@ -89,6 +92,16 @@
   .slide .meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slide .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 10px; font-size: 13px; color: var(--muted); }
   .slide .meta b { color: var(--accent); font-weight: 600; white-space: nowrap; }
+  .patients { margin-top: 52px; }
+  .patients h3.head { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .patients .sub { margin-bottom: 22px; font-size: 16px; }
+  .patient:hover { transform: none; box-shadow: none; }
+  .patient .pic { background: #000; }
+  .patient .pic img { object-fit: cover; }
+  .patient .opens { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; }
+  .patient .opens a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; }
+  .patient .from { font-size: 12.5px; margin-top: 10px; }
+  .patient .from a { color: inherit; }
   .skeleton .pic { background: linear-gradient(90deg, var(--band), var(--line), var(--band)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
   @keyframes shimmer { to { background-position: -200% 0; } }
   .status { color: var(--muted); font-size: 15px; }
@@ -163,7 +176,7 @@
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2f7d6d"/><circle cx="12" cy="13" r="5" fill="#cfe9e2"/><circle cx="20.5" cy="19" r="6" fill="#8cc9b9"/></svg>Patina</a>
+    <a class="brand" href="/"><svg viewBox="0 0 102.43 28" role="img" aria-label="Patina"><path fill="#C98248" d="M0 0H6V28H0Z"/><path fill="#A3DACB" d="M8 0H14A10 10 0 0 1 17.74 0.73Q19.17 1.44 18.23 2.73L16.08 5.69Q15.61 6.34 14.85 6.09A4 4 0 0 0 14 6H8Z"/><path fill="#6FB8A4" d="M17.46 6.69L19.6 3.73C20.23 2.86 21.02 2.81 21.67 3.58A10 10 0 0 1 21.67 16.42C21.02 17.19 20.23 17.14 19.6 16.27L17.46 13.31C17.2 12.95 17.2 12.46 17.45 12.02A4 4 0 0 0 17.45 7.98C17.2 7.54 17.2 7.05 17.46 6.69Z"/><path fill="#EDBB80" d="M8 20H14A10 10 0 0 0 17.74 19.27Q19.17 18.56 18.23 17.27L16.08 14.31Q15.61 13.66 14.85 13.91A4 4 0 0 1 14 14H8Z"/><path fill="#E9ECEF" d="M37.98 20.26Q36.62 20.26 35.53 19.71Q34.44 19.16 33.79 18.19Q33.13 17.22 33.08 15.98V11.52Q33.13 10.29 33.8 9.3Q34.46 8.32 35.55 7.75Q36.64 7.18 37.98 7.18Q39.72 7.18 41.1 8.05Q42.48 8.91 43.27 10.39Q44.06 11.87 44.06 13.74Q44.06 15.59 43.27 17.07Q42.48 18.54 41.1 19.4Q39.72 20.26 37.98 20.26ZM31 25.27V7.44H34.42V10.74L33.84 13.8L34.39 16.84V25.27ZM37.39 17.11Q38.33 17.11 39.04 16.68Q39.76 16.25 40.17 15.48Q40.58 14.71 40.58 13.72Q40.58 12.72 40.17 11.96Q39.76 11.19 39.05 10.76Q38.33 10.33 37.4 10.33Q36.46 10.33 35.74 10.76Q35.01 11.19 34.61 11.95Q34.21 12.72 34.21 13.72Q34.21 14.72 34.61 15.48Q35 16.25 35.73 16.68Q36.45 17.11 37.39 17.11ZM51.02 20.26Q49.3 20.26 47.94 19.4Q46.57 18.54 45.78 17.07Q44.99 15.59 44.99 13.74Q44.99 11.87 45.78 10.39Q46.57 8.91 47.94 8.05Q49.3 7.18 51.02 7.18Q52.37 7.18 53.44 7.73Q54.5 8.29 55.15 9.26Q55.8 10.22 55.84 11.46V15.98Q55.8 17.22 55.16 18.19Q54.52 19.16 53.45 19.71Q52.37 20.26 51.02 20.26ZM51.66 17.11Q53.09 17.11 53.96 16.16Q54.84 15.21 54.84 13.72Q54.84 12.72 54.45 11.96Q54.05 11.19 53.33 10.76Q52.62 10.33 51.66 10.33Q50.73 10.33 50.01 10.76Q49.3 11.19 48.88 11.96Q48.47 12.73 48.47 13.72Q48.47 14.72 48.88 15.48Q49.29 16.25 50.01 16.68Q50.73 17.11 51.66 17.11ZM54.67 20V16.63L55.21 13.57L54.67 10.53V7.44H58.05V20ZM62.38 20V2.23H65.8V20ZM59.46 10.43V7.44H68.73V10.43ZM70.14 20V7.44H73.56V20ZM71.85 5.43Q71.03 5.43 70.48 4.86Q69.93 4.3 69.93 3.48Q69.93 2.65 70.48 2.09Q71.03 1.53 71.85 1.53Q72.7 1.53 73.24 2.09Q73.77 2.65 73.77 3.48Q73.77 4.3 73.24 4.86Q72.7 5.43 71.85 5.43ZM84.51 20V12.8Q84.51 11.68 83.81 10.97Q83.1 10.27 82.01 10.27Q81.27 10.27 80.69 10.59Q80.12 10.91 79.8 11.48Q79.48 12.06 79.48 12.8L78.14 12.12Q78.14 10.65 78.78 9.54Q79.42 8.44 80.55 7.81Q81.68 7.18 83.11 7.18Q84.5 7.18 85.59 7.87Q86.68 8.56 87.3 9.67Q87.93 10.78 87.93 12.04V20ZM76.06 20V7.44H79.48V20ZM95.4 20.26Q93.69 20.26 92.32 19.4Q90.95 18.54 90.16 17.07Q89.37 15.59 89.37 13.74Q89.37 11.87 90.16 10.39Q90.95 8.91 92.32 8.05Q93.69 7.18 95.4 7.18Q96.75 7.18 97.82 7.73Q98.89 8.29 99.53 9.26Q100.18 10.22 100.22 11.46V15.98Q100.18 17.22 99.54 18.19Q98.91 19.16 97.83 19.71Q96.75 20.26 95.4 20.26ZM96.04 17.11Q97.47 17.11 98.35 16.16Q99.22 15.21 99.22 13.72Q99.22 12.72 98.83 11.96Q98.43 11.19 97.72 10.76Q97 10.33 96.05 10.33Q95.11 10.33 94.39 10.76Q93.68 11.19 93.27 11.96Q92.85 12.73 92.85 13.72Q92.85 14.72 93.26 15.48Q93.67 16.25 94.39 16.68Q95.11 17.11 96.04 17.11ZM99.05 20V16.63L99.59 13.57L99.05 10.53V7.44H102.43V20Z"/></svg></a>
     <nav aria-label="Sections">
       <a href="#examples">Examples</a>
       <a href="#features">Features</a>
@@ -187,7 +200,7 @@
         <a class="btn primary" href="#examples">Explore example slides <small>· no sign-up</small></a>
         <a class="btn ghost mac" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a>
       </div>
-      <p class="fine">Nothing to install, and nothing you do here is saved.</p>
+      <p class="fine">Nothing to install, no account. We count which parts of slides people look at, not who looks. <a href="/privacy/">Privacy</a></p>
     </div>
 
     <div class="live" id="live" role="group" aria-label="A slide from a public dataset; drag to move, Ctrl or Command and scroll, or pinch, to zoom">
@@ -210,11 +223,16 @@
   <div class="wrap">
     <div class="kicker">Try it now</div>
     <h2>Open a real slide in one click</h2>
-    <p class="sub">Slides from public research datasets, with their published annotations. No account, and nothing you do is saved.</p>
+    <p class="sub">Slides from public research datasets, with their published annotations. No account needed.</p>
     <div class="gallery" id="gallery" aria-live="polite">
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>Loading…</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
+    </div>
+    <div class="patients" id="patients" hidden>
+      <h3 class="head">The scan and the slide, same patient</h3>
+      <p class="sub">Scroll through the CT, MRI or PET, then open the tumour's slide. The scans load straight from the NCI Imaging Data Commons and are decoded in your browser. For research and teaching, not diagnosis.</p>
+      <div class="gallery" id="patient-cards"></div>
     </div>
     <div class="phonecard">
       <b>On a phone?</b> Slides open in the quick look: pan, zoom and step through them. Drawing, measuring and analysis need a bigger screen.
@@ -274,22 +292,22 @@
 <div class="trust">
   <div class="wrap">
     <span class="pill"><b>Public research data only</b></span>
-    <span class="pill">No patient data on this site</span>
+    <span class="pill">De-identified images only</span>
     <span class="pill">Not for clinical use</span>
-    <span class="pill">For testing: usage is logged and may inform development</span>
+    <span class="pill">We count which parts of slides people look at, never who: <a href="/privacy/">privacy</a></span>
   </div>
 </div>
 
 <footer>
   <div class="wrap">
-    <a href="/docs/">Docs</a><a href="https://github.com/jim-bo/patina">GitHub</a><a href="https://github.com/jim-bo/patina/releases">Releases</a>
+    <a href="/docs/">Docs</a><a href="https://github.com/jim-bo/patina">GitHub</a><a href="https://github.com/jim-bo/patina/releases">Releases</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a>
     <span class="spacer"></span><span>Patina · MIT licence</span>
   </div>
 </footer>
 
 <script type="module">
 import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas, slideOverlay } from "./look/look.js";
-import { track, trackOnce } from "./track.js";
+import { track, trackLooks, trackOnce } from "./track.js";
 {
   const $ = (id) => document.getElementById(id);
   const enc = encodeURIComponent;
@@ -356,10 +374,40 @@ import { track, trackOnce } from "./track.js";
     return a;
   }
 
+  // Patients with a scan as well as a slide (radiology/studies.json). Only
+  // those whose slide is published show, so no card leads nowhere.
+  const scan = (s) => `/app/#radiology=idc:${enc(s.id)}&slice=${enc(s.slice)}${s.window ? `&window=${s.window.map(enc).join(",")}` : ""}`;
+  const doi = (d, name) => `<a href="https://doi.org/${text(d)}">${name}</a>`;
+  function patients(studies) {
+    if (!studies.length) return;
+    $("patient-cards").replaceChildren(
+      ...studies.map((c) => {
+        const el = document.createElement("div");
+        el.className = "slide patient";
+        const first = c.series[0];
+        const open = (href, name, detail) => `<a href="${text(href)}" data-detail="${text(detail)}" aria-label="Open the ${text(name)} (${text(c.title)})">${text(name)}</a>`;
+        const opens = c.series.map((s) => open(scan(s), s.label, s.label.toLowerCase()));
+        opens.push(open(link(c.project, c.slide), "H&E slide", "app"));
+        el.innerHTML = `<div class="pic"><img alt="${text(c.title)}: one slice of the ${text(first.label)}" loading="lazy" src="/radiology/${enc(first.id)}.jpg"><span class="chip mif">${text([...c.series.map((s) => s.label), "H&E"].join(" + "))}</span></div>
+          <div class="body"><h3>${text(c.title)}</h3><p>${text(c.description)}</p>
+          <div class="opens">${opens.join("")}</div>
+          <p class="from">${text(c.source.name)}, ${text(c.source.licence)}: ${doi(c.source.doi, "scans")}, ${doi(c.source.slideDoi, "slide")}</p></div>`;
+        for (const a of el.querySelectorAll(".opens a")) {
+          a.addEventListener("click", () => track("showcase_open", { project: c.project, slide: c.slide, where: "front", detail: a.dataset.detail }));
+        }
+        return el;
+      }),
+    );
+    $("patients").hidden = false;
+  }
+
   async function gallery() {
     const g = $("gallery");
     try {
-      const projects = await json("/api/v1/projects");
+      const all = await json("/api/v1/projects");
+      const { studies } = await json("/radiology/studies.json").catch(() => ({ studies: [] }));
+      patients(studies.filter((c) => all.some((p) => p.id === c.project)));
+      const projects = all.filter((p) => !studies.some((c) => c.project === p.id));
       const rows = [];
       for (const p of projects) {
         const slides = await json(`/api/v1/projects/${enc(p.id)}/slides`);
@@ -421,6 +469,11 @@ import { track, trackOnce } from "./track.js";
         if (viewer.scale > start * 1.5) trackOnce("hero_zoom", "", ids);
         if (viewer.scale >= 0.5) trackOnce("deep_zoom", pick.s.id, ids);
       };
+      trackLooks(
+        () => ({ project: pick.p.id, slide: pick.s.id, x: viewer.cx, y: viewer.cy, scale: viewer.scale }),
+        "front",
+        viewer.canvas,
+      );
       slideOverlay("", pick.p.id, pick.s.id).then((o) => o && viewer.setOverlay(o));
       live.style.backgroundImage = "none";
     } catch {

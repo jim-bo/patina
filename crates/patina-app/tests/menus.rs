@@ -224,3 +224,22 @@ fn tabs_and_tools_stay_clear_of_the_card() {
         results.extend_harness(&mut h);
     }
 }
+
+/// Help > About Patina shows the logo above the name and version.
+#[test]
+fn about_shows_the_logo() {
+    let size = egui::vec2(1000.0, 700.0);
+    let mut h = harness(demo(), size);
+    settle(&mut h);
+    // The rail has a Help button too; the menu is the one at the top.
+    h.get_all_by_label("Help")
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .click();
+    h.run_steps(4);
+    h.get_by_label("About Patina").click();
+    h.run_steps(4);
+    let logo = h.get_by_label("Patina logo").rect();
+    assert_eq!(logo.size(), egui::vec2(96.0, 96.0));
+    snapshot(&mut h, "about", size);
+}

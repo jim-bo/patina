@@ -105,6 +105,43 @@ map of where the cells are: `publish-static` writes
 across), since a phone cannot load a whole detections file. One button
 hides them.
 
+### Scans beside slides
+
+Under the gallery the front page shows patients with a radiology scan as
+well as a slide, listed in `public/radiology/studies.json`. The site has no
+server to decode DICOM, so the viewer reads the scans itself: it fetches
+the files from the Imaging Data Commons' public bucket and decodes them in
+the page (`patina_radiology::IdcSource`). Nothing is re-hosted. A button on
+a card opens `/app/#radiology=idc:SERIES&slice=N`, where `SERIES` is IDC's
+CRDC series UUID and `N` the slice to start at, from 0. `&window=W,L` sets
+the window's width and centre to start with, for a series whose own window
+is a poor one. The slides
+themselves are ordinary rows of `showcase.tsv` (the `tcga-rad-path`
+dataset); a patient's card shows only once their slide is published.
+
+Beside the list, each series has `SERIES.json`, its slices' positions and
+sizes and nothing about the patient, so the first slice shows without
+reading every file's header (about 0.24 s against 2.4 s for a 132-slice CT
+at 50 Mbit/s), and `SERIES.jpg`, the card's picture. To add a series:
+
+```sh
+cargo run -p patina-radiology --example idc_index -- SERIES \
+    > deploy/cloudflare/public/radiology/SERIES.json
+cargo build --release -p patina-radiology --example idc_digest
+cargo build --release -p patina-radiology --example idc_browser \
+    --target wasm32-unknown-unknown
+node e2e/radiology/idc-browser.mjs SERIES
+```
+
+The last step decodes every slice in Chromium, compares each with the
+desktop decoders, and times the loading. `node e2e/radiology/site.mjs
+SNAPSHOT` then runs the whole site from a snapshot folder: every card at a
+laptop and a phone size, the pixels against the desktop app, and fast
+scrolling. Pick series stored uncompressed or
+as RLE or 8-bit JPEG, which the browser build decodes, with a licence that
+allows reuse. Leave out scans that show a face: one can be rebuilt from the
+slices.
+
 ### Without a computer of your own
 
 `deploy/cloudflare/showcase.tsv` lists the showcase: which public slides go
@@ -250,7 +287,7 @@ itself. A live server with `[server] read_only` now also lets
 | `GET /api/v1/catalog?q=...` | The published catalog entries whose text holds every word of the query |
 | `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 under `tiles/`, else from the tile server (the image's container, or `TILE_ORIGIN`), then kept in R2 |
 | `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in |
-| `POST /api/v1/events` | 204; a usage count from the front page or the quick look (below) |
+| `POST /api/v1/events` | 204; a usage count from the front page, the quick look or the web viewer (below) |
 | `POST /api/v1/projects/{p}/slides/{s}/opened` | 204; counted as the web viewer opening that slide |
 | `POST`, `PUT`, `PATCH`, `DELETE` | 405 `read_only` |
 | Anything else under `/api/` | 404 in the server's error shape |
@@ -313,12 +350,18 @@ pages are served, and the tile server makes a tile.
 `npm test` in that folder runs the Worker's tests with Node alone. With
 `SNAPSHOT_DIR` pointing at a `publish-static` folder they also serve every
 path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
-patina-server --test publish` writes one.
+patina-server --test all publish::` writes one.
 
 ## Usage counts
 
 Two things count visitors, and neither sets a cookie, keeps an IP address
-or gives anyone an id, so the site needs no consent banner.
+or gives anyone an id. The site tells visitors what is counted at
+`/privacy/` (`public/privacy/index.html`), and its terms at `/terms/`; the
+front page, the quick look and the web viewer link to them. Change that
+page in the same commit as anything counted here. The words are a draft
+that no lawyer has read, and whether a notice is enough, without asking
+first, depends on where visitors are: check before relying on it. **If you
+deploy this site yourself, rewrite both pages**: they speak for patina.bio.
 
 - **Cloudflare Web Analytics** counts page views, visits, referrers,
   countries and page speed. Turn it on for the zone in the dashboard
@@ -336,7 +379,10 @@ or gives anyone an id, so the site needs no consent banner.
   the project and slide, the page (`front`, `look` or `app`), a detail,
   the visitor's country and `phone` or `desktop`; nothing else from the
   request is kept. Browsers that send Do Not Track or Global Privacy
-  Control send no events, and robots are skipped.
+  Control are not counted, by the pages or the Worker, and robots are
+  skipped. "Turn counting off" on `/privacy/` stops the pages' own events
+  in that browser (`localStorage`, never sent); the Worker's two,
+  `viewer_open` and `full_res_tile`, still count.
 
 | Event | When |
 | --- | --- |
@@ -349,7 +395,35 @@ or gives anyone an id, so the site needs no consent banner.
 | `view_pick` | A channel view button in the quick look |
 | `full_viewer` | The quick look's "open the full viewer" link |
 | `viewer_open` | The web viewer opens a slide (from its `opened` note) |
+| `look` | Seconds spent on areas of a slide, from any viewer but the classic one (below) |
 | `full_res_tile` | A full-resolution tile is served, to any page (detail: `edge`, `stored` or `rendered` by the tile server) |
+
+### Where people look
+
+`trackLooks` in `public/track.js` looks at the view once a second and adds
+up seconds per *area*: the 512 by 512 pixel square, at the zoom on screen,
+that the middle of the view is in. Zoom is in halvings of the scanned size
+(0 is full resolution), so area `zoom, col, row` starts at slide pixel
+`col * 512 * 2^zoom`, and at a level with that downsample it is a tile. A
+second counts only when the view has rested, the visitor has moved it
+since the slide opened (the opening view is the same for everyone), and
+they did something in the last 30 seconds.
+
+The totals go out about once a minute, on changing slide and on leaving,
+at most 40 areas at a time and sorted by area, so the order is not sent.
+The Worker writes one row per area: the project, slide, page and channels
+shown (`blob7`), then zoom, column, row and seconds (`double2` to
+`double5`), with no country or device. Rows of one report share a
+timestamp, so on a day with one visitor their areas can be told from the
+rest: these are counts without names, not proof against every inference.
+
+The shell counts only where its page has the `patina:usage` line that
+`scripts/app.sh` adds for this site. A Patina server's pages have none, so
+nothing is counted there, nor in the desktop app.
+
+`scripts/usage.sh 30 area` lists the areas looked at longest on each slide.
+
+### Reading the counts
 
 Analytics Engine keeps rows for three months. To read them, make an API
 token with **Account Analytics: Read** and run
@@ -359,7 +433,7 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... deploy/cloudflare/scripts/usa
 ```
 
 for the last 7 days by slide (or by `day`, `page`, `country`, `device`
-or `detail`).
+or `detail`; `area` as above).
 
 ## Not built yet
 

@@ -849,8 +849,9 @@ struct State {
     frame: u64,
     want_open_file: bool,
     want_open_folder: bool,
+    /// A series source still listing its series (a fetch in the browser).
+    series_pending: Option<crate::series::PendingSeries>,
     /// A radiology series in the slice viewer, shown instead of a slide.
-    #[cfg(not(target_arch = "wasm32"))]
     series: Option<crate::series::SeriesView>,
     url_dialog: Option<String>,
     notice: Option<String>,
@@ -1303,20 +1304,62 @@ impl State {
         }
         self.names_window = None;
         self.slide = Some(OpenSlide::new(source, &self.ctx));
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.series = None;
-        }
+        self.series = None;
         self.lens.reset();
         self.selected_channel = 0;
         self.readout = None;
         self.fit_detection_panels(true);
     }
 
-    /// Open a radiology series in the slice viewer, closing the slide.
+    /// Open a radiology series from disk in the slice viewer, closing the
+    /// slide.
     #[cfg(not(target_arch = "wasm32"))]
     fn open_series(&mut self, target: &str) -> Result<(), String> {
         let view = crate::series::SeriesView::open(std::path::Path::new(target), &self.ctx)?;
+        self.show_series(view);
+        Ok(())
+    }
+
+    /// Open a study (or one series of it) from a server project's DICOM
+    /// archive in the slice viewer.
+    fn open_server_series(
+        &mut self,
+        server: Option<&str>,
+        project: &str,
+        study: &str,
+        series: Option<&str>,
+        start: Option<usize>,
+    ) -> Result<(), String> {
+        let (url, token) = match server {
+            Some(k) => {
+                let st = self.servers.store(k)?;
+                (st.url().to_owned(), st.token().to_owned())
+            }
+            None => self.servers.first_signed_in()?,
+        };
+        let source = crate::series_web::DicomWebSource::new(&url, &token, project, study, series)
+            .map_err(|e| e.to_string())?;
+        self.open_series_source(std::sync::Arc::new(source), start)
+    }
+
+    /// Open any series source in the slice viewer: at once if it lists its
+    /// series at once, else when the listing arrives.
+    fn open_series_source(
+        &mut self,
+        source: crate::series::Source,
+        start: Option<usize>,
+    ) -> Result<(), String> {
+        match crate::series::SeriesView::open_source(source, start, &self.ctx)? {
+            crate::series::Opened::Ready(view) => self.show_series(view),
+            crate::series::Opened::Pending(p) => {
+                self.series = None;
+                self.series_pending = Some(p);
+            }
+        }
+        Ok(())
+    }
+
+    fn show_series(&mut self, view: crate::series::SeriesView) {
         self.project_autosave(f64::INFINITY, true);
         if let Some(p) = &mut self.project {
             p.open = None;
@@ -1330,31 +1373,18 @@ impl State {
         }
         self.slide = None;
         self.readout = None;
+        self.series_pending = None;
         self.series = Some(view);
-        Ok(())
     }
 
     /// The open series' name, for navigation.
-    #[cfg(not(target_arch = "wasm32"))]
     fn series_label(&self) -> Option<String> {
         self.series.as_ref().map(|v| v.series().label())
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn series_label(&self) -> Option<String> {
-        None
-    }
-
     /// Whether the slice viewer has a series open.
     fn series_open(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.series.is_some()
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+        self.series.is_some() || self.series_pending.is_some()
     }
 
     /// Put away the detection panels (table, Explore, gating) on a slide
@@ -2851,31 +2881,59 @@ impl Viewer for State {
     }
 
     fn series_op(&mut self, op: &str, args: &Value) -> patina_api::CommandResult {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            match op {
-                "open" => {
-                    let path = args
-                        .get("path")
-                        .and_then(Value::as_str)
-                        .ok_or("give path")?;
+        let text = |k: &str| args.get(k).and_then(Value::as_str);
+        let start = args
+            .get("slice")
+            .and_then(Value::as_u64)
+            .map(|k| k as usize);
+        match op {
+            "open" => {
+                if let Some(src) = text("source") {
+                    let Some(uuid) = src.strip_prefix("idc:") else {
+                        return Err(format!(
+                            "unknown series source {src}: use idc:<CRDC series UUID>, project and study, or path"
+                        ));
+                    };
+                    let mut idc = patina_radiology::IdcSource::new(uuid.trim());
+                    if let Some(index) = text("index") {
+                        idc = idc.with_index(index);
+                    }
+                    // `fetch` lives on the page's one thread.
+                    #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+                    let source = std::sync::Arc::new(idc);
+                    self.open_series_source(source, start)?;
+                } else if let Some(study) = text("study") {
+                    let project = text("project").ok_or("give project with study")?;
+                    self.open_server_series(text("server"), project, study, text("series"), start)?;
+                } else {
+                    let Some(path) = text("path") else {
+                        return Err("give path (files on disk) or project and study".into());
+                    };
+                    #[cfg(not(target_arch = "wasm32"))]
                     self.open_series(path)?;
+                    #[cfg(target_arch = "wasm32")]
+                    return Err(format!(
+                        "the browser opens series from the server only (project and study), not {path}"
+                    ));
                 }
-                "close" => {
-                    self.series = None;
-                    return Ok(serde_json::json!({ "series": null }));
-                }
-                _ => {}
             }
-            match &mut self.series {
-                Some(view) => view.op(if op == "open" { "state" } else { op }, args),
-                None => Err("no series is open; use series.open first".into()),
+            "close" => {
+                self.series = None;
+                self.series_pending = None;
+                return Ok(serde_json::json!({ "series": null }));
             }
+            _ => {}
         }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = (op, args);
-            Err("the browser build has no slice viewer yet".into())
+        if let (None, Some(p)) = (&self.series, &self.series_pending) {
+            return if matches!(op, "open" | "state") {
+                Ok(serde_json::json!({ "opening": p.name }))
+            } else {
+                Err("the series is still being listed; try again in a moment".into())
+            };
+        }
+        match &mut self.series {
+            Some(view) => view.op(if op == "open" { "state" } else { op }, args),
+            None => Err("no series is open; use series.open first".into()),
         }
     }
 
@@ -4621,7 +4679,7 @@ impl ViewerApp {
                 frame: 0,
                 want_open_file: false,
                 want_open_folder: false,
-                #[cfg(not(target_arch = "wasm32"))]
+                series_pending: None,
                 series: None,
                 url_dialog: None,
                 notice: None,
@@ -6877,6 +6935,13 @@ impl ViewerApp {
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
+                if let Some(icon) = app_icon(ui.ctx()) {
+                    ui.add(
+                        egui::Image::new(&icon)
+                            .fit_to_exact_size(egui::Vec2::splat(96.0))
+                            .alt_text("Patina logo"),
+                    );
+                }
                 ui.label(egui::RichText::new("Patina").size(22.0).strong());
                 ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                 ui.add_space(6.0);
@@ -7570,7 +7635,9 @@ impl ViewerApp {
         self.state.side_width = 0.0;
         self.state.overview_screen = None;
         self.annotation_dialogs(ctx);
-        if self.state.slide.is_some() {
+        if self.state.series_open() {
+            self.series_screen(ui);
+        } else if self.state.slide.is_some() {
             egui::CentralPanel::no_frame().show(ui, |ui| self.canvas(ui));
         } else {
             egui::CentralPanel::no_frame().show(ui, |_| {});
@@ -7579,8 +7646,30 @@ impl ViewerApp {
     }
 
     /// The radiology slice viewer, in place of the slide canvas.
-    #[cfg(not(target_arch = "wasm32"))]
     fn series_screen(&mut self, ui: &mut egui::Ui) {
+        if let Some(p) = &self.state.series_pending {
+            match p.poll(ui.ctx()) {
+                Some(Ok(view)) => self.state.show_series(view),
+                Some(Err(e)) => {
+                    self.state.notice = Some(format!("Could not open {}: {e}", p.name));
+                    self.state.series_pending = None;
+                }
+                None => {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        ui.centered_and_justified(|ui| ui.label("Loading series…"));
+                    });
+                    self.idle_frames = 0;
+                    return;
+                }
+            }
+        }
+        // In shell mode the page draws the series' controls, floating over
+        // the canvas's edges (`view.insets`).
+        let insets = self.state.insets.map(|x| x as f32);
+        if let Some(v) = &mut self.state.series {
+            v.toolbar = !self.options.shell;
+            v.insets = if self.options.shell { insets } else { [0.0; 4] };
+        }
         let close = self.state.series.as_mut().is_some_and(|v| v.ui(ui));
         let loading = self.state.series.as_ref().is_some_and(|v| !v.done());
         if close {
@@ -7695,10 +7784,17 @@ impl ViewerApp {
                 "display": self.display_json(sl),
             })
         });
+        // The slice viewer: what a page's series controls show.
+        let series = match (&s.series, &s.series_pending) {
+            (Some(v), _) => Some(v.page_json()),
+            (None, Some(p)) => Some(serde_json::json!({ "opening": p.name })),
+            _ => None,
+        };
         let text = serde_json::json!({
             "place": place,
             "mode": s.current_mode().id(),
             "slide": slide,
+            "series": series,
             "commands": commands,
         })
         .to_string();
@@ -9900,6 +9996,8 @@ impl eframe::App for ViewerApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        #[cfg(target_arch = "wasm32")]
+        crate::web::fit_backing_store(&ctx);
         // A text field that had focus as the frame began may give it up while
         // the UI is built (Enter submits and leaves a single-line field); the
         // key it took must not also run a shortcut.
@@ -10075,7 +10173,6 @@ impl eframe::App for ViewerApp {
                     ctx.request_repaint_after(std::time::Duration::from_millis(50));
                 }
             } else if self.state.series_open() {
-                #[cfg(not(target_arch = "wasm32"))]
                 self.series_screen(ui);
             } else {
                 self.measurement_panel(ui);
@@ -10924,6 +11021,25 @@ fn reads_measurements(id: &str) -> bool {
         .iter()
         .any(|p| id.starts_with(p))
         || matches!(id, "layers.describe" | "objects.get" | "objects.properties")
+}
+
+/// The app icon for About, decoded the first time and then kept.
+fn app_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique("app-icon");
+    if let Some(t) = ctx.data(|d| d.get_temp(id)) {
+        return Some(t);
+    }
+    let img = image::load_from_memory(crate::APP_ICON).ok()?;
+    // At most 96 points, so 256 pixels is sharp on every screen.
+    let img = img.thumbnail(256, 256).to_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    let t = ctx.load_texture(
+        "app-icon",
+        egui::ColorImage::from_rgba_unmultiplied(size, &img),
+        egui::TextureOptions::LINEAR,
+    );
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    Some(t)
 }
 
 #[cfg(test)]

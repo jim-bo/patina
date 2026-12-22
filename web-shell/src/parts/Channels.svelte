@@ -110,7 +110,7 @@
       <div class="scroll">
         <table>
           <thead><tr><th>Published</th><th>Shown as</th><th>Dye</th><th>Shows</th></tr></thead>
-          <tbody>{#each names.channels as c (c.published)}<tr title={c.lines.join("\n")}><td>{c.published}</td><td><strong>{c.label}</strong></td><td>{c.dye ?? ""}</td><td>{c.shows ?? ""}</td></tr>{/each}</tbody>
+          <tbody>{#each names.channels as c (c.published)}<tr title={c.lines.join("\n")}><td>{c.published}</td><td><strong>{c.label}</strong>{#if c.dye}<small>{c.dye}</small>{/if}</td><td>{c.dye ?? ""}</td><td>{c.shows ?? ""}</td></tr>{/each}</tbody>
         </table>
         <h3>Views</h3>
         <ul>{#each names.groups as g (g.name)}<li title={g.about}><strong>{g.name}</strong>{g.published ? (g.published === g.name ? "" : ` (was ${g.published})`) : " (new)"}: {g.markers.join(", ")}</li>{/each}</ul>

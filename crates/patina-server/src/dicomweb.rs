@@ -616,15 +616,30 @@ async fn metadata(
 ) -> ApiResult<Response> {
     let archive = st.archive()?;
     let root = base(st, headers, p);
+    // Every file is read and parsed: a study of hundreds of images is
+    // spread over the cores, in order.
     let items = blocking(move || {
-        list.into_iter()
-            .map(|i| {
-                patina_dicom_store::metadata(
-                    &archive.retrieve(&i.sop_instance_uid)?,
-                    &instance_url(&root, &i),
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()
+        let one = |i: &Instance| {
+            patina_dicom_store::metadata(
+                &archive.retrieve(&i.sop_instance_uid)?,
+                &instance_url(&root, i),
+            )
+        };
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+        let chunk = list.len().div_ceil(threads).max(16);
+        std::thread::scope(|sc| {
+            let parts: Vec<_> = list
+                .chunks(chunk)
+                .map(|c| sc.spawn(move || c.iter().map(one).collect::<Result<Vec<_>, _>>()))
+                .collect();
+            let mut items = Vec::with_capacity(list.len());
+            for p in parts {
+                items.extend(p.join().map_err(|_| {
+                    patina_dicom_store::Error::NotDicom("a metadata thread panicked".into())
+                })??);
+            }
+            Ok::<_, patina_dicom_store::Error>(items)
+        })
     })
     .await?;
     Ok(dicom_json(StatusCode::OK, Value::Array(items)))

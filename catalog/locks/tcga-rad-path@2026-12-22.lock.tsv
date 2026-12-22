@@ -1,0 +1,9 @@
+# patina-lock 1
+# catalog tcga-rad-path 2026-12-22
+# source s3://tcga-2-open/
+# resolved 2026-12-22T18:23:41Z
+# checksums S3 ETags (md5: = single-part upload; etag: = multipart, size check only)
+key	url	size	checksum	case	slide	role	dataset	stain	licence	action
+0fad68ea-4c83-4c3e-918a-c8f63bb3adef/TCGA-EJ-5542-01Z-00-DX1.84ef2f6d-29d7-4d36-96b4-14bd30742016.svs	s3://tcga-2-open/0fad68ea-4c83-4c3e-918a-c8f63bb3adef/TCGA-EJ-5542-01Z-00-DX1.84ef2f6d-29d7-4d36-96b4-14bd30742016.svs	796604369	etag:158ef5a297088c93cc770a024201a5e5-95	TCGA-EJ-5542	TCGA-EJ-5542-01Z-00-DX1	slide	Diagnostic	H&E	NOASSERTION	stream
+4b2dd194-703b-4c2e-bcbd-39a0e7056834/TCGA-CJ-6033-01Z-00-DX1.5DD2C8F4-50E1-47C3-B5D4-058AE04095DD.svs	s3://tcga-2-open/4b2dd194-703b-4c2e-bcbd-39a0e7056834/TCGA-CJ-6033-01Z-00-DX1.5DD2C8F4-50E1-47C3-B5D4-058AE04095DD.svs	2167965733	etag:77126a7cd94042414fe7a4b421f912b0-259	TCGA-CJ-6033	TCGA-CJ-6033-01Z-00-DX1	slide	Diagnostic	H&E	NOASSERTION	stream
+d37a1ac5-2941-422e-82fc-06f2e032fd72/TCGA-50-6594-01Z-00-DX1.43b2005a-4245-4025-ad85-4a957f308a5c.svs	s3://tcga-2-open/d37a1ac5-2941-422e-82fc-06f2e032fd72/TCGA-50-6594-01Z-00-DX1.43b2005a-4245-4025-ad85-4a957f308a5c.svs	1024683599	etag:9e32b4217bfcca8666c57ab9987e59e4-123	TCGA-50-6594	TCGA-50-6594-01Z-00-DX1	slide	Diagnostic	H&E	NOASSERTION	stream

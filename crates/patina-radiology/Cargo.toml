@@ -21,16 +21,43 @@ dicom-object = "0.10"
 dicom-core = "0.10"
 dicom-dictionary-std = "0.10"
 dicom-pixeldata = { version = "0.10", default-features = false, features = ["native"] }
-# JPEG-LS and 12-bit JPEG, in pure Rust.
-patina-dicom-codecs.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 log.workspace = true
+# SeriesSource: async so the browser build fetches without blocking.
+async-trait.workspace = true
+# DICOM JSON from DICOMweb servers.
+serde_json.workspace = true
 
-[dev-dependencies]
+# JPEG-LS and 12-bit JPEG, in pure Rust, but only for x86_64 and aarch64
+# (its j2k crates refuse wasm32). In the browser, a Patina server decodes
+# those frames instead.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+patina-dicom-codecs.workspace = true
+# Reading IDC's public bucket: HTTPS as patina-remote does it, through
+# rustls with ring and the system's certificates.
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+# The browser build reads the bucket with the page's own fetch.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Window", "RequestInit", "RequestCredentials", "Response", "Headers"] }
+
+# Native only, so examples/idc_browser.rs builds for wasm32.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+patina-dicom-store.workspace = true
+pollster.workspace = true
 j2k-jpegls = "0.15"
 tempfile = "3"
-serde_json.workspace = true
+
+# Decoding in the browser, for e2e/radiology/idc-browser.mjs.
+[[example]]
+name = "idc_browser"
+crate-type = ["cdylib"]
 
 [lints]
 workspace = true
