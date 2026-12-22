@@ -26,7 +26,9 @@
 //!   is read back and must be empty; the original's size and modification
 //!   time are checked unchanged. A copy that fails is deleted.
 //!
-//! Supported: pyramidal TIFF and Aperio SVS (classic or BigTIFF, either
+//! An OME-Zarr folder is copied as OME-Zarr ([`crate::deid_zarr`]).
+//!
+//! Otherwise supported: pyramidal TIFF and Aperio SVS (classic or BigTIFF, either
 //! byte order) and OME-TIFF without associated images. The copy is always
 //! a little-endian BigTIFF; tiles whose stored samples depend on the
 //! file's byte order are encoded again, losslessly, when the original is
@@ -302,7 +304,7 @@ fn is_binary(s: &str) -> bool {
 }
 
 /// Escaped for XML, less any character XML 1.0 does not allow.
-fn xml_attr(s: &str) -> String {
+pub(crate) fn xml_attr(s: &str) -> String {
     s.chars()
         .filter(|&c| {
             matches!(c, '\t' | '\n' | '\r')
@@ -434,7 +436,7 @@ fn flagged_in_original(
 }
 
 /// Black out `rect` (chunk pixels, `[x0, y0, x1, y1)`) in a decoded chunk.
-fn blank(buf: &mut [u8], row_bytes: usize, px_bytes: usize, rect: [u64; 4]) {
+pub(crate) fn blank(buf: &mut [u8], row_bytes: usize, px_bytes: usize, rect: [u64; 4]) {
     for y in rect[1]..rect[3] {
         let row = y as usize * row_bytes;
         let a = row + rect[0] as usize * px_bytes;
@@ -445,42 +447,146 @@ fn blank(buf: &mut [u8], row_bytes: usize, px_bytes: usize, rect: [u64; 4]) {
     }
 }
 
-/// The parts of chunk (`cx`, `cy`) of `img` to black out, in chunk pixels:
-/// each region (level-0 pixels of `base`) scaled to this level, widened by
-/// [`MARGIN`], and to whole blocks in JPEG. A region that reaches the
-/// image's right or bottom edge runs on over the tile's padding, which
-/// often repeats the edge pixels.
-fn hits(img: &Image, base: &Image, redact: &[[f64; 4]], cx: u64, cy: u64) -> Vec<[u64; 4]> {
-    let sx = base.width as f64 / img.width as f64;
-    let sy = base.height as f64 / img.height as f64;
-    let (x0, y0) = (cx * img.chunk_width, cy * img.chunk_height);
-    let (w, h) = (img.chunk_width, img.rows_in_chunk(cy));
-    let block = if img.compression == 7 { 16 } else { 1 };
-    // One axis: from `lo..hi` in level-0 pixels to `start..end` in the chunk.
-    let span = |lo: f64, hi: f64, scale: f64, size: u64, at: u64, len: u64| {
-        // Off the image altogether.
-        if hi <= 0.0 || lo >= size as f64 * scale {
-            return None;
+/// How one pyramid level is cut into chunks, and the size of the slide it
+/// shows: what placing a blackout needs, for TIFF and Zarr alike.
+pub(crate) struct Grid {
+    pub width: u64,
+    pub height: u64,
+    pub chunk_width: u64,
+    pub chunk_height: u64,
+    /// Rows this chunk holds (a last strip may be short).
+    pub rows: u64,
+    /// Pixels a side that the codec encodes together.
+    pub block: u64,
+    /// Level-0 width and height, whose pixels regions are in.
+    pub base: (u64, u64),
+}
+
+impl Grid {
+    fn tiff(img: &Image, base: &Image, cy: u64) -> Self {
+        Self {
+            width: img.width,
+            height: img.height,
+            chunk_width: img.chunk_width,
+            chunk_height: img.chunk_height,
+            rows: img.rows_in_chunk(cy),
+            block: if img.compression == 7 { 16 } else { 1 },
+            base: (base.width, base.height),
         }
-        let a = ((lo / scale).floor().max(0.0) as u64).saturating_sub(MARGIN);
-        let b = (hi / scale).ceil() as u64 + MARGIN;
-        let b = if b >= size { u64::MAX } else { b };
-        let a = a.saturating_sub(at) / block * block;
-        let b = b
-            .saturating_sub(at)
-            .min(len)
-            .next_multiple_of(block)
-            .min(len);
-        (a < b).then_some((a, b))
-    };
-    redact
-        .iter()
-        .filter_map(|r| {
-            let (l, rr) = span(r[0], r[2], sx, img.width, x0, w)?;
-            let (t, b) = span(r[1], r[3], sy, img.height, y0, h)?;
-            Some([l, t, rr, b])
-        })
-        .collect()
+    }
+
+    fn scale(&self) -> (f64, f64) {
+        (
+            self.base.0 as f64 / self.width as f64,
+            self.base.1 as f64 / self.height as f64,
+        )
+    }
+
+    /// The parts of chunk (`cx`, `cy`) to black out, in chunk pixels: each
+    /// region scaled to this level, widened by [`MARGIN`] and to whole
+    /// blocks. A region that reaches the image's right or bottom edge runs
+    /// on over the chunk's padding, which often repeats the edge pixels.
+    pub fn hits(&self, redact: &[[f64; 4]], cx: u64, cy: u64) -> Vec<[u64; 4]> {
+        let (sx, sy) = self.scale();
+        let (x0, y0) = (cx * self.chunk_width, cy * self.chunk_height);
+        let block = self.block;
+        // One axis: from `lo..hi` in level-0 pixels to the chunk's pixels.
+        let span = |lo: f64, hi: f64, scale: f64, size: u64, at: u64, len: u64| {
+            // Off the image altogether.
+            if hi <= 0.0 || lo >= size as f64 * scale {
+                return None;
+            }
+            let a = ((lo / scale).floor().max(0.0) as u64).saturating_sub(MARGIN);
+            let b = (hi / scale).ceil() as u64 + MARGIN;
+            let b = if b >= size { u64::MAX } else { b };
+            let a = a.saturating_sub(at) / block * block;
+            let b = b
+                .saturating_sub(at)
+                .min(len)
+                .next_multiple_of(block)
+                .min(len);
+            (a < b).then_some((a, b))
+        };
+        redact
+            .iter()
+            .filter_map(|r| {
+                let (l, rr) = span(r[0], r[2], sx, self.width, x0, self.chunk_width)?;
+                let (t, b) = span(r[1], r[3], sy, self.height, y0, self.rows)?;
+                Some([l, t, rr, b])
+            })
+            .collect()
+    }
+
+    /// The pixels of a chunk (`px` bytes each) outside `hits` are as they
+    /// were, or in JPEG close to it.
+    pub fn same_outside(
+        &self,
+        a: &[u8],
+        b: &[u8],
+        px: usize,
+        hits: &[[u64; 4]],
+        jpeg: bool,
+    ) -> R<()> {
+        if a.len() != b.len() {
+            return Err("has a different size".into());
+        }
+        let row_bytes = self.chunk_width as usize * px;
+        let (mut off, mut n) = (0u64, 0u64);
+        let rows = a.chunks_exact(row_bytes).zip(b.chunks_exact(row_bytes));
+        for (y, (ra, rb)) in rows.enumerate() {
+            for (x, (qa, qb)) in ra.chunks_exact(px).zip(rb.chunks_exact(px)).enumerate() {
+                let (x, y) = (x as u64, y as u64);
+                if hits
+                    .iter()
+                    .any(|h| x >= h[0] && x < h[2] && y >= h[1] && y < h[3])
+                {
+                    continue;
+                }
+                if jpeg {
+                    let d = qa.iter().zip(qb).map(|(p, q)| u64::from(p.abs_diff(*q)));
+                    off += d.sum::<u64>();
+                    n += px as u64;
+                } else if qa != qb {
+                    return Err("differs outside the blacked-out area".into());
+                }
+            }
+        }
+        // Encoding a JPEG again moves pixels a little; a wrong colour space
+        // or a shifted tile moves them a lot.
+        if n > 0 && off as f64 / n as f64 > 8.0 {
+            return Err("differs outside the blacked-out area".into());
+        }
+        Ok(())
+    }
+
+    /// Every pixel of a chunk that lies in a drawn region is black, to
+    /// `most`. Worked out from each pixel's own place on the slide, not
+    /// from the boxes that were written, so that a mistake there shows here.
+    pub fn empty_inside(
+        &self,
+        px: &[u8],
+        n: usize,
+        redact: &[[f64; 4]],
+        cx: u64,
+        cy: u64,
+        most: u8,
+    ) -> R<()> {
+        let (sx, sy) = self.scale();
+        for (y, row) in px.chunks_exact(self.chunk_width as usize * n).enumerate() {
+            let gy = cy * self.chunk_height + y as u64;
+            let (t, b) = (gy as f64 * sy, (gy + 1) as f64 * sy);
+            for r in redact.iter().filter(|r| b > r[1] && t < r[3]) {
+                for (x, p) in row.chunks_exact(n).enumerate() {
+                    let gx = cx * self.chunk_width + x as u64;
+                    let (l, rr) = (gx as f64 * sx, (gx + 1) as f64 * sx);
+                    if rr > r[0] && l < r[2] && p.iter().any(|&v| v > most) {
+                        return Err("has a blacked-out area that is not empty".into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// TIFF predictor 2 on little-endian samples: each sample less the one a
@@ -698,24 +804,64 @@ pub fn copy(src: &Path, dst: &Path, plan: &CopyPlan, rules: &crate::rules::Rules
     if src.canonicalize().ok() == dst.canonicalize().ok() && dst.exists() {
         return Err("the copy cannot overwrite the original".into());
     }
+    if crate::deid_zarr::is_zarr(src) {
+        return copy_zarr(src, dst, plan, rules);
+    }
     let before = std::fs::metadata(src).map_err(e)?;
     let result = write_copy(src, dst, plan, rules).and_then(|(mut r, pairs)| {
-        verify(src, dst, plan, rules, &pairs, &mut r)?;
+        verify_check(src, dst, plan, rules, &mut r)?;
+        verify_pixels(src, dst, plan, &pairs)?;
         Ok(r)
     });
     let after = std::fs::metadata(src).map_err(e)?;
     let unchanged = before.len() == after.len() && before.modified().ok() == after.modified().ok();
-    match result {
-        Ok(r) if unchanged => Ok(r),
-        Ok(_) => {
-            let _ = std::fs::remove_file(dst);
-            Err("the original changed while the copy was made; try again".into())
+    finish(result, unchanged, || {
+        let _ = std::fs::remove_file(dst);
+    })
+}
+
+const CHANGED: &str = "the original changed while the copy was made; try again";
+
+/// The report of a good copy; a bad one is deleted with `remove`.
+fn finish(result: R<CopyReport>, unchanged: bool, remove: impl FnOnce()) -> R<CopyReport> {
+    let result = result.and_then(|r| {
+        if unchanged {
+            Ok(r)
+        } else {
+            Err(CHANGED.into())
         }
-        Err(err) => {
-            let _ = std::fs::remove_file(dst);
-            Err(err)
-        }
+    });
+    if result.is_err() {
+        remove();
     }
+    result
+}
+
+/// [`copy`] for an OME-Zarr folder, written as a new OME-Zarr folder.
+fn copy_zarr(
+    src: &Path,
+    dst: &Path,
+    plan: &CopyPlan,
+    rules: &crate::rules::Rules,
+) -> R<CopyReport> {
+    // A failed copy's folder is deleted, so it must be this copy's own.
+    if dst.exists() {
+        return Err("there is already something where the copy would go".into());
+    }
+    let state = || {
+        let f = crate::fingerprint(src);
+        (f.size, f.head_sha256, f.attrs_sha256)
+    };
+    let before = state();
+    let flagged = flagged_in_original(src, rules);
+    let result = crate::deid_zarr::write(src, dst, plan, &flagged).and_then(|(mut r, files)| {
+        verify_check(src, dst, plan, rules, &mut r)?;
+        crate::deid_zarr::verify(src, dst, plan, &files)?;
+        Ok(r)
+    });
+    finish(result, before == state(), || {
+        let _ = std::fs::remove_dir_all(dst);
+    })
 }
 
 fn write_copy(
@@ -1135,7 +1281,7 @@ fn write_ifd(
                 let i = img.chunk_index(cx, cy, plane as u16);
                 let (off, len) = (img.offsets[i], img.byte_counts[i]);
                 let rows = img.rows_in_chunk(cy);
-                let hits = hits(&img, base, redact, cx, cy);
+                let hits = Grid::tiff(&img, base, cy).hits(redact, cx, cy);
                 // A chunk never written (length 0) reads as zeros already.
                 let bytes = if len == 0 {
                     report.tiles_copied += 1;
@@ -1226,7 +1372,8 @@ fn verify_pixels(src: &Path, dst: &Path, plan: &CopyPlan, pairs: &[Pair]) -> R<(
             for cy in 0..ia.chunks_down() {
                 for cx in 0..ia.chunks_across() {
                     let i = ia.chunk_index(cx, cy, plane);
-                    let hits = hits(&ia, &base, redact, cx, cy);
+                    let grid = Grid::tiff(&ia, &base, cy);
+                    let hits = grid.hits(redact, cx, cy);
                     let (la, lb) = (ia.byte_counts[i], ib.byte_counts[i]);
                     if la == 0 && lb == 0 {
                         continue;
@@ -1242,9 +1389,13 @@ fn verify_pixels(src: &Path, dst: &Path, plan: &CopyPlan, pairs: &[Pair]) -> R<(
                     }
                     let pa = a.read_chunk(&ia, cx, cy, plane).map_err(e)?;
                     let pb = b.read_chunk(&ib, cx, cy, plane).map_err(e)?;
-                    same_outside(&ia, &pa, &pb, &hits)
+                    let px = ia.chunk_samples() * ia.sample.bytes();
+                    let jpeg = ia.compression == 7;
+                    grid.same_outside(&pa, &pb, px, &hits, jpeg)
+                        .and_then(|()| {
+                            grid.empty_inside(&pb, px, redact, cx, cy, if jpeg { 2 } else { 0 })
+                        })
                         .map_err(|why| format!("tile {i} of the copy {why}"))?;
-                    empty_inside(&ib, &base, &pb, redact, cx, cy)?;
                 }
             }
         }
@@ -1252,88 +1403,12 @@ fn verify_pixels(src: &Path, dst: &Path, plan: &CopyPlan, pairs: &[Pair]) -> R<(
     Ok(())
 }
 
-/// The pixels of a tile outside `hits` are as they were.
-fn same_outside(img: &Image, a: &[u8], b: &[u8], hits: &[[u64; 4]]) -> R<()> {
-    if a.len() != b.len() {
-        return Err("has a different size".into());
-    }
-    let row_bytes = img.chunk_row_bytes();
-    let px = img.chunk_samples() * img.sample.bytes();
-    let jpeg = img.compression == 7;
-    let (mut off, mut n) = (0u64, 0u64);
-    for (y, (ra, rb)) in a
-        .chunks_exact(row_bytes)
-        .zip(b.chunks_exact(row_bytes))
-        .enumerate()
-    {
-        for (x, (qa, qb)) in ra.chunks_exact(px).zip(rb.chunks_exact(px)).enumerate() {
-            let (x, y) = (x as u64, y as u64);
-            if hits
-                .iter()
-                .any(|h| x >= h[0] && x < h[2] && y >= h[1] && y < h[3])
-            {
-                continue;
-            }
-            if jpeg {
-                off += qa
-                    .iter()
-                    .zip(qb)
-                    .map(|(p, q)| u64::from(p.abs_diff(*q)))
-                    .sum::<u64>();
-                n += px as u64;
-            } else if qa != qb {
-                return Err("differs outside the blacked-out area".into());
-            }
-        }
-    }
-    // Encoding a JPEG again moves pixels a little; a wrong colour space or
-    // a shifted tile moves them a lot.
-    if n > 0 && off as f64 / n as f64 > 8.0 {
-        return Err("differs outside the blacked-out area".into());
-    }
-    Ok(())
-}
-
-/// Every pixel of a tile of the copy that lies in a drawn region is black.
-/// Worked out from each pixel's own place on the slide, not from the
-/// boxes that were written, so that a mistake there shows here.
-fn empty_inside(
-    img: &Image,
-    base: &Image,
-    px: &[u8],
-    redact: &[[f64; 4]],
-    cx: u64,
-    cy: u64,
-) -> R<()> {
-    let sx = base.width as f64 / img.width as f64;
-    let sy = base.height as f64 / img.height as f64;
-    let row_bytes = img.chunk_row_bytes();
-    let n = img.chunk_samples() * img.sample.bytes();
-    let most = if img.compression == 7 { 2 } else { 0 };
-    for (y, row) in px.chunks_exact(row_bytes).enumerate() {
-        let gy = cy * img.chunk_height + y as u64;
-        let (t, b) = (gy as f64 * sy, (gy + 1) as f64 * sy);
-        for r in redact.iter().filter(|r| b > r[1] && t < r[3]) {
-            for (x, p) in row.chunks_exact(n).enumerate() {
-                let gx = cx * img.chunk_width + x as u64;
-                let (l, rr) = (gx as f64 * sx, (gx + 1) as f64 * sx);
-                if rr > r[0] && l < r[2] && p.iter().any(|&v| v > most) {
-                    return Err("a blacked-out area is not empty in the copy".into());
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Check the copy: the PHI check finds nothing the reviewer did not keep,
-/// and its pixels are the original's less the blackouts.
-fn verify(
+/// The PHI check finds nothing in the copy that the reviewer did not keep.
+fn verify_check(
     src: &Path,
     dst: &Path,
     plan: &CopyPlan,
     rules: &crate::rules::Rules,
-    pairs: &[Pair],
     report: &mut CopyReport,
 ) -> R<()> {
     let check = crate::check(dst, rules);
@@ -1382,13 +1457,13 @@ fn verify(
             left.join(", ")
         ));
     }
-    verify_pixels(src, dst, plan, pairs)?;
     report.check = Some(check);
     Ok(())
 }
 
-/// A new name for a copy: `deid-` and 12 letters, always `.ome.tif`. It
-/// says nothing about the original.
+/// A new name for a copy: `deid-` and 12 letters, then `.ome.zarr` for an
+/// OME-Zarr folder and `.ome.tif` for the rest. It says nothing else about
+/// the original.
 pub fn new_name(src: &Path) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
@@ -1409,7 +1484,12 @@ pub fn new_name(src: &Path) -> String {
         .take(12)
         .map(|b| char::from(b'a' + b % 26))
         .collect();
-    format!("deid-{id}.ome.tif")
+    let ext = if crate::deid_zarr::is_zarr(src) {
+        "zarr"
+    } else {
+        "tif"
+    };
+    format!("deid-{id}.ome.{ext}")
 }
 
 /// Where a copy goes: `dir/<new name>`, creating `dir`.
@@ -1476,7 +1556,7 @@ pub async fn make_copy(
         )));
     }
     let src = PathBuf::from(&s.uri);
-    if !src.is_file() {
+    if !src.is_file() && !crate::deid_zarr::is_zarr(&src) {
         return Err(PatinaError::Unsupported(format!(
             "{} is not a file on this computer, so it cannot be copied here",
             s.name

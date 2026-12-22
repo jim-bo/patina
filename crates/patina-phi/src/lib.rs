@@ -18,6 +18,7 @@
 pub mod cli;
 pub mod corpus;
 pub mod deid;
+pub mod deid_zarr;
 pub mod detect;
 pub mod images;
 pub mod ink;

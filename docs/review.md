@@ -161,7 +161,7 @@ leaves the original as it is:
 - **Label, macro and thumbnail** are left out unless answered *keep*, and
   always when anything is blacked out: they show the same glass.
   *Crop to tissue* leaves the macro out too for now, and the result says so.
-- **Always OME-TIFF.** An SVS or plain pyramidal TIFF becomes an OME-TIFF:
+- **OME-TIFF, or OME-Zarr for an OME-Zarr image.** An SVS or plain pyramidal TIFF becomes an OME-TIFF:
   the full-resolution image with its levels as SubIFDs, a kept label or
   macro as an image of its own, and new OME-XML with the image size,
   sample type and pixel size.
@@ -179,7 +179,16 @@ leaves the original as it is:
   copy is compared with the original's; every blacked-out area is read back
   and must be empty; the original's size and time are checked
   unchanged. A copy that fails is deleted and the reason shown.
-- **A new name** (`deid-` and 12 letters, `.ome.tif`) that says nothing about the
+- **An OME-Zarr image stays OME-Zarr**, in the same version and layout
+  (bioformats2raw included), in a new folder. Chunks a blackout touches are
+  encoded again with the array's own codecs and the rest are copied byte for
+  byte. Metadata is written anew from the axes, scales, and the channels'
+  names, colours and display ranges. Everything else in the folder is left
+  out: a label, macro or thumbnail series, stored segmentations, other
+  attributes and stray files. Channel names answered *strip*, or flagged and
+  not kept, become `Channel 1`, `Channel 2` and so on. A folder that holds a
+  second tissue image is refused.
+- **A new name** (`deid-` and 12 letters, `.ome.tif` or `.ome.zarr`) that says nothing about the
   original. The copy is added to the project as a new slide with PHI status
   `deidentified`, the reviewer's answers (carried fields answered *keep* at
   their new place, so the copy's sheet has nothing open) and the pair
@@ -192,8 +201,7 @@ and on a server in `deidentified/<project>` under its data folder. Aperio
 SVS and pyramidal TIFF (classic or BigTIFF) are supported, and OME-TIFF
 without label or macro images; a TIFF of several same-size pages without
 OME-XML (channels nothing names) is refused, since a copy could lose some; NDPI, MRXS, DICOM and the rest are refused
-with the reason. The file is a little-endian BigTIFF. OME-Zarr output
-is not built yet.
+with the reason. A TIFF copy is a little-endian BigTIFF.
 
 Redacted JPEG tiles are encoded with the `jpeg-encoder` crate; this
 software is based in part on the work of the Independent JPEG Group.
