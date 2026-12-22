@@ -104,10 +104,55 @@ file.
 The test `crates/patina-slide/tests/locations.rs` runs against a real gateway
 when `PATINA_TEST_VERSITYGW` names the `versitygw` binary.
 
+## Jobs next to the data
+
+Cell detection normally runs on the Patina server. For a location whose
+slides are better read where they sit (a cluster's parallel file system, a
+GPU box beside the archive), set `jobs = "worker"`:
+
+```toml
+[[storage]]
+name = "archive"
+kind = "posix"
+root = "/mnt/pathology/archive"
+jobs = "worker"
+
+[jobs]
+workers = ["svc-worker"]   # accounts allowed to run jobs as workers
+```
+
+Detection on those slides is then queued for a worker instead of run by the
+server. A worker is the same `patina-server` program, started on a computer
+that reaches the storage, with its own `[[storage]]` tables using the same
+names (the path may differ there):
+
+```sh
+PATINA_TOKEN=... patina-server worker --server https://patina.example.org \
+  --storage /etc/patina/storage.toml --models /opt/patina/models --name gpu-1
+```
+
+The worker signs in with an API token of an administrator or an account in
+`[jobs] workers`, asks for queued jobs on the locations it has, reads the
+slide from its own storage, runs the detector there, and sends back only the
+detections. People see the job's progress and which worker runs it, and can
+cancel it, as with any job. A worker that stops reporting for a minute loses
+the job to the next worker (after three tries the job fails). The worker
+needs no inbound port: it only calls the server.
+
+Jobs are kept in `jobs.db` in the server's data folder, so they outlive a
+restart: finished jobs stay listed, jobs waiting for a worker keep waiting,
+and cell detection the server was running itself starts again (other jobs
+fail with a note to start them again).
+
+The protocol is in [`crates/patina-server/src/worker.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-server/src/worker.rs)
+and the API reference (`/api/v1/worker/...`).
+
 ## Not yet
 
-Storage locations are the first step of the plan for institutional storage
-and compute. Still to come: studies that limit which locations their members
-may use, jobs that run next to a location's data (a Slurm cluster first),
-Google Cloud Storage and Azure Blob locations, and credentials delegated per
-person rather than one key per location.
+Storage locations and workers are the first steps of the plan for
+institutional storage and compute. Still to come: submitting worker jobs to
+a Slurm cluster (one batch job per Patina job, in an Apptainer image),
+placement rules that choose where a job runs, studies that limit which
+locations their members may use, Google Cloud Storage and Azure Blob
+locations, and credentials delegated per person rather than one key per
+location.

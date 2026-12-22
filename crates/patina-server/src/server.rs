@@ -98,6 +98,8 @@ pub struct Config {
     pub trusted_proxy: Option<String>,
     /// Refuse every change but signing in and out (`[server] read_only`).
     pub read_only: bool,
+    /// Jobs run by workers near the data (`[jobs]`).
+    pub jobs: crate::worker::JobsConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -228,6 +230,18 @@ pub fn slide_url(project: &str, slide: &str) -> String {
 /// `/associated/...`, as for a project slide.
 pub fn image_url(image: &str) -> String {
     format!("/api/v1/images/{image}")
+}
+
+/// The job list, kept in `jobs.db` in the data folder; in memory only if
+/// that cannot be opened.
+fn open_jobs(workers: usize, data: &std::path::Path) -> crate::jobs::Jobs {
+    match crate::jobs::Jobs::open(workers, &data.join("jobs.db")) {
+        Ok(j) => j,
+        Err(e) => {
+            log::error!("jobs are kept in memory only: {e}");
+            crate::jobs::Jobs::new(workers)
+        }
+    }
 }
 
 impl Server {
@@ -579,7 +593,7 @@ impl Server {
         patina_phi::register_versions();
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
-            jobs: Arc::new(crate::jobs::Jobs::new(workers)),
+            jobs: Arc::new(open_jobs(workers, &cfg.data_dir)),
             throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
             rate: crate::limits::RateLimiter::new(cfg.limits.rate.clone()),
             touched: moka::sync::Cache::builder()
@@ -4035,6 +4049,7 @@ pub(crate) async fn audit_log(
 /// The `/api/v1` routes.
 pub fn api(server: Arc<Server>) -> Router {
     server.audit_jobs();
+    server.resume_jobs();
     let project = "/api/v1/projects/{p}";
     let slide = "/api/v1/projects/{p}/slides/{s}";
     Router::new()
@@ -4172,6 +4187,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/files", get(list_files))
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
+        .merge(crate::worker::routes())
         .merge(crate::phi::routes())
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())

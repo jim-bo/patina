@@ -1,0 +1,621 @@
+//! Jobs run near the data: a `patina-server worker` on a computer that can
+//! reach a storage location (a cluster login node, a GPU box beside the
+//! archive) claims the server's jobs on that location's slides, runs them
+//! there, and sends the results back. The server never moves the slide.
+//!
+//! A location opts in with `jobs = "worker"` in its `[[storage]]` table.
+//! The worker signs in with an API token of an account that is an
+//! administrator or listed in `[jobs] workers`, and is set up with the same
+//! location names (its own `[[storage]]` tables), pointing at the storage
+//! as that computer sees it.
+//!
+//! The protocol, all under `/api/v1/worker/`:
+//!
+//! - `POST claim` `{name, locations, kinds, detectors}`: the oldest queued
+//!   job the worker can run, or `{"job": null}`. The claim lasts one lease
+//!   ([`crate::jobs::LEASE`]).
+//! - `POST jobs/{id}/report` `{name, done, total, message}`: progress;
+//!   renews the lease. Answers `{"cancel": true}` when someone cancelled.
+//! - `POST jobs/{id}/detections?name=` with the detections
+//!   ([`Detections::encode`]) as the body: stored with the slide, which
+//!   finishes the job.
+//! - `POST jobs/{id}/fail` `{name, error}`: the job failed (`"cancelled"`
+//!   when it stopped because it was cancelled).
+//!
+//! A worker that stops reporting loses its claim when the lease runs out,
+//! and the job goes back to the queue for another (at most
+//! [`crate::jobs::MAX_ATTEMPTS`] times).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use axum::body::Bytes;
+use axum::extract::{Path as UrlPath, Query, State};
+use axum::routing::post;
+use axum::{Json, Router};
+use patina_core::analysis::{CANCELLED, merge_detections};
+use patina_core::{Detections, Detector, DetectorOutput, Progress, Region, TileSource, WithInfo};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::error::{ApiError, ApiResult};
+use crate::server::{Caller, Server, St};
+
+/// `[jobs]` in `server.toml`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobsConfig {
+    /// Accounts (besides administrators) whose tokens may claim jobs as
+    /// workers. Give a worker its own account, not a person's.
+    #[serde(default)]
+    pub workers: Vec<String>,
+}
+
+fn may_work(st: &Server, c: &Caller) -> ApiResult<()> {
+    if c.user.admin || st.config().jobs.workers.contains(&c.user.login) {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "only administrators and the accounts in [jobs] workers run jobs as workers",
+        ))
+    }
+}
+
+/// The name a worker goes by: the one it gives, after the account's login.
+fn worker_name(c: &Caller, name: Option<&str>) -> String {
+    match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => format!("{}/{n}", c.user.login),
+        None => c.user.login.clone(),
+    }
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct Claim {
+    #[serde(default)]
+    name: Option<String>,
+    /// The storage locations the worker reaches.
+    locations: Vec<String>,
+    /// The job kinds it runs; empty for any.
+    #[serde(default)]
+    kinds: Vec<String>,
+    /// The detectors it has; empty for any.
+    #[serde(default)]
+    detectors: Vec<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/worker/claim",
+    tag = "jobs",
+    summary = "Workers: take the oldest queued job on data this worker reaches",
+    request_body = Claim,
+    responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = crate::error::ErrorBody), (status = 403, description = "Not a worker", body = crate::error::ErrorBody))
+)]
+pub(crate) async fn claim(
+    State(st): St,
+    c: Caller,
+    Json(body): Json<Claim>,
+) -> ApiResult<Json<Value>> {
+    may_work(&st, &c)?;
+    let name = worker_name(&c, body.name.as_deref());
+    let Some(job) = st
+        .jobs
+        .claim(&name, &body.locations, &body.kinds, &body.detectors)
+    else {
+        return Ok(Json(json!({ "job": null })));
+    };
+    st.db
+        .audit(
+            &c.user.login,
+            "job_claimed",
+            job.spec.project.as_deref(),
+            job.spec.slide.as_deref(),
+            json!({ "job": job.id, "worker": name }),
+        )
+        .map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "job": {
+            "id": job.id,
+            "kind": job.spec.kind,
+            "label": job.spec.label,
+            "detector": job.spec.detector,
+            "region": job.spec.region,
+            "location": job.spec.location,
+            "task": job.spec.task,
+        },
+        "worker": name,
+        "lease_seconds": crate::jobs::LEASE.as_secs(),
+    })))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct Report {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    done: usize,
+    #[serde(default)]
+    total: usize,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/worker/jobs/{id}/report",
+    tag = "jobs",
+    summary = "Workers: report progress on a claimed job; says whether to stop",
+    params(("id" = String, Path, description = "Job id")),
+    request_body = Report,
+    responses((status = 200, body = serde_json::Value), (status = 403, description = "Not a worker", body = crate::error::ErrorBody), (status = 409, description = "Not this worker's job", body = crate::error::ErrorBody))
+)]
+pub(crate) async fn report(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Json(body): Json<Report>,
+) -> ApiResult<Json<Value>> {
+    may_work(&st, &c)?;
+    let name = worker_name(&c, body.name.as_deref());
+    let cancel = st
+        .jobs
+        .report(&id, &name, body.done, body.total, body.message)
+        .map_err(conflict)?;
+    Ok(Json(json!({ "cancel": cancel })))
+}
+
+fn conflict(e: String) -> ApiError {
+    ApiError::new(axum::http::StatusCode::CONFLICT, e)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Named {
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/worker/jobs/{id}/detections",
+    tag = "jobs",
+    summary = "Workers: send a detection job's results, which finishes it",
+    params(("id" = String, Path, description = "Job id"), ("name" = Option<String>, Query, description = "The worker's name, as it claimed the job")),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses((status = 200, body = patina_core::JobStatus), (status = 400, description = "Not detections", body = crate::error::ErrorBody), (status = 403, description = "Not a worker", body = crate::error::ErrorBody), (status = 409, description = "Not this worker's job", body = crate::error::ErrorBody))
+)]
+pub(crate) async fn detections(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Query(q): Query<Named>,
+    body: Bytes,
+) -> ApiResult<Json<patina_core::JobStatus>> {
+    may_work(&st, &c)?;
+    let name = worker_name(&c, q.name.as_deref());
+    let job = st.jobs.holding(&id, &name).map_err(conflict)?;
+    let (Some(project), Some(slide), Some(region)) = (
+        job.spec.project.clone(),
+        job.spec.slide.clone(),
+        job.spec.region.clone(),
+    ) else {
+        return Err(ApiError::bad(format!("job {id} is not a detection job")));
+    };
+    let found = Detections::decode(&body)
+        .map_err(|e| ApiError::bad(format!("the body is not detections: {e}")))?;
+    let out = output_of(found);
+    let user = job.spec.user.clone();
+    let server = st.clone();
+    let stored = tokio::task::spawn_blocking(move || {
+        server.update_detections(&user, &project, &slide, |d| {
+            let n = merge_detections(d, &region, out);
+            (n, d.len())
+        })
+    })
+    .await
+    .map_err(ApiError::internal)?;
+    let result = stored.map(|(n, total)| json!({ "objects": n, "total": total }));
+    let job = st.jobs.complete(&id, &name, result).map_err(conflict)?;
+    Ok(Json(job.status()))
+}
+
+/// A worker's detections as a detector's output, to merge like the
+/// server's own.
+fn output_of(d: Detections) -> DetectorOutput {
+    let rows = (0..d.len())
+        .filter_map(|i| Some((d.get(i)?.clone(), d.row(i).to_vec())))
+        .collect();
+    DetectorOutput {
+        columns: d.columns().to_vec(),
+        rows,
+        run: d.runs.first().cloned().unwrap_or(Value::Null),
+    }
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct Fail {
+    #[serde(default)]
+    name: Option<String>,
+    error: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/worker/jobs/{id}/fail",
+    tag = "jobs",
+    summary = "Workers: say a claimed job failed (or stopped, with error \"cancelled\")",
+    params(("id" = String, Path, description = "Job id")),
+    request_body = Fail,
+    responses((status = 200, body = patina_core::JobStatus), (status = 403, description = "Not a worker", body = crate::error::ErrorBody), (status = 409, description = "Not this worker's job", body = crate::error::ErrorBody))
+)]
+pub(crate) async fn fail(
+    State(st): St,
+    c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Json(body): Json<Fail>,
+) -> ApiResult<Json<patina_core::JobStatus>> {
+    may_work(&st, &c)?;
+    let name = worker_name(&c, body.name.as_deref());
+    let job = st
+        .jobs
+        .complete(&id, &name, Err(body.error))
+        .map_err(conflict)?;
+    Ok(Json(job.status()))
+}
+
+pub(crate) fn routes() -> Router<Arc<Server>> {
+    Router::new()
+        .route("/api/v1/worker/claim", post(claim))
+        .route("/api/v1/worker/jobs/{id}/report", post(report))
+        .route("/api/v1/worker/jobs/{id}/detections", post(detections))
+        .route("/api/v1/worker/jobs/{id}/fail", post(fail))
+}
+
+// ---------------------------------------------------------------------
+// The worker itself.
+
+pub const USAGE: &str = "Usage: patina-server worker --server URL --storage FILE [options]
+
+Runs Patina jobs near the data. The worker claims the server's queued jobs
+on slides in the storage locations FILE sets up (its [[storage]] tables,
+with the same names the server uses, pointing at the storage as this
+computer sees it), runs them here, and sends the results back. The slides
+never leave this computer's storage.
+
+The server only hands it jobs on locations set to jobs = \"worker\" there.
+It signs in with the API token in PATINA_TOKEN, of an administrator or an
+account listed in the server's [jobs] workers.
+
+Options:
+  --server URL     the Patina server, such as https://patina.example.org
+  --storage FILE   storage locations (server.toml or storage.toml form)
+  --name NAME      what the server calls this worker (default: the host name)
+  --models DIR     detection models (default: PATINA_MODELS, else ./models)
+  --once           run at most one job, then stop
+  --poll SECS      seconds between asks when there is nothing to do (default 10)
+  --ca-cert FILE   PEM certificate of the server's own CA, if it has one";
+
+/// How a worker runs.
+pub struct WorkerOptions {
+    pub server: String,
+    pub token: String,
+    pub name: String,
+    /// Run at most one job.
+    pub once: bool,
+    pub poll: Duration,
+    pub ca_cert: Option<PathBuf>,
+    /// The locations to claim jobs for; every one set up here if empty.
+    pub locations: Vec<String>,
+}
+
+/// `patina-server worker ...`.
+pub fn main(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let mut server = None;
+    let mut storage = None;
+    let mut name = None;
+    let mut models = None;
+    let mut once = false;
+    let mut poll = 10u64;
+    let mut ca_cert = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = || {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("{a} needs a value\n\n{USAGE}"))
+        };
+        match a.as_str() {
+            "--server" => server = Some(value()?),
+            "--storage" => storage = Some(PathBuf::from(value()?)),
+            "--name" => name = Some(value()?),
+            "--models" => models = Some(PathBuf::from(value()?)),
+            "--once" => once = true,
+            "--poll" => {
+                poll = value()?
+                    .parse()
+                    .map_err(|_| "--poll takes whole seconds".to_owned())?;
+            }
+            "--ca-cert" => ca_cert = Some(PathBuf::from(value()?)),
+            other => return Err(format!("unknown option {other}\n\n{USAGE}")),
+        }
+    }
+    let server = server.ok_or_else(|| format!("--server is needed\n\n{USAGE}"))?;
+    let storage = storage.ok_or_else(|| format!("--storage is needed\n\n{USAGE}"))?;
+    let token = std::env::var("PATINA_TOKEN")
+        .map_err(|_| "set PATINA_TOKEN to the worker account's API token".to_owned())?;
+    let locations = patina_slide::locations::load_file(&storage).map_err(|e| e.to_string())?;
+    if locations.is_empty() {
+        return Err(format!("{}: no [[storage]] locations", storage.display()));
+    }
+    patina_slide::locations::set(locations);
+    let mut dirs = Vec::new();
+    if let Some(v) = std::env::var_os("PATINA_MODELS") {
+        dirs.extend(std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()));
+    }
+    dirs.push(models.unwrap_or_else(|| PathBuf::from("models")));
+    let detectors = patina_analysis::detectors_in(&dirs);
+    let name = name
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .or_else(|| {
+            std::fs::read_to_string("/etc/hostname")
+                .ok()
+                .map(|s| s.trim().to_owned())
+        })
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "worker".into());
+    let opts = WorkerOptions {
+        server,
+        token,
+        name,
+        once,
+        poll: Duration::from_secs(poll.max(1)),
+        ca_cert,
+        locations: Vec::new(),
+    };
+    run(&opts, &detectors, &AtomicBool::new(false))
+}
+
+/// Claim and run jobs until `stop` is set (or after one, with `once`).
+pub fn run(
+    opts: &WorkerOptions,
+    detectors: &[Arc<dyn Detector>],
+    stop: &AtomicBool,
+) -> Result<(), String> {
+    let client = Client::new(opts)?;
+    let locations: Vec<String> = if opts.locations.is_empty() {
+        patina_slide::locations::all()
+            .iter()
+            .map(|l| l.name.clone())
+            .collect()
+    } else {
+        opts.locations.clone()
+    };
+    let ids: Vec<String> = detectors
+        .iter()
+        .filter(|d| d.available().is_ok())
+        .map(|d| d.id().to_owned())
+        .collect();
+    log::info!(
+        "worker {} for {} with locations {locations:?} and detectors {ids:?}",
+        opts.name,
+        opts.server
+    );
+    while !stop.load(Ordering::Relaxed) {
+        let claimed = client.post_json(
+            "/api/v1/worker/claim",
+            &json!({ "name": opts.name, "locations": locations, "kinds": ["detect"], "detectors": ids }),
+        )?;
+        let job = &claimed["job"];
+        if job.is_null() {
+            if opts.once {
+                return Ok(());
+            }
+            std::thread::sleep(opts.poll);
+            continue;
+        }
+        let id = job["id"].as_str().unwrap_or_default().to_owned();
+        log::info!("job {id}: {}", job["label"].as_str().unwrap_or("?"));
+        match run_detect(&client, opts, job, detectors) {
+            Ok(n) => log::info!("job {id}: sent {n} objects"),
+            Err(e) => {
+                log::warn!("job {id}: {e}");
+                if let Err(e) = client.post_json(
+                    &format!("/api/v1/worker/jobs/{id}/fail"),
+                    &json!({ "name": opts.name, "error": e }),
+                ) {
+                    log::warn!("job {id}: could not say it failed: {e}");
+                }
+            }
+        }
+        if opts.once {
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+/// Run one claimed detection job; returns how many objects were sent.
+fn run_detect(
+    client: &Client,
+    opts: &WorkerOptions,
+    job: &Value,
+    detectors: &[Arc<dyn Detector>],
+) -> Result<usize, String> {
+    let id = job["id"].as_str().unwrap_or_default().to_owned();
+    let task = &job["task"];
+    let uri = task["uri"].as_str().ok_or("the job names no slide")?;
+    let want = job["detector"]
+        .as_str()
+        .ok_or("the job names no detector")?;
+    let det = detectors
+        .iter()
+        .find(|d| d.id() == want)
+        .ok_or_else(|| format!("this worker has no detector {want}"))?;
+    let region: Region = serde_json::from_value(job["region"].clone())
+        .map_err(|e| format!("the job's region: {e}"))?;
+    let params = task.get("params").cloned().unwrap_or_else(|| json!({}));
+    let source = patina_slide::open_url(uri).map_err(|e| format!("{uri}: {e}"))?;
+    // The project's own corrections (pixel size, channel names) apply here
+    // as they do on the server.
+    let source: Arc<dyn TileSource> =
+        match serde_json::from_value::<patina_core::project::Slide>(task["record"].clone()) {
+            Ok(rec) => {
+                let info = rec.apply_to(source.info());
+                Arc::new(WithInfo::new(source, info))
+            }
+            Err(_) => source,
+        };
+
+    let progress = Arc::new(Progress::new());
+    let finished = Arc::new(AtomicBool::new(false));
+    // Report every few seconds, well inside the lease, and stop the
+    // detector when someone cancels.
+    let reporter = {
+        let (client, progress, finished, name, id) = (
+            client.clone(),
+            progress.clone(),
+            finished.clone(),
+            opts.name.clone(),
+            id.clone(),
+        );
+        std::thread::spawn(move || {
+            let every = (crate::jobs::LEASE / 6).max(Duration::from_secs(1));
+            let tick = Duration::from_millis(200);
+            let mut waited = every;
+            while !finished.load(Ordering::Relaxed) {
+                if waited >= every {
+                    waited = Duration::ZERO;
+                    let (done, total) = progress.counts();
+                    match client.post_json(
+                        &format!("/api/v1/worker/jobs/{id}/report"),
+                        &json!({ "name": name, "done": done, "total": total, "message": progress.message() }),
+                    ) {
+                        Ok(r) if r["cancel"] == true => progress.cancel(),
+                        Ok(_) => {}
+                        Err(e) => log::warn!("job {id}: report: {e}"),
+                    }
+                }
+                std::thread::sleep(tick);
+                waited += tick;
+            }
+        })
+    };
+    let out = det.detect(source.as_ref(), &region, &params, &progress);
+    finished.store(true, Ordering::Relaxed);
+    let _ = reporter.join();
+    let out = out?;
+    if progress.cancelled() {
+        return Err(CANCELLED.into());
+    }
+    let n = out.rows.len();
+    let mut dets = Detections::new();
+    dets.append(&out.columns, out.rows);
+    let mut run = out.run;
+    if let Some(o) = run.as_object_mut() {
+        o.insert("worker".into(), json!(opts.name));
+    }
+    dets.runs.push(run);
+    client.post_bytes(
+        &format!(
+            "/api/v1/worker/jobs/{id}/detections?name={}",
+            urlencode(&opts.name)
+        ),
+        dets.encode(),
+    )?;
+    Ok(n)
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+/// The worker's side of the API.
+#[derive(Clone)]
+struct Client {
+    agent: ureq::Agent,
+    base: String,
+    auth: String,
+}
+
+impl Client {
+    fn new(opts: &WorkerOptions) -> Result<Self, String> {
+        use ureq::tls::{Certificate, RootCerts, TlsConfig};
+        let pem = match &opts.ca_cert {
+            Some(p) => Some(std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?),
+            None => None,
+        };
+        let roots = match &pem {
+            Some(pem) => RootCerts::new_with_certs(&[Certificate::from_pem(pem)
+                .map_err(|e| format!("CA certificate: {e}"))?
+                .to_owned()]),
+            None => RootCerts::PlatformVerifier,
+        };
+        // ring, as the server's own sign-in client uses.
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let tls = TlsConfig::builder()
+            .root_certs(roots)
+            .unversioned_rustls_crypto_provider(provider)
+            .build();
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(300)))
+            .http_status_as_error(false)
+            .tls_config(tls)
+            .build()
+            .into();
+        Ok(Self {
+            agent,
+            base: opts.server.trim_end_matches('/').to_owned(),
+            auth: format!("Bearer {}", opts.token.trim()),
+        })
+    }
+
+    fn answer(
+        &self,
+        path: &str,
+        r: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+    ) -> Result<Value, String> {
+        let mut r = r.map_err(|e| format!("{}{path}: {e}", self.base))?;
+        let status = r.status();
+        let text = r.body_mut().read_to_string().unwrap_or_default();
+        let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        if !status.is_success() {
+            let why = v["message"].as_str().map_or(text.clone(), str::to_owned);
+            return Err(format!("{path}: {status}: {why}"));
+        }
+        Ok(v)
+    }
+
+    fn post_json(&self, path: &str, body: &Value) -> Result<Value, String> {
+        let r = self
+            .agent
+            .post(format!("{}{path}", self.base))
+            .header("authorization", &self.auth)
+            .header("content-type", "application/json")
+            .send(body.to_string());
+        self.answer(path, r)
+    }
+
+    fn post_bytes(&self, path: &str, body: Vec<u8>) -> Result<Value, String> {
+        let r = self
+            .agent
+            .post(format!("{}{path}", self.base))
+            .header("authorization", &self.auth)
+            .header("content-type", "application/octet-stream")
+            .send(&body[..]);
+        self.answer(path, r)
+    }
+}
