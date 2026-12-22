@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-acc"
+version = "idc-v26"
+title = "TCGA-ACC: adrenocortical carcinoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_acc"
+citation = "IDC collection TCGA-ACC, doi:10.5281/zenodo.12690035"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 323
+scans = 0
+size_bytes = 431095523030
+description = "323 slides from 92 patients. IDC collection TCGA-ACC."
+organs = ["adrenal gland"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_acc"
+table = "tcga-acc.tsv"

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-tgct"
+version = "idc-v26"
+title = "TCGA-TGCT: testicular germ cell tumours"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_tgct"
+citation = "IDC collection TCGA-TGCT, doi:10.5281/zenodo.12689995"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 413
+scans = 0
+size_bytes = 472918164600
+description = "413 slides from 150 patients. IDC collection TCGA-TGCT."
+organs = ["testis"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_tgct"
+table = "tcga-tgct.tsv"

@@ -1,0 +1,59 @@
+# Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+schema = 1
+id = "camelyon17"
+version = "2017.1"
+title = "CAMELYON17: lymph node metastases, five hospitals"
+homepage = "https://camelyon17.grand-challenge.org"
+citation = "doi:10.1109/TMI.2018.2867350"
+licence = "CC0-1.0"
+licence_note = ""
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1000
+size_bytes = 2973774738350
+description = "Five lymph node sections from each of 200 breast cancer patients, 40 patients per hospital. 50 slides have tumour contours drawn by hand."
+organs = ["lymph node", "breast"]
+contents = ["slides", "region-annotations", "masks"]
+
+[source]
+adapter = "s3"
+bucket = "camelyon-dataset"
+region = "us-west-2"
+prefix = "CAMELYON17/"
+anonymous = true
+checksums = { file = "checksums.md5", kind = "md5" }
+
+[[files]]
+match = "images/patient_{p:\\d+}_node_{n:\\d}.tif"
+role = "slide"
+case = "patient_{p}"
+slide = "patient_{p}_node_{n}"
+stain = "H&E"
+
+[[files]]
+match = "annotations/patient_{p:\\d+}_node_{n:\\d}.xml"
+role = "annotation"
+case = "patient_{p}"
+slide = "patient_{p}_node_{n}"
+
+[[files]]
+match = "masks/patient_{p:\\d+}_node_{n:\\d}_mask.tif"
+role = "mask"
+case = "patient_{p}"
+slide = "patient_{p}_node_{n}"
+action = "download"
+
+[[files]]
+match = "stages.csv"
+role = "sidecar"
+
+[[layers]]
+id = "tumour-contours"
+title = "Tumour contours"
+maker = "Pathologists of the CAMELYON17 challenge"
+role = "annotation"
+format = "asap-xml"
+description = "Metastases outlined by hand on 50 slides, 10 per hospital."
+method = "Drawn by hand in ASAP"
+classes = { "Tumor" = "Tumor", "metastases" = "Tumor", "normal" = "Exclusion" }

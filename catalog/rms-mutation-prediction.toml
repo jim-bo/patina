@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "rms-mutation-prediction"
+version = "idc-v26"
+title = "Rhabdomyosarcoma, for mutation prediction"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rms_mutation_prediction"
+citation = "IDC collection RMS-Mutation-Prediction, doi:10.5281/zenodo.8225131"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 419
+scans = 0
+size_bytes = 3370674032018
+description = "419 slides from 403 patients. IDC collection RMS-Mutation-Prediction."
+organs = ["soft tissue"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "rms_mutation_prediction"
+table = "rms-mutation-prediction.tsv"

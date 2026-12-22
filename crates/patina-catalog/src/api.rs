@@ -149,13 +149,13 @@ pub fn choose(entry: &Entry, lock: &Lock, args: &Value) -> Result<Vec<LockRow>, 
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
+    let named: std::collections::HashSet<&str> = wanted.iter().copied().collect();
     let picked: Vec<LockRow> = crate::slide_rows(entry, lock)
         .into_iter()
         .filter(|r| {
-            wanted.is_empty()
-                || wanted
-                    .iter()
-                    .any(|w| *w == r.lock.slide || *w == r.lock.key)
+            named.is_empty()
+                || named.contains(r.lock.slide.as_str())
+                || named.contains(r.lock.key.as_str())
         })
         .filter(|r| q.matches(r))
         .map(|r| r.lock.clone())

@@ -1,0 +1,413 @@
+# IDC collection c4kc_kits, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+e633e865-6fe4-4b4b-8b22-8680bb30f949	KiTS-00000	noncontrast	49104436	CT			abdomen							93
+7068a232-2729-400f-8a1b-d10dd72a8169	KiTS-00000	arterial	322677454	CT			abdomen							611
+5d78bfd6-fe91-4d22-8138-f0f59d5d8891	KiTS-00000	late	81328542	CT			abdomen							154
+506ee253-8dd8-4471-b764-dbde83dfd6bc	KiTS-00001	arterial	317894330	CT			abdomen							602
+b4e5f3cc-c26c-4106-b9af-1efc451c251d	KiTS-00001	late	89770002	CT			abdomen							170
+0c1e7a0a-ce3e-4661-b98f-cc7f71f9956b	KiTS-00001	noncontrast	53851518	CT			abdomen							102
+52a9239e-2383-479f-a915-65d1ec0b9b20	KiTS-00002	noncontrast	135305530	CT			abdomen							256
+18a90a99-ac9c-4f9e-af85-9a7366de491e	KiTS-00002	arterial	137977452	CT			abdomen							261
+4fc926d9-8aae-4cd4-9963-4050e2adedf2	KiTS-00002	late	235773242	CT			abdomen							446
+527b4e6a-4c2e-4a03-914d-ec440995a34f	KiTS-00003	noncontrast	129487202	CT			abdomen							245
+470870a7-f2e3-451e-b395-6b91b775cc36	KiTS-00003	arterial	142729902	CT			abdomen							270
+d1e09cf7-0578-4288-9d02-99ce47d38582	KiTS-00004	noncontrast	30611704	CT			abdomen							58
+9ef04576-5cbe-41ed-92b5-a71e20875fff	KiTS-00004	arterial	33781248	CT			abdomen							64
+d223e2f1-5e0d-4a42-85f6-19b4f6cebc25	KiTS-00004	late	33780864	CT			abdomen							64
+73a4aa04-3cf4-4348-a80f-873803a4a764	KiTS-00005	arterial	440398506	CT			abdomen							834
+28b2402f-6cbc-4e46-8164-51d31689ae8f	KiTS-00005	late	72870978	CT			abdomen							138
+58146781-314f-4f24-aa60-81ade65948cb	KiTS-00005	noncontrast	220204158	CT			abdomen							417
+bca171a1-b770-47cb-ac98-87d02b1e52d2	KiTS-00006	noncontrast	34293220	CT			kidney							65
+5436454a-6581-42cd-a0a9-9b6bf31b3ee6	KiTS-00006	arterial	82842062	CT			kidney							157
+bcae28fe-992a-441b-a808-17b71f4f43cc	KiTS-00007	arterial	32215076	CT			abdomen							61
+d626a6e8-2b11-472e-a7dc-2c648e4964e0	KiTS-00007	late	32742944	CT			abdomen							62
+d8b95e12-d0c4-407d-9504-ba413898a14d	KiTS-00007	noncontrast	26400506	CT			abdomen							50
+fa8f2821-07c8-4357-94a2-d4bb908b10d3	KiTS-00008	arterial	119826984	CT			abdomen							227
+0cb24088-dc6b-4a6f-9ca9-0715e689fbb3	KiTS-00009	noncontrast	40127194	CT			abdomen							76
+0e482b4e-e5d1-4675-80e3-187812ab19ac	KiTS-00009	arterial	40658568	CT			abdomen							77
+aba4d807-04ec-4006-8647-88c5bc54d3d0	KiTS-00009	late	41184882	CT			abdomen							78
+0ccf4409-69f7-4bc7-adc1-240061723851	KiTS-00010	noncontrast	42759606	CT			abdomen							81
+2d973da7-92c1-41df-8e49-d4918f396cce	KiTS-00010	arterial	26400200	CT			abdomen							50
+f3beef3e-c091-48dc-a948-f41b9a42b6e9	KiTS-00010	late	26399900	CT			abdomen							50
+07734d16-e0e0-44f1-9a03-3bfb3a41fa80	KiTS-00011	noncontrast	20601488	CT			abdomen							39
+053c90c0-6085-407b-9496-bcc5173cc1ea	KiTS-00011	arterial	42267652	CT			abdomen							80
+cffabbd5-298a-436f-9fa8-3f2b379e306c	KiTS-00011	late	21133652	CT			abdomen							40
+0fa82459-ad35-40b5-84ee-02e6babf8845	KiTS-00012	arterial	46988412	CT			abdomen							89
+ec63b066-7594-4094-b148-376e3200599d	KiTS-00013	arterial	48598252	CT			abdomen							92
+c185ae46-f778-467a-b664-041b281a1c7e	KiTS-00014	arterial	231963670	CT			abdomen							439
+67134c9b-4602-4b62-b7ba-c759d64baa44	KiTS-00015	noncontrast	39554796	CT			abdomen							75
+592440f3-7b64-4526-a651-8e0f2c52bc10	KiTS-00015	arterial	39561246	CT			abdomen							75
+27fdd535-e00d-4a73-9a56-e60fe0f25a5d	KiTS-00015	late	23738994	CT			abdomen							45
+27b3904e-dca2-4834-8675-a0384814bb35	KiTS-00016	arterial	94032574	CT			abdomen							178
+85459e26-39da-433e-b396-78ab8213c638	KiTS-00017	arterial	51207374	CT			abdomen							97
+bc0d95bc-53ab-4ca5-a0fe-2dd53b6417ff	KiTS-00018	noncontrast	32166138	CT										61
+5b90bc76-8e29-4ae2-b249-98e1b151186a	KiTS-00018	arterial	63808394	CT										121
+0e958600-6110-4bce-a46c-c8fca7219bfd	KiTS-00018	late	34276970	CT										65
+0303f305-a16c-4339-8e8d-f0707eb01450	KiTS-00019	arterial	68220678	CT										129
+0584b2fb-71b5-41bb-b997-5b65e345c256	KiTS-00019	late	10047960	CT										19
+bcf427d7-3659-4361-a6ec-b8d52f443cfd	KiTS-00020	arterial	50719446	CT			abdomen							96
+bf4790ec-1b31-450e-a3eb-00587aea6336	KiTS-00021	arterial	20077376	CT			abdomen							38
+bb750dca-8370-46ea-a392-9aabd00d4db1	KiTS-00021	late	43324700	CT			abdomen							82
+9ef33e8b-8b1a-4149-8898-955bc85f412c	KiTS-00022	noncontrast	48594032	CT			abdomen							92
+863cf78c-dcdb-4b3b-a59f-d8101f74308d	KiTS-00022	arterial	285811182	CT			abdomen							541
+ba660264-5c74-4e86-9a95-3d1d4487e0c7	KiTS-00022	late	81358002	CT			abdomen							154
+8a2024f3-f360-4fbf-bce5-1b98312f9666	KiTS-00023	noncontrast	46448620	CT			abdomen							88
+4f0e2e68-1576-4828-8ef9-3746dc08be01	KiTS-00023	arterial	56485034	CT			abdomen							107
+499c9b67-787c-46cd-96c4-2449457857fc	KiTS-00024	arterial	44907514	CT			abdomen							85
+cbcd0de7-c528-45b8-a12f-65acf4a4bd22	KiTS-00025	noncontrast	53254906	CT										101
+70f1a6ad-c913-4922-b1b8-c4ed1d24329e	KiTS-00025	arterial	54314212	CT										103
+129a1033-4404-4e1c-8bba-c61dc690462a	KiTS-00025	late	55366538	CT										105
+82f94d4d-4a37-4ca9-b2b4-d319fa05fe1f	KiTS-00026	noncontrast	134172734	CT			abdomen							254
+f99e55fc-2221-4fe1-9bd5-6b0dcef5e5fb	KiTS-00026	arterial	159557708	CT			chest							302
+00e9298f-48a6-4152-bbfe-f0dc1788638f	KiTS-00027	arterial	381578992	CT			abdomen							723
+5a2ba6d0-0765-4a14-a39d-35a3529e1d7f	KiTS-00027	late	79164274	CT			abdomen							150
+d931cea1-1c1e-4fbf-a274-c13264b3c6a7	KiTS-00027	noncontrast	51717056	CT			abdomen							98
+71cfceec-ffee-444a-b06e-146d910a46a9	KiTS-00028	arterial	51740626	CT			abdomen							98
+11da9ebe-4f22-44cc-aa66-28694bcfa023	KiTS-00028	late	44876084	CT			abdomen							85
+a9c9ce1c-d979-4694-88de-ac3a15c0cc68	KiTS-00029	arterial	69214326	CT			abdomen							131
+9e2abcf5-fc73-40ff-918c-f2e915f38101	KiTS-00030	noncontrast	20071904	CT			abdomen							38
+e1f11999-416f-4c2b-ba9d-cc4900d21a8f	KiTS-00030	arterial	20071752	CT			abdomen							38
+07c37d91-e9f3-4e55-95ce-1fb2ff99929a	KiTS-00031	arterial	61696304	CT			abdomen and pelvis							117
+8690872e-a95a-4305-ad3e-f8ff9c17b1a8	KiTS-00032	arterial	99710106	CT										189
+bbebf56d-27ab-41f8-bba3-cf63d09ddd5a	KiTS-00033	arterial	223494076	CT			abdomen							423
+24da2013-15f4-4eda-a1ea-2b41897affb6	KiTS-00034	noncontrast	87635478	CT			abdomen							166
+4275c998-c0f3-4d4e-b12f-8e1eea8406dc	KiTS-00034	arterial	58076922	CT			abdomen							110
+6a62aa32-241a-4b9f-9bb4-5f3063c207de	KiTS-00034	late	47515860	CT			abdomen							90
+941c080b-3208-458c-a4fc-4deb74805797	KiTS-00035	arterial	51724564	CT			abdomen							98
+625cbc72-b106-4bd1-8255-d996c16df370	KiTS-00036	arterial	86140236	CT			abdomen							163
+b18b6819-ae3e-4f71-9bb2-727d178ad955	KiTS-00036	late	42277010	CT			abdomen							80
+36505c33-4d2b-416f-93cb-7841d4da5fa3	KiTS-00037	noncontrast	23748264	CT			abdomen							45
+f9418964-8b12-4b80-89c7-11ba49c85378	KiTS-00037	arterial	48031066	CT			abdomen							91
+e4bf6b26-6293-413e-9fcc-d5682824cadf	KiTS-00037	late	14778456	CT			abdomen							28
+6470ea4f-f91a-4f48-9b74-c0f57e3017d4	KiTS-00038	arterial	16906724	CT			abdomen							32
+8f0570ab-37ca-40f1-b967-00afc22f7578	KiTS-00038	late	15849940	CT			abdomen							30
+58620bee-304d-4103-918a-4b763537ad3a	KiTS-00039	arterial	47548580	CT			abdomen							90
+ddda368e-ea28-4c49-9a97-82a8d8e6b52b	KiTS-00040	noncontrast	62280872	CT			abdomen and pelvis							118
+84229f30-f57b-462a-a8f2-e3c34f161b05	KiTS-00040	arterial	109260554	CT			abdomen and pelvis							207
+c2e7fad7-cbf0-4778-92ae-56ad3029db8e	KiTS-00040	late	55949296	CT			abdomen and pelvis							106
+9fc589ce-b8e1-4d1c-8bd7-a21821ea9c7c	KiTS-00041	noncontrast	27455534	CT			kidney							52
+1973a5db-139a-46cb-a9f8-c5abf4f611a9	KiTS-00041	arterial	27459578	CT			kidney							52
+38d2de63-82f8-4ae1-b73f-082d18d471c6	KiTS-00042	noncontrast	159001314	CT			abdomen							301
+26508a7e-7acd-4acd-ac2f-581d30cc646c	KiTS-00042	arterial	159039842	CT			abdomen							301
+9aaa0c04-9de5-44b8-81ec-40732ef38645	KiTS-00043	arterial	90762800	CT			abdomen							172
+03e9e8b8-84c9-42e1-9047-c6e3d57c211f	KiTS-00044	arterial	53361300	CT			abdomen							101
+81fcd827-f18c-4504-95d3-66427ddc7837	KiTS-00045	arterial	32714548	CT			chest							62
+4b6bb587-de3e-43a3-bf33-7a3a7587a2aa	KiTS-00046	arterial	83949428	CT			abdomen							159
+c97da575-381c-4d04-ab96-d0fc4c6513ed	KiTS-00047	arterial	75022254	CT			chest							142
+e72e8eae-3677-4436-a6dd-4c516a352c9e	KiTS-00048	arterial	44885220	CT			abdomen and pelvis							85
+3548a3a0-e762-495a-96a2-8c6ad4d50e8c	KiTS-00049	noncontrast	51768160	CT			abdomen							98
+9359f93a-e5e8-4809-a7c4-d3fcbdbd315b	KiTS-00049	arterial	353995642	CT			abdomen							670
+c544e57f-eedd-4dc1-ac61-b4885615afce	KiTS-00049	late	85592586	CT			abdomen							162
+9a8cd49f-96ff-47c9-a51e-39f2f20532bb	KiTS-00050	noncontrast	94943946	CT										180
+47cc2b3d-cb20-459c-893a-abd1036a6c27	KiTS-00050	arterial	50637996	CT										96
+d8a665dd-d6e7-4361-9343-501aec50e8d6	KiTS-00050	late	97052338	CT										184
+e3e86cde-da96-44b0-9e3b-b0b7bdd5a675	KiTS-00051	noncontrast	50137960	CT			abdomen							95
+04b42c4b-124d-4a52-b35f-8d4a8106f730	KiTS-00051	arterial	35887816	CT			abdomen							68
+99424160-0646-44f3-95af-a675b6d3b815	KiTS-00051	late	105024040	CT			abdomen							199
+3868cf8e-992a-4d1c-a676-ccc9fd444514	KiTS-00052	noncontrast	48591456	CT			abdomen							92
+141318b1-6bdb-4bf1-9bb7-6ae1f5bd65ff	KiTS-00052	arterial	355532242	CT			abdomen							673
+eb539a10-7971-44f6-b7d3-81fc6b027757	KiTS-00052	late	87692954	CT			abdomen							166
+62f380d1-75cc-46fb-a452-d35cf919421b	KiTS-00053	noncontrast	47502540	CT			abdomen							90
+e6c49acd-76e3-442f-9397-441aa51811dd	KiTS-00053	arterial	291929606	CT			abdomen							553
+053fea8d-8c27-4652-b419-f43ac0047d92	KiTS-00053	late	79180602	CT			abdomen							150
+f3daf56e-31a5-42bf-905d-78eb9caa6b36	KiTS-00054	arterial	54922162	CT			abdomen							104
+6caacead-9551-49be-8cd3-db54b7a976b9	KiTS-00055	arterial	53361072	CT			abdomen							101
+60bf6aac-6313-43b6-8d72-0729b72cdae3	KiTS-00056	arterial	47510994	CT			abdomen							90
+5ce4ec1f-ed67-4538-bb90-e83872bbcadc	KiTS-00057	noncontrast	76544142	CT			abdomen							145
+c458380a-c5fa-40c0-8856-25ab3a5e64b8	KiTS-00057	arterial	42241120	CT			abdomen							80
+564f1414-c074-4289-93c0-e312fa7b385a	KiTS-00057	late	75503516	CT			abdomen							143
+890e0de5-4223-489b-8b5d-e4e24e43fb83	KiTS-00058	arterial	54394694	CT			abdomen							103
+ec8231db-4ff7-44fc-b197-30191c0892a2	KiTS-00059	noncontrast	50182118	CT			abdomen							95
+4f90fc65-e2a5-425e-a00c-693b18c55ce6	KiTS-00059	arterial	389912194	CT			abdomen							738
+a77969ec-0c8a-4cc4-a063-0f081788799b	KiTS-00059	late	83477018	CT			abdomen							158
+d2604999-4617-4099-bae8-b05a8ce5d4a2	KiTS-00060	arterial	76586482	CT			abdomen							145
+13fb2bd3-3e17-49a4-8b80-ad9b23c9007a	KiTS-00061	noncontrast	52896210	CT										100
+55e38cd7-a2d5-4088-aa03-9795de23925b	KiTS-00061	arterial	15340420	CT										29
+56604601-4923-4a8f-bda0-cbb30f74ea16	KiTS-00062	arterial	45435176	CT			abdomen							86
+46bfb363-50b1-4b5a-be13-affaafa10404	KiTS-00063	noncontrast	50709312	CT			abdomen							96
+b993a433-d301-4fa5-8ef0-269f73f9a091	KiTS-00063	arterial	278429712	CT			abdomen							527
+773a9067-adcd-4875-8651-882c26be5935	KiTS-00064	noncontrast	27968904	CT										53
+35096302-3796-4423-9a44-d19d0b595dce	KiTS-00064	arterial	27971766	CT										53
+eebb7ccf-1f7a-408f-a31d-9f4e8d3da8c9	KiTS-00064	late	27968480	CT										53
+6b8338b0-adf5-4291-8a29-a68f3be89219	KiTS-00065	noncontrast	54443874	CT										103
+7df5a826-d4c2-4c99-93e5-0f6b01655679	KiTS-00065	arterial	54451084	CT										103
+6af744cf-2908-44f3-9694-849ca2dcde62	KiTS-00065	late	55506122	CT										105
+96f5578b-7167-42c8-aca6-a26a09929065	KiTS-00066	arterial	234666720	CT										445
+d5f0fc50-ca03-4482-a897-e303fd0bb71a	KiTS-00067	arterial	150445602	CT			abdomen							285
+a1f0e61e-992e-453a-91fe-f34b49887fdd	KiTS-00067	noncontrast	122451258	CT			abdomen							232
+5d47156a-ffa7-4676-af5e-2f316811ec10	KiTS-00067	late	256018692	CT			abdomen							485
+f2b52bc5-b6a2-4fc2-acf3-6b7db8d998f7	KiTS-00068	noncontrast	54401312	CT			abdomen							103
+0532a824-0353-425e-88e9-ba9a1536d196	KiTS-00068	arterial	330698074	CT			abdomen							626
+7f3cf5f4-0c78-4bb8-bec1-70b07be86384	KiTS-00068	late	90334314	CT			abdomen							171
+13d9efa9-de2a-425b-902f-413843421fb7	KiTS-00069	noncontrast	24299560	CT			abdomen							46
+c2523b2b-a1fd-48bb-bdfe-52f1ae82a5c0	KiTS-00069	arterial	47552368	CT			abdomen							90
+9c9c5ef4-c113-4f17-b9f6-59bef0d7c94f	KiTS-00069	late	17435742	CT			abdomen							33
+c628ce93-50f3-4962-81f1-2e1c552e2e31	KiTS-00070	arterial	30087792	CT			abdomen							57
+049560e4-ccb9-461b-ac01-4f6b1288c693	KiTS-00071	arterial	323329194	CT			abdomen							612
+2d8f2eec-8911-47c4-a480-19d84a1247e7	KiTS-00071	noncontrast	43841430	CT			abdomen							83
+9e2e64eb-a5d1-4cef-b8c1-cf5e74401e31	KiTS-00072	arterial	86581182	CT			abdomen							164
+9f9e417a-7550-4491-8acd-893d360fdab7	KiTS-00073	arterial	76546150	CT			chest							145
+3ab2bd31-88c5-400f-87ed-ccb51f2c307e	KiTS-00074	arterial	42265262	CT			abdomen							80
+c4f61591-1fe3-45aa-9077-142368f41dbe	KiTS-00075	arterial	47508660	CT			abdomen							90
+56a5b82d-9656-4678-8724-17b93038e313	KiTS-00076	noncontrast	46445308	CT			abdomen							88
+39f6858b-56f5-40b7-9030-0c603bedc08e	KiTS-00076	arterial	34837620	CT			abdomen							66
+71bd2c3d-43d7-423d-8f86-68e1a9497993	KiTS-00077	arterial	46493126	CT			abdomen							88
+def38423-b155-4990-a8b7-f0d4f97adf5a	KiTS-00078	noncontrast	171541952	CT			abdomen							325
+819aa8f5-1afe-4222-8ad0-e98a54200698	KiTS-00078	arterial	172093246	CT			abdomen							326
+ef44c5d3-4d79-4958-be88-832742577e7c	KiTS-00079	arterial	65447126	CT			chest							124
+6957ad65-f2f8-44e9-a090-8e4b4a8e92ae	KiTS-00080	noncontrast	29561192	CT			abdomen							56
+9b379b0a-7fe8-424e-82b8-03fbef20e94a	KiTS-00080	arterial	46457400	CT			abdomen							88
+35a3ca78-aa53-4b24-b252-7ef7e8452905	KiTS-00080	late	30091694	CT			abdomen							57
+1c1b013b-74cb-4c57-bb30-e78e82ffa9db	KiTS-00081	arterial	79617270	CT			chest, abdomen and pelvis							151
+58196612-3425-433c-b72d-74c42a4de566	KiTS-00082	arterial	68140690	CT			abdomen							129
+243fdf0b-a5cc-4fbe-865c-6afd5f5dc33c	KiTS-00083	arterial	49603756	CT			abdomen							94
+6a0322aa-e86d-4d06-9881-255430247b69	KiTS-00084	arterial	144644324	CT			abdomen							274
+1e663638-18af-4d7f-a07c-511be4e7cb7b	KiTS-00085	arterial	45891548	CT										87
+5831091a-0fe2-4185-88a6-2417eefb64e8	KiTS-00086	arterial	105219426	CT										199
+fbe3a2a5-c2af-4a49-9cd1-0800be92af3e	KiTS-00086	late	45998530	CT										87
+4b60c0a7-9d0b-494b-a0bb-698badc6e275	KiTS-00087	noncontrast	46972776	CT			abdomen							89
+d12ac999-1ed3-445d-a055-8435e2958650	KiTS-00087	arterial	25866218	CT			abdomen							49
+833d3fa0-0fa1-465c-9b51-f59ebc1e7a76	KiTS-00088	arterial	52306812	CT			chest							99
+3606b33e-458d-4948-8c31-40e28c7ee738	KiTS-00089	noncontrast	46443536	CT			abdomen							88
+4dbe31f1-3e0e-42c2-b614-bbf3d90aaf4b	KiTS-00089	arterial	29030540	CT			abdomen							55
+bcbb7c07-b44b-4179-add7-29f67f474e20	KiTS-00089	late	77062022	CT			abdomen							146
+e68accfa-7dd9-4d3d-9df1-0f04a85108e3	KiTS-00090	noncontrast	114662544	CT			abdomen							217
+511b4a00-799e-4f3d-aba9-e63dc3a1bef3	KiTS-00090	arterial	40166296	CT			abdomen							76
+80aebbf0-c104-4cb3-a09b-bd6bc348a069	KiTS-00090	late	76632296	CT			abdomen							145
+17b32ad3-d94c-448c-8a83-f61d53a67375	KiTS-00091	noncontrast	51238310	CT			abdomen							97
+ec3a3ff5-6457-42d4-8b8f-ba343f6eb0c8	KiTS-00091	arterial	388329704	CT			abdomen							735
+a741ba87-2bbe-4163-ba3a-ac0db1ff229e	KiTS-00091	late	85589910	CT			abdomen							162
+a48272dd-9146-4c6a-aded-8250a2c7c7dc	KiTS-00092	arterial	51718664	CT										98
+692367cd-6760-4373-8a44-9c0c9438e5f0	KiTS-00093	noncontrast	57049066	CT			abdomen							108
+3f39d319-309d-4caa-b019-277b7de313cb	KiTS-00093	arterial	415799964	CT			abdomen							787
+d127a30d-0eda-4c81-aaa8-a8f6e1459aeb	KiTS-00093	late	94571928	CT			abdomen							179
+d2b502cc-e62e-4f08-9530-d96374628236	KiTS-00094	noncontrast	28544400	CT										54
+faed4469-d464-4b9d-afa2-700dddaca1bf	KiTS-00094	arterial	19031040	CT										36
+fcdf4b2d-fd97-436d-a347-85ebced31b5c	KiTS-00094	late	28545372	CT										54
+24f3694b-8b6d-4383-b830-bfbe8bd0f553	KiTS-00095	arterial	165662994	CT			abdomen							314
+37e07395-a166-459d-b4bf-ebc4d31c8b84	KiTS-00096	noncontrast	48069100	CT			abdomen							91
+5a0875ef-fe3f-4a62-8940-87c1a5ef86ca	KiTS-00096	arterial	360853260	CT			abdomen							683
+212244a2-dc72-41b0-9b1f-7e01478002bd	KiTS-00097	arterial	44885224	CT			abdomen and pelvis							85
+e6d23e87-9e1c-44e0-90d3-70a4de10204d	KiTS-00098	noncontrast	122558906	CT			abdomen							232
+beaf7803-dcc0-4a1e-8897-e3b34477a4d0	KiTS-00098	arterial	123644934	CT			abdomen							234
+24a6c838-ee74-49d1-908d-4c54fdbd4c50	KiTS-00099	arterial	55509590	CT										105
+5d025c8b-ac15-418c-a643-89e2ac64327f	KiTS-00100	noncontrast	135767248	CT			abdomen							257
+4d47b9dc-43f4-4b86-96af-0f3d54db5435	KiTS-00100	arterial	248350622	CT			abdomen							470
+1b3372ac-ebeb-4c35-8c29-1d319b23a8dd	KiTS-00100	late	248350622	CT			abdomen							470
+2d9eb3de-7590-4cf9-bfa0-4a7c5808624f	KiTS-00101	noncontrast	46446468	CT			abdomen							88
+df2263f8-1cfd-478e-be2b-b487b0946201	KiTS-00101	arterial	270262074	CT			abdomen							512
+9090cdd7-e480-4242-bd3e-1e701c790661	KiTS-00101	late	76538156	CT			abdomen							145
+db3cd0f6-dc20-4c1d-926c-b46b24f7d00a	KiTS-00102	noncontrast	147913112	CT			abdomen							280
+10d12319-3ce8-420e-a7c8-ea1e1328bc31	KiTS-00102	arterial	166971002	CT			abdomen							316
+b6c868dc-e2eb-4d28-aabf-6b55dd04e9cd	KiTS-00103	noncontrast	47539906	CT			abdomen							90
+fe67332e-6949-43ee-9578-9e2c3223ebc4	KiTS-00103	arterial	351337636	CT			abdomen							665
+47ffbe5e-3608-4147-8795-47b65467a303	KiTS-00103	late	78722934	CT			abdomen							149
+c6197e3b-b69f-43a8-be98-f405ffe6eb1e	KiTS-00104	noncontrast	69138428	CT			abdomen							131
+b1e20902-f120-4b49-9df0-e4b2b891956a	KiTS-00104	arterial	60173990	CT			abdomen							114
+7ad4e5c1-46f2-4758-a118-6bbf87dd5525	KiTS-00105	arterial	80799872	CT			abdomen							153
+2fe6cdbf-6d35-47cc-a792-cdb53ff740f4	KiTS-00106	arterial	53888608	CT			abdomen							102
+10fb40dc-8c6f-4ff1-a632-f8fe47bc7a92	KiTS-00107	arterial	44407338	CT										84
+8c3f5e97-1ea6-4772-991c-7b2e4890cf97	KiTS-00108	noncontrast	27443936	CT			abdomen							52
+d6ed1a90-057b-482f-8f23-6e9015117b2a	KiTS-00108	arterial	26915964	CT			abdomen							51
+9c8b6382-bdf6-4253-b2d1-7d011a59eb59	KiTS-00108	late	52248260	CT			abdomen							99
+dcaa9157-f460-4049-8a25-f29bad4bce80	KiTS-00109	noncontrast	37558288	CT										71
+cd87ddfa-d318-4a62-a1c1-cb4693732baa	KiTS-00109	arterial	40206888	CT										76
+67c969ee-a0a7-43d3-a4a9-63ab47713a35	KiTS-00110	noncontrast	38529254	CT			abdomen							73
+2aa8185d-e7d3-4bb5-ae96-b9137fe1275c	KiTS-00110	arterial	17944860	CT			abdomen							34
+9645a81f-6afa-405b-b4bd-a92883bddb6d	KiTS-00110	late	36945160	CT			abdomen							70
+74b799e9-6ed8-4d88-af33-11bbe83a36f7	KiTS-00111	arterial	98402710	CT										186
+fead9b12-dcb4-408a-959e-51f1b5a71ebd	KiTS-00112	arterial	59653490	CT			abdomen							113
+3e1b394c-490d-49ce-88a6-045b745a5ab1	KiTS-00112	late	121945946	CT			abdomen							231
+adfd96f7-078d-413d-ba25-bc7f72de3722	KiTS-00113	arterial	22697980	CT			abdomen							43
+0e503512-8afb-4911-a5bb-4d76f98cfb8e	KiTS-00114	noncontrast	154758300	CT			abdomen							293
+a51f0873-fef3-4a31-b3f0-187e6a5f86f9	KiTS-00114	arterial	160599962	CT			abdomen							304
+914e8fec-3d61-4192-8cca-6926f9f20c36	KiTS-00115	noncontrast	46484240	CT			abdomen							88
+57803050-71e3-47cf-a00e-c64a7b854093	KiTS-00115	arterial	171709654	CT			abdomen							325
+4c2f04e2-a94e-41ee-8728-edc43905424a	KiTS-00115	late	77136566	CT			abdomen							146
+bab89316-3195-4830-bc39-ea09d321af1f	KiTS-00116	noncontrast	45909720	CT			abdomen							87
+ac945cc9-672a-439f-be83-42a1766bd8a9	KiTS-00116	arterial	228515554	CT			abdomen							433
+de780e72-dd41-40c6-a475-e3270429d92d	KiTS-00116	late	76523252	CT			abdomen							145
+aeeec699-22ba-4269-b91e-524d3dc42702	KiTS-00117	noncontrast	59198354	CT										112
+5e3b1e5a-0d2d-485b-96b1-5724d1c71eaf	KiTS-00117	arterial	36471576	CT										69
+fa7370d2-2e80-4ab7-bf52-053e506f81c6	KiTS-00117	late	112585752	CT										213
+418b27f3-98d8-4c04-a6a2-56b1f0ad23a1	KiTS-00118	noncontrast	49655124	CT			abdomen							94
+8d03cbd6-1813-463f-ac3b-b4860cee57aa	KiTS-00118	arterial	355588774	CT			abdomen							673
+fcf3c4a0-ba5b-4ae6-8435-4146af9f6fd3	KiTS-00118	late	82422402	CT			abdomen							156
+7f8e9652-0cf5-424b-bbb2-57ddbe70d4bb	KiTS-00119	arterial	48029072	CT			abdomen							91
+c7c0e4cd-914a-4f31-949f-c013a7e6a97c	KiTS-00120	noncontrast	135762622	CT			abdomen							257
+dc589049-4e76-4c47-a6be-d39890db8532	KiTS-00120	arterial	150592662	CT			abdomen							285
+a59e12ea-bed0-4315-a267-a8105e7e46e3	KiTS-00121	arterial	41709576	CT										79
+fadf7369-e3a1-44c2-9955-3db3fbdf55ff	KiTS-00122	noncontrast	26409884	CT			abdomen							50
+4dd92039-3b79-406e-957a-fdbb18d7f17b	KiTS-00122	arterial	26415284	CT			abdomen							50
+d45d7763-46fd-49dc-aaf7-7c5cc881b294	KiTS-00123	arterial	205162232	CT										389
+54494d05-70e0-4aa3-bb32-a9ea7289bc1c	KiTS-00124	arterial	138592342	CT										262
+bd83d36f-b747-4ce1-9e6f-7d60640f344b	KiTS-00124	late	75111838	CT										142
+11210912-03e1-4b2b-aee0-62662643d3c9	KiTS-00125	arterial	90289854	CT			abdomen							171
+6895b501-b291-4cbf-b6ae-48d2cc49e831	KiTS-00126	arterial	56479966	CT			abdomen							107
+72342902-44ba-4593-a5f3-a8cbc130159b	KiTS-00127	noncontrast	53824794	CT										102
+44fdeb4b-1164-4e65-b678-f3628e5a2457	KiTS-00127	arterial	55414602	CT										105
+d595e6f9-e84d-4ac0-8451-4187bdf93608	KiTS-00128	arterial	108919934	CT										206
+7f4e136e-69d4-4978-904a-3571087624af	KiTS-00129	noncontrast	25331616	CT			abdomen							48
+802edaf1-7ce7-40b0-b295-66db56237d0e	KiTS-00129	arterial	25333920	CT			abdomen							48
+280d2c4d-6d06-4d61-8d23-1fb10948276e	KiTS-00129	late	25333632	CT			abdomen							48
+d170f943-c824-4b6e-9ac3-5b0479e994f6	KiTS-00130	noncontrast	35364986	CT			abdomen							67
+d8263a65-a1f9-4272-8ee7-31393ec9d3ba	KiTS-00130	arterial	27978328	CT			abdomen							53
+f32314b0-6396-4278-a60f-4669fc5b7783	KiTS-00130	late	36952688	CT			abdomen							70
+cd5958fc-992b-4015-a801-dfb527514722	KiTS-00131	noncontrast	18993168	CT			abdomen							36
+6d0d2d93-062c-40eb-8e16-ebcd32f5e23d	KiTS-00131	arterial	83893672	CT			abdomen							159
+af276320-fd9a-4e71-b2df-5c78b9dfae6e	KiTS-00132	noncontrast	46438304	CT			abdomen							88
+04bf76bf-fae7-4778-b18a-fd03966b4182	KiTS-00132	arterial	280770250	CT			abdomen							532
+8616ae92-6a0a-4f84-90ba-9bf7e3280dd7	KiTS-00132	late	77580816	CT			abdomen							147
+1395611d-b9e4-4571-879a-727721640323	KiTS-00133	arterial	98394838	CT										186
+2547041a-a26f-4ae2-bccb-67580169d54e	KiTS-00134	noncontrast	49108278	CT			abdomen							93
+90a19bba-bc52-4543-af62-9096f146b2e1	KiTS-00134	arterial	32210074	CT			abdomen							61
+3332ec45-335f-43e2-b8d8-a5c30e4985e1	KiTS-00135	noncontrast	48033622	CT			abdomen							91
+fa538492-d954-4471-a970-27fa8828da4a	KiTS-00135	arterial	334688402	CT			abdomen							634
+1cb0c6a6-196b-4f1e-9b60-de94daceabf4	KiTS-00135	late	79713004	CT			abdomen							151
+da7747a0-32c5-46bc-ba8f-7d658461efaf	KiTS-00136	arterial	53365172	CT			abdomen							101
+572132e3-0cf3-4954-ba3c-86950077b577	KiTS-00137	arterial	57540576	CT			abdomen							109
+847d9235-d562-400a-929e-1af5dae74cde	KiTS-00138	noncontrast	40088320	CT			abdomen							76
+4ecb334d-9de4-4c10-a52f-a35c3f79b018	KiTS-00138	arterial	40094248	CT			abdomen							76
+4e9ea0e7-1e04-4c64-939e-96e3167c518e	KiTS-00138	late	65415010	CT			abdomen							124
+b45eb8ac-0e25-44ec-8cb2-7f03d27a8c39	KiTS-00139	arterial	54358410	CT			abdomen							103
+249be7fb-ad3b-4c5e-a91a-65c7288aba22	KiTS-00140	noncontrast	30084942	CT			abdomen							57
+b698d568-25b3-40ee-8c26-98241b26d04e	KiTS-00140	arterial	147276090	CT			abdomen							279
+f028ed69-e154-4628-a40c-d3dc16445eec	KiTS-00141	noncontrast	44855180	CT			abdomen							85
+fdb17b32-45ca-46ed-9d7d-b34dcb22f371	KiTS-00141	arterial	306639984	CT			abdomen							581
+bfbbd2e4-95ca-49e9-9d96-4532ebd48069	KiTS-00141	late	67555386	CT			abdomen							128
+e431ab0a-9111-4e40-8fb2-7195c7cc5acf	KiTS-00142	noncontrast	126664122	CT			abdomen							240
+53b5cfa1-4865-4d65-8e80-71b1902174fb	KiTS-00142	arterial	144621296	CT			abdomen							274
+0dda8101-048e-42c9-906c-e7213e00c376	KiTS-00143	arterial	48565828	CT			abdomen							92
+11e4ded5-269a-4404-99ed-86233950e9ee	KiTS-00144	arterial	104079092	CT			abdomen							197
+211ab870-2591-49d1-a68a-34a81391947b	KiTS-00145	noncontrast	76594170	CT			abdomen							145
+1d9ccf6b-1429-4368-8eb9-fa8b53d8b829	KiTS-00145	ARTERIAL SOFT	45427820	CT			abdomen							86
+e55bcf9e-0dbc-4452-9f86-002eccf66739	KiTS-00145	late	75535692	CT			abdomen							143
+28ccb38d-eb20-43c8-8f25-4937248063a5	KiTS-00146	arterial	312248742	CT			abdomen							591
+3e53f381-7b24-4cee-880b-9cc19b27d3f1	KiTS-00146	noncontrast	235065712	CT			abdomen							445
+771591a2-a81b-4159-8677-89b0f23f1db0	KiTS-00146	late	234586314	CT			abdomen							444
+8123be27-10c6-4b47-878a-4827c5d79d3f	KiTS-00147	noncontrast	53304976	CT			abdomen							101
+1c8b5bc1-f6c9-41af-9232-0df1c46e5f25	KiTS-00147	arterial	36947960	CT			abdomen							70
+ddc21c10-6bc0-4edd-98d7-d7a214b8c2f2	KiTS-00147	late	88674570	CT			abdomen							168
+d0692b29-184f-4195-b7e7-7a5d849f35dc	KiTS-00148	noncontrast	19544242	CT			abdomen							37
+1f6aadc4-49c9-47e1-9ce6-f6b2e1d0d9c9	KiTS-00148	arterial	19015296	CT			abdomen							36
+c30a9967-c609-4de8-9aeb-d945a76a5eb4	KiTS-00148	late	38031576	CT			abdomen							72
+48457e05-7fa2-4a0e-8b22-2cab68ea0448	KiTS-00149	noncontrast	51191556	CT			abdomen							97
+fc93cd5a-2a56-4612-b7bd-0c7ed5dadda0	KiTS-00149	arterial	51204360	CT			abdomen							97
+5065e499-13ed-4e0f-834d-dab8be934f7e	KiTS-00149	late	85513122	CT			abdomen							162
+99bbdca5-e743-48f9-92b1-f5d31301dd84	KiTS-00150	noncontrast	112132114	CT										212
+39373184-154d-4e7f-8f06-8601b03b2633	KiTS-00150	arterial	56069138	CT										106
+29cf143d-1fba-4cfe-9340-5e7894d8525e	KiTS-00150	late	85161074	CT										161
+d9cce017-f0c5-42ec-a204-c12fe84c3aaa	KiTS-00151	noncontrast	49653836	CT			abdomen							94
+0eff0d40-2a91-4073-bb9b-d4b2111a645b	KiTS-00151	arterial	559515196	CT			abdomen							1059
+34fd5650-d513-4f60-aa67-1e47e20bca35	KiTS-00151	late	82420266	CT			abdomen							156
+24d1e452-4585-40f9-bdc9-9a0fc02ea741	KiTS-00152	noncontrast	24299310	CT			abdomen							46
+4593a7a8-d273-4a9f-925a-b13e16314119	KiTS-00152	arterial	20077452	CT			abdomen							38
+7a51d23f-b71e-4486-a1e1-82508fd41cd8	KiTS-00153	noncontrast	71308692	CT			abdomen							135
+de54b976-2404-45cf-ab60-6a152ad1b863	KiTS-00153	arterial	36453252	CT			abdomen							69
+ad68a4f2-87fe-4eb0-9bb5-0cae7763ca54	KiTS-00153	late	71321652	CT			abdomen							135
+2d9d6b64-f9e8-47ff-9044-8838f9401df0	KiTS-00154	noncontrast	47537640	CT			abdomen							90
+b4f49c18-97f2-41d6-bd47-7015a606b072	KiTS-00154	arterial	248310946	CT			abdomen							470
+756236f5-3eaa-4ded-8349-a046935d33e7	KiTS-00154	late	79247502	CT			abdomen							150
+134917e1-85c1-40e8-b9d5-443017ccb877	KiTS-00155	noncontrast	44331504	CT			abdomen							84
+0c9fa6a0-b998-407b-8aa6-f8f64cb3a146	KiTS-00155	arterial	283971266	CT			abdomen							538
+c9e15391-bae7-4f56-8d53-c74a47e3ce96	KiTS-00155	late	73367060	CT			abdomen							139
+cf33f660-6519-4a99-8a5f-aaf36389ca3f	KiTS-00156	noncontrast	260958108	CT			abdomen							494
+f117d19c-9281-4149-b6b3-b1571668b80f	KiTS-00156	arterial	521486860	CT			abdomen							987
+549e44a9-a561-42b0-957b-7575ae1d170e	KiTS-00156	late	521484886	CT			abdomen							987
+906e6088-6929-47fd-b777-718bbbe77ced	KiTS-00157	noncontrast	45954618	CT			abdomen							87
+250e1c85-1fd0-4948-a614-e7cec22599fe	KiTS-00157	arterial	289516970	CT			abdomen							548
+9335bcbc-d74a-4141-9b04-1f03c5b11e70	KiTS-00157	late	77665194	CT			abdomen							147
+4f2bedca-ff4f-4036-af5c-68715e7280b2	KiTS-00158	noncontrast	52823202	CT			abdomen							100
+d2365299-a74f-4e90-868c-5ab6fa57ec5c	KiTS-00158	arterial	372476682	CT			abdomen							705
+14ca82a9-9a55-4b16-8245-999bbfd6f098	KiTS-00158	late	88760250	CT			abdomen							168
+77daa421-1994-47c8-b581-25340ed9da7c	KiTS-00159	noncontrast	52778402	CT			abdomen							100
+eb94b19b-0375-4d40-8a84-092f38f372a8	KiTS-00159	arterial	379546958	CT			abdomen							719
+9c4d65be-291b-4d96-bb18-da7b25c5281f	KiTS-00159	late	87095712	CT			abdomen							165
+ec7a4525-c148-4824-a618-44ed4cb4bec4	KiTS-00160	arterial	206438708	CT			abdomen							252
+41cb20a6-c135-431e-a72a-634de9fbf3d7	KiTS-00161	noncontrast	54367086	CT			abdomen							103
+3151f716-4c8b-4a26-8cb7-b8209e74fef9	KiTS-00161	arterial	31145066	CT			abdomen							59
+c547ce9d-980a-4b13-bbb7-3d0590641115	KiTS-00161	late	90796834	CT			abdomen							172
+381ef0b3-2d8b-4af9-8ed2-a656c8a33f55	KiTS-00162	arterial	49663412	CT			chest							94
+d690f7a2-fb10-469e-980f-4e713c39916d	KiTS-00163	noncontrast	23267376	CT										44
+61df9911-fdbc-4be7-8fb5-39eec0f28eb0	KiTS-00163	arterial	52358996	CT										99
+27111bea-7d8e-4cd7-82f4-a06d29781bd7	KiTS-00163	late	22740722	CT										43
+96223236-31e6-4c8d-aa6a-c0065bd8bc21	KiTS-00164	arterial	46445976	CT			abdomen							88
+2f91259b-c207-40b4-935b-f81a01ef3d46	KiTS-00164	late	14778220	CT			abdomen							28
+e676b3c9-b276-482e-a698-88f842971dce	KiTS-00165	arterial	387365366	CT			abdomen							734
+26fd2bf1-71fa-4ced-af3f-8cda24c3e1f7	KiTS-00166	noncontrast	54341072	CT			abdomen							103
+e5030e2f-e2fb-4944-b49b-d7323ad15860	KiTS-00166	arterial	54345810	CT			abdomen							103
+6b5751bf-fecf-409c-af4a-d4b050a25f0c	KiTS-00166	late	54343338	CT			abdomen							103
+cfe87699-07ec-4f51-b40b-c6909514a8a6	KiTS-00167	arterial	54395092	CT			abdomen and pelvis							103
+23a5fed1-c537-4590-9a35-915fa12f5fae	KiTS-00168	noncontrast	25385008	CT										48
+2a7fb82d-0ace-44f4-b1fe-3ad692752161	KiTS-00168	arterial	43896316	CT										83
+7be866ac-a69a-41c1-a44a-7261363f2301	KiTS-00168	late	43898972	CT										83
+3490df84-8cb4-4be8-991e-94414121f0cd	KiTS-00169	arterial	53350344	CT			abdomen and pelvis							101
+eb166448-9276-4529-a421-828313750637	KiTS-00169	late	15846600	CT			abdomen and pelvis							30
+2225470e-1efa-4162-97d1-1e5a06846bdb	KiTS-00170	arterial	182205718	CT			chest							345
+f0d79cd4-bc65-4dd0-a022-1d331554fe3a	KiTS-00171	arterial	69163782	CT			abdomen							131
+1781fc2e-9fc9-40d9-9ecc-e3afad3da4ba	KiTS-00171	late	17950776	CT			abdomen							34
+58f503f0-aa7e-43aa-8981-29900bdd8f53	KiTS-00172	noncontrast	25860380	CT										49
+bf14ece9-8a30-4576-b7da-801d14345091	KiTS-00172	arterial	48029340	CT										91
+691bb622-a190-4b00-b739-7a3b18099d87	KiTS-00172	late	48029158	CT										91
+3394f29f-80eb-4c8d-b728-b6e5b214a37e	KiTS-00173	arterial	51197142	CT			abdomen							97
+04256c81-621e-4237-b563-713dbcd4ffad	KiTS-00174	noncontrast	72870702	CT			abdomen							138
+9285cd7d-cdfc-4cf3-a290-6497495b54e6	KiTS-00174	arterial	36434484	CT			abdomen							69
+22e52196-97a3-4b47-8dd2-d630109b0470	KiTS-00175	arterial	56478678	CT			abdomen							107
+574c85b8-3b60-4c35-985d-41fe8fc8d9fc	KiTS-00176	noncontrast	27996582	CT			abdomen							53
+8c13c96d-61bb-4791-85e2-1afb511cfe38	KiTS-00176	arterial	53891258	CT			abdomen							102
+ea484358-1847-4222-ae43-18198473233e	KiTS-00176	late	23247048	CT			abdomen							44
+2d6d717c-a116-4c61-a249-1fc85179cc10	KiTS-00177	arterial	46492808	CT			abdomen							88
+0ead725f-050a-4d10-9420-760effb6e11c	KiTS-00178	arterial	46459904	CT										88
+98d618f5-7fc3-4d76-9379-ebea21133bfd	KiTS-00178	late	18478250	CT										35
+c530b056-3671-4847-8d06-ef8990bea758	KiTS-00179	arterial	52253978	CT			abdomen							99
+cdaf768d-b576-40fd-afa9-734af0e422c9	KiTS-00180	arterial	72280636	CT										137
+a959909b-9ed0-46c1-bbd8-3897e0a74eb1	KiTS-00181	arterial	52253760	CT			abdomen							99
+bb204c75-a6b8-44cf-94d7-950ed183a0fb	KiTS-00181	late	23223640	CT			abdomen							44
+069d0d10-eaf0-410e-bed5-46bfa8bc38b8	KiTS-00182	arterial	49113148	CT			abdomen							93
+8963cf10-edf8-4800-a2f1-c057e3837e27	KiTS-00183	noncontrast	51728282	CT			abdomen							98
+dea98617-2875-45d6-9408-0643610302bf	KiTS-00183	arterial	102953520	CT			abdomen							195
+5e307128-a9b8-4913-a1f6-e73913b87aeb	KiTS-00184	arterial	77059460	CT			chest							146
+1a114695-52b7-44fc-862b-ceecfd160433	KiTS-00185	noncontrast	46530880	CT										88
+da1e9f5a-7ad9-4aa7-b033-912fc42742c4	KiTS-00185	arterial	124264156	CT										235
+c29e1e70-e85c-4244-8bf6-dabf444a75f0	KiTS-00185	late	46532464	CT										88
+d0b150a8-9e65-4a82-a143-99874a4a1d22	KiTS-00186	arterial	75558586	CT			abdomen							143
+27e01b94-9285-406a-a54c-e992de93a1b8	KiTS-00187	arterial	43287570	CT			abdomen							82
+38c86559-c7da-476f-912b-19090d30027f	KiTS-00188	arterial	192658480	CT			abdomen							365
+7bc4d1a3-7886-4adf-ac39-0b51030653c4	KiTS-00189	arterial	77063530	CT			chest							146
+6cd61c9a-e357-4e2d-a554-eae78e45b80c	KiTS-00190	arterial	85020924	CT			abdomen							161
+5edfa397-b1b1-41f6-92de-e77f94c3c156	KiTS-00190	late	46471842	CT			abdomen							88
+9f7d0f43-3919-4ea6-855c-25baf844a651	KiTS-00191	arterial	184619354	CT										349
+62059b0a-19f6-498e-a14f-762d874e8aef	KiTS-00192	arterial	50226646	CT										95
+6a3fcd0e-842b-41b6-a0dc-1259cd5b7324	KiTS-00193	noncontrast	44925062	CT										85
+8225fff8-3955-4abb-bd66-0bc68050133a	KiTS-00193	late	56024882	CT										106
+07fdf2ac-2934-44e5-8b97-6caf37cfae2f	KiTS-00193	arterial	122851516	CT										233
+f269560f-e00c-461e-b44b-4359feb1ea66	KiTS-00194	arterial	71279400	CT			chest, abdomen and pelvis							135
+d63e2590-7775-4b92-86ac-38ec015a5136	KiTS-00194	late	18479720	CT			chest, abdomen and pelvis							35
+1708b90f-063e-4d2f-ac1e-beac02275163	KiTS-00195	arterial	51729292	CT			abdomen							98
+e83ee88d-407a-4c7b-b404-64aa3d3d606d	KiTS-00195	late	21641606	CT			abdomen							41
+04df6622-805f-4395-add9-62ef1af418d9	KiTS-00196	noncontrast	93938222	CT										178
+b51581fa-28c3-4d3a-b5a1-b91ef3bc8210	KiTS-00196	arterial	93948914	CT										178
+92e1d42d-17e7-40da-b5e4-1ef66ea5bd88	KiTS-00197	arterial	85539330	CT			abdomen							162
+ce92bfae-06a5-4eef-abb5-cec93ddef867	KiTS-00198	arterial	142211494	CT			chest							269
+2927ef00-0072-42fe-b8ba-e5719b63152a	KiTS-00199	noncontrast	204152310	CT										387
+a0a7635a-022a-4b50-ae4c-f84f7553e6f7	KiTS-00199	arterial	63836014	CT										121
+1afee185-7a15-4b90-a9d5-10cf11177045	KiTS-00199	late	102347994	CT										194
+0e579897-5a2e-4e39-b7f0-89c322812395	KiTS-00200	noncontrast	21109360	CT			abdomen							40
+674af079-d98e-4832-8e74-c260bc7c0d17	KiTS-00200	arterial	54370618	CT			abdomen							103
+436eb991-394b-4698-bdab-1f6e31417e4b	KiTS-00200	late	21641768	CT			abdomen							41
+ef9bf940-3414-40ac-890d-d9ad9bdd9324	KiTS-00201	noncontrast	73961242	CT			abdomen							140
+fb1e2d98-0dc4-4155-85ee-0e72cba58d78	KiTS-00201	arterial	50721600	CT			abdomen							96
+886b7317-34c2-46de-9ba2-77f8686adb5e	KiTS-00201	late	81893122	CT			abdomen							155
+ee4500b6-bae8-4903-b6f6-3123625e8120	KiTS-00202	noncontrast	68572702	CT										130
+4d50cb6f-1523-4bc8-b913-7b3082471c20	KiTS-00202	arterial	202024530	CT										383
+4606a662-9023-4a04-a6b7-89981ce7a41e	KiTS-00203	arterial	327164444	CT			abdomen							620
+035ec1ab-f5bc-48fa-8972-3281d953310b	KiTS-00204	noncontrast	74954642	CT			abdomen							142
+04893a4a-2850-47a8-b2f3-4695dce84c94	KiTS-00204	arterial	39596192	CT			abdomen							75
+2a1608d4-29eb-4f1d-920a-e0de961ff2b3	KiTS-00204	late	82360846	CT			abdomen							156
+69d430d0-88b1-44d8-b834-2784627e6a8e	KiTS-00205	arterial	49105856	CT			abdomen							93
+5fb340ef-8626-4c03-8c8e-3cbf63cbeb94	KiTS-00205	late	49096742	CT			abdomen							93
+b180f38e-416e-4666-a204-7e7c41ec108b	KiTS-00206	noncontrast	52324668	CT			abdomen							99
+40653173-9945-4f7a-9dec-e33e9144f70a	KiTS-00206	arterial	31719120	CT			abdomen							60
+ec6b0fb0-9416-488a-a6ca-8e7edcbe0dfa	KiTS-00207	arterial	73886436	CT			abdomen							140
+c699646d-d569-44eb-ae6e-650ac9154961	KiTS-00208	arterial	47047002	CT			abdomen							89
+93ae5e5d-1e7c-49ec-a16d-1027d5b9b850	KiTS-00209	arterial	53864778	CT			abdomen							102

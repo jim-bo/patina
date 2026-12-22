@@ -1,0 +1,74 @@
+# Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+schema = 1
+id = "tiger"
+version = "2026-12-22"
+title = "TIGER: tumour-infiltrating lymphocytes in breast cancer"
+homepage = "https://tiger.grand-challenge.org/Data/"
+citation = "TIGER challenge, https://tiger.grand-challenge.org"
+licence = "CC-BY-NC-4.0"
+licence_note = "Non-commercial use only. The TCGA slides keep TCGA's own terms."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 370
+size_bytes = 163985790878
+description = "Three sets: slides with tissue and cell regions outlined, slides with the tumour bulk outlined, and slides scored for lymphocytes. HER2-positive and triple-negative cancers, 0.5 µm per pixel."
+organs = ["breast"]
+contents = ["slides", "region-annotations", "cell-labels", "masks"]
+
+[source]
+adapter = "s3"
+bucket = "tiger-training"
+region = "us-west-2"
+prefix = ""
+anonymous = true
+
+[[files]]
+match = "wsirois/wsi-level-annotations/images/{name}.tif"
+role = "slide"
+case = "{name}"
+slide = "{name}"
+dataset = "Tissue and cells"
+stain = "H&E"
+
+[[files]]
+match = "wsibulk/images/{name}.tif"
+role = "slide"
+case = "{name}"
+slide = "{name}"
+dataset = "Tumour bulk"
+stain = "H&E"
+
+[[files]]
+match = "wsitils/images/{name}.tif"
+role = "slide"
+case = "{name}"
+slide = "{name}"
+dataset = "Lymphocyte score"
+stain = "H&E"
+
+[[files]]
+match = "wsirois/wsi-level-annotations/annotations-tissue-cells-xmls/{name}.xml"
+role = "annotation"
+case = "{name}"
+slide = "{name}"
+
+[[files]]
+match = "wsibulk/annotations-tumor-bulk/xmls/{name}.xml"
+role = "annotation"
+case = "{name}"
+slide = "{name}"
+
+[[files]]
+match = "wsitils/tiger-til-scores-wsitils.csv"
+role = "sidecar"
+
+[[layers]]
+id = "regions"
+title = "Tissue regions and lymphocytes"
+maker = "The TIGER challenge team"
+role = "annotation"
+format = "asap-xml"
+description = "Tumour, stroma and other tissue outlined in regions of interest, with boxes on lymphocytes and plasma cells; on the tumour bulk slides, one outline of the whole tumour."
+method = "Drawn by hand; the TCGA slides' regions are adapted from the BCSS and NuCLS projects"
+classes = { "invasive tumor" = "Tumor", "tumor-bulk" = "Tumor", "tumor-associated stroma" = "Stroma", "inflamed stroma" = "Stroma", "lymphocytes and plasma cells" = "Immune cells" }

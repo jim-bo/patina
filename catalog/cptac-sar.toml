@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-sar"
+version = "idc-v26"
+title = "CPTAC-SAR: sarcomas"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_sar"
+citation = "IDC collection CPTAC-SAR, doi:10.5281/zenodo.12666862, doi:10.7937/tcia.2019.9bt23r95"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR", "CT", "PET"]
+stains = ["H&E"]
+slides = 305
+scans = 239
+size_bytes = 98522702898
+description = "305 slides from 88 patients. 239 MR, CT and PET scans from 24 patients. 24 patients have both slides and scans. IDC collection CPTAC-SAR."
+organs = ["soft tissue"]
+contents = ["slides", "scans"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_sar"
+table = "cptac-sar.tsv"

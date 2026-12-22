@@ -1,26 +1,22 @@
-# CMB-PCA (Cancer Moonshot Biobank, prostate cancer) slides as the Imaging
-# Data Commons keeps them: DICOM whole-slide images, one series folder per
-# slide in s3://idc-open-data, converted by IDC. Checked 2026-12-16: 66
-# slides from 50 patients (63 prostate, 3 lung), formalin-fixed and paraffin
-# embedded, JPEG tiles. Listed in catalog/tables/cmb-pca.tsv, made with
-# scripts/make-idc-table.py from idc-index-data 25.1.1.
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
 schema = 1
 id = "cmb-pca"
-version = "idc-v25"
-title = "CMB-PCA: Cancer Moonshot Biobank prostate cancer"
+version = "idc-v26"
+title = "CMB-PCA: prostate cancer"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_pca"
-citation = "Clunie, CMB-PCA: DICOM converted Slide Microscopy images for the Cancer Moonshot Biobank initiative Prostate Cancer collection, doi:10.5281/zenodo.13993798"
+citation = "IDC collection CMB-PCA, doi:10.5281/zenodo.13993798, doi:10.7937/25t7-6y12"
 licence = "CC-BY-4.0"
-licence_note = "Attribution: cite the IDC conversion (doi:10.5281/zenodo.13993798) and the Cancer Moonshot Biobank collection (doi:10.7937/25t7-6y12)."
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
 terms = "none"
-modalities = ["brightfield"]
-stains = ["H&E"]
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E", "Unstained"]
 slides = 66
-size_bytes = 48011668900
-description = "66 FFPE slides from 50 patients of the Cancer Moonshot Biobank prostate cancer cohort (63 prostate, 3 lung), collected during standard-of-care treatment at community oncology sites. Case is the biobank patient id; the patients' radiology is in IDC too. Served by IDC as DICOM, streamed tile by tile."
-
+scans = 295
+size_bytes = 64206259944
+description = "66 slides from 50 patients. 295 CT, MR and PET scans from 25 patients. 21 patients have both slides and scans. IDC collection CMB-PCA."
 organs = ["prostate", "lung"]
-contents = ["slides"]
+contents = ["slides", "scans"]
 kb = ""
 state = "verified"
 

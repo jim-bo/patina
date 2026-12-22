@@ -1,0 +1,78 @@
+# IDC collection ctpred_sunitinib_pannet, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+a925ec33-136c-482e-a24b-3a8c31714a3e	PAN_01	///CE/FC07/AIDR 3D STD/	148257644	CT										281
+e547ca34-f249-45c9-ab01-d120bddde3d4	PAN_01	Body 1.0 CE	132474038	CT										251
+e8eb07db-713a-41b2-b574-7371399cca64	PAN_02	CT series	124535140	CT										236
+034fdf4a-a359-47e2-bac4-69f2921982ae	PAN_02	Body 1.0 CE	109765316	CT										208
+ffb559a9-49ee-472d-8da3-2d7436d9f8b7	PAN_03	1.25mm Abd A	103691786	CT										196
+d4d51e3b-c375-4e00-a0bb-9d7c9c6f2bc9	PAN_03	1.25mm Pancreas A	119565162	CT										226
+70fb92ff-74a9-44bc-b389-82c5b142163a	PAN_04	CT series	179512012	CT										341
+5f348374-b42f-41c5-bfb9-3a2aad551570	PAN_04	CT series	270594408	CT										514
+9e0aea1b-8c14-40c3-9a37-5a13c75a9269	PAN_05	CT series	166881716	CT										317
+ff42dff0-a0ae-4225-93ca-84beb99f4f70	PAN_05	CT series	164775312	CT										313
+37619c03-b389-4610-8c2d-bedb2f4e1db3	PAN_06	Body 2.0 Arterial/Phase CE	201045980	CT										381
+78eb3908-269a-4616-869f-78c018da3ba9	PAN_06	Body 2.0 Arterial/Phase CE	203692158	CT										386
+b9c4c571-c691-4b77-ad90-b1d10a91795f	PAN_07	CT series	152132636	CT										289
+82186afc-d1ca-42a9-8c0a-a67201aa7764	PAN_07	CT series	197933222	CT										376
+a272d583-85cb-4d3f-9706-8f14f12f99cf	PAN_08	CT series	205837170	CT										391
+572eb81c-c917-481a-acfd-bf5a0e832345	PAN_08	CT series	200566828	CT										381
+2cefd76f-00a7-436d-9373-0297b53b338b	PAN_09	CT series	251635590	CT										478
+77d9b9da-a88b-462c-aad3-2590f4d8af01	PAN_09	CT series	166355456	CT										316
+bf8de843-a557-4ede-9bb3-9c173d064fb8	PAN_10	CT series	175294024	CT										333
+05a6e850-ae17-4b7f-8613-d0c104f86cd2	PAN_10	1MM I	227545792	CT										431
+62d3714e-7124-48a0-972c-3ba81e470f0a	PAN_11	CT series	183715902	CT										349
+ac674687-7487-4e50-8f84-8061cd5c55c0	PAN_11	CT series	183711040	CT										349
+40a5c7fe-c9e3-495f-98e4-c118705bbc0a	PAN_12	/VENOUS/Vol./CE/FC03/3D-Q06///Vol	138555756	CT			abdomen							263
+945b8166-dbb5-4a78-bde5-35c8c88c0d42	PAN_12	/VENOUS/Vol./CE/FC03/3D-Q06///Vol	132224298	CT										251
+235b9595-1694-45c8-9678-d3fa990d4ccd	PAN_13	CTA 0.5 CE	665124918	CT			abdomen							1261
+ef2ccbb7-6091-462e-9078-044890c24547	PAN_13	Body 1.0 CE	119180622	CT			abdomen							226
+b07a3437-2bcf-4899-90fe-b76e6f80e5a7	PAN_14	Body 1.0 ARTERIAL CE	171796822	CT			abdomen							326
+1f9be967-d449-460d-883a-2540e78567a5	PAN_14	/VENOUS/Vol./CE/FC03/3D-Q06///Vol	171745934	CT			abdomen							326
+9d91812d-9491-4d61-9672-296bb3b53c07	PAN_15	Body 1.0 VENOUS CE	145439302	CT			abdomen							276
+5475d74e-33db-497e-ace0-00faba1a6a9a	PAN_15	Body 1.0 VENOUS CE	112246338	CT			abdomen							213
+5bb3a428-c69b-4094-812a-2f0e0e676d16	PAN_16	Body 1.0 CE	125505872	CT										238
+8cdf79fd-ab2b-4744-9fdc-c157e7729507	PAN_16	CTA 1.0 CE	145585920	CT			abdomen							276
+8f4f87f7-add6-4887-98ad-ed62ca1b3b92	PAN_17	Body 1.0 CE	151872230	CT			abdomen							288
+3f4c546b-5ea2-42cc-9b15-24cb05fe9b4c	PAN_17	Body 1.0 CE	125509210	CT			abdomen							238
+45096c0a-72c3-4e92-9449-93b683192b9f	PAN_18	Body 1.0 CE	165041002	CT										313
+e7fd9821-26ce-485e-9932-82f527ee946c	PAN_18	Body 1.0 ARTERIAL CE	145555568	CT			abdomen							276
+7cc41d29-a3f7-4c22-b772-ac4ff4be436f	PAN_19	Body 1.0 CE	125502118	CT			abdomen							238
+e5004513-eee8-4d72-b1d8-b27e1674afa5	PAN_19	Body 1.0 CE	119208828	CT			abdomen							226
+525a25f3-cbdc-4b0b-954d-a5dabfb23a3b	PAN_20	Body 1.0 CE	185096656	CT			abdomen							351
+843cac28-14a1-4504-bf5d-70aa546ca6fd	PAN_20	/ARTERIAL/Vol./CE/FC03/3D-Q06///Vol	121782706	CT			abdomen							231
+8a412755-e511-412f-8ab3-c59642b8e7f5	PAN_21	Body 1.0 CE	145545374	CT			abdomen							276
+75534c4c-5eab-44eb-95d6-dd169915f251	PAN_21	Body 1.0 CE	119175706	CT			abdomen							226
+a1f6be7c-3697-489b-9c1b-6fd135c446b0	PAN_22	Body 1.0 CE	198338602	CT			abdomen							376
+ea763505-5219-4bc3-9a24-85f9eb09c012	PAN_22	Body 1.0 VENOUS CE	151880914	CT			abdomen							288
+cf1200ea-a111-4ba5-9e25-46ded1d5d737	PAN_23	Body 1.0 VENOUS CE	164938540	CT										313
+4c92988f-97f9-4cb0-b33e-da909172415d	PAN_23	Body 1.0 VENOUS CE	171794894	CT			abdomen							326
+1bafa921-ec76-4c70-b16b-69fbe9018061	PAN_24	Body 1.0 ARTERIAL CE	132269200	CT										251
+f423ff40-e3b1-4bde-b8d7-be44ab5cc08e	PAN_24	/ARTERIAL/Vol./CE/FC03/3D-Q06///Vol	151727376	CT			abdomen							288
+4de38dbf-3454-434f-b19e-4cb249ac80bc	PAN_25	Body 1.0 ARTERIAL CE	125418818	CT										238
+338baff0-83b5-44c5-85c4-64ab46df0ee5	PAN_25	Body 1.0 VENOUS CE	132267016	CT										251
+0c6f56ae-3093-44b4-87aa-d342154eaba7	PAN_26	Body 1.0 ARTERIAL CE	119182648	CT			abdomen							226
+febc43ef-e1df-4164-9145-73bc4f25fa97	PAN_26	Body 1.0 CE	132361260	CT										251
+41e1864f-dbeb-457c-a054-730829e8f3da	PAN_27	Body 1.0 CE	145549140	CT			abdomen							276
+7f42aa25-7ad8-41e9-b46e-7be92f871e39	PAN_27	Body 1.0 CE	132395990	CT			abdomen							251
+82fdf10a-1e34-43ea-9879-dcc710a03971	PAN_28	MPR Artery Abd 1.0 Br40 3	137246404	CT			chest							260
+a077c0f1-7467-41cb-acce-ffb6b7c155aa	PAN_28	Soft 3D A, iDose (4)	131390132	CT			chest							249
+63ff635a-1566-4e8f-9089-2481d5f587b6	PAN_29	Soft 3D A, iDose (6)	118238434	CT			chest							224
+2ad64b4c-31c0-4c28-a1b9-6d72d3c65637	PAN_29	Soft 3D A, iDose (6)	118199438	CT			chest							224
+25a8186e-e7c7-4571-88f8-a22189cd9ed2	PAN_30	DE #PP DE_Abdomen A 1.0 Qr40 2 M_0.6	384872818	CT			abdomen							729
+bb989c89-9708-4ce6-9c6b-a5338e20c65a	PAN_30	Soft 3D A, iDose (4)	138225866	CT			chest							262
+5c5b149f-8de2-497f-b1dd-a7f67ecb7c43	PAN_31	Soft 3D A, iDose (4)	131369922	CT			chest							249
+5b42fb71-80fd-45e2-8831-de53d0e13513	PAN_31	Soft 3D A, iDose (4)	118198320	CT			chest							224
+076a0c6d-aac2-4643-af7a-198c33c168cf	PAN_32	Arterial Phase 1.0 B20f	139425364	CT			abdomen							264
+9df5ca1f-4e52-4d81-9d55-24ddcc68d118	PAN_32	Abdomen 1.5 B30f	173611060	CT			abdomen							329
+3275e66a-cb8d-44f9-a987-699dea34be02	PAN_33	Arterial Phase 1.5 B30f	81796506	CT			abdomen							155
+61d9e56f-c4bb-4bb9-ab66-3325ebbb13e9	PAN_33	Abdomen 1.5 B30f	160945320	CT			abdomen							305
+59f7fa61-1848-4074-ae02-acf750c706a1	PAN_34	Arterial Phase 3.0 B30f	44860002	CT			abdomen							85
+cced68c9-f236-440b-a666-0c5247b46b57	PAN_34	Arterial Phase 3.0 B30f	45418564	CT			abdomen							86
+6dcc3da4-afb9-420f-9bad-0876004f9d50	PAN_35	Arterial Phase 3.0 B30f	52776392	CT			abdomen							100
+9e43392f-12c7-4588-ae7b-9ce8fd55d404	PAN_35	Arterial Phase 3.0 B30f	51192392	CT			abdomen							97
+d0b9d623-2117-4540-a92b-cdd0eff58ae1	PAN_36	Arterial Phase 1.0 B30f	157781346	CT			abdomen							299
+789fd2aa-59b4-49e3-b2bc-440ae32eb439	PAN_36	Arterial Phase 1.0 B30f	149889232	CT			abdomen							284
+84fd089e-017a-42a5-8ee6-e32a1967df65	PAN_37	Arterial Phase 1.0 B30f	171537320	CT			abdomen							325
+daf7b510-1df6-4132-bc91-87dead9b9af7	PAN_37	Arterial Phase 1.0 B30f	123518826	CT			abdomen							234
+be1ba92c-7476-4853-a305-47c8e3e32660	PAN_38	Arterial Phase 1.0 B30f	156721202	CT			abdomen							297
+a5fa83c0-a4f5-4bfc-afaa-99d8e19c86b4	PAN_38	Abdomen 1.5 B30f	103431786	CT			abdomen							196

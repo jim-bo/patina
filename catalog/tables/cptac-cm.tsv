@@ -1,0 +1,643 @@
+# IDC collection cptac_cm, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images	bucket
+46b641d2-4cb1-475f-a4b6-54d916a56b43	C3L-00275	C3L-00275-21	146325142	Slide		H&E	skin			20	0.49	25895	19842		idc-open-data
+ad4390e6-0ae2-4eda-ad71-5b35c024fe2b	C3L-00275	C3L-00275-22	203621628	Slide		H&E	skin			20	0.49	31871	27749		idc-open-data
+1a1efd5c-b62c-4b5b-89b5-e7bdcfa27716	C3L-00275	C3L-00275-23	110149446	Slide		H&E	skin			20	0.49	21911	29958		idc-open-data
+e96f5219-cf1f-448a-8543-66bf659a207a	C3L-00275	CAP ST 5X5, iDose (3)	76491604	CT			abdomen							145	idc-open-data-two
+018ccf31-eb84-4252-911f-fb5359039202	C3L-00275	cap bw 5X5, iDose (3)	76491894	CT			abdomen							145	idc-open-data-two
+c0c91b21-499b-4703-8c35-cfc86853b6fb	C3L-00275	cap lw 5X5, iDose (3)	152985734	CT			abdomen							290	idc-open-data-two
+82dbbcd1-179e-429e-bc03-c79a2ad82337	C3L-00275	COR	448438836	CT			abdomen							132	idc-open-data-two
+85130663-0061-486f-b804-53d637976b6a	C3L-00275	sag	529973148	CT			abdomen							156	idc-open-data-two
+35c3f27e-e62c-43fb-bd42-dac47ac73d29	C3L-00275	AP LIVER, iDose (3)	76491024	CT			abdomen							145	idc-open-data-two
+9f7c234c-6983-421d-88da-59c33286fa80	C3L-00275	DELAY , iDose (3)	37453636	CT			abdomen							71	idc-open-data-two
+54851351-d81e-418d-afaa-8d53a735aeeb	C3L-00629	C3L-00629-21	118391948	Slide		H&E	skin			20	0.49	17927	19729		idc-open-data
+a15c3537-60d7-408c-bf26-b254ae0488fe	C3L-00629	C3L-00629-22	146600284	Slide		H&E	skin			20	0.49	25895	18192		idc-open-data
+6ca21c52-c988-4a9f-afbe-05d170ee1e21	C3L-00629	C3L-00629-23	45132132	Slide		H&E	skin			20	0.49	17927	11293		idc-open-data
+d46bd20c-7e4c-4cef-8313-166a6b6a1190	C3L-00629	C3L-00629-24	80415982	Slide		H&E	skin			20	0.49	15935	14862		idc-open-data
+2916ccc3-aa10-4671-96d9-4ed3d75494c4	C3L-00629	DWI	12256824	MR			brain							150	idc-open-data-two
+432f84ff-ba69-42bb-9311-320bccf6f1d8	C3L-00629	isoReg - DWI b 1000	2468436	MR			brain							30	idc-open-data-two
+4748c240-6984-4cfb-9eaa-48101cd943de	C3L-00629	dReg - DWI ADC	2469696	MR			brain							30	idc-open-data-two
+8072b5ee-eabe-4b1f-b859-e71ec4117c44	C3L-00629	eReg - DWI eADC	2469336	MR			brain							30	idc-open-data-two
+b9eaa117-d533-47ee-9a07-a7e727d1e89a	C3L-00629	sDWI B0	2467596	MR			brain							30	idc-open-data-two
+b410b6af-c513-4f2f-b55a-4f094bbef9dc	C3L-00629	SAG T1 SE	11175948	MR			brain							21	idc-open-data-two
+12242532-6a07-4d54-a2d4-4e69e793b164	C3L-00629	AX FLAIR_longTR	14903496	MR			brain							28	idc-open-data-two
+01472859-69c4-48f9-b77e-87b7e8b91dbd	C3L-00629	AX T2	25513422	MR			brain							28	idc-open-data-two
+89eb5731-c5c7-458f-ab19-a4b885366206	C3L-00629	COR GRE	15967080	MR			brain							30	idc-open-data-two
+6f79692e-033c-4fb0-a4a4-5c2f492c04ca	C3L-00629	sT1W_3D_TFE_AX PRE	101796444	MR			brain							180	idc-open-data-two
+e2f40c90-9773-416e-b74f-58a00fc37747	C3L-00629	sT1W_3D_TFE_AX POST	95804244	MR			brain							180	idc-open-data-two
+6b4049f4-e745-4d85-867f-004f9afac26f	C3L-00629	SAG T1 TFE POST MPR	23945400	MR			brain							45	idc-open-data-two
+d6b5b0af-899f-4364-98b9-0b5a20d2f35a	C3L-00629	COR T1 TFE POST MPR	29266600	MR			brain							55	idc-open-data-two
+a6f0a34d-ab5b-43cb-964e-70f5e89e37bd	C3L-00629	SAG T1 SE	11176054	MR			brain							21	idc-open-data-two
+f4eee2f9-0aad-4c31-8117-180ceb53ab1c	C3L-00629	COR T1 SE	15966838	MR			brain							30	idc-open-data-two
+c0a543b7-24b2-4205-98e6-3a9f44eab84c	C3L-00629	3-pl T2* FGRE S	2044748	MR										15	idc-open-data-two
+fdec060e-8f1d-4c81-8e7a-6345bb0f2e53	C3L-00629	DWI ASSET	8208892	MR										60	idc-open-data-two
+1dbb42ca-8b25-4384-9196-c2722e95663f	C3L-00629	SAG T1	12189230	MR										23	idc-open-data-two
+8eac768c-c1ff-40ba-bc6d-0b9981a423b2	C3L-00629	AX T1	10599472	MR										20	idc-open-data-two
+4693bd88-f7d9-454e-be9c-bdaa9c464fd1	C3L-00629	Ax Flair irFSE H	14840774	MR										28	idc-open-data-two
+a8125fb2-64af-4159-a6aa-44bfa6357907	C3L-00629	COR GRE T2	25438876	MR										48	idc-open-data-two
+62255e74-11ed-4465-bf2f-e509109a7193	C3L-00629	Prop T2 TRF	10579780	MR										20	idc-open-data-two
+4d1a86a5-95bf-4605-9036-dc594610e90c	C3L-00629	Ax Flair irFSE H	14840820	MR										28	idc-open-data-two
+7769dca5-9326-48c1-a79c-f65c2a6e9b27	C3L-00629	COR T1 FS +C	13779962	MR										26	idc-open-data-two
+c23223f0-7f40-4113-8f15-6044a58eaba4	C3L-00629	AX T1+C	10600232	MR										20	idc-open-data-two
+bb04b21b-4111-4ecf-8aa3-68e7f83528bb	C3L-00629	SAG T1+C	12190104	MR										23	idc-open-data-two
+98d27193-5e30-4530-acf1-0857580dcb7a	C3L-00629	AX 3D SPGR +C	112405652	MR										212	idc-open-data-two
+cc96049c-7f24-46c9-9c4e-6398d14e5b83	C3L-00629	Exponential Apparent Diffusion Coefficient	4071896	MR										30	idc-open-data-two
+5d1a6d78-a9f8-4e40-b696-941567704644	C3L-00629	Apparent Diffusion Coefficient (mm2/s)	4071536	MR										30	idc-open-data-two
+b9c5610a-1c93-4671-83fb-6794042c483a	C3L-00629	3-pl T2* FGRE S	2045362	MR										15	idc-open-data-two
+18e895f8-7389-4787-b0ca-a2f7df9cfd2e	C3L-00629	Ax Flair	45051470	MR										85	idc-open-data-two
+b739bf88-465f-4a23-972b-2a75573ce12b	C3L-00629	+C AX 3D SPGR	112410508	MR										212	idc-open-data-two
+c0a85513-9ee6-4b95-94bb-8f2bbe413381	C3L-00629	Sag T2 FSE	12191478	MR										23	idc-open-data-two
+898e8ca2-7ed7-48d1-8806-1262591bc00a	C3L-00629	2D EPI DWI ASSET	8756644	MR										64	idc-open-data-two
+0ea3fa3d-3c1d-4f4c-829f-e634a43e0c9e	C3L-00629	Ax T2 Flair	14844510	MR										28	idc-open-data-two
+2206988b-c4a1-4ca1-9ddb-dfda4a033015	C3L-00629	T2Prop	10050816	MR										19	idc-open-data-two
+4b5002ea-63f1-44c4-bce1-3846a7b58e94	C3L-00629	Cor 2D T2*GRE	25439844	MR										48	idc-open-data-two
+075a57af-71b7-4069-8486-4dea2603fb68	C3L-00629	Ax T1 MP SPGR	112400252	MR										212	idc-open-data-two
+25b9a892-df78-4ea6-a265-a794e8dd727d	C3L-00629	COR T1 SE+C F.S.	12720644	MR										24	idc-open-data-two
+7868e2a5-30a3-4fdd-82f0-bc3fdb3d0bb1	C3L-00629	SAG T1 SE+C	12190468	MR										23	idc-open-data-two
+53e76ea3-4487-4781-ae29-a5ccc2c15543	C3L-00629	+C Ax T1 MP SPGR	112407124	MR										212	idc-open-data-two
+0bf3c051-5438-4b29-8a73-15da14a041d9	C3L-00629	Exponential Apparent Diffusion Coefficient	4344792	MR										32	idc-open-data-two
+240c174c-950d-464d-93c1-db130f8e6ec0	C3L-00629	Apparent Diffusion Coefficient (mm2/s)	4344280	MR										32	idc-open-data-two
+8f6bd5b5-7221-44ba-aafc-404f9b31e0d2	C3L-00629	Sag T2 FSE	12190888	MR										23	idc-open-data-two
+aa9c6fe7-c0c0-4f90-9f65-e787aa32afe7	C3L-00629	2D EPI DWI ASSET	8754344	MR										64	idc-open-data-two
+69450a57-5ba6-4b0d-886c-d776dda602be	C3L-00629	Ax T2 Flair	14840252	MR										28	idc-open-data-two
+611a6697-6ae3-4e93-8122-2b84f015d6b6	C3L-00629	T2Prop	10050210	MR										19	idc-open-data-two
+924087f5-5146-4519-a551-88550c89b1a1	C3L-00629	Ax T1 SE	10069230	MR										19	idc-open-data-two
+518ffc2a-b4e8-4e22-b64f-c0727db6abed	C3L-00629	Cor 2D T2*GRE	25438060	MR										48	idc-open-data-two
+9f662c25-6e74-4011-a9c1-0502a2d65190	C3L-00629	COR T1 SE+C F.S.	12719782	MR										24	idc-open-data-two
+6b8c604e-ba47-49ed-ac6a-5275465e1d75	C3L-00629	SAG T1 SE+C	12189808	MR										23	idc-open-data-two
+b09ce680-0ba2-456f-b623-45aa9f82cc5c	C3L-00629	+C Ax T1 MP SPGR	112398266	MR										212	idc-open-data-two
+19b9de5f-3646-41c5-85c3-eb9cbd58b647	C3L-00629	Exponential Apparent Diffusion Coefficient	4342810	MR										32	idc-open-data-two
+6639ceab-63ae-4262-b5ef-b9403206bb59	C3L-00629	Apparent Diffusion Coefficient (mm2/s)	4342426	MR										32	idc-open-data-two
+823f2dce-cacb-4e04-806f-48109a09781a	C3L-00629	Sag T2 FSE	13252040	MR										25	idc-open-data-two
+19715f07-2c34-4dc9-89e6-bdb56df8bd8e	C3L-00629	2D EPI DWI ASSET	9030970	MR										66	idc-open-data-two
+cf8b40bc-e941-49e8-8cf4-2588758b5686	C3L-00629	Ax T2 Flair	15901720	MR										30	idc-open-data-two
+15ac01e2-5413-4eb7-8b60-b49ba857de27	C3L-00629	T2Prop	10577522	MR										20	idc-open-data-two
+5d158e29-6968-4992-a58c-d2fbff4559fe	C3L-00629	Ax T1 SE	10597418	MR										20	idc-open-data-two
+b7ac966c-1cff-4bbf-aeb2-e327191b3845	C3L-00629	Cor 2D T2*GRE	27560240	MR										52	idc-open-data-two
+9e39c989-6642-420e-bf0f-ac203919f408	C3L-00629	COR T1 SE+C F.S.	13781054	MR										26	idc-open-data-two
+7c389956-5e18-4044-877a-492d8129de1b	C3L-00629	SAG T1 SE+C	13250810	MR										25	idc-open-data-two
+1c3f454a-e05d-4922-9030-8ddd432d5e04	C3L-00629	Ax T1 SE +C	10598098	MR										20	idc-open-data-two
+1121888c-b8db-4b88-a907-639c79398725	C3L-00629	+C Ax T1 MP SPGR	112409078	MR										212	idc-open-data-two
+89c2cd34-3f84-42c1-822d-d2e82cf09ebd	C3L-00629	Exponential Apparent Diffusion Coefficient	4480934	MR										33	idc-open-data-two
+ebfa0ac2-aac9-4ef3-88d4-e7b7dc8b064a	C3L-00629	Apparent Diffusion Coefficient (mm2/s)	4480406	MR										33	idc-open-data-two
+8711a1f3-2d54-4777-911e-eec706469db4	C3L-00629	2D EPI DWI ASSET	9027276	MR										66	idc-open-data-two
+b8c7a532-18cd-42b4-9b71-6c2db05aa267	C3L-00629	Sag T2 FSE	12190930	MR										23	idc-open-data-two
+da1dfacd-dc4b-4a12-b317-3886eea75a5e	C3L-00629	Ax T2 Flair	14840264	MR										28	idc-open-data-two
+247f23b0-0871-491e-b133-7c8a41226968	C3L-00629	T2Prop	10050250	MR										19	idc-open-data-two
+7b52c67c-ca31-4eae-9cde-b6fe9cd4bc7c	C3L-00629	Ax T1 SE	10069192	MR										19	idc-open-data-two
+50709237-d03e-4a56-b74f-3d684f8baf69	C3L-00629	Cor 2D T2*GRE	25438204	MR										48	idc-open-data-two
+80a8c9d3-d5e5-472a-aa05-b7df67f5becd	C3L-00629	COR T1 SE+C F.S.	12719922	MR										24	idc-open-data-two
+1c846bd1-d10c-4d6a-9ee4-958e6af35f4a	C3L-00629	SAG T1 SE+C	12190064	MR										23	idc-open-data-two
+0c2c6c38-b644-4786-96c9-19487e6df6a2	C3L-00629	Ax T1 SE +C	10069832	MR										19	idc-open-data-two
+48433dd3-bdb3-489a-a5e4-43e9d91bc2de	C3L-00629	Exponential Apparent Diffusion Coefficient	4478320	MR										33	idc-open-data-two
+50e52c1c-5e95-4aa0-b12d-c262332d161f	C3L-00629	Apparent Diffusion Coefficient (mm2/s)	4477924	MR										33	idc-open-data-two
+e65b66a1-8710-490d-b8d1-81025e0949ad	C3L-00967	C3L-00967-21	116797240	Slide		H&E	skin			20	0.49	23903	21753		idc-open-data
+c04bef12-4e1b-4628-b8ad-4fbfe031d8d9	C3L-00967	C3L-00967-22	144963460	Slide		H&E	skin			20	0.49	27887	23224		idc-open-data
+92e29976-5c98-4a0b-bbb8-23a3ba4dfe04	C3L-00967	C3L-00967-23	133626848	Slide		H&E	skin			20	0.49	25895	21166		idc-open-data
+b00eac47-066b-407a-b587-edceba971eb9	C3L-00967	C3L-00967-24	70105292	Slide		H&E	skin			20	0.49	23903	13649		idc-open-data
+dfb20149-811e-489c-b025-43bfb1253278	C3L-00967	C3L-00967-26	272766232	Slide		H&E	skin			20	0.49	43823	38430		idc-open-data
+926e6f46-c009-4e3f-bc07-79aa3c13bfca	C3L-00967	C3L-00967-27	278259926	Slide		H&E	skin			20	0.49	45815	41314		idc-open-data
+4e42b198-c68b-4bd9-b302-961763473ec7	C3L-00989	C3L-00989-21	456945700	Slide		H&E	skin			20	0.49	39839	37706		idc-open-data
+87d628db-c742-41bc-9a77-e5a16120e0ab	C3L-00989	C3L-00989-22	435898894	Slide		H&E	skin			20	0.49	43823	41410		idc-open-data
+0028a289-c5b0-4712-a939-75d3d661b170	C3L-00989	C3L-00989-23	447389260	Slide		H&E	skin			20	0.49	45815	38008		idc-open-data
+86b43159-d079-4ab6-afac-d6b605f9de26	C3L-00989	C3L-00989-24	239083274	Slide		H&E	skin			20	0.49	35855	34507		idc-open-data
+4c5e3e2f-16b9-407d-bc43-8b68cd03b38d	C3L-01063	C3L-01063-23	126897212	Slide		H&E	skin			20	0.49	19919	27816		idc-open-data
+7a28f611-7c23-4d0f-9552-dd9d9e566d27	C3L-01063	C3L-01063-26	143663998	Slide		H&E	skin			20	0.49	29879	22629		idc-open-data
+11083145-cc7e-44bd-8119-4726e858fb0a	C3L-02102	C3L-02102-21	65484892	Slide		H&E	skin			20	0.32	30081	25184		idc-open-data
+86e07b4f-37f4-4fd2-92a9-183065e971c3	C3L-02102	C3L-02102-22	70575590	Slide		H&E	skin			20	0.32	28712	27592		idc-open-data
+9b62a9ca-700c-4038-b94d-9d7baa2e64b9	C3L-02102	C3L-02102-23	45647150	Slide		H&E	skin			20	0.32	18969	23453		idc-open-data
+48d2d776-75a4-47b4-ada6-edf5a4f17fca	C3L-02102	C3L-02102-27	33121860	Slide		H&E	skin			20	0.32	18313	17835		idc-open-data
+d49bd331-1cdd-48f2-b92d-26f720585e0c	C3L-02102	C3L-02102-28	27789382	Slide		H&E	skin			20	0.32	16139	19221		idc-open-data
+16372ec9-9904-4ade-a14f-c7ab53bac71f	C3L-02615	C3L-02615-21	340051916	Slide		H&E	skin			20	0.49	107567	25720		idc-open-data
+6795ecb0-8c32-4005-b11b-8300261af164	C3L-02615	C3L-02615-22	197526888	Slide		H&E	skin			20	0.49	71711	22543		idc-open-data
+7df46b9d-9b42-4332-9b23-31dda35c43bf	C3L-02615	C3L-02615-23	404791746	Slide		H&E	skin			20	0.49	97607	36038		idc-open-data
+1dc34142-3946-4866-83f3-4bf211101bc5	C3L-02615	C3L-02615-24	213339376	Slide		H&E	skin			20	0.49	87647	20869		idc-open-data
+cac0b519-73df-4b7e-85ac-bd7b6159f387	C3L-02615	C3L-02615-25	204412846	Slide		H&E	skin			20	0.49	95615	20826		idc-open-data
+96c58dfb-f42f-4dfa-ba30-e09f321ffd71	C3L-02622	C3L-02622-21	662018274	Slide		H&E	skin			20	0.49	107567	26545		idc-open-data
+b12063c7-43be-4d43-a49a-170e6a510c2f	C3L-02622	C3L-02622-22	714251204	Slide		H&E	skin			20	0.49	109559	30910		idc-open-data
+1df1bab7-5011-4ebf-8884-f463560e3c5a	C3L-02622	C3L-02622-23	608826274	Slide		H&E	skin			20	0.49	95615	27942		idc-open-data
+4047e37c-ea01-4934-8376-48d172f5a3ac	C3L-02622	C3L-02622-24	302611254	Slide		H&E	skin			20	0.49	89639	25328		idc-open-data
+ed5f4eea-4c1c-4e51-9c2c-f2cdd442dbca	C3L-02622	C3L-02622-25	426255354	Slide		H&E	skin			20	0.49	107567	22235		idc-open-data
+7aadc0d7-ab1d-4305-88ec-4c9c8a19b38f	C3L-02622	C3L-02622-26	205464668	Slide		H&E	skin			20	0.49	85655	18492		idc-open-data
+b32053c0-398c-4f14-9326-087913852dcc	C3L-02622	C3L-02622-28	456795318	Slide		H&E	skin			20	0.49	111551	35292		idc-open-data
+56aa43c1-2757-47d5-93ce-35092f876f3a	C3L-02622	C3L-02622-29	301738726	Slide		H&E	skin			20	0.49	111551	20893		idc-open-data
+1dfa658c-3cc0-4968-900e-d6bb40757250	C3L-02647	C3L-02647-21	286319722	Slide		H&E	skin			20	0.49	95615	22980		idc-open-data
+eb55c52f-2df7-4e65-a7bf-2f568c560c88	C3L-02647	C3L-02647-22	198050308	Slide		H&E	skin			20	0.49	69719	20569		idc-open-data
+01397c22-7c43-4984-87fa-9b8c213eb578	C3L-02647	C3L-02647-23	248488044	Slide		H&E	skin			20	0.49	91631	24324		idc-open-data
+8580b7e9-c6cf-4ff5-8f8c-76cffa451a6d	C3L-02647	C3L-02647-24	323334766	Slide		H&E	skin			20	0.49	97607	27844		idc-open-data
+564b74b8-2b33-42e7-90a7-717a1a3fa801	C3L-02647	C3L-02647-25	233436680	Slide		H&E	skin			20	0.49	73703	23934		idc-open-data
+fa188680-83fb-43b5-9028-a59f93c13590	C3L-02647	C3L-02647-26	359818428	Slide		H&E	skin			20	0.49	105575	29122		idc-open-data
+a14ad713-e0e6-49cd-b3f4-6ea3e49e757e	C3L-02647	C3L-02647-27	370596760	Slide		H&E	skin			20	0.49	95615	38363		idc-open-data
+5614753e-cf3d-427f-a134-544b8a3c1e45	C3L-02647	C3L-02647-28	333526496	Slide		H&E	skin			20	0.49	101591	34762		idc-open-data
+0248202f-1431-4a4a-a022-84d3626667d0	C3L-03362	C3L-03362-24	223832752	Slide		H&E	skin			20	0.5	21912	22322		idc-open-data
+fa86c086-50d2-480d-98b6-f4ad69c6a382	C3L-03362	C3L-03362-25	251708792	Slide		H&E	skin			20	0.5	25896	24286		idc-open-data
+8c150e4f-770e-43d2-beaa-1c40b9c96b9f	C3L-03362	C3L-03362-30	403353162	Slide		H&E	skin			20	0.5	35856	46523		idc-open-data
+e712e7d9-d438-41a4-87d3-8a5d20636102	C3L-03364	C3L-03364-22	235721312	Slide		H&E	skin			20	0.5	27888	15810		idc-open-data
+ba20139b-98ca-4698-98c5-84ca171656b0	C3L-03364	C3L-03364-23	338945730	Slide		H&E	skin			20	0.5	21912	28448		idc-open-data
+4f2e87ad-9454-45ca-9b0c-397098c57e68	C3L-03364	C3L-03364-30	132793210	Slide		H&E	skin			20	0.5	29880	17620		idc-open-data
+2ff4a694-1a94-4028-b7c6-fa6c92292566	C3L-03367	C3L-03367-21	85632924	Slide		H&E	skin			20	0.49	21911	14827		idc-open-data
+f9bed760-1959-40c6-a207-2521450d49af	C3L-03367	C3L-03367-22	146363326	Slide		H&E	skin			20	0.49	25895	24886		idc-open-data
+c7d45d7f-2191-4726-a95f-eb12099eb799	C3L-03374	C3L-03374-21	209505910	Slide		H&E	skin			20	0.49	29879	23624		idc-open-data
+fece2045-f3a5-4001-842f-568ec68d39aa	C3L-03374	C3L-03374-23	189066828	Slide		H&E	skin			20	0.49	29879	20394		idc-open-data
+e353bbb2-f850-4196-9a3d-1cd4474d54e3	C3L-03374	C3L-03374-26	125270818	Slide		H&E	skin			20	0.49	25895	24142		idc-open-data
+0ab5f9e8-eb4d-4467-95f6-c0ca9bc819d2	C3L-03377	C3L-03377-21	73459390	Slide		H&E	skin			20	0.49	21911	17049		idc-open-data
+f2f42874-f4ac-494a-bb10-a65f852039ce	C3L-03377	C3L-03377-22	74896692	Slide		H&E	skin			20	0.49	21911	18134		idc-open-data
+537d2a4c-1cb3-4a26-a55d-c8a76595bbac	C3L-03377	C3L-03377-23	101344142	Slide		H&E	skin			20	0.49	27887	19830		idc-open-data
+0fc7a67e-7ae9-478e-af9a-580993beb5fb	C3L-03381	C3L-03381-23	93211640	Slide		H&E	skin			20	0.49	25895	13636		idc-open-data
+c56b8de3-1afd-4ccc-bc92-2fd494031f48	C3L-03381	C3L-03381-24	131380560	Slide		H&E	skin			20	0.49	27887	18261		idc-open-data
+211ff5b2-690f-44c0-a42b-5cbc663b035e	C3L-03381	C3L-03381-25	146850244	Slide		H&E	skin			20	0.49	25895	23979		idc-open-data
+60c43b4a-471b-4773-bb7b-c6a59c9715d1	C3L-03382	C3L-03382-21	81571846	Slide		H&E	skin			20	0.49	27887	13219		idc-open-data
+da2ffdd3-6bbf-45c4-a7e0-8327c5463d07	C3L-03382	C3L-03382-22	95789292	Slide		H&E	skin			20	0.49	27887	14204		idc-open-data
+6b3e5a0a-7d7f-49f5-a677-6d3706140a76	C3L-03382	C3L-03382-26	140801334	Slide		H&E	skin			20	0.49	33863	22357		idc-open-data
+7cfedec0-c9c5-44d5-91b4-0da316098f20	C3L-04011	C3L-04011-21	358907276	Slide		H&E	skin			20	0.49	85655	18076		idc-open-data
+5131b075-7fcc-4db5-b8e4-84822c09a03e	C3L-04011	C3L-04011-22	646318178	Slide		H&E	skin			20	0.49	107567	32333		idc-open-data
+de21ef98-ad75-4b3f-97bc-3e93b5e7c4f6	C3L-04011	C3L-04011-23	352346884	Slide		H&E	skin			20	0.49	93623	21917		idc-open-data
+5dd17147-639b-471f-bde4-c4b1fe978285	C3L-04011	C3L-04011-24	621141326	Slide		H&E	skin			20	0.49	99599	49583		idc-open-data
+b7dbd31f-3ed9-478b-89ec-070ce2cd6a2b	C3L-04011	C3L-04011-25	559009588	Slide		H&E	skin			20	0.49	117527	29381		idc-open-data
+8600333e-76de-4d3f-aef2-81ea880aa077	C3L-04207	C3L-04207-21	247816618	Slide		H&E	skin			20	0.5	37848	22797		idc-open-data
+52fa5e8b-8a4d-4d64-8d85-3dfeb17f8650	C3L-04207	C3L-04207-26	180267138	Slide		H&E	skin			20	0.5	37848	21226		idc-open-data
+d5879e10-1b6a-47cc-a6bb-b55ac82bb8c8	C3L-04212	C3L-04212-21	296471596	Slide		H&E	skin			20	0.5	69720	20936		idc-open-data
+76aa1ca9-2d44-4409-a9e3-dbdbbde6a843	C3L-04212	C3L-04212-22	459378412	Slide		H&E	skin			20	0.5	105576	17395		idc-open-data
+1d610104-6c91-430a-953a-c7d295bd86b8	C3L-04212	C3L-04212-23	481852814	Slide		H&E	skin			20	0.5	95616	33133		idc-open-data
+ced1601b-57a9-4e23-80d7-90bc4c55e1b8	C3L-04212	C3L-04212-24	812638366	Slide		H&E	skin			20	0.5	91632	35387		idc-open-data
+86ea3a6b-1b4a-4791-a2d8-a0989319e05b	C3L-04212	C3L-04212-25	657346666	Slide		H&E	skin			20	0.5	87648	24884		idc-open-data
+546af950-0c57-4b7a-83fa-8a68aaacb597	C3L-04212	C3L-04212-26	628194102	Slide		H&E	skin			20	0.5	101592	34662		idc-open-data
+c4a9f558-67b8-49a5-86f3-795d068f0cf1	C3L-04212	C3L-04212-27	633731340	Slide		H&E	skin			20	0.5	101592	37901		idc-open-data
+25ec98a1-c54f-4f69-89bb-6fa3581a9b6b	C3L-04212	C3L-04212-28	525651742	Slide		H&E	skin			20	0.5	91632	40112		idc-open-data
+dc50b49f-af68-4438-b198-dd9a34d3a22b	C3L-04331	C3L-04331-21	1026712846	Slide		H&E	skin			20	0.5	113544	25464		idc-open-data
+69107bf1-4f98-4762-8d31-da207a3b0698	C3L-04331	C3L-04331-22	518996226	Slide		H&E	skin			20	0.5	99600	30115		idc-open-data
+fef061e6-e73c-4565-a04d-b0f7feee5641	C3L-04331	C3L-04331-23	495104202	Slide		H&E	skin			20	0.5	97608	26567		idc-open-data
+db605c20-6861-4948-b7cf-75efb75dc011	C3L-04331	C3L-04331-24	483265360	Slide		H&E	skin			20	0.5	85656	27968		idc-open-data
+71bf4013-001b-41d2-9cb6-beff378fbb42	C3L-04331	C3L-04331-25	628875962	Slide		H&E	skin			20	0.5	103584	27772		idc-open-data
+34e99228-ee77-4c76-9996-bf588e0973a9	C3L-04331	C3L-04331-26	879359688	Slide		H&E	skin			20	0.5	105576	37713		idc-open-data
+40c4976d-5a75-48bd-8edd-241392f4e78b	C3L-04331	C3L-04331-27	598946384	Slide		H&E	skin			20	0.5	93624	25925		idc-open-data
+3fa1d670-83ae-449c-b907-e57fc5f7a21a	C3L-04331	C3L-04331-28	842704582	Slide		H&E	skin			20	0.5	99600	29950		idc-open-data
+002b2c43-d58c-4dcd-b424-5afce77cb29c	C3L-04732	C3L-04732-21	1604316354	Slide		H&E	skin			20	0.5	109560	47550		idc-open-data
+9acaf423-31bc-47b5-a12c-8d73ee3c0e5f	C3L-04732	C3L-04732-22	1182942520	Slide		H&E	skin			20	0.5	109560	36025		idc-open-data
+d9789af9-02e8-4fda-8d5a-8441068415b1	C3L-04732	C3L-04732-23	918481676	Slide		H&E	skin			20	0.5	83664	32130		idc-open-data
+bcf669a9-1e2a-4661-87ec-285b636a5b67	C3L-04732	C3L-04732-26	425501140	Slide		H&E	skin			20	0.5	83664	20023		idc-open-data
+739a5849-7f8d-4d29-ae03-35f21b96c9ff	C3L-04733	C3L-04733-21	438765742	Slide		H&E	skin			20	0.49	95615	26121		idc-open-data
+920e41fb-8fe1-4733-8c9c-2e11453e5118	C3L-04733	C3L-04733-22	266621044	Slide		H&E	skin			20	0.49	73703	21120		idc-open-data
+467395e8-a603-4efb-9981-0f4a4d9749b2	C3L-04733	C3L-04733-23	254432958	Slide		H&E	skin			20	0.49	83663	16767		idc-open-data
+514fd93e-77cf-456e-9139-66d3deedfd56	C3L-04733	C3L-04733-24	367401934	Slide		H&E	skin			20	0.49	71711	30314		idc-open-data
+625442f6-7a7d-4035-aee8-88ef0880aa2e	C3L-04733	C3L-04733-26	427039482	Slide		H&E	skin			20	0.49	65735	31763		idc-open-data
+cc7de664-9f49-4f70-a7dc-40a589c150cc	C3L-04739	C3L-04739-21	682495560	Slide		H&E	skin			20	0.5	103584	25027		idc-open-data
+3b780404-d83b-496a-996b-7c31691ff9d7	C3L-04739	C3L-04739-22	806575236	Slide		H&E	skin			20	0.5	89640	26117		idc-open-data
+14a32ac3-376e-4cf0-b336-b69bc12056a8	C3L-04739	C3L-04739-23	955651840	Slide		H&E	skin			20	0.5	103584	28521		idc-open-data
+85a32fa7-326d-454b-b007-9f072b347157	C3L-04739	C3L-04739-24	582723052	Slide		H&E	skin			20	0.5	81672	30979		idc-open-data
+9440c32a-0b07-4e51-ad63-2e343c4e5535	C3L-04739	C3L-04739-25	1076637592	Slide		H&E	skin			20	0.5	101592	28450		idc-open-data
+eb576156-ae0d-41e1-9e33-0dba065caad0	C3L-04739	C3L-04739-26	744712270	Slide		H&E	skin			20	0.5	99600	30949		idc-open-data
+2e311b4d-7a02-4b5e-8c2a-95cfb51bd2af	C3L-04739	C3L-04739-27	533696020	Slide		H&E	skin			20	0.5	109560	29640		idc-open-data
+f711c491-bd5c-47d3-8939-e6703e5bfceb	C3L-04739	C3L-04739-28	644032894	Slide		H&E	skin			20	0.5	91632	25942		idc-open-data
+9b0c4682-6a56-4d24-a657-9093ed4e5f63	C3L-04760	C3L-04760-21	652895316	Slide		H&E	skin			20	0.5	71712	38921		idc-open-data
+357f5fc1-aae2-4f48-a35a-9b745fdbaa70	C3L-04760	C3L-04760-22	547726206	Slide		H&E	skin			20	0.5	83664	25903		idc-open-data
+981c84b2-b4b0-405f-8692-bac9d5e94dad	C3L-04760	C3L-04760-23	719456244	Slide		H&E	skin			20	0.5	79680	23773		idc-open-data
+0fa6b48a-8da4-4084-8fa4-71bfae2dbc7b	C3L-04760	C3L-04760-24	810493448	Slide		H&E	skin			20	0.5	93624	37371		idc-open-data
+4a90bbba-8db0-4a50-b1dc-87a3d7f46323	C3L-04760	C3L-04760-26	559091700	Slide		H&E	skin			20	0.5	89640	20058		idc-open-data
+c7df312e-77b1-4d4f-b5be-1d689db6ed93	C3L-04787	C3L-04787-21	427925754	Slide		H&E	skin			20	0.49	81671	30756		idc-open-data
+3376d33a-e888-486e-8d7d-f997e692bf44	C3L-04787	C3L-04787-22	572891396	Slide		H&E	skin			20	0.49	97607	41242		idc-open-data
+94454360-935f-49f6-b8a6-08936e8c6b3c	C3L-04787	C3L-04787-23	610309532	Slide		H&E	skin			20	0.49	93623	40775		idc-open-data
+0beddb25-1fdd-4ef2-aa45-4e486e78216f	C3L-04787	C3L-04787-24	529334348	Slide		H&E	skin			20	0.49	107567	23068		idc-open-data
+0d5f10d4-2393-4d9a-b4aa-6f7788f7d57a	C3L-04787	C3L-04787-26	530728148	Slide		H&E	skin			20	0.49	83663	34218		idc-open-data
+e90e3f3b-8e64-4d7a-bad5-ba161ef42ea5	C3L-05027	C3L-05027-21	211255672	Slide		H&E	skin			20	0.5	39840	21287		idc-open-data
+eb49cb47-7090-4fab-9933-087d47bb6ed8	C3L-05027	C3L-05027-22	143864980	Slide		H&E	skin			20	0.5	29880	19694		idc-open-data
+051462d7-1177-493d-8307-8122d2ea85bd	C3L-05175	C3L-05175-21	921144694	Slide		H&E	skin			20	0.5	95616	35949		idc-open-data
+42a9dd1e-242e-4923-9382-e53b00936eb9	C3L-05175	C3L-05175-22	1121686996	Slide		H&E	skin			20	0.5	103584	35891		idc-open-data
+5cfffc6a-751c-4ece-af3c-e9ce17b342a3	C3L-05175	C3L-05175-23	1154003236	Slide		H&E	skin			20	0.5	101592	31179		idc-open-data
+cb572660-1d08-4dcf-8051-29472ddd2931	C3L-05175	C3L-05175-26	771536048	Slide		H&E	skin			20	0.5	95616	36533		idc-open-data
+cda70cc8-41cb-4659-985d-7f4a9fb5a0d3	C3L-05229	C3L-05229-21	429625258	Slide		H&E	skin			20	0.5	85656	22156		idc-open-data
+3ff716d8-1f43-443f-ad77-d7ef9670bfbd	C3L-05229	C3L-05229-22	904975792	Slide		H&E	skin			20	0.5	91632	33736		idc-open-data
+8e14413c-e559-481a-a6b8-8f515b8095d9	C3L-05229	C3L-05229-23	1404115966	Slide		H&E	skin			20	0.5	91632	46008		idc-open-data
+6a1a25e5-6b3a-4df4-95bf-035e71126f57	C3L-05229	C3L-05229-26	657759882	Slide		H&E	skin			20	0.5	85656	24401		idc-open-data
+805cdadd-cd40-4c14-a7bb-575dfb5372fd	C3L-05262	C3L-05262-21	131393072	Slide		H&E	skin			20	0.5	41832	17548		idc-open-data
+91d39fd2-c299-474e-b5ce-8519a8a500b7	C3L-05262	C3L-05262-22	123712154	Slide		H&E	skin			20	0.5	45816	15361		idc-open-data
+3c48c51f-5ded-482e-be16-06bf3d37442d	C3L-05262	C3L-05262-23	128790824	Slide		H&E	skin			20	0.5	45816	18521		idc-open-data
+ebec0b5c-73e3-4363-8829-fa337841ebce	C3L-05262	C3L-05262-24	195738736	Slide		H&E	skin			20	0.5	49800	25627		idc-open-data
+afc3a33c-3ff9-4ffa-9243-943d606af88a	C3L-05262	C3L-05262-25	117862646	Slide		H&E	skin			20	0.5	43824	18523		idc-open-data
+27fafdb8-980a-4881-b807-99c7908a2701	C3L-05262	C3L-05262-26	92634274	Slide		H&E	skin			20	0.5	43824	15462		idc-open-data
+908a8b8d-60c0-4149-9f48-0eb3380acdaf	C3L-05262	C3L-05262-27	107726384	Slide		H&E	skin			20	0.5	39840	20874		idc-open-data
+59d24858-31b1-490e-aed0-18ee3741446b	C3L-05262	C3L-05262-28	93232366	Slide		H&E	skin			20	0.5	39840	17144		idc-open-data
+e8a51969-776d-4547-a66f-5bbad6a67752	C3L-05299	C3L-05299-21	156558584	Slide		H&E	skin			20	0.5	41832	19952		idc-open-data
+9e156c33-00d7-456e-80b2-be49b8d6dc3d	C3L-05299	C3L-05299-22	111736228	Slide		H&E	skin			20	0.5	39840	14082		idc-open-data
+5a43234f-26aa-4858-af07-77e75bed9c6f	C3L-05299	C3L-05299-23	204410398	Slide		H&E	skin			20	0.5	45816	20669		idc-open-data
+a9de8e05-bb9a-4359-bd0d-28641c7dcb67	C3L-05299	C3L-05299-24	209559190	Slide		H&E	skin			20	0.5	45816	21088		idc-open-data
+959bbc1d-8407-4d9a-8bcc-8a724a67fdca	C3L-05299	C3L-05299-25	199905934	Slide		H&E	skin			20	0.5	41832	18628		idc-open-data
+84a80841-9f84-4809-9132-63e75dd39234	C3L-05299	C3L-05299-26	116638094	Slide		H&E	skin			20	0.5	47808	14692		idc-open-data
+ffdc67f2-93a7-4d8d-a896-a8d1d45a57ca	C3L-05299	C3L-05299-27	100132098	Slide		H&E	skin			20	0.5	41832	14230		idc-open-data
+28989448-8b6c-4ff0-b469-ca138a3f10e7	C3L-05299	C3L-05299-28	182506408	Slide		H&E	skin			20	0.5	45816	23492		idc-open-data
+27180cad-537b-4cc4-9dc2-b8c34bfe8633	C3L-05302	C3L-05302-21	284570470	Slide		H&E	skin			20	0.5	53784	21780		idc-open-data
+e3b20a88-eaea-4cbb-88a8-9478dc6c14ac	C3L-05302	C3L-05302-22	207945328	Slide		H&E	skin			20	0.5	53784	19209		idc-open-data
+0f4785e4-f096-47c1-8122-daa8f9f8371d	C3L-05302	C3L-05302-23	228265874	Slide		H&E	skin			20	0.5	53784	20122		idc-open-data
+7e37fb1b-9243-42d7-92fc-84babf04ea14	C3L-05302	C3L-05302-24	201379500	Slide		H&E	skin			20	0.5	43824	18772		idc-open-data
+0a85e6bc-99a2-41d8-a44d-26f9fb52e7f5	C3L-05302	C3L-05302-25	186706520	Slide		H&E	skin			20	0.5	49800	19072		idc-open-data
+a5a7654c-211b-45df-aa06-582bd5d273e9	C3L-05302	C3L-05302-26	215062042	Slide		H&E	skin			20	0.5	45816	24816		idc-open-data
+81b0c64b-1fc8-4598-b0ce-5d8492c47ccc	C3L-05302	C3L-05302-27	194835218	Slide		H&E	skin			20	0.5	51792	22708		idc-open-data
+164f4696-ae8d-48cf-a05b-c92131bbf30e	C3L-05302	C3L-05302-28	160131578	Slide		H&E	skin			20	0.5	47808	23642		idc-open-data
+0b7442c6-ce0e-4213-993d-fc8cdcba6c96	C3L-05517	C3L-05517-21	330212280	Slide		H&E	skin			20	0.5	53784	36382		idc-open-data
+d4b1b79a-a8eb-4e2a-aa1c-ee594475e215	C3L-05517	C3L-05517-22	226836988	Slide		H&E	skin			20	0.5	37848	28933		idc-open-data
+e2885a0f-9b00-4708-b551-a9fdc1fae200	C3L-05517	C3L-05517-23	247523258	Slide		H&E	skin			20	0.5	47808	28375		idc-open-data
+f5201fbf-675c-4f2c-9164-33e269cf0a89	C3L-05527	C3L-05527-21	307806706	Slide		H&E	skin			20	0.5	35856	21237		idc-open-data
+911df41e-30ab-4ae9-af9c-b1c60db8d220	C3L-05527	C3L-05527-22	405405746	Slide		H&E	skin			20	0.5	45816	32281		idc-open-data
+6a8cf844-4083-4af0-befe-a9f9c9b2f796	C3L-05527	C3L-05527-23	274378912	Slide		H&E	skin			20	0.5	37848	30093		idc-open-data
+88c9812a-20c3-41c6-8bd9-0bcb1d617da6	C3L-05554	C3L-05554-21	701285960	Slide		H&E	skin			20	0.5	75696	21059		idc-open-data
+2fd49407-f2a9-4c6f-aa25-63e6e84e3357	C3L-05554	C3L-05554-22	535286126	Slide		H&E	skin			20	0.5	53784	35053		idc-open-data
+5318d68b-fcb2-4f7d-aef0-281be3410176	C3L-05554	C3L-05554-23	955272864	Slide		H&E	skin			20	0.5	79680	46502		idc-open-data
+eea439af-43c8-47ce-aab1-b02150a714e0	C3L-05554	C3L-05554-24	395068884	Slide		H&E	skin			20	0.5	27888	44417		idc-open-data
+f2deb76b-c8d1-491d-b56b-6e298edef67e	C3L-05554	Body 5.0 CE	69104208	CT			neck to pelvis							131	idc-open-data-two
+0cdbf077-de0b-4bed-82ba-ce0bc62a01a4	C3L-05554	Lung 1.0 CE	211533574	CT			neck to abdomen							401	idc-open-data-two
+0ba869a9-2274-406b-abfe-18ed345ac5db	C3L-05554	Body 5.0 CE	44838298	CT			abdomen and pelvis							85	idc-open-data-two
+ac0a0f02-d082-478d-8f6f-57c6a7d8ea46	C3L-05554	Body 1.0 CE	428914654	CT			neck to pelvis							813	idc-open-data-two
+6edaa4ce-1add-4379-b36b-d142658cae5a	C3L-05554	Body 5.000 CE	84649126	CT			neck to pelvis							61	idc-open-data-two
+ff0fc13b-8ae3-4c7c-a54c-51635bc8270e	C3L-05554	Body 5.000 CE	86036694	CT			chest, abdomen and pelvis							62	idc-open-data-two
+1f40a6a6-5e0d-4f33-99db-89e2e6ff1be8	C3L-05554	Body 5.000 CE	106852352	CT			neck to pelvis							77	idc-open-data-two
+661872da-8a8a-44c8-b5cb-81b78393ef6d	C3L-05554	Body 5.000 CE	106852198	CT			neck to pelvis							77	idc-open-data-two
+554ac6a2-30dd-4b04-9f3d-ef9ee301ac95	C3L-05554	Body 1.0 CE	277500248	CT			abdomen and pelvis							526	idc-open-data-two
+c4802b9b-7a23-438a-9a2d-ae6b8f6b1ed7	C3L-05554	Body 5.000 CE	35111522	CT			abdomen and pelvis							59	idc-open-data-two
+f5f00426-50ab-464e-a91a-2173b4c8c348	C3L-05554	Body 5.000 CE	46418806	CT			abdomen and pelvis							78	idc-open-data-two
+6d882d6b-14b8-4321-b238-241c5a5069b9	C3L-05554	Body 5.0 CE	42199948	CT			abdomen and pelvis							80	idc-open-data-two
+98e917bc-c1dd-42f5-b0ce-d3d17171fafa	C3L-05554	Body 1.0 CE	260613132	CT			abdomen and pelvis							494	idc-open-data-two
+af13a5e5-d9c6-4557-87c8-96cbe0cc066c	C3L-05554	Body 5.000 CE	30596074	CT			abdomen and pelvis							58	idc-open-data-two
+c9cb84e4-9dbe-4933-93e3-c0840f6b05af	C3L-05554	Head 5.0 CE	18995792	CT			head							36	idc-open-data-two
+b69bf8a4-cccf-4c9c-85a7-b90a4262d6c6	C3L-05554	Head 1.0 CE	115570232	CT			head							219	idc-open-data-two
+caf3f785-f666-4ea3-a83f-97a18e378bdc	C3L-05554	Head 5.000 CE	19524520	CT			head							37	idc-open-data-two
+751bcae8-3d55-434f-98b3-7cd77a61d8b8	C3L-05554	Head 5.000 CE	18469144	CT			head							35	idc-open-data-two
+ed7c6536-69cd-4a13-9652-88ed1f2ded38	C3L-05554	Bone 1.0 CE	115569356	CT			head							219	idc-open-data-two
+dcf443cc-bd24-4b41-8c94-458f2299c9df	C3L-05781	C3L-05781-21	178415846	Slide		H&E	skin			20	0.5	61752	17757		idc-open-data
+de1aa8a5-d461-4c52-8da6-2c0b7d38c22e	C3L-05781	C3L-05781-22	216346116	Slide		H&E	skin			20	0.5	61752	18163		idc-open-data
+169f76a7-b0e5-4510-9a7d-d8e66b14e700	C3L-05781	C3L-05781-23	304920314	Slide		H&E	skin			20	0.5	65736	30248		idc-open-data
+be684c6c-5c5e-423e-a406-7b14d8a69cd0	C3L-05781	C3L-05781-24	278000490	Slide		H&E	skin			20	0.5	65736	27508		idc-open-data
+7713a48f-0b09-4128-8e5c-253361d2b06b	C3L-05781	C3L-05781-26	455116602	Slide		H&E	skin			20	0.5	75696	35405		idc-open-data
+dc690207-ca99-4d16-844e-e863c8abdcf0	C3L-06110	C3L-06110-21	655771912	Slide		H&E	skin			20	0.5	97608	22503		idc-open-data
+c9bcf12c-07f6-4a11-a5c5-e0bc5be2503b	C3L-06110	C3L-06110-22	357393668	Slide		H&E	skin			20	0.5	57768	21754		idc-open-data
+150ea996-58b1-443c-bfdb-70f43d803d3f	C3L-06110	C3L-06110-23	474817844	Slide		H&E	skin			20	0.5	87648	25134		idc-open-data
+e43be66e-a73d-440e-87d4-3f130533b54f	C3L-06113	C3L-06113-21	544385438	Slide		H&E	skin			20	0.5	87648	23885		idc-open-data
+306227aa-4fc1-4404-b103-2e75a051cc81	C3L-06113	C3L-06113-22	789966952	Slide		H&E	skin			20	0.5	97608	35684		idc-open-data
+7e2f9353-97a3-4cef-8f74-f6ec9afd02bf	C3L-06113	C3L-06113-23	490850332	Slide		H&E	skin			20	0.5	85656	24148		idc-open-data
+aaf0d31e-f6f0-48d4-8734-265623507f49	C3L-06113	Neck 5.0 B31s	30097482	CT			neck							57	idc-open-data-two
+236b6016-239c-4b51-9bbd-3217cd8f9102	C3L-06113	Neck 0.75 B20s	298864782	CT			neck							566	idc-open-data-two
+b69073a4-572b-47f4-b327-6faa84b5f7f4	C3L-06113	Neck 0.75 B70s	299397346	CT			neck							567	idc-open-data-two
+0aefb64b-246e-4c22-98cf-4e2103d13d5c	C3L-06113	Venous Phase 5.0 B10f	96632586	CT			abdomen							183	idc-open-data-two
+c09d8a62-1b0f-4577-9028-49803fc1aecc	C3L-06113	Venous Phase 0.75 B10f	721844152	CT			abdomen							1367	idc-open-data-two
+40e89c57-2e4a-45ad-8873-ecacf6dd66a0	C3L-06113	Neck 2.0 MPR	50171758	CT			neck							95	idc-open-data-two
+1d0f0752-3cdd-41cb-84f2-93e40b4e0c07	C3L-06113	Neck 2.0 MPR	63894870	CT			neck							121	idc-open-data-two
+8f4b048c-cb3b-488c-9030-f64e489ff8b8	C3L-06113	Venous Phase 5.0 MPR	43302478	CT			abdomen							82	idc-open-data-two
+e6327a77-5b17-4079-a643-e1312a4f645c	C3L-06113	Venous Phase 5.0 MPR	50167732	CT			abdomen							95	idc-open-data-two
+85ca0093-131d-42bc-9ce3-460d6d902a52	C3L-06113	Venous Phase 12.0 MIP ax	30047124	CT			abdomen							46	idc-open-data-two
+d008d509-2073-4e12-96fe-8a9236a7c845	C3L-06113	Head-Neck 5.0 H31f	35905760	CT			head							68	idc-open-data-two
+24595941-98e4-4e60-a063-f688a2b4af0e	C3L-06113	Head-Neck 1.0 H31f	221244842	CT			head							419	idc-open-data-two
+04c92c84-0b5c-4483-b0f1-c944ca5fa0a8	C3L-06113	Head-Neck 0.6 H60f	442494906	CT			head							838	idc-open-data-two
+590f44ef-e59d-49f8-a746-fb4da88fb2f9	C3L-06113	Head-Neck 3.0 H31f	59138930	CT			head							112	idc-open-data-two
+2537f9e0-5f89-4006-ab78-5c2d901c91dc	C3L-06113	Excretor Phase 5.0 B20f	63883688	CT			abdomen							121	idc-open-data-two
+619e63d1-6083-4ef5-a7cb-b0974b09e2b3	C3L-06113	Excretor Phase 0.75 B10f	425541366	CT			abdomen							806	idc-open-data-two
+8ef6f51b-044f-4102-9a83-c89e1cc3d639	C3L-06117	C3L-06117-21	495411148	Slide		H&E	skin			20	0.5	105576	26179		idc-open-data
+215d6484-bcc8-47dc-9a97-dde5ab6bc040	C3L-06117	C3L-06117-22	717898708	Slide		H&E	skin			20	0.5	79680	48238		idc-open-data
+895f1319-738e-4c3a-ac16-284a475033cd	C3L-06117	C3L-06117-23	646206850	Slide		H&E	skin			20	0.5	91632	47919		idc-open-data
+90115cf8-8e4f-4449-9849-9c5ba6b8d7cf	C3L-06117	C3L-06117-24	442564520	Slide		H&E	skin			20	0.5	83664	36850		idc-open-data
+62bda9d7-aa3d-429a-974e-e1b4c6d1e83f	C3L-06435	LateArterial Phase 5.0 B26f	76027944	CT			abdomen							144	idc-open-data-two
+2702f559-694b-4b10-b562-07c099d0c8b7	C3L-06435	LateArterial Phase 0.75 B10f	568100260	CT			abdomen							1076	idc-open-data-two
+0c63f3d1-1a43-4b68-94bc-18504482ef39	C3L-06435	Venous Phase 5.0 B10f	54380820	CT			abdomen							103	idc-open-data-two
+53baaded-a77b-4062-a30b-4132b6fd6ff5	C3L-06435	Venous Phase 0.75 B10f	407594348	CT			abdomen							772	idc-open-data-two
+74cd1118-79c1-407f-b736-23e0b326266d	C3L-06435	Excretor Phase 5.0 B20f	60188264	CT			abdomen							114	idc-open-data-two
+15d863f9-1934-4677-9816-84f8564fac8c	C3L-06435	Excretor Phase 0.75 B10f	400729746	CT			abdomen							759	idc-open-data-two
+7a9b8ca0-b905-447a-8a38-01c5bea3e249	C3L-06435	HeadSeq 4.8 H21s	20591168	CT			head							39	idc-open-data-two
+0e096d3f-9c0a-4ad4-94a7-9c266a745c62	C3L-06435	HeadSeq 1.2 H70h	82364890	CT			head							156	idc-open-data-two
+94b749bd-7e80-472c-9a01-3dd2d15e100f	C3L-06435	HeadSeq 1.2 H21s	82364890	CT			head							156	idc-open-data-two
+e908e03b-d423-4913-a68b-0c877546ff71	C3L-06435	LateArterial Phase 5.0 MPR	44881562	CT			abdomen							85	idc-open-data-two
+e4aec85c-ef3b-4687-a180-fef352d12167	C3L-06435	LateArterial Phase 5.0 MPR	58610002	CT			abdomen							111	idc-open-data-two
+141dfe8d-653f-475b-99de-c19c0194bd3a	C3L-06435	LateArterial Phase 12.0 MIP ax	28623956	CT			abdomen							49	idc-open-data-two
+d3d2a0eb-fcd0-4966-a7c6-ee1544431dad	C3L-06435	Venous Phase 5.0 MPR	45408848	CT			abdomen							86	idc-open-data-two
+8b78e8c2-af82-46a5-8d96-177e9b64ff00	C3L-06435	Venous Phase 5.0 MPR	58081158	CT			abdomen							110	idc-open-data-two
+283da6dc-1ec0-43ef-9e12-3b322c6e98ff	C3L-06715	Head 5.0	23212600	CT			head							44	idc-open-data-two
+bb871ad5-8845-4b50-a53a-3505651c4c11	C3L-06715	Bone 5.0	23213304	CT			head							44	idc-open-data-two
+b9914be9-7648-43fc-aa5f-fd950247ace3	C3L-06715	Head 0.5	378309844	CT			head							717	idc-open-data-two
+1647e5e1-d13b-49c0-979f-cdcf4327881c	C3L-06715	Body 5.0	44826580	CT			head							85	idc-open-data-two
+b4fb6edc-0397-4aa8-bb78-4411fe9d8169	C3L-06715	Bone 0.5	378302674	CT			head							717	idc-open-data-two
+e0e69f6b-13d8-4029-91fe-7882be3f8875	C3L-06715	Arterial Phase Body 5.0 CE	82849250	CT			head							157	idc-open-data-two
+c226e84c-f10f-4c7c-9577-5aad3d212505	C3L-06715	Arterial Phase Lung 5.0 CE	82849250	CT			head							157	idc-open-data-two
+88dba4f2-80aa-40b2-8c0b-6d8e48813911	C3L-06715	Venous Phase Body 5.0 CE	82847994	CT			head							157	idc-open-data-two
+ed62c822-82df-45c1-a69e-f0ea97749d70	C3L-06715	Head 5.0 CE	22158528	CT			head							42	idc-open-data-two
+93150c73-6c70-4828-8f04-d20af62c56f2	C3L-06715	Bone 5.0 CE	22159200	CT			head							42	idc-open-data-two
+deb52299-df37-4431-88bb-0284bf7956bc	C3L-06715	Body 1.0	277427732	CT			head							526	idc-open-data-two
+b8386ac3-a57d-46f2-b054-608647a500a8	C3L-06715	Arterial Phase Body 1.0 CE	515081350	CT			head							976	idc-open-data-two
+e5c852d3-9ee0-45ee-b647-721a6207a312	C3L-06715	Venous Phase Body 1.0 CE	515073542	CT			head							976	idc-open-data-two
+4fe138d3-981e-45fc-ae05-b554470db7de	C3L-06715	Head 0.5 CE	360387484	CT			head							683	idc-open-data-two
+16381862-86bb-46e5-8d97-6b3c90a3c85e	C3L-06933	Thorax 5.0 B31f	23228978	CT			chest							44	idc-open-data-two
+357665fd-2726-4f53-9959-0f0701abd8bf	C3L-06933	Thorax 0.75 B60f	193225282	CT			chest							366	idc-open-data-two
+9bee1635-73c1-421a-9f07-b41450501d0d	C3L-06933	Thorax 0.75 B30f	193225282	CT			chest							366	idc-open-data-two
+b2a5cf1d-fc2f-46fb-9418-7872a14dbb0c	C3L-06933	Thorax 12.0 MIP ax	19005318	CT			chest							36	idc-open-data-two
+fe95b5f1-cc44-4695-9d60-4334d0ee36a0	C3L-06933	Thorax 5.0 B31f	36955100	CT			chest							70	idc-open-data-two
+8ab71b1d-98ca-448c-a38e-cd0f35486680	C3L-06933	Thorax 0.75 B60f	305675440	CT			chest							579	idc-open-data-two
+9690d307-bf42-4c8e-8ef0-f16de6cda7e3	C3L-06933	Thorax 0.75 B30f	305675440	CT			chest							579	idc-open-data-two
+c4df44c3-5cda-470d-b073-16fcc5e68c4a	C3L-06933	Thorax 12.0 MIP ax	29036126	CT			chest							55	idc-open-data-two
+913cdae1-817c-41b5-b0ee-ea47a169f20b	C3N-00179	C3N-00179-21	239977826	Slide		H&E	skin			20	0.49	27887	32656		idc-open-data
+56e81577-c61b-4d7d-adb2-f1115051e33b	C3N-00179	C3N-00179-22	239077924	Slide		H&E	skin			20	0.49	25895	35721		idc-open-data
+a9faf1cd-5904-49b1-b7e8-931ba62d3ef3	C3N-00179	C3N-00179-23	540304514	Slide		H&E	skin			20	0.49	51791	39708		idc-open-data
+0d4671fa-f270-4910-add0-13995cbb3a62	C3N-00179	C3N-00179-24	444436836	Slide		H&E	skin			20	0.49	39839	35144		idc-open-data
+e89dd0a1-f875-4b86-8efe-4220ee7e4eaa	C3N-00179	C3N-00179-26	196083066	Slide		H&E	skin			20	0.49	37847	29034		idc-open-data
+06f59833-0933-431f-826a-0ba80a1a957d	C3N-00179	C3N-00179-27	231375448	Slide		H&E	skin			20	0.49	39839	37218		idc-open-data
+e4db1aa8-42c2-4968-8d78-d1de64df1cd8	C3N-00209	C3N-00209-21	93507794	Slide		H&E	skin			20	0.49	21911	17053		idc-open-data
+5c14e248-77e5-4705-b46e-e8d2ba86c1bf	C3N-00209	C3N-00209-22	101888710	Slide		H&E	skin			20	0.49	21911	18290		idc-open-data
+f9115a4c-ce6d-4425-9823-4922b935f700	C3N-00209	C3N-00209-23	152190560	Slide		H&E	skin			20	0.49	21911	26316		idc-open-data
+1dba082f-9278-43bd-b848-d3c84d09a24d	C3N-00209	C3N-00209-24	108007236	Slide		H&E	skin			20	0.49	21911	20532		idc-open-data
+2f9b2885-60b9-4dfb-886c-c97e0d4b5e19	C3N-00209	C3N-00209-26	92819624	Slide		H&E	skin			20	0.49	25895	23814		idc-open-data
+b0484e18-c7d2-4dc3-b979-9734a2a19c95	C3N-00209	C3N-00209-27	90410002	Slide		H&E	skin			20	0.49	23903	25315		idc-open-data
+3feac73f-fc76-4b0e-ae22-da5bac94d1cf	C3N-00220	C3N-00220-21	40280298	Slide		H&E	skin			20	0.49	15935	10970		idc-open-data
+40351e49-2c67-4ed0-9a5d-2484dfc0f01b	C3N-00220	C3N-00220-22	61246188	Slide		H&E	skin			20	0.49	17927	15512		idc-open-data
+6bedcaf3-dabe-4d17-92bc-799da7ecfec1	C3N-00220	C3N-00220-23	85567632	Slide		H&E	skin			20	0.49	25895	16540		idc-open-data
+01a4b44c-d53d-4cfa-890b-d9ac9631e89f	C3N-00220	C3N-00220-24	47667168	Slide		H&E	skin			20	0.49	15935	12958		idc-open-data
+77a3c802-81c3-44f4-bab4-75c032b5d557	C3N-00220	C3N-00220-26	140563144	Slide		H&E	skin			20	0.49	23903	22671		idc-open-data
+991b8d8a-88a4-486f-94cd-038d69d71377	C3N-00220	C3N-00220-27	91984548	Slide		H&E	skin			20	0.49	19919	17807		idc-open-data
+d888b370-a71d-433a-a204-1838e8c8f307	C3N-00327	C3N-00327-21	292475354	Slide		H&E	skin			20	0.49	31871	28240		idc-open-data
+2d6c096f-35e3-411d-a402-fffe9a6c50a0	C3N-00327	C3N-00327-22	199004770	Slide		H&E	skin			20	0.49	31871	30559		idc-open-data
+d4fb1b91-513d-4244-bf8b-2d87385ac23e	C3N-00327	C3N-00327-23	188792208	Slide		H&E	skin			20	0.49	27887	31997		idc-open-data
+050276d8-294e-4cf8-b5e7-b45899c47420	C3N-00327	C3N-00327-24	305773198	Slide		H&E	skin			20	0.49	37847	28704		idc-open-data
+b39673ec-5ac9-4979-af7d-42b55dc8c2a6	C3N-00327	C3N-00327-25	272437190	Slide		H&E	skin			20	0.49	27887	26942		idc-open-data
+2a750efc-763e-4c23-b64c-60dd522657cc	C3N-00327	C3N-00327-26	149939724	Slide		H&E	skin			20	0.49	35855	43029		idc-open-data
+c394d2a9-ef44-402e-af26-5c0dcc8613d9	C3N-00376	C3N-00376-21	306640484	Slide		H&E	skin			20	0.49	37847	32101		idc-open-data
+1aa72e8d-c82f-4316-8c84-c35d62a1c410	C3N-00376	C3N-00376-22	363738668	Slide		H&E	skin			20	0.49	31871	38918		idc-open-data
+bb1cb628-c399-4e22-ab7b-777692c832c9	C3N-00376	C3N-00376-23	330003448	Slide		H&E	skin			20	0.49	33863	34934		idc-open-data
+6da1129f-c76d-4426-863c-f20061a7b70c	C3N-00376	C3N-00376-24	302301182	Slide		H&E	skin			20	0.49	37847	41935		idc-open-data
+7907ce6d-b0df-4b9a-b363-bca7e7de65f8	C3N-00376	C3N-00376-25	300856740	Slide		H&E	skin			20	0.49	27887	34551		idc-open-data
+5e380d37-dd3f-4155-8d94-f235c267c074	C3N-00378	C3N-00378-21	148708994	Slide		H&E	skin			20	0.49	23903	24488		idc-open-data
+23bbcf19-b61b-49ef-9221-ed22f3218350	C3N-00378	C3N-00378-22	191884112	Slide		H&E	skin			20	0.49	25895	26046		idc-open-data
+114a1515-4f6a-4fff-836c-7e1427297a3f	C3N-00378	C3N-00378-23	189720358	Slide		H&E	skin			20	0.49	27887	24381		idc-open-data
+196af377-1f36-406c-ab8c-af8ac3c82613	C3N-00378	C3N-00378-26	180376514	Slide		H&E	skin			20	0.49	31871	20143		idc-open-data
+81570b15-5d35-4a9d-a584-4171ab25b761	C3N-00382	C3N-00382-21	442820184	Slide		H&E	skin			20	0.49	41831	44483		idc-open-data
+d6db1877-4bf5-47a8-bfa2-67f74de6dc97	C3N-00382	C3N-00382-22	404056476	Slide		H&E	skin			20	0.49	49799	37570		idc-open-data
+930702a5-b1ee-4813-9ffc-2a3c70996840	C3N-00382	C3N-00382-23	307877728	Slide		H&E	skin			20	0.49	41831	35464		idc-open-data
+7f39f6a4-0205-4c9b-9534-50d49e233415	C3N-00382	C3N-00382-24	273729158	Slide		H&E	skin			20	0.49	37847	36314		idc-open-data
+0f76b265-2a94-43d0-9162-5e113a8bf04d	C3N-00382	C3N-00382-25	341319634	Slide		H&E	skin			20	0.49	41831	36868		idc-open-data
+1361353f-e914-4489-9e8a-35d345467313	C3N-00384	C3N-00384-21	113993156	Slide		H&E	skin			20	0.49	19919	18883		idc-open-data
+d5b9be64-e4bf-494e-9407-f3ab2db2339a	C3N-00384	C3N-00384-22	176998952	Slide		H&E	skin			20	0.49	21911	22513		idc-open-data
+db80b0ea-4692-40d5-8ec5-8e5710b6725b	C3N-00384	C3N-00384-23	165036096	Slide		H&E	skin			20	0.49	23903	28216		idc-open-data
+baae4906-1efe-4154-8780-91bfa54a0997	C3N-00384	C3N-00384-26	154839254	Slide		H&E	skin			20	0.49	23903	31265		idc-open-data
+00d0544d-be2e-437d-9ad2-fc70caaf7ac6	C3N-00385	C3N-00385-21	163750016	Slide		H&E	skin			20	0.49	21911	26407		idc-open-data
+4b060977-4d9f-4948-8ae3-6b348289d079	C3N-00385	C3N-00385-23	215291122	Slide		H&E	skin			20	0.49	35855	30621		idc-open-data
+f948cb97-da01-467a-bca0-1b427f0e4239	C3N-00385	C3N-00385-24	201259848	Slide		H&E	skin			20	0.49	23903	31604		idc-open-data
+3179322c-c5a6-4f84-a3ba-c85991cbf3c6	C3N-00385	C3N-00385-25	217456884	Slide		H&E	skin			20	0.49	29879	29746		idc-open-data
+aa12b728-c1b2-4554-9930-630569de3f48	C3N-00432	C3N-00432-21	275025874	Slide		H&E	skin			20	0.49	35855	32858		idc-open-data
+015a4b6b-4faf-4164-8fa2-ada925ff2d31	C3N-00432	C3N-00432-22	201957288	Slide		H&E	skin			20	0.49	27887	31248		idc-open-data
+f0440de7-e2a1-41ae-8f0e-7af91037b709	C3N-00432	C3N-00432-23	201092248	Slide		H&E	skin			20	0.49	29879	29661		idc-open-data
+e2e26728-85a6-4a97-ba6a-f63244f4ce00	C3N-00432	C3N-00432-26	146820710	Slide		H&E	skin			20	0.49	25895	27949		idc-open-data
+c6873ed6-9da3-4234-8939-72111d090eec	C3N-00434	C3N-00434-21	347423904	Slide		H&E	skin			20	0.49	29879	33797		idc-open-data
+ec79b829-e339-4c91-a545-f9b1221310e3	C3N-00434	C3N-00434-22	292709770	Slide		H&E	skin			20	0.49	35855	30287		idc-open-data
+03beaeab-512c-4f88-9497-2be89c85d8f1	C3N-00434	C3N-00434-23	312430508	Slide		H&E	skin			20	0.49	31871	31880		idc-open-data
+9057e9a9-da13-4265-aef6-c421eabe5bee	C3N-00434	C3N-00434-26	198744160	Slide		H&E	skin			20	0.49	25895	37624		idc-open-data
+31afc8ea-1184-46ed-b550-a7754bfc4c7e	C3N-00874	C3N-00874-21	225498480	Slide		H&E	skin			20	0.49	107567	22494		idc-open-data
+e55aefa3-d169-4153-923d-5ace303d0cd8	C3N-00874	C3N-00874-25	347331672	Slide		H&E	skin			20	0.49	111551	27343		idc-open-data
+d02e6b69-0d72-49db-8693-51fb8bdd69bd	C3N-01481	C3N-01481-21	106169438	Slide		H&E	skin			20	0.49	31871	29233		idc-open-data
+7fe3e85b-29f9-4b28-9857-b698de07193a	C3N-01481	C3N-01481-22	64283446	Slide		H&E	skin			20	0.49	33863	22282		idc-open-data
+a677d215-5ded-4b6e-b7ae-09d747a5f1d1	C3N-01481	C3N-01481-23	62377454	Slide		H&E	skin			20	0.49	17927	17080		idc-open-data
+0fdb9562-e7da-427b-8dc8-fe123009e69b	C3N-01481	C3N-01481-24	99694398	Slide		H&E	skin			20	0.49	31871	20469		idc-open-data
+efe3375b-a3f4-489b-876b-285613722947	C3N-01481	C3N-01481-26	35551030	Slide		H&E	skin			20	0.49	19919	18144		idc-open-data
+8a3ef0b9-61d1-46df-b520-1a03fb7208d7	C3N-01481	C3N-01481-27	60951816	Slide		H&E	skin			20	0.49	21911	23171		idc-open-data
+49c5fb91-41a6-4806-8516-645313934b2e	C3N-01492	C3N-01492-21	84281356	Slide		H&E	skin			20	0.49	23903	23164		idc-open-data
+17241416-fef7-4ffe-8f03-c177134bfe0e	C3N-01492	C3N-01492-22	64623852	Slide		H&E	skin			20	0.49	19919	18386		idc-open-data
+de0590ed-0cf9-43bc-adc6-4beb8d2ef884	C3N-01492	C3N-01492-24	112425514	Slide		H&E	skin			20	0.49	29879	20149		idc-open-data
+5431325c-2cb5-4cb1-8c73-52e11fc79de7	C3N-01492	C3N-01492-26	65793722	Slide		H&E	skin			20	0.49	17927	19806		idc-open-data
+3cb9eb9b-dc1a-4b52-af89-30a2ad2898f1	C3N-01492	C3N-01492-27	99355392	Slide		H&E	skin			20	0.49	25895	26290		idc-open-data
+206c95f8-4828-4496-a67e-afcc1b7e3542	C3N-01493	C3N-01493-21	130170552	Slide		H&E	skin			20	0.49	23903	18119		idc-open-data
+39af47f0-11c5-4f38-8fd6-101d1965e84a	C3N-01493	C3N-01493-22	121900516	Slide		H&E	skin			20	0.49	27887	25956		idc-open-data
+b83da2e6-3ef1-4f46-8e1c-192ca3d7b604	C3N-01493	C3N-01493-23	200544880	Slide		H&E	skin			20	0.49	37847	27631		idc-open-data
+78a9c440-b5d3-4aae-9963-eaa8f6c79859	C3N-01493	C3N-01493-24	81357050	Slide		H&E	skin			20	0.49	23903	21926		idc-open-data
+2946b450-a08f-4c4b-bb4c-fa3ae5d0522e	C3N-01493	C3N-01493-26	123713110	Slide		H&E	skin			20	0.49	29879	25025		idc-open-data
+1399b976-20a1-40c6-a8a2-fb959c95a83d	C3N-01493	C3N-01493-27	97692414	Slide		H&E	skin			20	0.49	35855	26320		idc-open-data
+58207205-ac82-45e1-8500-15248bb4aee5	C3N-01494	C3N-01494-21	91707884	Slide		H&E	skin			20	0.49	35855	23257		idc-open-data
+da837248-a3c4-4701-b0a8-0818c4ae2e8b	C3N-01494	C3N-01494-22	67135160	Slide		H&E	skin			20	0.49	17927	15921		idc-open-data
+b7ed0e01-b674-4f6f-9696-92262c250283	C3N-01494	C3N-01494-23	97905578	Slide		H&E	skin			20	0.49	27887	15946		idc-open-data
+764de36c-02ef-42bf-a552-b2dc4a45eef8	C3N-01494	C3N-01494-24	82879558	Slide		H&E	skin			20	0.49	21911	22015		idc-open-data
+df0ad561-afde-40f5-b2cd-9b481432fcd1	C3N-01494	C3N-01494-26	53403188	Slide		H&E	skin			20	0.49	21911	19866		idc-open-data
+b1a4fac1-6db6-46c6-af47-f1a24bc946be	C3N-01494	C3N-01494-27	60751024	Slide		H&E	skin			20	0.49	21911	24581		idc-open-data
+9f673b69-8a27-4689-afcf-78a86a15b054	C3N-01495	C3N-01495-21	75695056	Slide		H&E	skin			20	0.49	21911	18955		idc-open-data
+b5b8ac01-e38f-424f-bb35-7958b1c79bd5	C3N-01495	C3N-01495-22	68426516	Slide		H&E	skin			20	0.49	23903	21263		idc-open-data
+ed82d015-1eee-4cfb-a440-aa8f60bd3b01	C3N-01495	C3N-01495-23	76296648	Slide		H&E	skin			20	0.49	23903	19526		idc-open-data
+21e10d6e-162b-4f5c-bd3b-0b87fcf04ca2	C3N-01495	C3N-01495-24	57464102	Slide		H&E	skin			20	0.49	21911	16149		idc-open-data
+bf79d91b-2ead-41b0-8f69-8d2f2f86ea21	C3N-01495	C3N-01495-26	61654616	Slide		H&E	skin			20	0.49	21911	21856		idc-open-data
+5711f3f3-2399-49ae-add4-9148d347c274	C3N-01495	C3N-01495-27	60782658	Slide		H&E	skin			20	0.49	21911	21608		idc-open-data
+71e0f7fa-a420-4ef8-bf81-75fcd723fac7	C3N-01530	C3N-01530-21	79527242	Slide		H&E	skin			20	0.49	15935	15605		idc-open-data
+1cd0b9cc-5499-435d-b3cf-5bb08c5fdd02	C3N-01530	C3N-01530-22	124430100	Slide		H&E	skin			20	0.49	21911	20860		idc-open-data
+df552721-f3a9-48ef-8b31-d7fa6d2bc486	C3N-01530	C3N-01530-23	127167718	Slide		H&E	skin			20	0.49	19919	18891		idc-open-data
+2a114a37-a307-4893-be70-64559ff3c29a	C3N-01530	C3N-01530-26	171742118	Slide		H&E	skin			20	0.49	23903	25649		idc-open-data
+e5e1963f-d635-4c25-b4c1-59c35abe0dbe	C3N-01533	C3N-01533-21	306765108	Slide		H&E	skin			20	0.49	37847	25227		idc-open-data
+bebb95a4-a9c4-4ae3-a263-ed586175a5e0	C3N-01533	C3N-01533-22	330376006	Slide		H&E	skin			20	0.49	29879	32554		idc-open-data
+5ce7b580-fac2-4ffc-ab59-f929eb4d728a	C3N-01533	C3N-01533-23	220612498	Slide		H&E	skin			20	0.49	29879	29419		idc-open-data
+b610782e-575c-456e-8c4c-c2d3a26cb624	C3N-01533	C3N-01533-26	128968466	Slide		H&E	skin			20	0.49	31871	23942		idc-open-data
+e8e039a4-063c-4716-8bcd-8957b9432535	C3N-01824	C3N-01824-21	224344568	Slide		H&E	skin			20	0.49	29879	27847		idc-open-data
+69c601b1-c91b-4103-a1d3-3b04868238fe	C3N-01824	C3N-01824-22	194524176	Slide		H&E	skin			20	0.49	27887	30091		idc-open-data
+e5a1c856-9d8b-4bb2-a448-07b6693ad970	C3N-01824	C3N-01824-23	167609098	Slide		H&E	skin			20	0.49	33863	22023		idc-open-data
+7d78c488-2def-4c8a-b017-c914ecfd4a12	C3N-01824	C3N-01824-26	280638050	Slide		H&E	skin			20	0.49	47807	35184		idc-open-data
+956287d9-a266-4294-92f1-5f3f2539cf46	C3N-01841	C3N-01841-21	295590190	Slide		H&E	skin			20	0.49	35855	34013		idc-open-data
+92035ab2-2529-4edc-a1f6-f7e3c8e9843f	C3N-01841	C3N-01841-22	117932678	Slide		H&E	skin			20	0.49	23903	20270		idc-open-data
+3cbec795-de83-4b06-951e-7e0a82afeaac	C3N-01841	C3N-01841-23	208419246	Slide		H&E	skin			20	0.49	23903	30273		idc-open-data
+dfc6c7a8-68d4-4622-adfd-00334ceb85ca	C3N-01841	C3N-01841-26	150979816	Slide		H&E	skin			20	0.49	33863	31371		idc-open-data
+54ce76ba-02e0-490f-84b3-7a4ab4637c2f	C3N-01844	C3N-01844-21	124432618	Slide		H&E	skin			20	0.49	21911	24170		idc-open-data
+6f9ac302-ef74-4407-90aa-59251a0ac4d5	C3N-01844	C3N-01844-22	303947740	Slide		H&E	skin			20	0.49	43823	30981		idc-open-data
+7e3314ef-1885-4f32-b7da-e099661847ee	C3N-01844	C3N-01844-23	201951424	Slide		H&E	skin			20	0.49	29879	30739		idc-open-data
+f7031b14-7158-4963-b0a1-286404226fc5	C3N-01844	C3N-01844-26	102694690	Slide		H&E	skin			20	0.49	25895	28864		idc-open-data
+abdd3377-29b0-4b18-b4ae-c8fa16881f61	C3N-01845	C3N-01845-21	131543260	Slide		H&E	skin			20	0.49	27887	20168		idc-open-data
+bdd20d2b-fcc3-4a6d-883e-beb1f7c7ce3f	C3N-01845	C3N-01845-22	197120094	Slide		H&E	skin			20	0.49	29879	28840		idc-open-data
+05a19875-8c2f-483a-98b7-ca75e6ce9e4d	C3N-01845	C3N-01845-23	170518658	Slide		H&E	skin			20	0.49	23903	23244		idc-open-data
+7d477a06-dc84-4233-9a25-222302fa6c39	C3N-01845	C3N-01845-24	169387788	Slide		H&E	skin			20	0.49	29879	30080		idc-open-data
+f192b328-d372-4ca3-809b-09a362ac5b30	C3N-01845	C3N-01845-25	104696076	Slide		H&E	skin			20	0.49	19919	18469		idc-open-data
+5c572b71-9e8d-4a59-a37b-b476b79f0144	C3N-01845	C3N-01845-26	112571810	Slide		H&E	skin			20	0.49	27887	26945		idc-open-data
+32404049-a35c-436a-9eaa-613c6fd941b3	C3N-01845	C3N-01845-27	136460288	Slide		H&E	skin			20	0.49	33863	27075		idc-open-data
+93aefb9c-3bc3-464a-9910-bc5c47e0dbfa	C3N-01845	C3N-01845-28	177750992	Slide		H&E	skin			20	0.49	41831	35552		idc-open-data
+40d8be0a-fc81-4f39-8a7f-ef01060516fe	C3N-02026	C3N-02026-21	189102562	Slide		H&E	skin			20	0.49	23903	26228		idc-open-data
+decf5b31-3248-42da-8eba-222e0384d2d4	C3N-02026	C3N-02026-22	254052784	Slide		H&E	skin			20	0.49	25895	34650		idc-open-data
+b32c4cde-588b-49d8-ab01-6e1c859a3597	C3N-02026	C3N-02026-23	250650542	Slide		H&E	skin			20	0.49	25895	29599		idc-open-data
+37bcb82a-2b7a-44ec-b767-1d0860318627	C3N-02026	C3N-02026-26	233172654	Slide		H&E	skin			20	0.49	25895	36465		idc-open-data
+8ad57925-8d9d-490a-b1d2-9b772e76bd65	C3N-02033	C3N-02033-21	169944052	Slide		H&E	skin			20	0.49	29879	20152		idc-open-data
+d9732f5f-edfb-4d7f-833c-5c79cab0f36c	C3N-02033	C3N-02033-22	255276290	Slide		H&E	skin			20	0.49	39839	24806		idc-open-data
+ec15e89a-3957-4053-a53e-c02e92802d53	C3N-02033	C3N-02033-23	226336122	Slide		H&E	skin			20	0.49	27887	24210		idc-open-data
+9cb82700-bd1d-4fb6-a7c7-52e6fb09a801	C3N-02033	C3N-02033-26	171168222	Slide		H&E	skin			20	0.49	31871	40401		idc-open-data
+b00f2ff5-e7c3-4d0e-ae8f-6d2f3141ade0	C3N-02035	C3N-02035-21	430293658	Slide		H&E	skin			20	0.49	35855	40292		idc-open-data
+83a4e9d6-6f3f-47d1-96b4-69b9c9a6a0d8	C3N-02035	C3N-02035-22	250645908	Slide		H&E	skin			20	0.49	31871	32209		idc-open-data
+15d177d7-447b-4719-9ed3-f3da2d05e039	C3N-02035	C3N-02035-23	468693784	Slide		H&E	skin			20	0.49	39839	43088		idc-open-data
+20445edc-ac6e-45a0-aad2-a0c41964a318	C3N-02040	C3N-02040-21	155386970	Slide		H&E	skin			20	0.49	25895	23734		idc-open-data
+4573a532-f91e-452f-b1d3-016b0cfd187a	C3N-02040	C3N-02040-22	106760714	Slide		H&E	skin			20	0.49	19919	18558		idc-open-data
+1b40cac8-79b4-4a6b-9675-3007e0e57cdd	C3N-02040	C3N-02040-23	152906700	Slide		H&E	skin			20	0.49	27887	21905		idc-open-data
+ba7e2d46-d2c1-4222-bdd9-a005b6d00939	C3N-02040	C3N-02040-26	190590058	Slide		H&E	skin			20	0.49	39839	37047		idc-open-data
+44ce63ff-1289-41d6-92ae-50d3cd008999	C3N-02040	Body 5.0 Arterial/Phase CE	49041414	CT			chest, abdomen and pelvis							93	idc-open-data-two
+5d5b1da9-1d19-4093-a49c-174a7a4faf6a	C3N-02040	Body 5.0 Venous/Phase CE	49041042	CT			chest, abdomen and pelvis							93	idc-open-data-two
+43bb7754-44cc-45f2-a22e-17fe928ebcce	C3N-02040	Body 5.0 Excret/Phase CE	29530126	CT			chest, abdomen and pelvis							56	idc-open-data-two
+b5002b0d-1b66-4d00-a9e8-19288ca2b894	C3N-02040	Body 1.0 Arterial/Phase CE	303741324	CT			chest, abdomen and pelvis							576	idc-open-data-two
+bbcb1f09-4875-45dc-9695-d9fd310cbcb6	C3N-02040	Body 1.0 Venous/Phase CE	303739020	CT			chest, abdomen and pelvis							576	idc-open-data-two
+a8197aca-af50-4e0b-8b8e-5dc280b7a444	C3N-02040	Body 1.0 Excret/Phase CE	181399836	CT			chest, abdomen and pelvis							344	idc-open-data-two
+29da2f8d-90b5-4694-935f-0844408b14ad	C3N-02270	C3N-02270-21	197973524	Slide		H&E	skin			20	0.49	71711	28171		idc-open-data
+6ca55fae-2953-4650-a901-87a2661d2263	C3N-02270	C3N-02270-22	190778208	Slide		H&E	skin			20	0.49	59759	19556		idc-open-data
+068ad51b-7c3a-4167-8112-4de218892718	C3N-02270	C3N-02270-23	94010020	Slide		H&E	skin			20	0.49	29879	14524		idc-open-data
+f12d3399-2201-4ac0-a72a-59970a7d9516	C3N-02270	C3N-02270-24	114930314	Slide		H&E	skin			20	0.49	31871	35776		idc-open-data
+1a63ade9-e668-4fd0-9067-839aad29d94a	C3N-02270	C3N-02270-25	235553932	Slide		H&E	skin			20	0.49	73703	41228		idc-open-data
+f5d9b60a-5f58-4fb1-9ffe-c58f7c5cffb5	C3N-02270	KLP/JB/MM 5.0 B30f iMAR	78620484	CT			abdomen							149	idc-open-data-two
+37ef46fe-8d06-4b9f-93f4-3fffe1c49f24	C3N-02270	KOSCI 5.0 B70f	78618696	CT			abdomen							149	idc-open-data-two
+d1346acc-8f9e-48c8-b212-ff9d93c5849f	C3N-02270	LUNG 5.0 B70f	40100882	CT			abdomen							76	idc-open-data-two
+c9ca5124-9928-4871-9400-9b12e629ae5f	C3N-02270	LUNGCARE 1.5 B50f	198924304	CT			abdomen							377	idc-open-data-two
+010dedb2-6f2c-4ea4-be4f-162fe8f9f08b	C3N-02270	Arterial Phase 5.0 B30f	55414352	CT			abdomen							105	idc-open-data-two
+00ea7e0a-534e-47c3-bbb2-c93c4dd0d46c	C3N-02270	Arterial Phase 1.5 I30f	184715662	CT			abdomen							350	idc-open-data-two
+17f4744b-1273-45ad-9fad-8021a4441d2d	C3N-02270	Venous phase 5.0 B30f iMAR	52775992	CT			abdomen							100	idc-open-data-two
+a30ba215-dff0-4e97-8d00-fcdfa2c3a1a0	C3N-02270	Venous phase 1.5 I30f iMAR	263354988	CT			abdomen							499	idc-open-data-two
+1fb94077-1a6e-4dfb-8cfc-c7ecd93e3bcd	C3N-02270	Arterial Phase 5.0 MPR cor	39153698	CT			abdomen							53	idc-open-data-two
+096203e4-32fb-4194-9902-d5308b5715d0	C3N-02270	Venous phase 5.0 MPR cor	32479376	CT			abdomen							46	idc-open-data-two
+c3372672-b9e6-40a9-b079-876718fd00ce	C3N-02270	Venous phase 5.0 MPR sag	59009196	CT			abdomen							65	idc-open-data-two
+fdfd087f-ca1b-4dc9-9b91-7c1e984f6a14	C3N-02270	MiednicaPOZNE 5.0 B31f iMAR	14774368	CT			pelvis							28	idc-open-data-two
+0f99d73d-44b4-476d-b775-06dd121a59e1	C3N-02270	MiednicaPOZNE 1.5 I30f iMAR	49072564	CT			pelvis							93	idc-open-data-two
+14b94163-8614-4b62-8881-ee791d7142c0	C3N-02270	MiednicaPOZNE 5.0 MPR sag	31606820	CT			pelvis							38	idc-open-data-two
+988c66aa-8fb7-4213-b506-623a42f9c30a	C3N-02324	C3N-02324-21	576275382	Slide		H&E	skin			20	0.49	59759	47848		idc-open-data
+be5ea992-97b0-45de-ab50-0a3bd9c83eb8	C3N-02324	C3N-02324-22	588110244	Slide		H&E	skin			20	0.49	45815	47925		idc-open-data
+97157f63-94fe-45df-a76b-c2d243de665a	C3N-02324	C3N-02324-23	599009104	Slide		H&E	skin			20	0.49	83663	32972		idc-open-data
+dbd0682f-6184-4fe1-bac0-497b90f5220b	C3N-02324	C3N-02324-26	279982664	Slide		H&E	skin			20	0.49	41831	43814		idc-open-data
+78d8bfcb-d9ef-4ae5-a4b7-6c090ac9d0e8	C3N-02324	Body 5.0	54301156	CT			chest, abdomen and pelvis							103	idc-open-data-two
+a129a6ed-6d3d-4254-bcc8-bdc6e2015d6a	C3N-02324	Lung 3.0	90150592	CT			chest, abdomen and pelvis							171	idc-open-data-two
+8dc93f3d-9333-4da7-be71-17de4c4b0579	C3N-02324	Body 5.0 Arterial/Phase CE	57476548	CT			chest, abdomen and pelvis							109	idc-open-data-two
+372df799-594e-41e5-acdc-f170f009f6f2	C3N-02324	Body 5.0 Venous/Phase CE	57476112	CT			chest, abdomen and pelvis							109	idc-open-data-two
+26091469-dc6e-494e-af28-901701fae54a	C3N-02324	Body 5.0 Excret/Phase CE	26892402	CT			chest, abdomen and pelvis							51	idc-open-data-two
+1844598d-0c22-495a-bbb2-46fec9a29d70	C3N-02324	Body 1.0	336351876	CT			chest, abdomen and pelvis							638	idc-open-data-two
+8fe1e317-01a5-44ee-8bb7-9dbcffd39d26	C3N-02324	Body 1.0 Arterial/Phase CE	356461094	CT			chest, abdomen and pelvis							676	idc-open-data-two
+31791456-9cd0-4764-ae97-3e793494b284	C3N-02324	Body 1.0 Venous/Phase CE	356458390	CT			chest, abdomen and pelvis							676	idc-open-data-two
+5cd4747a-4654-4c73-9b88-6057b642990f	C3N-02324	Body 1.0 Excret/Phase CE	165045954	CT			chest, abdomen and pelvis							313	idc-open-data-two
+753e9406-6427-4026-917a-bfdc8db8f5b2	C3N-02327	C3N-02327-21	542518594	Slide		H&E	skin			20	0.49	53783	45153		idc-open-data
+904c06ec-181f-4ca4-898c-393bee690e27	C3N-02327	C3N-02327-22	538871214	Slide		H&E	skin			20	0.49	49799	47080		idc-open-data
+d2c45337-cad6-4796-97f0-6b55c4cfb41b	C3N-02327	C3N-02327-23	533827452	Slide		H&E	skin			20	0.49	49799	47902		idc-open-data
+ee34c840-b0ca-4400-a6c8-c605cef17630	C3N-02327	C3N-02327-26	255063676	Slide		H&E	skin			20	0.49	51791	33174		idc-open-data
+518a14cf-f60b-4702-b326-717be2713e9a	C3N-02330	C3N-02330-21	315376488	Slide		H&E	skin			20	0.49	45815	43546		idc-open-data
+4618a348-becc-4dce-adcc-235b0f81b935	C3N-02330	C3N-02330-22	388994880	Slide		H&E	skin			20	0.49	47807	45766		idc-open-data
+067ab017-01ea-4607-afe0-58aab36f788c	C3N-02330	C3N-02330-23	350614292	Slide		H&E	skin			20	0.49	49799	45174		idc-open-data
+b6cb88aa-a35d-48af-80f7-065ac4fc6027	C3N-02330	C3N-02330-26	319698188	Slide		H&E	skin			20	0.49	47807	47923		idc-open-data
+26b67696-1b43-4368-a333-8dbeb2bdc359	C3N-02330	CT series	3944900	CT										5	idc-open-data-two
+53f28337-b91c-4690-8549-9344235df274	C3N-02330	CT series	371406492	CT										705	idc-open-data-two
+cbd001e9-e3fe-4438-b877-58b7198c9392	C3N-02330	CT series	365630926	CT										694	idc-open-data-two
+70e64bd1-cac4-4c87-a846-e7f235245ffc	C3N-02330	CT series	363523542	CT										690	idc-open-data-two
+806b7d0c-65e5-4569-af13-be34af89ce23	C3N-02330	CT series	260245918	CT										494	idc-open-data-two
+c67c30c9-9961-4820-bf19-4ecacfd002e2	C3N-02335	C3N-02335-21	264779464	Slide		H&E	skin			20	0.49	29879	32640		idc-open-data
+40d7ea06-2c44-4e50-8ce2-e86b2aa50816	C3N-02335	C3N-02335-22	315198284	Slide		H&E	skin			20	0.49	27887	35381		idc-open-data
+a65a786d-13b4-4d3f-a004-82c901576462	C3N-02335	C3N-02335-23	526101636	Slide		H&E	skin			20	0.49	45815	43789		idc-open-data
+a01746b5-dbc4-45d2-a83f-560fbd87a86f	C3N-02335	C3N-02335-26	165236812	Slide		H&E	skin			20	0.49	41831	32986		idc-open-data
+47431e84-fcea-499a-a00d-548ddf97f43f	C3N-02373	C3N-02373-21	584036402	Slide		H&E	skin			20	0.49	67727	36957		idc-open-data
+eff54a94-e955-44b1-afbf-82a25cfdd32f	C3N-02373	C3N-02373-22	522555256	Slide		H&E	skin			20	0.49	61751	31207		idc-open-data
+a31ac7df-5b16-400b-bb64-3596378072ab	C3N-02373	C3N-02373-23	529359070	Slide		H&E	skin			20	0.49	61751	38152		idc-open-data
+6df1a4d8-f2ef-4033-8104-60f7db83c293	C3N-02373	C3N-02373-26	381966460	Slide		H&E	skin			20	0.49	65735	40368		idc-open-data
+a04d7030-e9b7-4e96-a909-cf8738b266bb	C3N-02633	C3N-02633-21	514533782	Slide		H&E	skin			20	0.49	95615	46049		idc-open-data
+8ecacc55-6cc7-4be7-b935-406e24792c12	C3N-02633	C3N-02633-22	269715110	Slide		H&E	skin			20	0.49	63743	26980		idc-open-data
+81d5101f-1c2a-4674-add3-fa74df6f342c	C3N-02633	CT WB 3.0 B30f	467109596	CT			abdomen							885	idc-open-data-two
+e9556e6f-4ff6-40a7-81c1-9bc516102693	C3N-02633	CT WB 3.0 B70f	69151736	CT			abdomen							131	idc-open-data-two
+8369f6ae-b8da-4d62-bb73-411febab19d5	C3N-02633	PET WB	49770274	PET			whole body							590	idc-open-data-two
+6f383b06-8de8-4c21-9468-5c2a05e77292	C3N-02633	PET WB Uncorrected	49645056	PET			whole body							590	idc-open-data-two
+6dbf0966-554b-4b40-908c-ff9593d481cc	C3N-02633	PET WB 400	191372632	PET			whole body							590	idc-open-data-two
+75b9dce8-9284-45dd-b79b-d0aa26ab5b89	C3N-02679	C3N-02679-21	263341776	Slide		H&E	skin			20	0.49	59759	24843		idc-open-data
+cdb8c797-8cc9-4bfc-88af-17eb2789938e	C3N-02679	C3N-02679-22	128395076	Slide		H&E	skin			20	0.49	37847	21175		idc-open-data
+ac6a3ccd-83f5-4aa1-b1eb-8c050d2202b1	C3N-02679	CT WB 3.0 B30f	514091572	CT			abdomen							974	idc-open-data-two
+dea6efff-2335-4bae-92a0-ef8adce12d8b	C3N-02679	CT WB 3.0 B70f	81294484	CT			abdomen							154	idc-open-data-two
+6122f8b4-da67-40a1-aa58-9ae88b6b9aee	C3N-02679	PET WB	54746976	PET			whole body							649	idc-open-data-two
+ef5c3d97-f146-43f1-8072-2d793c13d22e	C3N-02679	PET WB Uncorrected	54609418	PET			whole body							649	idc-open-data-two
+0cf71a3e-00fb-4cbb-bd3b-b43650b067f4	C3N-02679	PET WB 400	210510072	PET			whole body							649	idc-open-data-two
+4e6d468d-b80b-4a43-b574-ebe2b9f267b8	C3N-03029	C3N-03029-21	152191592	Slide		H&E	skin			20	0.49	81671	16030		idc-open-data
+0021242e-ca49-4db4-84a2-4fe1e7d32e65	C3N-03029	Miednica 5.0 B31f	31656718	CT			pelvis							60	idc-open-data-two
+59868498-1453-4582-8b87-550e24c78452	C3N-03029	Miednica 1.5 I30f	104995778	CT			pelvis							199	idc-open-data-two
+43db800b-4fc8-4659-8590-d12c8c50c35d	C3N-03029	KOSCI 3.0 B70f	52760798	CT			pelvis							100	idc-open-data-two
+4e794a59-6a95-435d-bcd9-86b14abf22f0	C3N-03029	Miednica+CM 5.0 B31f	35884686	CT			pelvis							68	idc-open-data-two
+cb9079a6-df4b-4f63-98d9-0310c57e9382	C3N-03029	Miednica+CM 1.5 B31f	179424588	CT			pelvis							340	idc-open-data-two
+d58a4298-3c04-44b2-b0ee-f5ea4906df8f	C3N-03029	MiednicaPOZNE 5.0 B31f	19522434	CT			pelvis							37	idc-open-data-two
+af64225e-ccaa-4124-8566-249d539bb212	C3N-03029	MiednicaPOZNE 1.5 I30f	64371800	CT			pelvis							122	idc-open-data-two
+63fa548e-b2e0-49de-aac7-0d781c1b5fff	C3N-03029	MiednicaPOZNE 5.0 MPR sag	33167464	CT			pelvis							44	idc-open-data-two
+ed577206-fd8b-4157-986b-09939f06776d	C3N-03097	C3N-03097-21	477434472	Slide		H&E	skin			20	0.49	57767	49596		idc-open-data
+20ca90ec-bb07-4fa5-8a91-2d3af203f6c1	C3N-03097	C3N-03097-22	730657342	Slide		H&E	skin			20	0.49	65735	50456		idc-open-data
+4d99d6ae-975d-46a7-8cff-b3c469abf9c7	C3N-03097	C3N-03097-23	1149771998	Slide		H&E	skin			20	0.49	75695	49985		idc-open-data
+cc617552-bd14-40b9-b284-023535109d6f	C3N-03097	C3N-03097-24	512940124	Slide		H&E	skin			20	0.49	47807	50734		idc-open-data
+89cf487c-a32f-440c-9264-11863510e05a	C3N-03097	C3N-03097-25	602011058	Slide		H&E	skin			20	0.49	43823	50337		idc-open-data
+3d490f20-3c99-422c-b9f1-f18a233d8b18	C3N-03097	C3N-03097-26	266671558	Slide		H&E	skin			20	0.49	47807	42701		idc-open-data
+cb865244-8b13-4f12-b665-5dda4fa59c0b	C3N-03097	C3N-03097-27	415048936	Slide		H&E	skin			20	0.49	51791	46489		idc-open-data
+f2d618d9-507e-4b56-898b-2ab37266ea6b	C3N-03097	C3N-03097-28	431451404	Slide		H&E	skin			20	0.49	43823	49514		idc-open-data
+2361506c-461d-4b44-88a9-9a7e4a1ec9a3	C3N-03220	C3N-03220-21	112819450	Slide		H&E	skin			20	0.49	19919	19720		idc-open-data
+9aee824d-5cb2-4aa4-b1f3-907a5c8c5858	C3N-03220	C3N-03220-22	280613382	Slide		H&E	skin			20	0.49	37847	26309		idc-open-data
+0a201f5d-703f-404b-ba33-4d04273cc715	C3N-03220	C3N-03220-23	237152572	Slide		H&E	skin			20	0.49	31871	40572		idc-open-data
+08a572f1-13a9-46cc-afe7-d47f498b755a	C3N-03220	C3N-03220-26	384227026	Slide		H&E	skin			20	0.49	51791	43516		idc-open-data
+be364ca1-fc53-4d57-af65-4460872a40b3	C3N-03223	C3N-03223-21	408002120	Slide		H&E	skin			20	0.49	47807	45855		idc-open-data
+b951a1dc-9446-4070-b856-3e5808f04ac4	C3N-03223	C3N-03223-22	509127098	Slide		H&E	skin			20	0.49	55775	35623		idc-open-data
+82cf053d-2ca5-4210-abaa-cf51f0639dcd	C3N-03223	C3N-03223-23	626768288	Slide		H&E	skin			20	0.49	65735	38539		idc-open-data
+7e8c425d-002e-4625-a955-bc1b64104362	C3N-03223	C3N-03223-26	215936088	Slide		H&E	skin			20	0.49	47807	29052		idc-open-data
+afc20ea3-0e34-4bbc-acf8-bf5ba6607a0e	C3N-03228	C3N-03228-21	489833492	Slide		H&E	skin			20	0.49	51791	39377		idc-open-data
+3945a735-a8ec-4b8e-8070-70fa6792be29	C3N-03228	C3N-03228-22	448456176	Slide		H&E	skin			20	0.49	35855	48989		idc-open-data
+2875fbaf-065e-4ee2-842f-f9e52253e296	C3N-03228	C3N-03228-23	504968606	Slide		H&E	skin			20	0.49	57767	35200		idc-open-data
+bf581ec4-1903-42e1-bf94-e452c9c1f35a	C3N-03228	C3N-03228-26	430963562	Slide		H&E	skin			20	0.49	47807	48664		idc-open-data
+848a289f-cc5a-4ee3-95b3-88b07a9a7289	C3N-03229	C3N-03229-21	529085544	Slide		H&E	skin			20	0.49	49799	37152		idc-open-data
+5bd3f2c4-faf3-4913-92fc-3c5fe8d07db8	C3N-03229	C3N-03229-22	447399644	Slide		H&E	skin			20	0.49	47807	38484		idc-open-data
+e0b1a6c0-566a-4cfe-81b3-92ca91552d22	C3N-03229	C3N-03229-23	414327964	Slide		H&E	skin			20	0.49	45815	41894		idc-open-data
+f8c6c076-d744-4e15-af5f-aa8cdc256adf	C3N-03229	C3N-03229-26	349084192	Slide		H&E	skin			20	0.49	45815	40243		idc-open-data
+1abe7eba-bf0e-451a-a40e-b49fba4b0955	C3N-03234	C3N-03234-21	516953080	Slide		H&E	skin			20	0.49	49799	38726		idc-open-data
+2e5c2d19-7c4a-4948-b42f-51d9f686e841	C3N-03234	C3N-03234-22	647425128	Slide		H&E	skin			20	0.49	79679	31760		idc-open-data
+7d28eeaf-e084-4ff0-8440-187ce528712d	C3N-03234	C3N-03234-23	767467812	Slide		H&E	skin			20	0.49	59759	49912		idc-open-data
+ee80373d-5871-4297-9198-d0125a49d1ba	C3N-03234	C3N-03234-26	345954802	Slide		H&E	skin			20	0.49	67727	27036		idc-open-data
+75c3518a-874c-4314-9e58-548d51f49cbb	C3N-03235	C3N-03235-21	716847444	Slide		H&E	skin			20	0.49	71711	43306		idc-open-data
+f91b5b65-51d6-4ac7-9372-1b92c74d0612	C3N-03235	C3N-03235-22	656952934	Slide		H&E	skin			20	0.49	71711	34459		idc-open-data
+9069d527-2e3f-418b-978d-3d85d9f98aba	C3N-03235	C3N-03235-23	685188408	Slide		H&E	skin			20	0.49	53783	44568		idc-open-data
+f87d2f37-966c-4f37-a9f4-2b61a9632ac2	C3N-03235	C3N-03235-26	569257418	Slide		H&E	skin			20	0.49	69719	37695		idc-open-data
+a891d83b-11d8-4be2-9ae7-4836520b5a11	C3N-03239	C3N-03239-21	350224558	Slide		H&E	skin			20	0.49	43823	30980		idc-open-data
+f066cbc8-8ef6-47e0-96b5-332c685d22cc	C3N-03239	C3N-03239-22	178081994	Slide		H&E	skin			20	0.49	25895	19514		idc-open-data
+798fad5c-6a5c-4fa4-9a38-967c61cf92ef	C3N-03239	C3N-03239-23	154267246	Slide		H&E	skin			20	0.49	17927	23443		idc-open-data
+115f4bf2-71f3-4623-93ce-96f2f5fc8204	C3N-03239	C3N-03239-26	211514936	Slide		H&E	skin			20	0.49	23903	32508		idc-open-data
+7403c202-aad7-413e-8971-3a463de33aa0	C3N-03460	C3N-03460-21	300455854	Slide		H&E	skin			20	0.49	55775	38607		idc-open-data
+c81d3c57-fbf5-4fc8-b6f3-fa02db6565d6	C3N-03460	C3N-03460-22	437910818	Slide		H&E	skin			20	0.49	47807	46755		idc-open-data
+ce31e3c7-7034-4f77-b72f-d6a4cac553dd	C3N-03460	C3N-03460-23	557472646	Slide		H&E	skin			20	0.49	55775	44068		idc-open-data
+90aa108a-dec7-4236-8cf3-ec3cc61e6ebd	C3N-03460	C3N-03460-26	213871944	Slide		H&E	skin			20	0.49	69719	28181		idc-open-data
+ad217ac3-f9ac-4653-bebe-5bf8b6d4f72a	C3N-03460	Body 5.0	65904456	CT			chest, abdomen and pelvis							125	idc-open-data-two
+bf45b9d7-d097-4b48-8b06-12b0185e2f2c	C3N-03460	Lung 3.0	109137906	CT			chest, abdomen and pelvis							207	idc-open-data-two
+bf73f58f-8a63-458b-9a71-19ffab3decd0	C3N-03460	Body 5.0 Arterial/Phase CE	44824140	CT			chest, abdomen and pelvis							85	idc-open-data-two
+0c400494-e19d-47e2-a512-b7169c06f17e	C3N-03460	Body 5.0 Venous/Phase CE	65917452	CT			chest, abdomen and pelvis							125	idc-open-data-two
+53aca88c-f844-4e97-b21d-02b180b16984	C3N-03460	Body 5.0 CE	46926130	CT			chest, abdomen and pelvis							89	idc-open-data-two
+40e00fae-ec9c-42b5-954b-3afe90cb05e5	C3N-03460	Lung 3.0 CE	77507300	CT			chest, abdomen and pelvis							147	idc-open-data-two
+18b4d20e-af38-422a-b7d7-dc4982c9df5d	C3N-03460	Body 1.0	409135888	CT			chest, abdomen and pelvis							776	idc-open-data-two
+7f5e7d06-de15-4df9-98fd-2dd00d5f1fc8	C3N-03460	Body 1.0 Arterial/Phase CE	277383180	CT			chest, abdomen and pelvis							526	idc-open-data-two
+d1c7a1b8-2528-4764-a5ac-57344179b03f	C3N-03460	Body 1.0 Venous/Phase CE	409216576	CT			chest, abdomen and pelvis							776	idc-open-data-two
+1e01bf49-4b81-44d6-9d8d-6a1bb3a7b850	C3N-03460	Body 1.0 CE	290521108	CT			chest, abdomen and pelvis							551	idc-open-data-two
+1fa6b2ce-df9b-4a0a-a591-d6b4be414fca	C3N-03614	C3N-03614-21	206051268	Slide		H&E	skin			20	0.49	19919	24011		idc-open-data
+c70ea683-9839-44af-a1b9-7ae3efc9df79	C3N-03614	C3N-03614-22	233622784	Slide		H&E	skin			20	0.49	17927	28574		idc-open-data
+754e60f2-74a4-49ae-9b9c-247a0af30026	C3N-03614	C3N-03614-23	152874744	Slide		H&E	skin			20	0.49	15935	24786		idc-open-data
+2c1cd102-d16f-4ebb-9b6e-cb61d73029e5	C3N-03614	C3N-03614-26	124633606	Slide		H&E	skin			20	0.49	15935	33225		idc-open-data
+99004f13-1ff4-4fde-a1a3-c33a5fd98391	C3N-03614	Pre Contrast	64456588	CT										122	idc-open-data-two
+16c24a4d-b3ef-4fb8-87a6-58b00cea0cd3	C3N-03614	Recon 2: Pre Contrast	256246796	CT										485	idc-open-data-two
+8419d98c-d1b3-4450-8fb8-c0304ffafef3	C3N-03614	CONTRAST	555277494	CT										1051	idc-open-data-two
+c71606fc-098c-4d9a-8706-eab5350dff33	C3N-03617	C3N-03617-21	91683968	Slide		H&E	skin			20	0.49	15935	17013		idc-open-data
+7260b40b-7425-45f2-b3eb-3f742d058334	C3N-03617	C3N-03617-22	100483812	Slide		H&E	skin			20	0.49	13943	22817		idc-open-data
+f3c74ecc-7d3e-4046-931e-c3bddf4d0932	C3N-03617	C3N-03617-23	93091742	Slide		H&E	skin			20	0.49	15935	16847		idc-open-data
+0ca7d443-4a08-4b49-b49d-a60a803c17ae	C3N-03617	C3N-03617-26	300514498	Slide		H&E	skin			20	0.49	47807	42545		idc-open-data
+c820ff85-62a0-444f-8175-9c99240e9c08	C3N-03885	C3N-03885-21	451030824	Slide		H&E	skin			20	0.49	43823	32892		idc-open-data
+39ada9e4-5740-4fa7-844b-e83d0d8b8a2a	C3N-03885	C3N-03885-22	584801840	Slide		H&E	skin			20	0.49	49799	42526		idc-open-data
+38542863-9e47-46e7-928a-4db8389d3c7a	C3N-03885	C3N-03885-23	509155972	Slide		H&E	skin			20	0.49	93623	41016		idc-open-data
+2a0441e5-359a-4db3-b131-383f6185ab25	C3N-03885	C3N-03885-26	532486352	Slide		H&E	skin			20	0.49	57767	39093		idc-open-data
+bb06ed20-ce1d-4a8b-b0f7-3b5e35304154	C3N-03913	C3N-03913-21	514613666	Slide		H&E	skin			20	0.49	41831	40350		idc-open-data
+1c0f3fd3-2cdb-40fa-8cd4-a2df86140ca3	C3N-03913	C3N-03913-22	606485490	Slide		H&E	skin			20	0.49	53783	38534		idc-open-data
+59149097-fea0-4a66-a5dc-6ec7f63b7fed	C3N-03913	C3N-03913-23	723902308	Slide		H&E	skin			20	0.49	47807	45681		idc-open-data
+db7b5085-4520-44a2-b761-24642004463d	C3N-03913	C3N-03913-26	470041640	Slide		H&E	skin			20	0.49	39839	40277		idc-open-data
+be7915d4-7b6c-49cc-98a6-b04cbe1422e6	C3N-03916	C3N-03916-21	1647042538	Slide		H&E	skin			20	0.49	85655	46772		idc-open-data
+eb20ab79-d616-4673-b4f0-eab97224d711	C3N-03916	C3N-03916-22	1149708234	Slide		H&E	skin			20	0.49	75695	43281		idc-open-data
+c07c269f-a355-4082-9b0e-f1707d8cb0e6	C3N-03916	C3N-03916-23	1497376614	Slide		H&E	skin			20	0.49	81671	44233		idc-open-data
+80dbd35a-1732-447a-892f-f919484fdf97	C3N-03916	C3N-03916-26	640740036	Slide		H&E	skin			20	0.49	67727	27691		idc-open-data
+dca127ee-6a7c-45c3-b481-2dfe6a5aa338	C3N-03918	C3N-03918-21	825272798	Slide		H&E	skin			20	0.5	61752	31683		idc-open-data
+08777d93-d716-46f8-b040-bc32751395f0	C3N-03918	C3N-03918-22	971030616	Slide		H&E	skin			20	0.5	71712	32030		idc-open-data
+d38e6778-cc38-483a-a476-1f29d42e9b7b	C3N-03918	C3N-03918-23	996999524	Slide		H&E	skin			20	0.5	63744	41374		idc-open-data
+74bd4ccd-e73c-4cb7-940b-1b0916b497bc	C3N-03918	C3N-03918-26	1054153172	Slide		H&E	skin			20	0.5	77688	38213		idc-open-data
+666e6502-4b2c-4843-a0df-17f048a6e1ad	C3N-04142	C3N-04142-21	764637244	Slide		H&E	skin			20	0.5	51792	48914		idc-open-data
+ea0f097f-21a8-429b-ad89-b6791c1c23a1	C3N-04142	C3N-04142-22	438896226	Slide		H&E	skin			20	0.5	35856	47112		idc-open-data
+773709ef-042a-4e14-9a0b-5d9d73b12395	C3N-04142	C3N-04142-23	459537600	Slide		H&E	skin			20	0.5	37848	48838		idc-open-data
+5538a746-8077-4796-b8b9-21f1904bb82d	C3N-04142	C3N-04142-26	388586454	Slide		H&E	skin			20	0.5	79680	18389		idc-open-data
+cc690708-f5f6-4a9d-9f94-eefc0e179128	C3N-04156	C3N-04156-21	834338984	Slide		H&E	skin			20	0.5	55776	48885		idc-open-data
+cab14ead-7186-45ff-9b26-2670cbe62a70	C3N-04156	C3N-04156-22	674939534	Slide		H&E	skin			20	0.5	47808	45289		idc-open-data
+8b107642-356a-4dfe-bef6-8931d4481355	C3N-04156	C3N-04156-23	624357986	Slide		H&E	skin			20	0.5	57768	33947		idc-open-data
+70c2cb44-7aef-448f-b074-c883edbcecfb	C3N-04156	C3N-04156-26	372833402	Slide		H&E	skin			20	0.5	81672	26162		idc-open-data
+b4ec51b7-0a50-46ab-94d9-e971adf9342a	C3N-04293	C3N-04293-22	347789882	Slide		H&E	skin			20	0.49	77687	31608		idc-open-data
+26ec5f35-7003-4bef-bb4d-8a6b3c378a19	C3N-04293	CT WB 3.0 B30f	467105486	CT			abdomen							885	idc-open-data-two
+8bbc9898-6d75-4814-a847-3d7cb603e9a1	C3N-04293	CT WB 3.0 B70f	98712486	CT			abdomen							187	idc-open-data-two
+8da047f9-9791-4ca5-8313-3364de360153	C3N-04293	PET WB	49767736	PET			whole body							590	idc-open-data-two
+e3dec15d-cc82-4f0f-bae6-bab84efa8031	C3N-04293	PET WB Uncorrected	49642490	PET			whole body							590	idc-open-data-two
+b1625567-a88e-4d60-8a62-fa2f020db3ee	C3N-04293	PET WB 400	191370092	PET			whole body							590	idc-open-data-two
+46bd8f13-ad19-473f-a51a-0047081f8b9b	C3N-04294	C3N-04294-21	152817122	Slide		H&E	skin			20	0.49	65735	15050		idc-open-data
+57dfc54c-9448-48ef-85d8-bc946fe0da73	C3N-04294	CT WB 3.0 B30f	490336410	CT			abdomen							929	idc-open-data-two
+3d442f0e-0224-4204-962b-eb1bc00fc99c	C3N-04294	CT WB 3.0 B70f	98713260	CT			abdomen							187	idc-open-data-two
+9d6988d2-c627-4519-a318-e8a96215817b	C3N-04294	PET WB	52300280	PET			whole body							620	idc-open-data-two
+2dfe817c-5d64-4e85-b21e-4f1e44630cf0	C3N-04294	PET WB Uncorrected	52168802	PET			whole body							620	idc-open-data-two
+69f6de13-f354-43a2-8980-10f6e2be7242	C3N-04294	PET WB 400	201102706	PET			whole body							620	idc-open-data-two
+72f5bd52-3fd2-45e9-9606-e37f4454f5db	C3N-05623	C3N-05623-21	150079700	Slide		H&E	skin			20	0.5	37848	23211		idc-open-data
+b53b1bbf-c0b5-4ea6-8f3f-7f5e588550d5	C3N-05623	C3N-05623-22	124927668	Slide		H&E	skin			20	0.5	31872	24486		idc-open-data
+8dec67f1-d849-45af-9b22-c227914038d3	C3N-05623	C3N-05623-24	140258580	Slide		H&E	skin			20	0.5	63744	19817		idc-open-data
+7e98de6f-5623-4ef0-a77a-1daabd482914	C3N-05624	C3N-05624-23	213415556	Slide		H&E	skin			20	0.5	53784	19209		idc-open-data
+02069fe9-b237-4668-b7dc-ffa73fc55407	C3N-05624	C3N-05624-25	183616668	Slide		H&E	skin			20	0.5	61752	17583		idc-open-data

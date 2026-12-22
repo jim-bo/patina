@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-luad"
+version = "idc-v26"
+title = "CPTAC-LUAD: lung adenocarcinoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_luad"
+citation = "IDC collection CPTAC-LUAD, doi:10.5281/zenodo.12666813, doi:10.7937/k9/tcia.2018.pat12tbs"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "PET", "MR"]
+stains = ["H&E"]
+slides = 1137
+scans = 374
+size_bytes = 520993798396
+description = "1,137 slides from 244 patients. 374 CT, PET and MR scans from 38 patients. 38 patients have both slides and scans. IDC collection CPTAC-LUAD."
+organs = ["lung"]
+contents = ["slides", "scans"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_luad"
+table = "cptac-luad.tsv"

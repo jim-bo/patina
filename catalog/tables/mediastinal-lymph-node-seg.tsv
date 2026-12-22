@@ -1,0 +1,515 @@
+# IDC collection mediastinal_lymph_node_seg, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+e1726811-c462-43fd-84f5-2c6a9bef8e6b	case_0002	CT series	70587498	CT			chest							134
+6f7f5f07-42d7-4146-8e48-861c3d67492b	case_0005	CT series	53209670	CT			chest, abdomen and pelvis							101
+0d56ed92-604f-41ac-999d-9f9a62f1ba29	case_0006	CT series	58507014	CT			chest							111
+9c1b7962-faac-49c9-be47-50962a6186de	case_0009	CT series	172271314	CT			abdomen							327
+6017ccf9-0ca8-443e-a4b6-e7eaafba0660	case_0012	CT series	54264118	CT			chest, abdomen and pelvis							103
+eb3e37c3-0e16-45d5-a7ae-1ad183aa66c3	case_0013	CT series	45306116	CT			chest							86
+d49d4fe5-79df-43ba-ba52-0bdbe6060eb6	case_0015	CT series	48467188	CT			chest							92
+88770795-cc5f-46f4-8e33-9c3fe14b9b3e	case_0017	CT series	50600534	CT			chest							96
+5af77ccd-9838-4cfa-8b6e-218126363140	case_0018	CT series	68485046	CT			chest							130
+f8c96893-e3a9-493e-94f9-ae2f932582ef	case_0021	CT series	86898592	CT			chest							165
+70f1a8fb-5433-4454-8922-d3b9529933d2	case_0023	CT series	57420866	CT			chest							109
+5a336e48-a4e4-418e-ab43-d02ca3a58cf0	case_0024	CT series	56924850	CT			chest							108
+2139a42a-2040-4252-8b5d-741a43edc1cf	case_0026	CT series	52154976	CT			neck							99
+aa464d0c-7dd1-4e8c-b98d-35eb8933f535	case_0029	CT series	51628640	CT			chest							98
+f555880a-de5f-4aea-a173-f971f1b264ca	case_0030	CT series	40565388	CT			chest							77
+0965bd19-56b7-47be-a64c-d0f6b1500f77	case_0032	CT series	51652586	CT			chest							98
+9e77da0c-7951-4ad1-ac92-60f91c4b508c	case_0033	CT series	76385896	CT			chest							145
+1dbd41d9-b798-453b-a795-090e1f71e7eb	case_0034	CT series	66408020	CT			chest							126
+58e99cc8-d320-4981-8bf0-c1dc6c5711d1	case_0035	CT series	57446976	CT			chest							109
+4339d5ad-1daa-44fb-baf4-243b05cef50a	case_0039	CT series	40036752	CT			chest							76
+7901472a-440d-4c26-ae08-d4120ad597a0	case_0040	CT series	41618838	CT			chest							79
+3a3771b2-8dba-4303-baec-36ee2d72b2aa	case_0042	CT series	57978198	CT			chest							110
+986dcf9d-94d7-4e56-ab9d-946483964c36	case_0044	CT series	41619502	CT			chest							79
+8c3b2937-632f-4190-8879-2fb6219b7722	case_0048	CT series	162254470	CT			chest							308
+f1c7da6a-f004-4a66-aab8-0b027839bbe2	case_0050	CT series	76388208	CT			chest							145
+bad3bd6b-8e89-4e7f-931c-957d996dec50	case_0052	CT series	65853856	CT			chest, abdomen and pelvis							125
+c96c2096-bb53-496a-8a94-453c900a1c95	case_0053	CT series	43726288	CT			chest							83
+45faaf6d-07b0-4469-bdde-9b6b7f832c5a	case_0054	CT series	67433126	CT			chest							128
+a43f91f9-cfb5-446e-afed-629cd855c818	case_0055	CT series	37930860	CT			chest							72
+9ce19ab8-81f7-44b4-8e64-360cf1ee0b29	case_0057	CT series	64305000	CT			chest							122
+18e942b8-1186-4cdf-9498-6b3bb3ec667b	case_0058	CT series	32678108	CT			chest							62
+114d4688-05f3-4e09-9156-73ad229b2352	case_0061	CT series	45305760	CT			chest							86
+747a68b1-4051-4a94-a7c1-99c70b0f12b3	case_0064	CT series	61095030	CT			neck							116
+cffec5f1-d08c-4491-811a-006457a00a9d	case_0065	CT series	43199984	CT			chest							82
+9cddac64-90e6-4290-8102-101e9f8bd614	case_0068	CT series	63746228	CT			chest, abdomen and pelvis							121
+bd769298-62f1-4403-8d31-501ee1d00a2b	case_0069	CT series	53759852	CT			chest							102
+17e14e1a-5a1f-464f-a468-d7a4554190d5	case_0074	CT series	42145736	CT			chest							80
+7244e79e-d2a1-4b99-8897-ffb99d2896c2	case_0076	CT series	62193492	CT			chest							118
+46e67e66-99f4-4d13-af35-ac12ef39abb5	case_0078	CT series	39511318	CT			chest							75
+889f6c14-09a8-4a92-8719-2480afb81301	case_0088	CT series	59006434	CT			chest							112
+6920a119-f3c4-4f20-ae9d-0e847c75939a	case_0089	CT series	70067176	CT			chest							133
+eebff097-302a-402e-9f03-f3211686fcc9	case_0092	CT series	40565806	CT			chest							77
+b897a2d3-2873-4fb8-be95-a82ec69befae	case_0093	CT series	69010768	CT			chest							131
+883f2ce5-b4d6-40d1-b0aa-195f3dbff580	case_0098	CT series	51628600	CT			chest, abdomen and pelvis							98
+9fc72487-6970-4b12-98de-b4e26324f385	case_0101	CT series	48467702	CT			chest and abdomen							92
+bcd632f2-8f2f-49dd-921d-bbbab44d339e	case_0102	CT series	70592938	CT			abdomen							134
+be013bfc-ee39-40f3-991d-18da92e3aba1	case_0109	CT series	66936290	CT			chest							127
+81792910-cb96-4185-8f3e-b2de4d775e71	case_0110	CT series	60568340	CT			chest, abdomen and pelvis							115
+bbb3aaba-ba51-4bb1-b16a-8051ec18eb25	case_0111	CT series	40565384	CT			chest							77
+70cc5f7a-dc0b-4eeb-aded-263901fd7f2f	case_0112	CT series	36877178	CT			chest							70
+a0f1d774-b1b5-4099-92ce-429297ea8ffb	case_0113	CT series	62719424	CT			chest							119
+23f1de44-5bf9-41b8-ab42-5d9b967665ec	case_0115	CT series	55340206	CT			chest							105
+0acb48d1-8b7d-4b73-ba5c-8eba82114dc8	case_0116	CT series	74280124	CT			chest							141
+cb649969-9e35-4241-84e2-b95c6f445f0a	case_0117	CT series	60610702	CT			chest							115
+f6bfcacc-f846-4b0e-bb54-f717e6dce19e	case_0119	CT series	70064394	CT			abdomen							133
+8dbc1856-5cdf-421a-b126-949842d1b6da	case_0124	CT series	52152316	CT			chest							99
+26801e75-9ad4-4640-ae52-9a521a384e0c	case_0125	CT series	158569376	CT			chest							301
+f3c447cb-c9a9-48ee-af20-c630dd0ccf2c	case_0126	CT series	44252804	CT			chest							84
+e1042430-b529-4790-85f9-4ab4e69ad751	case_0129	CT series	66905082	CT			chest							127
+b755a8ce-1729-45fe-8f4a-6f6ec597409b	case_0130	CT series	36876460	CT			chest							70
+1842958f-642b-4c26-b017-6cdfadfdacca	case_0131	CT series	53734654	CT			neck							102
+464cfa4c-50cd-464c-a9bf-a83c1d410360	case_0132	CT series	33181446	CT			chest, abdomen and pelvis							63
+37094c2a-9f18-4580-836b-3a3abca69956	case_0136	CT series	56922078	CT			chest							108
+ea753061-90b9-460f-9792-a5a9b71f8560	case_0140	CT series	64268296	CT			chest							122
+ced81b17-8da1-493a-983b-5b92b5f14e17	case_0142	CT series	46886212	CT			chest							89
+8381f2e8-86b6-49fd-8ee6-bb86e99c414b	case_0149	CT series	64800100	CT			chest, abdomen and pelvis							123
+770a3003-4415-426d-9543-9940a1e2c88d	case_0150	CT series	200825784	CT			abdomen							381
+4937f70c-179f-4fc3-a696-4d7ce71ae049	case_0152	CT series	48488112	CT			chest							92
+78be6131-c7a0-4faf-82a7-9b1102585bc9	case_0155	CT series	49519144	CT			chest							94
+666d7c34-f103-4361-a29b-4d377aa0c4ca	case_0158	CT series	166479556	CT			chest							316
+b25b7810-5109-4922-b293-a1f44422fdfd	case_0159	CT series	185395070	CT			abdomen							352
+eab1e250-ecc2-4e44-8f1e-d677f4a60d53	case_0160	CT series	35296084	CT			chest							67
+3d3fc710-cc97-44f3-9d1d-31791e40b444	case_0164	CT series	142236522	CT			chest							270
+6af4b2d9-757f-46ec-ad87-4b207125ff04	case_0165	CT series	51615264	CT			neck							98
+d8788af1-cf6c-4e92-a9ae-56b654485094	case_0166	CT series	72697474	CT			chest							138
+fd472fe9-181e-42ff-910d-55e49b1a1843	case_0170	CT series	65324554	CT			chest, abdomen and pelvis							124
+67cc1030-c609-41a1-92f6-16751fc05b06	case_0171	CT series	59004482	CT			chest, abdomen and pelvis							112
+cc370385-e3b1-40e5-850a-81c917ef17af	case_0175	CT series	40564274	CT			chest							77
+fd1b70c0-49f6-407e-9262-29c73bdbf227	case_0177	CT series	64781564	CT			chest, abdomen and pelvis							123
+e0432c04-a1cb-4ea5-ae5d-71ee017403a5	case_0178	CT series	175960556	CT			chest							334
+ecdc0e03-f6d8-4b35-a3de-3cd40c4a73e1	case_0180	CT series	40039008	CT			chest							76
+d9d0d0ce-d4cd-4399-8a99-5fd36375bee2	case_0182	CT series	49521180	CT			chest							94
+f2923881-9464-406e-a59d-6d686a2b078c	case_0183	CT series	206518382	CT			abdomen							392
+59ce6263-6e94-47af-92e4-1930cbf761e8	case_0187	CT series	67959590	CT			abdomen							129
+0572df84-d953-4442-a6cb-90c8087ac7eb	case_0188	CT series	47940738	CT			chest							91
+cb26246e-1d32-4976-b757-147865bd1008	case_0189	CT series	45306252	CT			chest							86
+bbd11cf8-86b1-45d7-ac4d-fa939c74b57c	case_0191	CT series	61665204	CT			chest							117
+5c8997dc-a0b1-4063-8bd4-8e2a6b9e893d	case_0193	CT series	148022772	CT			chest							281
+8d34f37a-1117-44ad-8102-dc5d3fd1427f	case_0194	CT series	82757200	CT			chest							157
+4f7e35cf-d1ab-48a8-9b0a-d43f1bc8b386	case_0197	CT series	195982478	CT			abdomen							372
+dc9d73a3-0587-485a-aa87-ce9b014c3d27	case_0199	CT series	51628568	CT			chest							98
+4a46eeb0-ed45-4e41-9707-3823ecc4e789	case_0201	CT series	47940544	CT			chest							91
+44d71b34-7878-4ab8-9b5d-7bd9de1a1e74	case_0202	CT series	44779580	CT			chest							85
+82ce192b-aaf1-4520-a305-ee8370e211a4	case_0203	CT series	57449438	CT			chest							109
+3d0675ad-7036-4836-bc95-3dce61f9639f	case_0204	CT series	60584966	CT			chest, abdomen and pelvis							115
+f206b4d7-64a4-4470-bc8a-8c58c43455ce	case_0206	CT series	48992724	CT			chest							93
+8f35a504-fc19-444e-86c5-d2f61ef06ca4	case_0210	CT series	34759448	CT			chest, abdomen and pelvis							66
+eaae1adf-9ddb-4db3-95df-5504a2126c4e	case_0216	CT series	60582826	CT			chest							115
+82defbaf-b489-40be-af78-dbc9a34af61f	case_0219	CT series	95928296	CT			chest							182
+403b3ee2-85e7-4df9-b3f6-261f18f26c65	case_0222	CT series	49016160	CT			chest							93
+f923d8cf-b0e4-46c1-a116-7b3a9c6df845	case_0223	CT series	68485482	CT			abdomen							130
+9ccaa5c1-7e28-4725-97c9-b730bfdd13c8	case_0225	CT series	77969806	CT			chest							148
+a52fde23-2874-4d4d-93b5-4e0b9c182cc0	case_0227	CT series	55343958	CT			chest							105
+25887890-9f5a-47ff-b3a6-17f18473e463	case_0228	CT series	47941442	CT			chest							91
+a9d70fb3-d7d0-4c53-a2f5-97afd8584ad6	case_0229	CT series	58506402	CT			chest							111
+ac019c55-7ed8-43ac-95dd-34471215d77b	case_0230	CT series	31096402	CT			chest							59
+0f26e4be-2841-45c8-93b1-6b1437bac390	case_0232	CT series	47940730	CT			chest							91
+d2b50d9d-7952-436d-ad76-7e39af641c1e	case_0236	CT series	111130670	CT			chest							211
+a546eb43-a843-40ed-9ad9-47bb31dc2790	case_0238	CT series	47400480	CT			chest, abdomen and pelvis							90
+e3f6e200-482d-410e-805c-4f766d196603	case_0239	CT series	48994964	CT			chest							93
+82c1d673-1459-462f-82e8-c8b0fe82a3c1	case_0240	CT series	56370370	CT			chest							107
+bdcb5b2f-76d0-45c8-822d-468db06ff1bd	case_0242	CT series	66378690	CT			neck							126
+0d0874fa-f828-4a88-91fa-d508540e36d3	case_0243	CT series	44252828	CT			chest							84
+c4a515a8-43e3-4029-9994-0ee7709dd14b	case_0244	CT series	68013352	CT			chest							129
+50d784a8-de28-40e7-8ba4-2632c1c0334e	case_0246	CT series	43199508	CT			chest							82
+d76f28e3-dbf3-46f0-8e10-9d8f67a97b24	case_0247	CT series	67957072	CT			chest							129
+120a7637-8de9-40fb-84e4-37c6278d6ef4	case_0250	CT series	48994384	CT			chest and abdomen							93
+e1aae0e1-5397-4089-814c-41190f8e8ba7	case_0252	CT series	48467196	CT			chest							92
+4e790df5-3d18-4f5e-bc7f-051d49779ca7	case_0256	CT series	63728578	CT			neck							121
+bc8cf7bb-f10a-464b-99a7-1057268cc44f	case_0259	CT series	57451110	CT			chest							109
+aa197250-c4b4-4dac-b6f0-ea71358e3ed4	case_0264	CT series	43725806	CT			chest							83
+d07daf58-8898-43c8-a3e4-d9bf8b146583	case_0267	CT series	48994896	CT			chest							93
+77debeb5-2d9f-421f-b910-86bf8075776b	case_0269	CT series	44779466	CT			chest							85
+8753e646-547b-4742-b5b6-2bc6fd8e3a34	case_0270	CT series	64305694	CT			abdomen							122
+1ae9770e-ce18-4fa2-9443-796656d171df	case_0271	CT series	194348658	CT			chest							369
+55a2375c-e9b0-4546-86ab-6f8a5f327caa	case_0273	CT series	53209642	CT			chest, abdomen and pelvis							101
+94809b0b-d406-47b3-b9f6-f7d4506d89d1	case_0278	CT series	52181490	CT			chest							99
+c6e7ad64-55d9-4c9a-8cf2-5b7d23fd0a0a	case_0279	CT series	140130562	CT			chest							266
+ac7d9442-7393-45ae-8205-9c7c812ef76b	case_0281	CT series	65850078	CT			chest							125
+3ed9597e-8825-4cb9-b700-c1f69c05ce1e	case_0282	CT series	70066164	CT			chest							133
+13e7ba69-260a-442c-9c6f-6c28d68a586b	case_0283	CT series	211208576	CT			abdomen							401
+6a85d34b-7d5c-4ca5-b48e-f80c84906147	case_0286	CT series	41091564	CT			chest							78
+8c37d482-b959-4502-b232-fa1e8df976ec	case_0287	CT series	63249568	CT			chest							120
+703989d5-114b-4eff-a2b3-d1ff2a1c868e	case_0288	CT series	80586268	CT			chest							153
+e1edf92b-df91-4900-a5e1-0e6787deb968	case_0292	CT series	53195894	CT			chest, abdomen and pelvis							101
+b52a9bf3-1cd3-41d7-8211-8d871a910d00	case_0295	CT series	45820506	CT			chest							87
+c07d78d4-1185-43b4-9efd-0b5be91f2044	case_0296	CT series	64271470	CT			chest							122
+a63b4c97-f1ec-4baa-8db6-a2b58de7915a	case_0297	CT series	44251928	CT			chest							84
+0966179f-456e-4c55-9453-d3ec62051d75	case_0301	CT series	116928722	CT			chest							222
+1942fa5b-e55d-45ab-a196-cbaa3dd3cdb6	case_0302	CT series	190808798	CT			abdomen							362
+54da9974-0890-4acb-8fb6-13793efb7cff	case_0303	CT series	33189764	CT			chest							63
+2815f46a-82ba-45b6-8a7b-a91bd01b18b9	case_0304	CT series	120167638	CT			abdomen							228
+0f587b64-2746-4ce9-ba7a-1f5ebfe8a70a	case_0308	CT series	41617942	CT			chest							79
+c8169104-a9f4-4984-a89a-17eec72961a7	case_0311	CT series	69537266	CT			chest and abdomen							132
+db31a4fa-cad5-4686-a57f-12490a6e72db	case_0313	CT series	44780498	CT			chest							85
+7111c294-bb02-4d22-bf0b-86dcf52a1c6b	case_0314	CT series	44779972	CT			chest							85
+8674021e-51e1-4213-a688-e34c21de95a2	case_0315	CT series	57976336	CT			chest							110
+2ce779ae-71ff-4f8c-987b-97486a25627a	case_0317	CT series	51102094	CT			chest							97
+520e41c6-9b1e-4675-b982-1d3193069e89	case_0318	CT series	33732664	CT			chest							64
+cf2d1e6a-f08e-4e88-a83b-48540401c5f6	case_0319	CT series	42672632	CT			chest							81
+0405107c-ba32-4aa4-865f-7caf9a0dd96c	case_0320	CT series	46360240	CT			chest							88
+b0755a8c-faf2-4225-b01e-b0680ed0549f	case_0322	CT series	41619016	CT			chest							79
+6aaec26b-eb0b-40d7-8851-9730d7b4b32e	case_0324	CT series	46358480	CT			chest							88
+46f42949-7b99-4b4a-a60c-798ef7c0ea09	case_0326	CT series	48994148	CT			chest							93
+f43b4496-ee14-41e0-8c4b-10ec7d6f0917	case_0327	CT series	60084434	CT			chest							114
+393cd0ad-9ccb-4049-97fc-8f4d900918a3	case_0328	CT series	179602000	CT			abdomen							341
+7911b2bc-106a-4138-a860-07d073bc2e15	case_0329	CT series	50599454	CT			chest							96
+bd92ff5b-a81b-438e-a2cd-3808a0ef3183	case_0331	CT series	61137924	CT			chest							116
+b5862a61-00b0-4380-93e6-37f2df0f96c7	case_0333	CT series	68483366	CT			chest							130
+34ee9323-c7a5-4e27-a638-ad38de248f0b	case_0334	CT series	42672130	CT			chest							81
+b9f9ed86-f73a-4913-ac40-173fd5436e01	case_0336	CT series	45306468	CT			chest							86
+996ec942-f234-49f3-9e25-60f985dbf7d9	case_0338	CT series	170691706	CT			chest							324
+e8c61017-8f2c-4601-a7b3-a8cb05549f33	case_0341	CT series	44779308	CT			chest							85
+c282e996-733d-4567-b09c-39058b54650e	case_0343	CT series	58504214	CT			chest							111
+b1b72125-4a2a-4cd7-9918-0087351844ea	case_0348	CT series	44252988	CT			chest							84
+64415669-9228-4beb-9a5b-a9d7bb2442ef	case_0354	CT series	67433998	CT			abdomen							128
+8afd207b-f752-4b7c-9055-ae294f9b282a	case_0356	CT series	60084730	CT			chest							114
+5531d3c0-2d2a-445d-9b3e-305a40d96ef4	case_0357	CT series	54287692	CT			chest							103
+9fcc1f0f-f78c-46af-a6c5-b9c472265615	case_0359	CT series	37931244	CT			chest							72
+77e1f709-458e-499e-9870-b64cf4fb3c47	case_0360	CT series	53209848	CT			chest, abdomen and pelvis							101
+feeb14f8-912b-4c06-8cd1-76359c6c43bc	case_0364	CT series	48991980	CT			chest							93
+15f4896b-f6dc-42a5-970c-cb1b3e08df89	case_0365	CT series	30568244	CT			chest							58
+c28a6328-5720-496a-a62b-fab7ba59f2ed	case_0368	CT series	65354040	CT			chest							124
+3e117b60-f2e2-4f73-b975-fc37aae4eca0	case_0376	CT series	69537754	CT			neck							132
+25947a41-c1de-48c8-86bc-75314eccbba7	case_0378	CT series	33180624	CT			chest							63
+53ddb259-d577-4fcf-89f3-c064a2549c1f	case_0380	CT series	56397678	CT			chest							107
+0bd6629d-7ceb-4a27-842e-d286b4bc5b55	case_0384	CT series	59560716	CT			chest							113
+2e29ce15-4980-421e-8827-13cfe27fbe6b	case_0385	CT series	123798810	CT			chest							235
+7ec739d1-9ce9-488e-839b-17d0d3d6dd6b	case_0386	CT series	48994390	CT			chest							93
+fffa85d2-43de-4f84-8a2f-3f11d5fa820b	case_0392	CT series	71119876	CT			chest							135
+81edb01d-56db-4551-9371-1f346eb3b7d7	case_0394	CT series	292907888	CT			chest							556
+7c658868-75ac-4062-ac18-b6feb8684bdd	case_0395	CT series	66904490	CT			chest							127
+a49f6a15-28ee-457c-807c-23e9e4c0a6eb	case_0396	CT series	50034254	CT			chest, abdomen and pelvis							95
+a9136a91-6d96-4cb8-89ce-a3f0553d2c18	case_0398	CT series	41619182	CT			chest							79
+63ef37dd-3d6b-4db6-9ffb-f408bd40efd8	case_0400	CT series	66378416	CT			chest							126
+6e1aa43b-e71b-4368-981a-e354e48b448a	case_0401	CT series	70064040	CT			chest							133
+9220c11d-668e-4a4c-be5e-bc2caafc4460	case_0402	CT series	186497366	CT			abdomen							354
+9b39e34e-52f1-4066-995e-01b74910b63e	case_0406	CT series	54789936	CT			chest, abdomen and pelvis							104
+ef67eb34-bc49-4de9-95d7-86391809cb8f	case_0411	CT series	46887592	CT			chest							89
+e630605f-0e73-4982-b1f0-40e5f98ed5d5	case_0412	CT series	109041454	CT			chest							207
+d2f55045-780d-45cf-b6e8-8c227868133d	case_0413	CT series	32125518	CT			chest, abdomen and pelvis							61
+10e6b52e-7e83-4922-b016-154a1e73c1c2	case_0415	CT series	52155880	CT			chest							99
+5a002522-2d9f-46aa-a4a1-bc11698915f0	case_0417	CT series	121762554	CT			abdomen							231
+0123d567-a99c-4053-a7d8-5fef8e07c346	case_0418	CT series	39511210	CT			chest							75
+ffd28dd8-4140-4b79-bc30-ec8ac50a53b1	case_0419	CT series	86968144	CT			chest							165
+64d409aa-50bb-4838-9eba-08b0b6210805	case_0421	CT series	56881804	CT			chest, abdomen and pelvis							108
+15a82e38-71a5-4f44-9557-487fcad7ad7b	case_0423	CT series	61638708	CT			chest, abdomen and pelvis							117
+a0f66e6f-7def-464b-ab18-b0600b631512	case_0424	CT series	53761584	CT			chest							102
+b86275ac-abdd-4249-bcc4-eed77cad849c	case_0428	CT series	46887268	CT			chest							89
+8d72b116-d7ee-4a0a-a1c1-7562eb54855e	case_0431	CT series	59527604	CT			chest							113
+0016f3f6-bac0-4931-973a-36b69c39704c	case_0434	CT series	48467204	CT			chest							92
+6e4af7d3-0607-42dd-b630-c1e1ed6c0914	case_0436	CT series	42672676	CT			chest							81
+cc18a637-fbbd-4452-9011-957664b9cb3b	case_0437	CT series	45306792	CT			chest							86
+714da6fa-792a-46e7-a7b9-169ffc1ec4e4	case_0439	CT series	42143628	CT			chest							80
+44d020ab-9c0f-4224-9588-c54c59fe44ee	case_0440	CT series	73756910	CT			neck to pelvis							140
+a25e912b-b18f-4402-a16c-a5a5d6e417f8	case_0441	CT series	69570562	CT			chest							132
+f1e78e6f-68f7-4183-a698-020ff42e5423	case_0442	CT series	64254738	CT			chest, abdomen and pelvis							122
+fd4296af-342e-485b-8d15-bb923d65a6f4	case_0444	CT series	54289868	CT			chest							103
+7e0edb73-916f-4b5a-b009-5cc40e91d022	case_0445	CT series	72176368	CT			chest							137
+85874822-63a0-47e9-bcb1-49a4070875f3	case_0446	CT series	65323094	CT			chest							124
+39349742-05cf-4f78-ba64-251514ae94a7	case_0448	CT series	46360636	CT			chest							88
+e2f12c8d-954f-4cae-9c9b-049fc79b0bca	case_0449	CT series	59560868	CT			chest							113
+3504e755-eb4e-4618-84d8-b21fa8d5ff9c	case_0450	CT series	62149092	CT			chest, abdomen and pelvis							118
+0696b116-4dc5-4d84-a31d-b2cdd37da0f0	case_0452	CT series	42145052	CT			chest							80
+e000f339-f303-47df-9701-293dddfa171b	case_0456	CT series	61667910	CT			chest							117
+174f7cf7-8090-4106-bd1a-452e9926a73b	case_0459	CT series	41619364	CT			chest							79
+e9d4d4ee-b9a2-4fa2-8f27-d34986d7ead9	case_0463	CT series	61140806	CT			chest							116
+e90ae2ce-09fd-405c-9875-a049d43d054e	case_0466	CT series	46348024	CT			chest, abdomen and pelvis							88
+d6af7965-c53d-4c35-8b4c-eba71404a4b0	case_0468	CT series	62160842	CT			chest							118
+ba20a538-041f-478b-9c05-98f9574c07df	case_0469	CT series	82180078	CT			chest							156
+d1ca201f-fdbc-4bd7-b7f7-d045255ba301	case_0470	CT series	63774282	CT			chest							121
+7ba8f20a-2dd4-42a1-97d5-0704aa65d6d0	case_0474	CT series	119641254	CT			abdomen							227
+0671b8a7-75ad-4647-acbe-42147e1518e8	case_0475	CT series	61112110	CT			chest, abdomen and pelvis							116
+e045e14d-3afb-4453-a8cc-0134b6bda28a	case_0478	CT series	50600176	CT			chest							96
+ffdd23f2-d5db-4254-97c0-31ccf72cc020	case_0480	CT series	73747154	CT			chest							140
+ddc599e7-175f-42c4-b605-dba3c4c914cc	case_0481	CT series	57449560	CT			chest							109
+f14932a7-5d9c-4327-96c1-508e090112aa	case_0482	CT series	59003974	CT			neck							112
+4ba34579-5b6c-40f8-9c17-2501d7066132	case_0484	CT series	49521208	CT			chest							94
+1b6ee76c-ad21-4079-99d9-e7fc8b6165f5	case_0487	CT series	49521184	CT			chest							94
+9a5355a8-0b68-4c4e-b8ca-b92fce03324f	case_0489	CT series	65882100	CT			chest							125
+6affc4f7-ee0a-48c8-bf3e-3bf364ed2bba	case_0491	CT series	59005010	CT			chest, abdomen and pelvis							112
+da678569-afdd-4bb6-a343-208d052f5fb4	case_0493	CT series	63746254	CT			chest, abdomen and pelvis							121
+34292ae6-bbab-4769-a829-4dfad0dbcc8e	case_0495	CT series	38458076	CT			chest							73
+13729c25-23a7-4012-89dc-b329b8103fe8	case_0496	CT series	83238414	CT			chest							158
+d6760169-10bf-4ae8-a2bd-ab61d3343685	case_0497	CT series	42672680	CT			chest							81
+34222e5b-a96d-496a-b8bd-99f2318100e2	case_0499	CT series	51102260	CT			chest, abdomen and pelvis							97
+2f7cafd7-6aa7-43a1-93a1-775df8dc21b7	case_0501	CT series	25281612	CT			abdomen							48
+9d1d21cb-41f6-460c-8b72-d3e887f8ee85	case_0504	CT series	165942832	CT			chest							315
+58ea0ba5-ce5e-4dfa-b516-5a4eb67e7ba7	case_0506	CT series	53194372	CT			chest, abdomen and pelvis							101
+604f21bf-7d73-4e21-a56a-b38ecc778f55	case_0508	CT series	40564926	CT			chest							77
+e276c4f7-8503-485b-b6ab-288f42819df8	case_0509	CT series	63246622	CT			chest							120
+23148e00-8ae7-430c-8168-c7eb007645ba	case_0512	CT series	64272270	CT			chest							122
+6b6d77d7-c754-4b9a-8a2c-53e385af5fb5	case_0513	CT series	67956288	CT			chest							129
+ac94922f-1dd3-4455-8c8a-7eda1eea5dd7	case_0514	CT series	122804048	CT			abdomen							233
+d8ff9bbe-3b44-4d7a-9558-48ce6cac2961	case_0515	CT series	60611834	CT			chest							115
+e9ab54c4-82c1-4925-8e00-8579ac2a903f	case_0518	CT series	82753234	CT			chest							157
+e21e6238-c731-4c09-a0a4-9baddfa4ff75	case_0519	CT series	70591374	CT			chest							134
+d3b14993-44a3-47c8-b85c-5cd181d2fc3a	case_0522	CT series	62687918	CT			neck							119
+a706a10b-0924-49f2-9436-bab77a421fba	case_0523	CT series	40036588	CT			chest							76
+e236e41c-864a-4a26-9635-0fb398766357	case_0524	CT series	52152942	CT			chest							99
+bba158e5-b5b6-4be1-9600-ae601f5b5ecb	case_0527	CT series	62689532	CT			chest							119
+a85a0c7d-5cc9-4d38-9fd2-0402b75fd7bb	case_0531	CT series	48467752	CT			chest							92
+61bf0f88-2567-42b5-940a-f1ac00e09cdb	case_0532	CT series	41619340	CT			chest							79
+d5ef2df0-f51d-4e35-b8de-25c0a5f4300f	case_0545	CT series	47940572	CT			chest							91
+708735b9-9f15-46bc-a85b-6a35dab515c4	case_0546	CT series	51614642	CT			chest, abdomen and pelvis							98
+8135dfeb-c2b1-49ee-92c4-fe5b69da7718	case_0547	CT series	46360812	CT			chest							88
+a8d8afa8-78bf-49a5-a474-190157e5334d	case_0548	CT series	108046632	CT			chest							205
+ee5a9370-591f-4480-b03c-b88369f75706	case_0550	CT series	66362536	CT			chest, abdomen and pelvis							126
+9abb3fd0-852f-420b-ba83-17f0a1296466	case_0551	CT series	191237318	CT			abdomen							363
+756f47b0-b285-448a-86db-5f7e6e82953b	case_0552	CT series	55871474	CT			chest							106
+dd481fb6-137f-4d82-92ac-29d549f31787	case_0553	CT series	39511772	CT			chest							75
+b29489df-7543-412a-8458-b122b2ae83b5	case_0554	CT series	56370306	CT			chest							107
+dea9e68f-7e16-4dfc-8b28-231ea6295ef0	case_0556	CT series	63218510	CT			chest, abdomen and pelvis							120
+4b2f5d0f-c728-486f-9e9f-379b55c9a4dd	case_0558	CT series	44253380	CT			chest							84
+0d49d25e-6337-44ae-9114-98ad7ad83369	case_0562	CT series	59028636	CT			chest							112
+f6ed8657-0a11-4f04-aa45-01bbdf642598	case_0566	CT series	185974632	CT			chest							353
+a4e85aef-183e-43d2-b951-6e48b6bef057	case_0567	CT series	47413256	CT			chest, abdomen and pelvis							90
+5baa1cfb-ce33-4987-b0fe-31eede056000	case_0571	CT series	72700258	CT			chest							138
+956ba04d-82b9-49f8-b070-b67d0fd05870	case_0573	CT series	55844014	CT			chest							106
+147162cf-2f82-4938-bff4-9365787897b9	case_0577	CT series	52197432	CT			chest							99
+9ea36605-4aa2-49d5-b835-5e92649e1638	case_0582	CT series	174467660	CT			abdomen							331
+831edcac-88f1-4224-9737-ef593663d77d	case_0583	CT series	62161694	CT			chest							118
+fc929047-f06d-4be2-9bae-51193bbd50b1	case_0586	CT series	70068044	CT			chest, abdomen and pelvis							133
+e6225fde-f89f-4985-9480-b89a487ebf62	case_0590	CT series	69040380	CT			chest							131
+0ca493a7-fae2-48fd-848a-9843f052d09f	case_0591	CT series	50048224	CT			chest							95
+5222e768-e1d4-4988-9440-3d29c65955c8	case_0593	CT series	42670356	CT			chest							81
+f9095603-0c9f-4df1-8e39-cc855e842102	case_0596	CT series	59531086	CT			chest							113
+72b42aa4-dc22-45c6-8a1e-79cbf87ed4ee	case_0597	CT series	42672838	CT			chest							81
+b2ce985b-8a37-4c6b-907c-34b792b7d770	case_0599	CT series	67428986	CT			chest							128
+a86406ed-4ce1-4bbe-a3c3-a3ab8d5c768b	case_0601	CT series	46887134	CT			chest							89
+66d78e30-e26b-49e2-97fb-c877386b7b5a	case_0604	CT series	75340686	CT			chest							143
+b88112d2-8a13-4fa7-8ad8-dc201ce31d96	case_0605	CT series	46360780	CT			chest							88
+e9f28344-756e-49ab-a621-0903c835b013	case_0607	CT series	46348520	CT			chest							88
+613067d2-2f3c-44cc-a7d5-1630ba98ba91	case_0608	CT series	44253176	CT			chest							84
+cc9250bd-f248-44b0-ba1d-126d8c68cdd2	case_0609	CT series	47414216	CT			chest							90
+1d4a174f-33db-4b5c-b210-302094564370	case_0610	CT series	165424202	CT			abdomen							314
+710ef778-8d8d-4879-8e93-49647dbbebef	case_0611	CT series	61636264	CT			chest							117
+e698d6f4-c646-40c6-9657-04de966b0fb5	case_0614	CT series	57979450	CT			chest							110
+acdaa662-1da7-495e-8166-188d543bdffb	case_0615	CT series	65854042	CT			chest, abdomen and pelvis							125
+eee37107-f3ff-4fe5-aa8c-acb40e331bca	case_0616	CT series	44779640	CT			chest							85
+fcb4a9a9-0add-48f9-b1ff-75c4ee56a557	case_0618	CT series	132756742	CT			chest							252
+4361d0c5-34ec-4b92-ae1e-5887e2f5c064	case_0621	CT series	45833118	CT			chest							87
+3eb7cc2e-b92d-4593-b2b9-010f7b246290	case_0622	CT series	148555942	CT			chest							282
+fdbd27da-ba7e-4c9c-a5d4-f30969132a74	case_0626	CT series	72697770	CT			chest							138
+7f0c9f68-3aa0-4b91-b9a3-345c66ba276d	case_0627	CT series	46360252	CT			chest							88
+572b7b60-36f0-4966-a016-e0f963d1b0c7	case_0628	CT series	70065684	CT			chest							133
+0cb300d5-0d3e-4e35-b067-032002bdad19	case_0636	CT series	42672660	CT			chest							81
+afe77a1e-ef14-4f7e-b39c-39295c3c92c3	case_0638	CT series	72170684	CT			chest							137
+f4b9df13-0687-469e-8dc6-55db53ea14fb	case_0642	CT series	34786092	CT			chest							66
+e8455469-e46d-4041-aa2b-124323676491	case_0645	CT series	48994828	CT			chest, abdomen and pelvis							93
+41e633c5-db1e-439d-bd7b-f3f3b0379284	case_0646	CT series	139075010	CT			chest							264
+bd1d4913-8226-484e-b803-a0a940cc6134	case_0648	CT series	65853018	CT			chest, abdomen and pelvis							125
+05c66932-c678-4344-bd88-ef9f813b501b	case_0649	CT series	53209502	CT			chest, abdomen and pelvis							101
+4d6d48c1-992d-4993-bb00-7792e1c0429f	case_0651	CT series	48454700	CT			chest, abdomen and pelvis							92
+4f6ed895-c4eb-415a-bb05-32acb6805088	case_0654	CT series	58478334	CT			neck to pelvis							111
+cf0fba1e-0fb1-4981-bbee-a89d6134451b	case_0655	CT series	135914010	CT			chest							258
+241e7a85-67de-4122-89c8-b700cad5d921	case_0656	CT series	177495250	CT			abdomen							337
+373c4f14-2b5a-4ac2-87e2-a263d5e89b84	case_0657	CT series	53209650	CT			chest and abdomen							101
+4172f841-993f-44a6-a0c9-8f41001338c4	case_0658	CT series	200144520	CT			abdomen							380
+84736f97-254f-47ae-bc27-3710dab90f00	case_0659	CT series	56881546	CT			chest, abdomen and pelvis							108
+bcea8ce8-0d57-4df9-a887-49aa160f91ca	case_0662	CT series	181228178	CT			chest							344
+8a5858da-16de-4cad-87e1-62f4da912677	case_0663	CT series	53195704	CT			chest, abdomen and pelvis							101
+a6dd0b1a-df5e-4407-8429-4a847f954029	case_0666	CT series	40565834	CT			chest							77
+354567eb-a007-4c50-bfdc-8ec677bacfa2	case_0667	CT series	67431268	CT			chest							128
+d9f695a1-cbb8-403a-9a50-e765bfa81b53	case_0668	CT series	188074284	CT			abdomen							357
+8c168914-dd83-4991-a846-8727515fa8c2	case_0669	CT series	45331662	CT			chest							86
+a97e0e5f-552c-4dc1-b053-846134c8461b	case_0671	CT series	53209694	CT			neck to pelvis							101
+381b9c89-db54-4a98-b8cb-84bbc277bdf5	case_0673	CT series	34232640	CT			chest and abdomen							65
+8cc56a09-1aea-4082-ab6d-d3f750cb7b79	case_0676	CT series	43725846	CT			chest							83
+9812c9b5-2aee-4550-a3e5-56691de111fd	case_0677	CT series	47413860	CT			chest							90
+418bebbe-e9c4-4735-977d-145df9b4442c	case_0678	CT series	45306744	CT			chest							86
+e97e6fd5-8382-480c-9450-675c46fbd384	case_0679	CT series	54289164	CT			chest							103
+3d956bce-c1ff-46bf-b15f-fda1f8a28d70	case_0682	CT series	55868026	CT			chest							106
+60a0d343-43ad-4447-8006-394d147e72fc	case_0683	CT series	62692996	CT			chest							119
+57504d69-50f8-4fb9-a74c-1eca67d3051f	case_0685	CT series	95930172	CT			chest							182
+16965c33-b8c0-4e7f-925c-66ce20205c56	case_0686	CT series	41092028	CT			chest							78
+5a39831b-03a6-4e0e-a758-acf8259b5dd6	case_0688	CT series	63212534	CT			chest							120
+03f79556-c7e0-4d1d-ba4f-20138d99a40e	case_0690	CT series	73224812	CT			abdomen							139
+81353410-63bd-480d-8109-7422dc88fa80	case_0691	CT series	44253004	CT			chest							84
+8261f14a-f24a-4256-bd32-89a238ff1556	case_0694	CT series	45306460	CT			chest							86
+e6c6be7a-3986-43d8-b6ac-bd41acf43ef2	case_0695	CT series	81166818	CT			chest							154
+683cc781-45f4-43bb-af51-b9fd5fe7eca7	case_0697	CT series	41091264	CT			chest							78
+f596b4d1-7fd4-4215-befc-a6a44a7c9a8e	case_0700	CT series	86443804	CT			abdomen							164
+0cc813c4-cd74-45fb-990b-5089dd745ed4	case_0702	CT series	55868344	CT			chest							106
+eb2ef5a7-f7ce-4922-92f5-196f69f46007	case_0704	CT series	71649276	CT			chest							136
+9d713db1-b7b3-4a39-9309-c0eae90ae3d1	case_0707	CT series	70063464	CT			chest							133
+ff302671-6e8c-43d5-9943-2ed6ae5b5163	case_0708	CT series	61138872	CT			chest							116
+2f7dd5e5-acf8-4927-b040-ae4e120a3ce1	case_0709	CT series	53761846	CT			abdomen							102
+fd095b27-bb97-4144-b6c9-7a31ced823bd	case_0714	CT series	44777240	CT			chest							85
+85683b41-7534-411a-80b2-43ca749bf6fb	case_0715	CT series	71649948	CT			chest							136
+7133a87d-1dd0-4b4c-807e-6a10171353b2	case_0716	CT series	44253144	CT			chest							84
+e329b868-ad7a-4cb2-8bb2-56f5092878cc	case_0717	CT series	65851664	CT			chest							125
+fda96465-065f-4037-bf42-8f59c8e77180	case_0719	CT series	45832540	CT			chest							87
+a45ff761-ce03-46a0-9c9f-d418f0a4c455	case_0720	CT series	185442990	CT			abdomen							352
+0dfdc1fc-b27e-4e33-a24d-25fac323e287	case_0725	CT series	54772716	CT			neck							104
+9751e9b0-6db9-454d-8c54-bd21eaa42623	case_0727	CT series	182369536	CT			abdomen							346
+980a39ed-e66c-4f11-9a1d-ff231d9f906b	case_0731	CT series	59529872	CT			chest							113
+7598ccd0-bafc-45ac-83f7-2ca3ddd41eb0	case_0732	CT series	37930952	CT			chest							72
+05cd95c7-13af-4f6b-b14f-5f4f055f5c6b	case_0737	CT series	56924834	CT			chest							108
+dea99e20-dc3e-45b6-8150-a1799710fdc3	case_0738	CT series	51128036	CT			chest							97
+7cdd2de4-1fcd-4572-bfb8-90f455d520f4	case_0740	CT series	62690562	CT			chest							119
+1f2f0c8f-daa5-4b51-9e54-d6cdf19b4dae	case_0742	CT series	60583320	CT			chest, abdomen and pelvis							115
+20604ad6-ed01-41c2-b1f0-6284e78c2431	case_0745	CT series	49545774	CT			chest							94
+3d7a1971-22be-48b3-814a-93d5a2585a53	case_0746	CT series	33732432	CT			chest							64
+3477198b-d725-4796-88ef-01aa3d4ea21c	case_0748	CT series	46885496	CT			chest							89
+9aec617c-ea7d-4729-9438-1159a1346620	case_0749	CT series	49521028	CT			chest							94
+ec892ce0-d9bc-4629-9e1d-c3ec09dbff8c	case_0751	CT series	33705872	CT			chest, abdomen and pelvis							64
+87e4b059-b751-4937-96b6-1a1c6db1d2a4	case_0752	CT series	58505844	CT			chest							111
+7a72b8e0-3d32-4f47-8765-ca57da4c45fe	case_0754	CT series	64796688	CT			chest							123
+c3022b3a-3202-4057-b658-0a338b58509c	case_0758	CT series	43726138	CT			chest							83
+e3d5590b-a507-4f76-84c1-d4a5a98d6bc4	case_0761	CT series	87431774	CT			chest							166
+abac9cd0-0e2b-44d9-b396-e4940daa1129	case_0763	CT series	42672384	CT			chest							81
+dd6bb421-ee73-4ac8-b7dd-6aef3cff2144	case_0764	CT series	58506124	CT			chest							111
+50a7a92a-faee-472b-9804-22d56636b6a0	case_0765	CT series	47413580	CT			chest							90
+74753f05-752a-44af-8b64-d50e8bcad00d	case_0766	CT series	57950398	CT			chest							110
+2cea20b3-db38-4091-893c-0fab53b09d8d	case_0767	CT series	68484218	CT			abdomen							130
+aff1461c-cc70-4ff5-94dd-af9762e6dee5	case_0768	CT series	64798262	CT			chest							123
+6f39898e-8887-4a6e-b7a4-904ed16b6896	case_0769	CT series	139595642	CT			chest							265
+3c1b492a-d93a-46fd-becd-ae0cfb505451	case_0771	CT series	40565328	CT			chest							77
+bb2e8347-98ad-4b59-9f69-d0d1723e8e5e	case_0772	CT series	135889438	CT			chest							258
+e878433d-5f96-40dc-b83f-14b0b7db4161	case_0773	CT series	118004760	CT			chest							224
+8ddd0742-a8d1-4eef-95f1-d814fda0146c	case_0774	CT series	52155736	CT			chest							99
+fc0546a7-b859-4b7a-8a8f-5bfc4b15486c	case_0775	CT series	66904986	CT			chest							127
+f05898db-c1d2-4cb5-b764-9c7169870a5a	case_0782	CT series	49520776	CT			chest							94
+0a3ea8a0-432b-486d-ae40-354b487de33d	case_0784	CT series	65326416	CT			chest, abdomen and pelvis							124
+d8908c1d-eb96-4e71-aef3-6acca0a06b3a	case_0786	CT series	62162966	CT			chest							118
+5660d630-56d2-4ec6-9bac-907e658c3de6	case_0788	CT series	63215630	CT			chest							120
+b846b9bd-ad53-4462-929e-6772bb6f79b1	case_0790	CT series	53208260	CT			chest							101
+4ef54cfb-6764-481c-a2ba-bbd238f10855	case_0792	CT series	42672388	CT			chest							81
+f377699f-51d9-4999-a2bc-ab13dd0b8f30	case_0793	CT series	161201614	CT			chest							306
+9f1ec684-527d-4d42-ab26-a59650bc127f	case_0795	CT series	48491958	CT			chest							92
+0a633256-abe6-46c6-91af-09a4cf1c5518	case_0796	CT series	49521184	CT			chest							94
+de48b339-6029-46cb-abe4-d526148b61ee	case_0798	CT series	93772952	CT			chest							178
+77f95cce-5518-4403-abce-8bbeba4da393	case_0799	CT series	41619166	CT			chest							79
+317bf5a6-a87b-4872-9d6f-236e12712ea8	case_0800	CT series	61621668	CT			chest, abdomen and pelvis							117
+5e287d50-071d-4ed1-9705-07af2ec24683	case_0802	CT series	34234336	CT			chest, abdomen and pelvis							65
+23abbc21-bc45-4958-840e-6b02af0f6bfe	case_0803	CT series	80643898	CT			chest							153
+5961ddac-aa5f-4fcd-a08b-3b70ac75d8ad	case_0804	CT series	130122908	CT			chest							247
+bfed7543-99de-4920-8f61-4eac99826b32	case_0808	CT series	44252648	CT			chest							84
+5cd192e8-3590-4d39-bfb2-48f12cda9fa4	case_0817	CT series	50597594	CT			chest							96
+9bb2724e-fbe2-44c1-877e-8d67824555f0	case_0818	CT series	72696962	CT			chest							138
+d85fe525-dbb9-4d1f-8909-a4af7b538b14	case_0820	CT series	65314174	CT			chest							124
+f8c8d23a-314a-4207-a845-ae4ca69292b4	case_0823	CT series	89541254	CT			chest							170
+df778b21-3e63-4c63-b13d-3679641686c5	case_0825	CT series	58477010	CT			chest, abdomen and pelvis							111
+dfd11e5a-beff-48c6-858e-6af1a566287a	case_0826	CT series	163799970	CT			abdomen							311
+96a9cae5-e453-4c93-bfb6-71f827f97011	case_0827	CT series	52682410	CT			chest, abdomen and pelvis							100
+c672bb80-d200-426b-a53e-3839bc1b170a	case_0831	CT series	60567608	CT			chest, abdomen and pelvis							115
+31d6db7e-3055-4dfb-be52-2fe16688738b	case_0832	CT series	45832806	CT			chest							87
+440224bf-f164-44f7-8ffb-efb6b2f71d90	case_0833	CT series	75335572	CT			chest							143
+835afa1e-5109-427d-91fb-0e5e8755a8f7	case_0837	CT series	30024664	CT			chest							57
+a2be0908-5730-466b-a831-4ecb319a1790	case_0838	CT series	182806600	CT			chest							347
+ba4c08de-4e31-4b80-8278-9ef58cd71412	case_0847	CT series	54289872	CT			chest							103
+c41115af-7258-4f50-8726-1ffbd3e13889	case_0849	CT series	62148534	CT			neck							118
+a1e3d67d-610d-4c58-9c5c-11b7531c2f32	case_0854	CT series	45833818	CT			chest							87
+6262281b-2408-4406-b57f-092c650d01a0	case_0856	CT series	45306756	CT			chest							86
+f77fcdcc-4966-41ab-99b8-76c1562c33e3	case_0857	CT series	42673020	CT			chest							81
+28a1821a-0272-4976-b7ed-94648cb65d5e	case_0858	CT series	58506514	CT			chest							111
+6b3c76b0-46b1-4a20-8185-5773bf0e2af4	case_0860	CT series	45833126	CT			chest							87
+b4878c5a-497a-457b-8556-3486b0d32585	case_0863	CT series	69009866	CT			chest							131
+3beae6eb-61f9-4dc0-b291-0ce43ca65630	case_0864	CT series	66382456	CT			chest							126
+bef39766-c005-433a-9e29-58e428b2385a	case_0865	CT series	51102302	CT			chest and abdomen							97
+8d6250e7-993f-4155-81c5-4ee62fba8d0b	case_0866	CT series	45832924	CT			chest							87
+0fd7cb69-1997-48c9-b2b5-de2a93a85c53	case_0868	CT series	60568610	CT			chest, abdomen and pelvis							115
+9b2b4bbe-3326-4bfd-b845-9de2ea01a46a	case_0869	CT series	71644342	CT			chest							136
+326faa08-0ed4-4f0a-833e-aca79b943687	case_0872	CT series	56369280	CT			chest							107
+a77fe243-f470-4994-9726-7bc1c95631d9	case_0874	CT series	167007140	CT			abdomen							317
+5a0375d6-c6bc-4121-81bb-d30ecad07dde	case_0880	CT series	52182000	CT			chest							99
+fa164a3f-2b4b-4e4e-9d50-5b597787ad09	case_0883	CT series	88506902	CT			abdomen							168
+de0dcc67-bef3-474b-b513-ff55276a91f3	case_0885	CT series	85848340	CT			chest							163
+c9efa964-ca69-4bea-aa4c-7e89c1d42448	case_0887	CT series	42672992	CT			chest							81
+cb25b336-b5d9-4672-bafe-efa574a0fa38	case_0890	CT series	57422622	CT			chest							109
+6d856277-14a9-4d0f-861a-23faaa95dbb8	case_0895	CT series	72699438	CT			abdomen							138
+caf083f5-a71a-49d9-89a6-ef861dc8a7ec	case_0897	CT series	42145180	CT			chest							80
+95df0daa-318e-4abd-a080-c4ab09d74b62	case_0902	CT series	70066300	CT			chest							133
+02f5edad-af3c-4827-9980-0065f6717863	case_0903	CT series	71116782	CT			chest							135
+232af9bd-f917-4ea3-a26b-f215ee1db492	case_0906	CT series	58506874	CT			chest							111
+012f469f-8e64-4bd6-bf8a-117a4b22b5fb	case_0909	CT series	208725938	CT			abdomen							396
+d4906ffe-fbf5-46a7-bc12-ee1d8175690c	case_0911	CT series	66903512	CT			chest							127
+4cae967d-62e6-404d-a529-923e64787c9b	case_0922	CT series	55871516	CT			chest							106
+da5ba338-119e-4b94-9724-63eb74e70551	case_0926	CT series	59031006	CT			chest							112
+b0da8493-02fd-4933-9769-2e359c20cc5a	case_0927	CT series	41089864	CT			chest							78
+c1366458-14cb-41d7-91d8-7bab82d609d7	case_0931	CT series	52708902	CT			chest							100
+0dab27fc-d569-4850-85dd-90a45a7d9151	case_0932	CT series	56896230	CT			chest							108
+be2085ec-c1df-4f1f-905e-4f4ebfe19d49	case_0933	CT series	51123298	CT			chest							97
+b5cc9424-1c8f-4d66-bbd0-b7f5fe56f31c	case_0934	CT series	139076970	CT			chest							264
+b74b151f-9c66-4ed2-b0a3-b9ef258296bb	case_0935	CT series	55341180	CT			chest							105
+ee547b66-7dc9-465d-babf-a5041f702ac1	case_0938	CT series	42672234	CT			chest							81
+97cce543-6d5f-4388-862a-4035bd1a6738	case_0939	CT series	60054194	CT			chest							114
+16cd5863-2bf9-4cbf-af00-33df528e0cfc	case_0941	CT series	59032432	CT			chest							112
+dd1e4bfa-c538-4d95-af6e-bfada0a57549	case_0942	CT series	44779300	CT			chest							85
+6ae2245f-dc7c-41ca-81d1-27be5c1b7385	case_0943	CT series	52705922	CT			chest							100
+0c969881-0983-4f40-8ac5-8c76547799a9	case_0944	CT series	70593230	CT			chest							134
+5ee99fad-875f-47c8-9341-9b0a32e90e17	case_0945	CT series	42672842	CT			chest							81
+cc66c553-7282-497c-8a39-a0e3f3148b09	case_0946	CT series	47413716	CT			chest							90
+5b412db9-41fd-48ed-8596-429b7db99775	case_0948	CT series	60583866	CT			abdomen							115
+0630a94a-dc26-4606-adda-da92608c8e48	case_0949	CT series	42672696	CT			chest							81
+2db40e67-89e4-4999-8d9d-d0bafec55ec6	case_0951	CT series	120699222	CT			chest							229
+0be6f210-5dfe-4f23-a2b3-21ca6f6b0d93	case_0952	CT series	57451950	CT			chest							109
+73bc5100-1f34-4aaa-8d3d-9bc7e3e047dd	case_0954	CT series	50600870	CT			chest							96
+a71de2a0-bc79-4ad9-9e3f-a230c8aee316	case_0955	CT series	43199328	CT			chest							82
+522dddee-b060-4d79-8024-ca7b3f718de1	case_0958	CT series	74275346	CT			chest							141
+7b4c71ff-1bd9-4583-8e94-07e466e3857f	case_0962	CT series	48467396	CT			chest							92
+11d09ea2-0f0c-4f07-920a-763522a1bdf8	case_0964	CT series	47940374	CT			chest							91
+91450547-773c-4553-a92a-a7473593640b	case_0966	CT series	59528558	CT			chest							113
+f1ebca84-a4fd-4dd2-a042-5644e2edd7bd	case_0967	CT series	63745278	CT			chest							121
+ff48ff11-4103-43bb-a6cf-507b1a8b0337	case_0969	CT series	50047998	CT			chest							95
+4f5187a4-6c37-43a1-afb1-e82b43d6f544	case_0972	CT series	65356878	CT			chest							124
+24db4d5d-1584-43cc-b011-371fd8bfba2d	case_0973	CT series	98509674	CT			chest							187
+d491af53-16a8-46e9-8614-4892769bb546	case_0974	CT series	43198296	CT			chest							82
+455d2709-1b13-4d7f-99de-013257ecab0c	case_0977	CT series	137492474	CT			chest							261
+fd271b8f-5827-4a7f-aac7-edd667442925	case_0979	CT series	94877828	CT			chest							180
+5b50dbec-df34-497e-ae43-9fc69f629d83	case_0980	CT series	46360800	CT			chest							88
+a9b76316-6fc8-4665-8d1d-41ebe408ff02	case_0982	CT series	61668606	CT			chest							117
+ff5097aa-4778-46b9-904a-d89c44f4eb28	case_0985	CT series	48467588	CT			chest							92
+23cc1d1b-a4fd-42b0-ab82-03cbec33b301	case_0986	CT series	58500262	CT			chest							111
+8cb93609-a236-4b98-8b01-e3041d5ba95c	case_0988	CT series	53207100	CT			chest							101
+3b502628-0a15-48cc-88de-76337726572a	case_0989	CT series	51626900	CT			chest							98
+d8598732-b4f5-4f23-b365-43c887a4cbda	case_0992	CT series	168583166	CT			abdomen							320
+4bc148c8-7b71-4c4e-89b1-aa8057b30941	case_0993	CT series	59531048	CT			chest							113
+905a32cf-f6d0-4718-b9d2-187012908b19	case_0995	CT series	138549550	CT			chest							263
+6cbce5d8-f37d-41b3-9a57-8d02a33b9fd5	case_0997	CT series	52152534	CT			chest							99
+b8a93be2-9273-4192-bd5e-a0ae8f447c3f	case_1002	CT series	45833652	CT			chest							87
+8a60a881-6de0-4c1a-928e-d2c58e077bfe	case_1003	CT series	39512032	CT			chest							75
+e9a8d7fc-6c8e-4f27-b606-b35fa8e3ea8e	case_1007	CT series	42672846	CT			chest							81
+9c121741-dbae-4470-b64b-208962f6e93c	case_1010	CT series	33180676	CT			chest, abdomen and pelvis							63
+341955b0-0362-48f3-9a97-1c2485f80683	case_1012	CT series	46358476	CT			chest							88
+158d0f22-e9bf-4880-853e-c4b3b336481d	case_1013	CT series	39511752	CT			chest							75
+a8379054-f1b4-44c5-bf19-41eab24bc96a	case_1017	CT series	46886940	CT			chest							89
+4ed66b2b-1144-49d6-a456-9f3cbb588795	case_1018	CT series	62144866	CT			chest, abdomen and pelvis							118
+d55a039b-7df4-466c-8662-d40e80b2b0f4	case_1019	CT series	47414444	CT			chest							90
+4f621c9f-1013-45d1-96d5-92e5c2217b17	case_1020	CT series	42672530	CT			chest							81
+cba554fc-0826-4a6f-bba6-507346e90bb4	case_1021	CT series	46887470	CT			chest							89
+ae9e8673-9d06-46eb-a5cf-2edd8e77af34	case_1022	CT series	55341188	CT			chest							105
+0c7b0516-dcaf-43cb-997b-3cd1407c24f2	case_1023	CT series	51654528	CT			abdomen							98
+85309f5d-6066-4134-867c-80289275e6b2	case_1034	CT series	76392108	CT			chest							145
+a2901222-5b0c-45b0-9540-6367843f9a4a	case_1042	CT series	29501584	CT			chest							56
+0814b80e-6ee6-4862-b01f-403e3a08f885	case_1044	CT series	180700148	CT			abdomen							343
+1e8d3b86-42fe-43ba-bc5e-67f407d38447	case_1045	CT series	138539928	CT			neck							263
+9fabb55b-c101-435a-b566-6a35054d33e3	case_1047	CT series	176973806	CT			abdomen							336
+9f1b98ad-ac53-4662-b50e-50cd99cae3bd	case_1051	CT series	139600994	CT			chest							265
+99a62e3e-13f3-44f2-8893-fe257a83b2a8	case_1057	CT series	60614342	CT			chest							115
+ad5bddc3-7b4e-4464-a298-3c1f0f44bec6	case_1060	CT series	57424048	CT			chest, abdomen and pelvis							109
+025835d6-5360-4047-9f57-5dd583846ec6	case_1062	CT series	50600214	CT			chest							96
+97cd44de-ee47-43d6-9ebe-dff731f71763	case_1064	CT series	43199700	CT			chest							82
+ea094348-c172-4175-99d4-dead13b6e6ca	case_1065	CT series	83764514	CT			abdomen							159
+dfce960b-bf4e-47ba-bd6a-1eb57be3d736	case_1067	CT series	63777248	CT			chest							121
+9f44261b-c0fa-46f9-9ef0-9e69d6ace64a	case_1071	CT series	37931252	CT			chest							72
+ef89cf7a-1d38-4600-bff9-c00d256bc047	case_1072	CT series	61665444	CT			chest							117
+70e2ff37-629a-4367-97f7-cfcc91acec2c	case_1076	CT series	42672186	CT			chest							81
+4599f1dd-3acd-4963-8d54-4c5595586842	case_1077	CT series	45833948	CT			chest							87
+dc5aa900-8e83-4d7f-8312-7dfc7ee73796	case_1081	CT series	183818818	CT			abdomen							349
+23849491-6fa4-4ed0-96f1-86246b64d15f	case_1082	CT series	56366536	CT			chest							107
+ea15d7ad-2799-44db-b578-aad5b0a58e55	case_1084	CT series	66902970	CT			chest							127
+15ab98d7-326c-49fa-b616-b6723abc0e6b	case_1085	CT series	56925602	CT			chest							108
+77124543-22b0-4767-9f8a-f482e9eaf172	case_1088	CT series	56880978	CT			chest, abdomen and pelvis							108
+9cea1c38-bc68-4b93-8143-48f291c5a220	case_1090	CT series	45306448	CT			chest							86
+3973d555-fd48-4515-8f8e-8d70fad51abb	case_1091	CT series	70065882	CT			chest							133
+409d721e-4088-4835-8fa3-7a86c912e273	case_1092	CT series	73233006	CT			chest							139
+2bde7360-2637-44d7-8406-5c38563e24bd	case_1093	CT series	69537262	CT			chest							132
+4e0c7b40-efbb-4c9b-bb60-44baf1a9e3cc	case_1096	CT series	55316520	CT			chest, abdomen and pelvis							105
+4daabede-d141-43cc-821c-e3c3d2f887a3	case_1097	CT series	50574428	CT			chest							96
+8bb22f64-747a-47f6-800d-664bff4caa67	case_1098	CT series	45833976	CT			chest							87
+8b067f61-b6b3-441b-a178-a5eb44490402	case_1100	CT series	30025384	CT			chest							57

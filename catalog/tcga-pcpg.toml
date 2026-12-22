@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-pcpg"
+version = "idc-v26"
+title = "TCGA-PCPG: phaeochromocytoma and paraganglioma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_pcpg"
+citation = "IDC collection TCGA-PCPG, doi:10.5281/zenodo.12689964"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 385
+scans = 0
+size_bytes = 354667540730
+description = "385 slides from 179 patients. IDC collection TCGA-PCPG."
+organs = ["adrenal gland"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_pcpg"
+table = "tcga-pcpg.tsv"

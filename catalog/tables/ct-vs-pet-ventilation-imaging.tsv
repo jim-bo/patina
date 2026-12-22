@@ -1,0 +1,101 @@
+# IDC collection ct_vs_pet_ventilation_imaging, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+301fdd87-62c0-4b97-a702-2d7b4d8e1fee	CT-PET-VI-01	CT Lung 3.0 B31f	92362554	CT			abdomen							175
+9abaca5b-6954-4a96-b964-f497257f56f6	CT-PET-VI-01	Thorax Insp 2.0 B70f	88141400	CT			chest							167
+ad08cf4c-e5bf-41a9-bfda-b3f3da153ac6	CT-PET-VI-01	Thorax Exp 2.0 B70f	88142700	CT			chest							167
+47cbf354-c625-4c41-966b-bcc4b96c8f0a	CT-PET-VI-01	RespLow 2.0 B30s 80 % Ex - 100 % In	522654776	CT			chest							990
+644c5aa5-46e3-4bb7-96e6-166adc027c3c	CT-PET-VI-01	Galligas Lung	51521232	PET										159
+0eccf685-0f7c-4c73-807e-3d5cb3905f5e	CT-PET-VI-02	CT Lung 3.0 B31f	92362610	CT			abdomen							175
+ac52c041-5e4b-4a3a-b687-be4d16971c5f	CT-PET-VI-02	Thorax Insp 2.0 B70f	88140696	CT			chest							167
+29c4b156-808c-4563-b097-e14eb9b29699	CT-PET-VI-02	Thorax Exp 2.0 B70f	88140684	CT			chest							167
+8ac3d0aa-7fe2-42f5-8ee7-974e341c892b	CT-PET-VI-02	RespLow 2.0 B30s 80 % Ex - 100 % In	426905970	CT			chest							810
+01f00606-15e3-4998-b84b-2d9acc706737	CT-PET-VI-02	Galligas Lung	51511580	PET										159
+036a07a0-d5ab-4c1a-98ea-2d896c8ced45	CT-PET-VI-03	Thorax Insp 2.0 B70f	88023990	CT			chest							167
+cbbe99c5-6a5f-4ec4-89c8-142f2193e490	CT-PET-VI-03	Thorax Exp 2.0 B70f	88025966	CT			chest							167
+11f2c871-3223-4288-b9a2-98d631b8461c	CT-PET-VI-03	RespLow 2.0 B30s 80 % Ex - 100 % In	442715862	CT			chest							840
+d1e2b2a0-e1e3-4519-9dd2-4ae5fd9ec0b5	CT-PET-VI-03	CT Lung 3.0 B31f	92238576	CT			abdomen							175
+47a9a2d9-b2e9-4482-bed7-42ee3c19b9e5	CT-PET-VI-03	Galligas Lung	51347684	PET										159
+88ea4d95-03df-4024-bd3f-349d7c5623cb	CT-PET-VI-04	CT Lung 3.0 B31f	92238926	CT			abdomen							175
+34d7e68e-e5d1-46ca-b704-48d5e87a82e1	CT-PET-VI-04	Thorax Exp 2.0 B70f	93296644	CT			chest							177
+d7bc8420-004a-4757-baec-0778767a04f9	CT-PET-VI-04	RespLow 2.0 B30s 80 % Ex - 100 % In	442715134	CT			chest							840
+35fa01e1-9dbd-45d7-bebe-ab8888a56763	CT-PET-VI-04	Galligas Lung	51348980	PET										159
+744e533d-c80f-4cbd-95f4-07f02b4ace7d	CT-PET-VI-04	Thorax Insp 2.0 B70f	93294902	CT			chest							177
+58e1e6ab-66ae-40a5-bcf4-b7ff09633161	CT-PET-VI-05	CT Lung 3.0 B31f	92363128	CT			abdomen							175
+f4cc4c69-f14d-4f72-9e23-2578ac7b2f58	CT-PET-VI-05	Thorax Insp 2.0 B70f	99093174	CT			chest							188
+bfa029c9-8fd9-45fd-bf79-0b4546fba8eb	CT-PET-VI-05	Thorax Exp 2.0 B70f	88024544	CT			chest							167
+0e6422ca-5816-41a8-abb7-3cb24ded2d00	CT-PET-VI-05	RespLow 2.0 B30s 80 % Ex - 100 % In	443468430	CT			chest							840
+02791da5-6b1c-4b5f-a118-e01aeae0f8fa	CT-PET-VI-05	Galligas Lung	51510140	PET										159
+2f0cf1f0-e744-43aa-b922-a356466e55ed	CT-PET-VI-06	CT Lung 3.0 B31f	92239592	CT			abdomen							175
+6f6810c4-7617-4ecf-91c7-e5c409e0973c	CT-PET-VI-06	Thorax Insp 2.0 B70f	88141254	CT			chest							167
+09beb033-d32b-4c2e-94a0-30299b9afd7d	CT-PET-VI-06	Thorax Exp 2.0 B70f	88141302	CT			chest							167
+65154c9e-0b50-4389-b24b-d0a9e3a49920	CT-PET-VI-06	RespLow 2.0 B30s 80 % Ex - 100 % In	443349062	CT			chest							840
+ef128853-7381-48b5-8390-f8dc7bd91ee1	CT-PET-VI-06	Galligas Lung	51515184	PET										159
+437084eb-e4eb-48e3-a631-f2b52436bf52	CT-PET-VI-07	Thorax Insp 2.0 B70f	88140784	CT			chest							167
+62791570-5be6-4ba3-a476-b57a6a79fdd8	CT-PET-VI-07	Thorax Exp 2.0 B70f	88140756	CT			chest							167
+c4e7711b-2f88-43ff-9062-4a641043e27a	CT-PET-VI-07	RespLow 2.0 B30s 80 % Ex - 100 % In	353629034	CT			chest							670
+623a32bb-38f7-473c-89ab-37c692975451	CT-PET-VI-07	Galligas Lung	51510748	PET										159
+d6457d09-8e0a-4d71-bbb8-ebee43fc5012	CT-PET-VI-08	CT Lung 3.0 B31f	92362848	CT			abdomen							175
+e618007c-e773-44ea-b5c6-23011625c900	CT-PET-VI-08	Thorax Insp 2.0 B70f	88141046	CT			chest							167
+a3e99b7d-0947-4bb0-a449-31b86dcbef0a	CT-PET-VI-08	Thorax Exp 2.0 B70f	88141076	CT			chest							167
+4aaa00d1-79d8-4b34-98b2-1f8d327bd353	CT-PET-VI-08	RespLow 2.0 B30s 80 % Ex - 100 % In	443461592	CT			chest							840
+f27b020a-1270-4fdf-b12e-723428662502	CT-PET-VI-08	Galligas Lung	51512658	PET										159
+742e5285-41e4-4df7-b59b-2be315e170df	CT-PET-VI-09	CT Lung 3.0 B31f	92362064	CT			abdomen							175
+8b3f6641-4102-4e4d-b2c1-0072cc8002e6	CT-PET-VI-09	Thorax Insp 2.0 B70f	80751644	CT			chest							153
+8897f0f5-4bf7-46ad-b4f0-df25f70f56a5	CT-PET-VI-09	Thorax Exp 2.0 B70f	80751048	CT			chest							153
+999c7389-f51b-4dcb-b3e8-974cd68de086	CT-PET-VI-09	RespLow 2.0 B30s 80 % Ex - 100 % In	443457870	CT			chest							840
+40315925-80a7-4402-81b0-7e329610cccf	CT-PET-VI-09	Galligas Lung	51510614	PET										159
+40f72231-df19-442c-880a-aa44ec371d64	CT-PET-VI-10	CT Lung 3.0 B31f	92362416	CT			abdomen							175
+1d6f60f2-9d2f-4bc8-a653-439c9065f67b	CT-PET-VI-10	Thorax Insp 2.0 B70f	88141048	CT			chest							167
+aeefdb5e-89af-4778-80ac-a0759c8a2bb1	CT-PET-VI-10	Thorax Exp 2.0 B70f	88141096	CT			chest							167
+0e396fa7-4d6d-4dbc-a9f5-5f1c96413394	CT-PET-VI-10	RespLow 2.0 B30s 80 % Ex - 100 % In	443458378	CT			chest							840
+0e749b19-2b78-4103-a36f-fe4c2da566cc	CT-PET-VI-10	Galligas Lung	51510674	PET										159
+d42e3de0-ae36-47c0-b5f3-0e27d4f3f5f1	CT-PET-VI-11	CT Lung 3.0 B31f	92366722	CT			abdomen							175
+9e373a65-2a11-4cab-a5d7-0a37170cec59	CT-PET-VI-11	Thorax Insp 2.0 B70f	88146330	CT			chest							167
+ae3a9ffa-5d2c-4ab1-a7f3-318f74052b5e	CT-PET-VI-11	Thorax Exp 2.0 B70f	88146156	CT			chest							167
+e8347248-5b20-4d2f-a91a-277cc0b60852	CT-PET-VI-11	RespLow 2.0 B30s 80 % Ex - 100 % In	274540334	CT			chest							520
+86cb08a9-0812-443e-82d5-485fb1092d88	CT-PET-VI-11	Galligas Lung	51514672	PET										159
+bc380e19-e3d1-4b60-9cc9-31dad83e781a	CT-PET-VI-12	CT Lung 3.0 B31f	92368106	CT			abdomen							175
+373f45eb-3b51-4f8c-a7b8-781ccd5bbce0	CT-PET-VI-12	Thorax Insp 2.0 B70f	101870698	CT			chest							193
+8f97238e-4025-4b77-adda-1a0ce08383a3	CT-PET-VI-12	Thorax Exp 2.0 B70f	101869556	CT			chest							193
+bb9b428f-30a6-4e7e-a5be-03e57ba4c035	CT-PET-VI-12	RespLow 2.0 B30s 100 % Ex - 80 % In	443495146	CT			chest							840
+919d14f1-deb3-4f9e-86d1-b841c7d36901	CT-PET-VI-12	Galligas Lung	51516120	PET										159
+354e030d-b4e1-4d88-b6d3-f5de6f0023cb	CT-PET-VI-13	CT Lung 3.0 B31f	92362820	CT			abdomen							175
+20ff02ef-b6ef-4f9f-b1dc-f9653221dfb8	CT-PET-VI-13	Thorax Insp 2.0 B70f	88141788	CT			chest							167
+8e1d960d-e294-4d7b-9aae-8061dcd18332	CT-PET-VI-13	Thorax Exp 2.0 B70f	88141144	CT			chest							167
+d30c8196-5739-4b55-95a3-d76ad82b0008	CT-PET-VI-13	RespLow 2.0 B30s 80 % Ex - 100 % In	443462742	CT			chest							840
+55c23134-6f60-4df8-be7e-e637e2f77043	CT-PET-VI-13	Galligas Lung	51511086	PET										159
+4d854e1e-b771-4528-b964-69dda7f51b6d	CT-PET-VI-14	CT Lung 3.0 B31f	83902112	CT			abdomen							159
+ccc8409d-11a3-429d-8830-704e7635e051	CT-PET-VI-14	Thorax Insp 2.0 B70f	88118144	CT			chest							167
+0403a060-89bc-4fe6-85bb-445ceab7837b	CT-PET-VI-14	Thorax Exp 2.0 B70f	88118104	CT			chest							167
+97c4b8c9-c5c6-4e3c-841e-a4e773eec254	CT-PET-VI-14	RespLow 2.0 B30s 80 % Ex - 100 % In	443349046	CT			chest							840
+78910893-2c36-4e1d-828e-4dee3d5ef8c9	CT-PET-VI-14	Galligas Lung	51511860	PET										159
+760fd2d9-c021-46e2-9832-9ecab77221a5	CT-PET-VI-15	CT Lung 3.0 B31f	83901906	CT			abdomen							159
+2c1014d7-1feb-4595-8f3d-525be116fc48	CT-PET-VI-15	Thorax Insp 2.0 B70f	88117622	CT			chest							167
+cbd5449a-32c7-4b32-83e1-2e8ac2d2759d	CT-PET-VI-15	Thorax Exp 2.0 B70f	88117312	CT			chest							167
+1e55cf3b-f5ce-414d-bda9-26c4e5e47816	CT-PET-VI-15	RespLow 2.0 B30s 80 % Ex - 100 % In	443349134	CT			chest							840
+697f75c7-81f7-45b6-88f8-911674ff448b	CT-PET-VI-15	Galligas Lung	33044748	PET										102
+45167b72-25f3-4032-b905-d346f6325a29	CT-PET-VI-16	CT Lung 3.0 B31f	59111276	CT			abdomen							112
+d1ef8860-14a9-4cc5-ae9d-190447c2bf78	CT-PET-VI-16	Thorax Insp 2.0 B70f	88140802	CT			chest							167
+0e153bbe-3f11-421d-ad49-cd7bc228c248	CT-PET-VI-16	Thorax Exp 2.0 B70f	88140850	CT			chest							167
+3ae45847-035e-47bc-af8a-7be360730625	CT-PET-VI-16	RespLow 2.0 B30s 80 % Ex - 100 % In	443460314	CT			chest							840
+0a15896b-6f4c-47ab-8e5a-c45ffde8af5a	CT-PET-VI-16	Galligas Lung	33043290	PET										102
+edcf43e5-5ec8-49fa-a020-d677fb43a9ae	CT-PET-VI-17	CT Lung 3.0 B31f	92363198	CT			abdomen							175
+aa3effb0-9d10-44ab-a2d0-5f121452317f	CT-PET-VI-17	Thorax Insp 2.0 B70f	88141518	CT			chest							167
+6da69644-6791-4838-a477-008c79054365	CT-PET-VI-17	Thorax Exp 2.0 B70f	88141690	CT			chest							167
+3d7f5201-9293-4f6e-a3e6-1c9d2aed0549	CT-PET-VI-17	RespLow 2.0 B30s 80 % Ex - 100 % In	443466390	CT			chest							840
+f123bfe8-d81d-4dcf-be71-3fc1d4838413	CT-PET-VI-17	Galligas Lung	51511066	PET										159
+754be646-386c-4973-bc66-4cfaeadf8c7d	CT-PET-VI-18	CT Lung 3.0 B31f	92429328	CT			abdomen							175
+a5c7bbb6-105d-49c2-ba38-9922b02d79d7	CT-PET-VI-18	Thorax Insp 2.0 B70f	88204378	CT			chest							167
+1ef3c757-dfce-4ba2-8f3e-d54ea0a0c7d4	CT-PET-VI-18	Thorax Exp 2.0 B70f	88204536	CT			chest							167
+20e3e8b0-f778-4ddc-9f85-0887de0ac7ac	CT-PET-VI-18	RespLow 2.0 B30s 80 % Ex - 100 % In	443780254	CT			chest							840
+d63820dc-8f1c-461f-98b0-e11a2103ad7d	CT-PET-VI-18	Galligas Lung	51571870	PET										159
+0fa9d3f3-a147-4f73-ba0e-aa02dff8e83f	CT-PET-VI-19	CT Lung 3.0 B31f	92363254	CT			abdomen							175
+a9c1a885-4c97-4a4c-8889-a82f1166040d	CT-PET-VI-19	Thorax Insp 2.0 B70f	88141294	CT			chest							167
+49f3b36c-cb6e-4822-b82b-879dc76abd40	CT-PET-VI-19	Thorax Exp 2.0 B70f	88141604	CT			chest							167
+a788c79c-f924-4b35-9d9f-197abb52a1e6	CT-PET-VI-19	RespLow 2.0 B30s 80 % Ex - 100 % In	443465066	CT			chest							840
+8b97fe4d-277f-4d97-b92f-6a13b3662f5d	CT-PET-VI-19	Galligas Lung	51511072	PET										159
+a52cfb76-7847-485c-8195-5c85f9d47266	CT-PET-VI-20	CT Lung 3.0 B31f	92368440	CT			abdomen							175
+4378e11a-0938-4b5c-9980-6d5222df416c	CT-PET-VI-20	Thorax Insp 2.0 B70f	88146608	CT			chest							167
+3b72a6cd-fed8-4fff-9fcc-480829113eb5	CT-PET-VI-20	Thorax Exp 2.0 B70f	88146428	CT			chest							167
+72db83f5-89a1-48aa-995c-d4a1154e8d80	CT-PET-VI-20	RespLow 2.0 B30s 80 % Ex - 100 % In	443491906	CT			chest							840
+f21ced1a-84aa-4cda-b5f0-3344dd575ac2	CT-PET-VI-20	Galligas Lung	51515866	PET										159

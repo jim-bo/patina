@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "ctpred-sunitinib-pannet"
+version = "idc-v26"
+title = "Pancreatic neuroendocrine tumour CT before sunitinib"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ctpred_sunitinib_pannet"
+citation = "IDC collection CTpred-Sunitinib-panNET, doi:10.7937/spgk-0p94"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 76
+size_bytes = 11849984556
+description = "76 CT scans from 38 patients. IDC collection CTpred-Sunitinib-panNET."
+organs = ["pancreas"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "ctpred_sunitinib_pannet"
+table = "ctpred-sunitinib-pannet.tsv"

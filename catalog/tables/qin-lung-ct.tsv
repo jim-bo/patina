@@ -1,0 +1,49 @@
+# IDC collection qin_lung_ct, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+37760583-2b23-4665-b1bf-0e5da3be00cb	QIN-LSC-0003	THORAX W 3.0 B41 Soft Tissue	68556992	CT			chest							130
+914b95d3-0127-4a8f-a3ca-92a923bc41fb	QIN-LSC-0009	RENAL VEN. 3.0 B30f	79110314	CT			chest							150
+d9f21d54-8770-4fcf-9909-00f04e2de01e	QIN-LSC-0014	THORAX W 3.0 B41 Soft Tissue	57482116	CT			chest							109
+a2a35e66-60e6-469f-bbfd-72786e9f65f1	QIN-LSC-0028	THORAX_W 3.0 B41 Soft Tissue	59058590	CT			chest							112
+002ee2d1-8798-4b5a-a53a-748fb68cfdde	QIN-LSC-0049	THORAX W 3.0 B41 Soft Tissue	58010476	CT			chest							110
+e34ee6ec-3c89-43c1-852f-d9ae7e1a1d58	QIN-LSC-0055	THORAX WO 3.0 B41 Soft Tissue	65913790	CT			chest							125
+e7c65c9f-646e-43af-bf66-2b7fcdd78e77	QIN-LSC-0064	THORAX W 3.0 B41 Soft Tissue	54318366	CT			chest							103
+73612c1a-82a4-418c-9e88-f3b80724835d	QIN-LSC-0088	THORAX_W 3.0 B40f	54838510	CT			chest							104
+a2f9f031-9bdf-44db-87f5-aaa3b669c30c	QIN-LUNG-01-0007	THORAX W 3.0 B41 Soft Tissue	62215134	CT			lung							118
+c494edac-8ebc-40fd-9c76-61ecf79249d5	QIN-LUNG-01-0013	THORAX_W 3.0 B41 Soft Tissue	59579526	CT			lung							113
+60afccde-74c5-4bfd-a65f-df0e06392528	R0004	LUNG	35860468	CT			lung							68
+d14dd00d-f454-437a-8e20-edb8b9c6ab21	R0013	CT series	35341218	CT			lung							67
+2bcb44fe-5af0-4206-baf6-f0496ec42a3c	R0017	THX_W 5.0 B30f	36938946	CT			lung							70
+a7812850-5dda-4cec-8d59-ce954c466342	R0018	CT series	33236300	CT			lung							63
+02df5e2d-ab1d-4f64-8922-a40ca0541f84	R0019	CT series	33236422	CT			lung							63
+7737c9ed-a37d-41e8-be90-306cb4ffef1a	R0022	THORAX_W 4.0 B40f	42233266	CT			lung							80
+aaf01e5b-2bef-4b31-8679-710c3c834238	R0033	ThoraxRoutine 6.0 B40f	35349144	CT			lung							67
+76e52f8a-b75b-453e-8909-d9d09cd25ad6	R0052	CT series	48561648	CT			lung							92
+54f1fdb1-9d78-4cd8-8e09-b51ff0ae0823	R0056	THORAX W 5.0 B41 Soft Tissue	32731136	CT			lung							62
+f550e80f-d5a1-49e0-8f28-5b9ccd28c858	R0064	CT series	33225066	CT			lung							63
+e6300ce2-b3f5-41f1-926e-6e9e46f207ae	R0065	THORAX W 5.0 B41 Soft Tissue	36427138	CT			lung							69
+3fb84623-e4b9-4955-9e1e-315107b8b2a5	R0077	CT series	42724584	CT			lung							81
+a04a01d9-3e6d-4281-af0d-c6599c7f2c77	R0079	CT series	32701032	CT			lung							62
+b55dd3ef-85ab-4bb7-a18e-a7f61f91892c	R0080	CT series	42229228	CT			lung							80
+f5cb8341-21a0-4252-b2e2-2fd3ed3d9cad	R0086	THORAX_W 5.0 B41 Soft Tissue	38541516	CT			lung							73
+8ca2d847-026f-4739-935d-c6387aff58b6	R0098	CT series	46422734	CT			lung							88
+1c7e0f0d-21ad-4683-a322-e2770d61d3a3	R0100	CT series	39567872	CT			lung							75
+e96c76a6-8a57-42f5-b884-6ce15c6991a3	R0102	CT series	39605656	CT			lung							75
+da66d940-6b8a-451d-b02b-05d7fef120d9	R0108	THORAX W 5.0 B41 Soft Tissue	34843088	CT			lung							66
+8fa05c39-d482-4faf-9936-ebc62c60496c	R0117	CT series	41173524	CT			lung							78
+021d0c95-3b2d-490f-9dfa-41c40d81ea60	R0126	CT series	37477910	CT			lung							71
+c3b62d32-7ef3-4e19-ae10-54c3e5d48f9c	R0127	CT series	35868780	CT			lung							68
+46edff69-9c3b-4518-910f-ed46594b07cd	R0144	CHEST	49036800	CT			lung							93
+9ab3fc04-6c77-4ebd-a8c9-126101fa1944	R0146	CT series	45903956	CT			lung							87
+b2836355-5326-43b3-b913-762bbb607ea9	R0150	CT series	40644750	CT			lung							77
+0d6feee2-7bfa-48ff-83e4-75b7123cc355	R0166	THORAX_W 5.0 B41 Soft Tissue	39583362	CT			lung							75
+2ac89e89-66d0-4d9b-b245-0e0470927dbe	R0180	CT series	35874540	CT			lung							68
+3d9c905e-d551-4d47-9a3e-12d9e6c78728	R0182	ThoraxRoutine 6.0 B40f	36420384	CT			lung							69
+f40d7e63-6424-4c1a-a3b1-6f376f3d298c	R0191	THORAX W 4.0 B41 Soft Tissue	40123076	CT			lung							76
+3ea006a1-b6b5-4d9b-b216-20965de72a4a	R0204	THORAX W 4.0 B41 Soft Tissue	48569100	CT			lung							92
+0016b874-819a-4cb2-bd27-2e7c2b9c8a25	R0223	CT series	89936326	CT			lung							170
+3b6cb185-c748-4f47-8d6d-5ddd6070c557	R0238	CT series	35334594	CT			lung							67
+b5b7bf56-ceb4-43fd-9ebe-2a83cc42bd09	R0259	CT series	30599348	CT			lung							58
+b51fd233-6e57-4054-9751-c695b07fa1eb	R0263	ThoraxC+ 5.0 B40f	32707160	CT			lung							62
+068aa4f2-9dbe-4450-8938-78e47b95de60	R0267	CT series	36394858	CT			lung							69
+e96e280e-c646-49c5-8b11-03f4984e95db	R0273	THORAX_W 5.0 B41 Soft Tissue	32733938	CT			lung							62
+9fbdf262-06f6-4a69-bb5a-b97bedfea652	R0274	CT series	39061962	CT			lung							74

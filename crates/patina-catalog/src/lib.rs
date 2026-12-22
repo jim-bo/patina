@@ -34,7 +34,9 @@ pub mod table;
 pub mod cli;
 
 pub use apply::{Ctl, layers_onto, views_onto};
-pub use fetch::{FetchOutcome, bytes_needed, check_space, destination, fetch, free_space};
+pub use fetch::{
+    FetchOutcome, bytes_needed, check_space, destination, fetch, fetch_unless, free_space,
+};
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
@@ -45,41 +47,11 @@ pub use table::{SlideTable, resolve_table, table};
 /// The catalog format version this crate reads.
 pub const SCHEMA: u32 = 1;
 
-/// The entries in this repository's `catalog/` folder, compiled in.
-const BUILTIN: &[(&str, &str)] = &[
-    (
-        "camelyon16.toml",
-        include_str!("../../../catalog/camelyon16.toml"),
-    ),
-    (
-        "cmb-pca.toml",
-        include_str!("../../../catalog/cmb-pca.toml"),
-    ),
-    (
-        "cptac-coad.toml",
-        include_str!("../../../catalog/cptac-coad.toml"),
-    ),
-    (
-        "cptac-ov.toml",
-        include_str!("../../../catalog/cptac-ov.toml"),
-    ),
-    (
-        "orion-crc.toml",
-        include_str!("../../../catalog/orion-crc.toml"),
-    ),
-    (
-        "tcga-chol.toml",
-        include_str!("../../../catalog/tcga-chol.toml"),
-    ),
-    (
-        "tcga-dlbc.toml",
-        include_str!("../../../catalog/tcga-dlbc.toml"),
-    ),
-    (
-        "tcga-uvm.toml",
-        include_str!("../../../catalog/tcga-uvm.toml"),
-    ),
-];
+/// This repository's `catalog/` folder, compiled in by `build.rs`: the
+/// entries, and their slide tables gzipped.
+mod compiled {
+    include!(concat!(env!("OUT_DIR"), "/builtin.rs"));
+}
 
 /// One dataset.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -109,6 +81,9 @@ pub struct Entry {
     /// Slide count and total size from the last resolve, for the list.
     #[serde(default)]
     pub slides: u64,
+    /// CT, MR and PET scans (DICOM series), beside or instead of slides.
+    #[serde(default)]
+    pub scans: u64,
     #[serde(default)]
     pub size_bytes: u64,
     #[serde(default)]
@@ -206,6 +181,7 @@ fn loadable() -> String {
 /// The words an entry's `contents` may use.
 pub const CONTENTS: &[&str] = &[
     "slides",
+    "scans",
     "region-annotations",
     "cell-labels",
     "cell-outlines",
@@ -341,6 +317,19 @@ impl Entry {
         Ok(())
     }
 
+    /// What the dataset holds, for people: "782 slides, 787 scans".
+    pub fn count_text(&self) -> String {
+        let n = |n: u64, one: &str| match n {
+            1 => format!("1 {one}"),
+            n => format!("{} {one}s", thousands(n)),
+        };
+        match (self.slides, self.scans) {
+            (s, 0) => n(s, "slide"),
+            (0, c) => n(c, "scan"),
+            (s, c) => format!("{}, {}", n(s, "slide"), n(c, "scan")),
+        }
+    }
+
     /// The source as a URL prefix, such as `s3://camelyon-dataset/CAMELYON16/`.
     pub fn source_url(&self) -> String {
         match self.source.adapter.as_str() {
@@ -367,6 +356,7 @@ impl Entry {
             "modalities": self.modalities,
             "stains": self.stains,
             "slides": self.slides,
+            "scans": self.scans,
             "size_bytes": self.size_bytes,
             "source": self.source_url(),
             "homepage": self.homepage,
@@ -380,6 +370,19 @@ impl Entry {
     }
 }
 
+/// `25503` as `25,503`.
+pub fn thousands(n: u64) -> String {
+    let d = n.to_string();
+    let mut out = String::new();
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// The knowledge base page for a dataset id (`Entry::kb`).
 pub fn kb_url(kb: &str) -> String {
     format!("https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/datasets/{kb}.md")
@@ -387,7 +390,7 @@ pub fn kb_url(kb: &str) -> String {
 
 /// The built-in catalog: this repository's `catalog/` folder.
 pub fn builtin() -> Vec<Entry> {
-    BUILTIN
+    compiled::ENTRIES
         .iter()
         .map(|(name, text)| {
             Entry::parse(text).unwrap_or_else(|e| panic!("catalog/{name} does not parse: {e}"))

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "gtex"
+version = "idc-v26"
+title = "GTEx: normal tissue from 40 body sites"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=gtex"
+citation = "IDC collection GTEx, doi:10.5281/zenodo.11099099"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 25503
+scans = 0
+size_bytes = 8554686417234
+description = "25,503 slides from 971 subjects. Not cancer: tissue from deceased donors, a reference for what normal looks like. IDC collection GTEx."
+organs = ["soft tissue", "esophagus", "blood vessel", "skin", "colon", "brain", "nerve", "stomach", "thyroid", "breast", "lymph node", "pancreas", "lung", "small intestine", "heart", "adrenal gland", "liver", "kidney", "prostate", "testis", "vagina", "ovary", "head and neck", "uterus", "bladder", "cervix", "fallopian tube"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "gtex"
+table = "gtex.tsv"

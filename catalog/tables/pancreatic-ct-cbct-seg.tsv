@@ -1,0 +1,202 @@
+# IDC collection pancreatic_ct_cbct_seg, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+44f2ccdf-99a6-4e42-9072-75151457d367	Pancreas-CT-CB_001	CT series	48997226	CT			abdomen							93
+01a74caa-a9e3-497d-9c25-28833e86654e	Pancreas-CT-CB_001	CT series	49000938	CT			abdomen							93
+df13ec10-95ce-4f61-869b-d32666a03c37	Pancreas-CT-CB_001	PANCREAS DI, iDose (3)	70579828	CT			chest							134
+15e54d8d-5d7d-4852-9430-77375ec5c3a5	Pancreas-CT-CB_001	Aligned CB07	70602134	CT			abdomen							134
+2883abbf-4de0-4afa-9b41-c4290849a1b2	Pancreas-CT-CB_001	Aligned resampled CB02	70603434	CT			abdomen							134
+1e1fdae5-3994-4922-a772-3ed2fb956f14	Pancreas-CT-CB_002	CT series	46370080	CT			abdomen							88
+a78cf8de-0e6d-4321-9d84-dd4ff103af6a	Pancreas-CT-CB_002	CT series	46366390	CT			abdomen							88
+3b547bcc-6c52-491d-bd3f-b32e576cfede	Pancreas-CT-CB_002	DIBH, iDose (3)	120091456	CT			chest							228
+bceea1a4-6897-47a1-8e39-ed65cc658f76	Pancreas-CT-CB_002	Aligned CBCT01	120128450	CT			abdomen							228
+cf8c1a4c-5d1e-40c4-8f29-e151d8e1f7bb	Pancreas-CT-CB_002	Aligned CT	120127498	CT			abdomen							228
+c4baa1c6-b89b-4ca5-ba4c-87e540a07d2d	Pancreas-CT-CB_003	DI	48977358	CT			abdomen							93
+dedd7e86-83b9-4f02-af1e-e13e8e90ef9d	Pancreas-CT-CB_003	CT series	46373448	CT			abdomen							88
+3533d3a4-0792-4ab3-adf9-b1db14de8fa9	Pancreas-CT-CB_003	CT series	46364478	CT			abdomen							88
+73218d06-91d5-441b-9869-093c6ed0aa75	Pancreas-CT-CB_003	Aligned CT	48997868	CT			abdomen							93
+beeef37e-9658-49cf-bb8f-36e3a2e4f2ae	Pancreas-CT-CB_003	Aligned CT	48997840	CT			abdomen							93
+a4e2e7b3-afd2-4de1-9382-0ef2d6098cdb	Pancreas-CT-CB_004	DIBH1	102170760	CT			abdomen							194
+4b7c55ef-eae3-4d55-b8c5-ea249cff1f08	Pancreas-CT-CB_004	CT series	46364788	CT			abdomen							88
+e7053683-5b95-4acc-8256-09adde8be0b4	Pancreas-CT-CB_004	CT series	46364866	CT			abdomen							88
+1eb8939b-47fd-4288-bcd6-60ae9fa8c396	Pancreas-CT-CB_004	Aligned CT - test1	102211954	CT			abdomen							194
+670765f2-ee9d-426b-a9b9-2363c5944c96	Pancreas-CT-CB_004	Aligned CT - test1	102212330	CT			abdomen							194
+3afcfde9-c059-49ad-aef9-395cfa6e10b0	Pancreas-CT-CB_005	CT series	49003170	CT			abdomen							93
+66837823-20ba-410a-a918-e8b8197be385	Pancreas-CT-CB_005	CT series	46368516	CT			abdomen							88
+57d60b69-21c8-44cb-9a15-aa5befd7f693	Pancreas-CT-CB_005	ABDOMEN DI1, iDose (3)	56358298	CT			chest							107
+26bd86e1-fc53-4c1d-9aca-49e99e8ab821	Pancreas-CT-CB_005	Aligned CT - test1	56376464	CT			abdomen							107
+caf8fba6-65b0-43f2-9386-cda08f7f6f99	Pancreas-CT-CB_005	Aligned CT - test1	56376460	CT			abdomen							107
+410e0393-a8af-4e15-a557-d3ba615fec16	Pancreas-CT-CB_006	CT series	49000610	CT			abdomen							93
+4e2b4295-70e2-4c4c-92f5-7a6d9e15e8ee	Pancreas-CT-CB_006	CT series	48997422	CT			abdomen							93
+8887de95-dd3e-4c00-b8bb-f01d70c1c40d	Pancreas-CT-CB_006	Extended FOV, PANCREAS DI, iDose (3)	60046900	CT			chest							114
+5eb669cc-36fb-4bb4-abd7-1f8ebce58e7e	Pancreas-CT-CB_006	Aligned CT - test1	60064898	CT			abdomen							114
+ce1e19f1-ac74-4d71-8820-fd105017dac7	Pancreas-CT-CB_006	Aligned CT - test1	60064870	CT			abdomen							114
+cced2861-12d7-4f56-995b-c0612efcccd3	Pancreas-CT-CB_007	CT series	46365240	CT			abdomen							88
+db99a542-03a8-4c02-b7b8-fd93e2a63237	Pancreas-CT-CB_007	CT series	48997478	CT			abdomen							93
+4ed83db4-b165-42b1-8ef4-1c7d969be5e2	Pancreas-CT-CB_007	Extended FOV, Abdomen DI 1, iDose (3)	72163026	CT			abdomen							137
+6c5e47da-79b6-4d2b-8a57-e008a785c47c	Pancreas-CT-CB_007	Aligned CBCT	72183008	CT			abdomen							137
+be922789-95a9-4aa3-a0cc-255819e13e49	Pancreas-CT-CB_007	Aligned CBCT	72182766	CT			abdomen							137
+d51b1869-3dea-4232-8a81-7bf3249b3b62	Pancreas-CT-CB_008	CT series	48999698	CT			abdomen							93
+e1088716-b369-4dc5-bec6-85dee9510100	Pancreas-CT-CB_008	CT series	49001012	CT			abdomen							93
+b3f74736-637d-4530-ac5a-72fa58c87d29	Pancreas-CT-CB_008	Abdomen DI 1, iDose (3)	71633178	CT			abdomen							136
+e33c0b20-c9d9-41d9-98c4-99dd2a6bbcae	Pancreas-CT-CB_008	Aligned CT - test1	71653942	CT			abdomen							136
+fab4dd0a-abde-4e31-9bc7-ac3f7c66686c	Pancreas-CT-CB_008	Aligned CT - test2	71653590	CT			abdomen							136
+306e904b-d4a4-4f26-9b07-f1c7d1128699	Pancreas-CT-CB_009	CT series	49003560	CT			abdomen							93
+b1a9e916-6baa-4c19-aa9c-624657728954	Pancreas-CT-CB_009	CT series	49003612	CT			abdomen							93
+8d7db16b-4643-42d3-bfa8-557e7b5acfef	Pancreas-CT-CB_009	Abdomen DI 1, iDose (3)	76374318	CT			abdomen							145
+b71d6fc2-fc54-42ba-b381-a317f52c28c8	Pancreas-CT-CB_009	Aligned CT - test1	76398684	CT			abdomen							145
+b78c13c3-db2e-4b2a-bf50-846c3515868c	Pancreas-CT-CB_009	Aligned CT - test3	76398696	CT			abdomen							145
+2e509501-f25a-4233-96df-ec08fc4bcd80	Pancreas-CT-CB_010	CT series	48999156	CT			abdomen							93
+4aba029e-2b07-4a73-bc84-a11bbef1a0d2	Pancreas-CT-CB_010	CT series	49007454	CT			abdomen							93
+fe623453-bfe3-493e-82a3-5553cd8c5928	Pancreas-CT-CB_010	O-MAR, DI1, iDose (3)	60576820	CT			chest							115
+3b35f826-f762-445c-af40-5f650b5bd952	Pancreas-CT-CB_010	Aligned CT - test1	60592028	CT			abdomen							115
+ab7d9089-2e12-49c7-a054-94d3e8d8415f	Pancreas-CT-CB_010	Aligned CT - test1	60591774	CT			abdomen							115
+a7b695ff-3803-436c-a145-eaccdee9f461	Pancreas-CT-CB_011	CT series	49009136	CT			abdomen							93
+e8f37d1b-33d2-47b5-843a-cc6fcabebe61	Pancreas-CT-CB_011	CT series	48999766	CT			abdomen							93
+6691143a-6d3b-4b17-8c40-677dfae723a1	Pancreas-CT-CB_011	Abdomen DI 1, iDose (3)	130626064	CT			abdomen							248
+85590c08-2f75-4749-8052-dfa84db9591b	Pancreas-CT-CB_011	Aligned CT - test1	130667786	CT			abdomen							248
+358c2258-854b-49cc-884b-937fcc670fc8	Pancreas-CT-CB_011	Aligned CT test3	130667274	CT			abdomen							248
+f0bbdacd-eeee-4fb5-a640-5bcee30dcf48	Pancreas-CT-CB_012	CT series	49003256	CT			abdomen							93
+da051245-bd03-4848-a088-70fd57c8dc8a	Pancreas-CT-CB_012	CT series	49008324	CT			abdomen							93
+3838125a-b722-4851-9042-e296beb51f69	Pancreas-CT-CB_012	DI1, iDose (3)	58990284	CT			chest							112
+823b0865-942a-493d-8961-54e219f6aae1	Pancreas-CT-CB_012	Aligned CT - test1	59010690	CT			abdomen							112
+eaff5ef2-2864-4193-b2a0-7d761faa5860	Pancreas-CT-CB_012	Aligned CT - test1	59010686	CT			abdomen							112
+8b783f17-cf2b-4177-9289-e18c5142f41a	Pancreas-CT-CB_013	CT series	48999118	CT			abdomen							93
+d9637160-36ba-4632-b36b-2dddfb6c595d	Pancreas-CT-CB_013	CT series	48999314	CT			abdomen							93
+b3680999-f5f1-4b16-80b8-70f8767aead8	Pancreas-CT-CB_013	Extended FOV, PANCREAS DI 1, iDose (3)	55306720	CT			chest							105
+387fcdaa-79a3-48f7-9cbd-61696b86f345	Pancreas-CT-CB_013	Aligned CT - test1	55322712	CT			abdomen							105
+a53f7989-87d5-4cfd-b34d-5693c6501ee7	Pancreas-CT-CB_013	Aligned CT - test1	55322708	CT			abdomen							105
+af10e9ca-59f0-4a05-b29b-09622c152752	Pancreas-CT-CB_014	CT series	49003286	CT			abdomen							93
+b33aff74-bd11-460b-a93f-a4095cfde5c2	Pancreas-CT-CB_014	DI	38971872	CT			abdomen							74
+315ef230-4152-4ed8-9f04-e35b9e583617	Pancreas-CT-CB_014	CT series	49008602	CT			abdomen							93
+9d09f05b-d455-45f7-9cd2-8b5140b45dac	Pancreas-CT-CB_014	Aligned CT - test1	38988436	CT			abdomen							74
+97ca4892-69ba-49d8-991a-da5829a52f64	Pancreas-CT-CB_014	Aligned CT - test1	38988444	CT			abdomen							74
+a6407d8f-0610-46ce-a01a-b3703a0d30de	Pancreas-CT-CB_015	CT series	48999686	CT			abdomen							93
+b00c7254-50f9-4245-91fb-8a86d69be04f	Pancreas-CT-CB_015	CT series	48999398	CT			abdomen							93
+891b6a5e-15bc-4450-ad76-39afc8d86879	Pancreas-CT-CB_015	DI1, iDose (3)	89011758	CT			chest							169
+4e989094-0b7e-4d0a-b44e-5b4bc75e7490	Pancreas-CT-CB_015	Aligned CT - test1	89044032	CT			abdomen							169
+0b48c412-fc24-48db-9c7b-9dc32c347ae0	Pancreas-CT-CB_015	Aligned CT - test1	89044012	CT			abdomen							169
+dba85999-19e6-4c7b-8aee-1ad2c937a7ad	Pancreas-CT-CB_016	CT series	49002254	CT			abdomen							93
+aaf62a9a-2096-4a75-b990-31f346349b03	Pancreas-CT-CB_016	CT series	42130152	CT			abdomen							80
+e9f3c635-c981-4f66-855e-7dd5f7b93ce5	Pancreas-CT-CB_016	CT series	48999046	CT			abdomen							93
+520b80bb-267e-4ec7-8042-b7f12ba2faaa	Pancreas-CT-CB_016	Aligned CT - test1	42149664	CT			abdomen							80
+98f7fea7-e4b0-4133-8817-d6244073961c	Pancreas-CT-CB_016	Aligned CT - test1	42149652	CT			abdomen							80
+ae5465b4-86f4-439f-8b5d-178335eac0cc	Pancreas-CT-CB_017	DI	36338494	CT			abdomen							69
+67479c2c-6300-4fc7-9f9a-f2afc6c7805d	Pancreas-CT-CB_017	CT series	49002718	CT			abdomen							93
+b33a5d6e-ccc5-466d-b90e-b5c0d7843f44	Pancreas-CT-CB_017	CT series	48999366	CT			abdomen							93
+4e07262f-f1b8-4e70-9e37-7f57be86057d	Pancreas-CT-CB_017	Aligned CT - test1	36353946	CT			abdomen							69
+566bddf3-fa0a-48ba-bd63-b320a11bba9f	Pancreas-CT-CB_017	Aligned CT - test1	36353808	CT			abdomen							69
+52b2e77c-a9aa-44cb-a2d7-63488c3569f8	Pancreas-CT-CB_018	CT series	49000972	CT			abdomen							93
+d41b85aa-c7df-419f-9178-7b7ef3fe782e	Pancreas-CT-CB_018	CT series	49001556	CT			abdomen							93
+ab99c5c8-5b54-47ab-8bad-d72fe9480f47	Pancreas-CT-CB_018	Extended FOV, LT CW DIBH, iDose (3)	83749982	CT			chest							159
+11d49fcb-adde-460f-a1af-32a0bb0ce730	Pancreas-CT-CB_018	Aligned CT - test1	83775096	CT			abdomen							159
+64cbb690-613a-415b-9c95-48e66b61cc00	Pancreas-CT-CB_018	Aligned CT - test1	83774826	CT			abdomen							159
+48a0dcf9-15af-43bd-a737-a0d55d6011c9	Pancreas-CT-CB_019	CT series	49001388	CT			abdomen							93
+95bb1521-b195-44a6-938c-ca3dc54b1bff	Pancreas-CT-CB_019	CT series	49001372	CT			abdomen							93
+c42b19f2-b63c-4064-8525-2f121c23f9d3	Pancreas-CT-CB_019	Abdomen DI 1, iDose (3)	84274130	CT			abdomen							160
+0989afaa-4baa-40c3-8609-c79184b55ebc	Pancreas-CT-CB_019	Aligned CT - test1	84301070	CT			abdomen							160
+e0a765fa-ce6e-4888-8fbe-efe1459df317	Pancreas-CT-CB_019	Aligned CT - test1	84301014	CT			abdomen							160
+a8635f30-9013-476f-b8fa-63d4f0d55e69	Pancreas-CT-CB_020	CT series	49001178	CT			abdomen							93
+eaf2be9f-eb1b-4795-8ede-6cdfcf32c0a8	Pancreas-CT-CB_020	CT series	48997656	CT			abdomen							93
+c8ffb1e9-fae0-40bc-b73e-7ccb6f029cba	Pancreas-CT-CB_020	ABDOMEN DI 1, iDose (3)	48457842	CT			chest							92
+e654cafc-2b36-4690-bad5-d83ddc6d1a5c	Pancreas-CT-CB_020	Aligned CT - test1	48473596	CT			abdomen							92
+d88d0f76-a798-44cc-a83e-10bf1c35f417	Pancreas-CT-CB_020	Aligned CT - test1	48473592	CT			abdomen							92
+9068cf00-5b92-4385-86f8-6ccad8139ec3	Pancreas-CT-CB_021	CT series	48999564	CT			abdomen							93
+91a5aeba-888b-49c5-b656-7f48e840240d	Pancreas-CT-CB_021	CT series	49008514	CT			abdomen							93
+8a7d8b45-2072-4357-958d-dd8e857bf025	Pancreas-CT-CB_021	DI2, iDose (3)	68470582	CT			chest							130
+fcd51297-5924-4fd8-b79d-2f22b15b3505	Pancreas-CT-CB_021	Aligned CT - test2	68495082	CT			abdomen							130
+8120b677-b5e3-4393-ae70-b3a3c08fc269	Pancreas-CT-CB_021	Aligned CT - test1	68495110	CT			abdomen							130
+4a221b39-c166-4976-99ce-8bd966bb3a80	Pancreas-CT-CB_022	CT series	46365326	CT			abdomen							88
+a6f52ccb-1556-4a1f-9423-7085d6d3214f	Pancreas-CT-CB_022	CT series	46365072	CT			abdomen							88
+31a1e683-adb6-41eb-9346-776c77a8646a	Pancreas-CT-CB_022	Extended FOV, 50% Linear, iDose (4)	82169212	CT			chest							156
+a9ad8ccd-ee0f-4a81-b28e-0503208009e0	Pancreas-CT-CB_022	Aligned CT - test1	82189434	CT			abdomen							156
+a14eb936-100b-4ce4-b611-f47d13f644d8	Pancreas-CT-CB_022	Aligned CT - test1	82189766	CT			abdomen							156
+940a9aa3-6c3d-4c83-8fc6-d64103f824cf	Pancreas-CT-CB_023	CT series	49010480	CT			abdomen							93
+a5e1097a-6270-4d42-9056-2a0aa8d0eb7b	Pancreas-CT-CB_023	CT series	49006962	CT			abdomen							93
+a65a0ac3-35ed-4699-b938-f022559b6b9d	Pancreas-CT-CB_023	Extended FOV, O-MAR, PANCREAS DI 1, iDose (3)	62160142	CT			chest							118
+5d58b438-c2e2-496d-8258-8c81242ef6d4	Pancreas-CT-CB_023	Aligned CT - test1	62171294	CT			abdomen							118
+8c20532e-244c-4b07-85c6-f5b9f4fa675c	Pancreas-CT-CB_023	Aligned CT - test1	62171306	CT			abdomen							118
+91b1059d-6244-435e-ace4-991e7156f27e	Pancreas-CT-CB_024	CT series	49009000	CT			abdomen							93
+9f48da97-c634-4f2e-b718-aa8465c8e35f	Pancreas-CT-CB_024	CT series	48999476	CT			abdomen							93
+63bd9c32-30e8-40ed-bb3c-bb594c964b09	Pancreas-CT-CB_024	Abdomen DI 1, iDose (3)	83748040	CT			abdomen							159
+71b76111-b84e-4dac-8522-d2409ec9de19	Pancreas-CT-CB_024	Aligned CT - test1	83773232	CT			abdomen							159
+15c382f8-2576-487e-887a-742d4a4ab388	Pancreas-CT-CB_024	Aligned CT - test1	83773224	CT			abdomen							159
+7b01d666-9d08-40dd-a741-de850b23b9eb	Pancreas-CT-CB_025	CT series	48999620	CT			abdomen							93
+b330b6ef-8996-4f83-8c37-eece867e7c86	Pancreas-CT-CB_025	CT series	49002836	CT			abdomen							93
+61f902ac-0145-4053-b061-dae77443462c	Pancreas-CT-CB_025	DI1, iDose (3)	57936374	CT			chest							110
+4f619394-1c51-4485-bff7-bc730453fbb9	Pancreas-CT-CB_025	Aligned CT - test1	57954630	CT			abdomen							110
+07ba743e-6a04-4dc8-b6a2-3bc4ba36cf53	Pancreas-CT-CB_025	Aligned CT - test1	57954442	CT			abdomen							110
+051bdd0e-e5a1-4c51-ba58-e4df9c54fd3f	Pancreas-CT-CB_026	CT series	48999688	CT			abdomen							93
+a2ec6381-99c0-422c-8b8b-32d7e44210ec	Pancreas-CT-CB_026	CT series	49009346	CT			abdomen							93
+4cb182d7-d308-4f17-826f-9906b382afb6	Pancreas-CT-CB_026	DI1, iDose (3)	75843500	CT			chest							144
+7d503638-c872-48de-b64e-23391d0a202f	Pancreas-CT-CB_026	Aligned CT - test1	75868586	CT			abdomen							144
+012f6d86-8f8d-456e-8c7d-5cf88a9e3be1	Pancreas-CT-CB_026	Aligned CT - test1	75868590	CT			abdomen							144
+62a1044b-6517-4a6b-91d5-1f8373cae828	Pancreas-CT-CB_027	CT series	48997098	CT			abdomen							93
+cee57498-455e-4b3d-b683-2e10e9638046	Pancreas-CT-CB_027	CT series	49000658	CT			abdomen							93
+35be5456-c889-4a28-9248-dcbd3b01aa8d	Pancreas-CT-CB_027	DIBH2	53199574	CT			abdomen							101
+1e2d3c55-0df5-40dd-bcc8-b1eb3a8c1695	Pancreas-CT-CB_027	Aligned CT - test1	53213506	CT			abdomen							101
+31d4a6d3-9677-4b17-a440-10ebd1981cd1	Pancreas-CT-CB_027	Aligned CT - test1	53213502	CT			abdomen							101
+5decfdf4-785d-4139-92a2-88afd97d2740	Pancreas-CT-CB_028	CT series	49002938	CT			abdomen							93
+97aa5732-fbbe-42f3-b58b-b70cc51612a1	Pancreas-CT-CB_028	DI	43710994	CT			abdomen							83
+a770a673-ee55-428f-8f37-3ecacb985fc0	Pancreas-CT-CB_028	CT series	49002934	CT			abdomen							93
+f4745280-9645-4568-944a-329b5c5dc71e	Pancreas-CT-CB_028	Aligned CT - test1	43728466	CT			abdomen							83
+154d4c51-f084-4a9e-a247-d6a1d99759f3	Pancreas-CT-CB_028	Aligned CT - test1	43728296	CT			abdomen							83
+b35de5b9-d5ac-49b3-afe0-7fe0d51ef1b8	Pancreas-CT-CB_029	CT series	48999414	CT			abdomen							93
+4d84c91d-234f-4ca3-99ae-96a72fbadcd7	Pancreas-CT-CB_029	CT series	49003016	CT			abdomen							93
+733e32b7-d2de-449f-85cd-5abf10aec3d2	Pancreas-CT-CB_029	CTBH1	68474638	CT			abdomen							130
+68c00861-0a0e-4782-bff4-a9e4169ef4dd	Pancreas-CT-CB_029	Aligned CT - test1	68492606	CT			abdomen							130
+e3c8d5aa-2c7e-4f03-bafb-24e664bc213a	Pancreas-CT-CB_029	Aligned CT - test1	68492854	CT			abdomen							130
+c8d4dd38-5965-455e-b5a3-41d2b4a680de	Pancreas-CT-CB_030	DI	49504780	CT			abdomen							94
+ef984863-54ed-453c-a2d6-f7f09b9ddb2f	Pancreas-CT-CB_030	CT series	49000360	CT			abdomen							93
+220c6ffa-cfdf-419d-b82f-e0a02f8c40fa	Pancreas-CT-CB_030	CT series	49001850	CT			abdomen							93
+a25f35e5-96a0-431c-a33c-ceaae15b69b8	Pancreas-CT-CB_030	Aligned CT - test1	49524160	CT			abdomen							94
+a73dc003-d63f-40df-a5dd-110fa7fd6a3e	Pancreas-CT-CB_030	Aligned CT - test1	49524164	CT			abdomen							94
+44730e7a-7bff-4744-8e93-9a971ff90101	Pancreas-CT-CB_031	CT series	49003310	CT			abdomen							93
+ac063d71-76c7-4bca-9805-cd56907fa6db	Pancreas-CT-CB_031	CT series	49000626	CT			abdomen							93
+f22dc984-7843-4629-9a89-19850ecc57a6	Pancreas-CT-CB_031	DIBH, iDose (3)	53196386	CT			chest							101
+fd1a708f-845f-4086-883d-710765457139	Pancreas-CT-CB_031	Aligned CT - test1	53215172	CT			abdomen							101
+ea5cd13a-33e9-4b09-b4c2-50098590fa13	Pancreas-CT-CB_031	Aligned CT - test1	53215168	CT			abdomen							101
+a9ee9598-d1dc-478e-9a27-f9411d2851fd	Pancreas-CT-CB_032	CT series	49001578	CT			abdomen							93
+56d341e5-8b9c-4b21-a991-6c9ff69a12fc	Pancreas-CT-CB_032	CT series	49001104	CT			abdomen							93
+48dc23ad-b5e4-4915-bb4d-108d9388d022	Pancreas-CT-CB_032	DIBH, iDose (3)	66364094	CT			chest							126
+41466c25-6fec-4320-b89c-94de39095908	Pancreas-CT-CB_032	Aligned CT	66386750	CT			abdomen							126
+f8143fa3-e7e4-4753-b986-346261217fed	Pancreas-CT-CB_032	Aligned CT - test1	66387802	CT			abdomen							126
+9ba2a2f9-42cd-4997-9c2f-823d80c08d2e	Pancreas-CT-CB_033	DIBH1	108491872	CT			abdomen							206
+588b1efe-a1a4-46d9-9e61-e61720aaffa2	Pancreas-CT-CB_033	CT series	46373774	CT			abdomen							88
+aa388db3-46fe-4589-9347-e6cf0926e534	Pancreas-CT-CB_033	CT series	46373002	CT			abdomen							88
+f0683981-e803-4bf9-9cb9-29fa9d42b106	Pancreas-CT-CB_033	Aligned CT - test1	108531450	CT			abdomen							206
+c8671d6a-6e68-4af4-a64a-5fc14fa5f194	Pancreas-CT-CB_033	Aligned CT - test1	108530990	CT			abdomen							206
+0b717e84-7f46-4dad-ad0f-4795429fa7a4	Pancreas-CT-CB_034	CT series	19029280	CT			abdomen							64
+a5f261f4-27cc-470d-b58d-ec5f39d6c25d	Pancreas-CT-CB_034	CT series	19029408	CT			abdomen							64
+34e1b977-8eeb-490e-93f3-9a4dc366a3e5	Pancreas-CT-CB_034	O-MAR, DI1	87957824	CT			abdomen							167
+624295e5-8e2b-405f-8df5-c510eca26275	Pancreas-CT-CB_034	Aligned CT - test1	87985218	CT			abdomen							167
+cc3f92eb-9ec2-421f-98a3-ca43e8d7c21a	Pancreas-CT-CB_034	Aligned CT - test1	87985210	CT			abdomen							167
+fab42951-cf5a-421f-9187-c86cd5666b98	Pancreas-CT-CB_035	CT series	97427170	CT			abdomen							185
+102468ae-d042-42f3-94f8-1cc77a8658e3	Pancreas-CT-CB_035	CT series	46367478	CT			abdomen							88
+574a5733-5772-44fd-973a-e612883ec713	Pancreas-CT-CB_035	CT series	46364654	CT			abdomen							88
+156e2e1e-b9ef-42bb-983b-74b219237425	Pancreas-CT-CB_035	Aligned CT - test1	97471622	CT			abdomen							185
+6cb3939a-aa12-4722-aa92-2b1fe2ee77fb	Pancreas-CT-CB_035	Aligned CT - test1	97471618	CT			abdomen							185
+7c8d4a73-05d2-43f4-a378-add4b3e2bb14	Pancreas-CT-CB_036	DI_1_ISO	50559034	CT			abdomen							96
+98699fb3-037f-4d41-9db0-f122d74b5377	Pancreas-CT-CB_036	CT series	46362506	CT			abdomen							88
+e897d8c3-2936-4b42-99f0-7a27f1dbaa43	Pancreas-CT-CB_036	CT series	46365870	CT			abdomen							88
+3fef7b47-977a-4361-bf89-d9eace9afa3b	Pancreas-CT-CB_036	Aligned CT - test1	50579572	CT			abdomen							96
+424d3b76-77b3-40eb-b6dd-9bc2b1601925	Pancreas-CT-CB_036	Aligned CT - test1	50579624	CT			abdomen							96
+d03b9745-5eae-43f7-9c07-318f8ec41fa2	Pancreas-CT-CB_037	CT series	46364898	CT			abdomen							88
+fbe7eebe-3fe2-4e34-a370-e3b9810458e8	Pancreas-CT-CB_037	DI	141142164	CT			abdomen							268
+e7e96467-d66a-43e3-97cb-f6072da81bd3	Pancreas-CT-CB_037	CT series	46364520	CT			abdomen							88
+77be5038-f06d-4420-9f47-d64c83628013	Pancreas-CT-CB_037	Aligned CT - test1	141196334	CT			abdomen							268
+9b55bbdc-c561-446f-b588-eae789fe7f3a	Pancreas-CT-CB_037	Aligned CT - test1	141196918	CT			abdomen							268
+ef19b6e6-16d6-4f60-ab96-6c2180139c22	Pancreas-CT-CB_038	DI	46871186	CT			abdomen							89
+3599bc98-dbef-4d50-b7d2-3e49b1cef15d	Pancreas-CT-CB_038	CT series	48999314	CT			abdomen							93
+4dc945d0-76e7-454d-87ef-b21a409a15dd	Pancreas-CT-CB_038	CT series	48999418	CT			abdomen							93
+be7eb8c2-ac08-4859-83ce-05b39b996ce9	Pancreas-CT-CB_038	Aligned CT - test1	46891710	CT			abdomen							89
+b9b44bc0-7e5d-4a9c-af5e-e1796df17e1e	Pancreas-CT-CB_038	Aligned CT - test1	46891528	CT			abdomen							89
+5cee2861-0fc6-4113-9615-424b8cc44a43	Pancreas-CT-CB_039	CT series	19029672	CT			abdomen							64
+b47987fa-c8cc-4eb2-b164-89052d4a9be1	Pancreas-CT-CB_039	CT series	19029694	CT			abdomen							64
+65c1cfbb-4f3e-42aa-88ae-f88b902fa9fe	Pancreas-CT-CB_039	PANCREAS DIBH, iDose (3)	126411644	CT			chest							240
+553e3e3a-e15a-4f8a-810c-22e6852146d8	Pancreas-CT-CB_039	Aligned CT - test1	126449766	CT			abdomen							240
+5354999b-b074-4e68-9fac-999894ee4ac5	Pancreas-CT-CB_039	Aligned CT - test1	126449826	CT			abdomen							240
+3b2d990b-e14d-4c9c-a3e0-3eb579945a62	Pancreas-CT-CB_040	CT series	48999422	CT			abdomen							93
+87ba14aa-733f-4ad8-a53d-fa7cd64d5a7b	Pancreas-CT-CB_040	CT series	48999394	CT			abdomen							93
+ab4e4cd7-fd02-4961-9bd6-e64edb25750b	Pancreas-CT-CB_040	DIBH, 1 iDose (3)	126409878	CT			chest							240
+c1e072a5-3fb0-424f-9a01-48c9e2ea4ef4	Pancreas-CT-CB_040	Aligned CT - test1	126446390	CT			abdomen							240
+59a45468-3764-4625-b52e-09676dc80759	Pancreas-CT-CB_040	Aligned CT - test1	126445890	CT			abdomen							240

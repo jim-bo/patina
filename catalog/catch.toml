@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "catch"
+version = "idc-v26"
+title = "CATCH: canine skin tumours"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=catch"
+citation = "IDC collection CATCH, doi:10.5281/zenodo.18526942"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 350
+scans = 0
+size_bytes = 570748006716
+description = "350 slides from 282 subjects. Dogs, not people: seven tumour types. IDC collection CATCH."
+organs = ["skin"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "catch"
+table = "catch.tsv"

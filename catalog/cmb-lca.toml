@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-lca"
+version = "idc-v26"
+title = "CMB-LCA: lung cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_lca"
+citation = "IDC collection CMB-LCA, doi:10.5281/zenodo.13993776, doi:10.7937/3cx3-s132"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E", "IHC"]
+slides = 234
+scans = 2255
+size_bytes = 330565666820
+description = "234 slides from 159 patients. 2,255 CT, MR and PET scans from 124 patients. 107 patients have both slides and scans. IDC collection CMB-LCA."
+organs = ["lung"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_lca"
+table = "cmb-lca.tsv"

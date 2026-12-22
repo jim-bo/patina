@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "spine-mets-ct-seg"
+version = "idc-v26"
+title = "Spine metastases CT"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=spine_mets_ct_seg"
+citation = "IDC collection Spine-Mets-CT-SEG, doi:10.7937/kh36-ds04"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 55
+size_bytes = 18724898228
+description = "55 CT scans from 55 patients. IDC collection Spine-Mets-CT-SEG."
+organs = ["bone"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "spine_mets_ct_seg"
+table = "spine-mets-ct-seg.tsv"

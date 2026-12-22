@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-hnscc"
+version = "idc-v26"
+title = "CPTAC-HNSCC: head and neck cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_hnscc"
+citation = "IDC collection CPTAC-HNSCC, doi:10.5281/zenodo.12666803"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 390
+scans = 0
+size_bytes = 111422180436
+description = "390 slides from 112 patients. IDC collection CPTAC-HNSCC."
+organs = ["head and neck"]
+contents = ["slides"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_hnscc"
+table = "cptac-hnscc.tsv"

@@ -16,15 +16,23 @@
 //! kept next to the source's block cache, so the walk happens once per file.
 //!
 //! Supported: explicit and implicit VR little endian datasets; JPEG
-//! baseline, JPEG 2000 and uncompressed 8-bit RGB or monochrome frames; one
-//! focal plane and optical path (the first). Local DICOM folders open with
+//! baseline, JPEG 2000 and uncompressed frames, 8-bit RGB or 8- and 16-bit
+//! monochrome; one focal plane (the first). Local DICOM folders open with
 //! wsi-rs; this reader is for streaming.
+//!
+//! Multiplexed imaging keeps one monochrome instance per marker and level,
+//! told apart by their optical path. Those become the channels of one slide.
+//! Such a series can hold tens of gigabytes, so there a file's frames are
+//! only looked up once its channel is shown.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex};
 
 use async_trait::async_trait;
-use patina_core::{Channels, LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource};
+use patina_core::{
+    ChannelInfo, Channels, LevelInfo, PatinaError, PixelType, Result, SlideInfo, Tile, TileData,
+    TileKey, TileSource,
+};
 
 use crate::source::ByteSource;
 
@@ -279,6 +287,14 @@ struct Instance {
     /// JPEG 2000 frames hold YCbCr that the codestream does not convert.
     ybr_j2k: bool,
     samples: u32,
+    /// Bits stored per sample: 8 or 16.
+    bits: u32,
+    /// The optical path's identifier and description (the marker, in
+    /// multiplexed imaging).
+    path: String,
+    path_name: Option<String>,
+    /// Instance Number: the order the maker wrote the files in.
+    number: u64,
     tile_w: u32,
     tile_h: u32,
     width: u64,
@@ -371,9 +387,12 @@ impl Instance {
         let samples = us(&ds, (0x0028, 0x0002)).unwrap_or(1);
         let pi = text(&ds, (0x0028, 0x0004)).unwrap_or_default();
         let bits = us(&ds, (0x0028, 0x0100)).unwrap_or(8);
-        if bits != 8 {
-            return Err(unsupported(format!("{bits} bits per sample")));
+        if bits != 8 && !(bits == 16 && samples == 1) {
+            return Err(unsupported(format!(
+                "{bits} bits per sample, {samples} samples"
+            )));
         }
+        let optical = items(&ds, (0x0048, 0x0105)).first();
         let tile_h = us(&ds, (0x0028, 0x0010)).ok_or_else(|| bad("no Rows"))?;
         let tile_w = us(&ds, (0x0028, 0x0011)).ok_or_else(|| bad("no Columns"))?;
         let frames = int_string(&ds, (0x0028, 0x0008)).unwrap_or(1);
@@ -435,6 +454,14 @@ impl Instance {
             rgb_jpeg: pi == "RGB",
             ybr_j2k: pi.starts_with("YBR_FULL"),
             samples,
+            bits,
+            path: optical
+                .and_then(|o| text(o, (0x0048, 0x0106)))
+                .unwrap_or_default(),
+            path_name: optical
+                .and_then(|o| text(o, (0x0048, 0x0107)))
+                .filter(|s| !s.is_empty()),
+            number: int_string(&ds, (0x0020, 0x0013)).unwrap_or(0),
             tile_w,
             tile_h,
             width,
@@ -450,7 +477,12 @@ impl Instance {
     }
 
     fn frame_bytes(&self) -> u64 {
-        u64::from(self.tile_w) * u64::from(self.tile_h) * u64::from(self.samples)
+        u64::from(self.tile_w) * u64::from(self.tile_h) * self.pixel_bytes() as u64
+    }
+
+    /// Bytes per decoded pixel.
+    fn pixel_bytes(&self) -> usize {
+        (self.samples * self.bits / 8) as usize
     }
 
     fn tiles_across(&self) -> u64 {
@@ -792,16 +824,148 @@ fn frame_index(src: &Arc<dyn ByteSource>, inst: &Instance) -> Result<(Arc<FrameI
 // ---------------------------------------------------------------------------
 // The slide.
 
+/// One instance and where its frames are.
 struct Level {
     src: Arc<dyn ByteSource>,
     inst: Instance,
     index: Arc<FrameIndex>,
+    /// The frames have to be walked, and nobody has asked for one yet.
+    unwalked: std::sync::atomic::AtomicBool,
+}
+
+impl Level {
+    /// `needs_walk` says whether the caller has to start the frame walk.
+    fn open(src: Arc<dyn ByteSource>, inst: Instance) -> Result<(Self, bool)> {
+        let (index, needs_walk) = frame_index(&src, &inst)?;
+        let level = Self {
+            src,
+            inst,
+            index,
+            unwalked: false.into(),
+        };
+        Ok((level, needs_walk))
+    }
+
+    fn walk_job(&self) -> Walk {
+        (self.src.clone(), self.inst.clone(), self.index.clone())
+    }
+}
+
+type Walk = (Arc<dyn ByteSource>, Instance, Arc<FrameIndex>);
+
+/// Find the frames of these instances in the background, in order.
+fn start_walks(walks: Vec<Walk>) -> Result<()> {
+    if walks.is_empty() {
+        return Ok(());
+    }
+    std::thread::Builder::new()
+        .name("dicom-frames".into())
+        .spawn(move || {
+            for (src, inst, index) in walks {
+                match walk(src.as_ref(), inst.data_start, inst.frames, &index) {
+                    Ok(()) => {
+                        save_side(src.as_ref(), &index.snapshot());
+                        index.finish(None);
+                    }
+                    Err(e) => index.finish(Some(e.to_string())),
+                }
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| bad(format!("cannot start the frame walk: {e}")))
+}
+
+/// Pixel spacing above this (20 µm) is not a microscope's: some converters
+/// write the image's width in its place.
+const MAX_MM_PER_PX: f64 = 0.02;
+
+/// The pyramid: for each size, largest first, one instance per channel (in
+/// the same order at every size). `None` for the names when the slide is a
+/// plain picture.
+type Pyramid = (Vec<Vec<File>>, Option<Vec<ChannelInfo>>);
+
+/// One instance and the file it is in.
+type File = (Arc<dyn ByteSource>, Instance);
+
+/// Sort the volume instances into levels and channels.
+fn pyramid(mut volumes: Vec<File>) -> Pyramid {
+    volumes.sort_by_key(|v| (std::cmp::Reverse(v.1.width), v.1.number));
+    let base = volumes[0].1.clone();
+    // A small level may be one frame cut to its own size.
+    let same_tiles = |i: &Instance| {
+        (i.tile_w == base.tile_w && i.tile_h == base.tile_h)
+            || (i.tiles_across() == 1
+                && i.tiles_down() == 1
+                && i.tile_w <= base.tile_w
+                && i.tile_h <= base.tile_h)
+    };
+    // The channels are the optical paths of the largest size.
+    let mut paths: Vec<(String, Option<String>)> = Vec::new();
+    if base.samples == 1 {
+        for (_, i) in &volumes {
+            if i.width == base.width
+                && i.height == base.height
+                && i.samples == 1
+                && i.bits == base.bits
+                && !paths.iter().any(|(p, _)| *p == i.path)
+            {
+                paths.push((i.path.clone(), i.path_name.clone()));
+            }
+        }
+    }
+    if paths.len() < 2 && base.bits == 8 {
+        // One picture: one instance per size (other focal planes or optical
+        // paths are left out).
+        let mut seen = std::collections::HashSet::new();
+        volumes.retain(|(_, i)| {
+            i.samples == base.samples
+                && i.bits == base.bits
+                && same_tiles(i)
+                && seen.insert(i.width)
+        });
+        return (volumes.into_iter().map(|v| vec![v]).collect(), None);
+    }
+    let mut levels: Vec<Vec<Option<File>>> = Vec::new();
+    let mut sizes: Vec<(u64, u64)> = Vec::new();
+    for (src, i) in volumes {
+        let Some(c) = paths.iter().position(|(p, _)| *p == i.path) else {
+            continue;
+        };
+        if i.samples != 1 || i.bits != base.bits || !same_tiles(&i) {
+            continue;
+        }
+        let size = (i.width, i.height);
+        let l = sizes.iter().position(|s| *s == size).unwrap_or_else(|| {
+            sizes.push(size);
+            levels.push((0..paths.len()).map(|_| None).collect());
+            sizes.len() - 1
+        });
+        if levels[l][c].is_none() {
+            levels[l][c] = Some((src, i));
+        }
+    }
+    // A size that lacks a channel cannot stand in for the whole slide.
+    let levels = levels
+        .into_iter()
+        .filter_map(|l| l.into_iter().collect::<Option<Vec<_>>>())
+        .collect();
+    let names = paths
+        .into_iter()
+        .enumerate()
+        .map(|(n, (_, name))| ChannelInfo {
+            name: name.unwrap_or_else(|| format!("Channel {}", n + 1)),
+            ..Default::default()
+        })
+        .collect();
+    (levels, Some(names))
 }
 
 /// A DICOM WSI series as a [`TileSource`].
 pub struct DicomSlide {
     info: SlideInfo,
-    levels: Vec<Level>,
+    /// Levels, largest first; each holds one instance per channel (one in
+    /// all for a plain picture).
+    levels: Vec<Vec<Level>>,
     associated: Vec<(String, Level)>,
 }
 
@@ -813,20 +977,21 @@ impl DicomSlide {
         if sources.is_empty() {
             return Err(bad(format!("{name}: no DICOM files")));
         }
-        // Headers in parallel: each is a request or two.
-        let parsed: Vec<Result<Instance>> = std::thread::scope(|s| {
-            let handles: Vec<_> = sources
-                .iter()
-                .map(|src| s.spawn(move || Instance::read(src.as_ref())))
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| {
+        // Headers in parallel: each is a request or two. A multiplexed
+        // series can have hundreds of files.
+        let mut parsed: Vec<Result<Instance>> = Vec::with_capacity(sources.len());
+        for some in sources.chunks(crate::OPEN_AT_ONCE) {
+            std::thread::scope(|s| {
+                let handles: Vec<_> = some
+                    .iter()
+                    .map(|src| s.spawn(move || Instance::read(src.as_ref())))
+                    .collect();
+                parsed.extend(handles.into_iter().map(|h| {
                     h.join()
                         .unwrap_or_else(|_| Err(bad("header reader panicked")))
-                })
-                .collect()
-        });
+                }));
+            });
+        }
         let mut volumes: Vec<(Arc<dyn ByteSource>, Instance)> = Vec::new();
         let mut assoc: Vec<(String, Arc<dyn ByteSource>, Instance)> = Vec::new();
         let mut first_err = None;
@@ -846,73 +1011,82 @@ impl DicomSlide {
         if volumes.is_empty() {
             return Err(first_err.unwrap_or_else(|| bad(format!("{name}: no pyramid levels"))));
         }
-        volumes.sort_by_key(|v| std::cmp::Reverse(v.1.width));
-        // One instance per size (other focal planes or optical paths are
-        // left out), and the base level's tile size for all.
-        let (tw, th) = (volumes[0].1.tile_w, volumes[0].1.tile_h);
-        if tw != th {
+        let (sorted, names) = pyramid(volumes);
+        let Some(base) = sorted.first().map(|l| l[0].1.clone()) else {
+            return Err(bad(format!("{name}: no complete pyramid level")));
+        };
+        // An image in one frame is its own only tile, whatever its shape.
+        let tile_size = if sorted.iter().flatten().all(|(_, i)| i.frames == 1) {
+            base.tile_w.max(base.tile_h)
+        } else if base.tile_w == base.tile_h {
+            base.tile_w
+        } else {
             return Err(unsupported(format!(
-                "{tw}x{th} tiles (Patina needs square tiles)"
+                "{}x{} tiles (Patina needs square tiles)",
+                base.tile_w, base.tile_h
             )));
-        }
-        let mut seen = std::collections::HashSet::new();
-        volumes.retain(|(_, i)| i.tile_w == tw && i.tile_h == th && seen.insert(i.width));
-        let base_w = volumes[0].1.width as f64;
+        };
         let mut levels = Vec::new();
         let mut walks = Vec::new();
-        for (src, inst) in volumes {
-            let (index, needs_walk) = frame_index(&src, &inst)?;
-            if needs_walk {
-                walks.push((src.clone(), inst.clone(), index.clone()));
+        for planes in sorted {
+            let mut level = Vec::with_capacity(planes.len());
+            for (src, inst) in planes {
+                let (mut l, needs_walk) = Level::open(src, inst)?;
+                if needs_walk && names.is_some() {
+                    l.unwalked = true.into();
+                } else if needs_walk {
+                    walks.push(l.walk_job());
+                }
+                level.push(l);
             }
-            levels.push(Level { src, inst, index });
+            levels.push(level);
         }
         let mut associated = Vec::new();
         for (n, src, inst) in assoc {
-            if associated.iter().any(|(a, _): &(String, Level)| *a == n) || inst.frames != 1 {
+            if associated.iter().any(|(a, _): &(String, Level)| *a == n)
+                || inst.frames != 1
+                || inst.bits != 8
+            {
                 continue;
             }
-            let (index, needs_walk) = frame_index(&src, &inst)?;
+            let (l, needs_walk) = Level::open(src, inst)?;
             if needs_walk {
-                walks.push((src.clone(), inst.clone(), index.clone()));
+                walks.push(l.walk_job());
             }
-            associated.push((n, Level { src, inst, index }));
+            associated.push((n, l));
         }
         // Smallest first: the overview levels are ready almost at once.
         walks.sort_by_key(|(s, _, _)| s.len());
-        if !walks.is_empty() {
-            std::thread::Builder::new()
-                .name("dicom-frames".into())
-                .spawn(move || {
-                    for (src, inst, index) in walks {
-                        let r = walk(src.as_ref(), inst.data_start, inst.frames, &index);
-                        match r {
-                            Ok(()) => {
-                                save_side(src.as_ref(), &index.snapshot());
-                                index.finish(None);
-                            }
-                            Err(e) => index.finish(Some(e.to_string())),
-                        }
-                    }
-                })
-                .map_err(|e| bad(format!("cannot start the frame walk: {e}")))?;
-        }
-        let base = &levels[0].inst;
+        start_walks(walks)?;
+        let base_w = base.width as f64;
         let info = SlideInfo {
             name: name.to_owned(),
             levels: levels
                 .iter()
                 .map(|l| LevelInfo {
-                    width: l.inst.width,
-                    height: l.inst.height,
-                    downsample: base_w / l.inst.width as f64,
+                    width: l[0].inst.width,
+                    height: l[0].inst.height,
+                    downsample: base_w / l[0].inst.width as f64,
                 })
                 .collect(),
-            tile_size: tw,
-            microns_per_pixel: base.mm_per_px.map(|mm| mm * 1000.0),
+            tile_size,
+            microns_per_pixel: base
+                .mm_per_px
+                .filter(|mm| *mm <= MAX_MM_PER_PX)
+                .map(|mm| mm * 1000.0),
             vendor: base.manufacturer.clone().or_else(|| Some("DICOM".into())),
             associated: associated.iter().map(|(n, _)| n.clone()).collect(),
-            channels: Channels::default(),
+            channels: match names {
+                None => Channels::Rgb,
+                Some(channels) => Channels::Multi {
+                    pixel_type: if base.bits == 16 {
+                        PixelType::U16
+                    } else {
+                        PixelType::U8
+                    },
+                    channels,
+                },
+            },
         };
         Ok(Self {
             info,
@@ -921,7 +1095,13 @@ impl DicomSlide {
         })
     }
 
-    fn decode(level: &Level, frame: u64) -> Result<(Vec<u8>, u32, u32)> {
+    fn decode(level: &Level, frame: u64) -> Result<Vec<u8>> {
+        if level
+            .unwalked
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+        {
+            start_walks(vec![level.walk_job()])?;
+        }
         let (off, len) = level.index.get(frame)?;
         let raw = level.src.read_at(off, len as usize)?;
         let i = &level.inst;
@@ -929,12 +1109,91 @@ impl DicomSlide {
         let px: Vec<u8> = match i.codec {
             Codec::Native => raw,
             Codec::Jpeg => decode_jpeg(raw, i.samples, i.rgb_jpeg)?.0,
-            Codec::J2k => decode_j2k(&raw, i.samples, i.ybr_j2k)?,
+            Codec::J2k => decode_j2k(&raw, i)?,
         };
-        if px.len() < w * h * i.samples as usize {
+        if px.len() < w * h * i.pixel_bytes() {
             return Err(bad(format!("frame {frame} decoded short")));
         }
-        Ok((px, i.tile_w, i.tile_h))
+        Ok(px)
+    }
+
+    fn level(&self, key: TileKey) -> Result<&[Level]> {
+        let level = self
+            .levels
+            .get(key.level as usize)
+            .ok_or_else(|| PatinaError::NotFound(format!("level {}", key.level)))?;
+        let i = &level[0].inst;
+        if key.col >= i.tiles_across() || key.row >= i.tiles_down() {
+            return Err(PatinaError::NotFound(format!(
+                "tile {},{} of level {}",
+                key.col, key.row, key.level
+            )));
+        }
+        Ok(level)
+    }
+
+    /// Size of tile `key` in pixels, cropped at the slide's edge.
+    fn tile_extent(&self, key: TileKey, i: &Instance) -> (usize, usize) {
+        let w = u64::from(i.tile_w).min(i.width - key.col * u64::from(i.tile_w));
+        let h = u64::from(i.tile_h).min(i.height - key.row * u64::from(i.tile_h));
+        (w as usize, h as usize)
+    }
+
+    /// One channel's samples for tile `key`, little-endian.
+    fn plane(&self, key: TileKey, level: &Level) -> Result<Vec<u8>> {
+        let i = &level.inst;
+        let (w, h) = self.tile_extent(key, i);
+        let n = i.pixel_bytes();
+        let Some(frame) = i.frame_at(key.col, key.row) else {
+            return Ok(vec![0; w * h * n]);
+        };
+        let px = Self::decode(level, frame)?;
+        let stride = i.tile_w as usize * n;
+        let mut out = Vec::with_capacity(w * h * n);
+        for row in px.chunks_exact(stride).take(h) {
+            out.extend_from_slice(&row[..w * n]);
+        }
+        Ok(out)
+    }
+
+    /// Tile `key` with only `channels`, read side by side.
+    fn planes(&self, key: TileKey, pixel_type: PixelType, channels: &[u32]) -> Result<Tile> {
+        let level = self.level(key)?;
+        let wanted = channels
+            .iter()
+            .map(|c| {
+                level
+                    .get(*c as usize)
+                    .ok_or_else(|| PatinaError::NotFound(format!("channel {c}")))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let planes = if let [one] = wanted[..] {
+            vec![self.plane(key, one)?]
+        } else {
+            std::thread::scope(|s| {
+                let reads: Vec<_> = wanted
+                    .iter()
+                    .map(|l| s.spawn(move || self.plane(key, l)))
+                    .collect();
+                reads
+                    .into_iter()
+                    .map(|r| {
+                        r.join()
+                            .unwrap_or_else(|_| Err(bad("tile reader panicked")))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            })?
+        };
+        let (w, h) = self.tile_extent(key, &level[0].inst);
+        Ok(Tile {
+            width: w as u32,
+            height: h as u32,
+            data: TileData::Channels {
+                pixel_type,
+                channels: channels.to_vec(),
+                planes,
+            },
+        })
     }
 }
 
@@ -967,21 +1226,21 @@ fn decode_jpeg(mut data: Vec<u8>, samples: u32, rgb: bool) -> Result<(Vec<u8>, u
 /// Decode a JPEG 2000 frame to RGB or grey samples. With photometric
 /// `YBR_FULL*` the samples are YCbCr; unless the codestream applies its own
 /// colour transform they are turned into RGB here.
-fn decode_j2k(raw: &[u8], samples: u32, ybr: bool) -> Result<Vec<u8>> {
+fn decode_j2k(raw: &[u8], inst: &Instance) -> Result<Vec<u8>> {
     let mut dec = j2k::J2kDecoder::new(raw).map_err(|e| bad(format!("JPEG 2000: {e}")))?;
     let (w, h) = {
         let info = dec.info();
         (info.dimensions.0 as usize, info.dimensions.1 as usize)
     };
-    let (fmt, n) = if samples == 1 {
-        (j2k_core::PixelFormat::Gray8, 1)
-    } else {
-        (j2k_core::PixelFormat::Rgb8, 3)
+    let (fmt, n) = match (inst.samples, inst.bits) {
+        (1, 16) => (j2k_core::PixelFormat::Gray16, 2),
+        (1, _) => (j2k_core::PixelFormat::Gray8, 1),
+        _ => (j2k_core::PixelFormat::Rgb8, 3),
     };
     let mut px = vec![0u8; w * h * n];
     dec.decode_into(&mut px, w * n, fmt)
         .map_err(|e| bad(format!("JPEG 2000: {e}")))?;
-    if n == 3 && ybr && !crate::tiff::codestream_mct(raw) {
+    if n == 3 && inst.ybr_j2k && !crate::tiff::codestream_mct(raw) {
         crate::tiff::ycbcr_to_rgb(&mut px);
     }
     Ok(px)
@@ -1013,30 +1272,34 @@ impl TileSource for DicomSlide {
     }
 
     async fn tile(&self, key: TileKey) -> Result<Tile> {
-        let level = self
-            .levels
-            .get(key.level as usize)
-            .ok_or_else(|| PatinaError::NotFound(format!("level {}", key.level)))?;
-        let i = &level.inst;
-        if key.col >= i.tiles_across() || key.row >= i.tiles_down() {
-            return Err(PatinaError::NotFound(format!(
-                "tile {},{} of level {}",
-                key.col, key.row, key.level
-            )));
+        if let Channels::Multi {
+            pixel_type,
+            channels,
+        } = &self.info.channels
+        {
+            let all: Vec<u32> = (0..channels.len() as u32).collect();
+            return self.planes(key, *pixel_type, &all);
         }
-        let ts = u64::from(self.info.tile_size);
-        let w = ts.min(i.width - key.col * ts) as usize;
-        let h = ts.min(i.height - key.row * ts) as usize;
+        let level = &self.level(key)?[0];
+        let i = &level.inst;
+        let (w, h) = self.tile_extent(key, i);
         let Some(frame) = i.frame_at(key.col, key.row) else {
             // A sparse level with no frame here: empty glass.
             return Ok(Tile::rgba(w as u32, h as u32, vec![255; w * h * 4]));
         };
-        let (px, tw, _) = Self::decode(level, frame)?;
+        let px = Self::decode(level, frame)?;
         Ok(Tile::rgba(
             w as u32,
             h as u32,
-            to_rgba(&px, i.samples, tw as usize, w, h),
+            to_rgba(&px, i.samples, i.tile_w as usize, w, h),
         ))
+    }
+
+    async fn tile_channels(&self, key: TileKey, channels: &[u32]) -> Result<Tile> {
+        match &self.info.channels {
+            Channels::Multi { pixel_type, .. } => self.planes(key, *pixel_type, channels),
+            Channels::Rgb => self.tile(key).await,
+        }
     }
 
     async fn associated(&self, name: &str) -> Result<Tile> {
@@ -1051,11 +1314,7 @@ impl TileSource for DicomSlide {
         let (px, w, h) = match i.codec {
             Codec::Native => (raw, i.tile_w as usize, i.tile_h as usize),
             Codec::Jpeg => decode_jpeg(raw, i.samples, i.rgb_jpeg)?,
-            Codec::J2k => (
-                decode_j2k(&raw, i.samples, i.ybr_j2k)?,
-                i.tile_w as usize,
-                i.tile_h as usize,
-            ),
+            Codec::J2k => (decode_j2k(&raw, i)?, i.tile_w as usize, i.tile_h as usize),
         };
         let (w, h) = (w.min(i.width as usize), h.min(i.height as usize));
         Ok(Tile::rgba(
@@ -1080,6 +1339,19 @@ mod tests {
         size: (u32, u32),
         tile: u32,
         frames: &[Vec<u8>],
+    ) -> Vec<u8> {
+        instance_of(ts, kind, size, tile, frames, None)
+    }
+
+    /// Like [`instance`]; with `marker` (path identifier, name) a 16-bit
+    /// monochrome one for that optical path.
+    fn instance_of(
+        ts: &str,
+        kind: &str,
+        size: (u32, u32),
+        tile: u32,
+        frames: &[Vec<u8>],
+        marker: Option<(&str, &str)>,
     ) -> Vec<u8> {
         fn el(out: &mut Vec<u8>, g: u16, e: u16, vr: &[u8; 2], v: &[u8]) {
             out.extend_from_slice(&g.to_le_bytes());
@@ -1129,8 +1401,12 @@ mod tests {
         );
         el(&mut out, 0x0008, 0x0070, b"LO", &pad("Patina test"));
         el(&mut out, 0x0020, 0x9311, b"CS", &pad("TILED_FULL"));
-        el(&mut out, 0x0028, 0x0002, b"US", &3u16.to_le_bytes());
-        el(&mut out, 0x0028, 0x0004, b"CS", &pad("RGB"));
+        let (samples, pi, bits) = match marker {
+            None => (3u16, "RGB", 8u16),
+            Some(_) => (1, "MONOCHROME2", 16),
+        };
+        el(&mut out, 0x0028, 0x0002, b"US", &samples.to_le_bytes());
+        el(&mut out, 0x0028, 0x0004, b"CS", &pad(pi));
         el(
             &mut out,
             0x0028,
@@ -1152,9 +1428,19 @@ mod tests {
             b"US",
             &(tile as u16).to_le_bytes(),
         );
-        el(&mut out, 0x0028, 0x0100, b"US", &8u16.to_le_bytes());
+        el(&mut out, 0x0028, 0x0100, b"US", &bits.to_le_bytes());
         el(&mut out, 0x0048, 0x0006, b"UL", &size.0.to_le_bytes());
         el(&mut out, 0x0048, 0x0007, b"UL", &size.1.to_le_bytes());
+        if let Some((id, name)) = marker {
+            let mut path = Vec::new();
+            el(&mut path, 0x0048, 0x0106, b"SH", &pad(id));
+            el(&mut path, 0x0048, 0x0107, b"ST", &pad(name));
+            let mut item = vec![0xFE, 0xFF, 0x00, 0xE0];
+            item.extend_from_slice(&(path.len() as u32).to_le_bytes());
+            item.extend_from_slice(&path);
+            el(&mut out, 0x0048, 0x0105, b"SQ", &item);
+            el(&mut out, 0x0020, 0x0013, b"IS", &pad(id));
+        }
         // Shared functional groups > pixel measures > pixel spacing, as
         // undefined-length sequences and items.
         let mut spacing = Vec::new();
@@ -1252,6 +1538,58 @@ mod tests {
         assert_eq!(&px[..4], &[200, 10, 200, 255]);
         let l = pollster::block_on(s.associated("label")).unwrap();
         assert_eq!((l.width, l.height), (8, 8));
+    }
+
+    #[test]
+    fn one_file_per_marker_becomes_channels() {
+        let flat16 = |v: u16| v.to_le_bytes().repeat(64);
+        let file = |size, frames: &[Vec<u8>], id, name| {
+            instance_of(TS_EXPLICIT, "VOLUME", size, 8, frames, Some((id, name)))
+        };
+        // 12 x 8 in two tiles, and a 6 x 4 level; CD8 comes first in the
+        // folder but second by number.
+        let cd8 = file((12, 8), &[flat16(5000), flat16(6000)], "2", "CD8");
+        let dna = file((12, 8), &[flat16(100), flat16(200)], "1", "DNA");
+        let cd8_low = file((6, 4), &[flat16(5500)], "2", "CD8");
+        let dna_low = file((6, 4), &[flat16(150)], "1", "DNA");
+        // A size only one marker has is not a level.
+        let stray = file((3, 2), &[flat16(1)], "1", "DNA");
+        let s = DicomSlide::open_sources(
+            "series",
+            vec![
+                src("a.dcm", cd8),
+                src("b.dcm", stray),
+                src("c.dcm", dna_low),
+                src("d.dcm", dna),
+                src("e.dcm", cd8_low),
+            ],
+        )
+        .unwrap();
+        let info = s.info();
+        assert_eq!(info.levels.len(), 2);
+        let Channels::Multi {
+            pixel_type,
+            channels,
+        } = &info.channels
+        else {
+            panic!("{:?}", info.channels)
+        };
+        assert_eq!(*pixel_type, PixelType::U16);
+        let names: Vec<_> = channels.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["DNA", "CD8"]);
+        let first = |t: &Tile, plane: usize| {
+            let TileData::Channels { planes, .. } = &t.data else {
+                panic!()
+            };
+            assert_eq!(planes[plane].len(), (t.width * t.height * 2) as usize);
+            u16::from_le_bytes([planes[plane][0], planes[plane][1]])
+        };
+        let t = pollster::block_on(s.tile(TileKey::new(0, 1, 0))).unwrap();
+        assert_eq!((t.width, t.height), (4, 8));
+        assert_eq!((first(&t, 0), first(&t, 1)), (200, 6000));
+        let t = pollster::block_on(s.tile_channels(TileKey::new(1, 0, 0), &[1])).unwrap();
+        assert_eq!((t.width, t.height, first(&t, 0)), (6, 4, 5500));
+        assert!(pollster::block_on(s.tile_channels(TileKey::new(0, 0, 0), &[2])).is_err());
     }
 
     #[test]

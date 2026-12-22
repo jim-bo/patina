@@ -1,0 +1,44 @@
+# Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+schema = 1
+id = "reg-2026"
+version = "2026.1"
+title = "REG2026: slides with pathology reports, seven organs"
+homepage = "https://reg2026.grand-challenge.org/"
+citation = "REG2026 challenge, https://reg2026.grand-challenge.org"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 11570
+size_bytes = 2480168459419
+description = "Slides at 20x with short pathology reports (one JSON file for the whole set). Cancers, precancers and benign tissue from seven organs."
+organs = []
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "reg-challenge-dataset"
+region = "ap-northeast-2"
+prefix = "reg-2026/"
+anonymous = true
+
+[[files]]
+match = "train/{case:PIT_\\d+_\\d+}_{n:\\d+}.tiff"
+role = "slide"
+case = "{case}"
+slide = "{case}_{n}"
+dataset = "Training"
+stain = "H&E"
+
+[[files]]
+match = "test1/{case:PIT_\\d+}.tiff"
+role = "slide"
+case = "{case}"
+slide = "{case}"
+dataset = "Test"
+stain = "H&E"
+
+[[files]]
+match = "{name}.json"
+role = "sidecar"

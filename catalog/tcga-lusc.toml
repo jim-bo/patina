@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-lusc"
+version = "idc-v26"
+title = "TCGA-LUSC: lung squamous cell carcinoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_lusc"
+citation = "IDC collection TCGA-LUSC, doi:10.5281/zenodo.12690008, doi:10.7937/k9/tcia.2016.tygkkfmq"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "PET"]
+stains = ["H&E"]
+slides = 1612
+scans = 206
+size_bytes = 639776360210
+description = "1,612 slides from 504 patients. 206 CT and PET scans from 37 patients. 37 patients have both slides and scans. IDC collection TCGA-LUSC."
+organs = ["lung"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_lusc"
+table = "tcga-lusc.tsv"

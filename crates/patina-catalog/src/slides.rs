@@ -27,6 +27,7 @@ const HIDDEN: &[&str] = &[
     "dataset",
     "stain",
     "series_uid",
+    "bucket",
 ];
 
 /// One slide and its fields.
@@ -60,7 +61,7 @@ pub fn slide_rows<'a>(entry: &Entry, lock: &'a Lock) -> Vec<SlideRow<'a>> {
         .unwrap_or_default();
     lock.rows
         .iter()
-        .filter(|r| r.role == "slide")
+        .filter(|r| matches!(r.role.as_str(), "slide" | "series"))
         .map(|r| {
             let mut fields = vec![
                 ("case".to_owned(), r.case.clone()),
@@ -216,15 +217,15 @@ fn split_quoted(text: &str) -> Vec<String> {
     out
 }
 
-/// Fields worth offering as choices: those with 2 to 12 different values
-/// among `rows` (or one value left blank on some), with counts, most
+/// Fields worth offering as choices: those with 2 to 60 different values
+/// among `rows` (or one value left blank on some; 12 for numbers), with counts, most
 /// common first. Names, sizes and dimensions are left out.
 pub fn slide_facets(rows: &[SlideRow<'_>]) -> Vec<(String, Vec<(String, usize)>)> {
     let mut by: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     let mut order: Vec<&str> = Vec::new();
     for r in rows {
         for (k, v) in &r.fields {
-            if ["case", "slide", "size", "width", "height"].contains(&k.as_str()) {
+            if ["case", "slide", "size", "width", "height", "images"].contains(&k.as_str()) {
                 continue;
             }
             if !by.contains_key(k.as_str()) {
@@ -238,7 +239,11 @@ pub fn slide_facets(rows: &[SlideRow<'_>]) -> Vec<(String, Vec<(String, usize)>)
         .filter_map(|k| {
             let vals = &by[k];
             let named = vals.keys().filter(|v| !v.is_empty()).count();
-            let useful = (2..=12).contains(&vals.len()) && named > 0;
+            let numbers = vals
+                .keys()
+                .all(|v| v.is_empty() || v.parse::<f64>().is_ok());
+            let most = if numbers { 12 } else { 60 };
+            let useful = (2..=most).contains(&vals.len()) && named > 0;
             useful.then(|| {
                 let mut v: Vec<(String, usize)> = vals
                     .iter()

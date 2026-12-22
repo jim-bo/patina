@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-kirc"
+version = "idc-v26"
+title = "TCGA-KIRC: clear cell kidney cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kirc"
+citation = "IDC collection TCGA-KIRC, doi:10.5281/zenodo.12689952, doi:10.7937/k9/tcia.2016.v6pbvtdr"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR"]
+stains = ["H&E"]
+slides = 2173
+scans = 2213
+size_bytes = 921582920914
+description = "2,173 slides from 537 patients. 2,213 CT and MR scans from 267 patients. 267 patients have both slides and scans. IDC collection TCGA-KIRC."
+organs = ["kidney"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_kirc"
+table = "tcga-kirc.tsv"

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "ccg-cupp"
+version = "idc-v26"
+title = "CCG-CUPP: cancers of unknown primary"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ccg_cupp"
+citation = "IDC collection CCG-CUPP, doi:10.5281/zenodo.19680800"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 291
+scans = 0
+size_bytes = 432777237854
+description = "291 slides from 272 patients. IDC collection CCG-CUPP."
+organs = ["lymph node", "head and neck", "lung", "bone", "liver", "brain", "soft tissue", "pleura", "small intestine", "ovary", "uterus"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "ccg_cupp"
+table = "ccg-cupp.tsv"

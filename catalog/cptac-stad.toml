@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-stad"
+version = "idc-v26"
+title = "CPTAC-STAD: stomach adenocarcinoma CT"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_stad"
+citation = "IDC collection CPTAC-STAD, doi:10.7937/jw9a-8k71"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 93
+size_bytes = 20811692530
+description = "93 CT scans from 19 patients. IDC collection CPTAC-STAD."
+organs = ["stomach"]
+contents = ["scans"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_stad"
+table = "cptac-stad.tsv"

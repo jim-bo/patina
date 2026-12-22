@@ -1,0 +1,31 @@
+# Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+schema = 1
+id = "cobra-bcc"
+version = "2026-12-22"
+title = "COBRA: basal cell carcinoma and other skin biopsies"
+homepage = "https://daangeijs.github.io/cobra/"
+citation = "COBRA, https://github.com/daangeijs/cobra"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 5147
+size_bytes = 211233375550
+description = "Skin biopsies, about half with basal cell carcinoma, at 0.5 µm per pixel. Labels are in the COBRA repository on GitHub."
+organs = ["skin"]
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "cobra-pathology"
+region = "us-west-2"
+prefix = "packages/bcc/images/"
+anonymous = true
+
+[[files]]
+match = "{name}.tif"
+role = "slide"
+case = "{name}"
+slide = "{name}"
+stain = "H&E"
