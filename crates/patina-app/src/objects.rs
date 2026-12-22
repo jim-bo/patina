@@ -1221,7 +1221,7 @@ pub fn register(r: &mut Registry) {
                 "min": {"type": "number", "description": "Display minimum, in the image's own units (0-65535 for 16-bit)."},
                 "max": {"type": "number", "description": "Display maximum, in the image's own units."},
                 "gamma": {"type": "number", "description": "Per-channel gamma (1 = linear)."},
-                "range": {"type": "string", "enum": ["auto", "min-max", "full"], "description": "Set min and max from a preset instead: auto saturates 0.1% at each end."}
+                "range": {"type": "string", "enum": ["auto", "min-max", "full"], "description": "Set min and max from a preset instead: auto puts black at the background level and saturates the brightest 0.1%."}
             }, "required": ["index"]}),
             |v, args| {
                 let i = args["index"].as_u64().ok_or("index is required")? as usize;

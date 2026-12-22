@@ -497,6 +497,14 @@ async fn publish_routes(
         }
         let slides = slide_lists[id].clone();
         p.put_json(&format!("{base}/slides"), &slides)?;
+        // Before the records, which say whether a slide has one: the server
+        // makes a missing thumbnail when asked for it.
+        for s in slides.as_array().into_iter().flatten() {
+            if let Some(sid) = s["id"].as_str() {
+                p.copy(&format!("{base}/slides/{sid}/thumbnail"), true)
+                    .await?;
+            }
+        }
         // Every slide's full record; clients filter it themselves here.
         p.copy(&format!("{base}/slides/query"), false).await?;
         for s in slides.as_array().into_iter().flatten() {
@@ -518,7 +526,6 @@ async fn publish_routes(
                 p.copy(&format!("{sb}/detections?{}", part.query()), false)
                     .await?;
             }
-            p.copy(&format!("{sb}/thumbnail"), true).await?;
             density_preview(p, &sb).await?;
         }
     }

@@ -34,6 +34,38 @@ pub const KEEP_FINISHED: usize = 500;
 /// to another worker.
 pub const LEASE: Duration = Duration::from_secs(60);
 
+/// A worker that asked for jobs this recently counts as there, for
+/// placing jobs on `jobs = "auto"` locations.
+pub const RECENT: Duration = Duration::from_secs(120);
+
+/// A worker as the server last heard from it.
+#[derive(Debug, Clone)]
+pub struct SeenWorker {
+    pub name: String,
+    pub locations: Vec<String>,
+    pub kinds: Vec<String>,
+    pub detectors: Vec<String>,
+    /// Where its networks run, as it says (`cpu`, `cuda:0`).
+    pub device: Option<String>,
+    /// RFC 3339.
+    pub last_seen: String,
+    last: Instant,
+}
+
+impl SeenWorker {
+    pub fn seconds_ago(&self) -> f64 {
+        self.last.elapsed().as_secs_f64()
+    }
+
+    /// Whether it would take a `kind` job on `location` with `detector`.
+    pub fn takes(&self, location: &str, kind: &str, detector: Option<&str>) -> bool {
+        self.locations.iter().any(|l| l == location)
+            && (self.kinds.is_empty() || self.kinds.iter().any(|k| k == kind))
+            && (self.detectors.is_empty()
+                || detector.is_none_or(|d| self.detectors.iter().any(|x| x == d)))
+    }
+}
+
 /// Times a job is handed to a worker before it fails for good.
 pub const MAX_ATTEMPTS: u32 = 3;
 
@@ -91,7 +123,7 @@ pub struct Job {
 
 fn state_name(s: &str) -> &'static str {
     match s {
-        "running" => "running",
+        "running" | "cancelling" => "running",
         "done" => "done",
         "failed" => "failed",
         "cancelled" => "cancelled",
@@ -137,6 +169,12 @@ impl Job {
             error: st.error.clone(),
             location: self.spec.location.clone(),
             worker: st.worker.clone(),
+            placement: self
+                .spec
+                .task
+                .as_ref()
+                .and_then(|t| t["placement"].as_str())
+                .map(str::to_owned),
         }
     }
 
@@ -169,6 +207,7 @@ pub struct Jobs {
     next: AtomicU64,
     store: Option<Store>,
     lease: Duration,
+    seen: Mutex<std::collections::HashMap<String, SeenWorker>>,
     /// Jobs the server was running when it last stopped, waiting for
     /// [`Jobs::resume`].
     interrupted: Mutex<Vec<Arc<Job>>>,
@@ -194,6 +233,7 @@ impl Jobs {
             next: AtomicU64::new(1),
             store,
             lease: LEASE,
+            seen: Mutex::new(std::collections::HashMap::new()),
             interrupted: Mutex::new(Vec::new()),
             on_finish: Mutex::new(None),
         }
@@ -223,6 +263,10 @@ impl Jobs {
             progress.set_total(r.total);
             progress.set_done(r.done);
             progress.set_message(r.message.clone());
+            // Cancelled, but not stopped yet when the server went down.
+            if r.state == "cancelling" {
+                progress.cancel();
+            }
             let live = matches!(state, "queued" | "running");
             let job = Arc::new(Job {
                 id: r.id,
@@ -263,6 +307,11 @@ impl Jobs {
     pub fn resume(self: &Arc<Self>, rebuild: impl Fn(&Job) -> Option<Work>) {
         let list = std::mem::take(&mut *self.interrupted.lock().expect("jobs"));
         for job in list {
+            if job.progress.cancelled() {
+                finish(&job, Instant::now(), Err(CANCELLED.into()));
+                self.save(&job);
+                continue;
+            }
             match rebuild(&job) {
                 Some(work) => {
                     {
@@ -356,9 +405,18 @@ impl Jobs {
     /// says which storage it needs, `spec.task` what to do).
     pub fn submit_remote(&self, spec: JobSpec) -> Arc<Job> {
         let at = spec.location.clone().unwrap_or_default();
+        let live = self
+            .live_worker(&at, &spec.kind, spec.detector.as_deref())
+            .is_some();
         let job = self.new_job(spec, true);
-        job.progress
-            .set_message(format!("Waiting for a worker that can reach {at}"));
+        job.progress.set_message(if live {
+            format!("Waiting for a worker that can reach {at}")
+        } else {
+            format!(
+                "Waiting for a worker that can reach {at} (none has asked for jobs in the last {} minutes)",
+                RECENT.as_secs() / 60
+            )
+        });
         self.save(&job);
         job
     }
@@ -428,13 +486,16 @@ impl Jobs {
         )
     }
 
-    /// Cancel a job. A queued worker job is cancelled at once; anything
-    /// running stops at its next check (a worker hears at its next report).
+    /// Cancel a job. A queued job is cancelled at once; anything running
+    /// stops at its next check (a worker hears at its next report).
     pub fn cancel(&self, job: &Job) {
         job.cancel();
-        if job.remote && job.state() == "queued" {
+        if job.state() == "queued" {
             finish(job, Instant::now(), Err(CANCELLED.into()));
             self.finished(job);
+        } else if job.state() == "running" {
+            // Kept, so a restart before the job stops does not forget it.
+            self.save(job);
         }
     }
 
@@ -502,7 +563,20 @@ impl Jobs {
         locations: &[String],
         kinds: &[String],
         detectors: &[String],
+        device: Option<&str>,
     ) -> Option<Arc<Job>> {
+        self.seen.lock().expect("workers").insert(
+            worker.to_owned(),
+            SeenWorker {
+                name: worker.to_owned(),
+                locations: locations.to_vec(),
+                kinds: kinds.to_vec(),
+                detectors: detectors.to_vec(),
+                device: device.map(str::to_owned),
+                last_seen: patina_core::time::now_rfc3339().unwrap_or_default(),
+                last: Instant::now(),
+            },
+        );
         self.sweep();
         let all = self.all.lock().expect("jobs");
         let job = all.iter().find(|j| {
@@ -567,6 +641,10 @@ impl Jobs {
         message: Option<String>,
     ) -> Result<bool, String> {
         let job = self.held(id, worker)?;
+        if let Some(w) = self.seen.lock().expect("workers").get_mut(worker) {
+            w.last = Instant::now();
+            w.last_seen = patina_core::time::now_rfc3339().unwrap_or_default();
+        }
         job.state.lock().expect("job state").lease = Some(Instant::now() + self.lease);
         job.progress.set_total(total);
         job.progress.set_done(done);
@@ -575,6 +653,47 @@ impl Jobs {
         }
         self.save(&job);
         Ok(job.progress.cancelled())
+    }
+
+    /// Workers heard from since the server started, most recent first.
+    pub fn workers(&self) -> Vec<SeenWorker> {
+        let mut v: Vec<SeenWorker> = self
+            .seen
+            .lock()
+            .expect("workers")
+            .values()
+            .cloned()
+            .collect();
+        v.sort_by_key(|w| std::cmp::Reverse(w.last));
+        v
+    }
+
+    /// A worker that asked lately ([`RECENT`]) and would take this job.
+    pub fn live_worker(
+        &self,
+        location: &str,
+        kind: &str,
+        detector: Option<&str>,
+    ) -> Option<String> {
+        self.workers()
+            .into_iter()
+            .find(|w| w.last.elapsed() < RECENT && w.takes(location, kind, detector))
+            .map(|w| w.name)
+    }
+
+    /// How many worker jobs `worker` is running.
+    pub fn running_on(&self, worker: &str) -> usize {
+        self.all
+            .lock()
+            .expect("jobs")
+            .iter()
+            .filter(|j| {
+                j.remote && {
+                    let st = j.state.lock().expect("job state");
+                    st.state == "running" && st.worker.as_deref() == Some(worker)
+                }
+            })
+            .count()
     }
 
     /// The job `worker` holds, checked before its results are stored.
@@ -636,6 +755,10 @@ fn worker(jobs: Weak<Jobs>) {
             q.pop_front()
         };
         let Some((job, work)) = next else { continue };
+        if job.is_finished() {
+            // Cancelled while it waited.
+            continue;
+        }
         run(&job, work, &jobs);
         if let Some(j) = jobs.upgrade() {
             j.finished(&job);
@@ -678,6 +801,8 @@ fn finish(job: &Job, t0: Instant, result: Result<Value, String>) {
     match result {
         Ok(v) => {
             st.state = "done";
+            // A worker's last report can be from well before the end.
+            job.progress.set_done(job.progress.counts().1);
             st.result = v;
         }
         Err(e) if e == CANCELLED => st.state = "cancelled",
@@ -795,18 +920,13 @@ impl Store {
     fn save(&self, job: &Job) {
         let st = job.status();
         let attempts = job.state.lock().expect("job state").attempts;
-        let state = if st.state == "cancelling" {
-            "running"
-        } else {
-            st.state.as_str()
-        };
         self.with("save a job", |c| {
             c.execute(
                 "UPDATE job SET state = ?2, finished = ?3, seconds = ?4, done = ?5, total = ?6,
                  message = ?7, result = ?8, error = ?9, worker = ?10, attempts = ?11 WHERE id = ?1",
                 params![
                     job.id,
-                    state,
+                    st.state,
                     st.finished,
                     st.seconds,
                     st.done as i64,
@@ -1063,7 +1183,9 @@ mod tests {
         assert!(jobs.list().iter().filter(|j| j.id == next.id).count() == 1);
         assert_ne!(next.id, remote);
         // And the worker job is still there to claim.
-        let got = jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+        let got = jobs
+            .claim("w1", &["archive".into()], &[], &[], None)
+            .unwrap();
         assert_eq!(got.id, remote);
     }
 
@@ -1074,9 +1196,12 @@ mod tests {
         let b = jobs.submit_remote(remote_spec("cluster"));
         assert_eq!(jobs.position(&a.id), Some(0));
         // Only jobs on a location the worker reaches, with its detectors.
-        assert!(jobs.claim("w1", &["elsewhere".into()], &[], &[]).is_none());
         assert!(
-            jobs.claim("w1", &["archive".into()], &[], &["stardist".into()])
+            jobs.claim("w1", &["elsewhere".into()], &[], &[], None)
+                .is_none()
+        );
+        assert!(
+            jobs.claim("w1", &["archive".into()], &[], &["stardist".into()], None)
                 .is_none()
         );
         let got = jobs
@@ -1085,12 +1210,17 @@ mod tests {
                 &["archive".into()],
                 &["detect".into()],
                 &["grid".into()],
+                Some("cuda:0"),
             )
             .unwrap();
+        assert_eq!(jobs.workers()[0].device.as_deref(), Some("cuda:0"));
         assert_eq!(got.id, a.id);
         assert_eq!(a.status().state, "running");
         assert_eq!(a.status().worker.as_deref(), Some("w1"));
-        assert!(jobs.claim("w2", &["archive".into()], &[], &[]).is_none());
+        assert!(
+            jobs.claim("w2", &["archive".into()], &[], &[], None)
+                .is_none()
+        );
         // Only the worker holding it may report.
         assert!(jobs.report(&a.id, "w2", 1, 2, None).is_err());
         assert!(
@@ -1110,9 +1240,13 @@ mod tests {
         // A queued worker job is cancelled at once.
         jobs.cancel(&b);
         assert_eq!(b.status().state, "cancelled");
-        assert!(jobs.claim("w1", &["cluster".into()], &[], &[]).is_none());
+        assert!(
+            jobs.claim("w1", &["cluster".into()], &[], &[], None)
+                .is_none()
+        );
         let c = jobs.submit_remote(remote_spec("archive"));
-        jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+        jobs.claim("w1", &["archive".into()], &[], &[], None)
+            .unwrap();
         jobs.complete(&c.id, "w1", Ok(serde_json::json!({ "objects": 3 })))
             .unwrap();
         assert_eq!(c.status().state, "done");
@@ -1123,12 +1257,37 @@ mod tests {
     }
 
     #[test]
+    fn a_restart_does_not_forget_a_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("jobs.db");
+        let (a, b) = {
+            let jobs = Jobs::open(1, &db).unwrap();
+            let a = jobs.submit_remote(remote_spec("archive"));
+            let b = jobs.submit_remote(remote_spec("archive"));
+            jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+            jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+            jobs.cancel(&a);
+            (a.id.clone(), b.id.clone())
+        };
+        let jobs = Jobs::open(1, &db).unwrap();
+        assert_eq!(jobs.get(&a).unwrap().status().state, "cancelling");
+        assert_eq!(jobs.get(&b).unwrap().status().state, "running");
+        // The worker, still going, is told to stop.
+        assert!(jobs.report(&a, "w1", 1, 4, None).unwrap());
+        assert!(!jobs.report(&b, "w1", 1, 4, None).unwrap());
+        // Its last report was at 1 of 4; done is done.
+        jobs.complete(&b, "w1", Ok(Value::Null)).unwrap();
+        let s = jobs.get(&b).unwrap().status();
+        assert_eq!((s.done, s.total), (4, 4));
+    }
+
+    #[test]
     fn a_silent_worker_loses_the_job() {
         let jobs = Jobs::new(1).with_lease(Duration::from_millis(50));
         let a = jobs.submit_remote(remote_spec("archive"));
         for n in 1..=MAX_ATTEMPTS {
             let w = format!("w{n}");
-            let got = jobs.claim(&w, &["archive".into()], &[], &[]).unwrap();
+            let got = jobs.claim(&w, &["archive".into()], &[], &[], None).unwrap();
             assert_eq!(got.id, a.id);
             std::thread::sleep(Duration::from_millis(80));
             jobs.sweep();

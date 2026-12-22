@@ -564,11 +564,30 @@ async fn files(st: &Server, list: Vec<Instance>) -> ApiResult<Response> {
     multipart(files)
 }
 
-async fn metadata(st: &Server, list: Vec<Instance>) -> ApiResult<Response> {
+/// An instance's absolute WADO-RS URL under the project's root.
+pub(crate) fn instance_url(root: &str, i: &Instance) -> String {
+    format!(
+        "{root}/studies/{}/series/{}/instances/{}",
+        i.study_instance_uid, i.series_instance_uid, i.sop_instance_uid
+    )
+}
+
+async fn metadata(
+    st: &Server,
+    headers: &HeaderMap,
+    p: &str,
+    list: Vec<Instance>,
+) -> ApiResult<Response> {
     let archive = st.archive()?;
+    let root = base(st, headers, p);
     let items = blocking(move || {
         list.into_iter()
-            .map(|i| patina_dicom_store::metadata(&archive.retrieve(&i.sop_instance_uid)?))
+            .map(|i| {
+                patina_dicom_store::metadata(
+                    &archive.retrieve(&i.sop_instance_uid)?,
+                    &instance_url(&root, &i),
+                )
+            })
             .collect::<Result<Vec<_>, _>>()
     })
     .await?;
@@ -665,7 +684,7 @@ pub(crate) async fn study_metadata(
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
     let list = instances(&st, &c, &p, &study, None, None).await?;
-    metadata(&st, list).await
+    metadata(&st, &headers, &p, list).await
 }
 
 #[utoipa::path(
@@ -684,7 +703,7 @@ pub(crate) async fn series_metadata(
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
     let list = instances(&st, &c, &p, &study, Some(&series), None).await?;
-    metadata(&st, list).await
+    metadata(&st, &headers, &p, list).await
 }
 
 #[utoipa::path(
@@ -703,7 +722,7 @@ pub(crate) async fn instance_metadata(
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
     let list = instances(&st, &c, &p, &study, Some(&series), Some(&sop)).await?;
-    metadata(&st, list).await
+    metadata(&st, &headers, &p, list).await
 }
 
 /// `DELETE .../dicomweb/studies/{study}`: the project no longer holds the
@@ -803,6 +822,10 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
                 "{b}/{{study}}/series/{{series}}/instances/{{sop}}/frames/{{frames}}/rendered"
             ),
             get(crate::frames::rendered_frame),
+        )
+        .route(
+            &format!("{b}/{{study}}/series/{{series}}/instances/{{sop}}/bulk/{{tag}}"),
+            get(crate::frames::get_bulk),
         )
 }
 

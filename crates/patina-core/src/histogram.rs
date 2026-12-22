@@ -16,8 +16,9 @@ pub const BINS: usize = 256;
 /// Pixels the statistics level should stay under.
 pub const STATS_PIXELS: u64 = 1 << 20;
 
-/// Default saturation for [`RangePreset::Auto`]: 0.1% of pixels at each end,
-/// QuPath's default.
+/// Default saturation for [`RangePreset::Auto`]: 0.1% of pixels at the
+/// bright end, QuPath's default, and at the dark end where
+/// [`ChannelStats::background`] finds no background.
 pub const AUTO_SATURATION: f64 = 0.001;
 
 /// Intensity statistics of one channel.
@@ -104,13 +105,40 @@ impl ChannelStats {
         }
         self.max
     }
+
+    /// The channel's background level: the lower edge of its most common
+    /// bin, so signal just above the background still shows. `None` when
+    /// the most common value is in the brighter half of the channel's
+    /// range (from its darkest 2%, past any zero-filled edge), where it is signal (a dense stain), not background.
+    ///
+    /// Cameras add a pedestal (about 200 counts on ORION slides) that is
+    /// most of the range of a dim channel, and a slide's zero-filled edge
+    /// can hold the darkest 0.1% on its own, so a percentile alone shows
+    /// the empty glass as a bright haze.
+    pub fn background(&self) -> Option<f32> {
+        let (i, _) = self
+            .bins
+            .iter()
+            .enumerate()
+            .rev()
+            .max_by_key(|(_, n)| **n)
+            .filter(|(_, n)| **n > 0)?;
+        let width = f64::from(self.hist_hi - self.hist_lo) / BINS as f64;
+        let level = (f64::from(self.hist_lo) + i as f64 * width) as f32;
+        let (dark, hi) = (
+            self.percentile(0.02),
+            self.percentile(1.0 - AUTO_SATURATION),
+        );
+        (level < (dark + hi) / 2.0).then(|| level.max(self.percentile(AUTO_SATURATION)))
+    }
 }
 
 /// Ways to set a channel's display range in one step, after QuPath's Auto
 /// and Reset and OMERO.iviewer's Min/Max and Full Range buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RangePreset {
-    /// Saturate 0.1% of pixels at each end.
+    /// Black at the channel's background level, and the brightest 0.1% of
+    /// pixels saturated.
     Auto,
     /// The channel's smallest to largest value.
     MinMax,
@@ -137,7 +165,8 @@ impl RangePreset {
             (RangePreset::Full, _) | (_, None) => full,
             (RangePreset::MinMax, Some(s)) => (s.min, s.max),
             (RangePreset::Auto, Some(s)) => (
-                s.percentile(AUTO_SATURATION),
+                s.background()
+                    .unwrap_or_else(|| s.percentile(AUTO_SATURATION)),
                 s.percentile(1.0 - AUTO_SATURATION),
             ),
         };
@@ -268,6 +297,40 @@ mod tests {
         // A flat channel still gets a usable window.
         let flat = ChannelStats::from_samples(t, &[7.0; 10]);
         assert_eq!(RangePreset::MinMax.range(t, Some(&flat)), (7.0, 8.0));
+    }
+
+    #[test]
+    fn auto_puts_black_at_the_background() {
+        let t = PixelType::U16;
+        // A dim channel as on an ORION slide: a zero-filled edge, a camera
+        // pedestal near 200, faint cells 30 above it and a few bright ones.
+        let mut px = vec![1.0; 300];
+        px.extend((0..90_000).map(|i| 190.0 + (i % 21) as f32));
+        px.extend([230.0; 3_000]);
+        px.extend([600.0; 700]);
+        px.extend([1446.0; 5]);
+        let s = ChannelStats::from_samples(t, &px);
+        let (lo, hi) = RangePreset::Auto.range(t, Some(&s));
+        assert!((180.0..=210.0).contains(&lo), "{lo}");
+        assert!((590.0..=610.0).contains(&hi), "{hi}");
+        // Faint cells stand out more than with black at the dark 0.1%.
+        let show = |v: f32, lo: f32| (v - lo) / (hi - lo);
+        let was = s.percentile(AUTO_SATURATION);
+        assert!(was < 10.0, "{was}");
+        assert!(show(230.0, lo) - show(200.0, lo) > show(230.0, was) - show(200.0, was));
+        assert!(show(230.0, lo) > 0.05);
+        // As dim as FOXP3 there, where the pedestal is most of the range.
+        let mut px = vec![1.0; 300];
+        px.extend((0..90_000).map(|i| 190.0 + (i % 21) as f32));
+        px.extend([284.0; 700]);
+        let s = ChannelStats::from_samples(t, &px);
+        assert!(RangePreset::Auto.range(t, Some(&s)).0 > 180.0);
+        // Mostly bright signal is not taken for background.
+        let mut px: Vec<f32> = (0..1_000).map(|i| i as f32).collect();
+        px.extend([900.0; 5_000]);
+        let s = ChannelStats::from_samples(t, &px);
+        assert_eq!(s.background(), None);
+        assert!(RangePreset::Auto.range(t, Some(&s)).0 < 10.0);
     }
 
     #[test]

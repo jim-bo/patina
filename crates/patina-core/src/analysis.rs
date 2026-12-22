@@ -296,6 +296,10 @@ pub struct JobStatus {
     /// than the server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker: Option<String>,
+    /// Why it runs where it does, for people: "on a worker next to
+    /// archive (jobs = auto, gpu-1 asked 12 s ago)".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<String>,
 }
 
 impl JobStatus {

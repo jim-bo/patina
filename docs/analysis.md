@@ -93,8 +93,29 @@ nothing is converted beforehand and there is no runtime to install:
   On macOS, candle uses Apple's Accelerate framework.
 
 Any ONNX model with a card (`"format": "onnx"`) runs through
-[tract](https://github.com/sonos/tract). A GPU backend can sit behind the
-same `Network` trait later.
+[tract](https://github.com/sonos/tract), on the CPU.
+
+### On a GPU
+
+StarDist and Cellpose-SAM (the networks candle runs) can run on a GPU in a
+build that has one compiled in:
+
+```sh
+cargo build --release -p patina-server --features cuda    # NVIDIA, needs the CUDA toolkit
+cargo build --release -p patina-server --features metal   # Apple GPUs
+```
+
+Then choose the device with `PATINA_DEVICE=cuda` (or `cuda:1`, `metal`), or
+a worker's `--device cuda`. A worker opens the device when it starts and
+stops at once if it cannot, rather than fail every job; it tells the server
+its device, which the worker list (`GET /api/v1/workers`) and each run's
+record (`"device"`) show. Without a GPU build, asking for `cuda` says how to
+make one. ONNX models stay on the CPU.
+
+The CUDA build compiles (`cargo check --features cuda` with the CUDA 12.0
+toolkit) but has not yet run on a GPU:
+Patina's automated checks have none. Results should match the CPU's to
+rounding; check a few tiles against a CPU run before relying on it.
 
 ## Running it
 
@@ -326,6 +347,6 @@ python3 scripts/compare-cellpose.py --models ~/patina-models --channel G --nucle
 ## Not yet
 
 - Cellpose as a whole-cell model is next, as a follow-up.
-- GPU inference and training.
+- Training, and running ONNX models on a GPU.
 - Object classifiers beyond one measurement, and measurement maps. (Marker
   gating and phenotype rules for multiplex are in [multiplex.md](multiplex.md).)

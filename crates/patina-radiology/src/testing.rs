@@ -24,6 +24,8 @@ pub struct Phantom {
     /// Write files in this order of slice index, named `0001.dcm`...,
     /// so file order is not slice order.
     pub shuffle: bool,
+    /// Slices run left to right through the body rather than foot to head.
+    pub sagittal: bool,
 }
 
 impl Default for Phantom {
@@ -37,6 +39,7 @@ impl Default for Phantom {
             description: "Phantom".into(),
             series_number: 1,
             shuffle: true,
+            sagittal: false,
         }
     }
 }
@@ -119,12 +122,20 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     put(
         tags::IMAGE_POSITION_PATIENT,
         VR::DS,
-        s(&format!("-100\\-100\\{z}")),
+        s(&if p.sagittal {
+            format!("{z}\\-100\\100")
+        } else {
+            format!("-100\\-100\\{z}")
+        }),
     );
     put(
         tags::IMAGE_ORIENTATION_PATIENT,
         VR::DS,
-        s("1\\0\\0\\0\\1\\0"),
+        s(if p.sagittal {
+            "0\\1\\0\\0\\0\\-1"
+        } else {
+            "1\\0\\0\\0\\1\\0"
+        }),
     );
     put(tags::PIXEL_SPACING, VR::DS, s("0.8\\0.8"));
     put(
