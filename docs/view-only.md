@@ -198,9 +198,32 @@ most, since each level holds a file per channel; deeper zooms come from
 the tile server, which takes a few seconds to make a tile nobody has
 viewed yet (the Worker keeps each one in R2 after that).
 `--multichannel-levels N` sets their own limit instead (`all` for every
-level: ORION CRC33_01 is about 190,000 files, some 5 GB). The "Publish
+level: ORION CRC33_01 is about 190,000 files, some 5 GB; to fill in deep
+levels, warming up, below, is the better way). The "Publish
 view-only snapshot" workflow takes it as an input. The Worker keeps view tiles apart from raw ones in R2 and
 in the edge cache (the `enc=view` query is part of the key).
+
+### Warming up the tiles
+
+The **Warm up view-only tiles** workflow makes every tile the live slides
+still lack, down to full resolution and for every channel, and stores them
+in R2, so visitors never wait for the tile server on those slides. It runs
+only when someone starts it from the Actions tab; publishing and deploying
+never start it. The site stays up while it runs and its snapshot is not
+touched.
+
+Tick **dry_run** first to see how many tiles each slide lacks. The five
+showcase slides have about 254,000 tiles, some 6 to 7 GB, of which a
+publish renders about 7,400. Tiles already in R2 are skipped, and new ones
+are uploaded 2,000 at a time, so a run that is cancelled or reaches GitHub's
+6-hour limit is finished by running it again. A tile that fails four times
+is left out and listed at the end, and the run is marked failed; running it
+again makes only those. Run it again too after the showcase gains a slide.
+
+It fills R2, which every visitor's tiles come from, and not the copies each
+Cloudflare data centre keeps for its own visitors: those fill as people
+look. `deploy/cloudflare/scripts/warm.mjs` does the work, with the same
+server image as the site's tile server.
 
 ## The tile server
 
