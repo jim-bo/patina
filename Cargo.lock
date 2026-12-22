@@ -5726,6 +5726,7 @@ dependencies = [
  "patina-macos",
  "patina-phi",
  "patina-project",
+ "patina-radiology",
  "patina-register",
  "patina-remote",
  "patina-server",

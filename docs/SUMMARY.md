@@ -21,6 +21,7 @@
 - [Explore mode](explore.md)
 - [Figure mode](figures.md)
 - [Review mode](review-mode.md)
+- [Radiology: the slice viewer](radiology.md)
 
 # Work and review
 

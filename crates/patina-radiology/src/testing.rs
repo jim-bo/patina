@@ -86,18 +86,38 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     let s = |x: &str| PrimitiveValue::from(x);
     put(tags::SOP_CLASS_UID, VR::UI, s(uids::CT_IMAGE_STORAGE));
     put(tags::SOP_INSTANCE_UID, VR::UI, s(&sop));
-    put(tags::STUDY_INSTANCE_UID, VR::UI, s("1.2.826.0.1.3680043.10.1234"));
+    put(
+        tags::STUDY_INSTANCE_UID,
+        VR::UI,
+        s("1.2.826.0.1.3680043.10.1234"),
+    );
     put(tags::SERIES_INSTANCE_UID, VR::UI, s(&p.series_uid));
     put(tags::MODALITY, VR::CS, s("CT"));
     put(tags::SERIES_DESCRIPTION, VR::LO, s(&p.description));
     put(tags::BODY_PART_EXAMINED, VR::CS, s("CHEST"));
     // Instance numbers run backwards, so sorting by them would be wrong.
-    put(tags::INSTANCE_NUMBER, VR::IS, s(&(p.slices - k).to_string()));
+    put(
+        tags::INSTANCE_NUMBER,
+        VR::IS,
+        s(&(p.slices - k).to_string()),
+    );
     let z = k as f64 * p.spacing_mm;
-    put(tags::IMAGE_POSITION_PATIENT, VR::DS, s(&format!("-100\\-100\\{z}")));
-    put(tags::IMAGE_ORIENTATION_PATIENT, VR::DS, s("1\\0\\0\\0\\1\\0"));
+    put(
+        tags::IMAGE_POSITION_PATIENT,
+        VR::DS,
+        s(&format!("-100\\-100\\{z}")),
+    );
+    put(
+        tags::IMAGE_ORIENTATION_PATIENT,
+        VR::DS,
+        s("1\\0\\0\\0\\1\\0"),
+    );
     put(tags::PIXEL_SPACING, VR::DS, s("0.8\\0.8"));
-    put(tags::SLICE_THICKNESS, VR::DS, s(&p.thickness_mm.to_string()));
+    put(
+        tags::SLICE_THICKNESS,
+        VR::DS,
+        s(&p.thickness_mm.to_string()),
+    );
     put(tags::SAMPLES_PER_PIXEL, VR::US, PrimitiveValue::from(1u16));
     put(tags::PHOTOMETRIC_INTERPRETATION, VR::CS, s("MONOCHROME2"));
     put(tags::ROWS, VR::US, PrimitiveValue::from(p.size as u16));
@@ -106,7 +126,11 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     put(tags::BITS_STORED, VR::US, PrimitiveValue::from(12u16));
     put(tags::HIGH_BIT, VR::US, PrimitiveValue::from(11u16));
     // Unsigned stored values with intercept −1024, as many scanners write.
-    put(tags::PIXEL_REPRESENTATION, VR::US, PrimitiveValue::from(0u16));
+    put(
+        tags::PIXEL_REPRESENTATION,
+        VR::US,
+        PrimitiveValue::from(0u16),
+    );
     put(tags::RESCALE_INTERCEPT, VR::DS, s("-1024"));
     put(tags::RESCALE_SLOPE, VR::DS, s("1"));
     put(tags::WINDOW_CENTER, VR::DS, s("40"));

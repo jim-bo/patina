@@ -71,7 +71,9 @@ fn spawn_loader(series: Arc<Series>, start: usize, ctx: egui::Context) -> Arc<Lo
                 if l.cancel.load(Ordering::Relaxed) {
                     return;
                 }
-                let r = decode_slice(&series, k).map(Arc::new).map_err(|e| e.to_string());
+                let r = decode_slice(&series, k)
+                    .map(Arc::new)
+                    .map_err(|e| e.to_string());
                 if let Ok(mut s) = l.slots.lock() {
                     s[k] = Some(r);
                 }
@@ -159,7 +161,10 @@ impl SeriesView {
     /// Show another series found at the same path.
     pub fn choose(&mut self, i: usize) -> Result<(), String> {
         if i >= self.all.len() {
-            return Err(format!("there are {} series here; {i} is out of range", self.all.len()));
+            return Err(format!(
+                "there are {} series here; {i} is out of range",
+                self.all.len()
+            ));
         }
         if i == self.current {
             return Ok(());
@@ -197,7 +202,11 @@ impl SeriesView {
     }
 
     fn plane(&self, k: usize) -> Option<Result<Arc<Plane>, String>> {
-        self.loaded.slots.lock().ok().and_then(|s| s.get(k).cloned().flatten())
+        self.loaded
+            .slots
+            .lock()
+            .ok()
+            .and_then(|s| s.get(k).cloned().flatten())
     }
 
     /// Slices decoded so far.
@@ -207,6 +216,14 @@ impl SeriesView {
             .lock()
             .map(|s| s.iter().filter(|x| matches!(x, Some(Ok(_)))).count())
             .unwrap_or(0)
+    }
+
+    /// Every slice has been tried, whether it decoded or not.
+    pub fn done(&self) -> bool {
+        self.loaded
+            .slots
+            .lock()
+            .is_ok_and(|s| s.iter().all(Option::is_some))
     }
 
     fn failed(&self) -> Option<String> {
@@ -345,7 +362,11 @@ impl SeriesView {
                         .slices
                         .iter()
                         .enumerate()
-                        .min_by(|a, b| (a.1.location - mm).abs().total_cmp(&(b.1.location - mm).abs()))
+                        .min_by(|a, b| {
+                            (a.1.location - mm)
+                                .abs()
+                                .total_cmp(&(b.1.location - mm).abs())
+                        })
                         .map_or(0, |(k, _)| k);
                     self.index = k;
                 } else {
@@ -356,13 +377,22 @@ impl SeriesView {
                 if let Some(p) = args.get("preset").and_then(Value::as_str) {
                     self.apply_preset(p)?;
                 } else {
-                    let w = args.get("width").and_then(Value::as_f64).unwrap_or(self.window.width);
-                    let c = args.get("center").and_then(Value::as_f64).unwrap_or(self.window.center);
+                    let w = args
+                        .get("width")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(self.window.width);
+                    let c = args
+                        .get("center")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(self.window.center);
                     self.set_window(Window::new(w, c));
                 }
             }
             "invert" => {
-                self.invert = args.get("on").and_then(Value::as_bool).unwrap_or(!self.invert);
+                self.invert = args
+                    .get("on")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(!self.invert);
             }
             "zoom" => {
                 if args.get("fit").and_then(Value::as_bool) == Some(true) {
@@ -377,18 +407,27 @@ impl SeriesView {
                 }
             }
             "choose" => {
-                let i = args.get("index").and_then(Value::as_u64).ok_or("give index")?;
+                let i = args
+                    .get("index")
+                    .and_then(Value::as_u64)
+                    .ok_or("give index")?;
                 self.choose(i as usize)?;
             }
             "probe" => {
                 let x = args.get("x").and_then(Value::as_u64).ok_or("give x")? as u32;
                 let y = args.get("y").and_then(Value::as_u64).ok_or("give y")? as u32;
-                let k = args.get("slice").and_then(Value::as_u64).map_or(self.index, |k| k as usize);
+                let k = args
+                    .get("slice")
+                    .and_then(Value::as_u64)
+                    .map_or(self.index, |k| k as usize);
                 return match self.plane(k) {
                     Some(Ok(p)) => match p.get(x, y) {
                         Some(v) => Ok(json!({"slice": k, "x": x, "y": y, "value": v,
                             "unit": if self.series().modality == "CT" { "HU" } else { "" }})),
-                        None => Err(format!("({x}, {y}) is outside the {}×{} image", p.width, p.height)),
+                        None => Err(format!(
+                            "({x}, {y}) is outside the {}×{} image",
+                            p.width, p.height
+                        )),
                     },
                     Some(Err(e)) => Err(e),
                     None if k >= self.len() => Err(format!("no slice {k}")),
@@ -404,12 +443,12 @@ impl SeriesView {
     /// slice scrollbar on the right. Returns true if the view asked to close.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut close = false;
-        egui::Panel::top("series-toolbar").show_inside(ui, |ui| {
+        egui::Panel::top("series-toolbar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 close = self.toolbar(ui);
             });
         });
-        egui::CentralPanel::no_frame().show_inside(ui, |ui| self.canvas_ui(ui));
+        egui::CentralPanel::no_frame().show(ui, |ui| self.canvas_ui(ui));
         close
     }
 
@@ -447,7 +486,11 @@ impl SeriesView {
         }
         ui.separator();
         ui.toggle_value(&mut self.invert, "Invert");
-        if ui.button("Fit").on_hover_text("Fit the image to the view").clicked() {
+        if ui
+            .button("Fit")
+            .on_hover_text("Fit the image to the view")
+            .clicked()
+        {
             self.zoom = 1.0;
             self.pan = Vec2::ZERO;
         }
@@ -455,7 +498,6 @@ impl SeriesView {
             if ui.button("Close").clicked() {
                 close = true;
             }
-            ui.weak("Research use only, not for diagnosis");
         });
         close
     }
@@ -499,7 +541,11 @@ impl SeriesView {
         let view = Rect::from_min_max(full.min, Pos2::new(full.max.x - bar_w, full.max.y));
         let bar = Rect::from_min_max(Pos2::new(view.max.x, full.min.y), full.max);
         self.canvas = view;
-        let resp = ui.interact(view, ui.id().with("series-canvas"), egui::Sense::click_and_drag());
+        let resp = ui.interact(
+            view,
+            ui.scope_id().with("series-canvas"),
+            egui::Sense::click_and_drag(),
+        );
         let painter = ui.painter_at(full);
         painter.rect_filled(view, 0.0, Color32::BLACK);
 
@@ -507,8 +553,13 @@ impl SeriesView {
         // left drag for window/level, middle or Shift+left drag to pan.
         let n = self.len();
         if resp.hovered() {
-            let (scroll, zoom, cmd) =
-                ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta(), i.modifiers.command));
+            let (scroll, zoom, cmd) = ui.input(|i| {
+                (
+                    i.smooth_scroll_delta().y,
+                    i.zoom_delta(),
+                    i.modifiers.command,
+                )
+            });
             if zoom != 1.0 {
                 self.zoom = (self.zoom * zoom).clamp(0.1, 32.0);
             } else if !cmd && scroll != 0.0 {
@@ -570,9 +621,12 @@ impl SeriesView {
         let img = self.image_rect(view);
         let tex = self.texture_for(ui.ctx());
         if let Some(t) = tex {
-            painter
-                .with_clip_rect(view)
-                .image(t, img, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            painter.with_clip_rect(view).image(
+                t,
+                img,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
         }
         self.hover = resp.hover_pos().and_then(|p| {
             let (x, y) = self.to_pixel(img, p)?;
@@ -595,7 +649,13 @@ impl SeriesView {
         let put = |pos: Pos2, align: egui::Align2, text: String| {
             // A dark halo so the text reads over bright bone.
             for o in [Vec2::new(1.0, 1.0), Vec2::new(-1.0, -1.0)] {
-                painter.text(pos + o, align, &text, font.clone(), Color32::from_black_alpha(200));
+                painter.text(
+                    pos + o,
+                    align,
+                    &text,
+                    font.clone(),
+                    Color32::from_black_alpha(200),
+                );
             }
             painter.text(pos, align, text, font.clone(), col);
         };
@@ -606,7 +666,11 @@ impl SeriesView {
         if !s.body_part.is_empty() {
             tl.push(s.body_part.clone());
         }
-        put(view.left_top() + Vec2::splat(pad), egui::Align2::LEFT_TOP, tl.join("\n"));
+        put(
+            view.left_top() + Vec2::splat(pad),
+            egui::Align2::LEFT_TOP,
+            tl.join("\n"),
+        );
 
         let slice = s.slices.get(self.index);
         let mut bl = vec![format!("Im: {} / {}", self.index + 1, s.slices.len())];
@@ -617,16 +681,27 @@ impl SeriesView {
             bl.push(format!("Thick: {t:.1} mm"));
         }
         bl.push(format!("{} × {}", s.cols, s.rows));
-        put(view.left_bottom() + Vec2::new(pad, -pad), egui::Align2::LEFT_BOTTOM, bl.join("\n"));
+        put(
+            view.left_bottom() + Vec2::new(pad, -pad),
+            egui::Align2::LEFT_BOTTOM,
+            bl.join("\n"),
+        );
 
         let mut br = vec![format!(
             "W: {:.0} L: {:.0}{}",
             self.window.width,
             self.window.center,
-            self.preset.as_deref().map(|p| format!(" ({p})")).unwrap_or_default()
+            self.preset
+                .as_deref()
+                .map(|p| format!(" ({p})"))
+                .unwrap_or_default()
         )];
         br.push(format!("Zoom: {:.0}%", self.zoom * 100.0));
-        put(view.right_bottom() - Vec2::splat(pad), egui::Align2::RIGHT_BOTTOM, br.join("\n"));
+        put(
+            view.right_bottom() - Vec2::splat(pad),
+            egui::Align2::RIGHT_BOTTOM,
+            br.join("\n"),
+        );
 
         let loaded = self.loaded_count();
         let mut tr = Vec::new();
@@ -637,7 +712,19 @@ impl SeriesView {
         if loaded < s.slices.len() {
             tr.push(format!("Loading {loaded} / {}", s.slices.len()));
         }
-        put(view.right_top() + Vec2::new(-pad, pad), egui::Align2::RIGHT_TOP, tr.join("\n"));
+        put(
+            view.right_top() + Vec2::new(-pad, pad),
+            egui::Align2::RIGHT_TOP,
+            tr.join("\n"),
+        );
+
+        painter.text(
+            view.center_bottom() - Vec2::new(0.0, pad),
+            egui::Align2::CENTER_BOTTOM,
+            "Research use only, not for diagnosis",
+            egui::FontId::proportional(11.0),
+            Color32::from_gray(140),
+        );
 
         if waiting {
             let msg = match self.failed() {
@@ -654,7 +741,11 @@ impl SeriesView {
         if n == 0 {
             return;
         }
-        let resp = ui.interact(bar, ui.id().with("series-bar"), egui::Sense::click_and_drag());
+        let resp = ui.interact(
+            bar,
+            ui.scope_id().with("series-bar"),
+            egui::Sense::click_and_drag(),
+        );
         if (resp.dragged() || resp.clicked())
             && let Some(p) = resp.interact_pointer_pos()
         {
@@ -662,9 +753,16 @@ impl SeriesView {
             self.set_index((f * (n as f32 - 1.0)).round() as i64);
         }
         let h = (bar.height() / n as f32).max(12.0);
-        let f = if n > 1 { self.index as f32 / (n as f32 - 1.0) } else { 0.0 };
+        let f = if n > 1 {
+            self.index as f32 / (n as f32 - 1.0)
+        } else {
+            0.0
+        };
         let y = bar.min.y + f * (bar.height() - h);
-        let thumb = Rect::from_min_size(Pos2::new(bar.min.x + 2.0, y), Vec2::new(bar.width() - 4.0, h));
+        let thumb = Rect::from_min_size(
+            Pos2::new(bar.min.x + 2.0, y),
+            Vec2::new(bar.width() - 4.0, h),
+        );
         painter.rect_filled(thumb, 3.0, Color32::from_gray(150));
     }
 }
@@ -689,9 +787,11 @@ fn with_args(
     params: Value,
     description: &'static str,
 ) -> Command {
-    Command::with_args(id, label, Menu::View, params, move |v, args| op(v, name, args))
-        .describe(description)
-        .hidden()
+    Command::with_args(id, label, Menu::View, params, move |v, args| {
+        op(v, name, args)
+    })
+    .describe(description)
+    .hidden()
 }
 
 impl Extension for SeriesCommands {
@@ -711,9 +811,14 @@ impl Extension for SeriesCommands {
             "Open a radiology series from DICOM files on disk in the slice viewer. Returns the series found and the view.",
         ));
         r.add(
-            with_args("series.state", "Series view", "state", obj(json!({}), &[]),
-                "The open series: modality, size, spacing, slice shown, window, loading progress.")
-                .read_only(),
+            with_args(
+                "series.state",
+                "Series view",
+                "state",
+                obj(json!({}), &[]),
+                "The open series: modality, size, spacing, slice shown, window, loading progress.",
+            )
+            .read_only(),
         );
         r.add(with_args(
             "series.slice",
@@ -742,7 +847,10 @@ impl Extension for SeriesCommands {
             "series.invert",
             "Invert series",
             "invert",
-            obj(json!({"on": {"type": "boolean", "description": "Default: toggle"}}), &[]),
+            obj(
+                json!({"on": {"type": "boolean", "description": "Default: toggle"}}),
+                &[],
+            ),
             "Show the series black on white, or back.",
         ));
         r.add(with_args(
@@ -760,7 +868,10 @@ impl Extension for SeriesCommands {
             "series.choose",
             "Choose series",
             "choose",
-            obj(json!({"index": {"type": "integer", "minimum": 0}}), &["index"]),
+            obj(
+                json!({"index": {"type": "integer", "minimum": 0}}),
+                &["index"],
+            ),
             "Show another series found at the opened path (see the state's series list).",
         ));
         r.add(

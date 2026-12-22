@@ -148,7 +148,11 @@ impl Series {
     /// Size on screen of one pixel, width over height, from Pixel Spacing.
     pub fn pixel_aspect(&self) -> f64 {
         let [row, col] = self.pixel_spacing;
-        if row > 0.0 && col > 0.0 { col / row } else { 1.0 }
+        if row > 0.0 && col > 0.0 {
+            col / row
+        } else {
+            1.0
+        }
     }
 
     /// A short name for lists and the window title.
@@ -237,7 +241,9 @@ pub fn render(plane: &Plane, window: Window, invert: bool) -> Vec<u8> {
             // pixel once the slice has more than ~64k pixels.
             if v.len() > 65_536 {
                 let lut: Vec<u8> = (i16::MIN..=i16::MAX).map(|x| map(f64::from(x))).collect();
-                v.iter().map(|&x| lut[(i32::from(x) - i32::from(i16::MIN)) as usize]).collect()
+                v.iter()
+                    .map(|&x| lut[(i32::from(x) - i32::from(i16::MIN)) as usize])
+                    .collect()
             } else {
                 v.iter().map(|&x| map(f64::from(x))).collect()
             }
@@ -384,13 +390,20 @@ fn read_header(path: &Path) -> Result<Header> {
         .open_file(path)
         .map_err(|e| Error::Decode(path.to_path_buf(), e.to_string()))?;
     let arr = |tag, n: usize| floats(&obj, tag).filter(|v| v.len() >= n);
-    let window = match (float(&obj, tags::WINDOW_WIDTH), float(&obj, tags::WINDOW_CENTER)) {
+    let window = match (
+        float(&obj, tags::WINDOW_WIDTH),
+        float(&obj, tags::WINDOW_CENTER),
+    ) {
         (Some(w), Some(c)) if w > 0.0 => Some(Window::new(w, c)),
         _ => None,
     };
     Ok(Header {
         path: path.to_path_buf(),
-        sop_class: obj.meta().media_storage_sop_class_uid().trim_end_matches('\0').to_owned(),
+        sop_class: obj
+            .meta()
+            .media_storage_sop_class_uid()
+            .trim_end_matches('\0')
+            .to_owned(),
         sop_instance: text(&obj, tags::SOP_INSTANCE_UID),
         series: text(&obj, tags::SERIES_INSTANCE_UID),
         study: text(&obj, tags::STUDY_INSTANCE_UID),
@@ -408,7 +421,9 @@ fn read_header(path: &Path) -> Result<Header> {
             .map(|v| [v[0], v[1], v[2], v[3], v[4], v[5]]),
         pixel_spacing: arr(tags::PIXEL_SPACING, 2).map(|v| [v[0], v[1]]),
         thickness: float(&obj, tags::SLICE_THICKNESS),
-        slope: float(&obj, tags::RESCALE_SLOPE).filter(|s| *s != 0.0).unwrap_or(1.0),
+        slope: float(&obj, tags::RESCALE_SLOPE)
+            .filter(|s| *s != 0.0)
+            .unwrap_or(1.0),
         intercept: float(&obj, tags::RESCALE_INTERCEPT).unwrap_or(0.0),
         window,
     })
@@ -484,7 +499,14 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
 fn build_series(headers: Vec<Header>) -> Option<Series> {
     // Keep the most common orientation and size: scouts and localizers
     // often share the series UID.
-    let key = |h: &Header| (h.rows, h.cols, h.orientation.map(|o| o.map(|x| (x * 1000.0).round() as i64)));
+    let key = |h: &Header| {
+        (
+            h.rows,
+            h.cols,
+            h.orientation
+                .map(|o| o.map(|x| (x * 1000.0).round() as i64)),
+        )
+    };
     let mut counts: BTreeMap<_, usize> = BTreeMap::new();
     for h in &headers {
         *counts.entry(key(h)).or_default() += 1;
@@ -497,9 +519,14 @@ fn build_series(headers: Vec<Header>) -> Option<Series> {
     let n = normal(&orientation);
     let mut slices: Vec<Slice> = kept
         .iter()
-        .filter(|h| h.orientation.is_none_or(|o| same_orientation(&o, &orientation)))
+        .filter(|h| {
+            h.orientation
+                .is_none_or(|o| same_orientation(&o, &orientation))
+        })
         .map(|h| {
-            let position = h.position.unwrap_or([0.0, 0.0, f64::from(h.instance.unwrap_or(0))]);
+            let position = h
+                .position
+                .unwrap_or([0.0, 0.0, f64::from(h.instance.unwrap_or(0))]);
             Slice {
                 path: h.path.clone(),
                 sop_instance_uid: h.sop_instance.clone(),
@@ -524,7 +551,11 @@ fn build_series(headers: Vec<Header>) -> Option<Series> {
         .filter(|d| *d > 1e-6)
         .collect();
     gaps.sort_by(f64::total_cmp);
-    let slice_spacing = if has_positions { gaps.get(gaps.len() / 2).copied() } else { None };
+    let slice_spacing = if has_positions {
+        gaps.get(gaps.len() / 2).copied()
+    } else {
+        None
+    };
     Some(Series {
         series_instance_uid: first.series.clone(),
         study_instance_uid: first.study.clone(),
@@ -550,21 +581,34 @@ fn build_series(headers: Vec<Header>) -> Option<Series> {
 
 /// Native little-endian frame bytes as stored values, masked and
 /// sign-extended to Bits Stored (the R0 spike checked this against pydicom).
-fn stored_values(bytes: &[u8], bits_alloc: u16, bits_stored: u16, signed: bool) -> Option<Vec<i64>> {
+fn stored_values(
+    bytes: &[u8],
+    bits_alloc: u16,
+    bits_stored: u16,
+    signed: bool,
+) -> Option<Vec<i64>> {
     let raw: Vec<u32> = match bits_alloc {
         8 => bytes.iter().map(|&b| u32::from(b)).collect(),
         16 => bytes
-            .chunks_exact(2)
-            .map(|c| u32::from(u16::from_le_bytes([c[0], c[1]])))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u32::from(u16::from_le_bytes(*c)))
             .collect(),
         32 => bytes
-            .chunks_exact(4)
-            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_le_bytes(*c))
             .collect(),
         _ => return None,
     };
     let bits = bits_stored.clamp(1, 32);
-    let mask: u32 = if bits >= 32 { u32::MAX } else { (1u32 << bits) - 1 };
+    let mask: u32 = if bits >= 32 {
+        u32::MAX
+    } else {
+        (1u32 << bits) - 1
+    };
     Some(
         raw.into_iter()
             .map(|v| {
@@ -589,9 +633,12 @@ pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
         .get(index)
         .ok_or_else(|| Error::Unsupported(format!("no slice {index}")))?;
     let path = &slice.path;
-    let obj = dicom_object::open_file(path).map_err(|e| Error::Decode(path.clone(), e.to_string()))?;
+    let obj =
+        dicom_object::open_file(path).map_err(|e| Error::Decode(path.clone(), e.to_string()))?;
     let px = obj.decode_pixel_data().map_err(|e| {
-        let why = std::error::Error::source(&e).map(|s| format!(" ({s})")).unwrap_or_default();
+        let why = std::error::Error::source(&e)
+            .map(|s| format!(" ({s})"))
+            .unwrap_or_default();
         Error::Decode(path.clone(), format!("{e}{why}"))
     })?;
     if px.samples_per_pixel() != 1 {
@@ -601,19 +648,28 @@ pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
     }
     let (w, h) = (px.columns(), px.rows());
     let n = (w as usize) * (h as usize);
-    let signed = matches!(px.pixel_representation(), dicom_pixeldata::PixelRepresentation::Signed);
+    let signed = matches!(
+        px.pixel_representation(),
+        dicom_pixeldata::PixelRepresentation::Signed
+    );
     let mut stored = stored_values(px.data(), px.bits_allocated(), px.bits_stored(), signed)
         .ok_or_else(|| Error::Unsupported(format!("{} bits allocated", px.bits_allocated())))?;
     // Multi-frame files: the first frame only, for now.
     stored.truncate(n);
     if stored.len() < n {
-        return Err(Error::Decode(path.clone(), "pixel data is shorter than rows × columns".into()));
+        return Err(Error::Decode(
+            path.clone(),
+            "pixel data is shorter than rows × columns".into(),
+        ));
     }
     let (m, b) = (slice.slope, slice.intercept);
     let integral = m.fract() == 0.0 && b.fract() == 0.0;
     let values = if integral {
         let out: Vec<i64> = stored.iter().map(|&v| v * m as i64 + b as i64).collect();
-        if out.iter().all(|&v| (i64::from(i16::MIN)..=i64::from(i16::MAX)).contains(&v)) {
+        if out
+            .iter()
+            .all(|&v| (i64::from(i16::MIN)..=i64::from(i16::MAX)).contains(&v))
+        {
             Values::I16(out.into_iter().map(|v| v as i16).collect())
         } else {
             Values::F32(out.into_iter().map(|v| v as f32).collect())
@@ -621,7 +677,11 @@ pub fn decode_slice(series: &Series, index: usize) -> Result<Plane> {
     } else {
         Values::F32(stored.iter().map(|&v| (v as f64 * m + b) as f32).collect())
     };
-    Ok(Plane { width: w, height: h, values })
+    Ok(Plane {
+        width: w,
+        height: h,
+        values,
+    })
 }
 
 #[cfg(test)]
@@ -647,12 +707,20 @@ mod tests {
     #[test]
     fn lut_and_direct_paths_agree() {
         let v: Vec<i16> = (0..70_000).map(|i| (i % 4000 - 2000) as i16).collect();
-        let big = Plane { width: 70_000, height: 1, values: Values::I16(v.clone()) };
+        let big = Plane {
+            width: 70_000,
+            height: 1,
+            values: Values::I16(v.clone()),
+        };
         let small: Vec<u8> = v
             .chunks(1000)
             .flat_map(|c| {
                 render(
-                    &Plane { width: c.len() as u32, height: 1, values: Values::I16(c.to_vec()) },
+                    &Plane {
+                        width: c.len() as u32,
+                        height: 1,
+                        values: Values::I16(c.to_vec()),
+                    },
                     Window::new(350.0, 50.0),
                     false,
                 )
@@ -665,7 +733,13 @@ mod tests {
     fn sign_extension() {
         // 12 bits stored, signed: 0xFFF is -1, 0x800 is -2048.
         let bytes = [0xFF, 0x0F, 0x00, 0x08, 0x01, 0x00];
-        assert_eq!(stored_values(&bytes, 16, 12, true).unwrap(), vec![-1, -2048, 1]);
-        assert_eq!(stored_values(&bytes, 16, 12, false).unwrap(), vec![4095, 2048, 1]);
+        assert_eq!(
+            stored_values(&bytes, 16, 12, true).unwrap(),
+            vec![-1, -2048, 1]
+        );
+        assert_eq!(
+            stored_values(&bytes, 16, 12, false).unwrap(),
+            vec![4095, 2048, 1]
+        );
     }
 }

@@ -2,8 +2,11 @@
 //! list the series found, decode every slice of the first and time it.
 
 fn main() {
-    let path = std::env::args().nth(1).expect("usage: scan <file or folder>");
-    let series = patina_radiology::scan(std::path::Path::new(&path)).unwrap_or_else(|e| panic!("{e}"));
+    let path = std::env::args()
+        .nth(1)
+        .expect("usage: scan <file or folder>");
+    let series =
+        patina_radiology::scan(std::path::Path::new(&path)).unwrap_or_else(|e| panic!("{e}"));
     for s in &series {
         println!(
             "{} | {}x{} px {:?} mm, spacing {:?} mm, skipped {}, window {:?}",

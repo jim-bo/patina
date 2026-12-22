@@ -48,6 +48,8 @@ patina-remote.workspace = true
 # synthetic slides.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
+# Radiology: CT, MR and PET series from DICOM files, in the slice viewer.
+patina-radiology.workspace = true
 # Phase 13: public datasets (catalog, lock files) and `patina catalog`.
 patina-catalog.workspace = true
 # Phase 10a: `patina phi`, the local PHI check.

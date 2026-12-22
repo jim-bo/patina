@@ -58,6 +58,8 @@ mod render;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
 mod review_mode;
+#[cfg(not(target_arch = "wasm32"))]
+mod series;
 mod server_analysis;
 mod server_cmds;
 mod servers;
