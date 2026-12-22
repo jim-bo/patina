@@ -318,7 +318,7 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
 }
 
 /// Columns of the certificate's CSV, in order.
-pub const CERTIFICATE_COLUMNS: [&str; 18] = [
+pub const CERTIFICATE_COLUMNS: [&str; 24] = [
     "case",
     "slide_id",
     "name",
@@ -337,7 +337,29 @@ pub const CERTIFICATE_COLUMNS: [&str; 18] = [
     "copy_slide",
     "is_copy",
     "file_changed",
+    "triage_tier",
+    "triage_by",
+    "triage_at",
+    "suggestions_accepted",
+    "suggestions_overruled",
+    "case_approval",
 ];
+
+/// How the person's answers compare with an agent's suggestions on the
+/// slide: (answered as suggested, answered otherwise). Suggestions on items
+/// with no answer count as neither.
+fn suggestions_taken(s: &Slide) -> (usize, usize) {
+    let answers = crate::review_sheet::answers(s);
+    let (mut accepted, mut overruled) = (0, 0);
+    for (k, g) in crate::review_sheet::suggestions(s) {
+        match answers.get(&k) {
+            Some(a) if *a == g.answer => accepted += 1,
+            Some(_) => overruled += 1,
+            None => {}
+        }
+    }
+    (accepted, overruled)
+}
 
 /// Every slide with what makes its PHI status checkable, and whether the
 /// set is complete (every slide signed off, none still needing a copy
@@ -345,6 +367,7 @@ pub const CERTIFICATE_COLUMNS: [&str; 18] = [
 pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
     let mut rows = Vec::with_capacity(slides.len());
     let (mut signed, mut copies_missing) = (0, 0);
+    let (mut triaged, mut with_case) = (0, 0);
     for s in slides {
         let report = findings(s);
         let file = report.as_ref().map(|(r, _)| r["file"].clone());
@@ -357,6 +380,16 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             }
         }
         let p = |k: &str| review::pair(s, k).unwrap_or_default().to_owned();
+        let triage = review_triage::of(s);
+        let (accepted, overruled) = suggestions_taken(s);
+        let approved = !outcome.is_empty()
+            && review::pair(s, crate::case_approval::KEY_APPROVED) == Some("true");
+        if triage.is_some() {
+            triaged += 1;
+        }
+        if approved {
+            with_case += 1;
+        }
         let row = json!({
             "case": crate::work::case_of(s),
             "slide_id": s.id,
@@ -385,6 +418,12 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             "is_copy": !p("review.copy_profile").is_empty(),
             // Filled in by whoever can read the files (`mark_changed`).
             "file_changed": Value::Null,
+            "triage_tier": triage.as_ref().map(|t| t.tier),
+            "triage_by": triage.as_ref().map(|t| t.author.describe()),
+            "triage_at": triage.as_ref().map(|t| t.author.at.clone()),
+            "suggestions_accepted": accepted,
+            "suggestions_overruled": overruled,
+            "case_approval": approved,
         });
         rows.push(row);
     }
@@ -396,6 +435,8 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
         "signed_off": signed,
         "not_signed_off": slides.len() - signed,
         "copies_missing": copies_missing,
+        "triaged": triaged,
+        "approved_with_case": with_case,
         "complete": signed == slides.len() && copies_missing == 0 && !slides.is_empty(),
         "rows": rows,
     })
@@ -701,6 +742,58 @@ mod tests {
             (c["complete"].as_bool(), c["copies_missing"].as_u64()),
             (Some(false), Some(1))
         );
+    }
+
+    #[test]
+    fn the_certificate_says_what_the_agent_did_and_how_it_was_approved() {
+        let sug = |a: &str| json!({"answer": a, "why": "w", "by": "bot"});
+        let s = slide(
+            "a",
+            "C",
+            Some(report(&[])),
+            &[
+                (
+                    review_triage::KEY_TRIAGE,
+                    r#"{"tier": "pen", "why": "a ring", "agent": "bot", "model": "m1", "at": "2026-12-22T01:00:00Z"}"#,
+                ),
+                (
+                    crate::review_sheet::KEY_SUGGESTIONS,
+                    &json!({"k1": sug("keep"), "k2": sug("keep"), "k3": sug("keep")}).to_string(),
+                ),
+                (
+                    crate::review_sheet::KEY_ITEMS,
+                    r#"{"k1": "keep", "k2": "strip"}"#,
+                ),
+                (KEY_OUTCOME, "deidentified"),
+                (crate::case_approval::KEY_APPROVED, "true"),
+            ],
+        );
+        let c = certificate(&[s, slide("b", "D", None, &[])], &BTreeMap::new());
+        let r = &c["rows"][0];
+        assert_eq!(r["triage_tier"], "pen", "{r}");
+        assert!(r["triage_by"].as_str().unwrap().contains("m1"), "{r}");
+        assert_eq!(r["triage_at"], "2026-12-22T01:00:00Z", "{r}");
+        assert_eq!(
+            (&r["suggestions_accepted"], &r["suggestions_overruled"]),
+            (&json!(1), &json!(1)),
+            "{r}"
+        );
+        assert_eq!(r["case_approval"], true, "{r}");
+        assert_eq!(
+            (&c["triaged"], &c["approved_with_case"]),
+            (&json!(1), &json!(1))
+        );
+        let none = &c["rows"][1];
+        assert!(none["triage_tier"].is_null(), "{none}");
+        assert_eq!(none["case_approval"], false, "{none}");
+        let csv = certificate_csv(&c);
+        assert!(
+            csv.lines()
+                .next()
+                .unwrap()
+                .ends_with("suggestions_overruled,case_approval")
+        );
+        assert!(csv.lines().nth(1).unwrap().ends_with(",1,1,true"), "{csv}");
     }
 
     #[test]
