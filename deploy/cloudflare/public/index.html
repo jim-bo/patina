@@ -90,6 +90,16 @@
   .slide .meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slide .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 10px; font-size: 13px; color: var(--muted); }
   .slide .meta b { color: var(--accent); font-weight: 600; white-space: nowrap; }
+  .patients { margin-top: 52px; }
+  .patients h3.head { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .patients .sub { margin-bottom: 22px; font-size: 16px; }
+  .patient:hover { transform: none; box-shadow: none; }
+  .patient .pic { background: #000; }
+  .patient .pic img { object-fit: cover; }
+  .patient .opens { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; }
+  .patient .opens a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; }
+  .patient .from { font-size: 12.5px; margin-top: 10px; }
+  .patient .from a { color: inherit; }
   .skeleton .pic { background: linear-gradient(90deg, var(--band), var(--line), var(--band)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
   @keyframes shimmer { to { background-position: -200% 0; } }
   .status { color: var(--muted); font-size: 15px; }
@@ -217,6 +227,11 @@
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
     </div>
+    <div class="patients" id="patients" hidden>
+      <h3 class="head">The scan and the slide, same patient</h3>
+      <p class="sub">Scroll through the CT, MRI or PET, then open the tumour's slide. The scans load straight from the NCI Imaging Data Commons and are decoded in your browser. For research and teaching, not diagnosis.</p>
+      <div class="gallery" id="patient-cards"></div>
+    </div>
     <div class="phonecard">
       <b>On a phone?</b> Slides open in the quick look: pan, zoom and step through them. Drawing, measuring and analysis need a bigger screen.
       <br><button type="button" id="share">Send this page to my computer</button>
@@ -275,7 +290,7 @@
 <div class="trust">
   <div class="wrap">
     <span class="pill"><b>Public research data only</b></span>
-    <span class="pill">No patient data on this site</span>
+    <span class="pill">De-identified images only</span>
     <span class="pill">Not for clinical use</span>
     <span class="pill">We count which parts of slides people look at, never who: <a href="/privacy/">privacy</a></span>
   </div>
@@ -357,10 +372,40 @@ import { track, trackLooks, trackOnce } from "./track.js";
     return a;
   }
 
+  // Patients with a scan as well as a slide (radiology/studies.json). Only
+  // those whose slide is published show, so no card leads nowhere.
+  const scan = (s) => `/app/#radiology=idc:${enc(s.id)}&slice=${enc(s.slice)}${s.window ? `&window=${s.window.map(enc).join(",")}` : ""}`;
+  const doi = (d, name) => `<a href="https://doi.org/${text(d)}">${name}</a>`;
+  function patients(studies) {
+    if (!studies.length) return;
+    $("patient-cards").replaceChildren(
+      ...studies.map((c) => {
+        const el = document.createElement("div");
+        el.className = "slide patient";
+        const first = c.series[0];
+        const open = (href, name, detail) => `<a href="${text(href)}" data-detail="${text(detail)}" aria-label="Open the ${text(name)} (${text(c.title)})">${text(name)}</a>`;
+        const opens = c.series.map((s) => open(scan(s), s.label, s.label.toLowerCase()));
+        opens.push(open(link(c.project, c.slide), "H&E slide", "app"));
+        el.innerHTML = `<div class="pic"><img alt="${text(c.title)}: one slice of the ${text(first.label)}" loading="lazy" src="/radiology/${enc(first.id)}.jpg"><span class="chip mif">${text([...c.series.map((s) => s.label), "H&E"].join(" + "))}</span></div>
+          <div class="body"><h3>${text(c.title)}</h3><p>${text(c.description)}</p>
+          <div class="opens">${opens.join("")}</div>
+          <p class="from">${text(c.source.name)}, ${text(c.source.licence)}: ${doi(c.source.doi, "scans")}, ${doi(c.source.slideDoi, "slide")}</p></div>`;
+        for (const a of el.querySelectorAll(".opens a")) {
+          a.addEventListener("click", () => track("showcase_open", { project: c.project, slide: c.slide, where: "front", detail: a.dataset.detail }));
+        }
+        return el;
+      }),
+    );
+    $("patients").hidden = false;
+  }
+
   async function gallery() {
     const g = $("gallery");
     try {
-      const projects = await json("/api/v1/projects");
+      const all = await json("/api/v1/projects");
+      const { studies } = await json("/radiology/studies.json").catch(() => ({ studies: [] }));
+      patients(studies.filter((c) => all.some((p) => p.id === c.project)));
+      const projects = all.filter((p) => !studies.some((c) => c.project === p.id));
       const rows = [];
       for (const p of projects) {
         const slides = await json(`/api/v1/projects/${enc(p.id)}/slides`);

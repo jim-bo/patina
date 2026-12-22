@@ -16,7 +16,7 @@
 
 // The events a page may send, and what `detail` holds for each.
 export const EVENTS = new Set([
-  "showcase_open", //  front page: a gallery card (detail: look or app)
+  "showcase_open", //  front page: a gallery card (detail: look or app; ct, mri or pet for a scan)
   "hero_open", //      front page: the hero's open button (look or app)
   "hero_zoom", //      front page: zoomed the hero slide (once a page)
   "download", //       front page: a download button (mac)

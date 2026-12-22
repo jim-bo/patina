@@ -35,7 +35,8 @@ syntax the server reads shows, and the pixels are the same as the desktop's
 (the browser check compares them byte for byte).
 
 `#radiology=idc:<CRDC series UUID>&slice=N` opens one public IDC series read
-straight from the bucket, first showing slice N (from 0, in patient order).
+straight from the bucket, first showing slice N (from 0, in patient order). Add
+`&window=W,L` to start with a window W wide centred on L.
 
 Slices load six at a time, always the not-yet-loaded slice nearest the one on
 screen, so after a fast scroll the slice you stop on comes next. The browser

@@ -586,6 +586,10 @@ The entries hold about 77,600 slides and 177,000 scans from IDC release 26
   slice viewer does not read, and ultrasound, X-ray and mammography.
 - TCGA CHOL, DLBC and UVM, which have their own entries (above).
 
+`tcga-rad-path` is a small set beside them: one H&E slide (from
+`tcga-2-open`) for each of three TCGA patients whose CT, MRI or PET is in IDC
+too, used on [patina.bio's front page](../view-only.md).
+
 ![An HTAN-OHSU slide streamed from IDC with its 12 markers as channels](../screenshots/htan-multiplex.png)
 
 **Multiplex slides** (HTAN) keep one DICOM file per marker and pyramid level.
