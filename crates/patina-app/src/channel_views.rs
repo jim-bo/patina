@@ -109,6 +109,7 @@ pub fn register(r: &mut Registry) {
             },
         )
         .needs_slide()
+        .on_pane()
         .read_only()
         .hidden()
         .describe(
@@ -128,6 +129,7 @@ pub fn register(r: &mut Registry) {
             |v, args| show(v, &need_name(args)?),
         )
         .needs_slide()
+        .on_pane()
         .hidden()
         .describe(
             "Show a channel view: its channels on in its colours and every other channel off \
@@ -160,6 +162,7 @@ pub fn register(r: &mut Registry) {
             },
         )
         .needs_slide()
+        .on_pane()
         .hidden()
         .describe("Save the channels shown now, with their colours, as a named view of this slide."),
     );
@@ -184,6 +187,7 @@ pub fn register(r: &mut Registry) {
             },
         )
         .needs_slide()
+        .on_pane()
         .hidden()
         .describe("Delete a channel view from this slide."),
     );

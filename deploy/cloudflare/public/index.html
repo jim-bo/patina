@@ -247,6 +247,7 @@
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
     </div>
+    <p class="sub" id="catalog-more" hidden></p>
     </div>
     <div class="phonecard">
       <b>On a phone?</b> Slides and scans both open here: pinch to zoom, and swipe through a scan's slices. Drawing, measuring and analysis are easier on a bigger screen.
@@ -538,6 +539,14 @@ import { track, trackLooks, trackOnce } from "./track.js";
   });
 
   gallery().then(hero);
+  // The rest of the data catalog, when this site has it.
+  fetch("/catalog-data/datasets.json").then((r) => r.json()).then(({ slides, datasets }) => {
+    const p = $("catalog-more");
+    p.append(`${slides.toLocaleString()} more slides from ${datasets.length} public datasets are in the data catalog. `);
+    const a = Object.assign(document.createElement("a"), { href: "/app/#/catalog", textContent: "Browse the catalog" });
+    p.append(a);
+    p.hidden = false;
+  }).catch(() => {});
 }
 </script>
 </body>

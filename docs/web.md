@@ -54,7 +54,9 @@ the tabs, the class new shapes get, and what has been drawn), **Cells**
 (the cells by class, marker gating with histograms and phenotypes, a plot
 of two measurements to pick cells from, the measurement table, classifying
 by one measurement, and finding cells with a detector), **Compare** (a
-second slide beside or above this one, moving together or on its own) and
+second slide beside or above this one, moving together or on its own, each
+with its own channels or colour, and a lens that shows either slide over the
+other) and
 **Review** (stepping through the annotations, and deciding the slide when
 a slide review is running). The task's contents are in one card on the
 left; the selected annotation's name, class, size and the cells inside it

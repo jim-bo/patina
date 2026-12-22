@@ -3431,6 +3431,273 @@
         }
       }
     },
+    "/api/v1/catalog/copies": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "The catalog studies kept on the server's own storage, and how far each download is (administrators)",
+        "operationId": "copies",
+        "responses": {
+          "200": {
+            "description": "copies: id, folder, state (checking, downloading, waiting, paused, incomplete, complete), files, files_done, bytes, bytes_done, waiting_for, failed and errors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/{id}/copy": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Keep a copy of a catalog study (or some of its slides) on the server, downloading in the background (administrators)",
+        "operationId": "keep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Dataset id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/KeepBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The copy, as GET /api/v1/catalog/copies lists it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It does not fit, or the folder cannot be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Delete a study kept on the server: its files go and its slides stream again (administrators)",
+        "operationId": "delete_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Dataset id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Its folder is not there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No copy of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Pause the download of a study kept on the server, or carry on with it (administrators)",
+        "operationId": "pause_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Dataset id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No copy of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/catalog/{id}/load": {
       "post": {
         "tags": [
@@ -15117,6 +15384,50 @@
           }
         }
       },
+      "KeepBody": {
+        "type": "object",
+        "description": "Which of a dataset's files to keep on the server, and where.",
+        "properties": {
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slide names or file keys; the whole study when empty."
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Terms such as `organ:ovary objective:>=40`."
+          },
+          "filter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Words to find in any field."
+          },
+          "layers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Layer ids whose files come too; every layer when left out, none when\nempty."
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder to keep it in, inside a shared-folder storage location\nthe server can write to (`loc://archive/public`); the study gets its\nown folder there. Left out: the server's data folder."
+          }
+        }
+      },
       "KeyValue": {
         "type": "object",
         "description": "One metadata pair. `source` says where it came from: [`SOURCE_USER`],\n[`SOURCE_READER`] or `import:<file name>`. A slide has at most one value\nper key per source.",
@@ -15668,6 +15979,18 @@
               "format": "double"
             },
             "description": "`[x0, y0, x1, y1]` in level-0 slide pixels."
+          }
+        }
+      },
+      "PauseBody": {
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "properties": {
+          "paused": {
+            "type": "boolean",
+            "description": "Pause the download, or carry on (trying failed files again)."
           }
         }
       },

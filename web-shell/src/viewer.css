@@ -118,7 +118,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 .actions { right: 12px; top: 12px; } .actions button { height: 46px; padding: 0 14px; }
 .card { width: 288px; display: flex; flex-direction: column; } .card.left { left: 12px; top: 68px; max-height: calc(100% - 118px); } .card.right { right: 12px; top: 68px; max-height: calc(100% - 320px); }
 .canvas .card.left > .compare { padding: 14px; } .card > .pad:first-child { padding-top: 12px; }
-.sec { padding: 0 14px 10px; } .sec + .sec { border-top: 1px solid var(--line); padding-top: 4px; } .fold { display: flex; align-items: center; gap: 7px; flex: 1; font-weight: 600; min-height: 36px; margin-left: -4px; }
+.sec { padding: 0 14px 10px; } .sec + .sec { border-top: 1px solid var(--line); padding-top: 4px; } .fold { display: flex; align-items: center; gap: 7px; flex: 1; font-weight: 600; min-height: 36px; margin-left: -4px; } .sec.side { padding: 4px 0 8px; } .side .fold { width: 100%; } .side .of { margin: -6px 0 6px 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unfold { left: 12px; top: 68px; display: flex; align-items: center; gap: 9px; padding: 11px 14px; font-weight: 600; }
 .dock { left: 50%; transform: translateX(-50%); bottom: 12px; display: flex; align-items: center; gap: 4px; padding: 5px; } .dock .bar { width: 1px; height: 22px; background: var(--line); margin: 0 3px; }
 .canvas .corner { right: 12px; bottom: 12px; padding: 6px; display: grid; gap: 6px; } .canvas .corner .line { gap: 0; }

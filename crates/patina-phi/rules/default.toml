@@ -106,6 +106,13 @@ match = "image/macro"
 class = "phi"
 kind = "macro-image"
 severity = "medium"
+# A multichannel slide whose channels could not be read was not looked at
+# for ink: a person has to.
+[[rule]]
+match = "image/overview"
+class = "phi"
+kind = "overview-unread"
+severity = "medium"
 [[rule]]
 match = "image/*"
 class = "phi"

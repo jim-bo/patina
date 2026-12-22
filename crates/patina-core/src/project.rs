@@ -696,6 +696,12 @@ pub trait ProjectStore: MaybeSendSync {
 
     async fn list_projects(&self) -> Result<Vec<ProjectInfo>>;
 
+    /// One project; `None` when there is none with this id.
+    async fn project_info(&self, project: &ProjectId) -> Result<Option<ProjectInfo>> {
+        let all = self.list_projects().await?;
+        Ok(all.into_iter().find(|p| p.id == *project))
+    }
+
     async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>>;
 
     async fn load_annotations(&self, project: &ProjectId, slide: &SlideId)

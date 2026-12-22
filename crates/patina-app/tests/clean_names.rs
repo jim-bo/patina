@@ -196,4 +196,25 @@ fn clean_names_are_offered_taken_and_given_back() {
         "CD68",
         "the other slide keeps its clean names"
     );
+
+    // A slide in a comparison pane follows too, and its own next save does
+    // not put the old views back.
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 2}));
+    run(&mut h, "compare.open", json!({"pane": 1, "slide": ids[1]}));
+    let beside =
+        |h: &mut Harness<'_, ViewerApp>| run(h, "channels.views", json!({"pane": 1})).to_string();
+    assert!(beside(&mut h).contains("Checkpoint"));
+    run(
+        &mut h,
+        "channels.clean-names",
+        json!({"action": "remove", "slides": "project"}),
+    );
+    assert!(!beside(&mut h).contains("Checkpoint"));
+    run(&mut h, "image.min-max-range", json!({"pane": 1}));
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
+    run(&mut h, "project.open-slide", json!({"slide": ids[1]}));
+    assert_eq!(names(&h), ORION);
+    let v = run(&mut h, "channels.views", json!({})).to_string();
+    assert!(!v.contains("Checkpoint"), "{v}");
 }

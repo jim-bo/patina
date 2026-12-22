@@ -84,6 +84,9 @@ jobs:
           rm -rf deploy/cloudflare/public/docs
           deploy/cloudflare/scripts/app.sh crates/patina-app/dist deploy/cloudflare/public/app
           cp -r target/book deploy/cloudflare/public/docs
+          # The data catalog's slide lists, for the slides anyone may show.
+          rm -rf deploy/cloudflare/public/catalog-data
+          python3 deploy/cloudflare/scripts/catalog.py deploy/cloudflare/public/catalog-data
       - name: Configure
         working-directory: deploy/cloudflare
         run: |

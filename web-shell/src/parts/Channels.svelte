@@ -6,9 +6,13 @@
   import { act, keys } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import Icon from "./Icon.svelte";
-  let { views: showViews = true } = $props();
+  // `pane` is the slide on the canvas these are for: 0 is the main one, 1 and
+  // up are Compare's others, "overlay" the one laid over the main one.
+  let { views: showViews = true, pane = 0 } = $props();
 
-  const display = $derived(viewer.page?.slide?.display);
+  const display = $derived(pane === 0 ? viewer.page?.slide?.display : viewer.page?.panes?.find((p) => p.pane === pane)?.display);
+  // Always said, or the viewer changes the pane last pressed.
+  const change = (id, args) => act(id, { ...args, pane });
   const channels = $derived((display?.channels ?? []).map((c, i) => ({ ...c, i })));
   const on = $derived(channels.filter((c) => c.visible));
   const off = $derived(channels.filter((c) => !c.visible));
@@ -21,8 +25,9 @@
   $effect(() => {
     keys.slide;
     shown;
+    pane;
     if (!untrack(() => channels.length)) return void (views = []);
-    run("channels.views").then((r) => (views = r.views ?? [])).catch(() => (views = []));
+    run("channels.views", { pane }).then((r) => (views = r.views ?? [])).catch(() => (views = []));
   });
 
   // Clean names from the dataset's mapping: published and clean side by
@@ -57,14 +62,14 @@
   const top = (c) => { const m = Math.max(c.stats?.max ?? 0, c.max, 1); return m > 255 ? Math.ceil(m * 1.05) : 255; };
   const to = (c, v) => Math.sqrt(Math.max(0, v) / top(c)) * 1000;
   const from = (c, p) => (p / 1000) ** 2 * top(c);
-  const set = (c, args) => act("image.set-channel", { index: c.i, ...args });
+  const set = (c, args) => change("image.set-channel", { index: c.i, ...args });
   function range(c, which, p) {
     let v = from(c, +p);
     v = which === "min" ? Math.min(v, c.max - 1e-3) : Math.max(v, c.min + 1e-3);
     soon(`${c.i}${which}`, () => set(c, { [which]: v }));
   }
   const fmt = (x) => (Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
-  const setAdjust = (k, v) => soon(k, () => act("image.adjust", { [k]: Number(v) }));
+  const setAdjust = (k, v) => soon(k, () => change("image.adjust", { [k]: Number(v) }));
 </script>
 {#if !display}<p class="empty">Open a slide to change how it looks.</p>
 {:else if channels.length}
@@ -72,7 +77,7 @@
   {#if clean && clean.state !== "on" && mayChange}{@render line("Review…")}{/if}
   {#if showViews && views.length}
     <div class="chips views" role="group" aria-label="Saved views">
-      {#each views as v (v.name)}<button aria-pressed={v.shown} disabled={!v.fits} title={viewTip(v)} onclick={() => act("channels.view", { name: v.name })}>{v.name}</button>{/each}
+      {#each views as v (v.name)}<button aria-pressed={v.shown} disabled={!v.fits} title={viewTip(v)} onclick={() => change("channels.view", { name: v.name })}>{v.name}</button>{/each}
     </div>
   {/if}
   <ul class="channels">
@@ -97,10 +102,10 @@
     </div>
   {/if}
   <div class="line wrap">
-    <button class="quiet" title="Every channel: black at its background, brightest 0.1% of pixels saturated" onclick={() => act("image.auto-range")}>Auto all</button>
-    <button class="quiet" title="Every channel: its smallest to largest value" onclick={() => act("image.min-max-range")}>Min/Max</button>
-    <button class="quiet" title="Every channel: the whole pixel range" onclick={() => act("image.full-range")}>Full range</button>
-    <button class="quiet" title="Default colours, all shown, Auto range" onclick={() => act("image.reset-channels")}>Reset</button>
+    <button class="quiet" title="Every channel: black at its background, brightest 0.1% of pixels saturated" onclick={() => change("image.auto-range")}>Auto all</button>
+    <button class="quiet" title="Every channel: its smallest to largest value" onclick={() => change("image.min-max-range")}>Min/Max</button>
+    <button class="quiet" title="Every channel: the whole pixel range" onclick={() => change("image.full-range")}>Full range</button>
+    <button class="quiet" title="Default colours, all shown, Auto range" onclick={() => change("image.reset-channels")}>Reset</button>
   </div>
   {#if clean?.state === "on"}{@render line("Details")}{/if}
   <dialog class="names" bind:this={dialog} aria-label="Channel names" onclose={() => (names = null)}>
@@ -132,6 +137,6 @@
     {#each [["brightness", "Brightness", -1, 1], ["contrast", "Contrast", 0, 4], ["gamma", "Gamma", 0.1, 5]] as [k, n, lo, hi]}
       <label>{n}<input type="range" min={lo} max={hi} step="0.01" value={adjust[k]} aria-label={n} oninput={(e) => setAdjust(k, e.currentTarget.value)} /><output>{adjust[k].toFixed(2)}</output></label>
     {/each}
-    <button class="quiet" onclick={() => act("image.reset")}>Reset</button>
+    <button class="quiet" onclick={() => change("image.reset")}>Reset</button>
   </div>
 {/if}

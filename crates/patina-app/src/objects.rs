@@ -1262,6 +1262,7 @@ pub fn register(r: &mut Registry) {
         )
         .hidden()
         .needs_slide()
+        .on_pane()
         .describe("Change one channel's visibility, colour, display range or gamma on a multichannel slide."),
     );
     r.add(

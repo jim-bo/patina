@@ -129,6 +129,7 @@ pub fn read_annotations(buf: &[u8]) -> Result<BulkAnnotations> {
         b: buf,
         pos: 132,
         explicit: true,
+        brief: false,
     };
     let mut meta = Vec::new();
     let short = |_: Short| bad("the file ends early");

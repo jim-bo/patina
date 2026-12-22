@@ -25,9 +25,8 @@ fn fetch_texts(rows: &[&crate::LockRow], dir: &std::path::Path) -> Vec<Result<St
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(row) = rows.get(i) else { break };
-                    let r = crate::fetch(row, dir).and_then(|o| {
-                        std::fs::read_to_string(&o.path)
-                            .map_err(|e| format!("{}: {e}", o.path.display()))
+                    let r = crate::copies::fetch_or_held(row, dir).and_then(|p| {
+                        std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
                     });
                     if let Ok(mut v) = out.lock() {
                         v[i] = Some(r);
@@ -205,13 +204,12 @@ fn detection_layer_slide(
     row: &crate::LockRow,
     dir: &std::path::Path,
 ) -> Result<usize, String> {
-    let got = crate::fetch(row, dir)?;
+    let got = crate::copies::fetch_or_held(row, dir)?;
     let (columns, rows) = if layer.format == "cell-table" {
-        let f =
-            std::fs::File::open(&got.path).map_err(|e| format!("{}: {e}", got.path.display()))?;
+        let f = std::fs::File::open(&got).map_err(|e| format!("{}: {e}", got.display()))?;
         crate::layers::read_cell_table(std::io::BufReader::new(f), tag)?
     } else {
-        dicom_detections(&got.path, row, tag)?
+        dicom_detections(&got, row, tag)?
     };
     let n = rows.len();
     let mut dets = match pollster::block_on(store.load_detections(p, &sid.to_owned()))

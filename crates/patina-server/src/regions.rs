@@ -23,7 +23,7 @@ use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
-use patina_analysis::image::{Bands, Image, read_region};
+use patina_analysis::image::{Bands, Image, read_region_from};
 use patina_core::coverage::{covered, edge_band, finest_grid};
 use patina_core::histogram::RangePreset;
 use patina_core::project::ProjectStore;
@@ -179,7 +179,8 @@ fn read_averaged(
     bands: Bands<'_>,
 ) -> ApiResult<Image> {
     let info = src.info();
-    let level = &info.levels[info.best_level_for_downsample(ds) as usize];
+    let from = info.best_level_for_downsample(ds);
+    let level = &info.levels[from as usize];
     // Each output pixel is the mean of k x k reads, no further apart than
     // the level's own pixels.
     let k = ((ds / level.downsample) - 1e-3).ceil().max(1.0) as usize;
@@ -205,8 +206,11 @@ fn read_averaged(
     let mut y = 0;
     while y < h {
         let n = rows.min(h - y);
-        let part = read_region(
+        // By name: the reads are a little closer together than the level's
+        // pixels, so left to choose it would read the next finer level.
+        let part = read_region_from(
             src,
+            from,
             region[0],
             region[1] + y as f64 * ds,
             w * k,
@@ -371,19 +375,22 @@ fn shown_channels(
     Ok(out)
 }
 
+/// Channel statistics by slide URI.
+pub(crate) type StatsCache = moka::sync::Cache<String, Arc<Vec<ChannelStats>>>;
+
 /// The slide's channel statistics, read once and kept.
 pub(crate) fn stats(
-    st: &Server,
+    kept: &StatsCache,
     uri: &str,
     src: &dyn TileSource,
 ) -> ApiResult<Arc<Vec<ChannelStats>>> {
-    if let Some(s) = st.channel_stats.get(uri) {
+    if let Some(s) = kept.get(uri) {
         return Ok(s);
     }
     let s = Arc::new(crate::pixels::pollster_block_on(
         patina_core::channel_stats(src),
     )?);
-    st.channel_stats.insert(uri.to_owned(), s.clone());
+    kept.insert(uri.to_owned(), s.clone());
     Ok(s)
 }
 
@@ -421,7 +428,7 @@ enum Saved {
 /// Render the region. Blocks: call it off the async workers. Returns the
 /// reply (with the file) and the channels as recorded with the view.
 fn render(
-    st: &Server,
+    kept: &StatsCache,
     uri: &str,
     src: &dyn TileSource,
     names: &[String],
@@ -436,7 +443,7 @@ fn render(
     let (px, display, channels) = match (saved, &info.channels) {
         (Saved::Channels(saved), Channels::Multi { pixel_type, .. }) => {
             let from_file = |all: &mut Vec<ChannelDisplay>| -> ApiResult<()> {
-                let stats = stats(st, uri, src)?;
+                let stats = stats(kept, uri, src)?;
                 for (d, s) in all
                     .iter_mut()
                     .zip(stats.iter())
@@ -595,7 +602,15 @@ pub(crate) async fn thumbnail(
         let whole = [0.0, 0.0, info.width() as f64, info.height() as f64];
         let st = st.clone();
         let (out, ..) = tokio::task::spawn_blocking(move || {
-            render(&st, &uri, src.as_ref(), &names, saved, whole, &body)
+            render(
+                &st.channel_stats,
+                &uri,
+                src.as_ref(),
+                &names,
+                saved,
+                whole,
+                &body,
+            )
         })
         .await
         .map_err(ApiError::internal)??;
@@ -618,6 +633,32 @@ pub(crate) async fn thumbnail(
             Ok(None)
         }
     }
+}
+
+/// A thumbnail as a JPEG, for a slide in no project: default colours.
+pub(crate) fn thumbnail_jpeg(uri: &str, src: &dyn TileSource) -> ApiResult<Vec<u8>> {
+    let info = src.info();
+    let (names, saved) = match &info.channels {
+        Channels::Rgb => (Vec::new(), Saved::Rgb(DisplayAdjust::IDENTITY)),
+        Channels::Multi { channels, .. } => (
+            channels.iter().map(|c| c.name.clone()).collect(),
+            Saved::Channels(None),
+        ),
+    };
+    let body = RegionBody {
+        region: None,
+        annotation: None,
+        max_size: Some(THUMB_PX),
+        channels: None,
+        contrast: Contrast::Saved,
+        format: Some(Encoding::Jpeg),
+    };
+    let whole = [0.0, 0.0, info.width() as f64, info.height() as f64];
+    let kept = StatsCache::new(1);
+    let (out, ..) = render(&kept, uri, src, &names, saved, whole, &body)?;
+    base64::engine::general_purpose::STANDARD
+        .decode(out["file_base64"].as_str().unwrap_or_default())
+        .map_err(ApiError::internal)
 }
 
 /// Thumbnails being made: turns, and the slides (by URI) that failed.
@@ -697,7 +738,15 @@ pub(crate) async fn slide_region(
     let um = scan_um(&slide, &info);
     let st2 = st.clone();
     let (mut out, ds, channels) = tokio::task::spawn_blocking(move || {
-        render(&st2, &uri, src.as_ref(), &names, saved, region, &b)
+        render(
+            &st2.channel_stats,
+            &uri,
+            src.as_ref(),
+            &names,
+            saved,
+            region,
+            &b,
+        )
     })
     .await
     .map_err(ApiError::internal)??;
@@ -941,6 +990,41 @@ mod tests {
             Some([3.0, 4.0, 0.0, 0.0])
         );
         assert_eq!(geometry_bounds(&Value::Null), None);
+    }
+
+    /// A made-up slide that notes the levels it was read at.
+    struct Watched(
+        patina_core::SyntheticSource,
+        std::sync::Mutex<std::collections::BTreeSet<u32>>,
+    );
+
+    #[async_trait::async_trait]
+    impl TileSource for Watched {
+        fn info(&self) -> &patina_core::SlideInfo {
+            self.0.info()
+        }
+        async fn tile(&self, key: patina_core::TileKey) -> patina_core::Result<patina_core::Tile> {
+            self.1.lock().unwrap().insert(key.level);
+            self.0.tile(key).await
+        }
+        async fn associated(&self, name: &str) -> patina_core::Result<patina_core::Tile> {
+            self.0.associated(name).await
+        }
+    }
+
+    #[test]
+    fn a_thumbnail_reads_one_level() {
+        // 156 level-0 pixels to a thumbnail's; the levels are 1, 4, 16, 64
+        // and 256.
+        let s = Watched(
+            patina_core::SyntheticSource::new(40_000, 30_000, 256),
+            Default::default(),
+        );
+        thumbnail_jpeg("made-up", &s).unwrap();
+        assert_eq!(
+            s.1.into_inner().unwrap().into_iter().collect::<Vec<_>>(),
+            [3]
+        );
     }
 
     #[test]

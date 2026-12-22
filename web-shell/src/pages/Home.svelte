@@ -6,7 +6,10 @@
   import { href } from "../lib/router.svelte.js";
   import { session, displayName, isGuest, viewOnly } from "../lib/session.svelte.js";
 
+  import { catalog, loadCatalog } from "../lib/catalog.svelte.js";
+
   let { projects } = $props();
+  $effect(() => { loadCatalog(); });
   let home = $state(null);
   let covers = $state({});
   let filter = $state("");
@@ -114,6 +117,13 @@
       </ul>
     {/if}
   </section>
+
+  {#if catalog.data}
+    <section aria-labelledby="catalog-h">
+      <h2 id="catalog-h">Data catalog</h2>
+      <p>{catalog.data.slides.toLocaleString()} more slides from {catalog.data.datasets.length} public datasets. <a href={href.catalog()}>Browse the catalog</a></p>
+    </section>
+  {/if}
 
   {#if home?.recent?.length}
     <section aria-labelledby="recent-h">

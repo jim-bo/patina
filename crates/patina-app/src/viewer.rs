@@ -1955,6 +1955,7 @@ impl State {
     }
 
     fn project_autosave(&mut self, now: f64, force: bool) {
+        self.save_pane_displays(now, force);
         self.guard_annotations();
         // A conflict is settled once one of its two versions is deleted;
         // the mark goes without counting as an edit of someone's shape.
@@ -2942,7 +2943,7 @@ impl Viewer for State {
     }
 
     fn slide_info(&self) -> Option<&SlideInfo> {
-        self.slide.as_ref().map(OpenSlide::info)
+        self.on_canvas(self.target()).map(OpenSlide::info)
     }
 
     fn viewport(&self) -> Option<Viewport> {
@@ -2985,11 +2986,11 @@ impl Viewer for State {
     }
 
     fn display_adjust(&self) -> DisplayAdjust {
-        self.adjust
+        self.shown_adjust(self.target())
     }
 
     fn set_display_adjust(&mut self, adjust: DisplayAdjust) {
-        self.adjust = adjust.clamped();
+        self.set_target_adjust(adjust.clamped());
     }
 
     fn drawing_class(&self) -> Option<String> {
@@ -4371,21 +4372,19 @@ impl Viewer for State {
     }
 
     fn channel_displays(&self) -> Vec<ChannelDisplay> {
-        self.slide
-            .as_ref()
+        self.on_canvas(self.target())
             .map(|s| s.displays.clone())
             .unwrap_or_default()
     }
 
     fn channel_views(&self) -> Vec<patina_core::ChannelView> {
-        self.slide
-            .as_ref()
+        self.on_canvas(self.target())
             .map(|s| s.views.clone())
             .unwrap_or_default()
     }
 
     fn set_channel_views(&mut self, views: Vec<patina_core::ChannelView>) -> Result<(), String> {
-        let s = self.slide.as_mut().ok_or("no slide open")?;
+        let s = self.target_slide_mut().ok_or("no slide open")?;
         if s.displays.is_empty() {
             return Err("this slide has no separate channels".into());
         }
@@ -4430,6 +4429,7 @@ impl Viewer for State {
         // and read back below.
         let now = self.ctx.input(|i| i.time);
         self.project_autosave(now, true);
+        self.save_pane_displays(now, true);
         crate::loader::block_on(async {
             match action {
                 "apply" => m.put_on(store.as_ref(), &pid, &slides).await,
@@ -4439,6 +4439,7 @@ impl Viewer for State {
         .map_err(|e| e.to_string())?;
         patina_api::Viewer::slides_changed(self, &slides);
         patina_api::Viewer::reload_display(self);
+        self.refresh_pane_names(&slides);
         let state = self.slide.as_ref().and_then(|s| s.clean_names);
         Ok(serde_json::json!({
             "dataset": m.dataset,
@@ -4448,7 +4449,7 @@ impl Viewer for State {
     }
 
     fn set_channel_displays(&mut self, displays: Vec<ChannelDisplay>) -> Result<(), String> {
-        let s = self.slide.as_mut().ok_or("no slide open")?;
+        let s = self.target_slide_mut().ok_or("no slide open")?;
         if s.displays.is_empty() {
             return Err("this slide has no separate channels".into());
         }
@@ -4461,15 +4462,17 @@ impl Viewer for State {
         }
         let displays: Vec<_> = displays.into_iter().map(sanitise).collect();
         if let Some(i) = (0..displays.len()).find(|&i| displays[i] != s.displays[i]) {
-            self.selected_channel = i;
             s.displays_edited = true;
             s.set_displays(displays);
+            if self.target() == compare::OnCanvas::Pane(0) {
+                self.selected_channel = i;
+            }
         }
         Ok(())
     }
 
     fn channel_stats(&self) -> Option<Vec<ChannelStats>> {
-        self.slide.as_ref().and_then(|s| s.stats.clone())
+        self.on_canvas(self.target()).and_then(|s| s.stats.clone())
     }
 
     fn apply_range_preset(
@@ -4477,7 +4480,7 @@ impl Viewer for State {
         preset: RangePreset,
         channel: Option<usize>,
     ) -> Result<(), String> {
-        let s = self.slide.as_mut().ok_or("no slide open")?;
+        let s = self.target_slide_mut().ok_or("no slide open")?;
         let pt = s
             .pixel_type()
             .ok_or("this slide has no separate channels")?;
@@ -4506,6 +4509,48 @@ impl Viewer for State {
         let s = self.slide.as_ref().ok_or("no slide open")?;
         readout::pixel_values(s.source.as_ref(), 0, x, y)
     }
+}
+
+/// A slide's display, for a page drawing its own Display
+/// panel: brightness, contrast and gamma; each channel's colour,
+/// visibility, range and gamma; the channels' statistics, which bound
+/// their range sliders.
+fn display_json(sl: &OpenSlide, a: DisplayAdjust) -> serde_json::Value {
+    let info = sl.info();
+    let names: Vec<String> = match &info.channels {
+        Channels::Rgb => Vec::new(),
+        Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
+    };
+    let about = |i: usize| match &info.channels {
+        Channels::Multi { channels, .. } => channels[i].card.as_ref().map(|k| k.lines()),
+        Channels::Rgb => None,
+    };
+    let channels: Vec<_> = names
+        .iter()
+        .zip(&sl.displays)
+        .enumerate()
+        .map(|(i, (name, d))| {
+            let [r, g, b] = d.color;
+            let st = sl.stats.as_ref().and_then(|s| s.get(i));
+            serde_json::json!({
+                "name": name,
+                "visible": d.visible,
+                "color": format!("#{r:02x}{g:02x}{b:02x}"),
+                "min": d.min,
+                "max": d.max,
+                "gamma": d.gamma,
+                "about": about(i),
+                "stats": st.map(|c| serde_json::json!({"min": c.min, "max": c.max, "mean": c.mean})),
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "adjust": { "brightness": a.brightness, "contrast": a.contrast, "gamma": a.gamma },
+        "channels": channels,
+        // Channels just shown are still being read for the tiles on
+        // screen, which show the others until then.
+        "loading": sl.channels_loading,
+    })
 }
 
 /// Keep a display usable: a non-empty window and a positive gamma.
@@ -4568,7 +4613,7 @@ pub struct ViewerApp {
     /// Frames in a row with every visible tile loaded and nothing pending.
     idle_frames: u32,
     /// The slide source the idle frames were counted on.
-    settled_source: Option<usize>,
+    settled_sources: Vec<Option<usize>>,
     /// Commands from the canvas, toolbar and panels, run after the frame's UI.
     pending: Vec<annotate::Edit>,
     /// An opening command waiting for the server (browser only).
@@ -4774,7 +4819,7 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 study: None,
                 #[cfg(not(target_arch = "wasm32"))]
-                catalog: crate::catalog::CatalogPanel::default(),
+                catalog: crate::catalog::CatalogPanel::new(options.config_dir.as_deref()),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -4784,7 +4829,7 @@ impl ViewerApp {
             },
             auto: Automation::default(),
             idle_frames: 0,
-            settled_source: None,
+            settled_sources: Vec::new(),
             pending: Vec::new(),
             deferred: None,
             headless: options.headless,
@@ -5014,7 +5059,19 @@ impl ViewerApp {
                 "why": "The person turned Follow off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
             }));
         }
+        // How a slide looks, in the pane named, else the one the person last
+        // pressed.
+        if c.on_pane {
+            match self.state.display_target(args, source == Source::User) {
+                Ok(w) => self.state.compare.target = Some(w),
+                Err(e) => {
+                    self.state.actor = Source::User;
+                    return Err(e);
+                }
+            }
+        }
         let result = c.call(&mut self.state, args);
+        self.state.compare.target = None;
         if source == Source::Agent && result.is_ok() {
             crate::notes::agent_looked(&mut self.state, id, args);
         }
@@ -5499,10 +5556,15 @@ impl ViewerApp {
         self.channel_section(ui);
         // Brightfield: the slide's colour histogram, from the overview,
         // as QuPath shows above its sliders.
-        if let Some(h) = self.state.slide.as_ref().and_then(|s| s.rgb_hist.as_ref()) {
+        let target = self.state.target();
+        if let Some(h) = self
+            .state
+            .on_canvas(target)
+            .and_then(|s| s.rgb_hist.as_ref())
+        {
             draw_rgb_histogram(ui, h);
         }
-        let mut a = self.state.adjust;
+        let mut a = self.state.display_adjust();
         egui::Grid::new("adjust").num_columns(2).show(ui, |ui| {
             // Name each slider after its row label, for screen readers.
             let l = ui.label("Brightness");
@@ -5541,10 +5603,16 @@ impl ViewerApp {
         self.state.set_display_adjust(a);
     }
 
-    /// Per-channel rows for multichannel slides; nothing for RGB.
+    /// Per-channel rows for multichannel slides; nothing for RGB. Like
+    /// [`Self::adjust_section`], for the slide the card's section is about
+    /// ([`State::target`]).
     fn channel_section(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
-        let Some(s) = &st.slide else { return };
+        let main = st.target() == compare::OnCanvas::Pane(0);
+        let mut filter = std::mem::take(st.target_filter());
+        let Some(s) = st.on_canvas(st.target()) else {
+            return;
+        };
         let Channels::Multi {
             pixel_type,
             channels,
@@ -5555,13 +5623,14 @@ impl ViewerApp {
         let infos = channels.clone();
         let mut displays = s.displays.clone();
         let stats = s.stats.clone();
-        let mut selected = st.selected_channel;
+        let mut selected = if main { st.selected_channel } else { 0 };
         let names: Vec<String> = infos.iter().map(|c| c.name.clone()).collect();
         let views: Vec<patina_core::ChannelView> =
             s.views.iter().filter(|v| v.fits(&names)).cloned().collect();
         let shown_view = crate::channel_views::current(&views, &names, &displays);
         let mut view_pick = None;
-        let clean = s.clean_names.map(|c| c.0);
+        // Offered for the main slide, which the command is about.
+        let clean = s.clean_names.filter(|_| main).map(|c| c.0);
         let may_change = st
             .project
             .as_ref()
@@ -5599,7 +5668,7 @@ impl ViewerApp {
                 stats_loading: s.stats_job.is_some(),
                 displays: &mut displays,
                 selected: &mut selected,
-                filter: &mut st.channel_filter,
+                filter: &mut filter,
                 views: &views,
                 shown_view: shown_view.as_deref(),
                 view_pick: &mut view_pick,
@@ -5608,7 +5677,7 @@ impl ViewerApp {
         if clean == Some(crate::clean_names::State::On) {
             clean_line(ui, "Clean names, with sources.", "Details");
         }
-        if let Some(p) = &st.names_window {
+        if main && let Some(p) = &st.names_window {
             match crate::clean_names::window(ui.ctx(), p, may_change) {
                 Some(crate::clean_names::Pick::Close) => st.names_window = None,
                 Some(crate::clean_names::Pick::Run(a, all)) => {
@@ -5618,7 +5687,10 @@ impl ViewerApp {
                 None => {}
             }
         }
-        st.selected_channel = selected;
+        if main {
+            st.selected_channel = selected;
+        }
+        *st.target_filter() = filter;
         if let Err(e) = st.set_channel_displays(displays) {
             st.notice = Some(e);
         }
@@ -7516,8 +7588,7 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::ScaleBar) {
             draw_scale_bar(&painter, to_erect(clear), &info, &vp);
         }
-        let hover_pos = hover;
-        let compare_lens_loaded = self.compare_paint_pane0_extras(&painter, screen_e, hover_pos);
+        self.compare_paint_pane0_extras(&painter, screen_e);
         let st = &mut self.state;
         let Some(s) = &mut st.slide else { return };
         if let (Some(r), Some(t)) = (overview_rect, &s.overview) {
@@ -7535,8 +7606,7 @@ impl ViewerApp {
         } else {
             compare::PanesFrame { loaded: true }
         };
-        let all_loaded =
-            all_loaded && !drew_nothing && overlay_loaded && compare_lens_loaded && panes.loaded;
+        let all_loaded = all_loaded && !drew_nothing && overlay_loaded && panes.loaded;
         let dt = ctx.input(|i| i.unstable_dt);
         if self.options.bench {
             self.bench_frame(&ctx, all_loaded, holes, dt);
@@ -7683,57 +7753,6 @@ impl ViewerApp {
         };
     }
 
-    /// The open slide's display, for a page drawing its own Display
-    /// panel: brightness, contrast and gamma; each channel's colour,
-    /// visibility, range and gamma; the channels' statistics, which bound
-    /// their range sliders.
-    fn display_json(&self, sl: &OpenSlide) -> serde_json::Value {
-        let a = self.state.adjust;
-        let info = sl.info();
-        let names: Vec<String> = match &info.channels {
-            Channels::Rgb => Vec::new(),
-            Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
-        };
-        let about = |i: usize| match &info.channels {
-            Channels::Multi { channels, .. } => channels[i].card.as_ref().map(|k| k.lines()),
-            Channels::Rgb => None,
-        };
-        let channels: Vec<_> = names
-            .iter()
-            .zip(&sl.displays)
-            .enumerate()
-            .map(|(i, (name, d))| {
-                let [r, g, b] = d.color;
-                let st = sl.stats.as_ref().and_then(|s| s.get(i));
-                serde_json::json!({
-                    "name": name,
-                    "visible": d.visible,
-                    "color": format!("#{r:02x}{g:02x}{b:02x}"),
-                    "min": d.min,
-                    "max": d.max,
-                    "gamma": d.gamma,
-                    "about": about(i),
-                    "stats": st.map(|c| serde_json::json!({"min": c.min, "max": c.max, "mean": c.mean})),
-                })
-            })
-            .collect();
-        serde_json::json!({
-            "adjust": { "brightness": a.brightness, "contrast": a.contrast, "gamma": a.gamma },
-            "channels": channels,
-            // Channels just shown are still being read for the tiles on
-            // screen, which show the others until then.
-            "loading": sl.channels_loading,
-            // Clean names from the dataset's mapping: offered, update, on.
-            "clean_names": sl.clean_names.map(|c| serde_json::json!({
-                "state": c.0.name(),
-                "may_change": self.state.project.as_ref().is_some_and(|p| {
-                    p.access.allows(patina_core::Action::Organise)
-                }),
-            })),
-            "selected_channel": self.state.selected_channel,
-        })
-    }
-
     fn publish_page_state(&self) {
         let Some(page) = &self.page else { return };
         let commands: Vec<serde_json::Value> = self
@@ -7762,6 +7781,17 @@ impl ViewerApp {
         // What a page drawing its own panels needs to know has changed,
         // so it re-reads annotations or the tool only then.
         let slide = s.slide.as_ref().map(|sl| {
+            let mut display = display_json(sl, s.adjust);
+            display["selected_channel"] = s.selected_channel.into();
+            // Clean names from the dataset's mapping: offered, update, on.
+            display["clean_names"] = sl.clean_names.map_or(Value::Null, |c| {
+                serde_json::json!({
+                    "state": c.0.name(),
+                    "may_change": project.is_some_and(|p| {
+                        p.access.allows(patina_core::Action::Organise)
+                    }),
+                })
+            });
             serde_json::json!({
                 "tool": s.tool.name(),
                 "annotations": sl.annotations.len(),
@@ -7781,9 +7811,27 @@ impl ViewerApp {
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
                 "draw_class": s.draw.picked_class,
-                "display": self.display_json(sl),
+                "display": display,
             })
         });
+        // The other slides on the canvas, each with a display of its own.
+        let panes: Vec<_> = s
+            .shown_slides()
+            .into_iter()
+            .filter(|(w, _)| *w != compare::OnCanvas::Pane(0))
+            .filter_map(|(w, place)| {
+                let sl = s.on_canvas(w)?;
+                Some(serde_json::json!({
+                    "pane": match w {
+                        compare::OnCanvas::Pane(k) => serde_json::json!(k),
+                        compare::OnCanvas::Overlay => serde_json::json!("overlay"),
+                    },
+                    "place": place,
+                    "name": sl.info().name,
+                    "display": display_json(sl, s.shown_adjust(w)),
+                }))
+            })
+            .collect();
         // The slice viewer: what a page's series controls show.
         let series = match (&s.series, &s.series_pending) {
             (Some(v), _) => Some(v.page_json()),
@@ -7794,6 +7842,8 @@ impl ViewerApp {
             "place": place,
             "mode": s.current_mode().id(),
             "slide": slide,
+            "panes": panes,
+            "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
             "series": series,
             "commands": commands,
         })
@@ -10114,7 +10164,16 @@ impl eframe::App for ViewerApp {
             if catalog_open {
                 // The Data catalog takes the whole window until closed.
                 #[cfg(not(target_arch = "wasm32"))]
-                self.catalog_screen(ui);
+                {
+                    self.catalog_screen(ui);
+                    // Settled once the dataset is listed, whatever goes on
+                    // downloading: automation waits on this.
+                    self.idle_frames = if self.state.catalog.busy() {
+                        0
+                    } else {
+                        self.idle_frames.saturating_add(1)
+                    };
+                }
             } else if place == crate::nav::Place::Home && self.state.slide.is_some()
                 || self.state.nav.home
             {
@@ -10280,13 +10339,14 @@ impl eframe::App for ViewerApp {
         // A slide opened by a command this frame (the menus queue theirs
         // until here) has not drawn yet, so the frames counted on the start
         // screen don't make it settled.
-        let source = self
-            .state
-            .slide
-            .as_ref()
-            .map(|s| Arc::as_ptr(&s.source).cast::<()>() as usize);
-        if source != self.settled_source {
-            self.settled_source = source;
+        let sources: Vec<_> = (0..self.state.compare.pane_count())
+            .map(|k| {
+                let s = self.state.on_canvas(compare::OnCanvas::Pane(k))?;
+                Some(Arc::as_ptr(&s.source).cast::<()>() as usize)
+            })
+            .collect();
+        if sources != self.settled_sources {
+            self.settled_sources = sources;
             self.idle_frames = 0;
         }
         let now = ctx.input(|i| i.time);

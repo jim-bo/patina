@@ -480,22 +480,56 @@ impl ViewerApp {
         }
     }
 
-    /// Channels, or brightness and colour for a stained slide.
+    /// Channels, or brightness and colour for a stained slide: a section
+    /// for each slide on the canvas.
     fn display_section(&mut self, ui: &mut egui::Ui) {
-        let Some(s) = &self.state.slide else { return };
-        let (title, count) = if s.info().channels.is_rgb() {
-            ("Brightness and colour", String::new())
-        } else {
-            let on = s.displays.iter().filter(|d| d.visible).count();
-            ("Channels", format!("{on} of {} on", s.displays.len()))
-        };
-        ui.add_space(4.0);
-        let open = self.state.layer_visible(Layer::AdjustPanel);
-        if section(ui, title, &count, open) {
-            self.state.set_layer_visible(Layer::AdjustPanel, !open);
-        }
-        if open {
-            self.adjust_section(ui);
+        let shown = self.state.shown_slides();
+        let several = shown.len() > 1;
+        for (w, place) in shown {
+            let st = &mut self.state;
+            let Some(s) = st.on_canvas(w) else { continue };
+            let name = s.info().name.clone();
+            let (mut title, count) = if s.info().channels.is_rgb() {
+                ("Brightness and colour".to_owned(), String::new())
+            } else {
+                let on = s.displays.iter().filter(|d| d.visible).count();
+                (
+                    "Channels".to_owned(),
+                    format!("{on} of {} on", s.displays.len()),
+                )
+            };
+            if several {
+                title = format!("{place}: {}", title.to_lowercase());
+            }
+            let open = match w {
+                compare::OnCanvas::Pane(0) => st.layer_visible(Layer::AdjustPanel),
+                _ => st.compare.unfolded(w).is_some_and(|o| *o),
+            };
+            ui.add_space(4.0);
+            if section(ui, &title, &count, open) {
+                match st.compare.unfolded(w) {
+                    Some(o) => *o = !open,
+                    None => st.set_layer_visible(Layer::AdjustPanel, !open),
+                }
+            }
+            if several {
+                ui.horizontal(|ui| {
+                    // Under the title, past the fold mark.
+                    ui.add_space(20.0);
+                    ui.add(egui::Label::new(RichText::new(name).weak().small()).truncate());
+                });
+            }
+            if open {
+                // The controls below, and the commands they run, act on
+                // this slide.
+                self.state.compare.target = Some(w);
+                if several {
+                    ui.push_id(("display", &place), |ui| self.adjust_section(ui));
+                } else {
+                    self.adjust_section(ui);
+                }
+                self.state.compare.target = None;
+            }
         }
     }
 
@@ -613,6 +647,7 @@ impl ViewerApp {
     fn compare_body(&mut self, ui: &mut egui::Ui) {
         let st = &self.state;
         let (rows, cols, link) = (st.compare.rows, st.compare.cols, st.compare.link);
+        let lens = st.compare.lens.is_some();
         let pending = &mut self.pending;
         ui.horizontal(|ui| {
             for (name, r, c) in [("Side by side", 1, 2), ("Four panes", 2, 2)] {
@@ -672,15 +707,23 @@ impl ViewerApp {
                 ),
                 (
                     "Lens",
-                    "compare.lens-registered",
-                    "Show the aligned slide in a circle under the pointer",
+                    if lens {
+                        "compare.lens-off"
+                    } else {
+                        "compare.lens-registered"
+                    },
+                    "Show the other slide in a circle under the pointer, over either pane",
                 ),
             ] {
                 let why = self
                     .registry
                     .get(id)
                     .and_then(|c| c.disabled_reason(&self.state));
-                let r = ui.add_enabled(why.is_none(), egui::Button::new(name));
+                let on = lens && name == "Lens";
+                let r = ui.add_enabled(
+                    why.is_none(),
+                    egui::Button::selectable(on, name).frame_when_inactive(true),
+                );
                 let r = match why {
                     Some(w) => r.on_disabled_hover_text(w),
                     None => r.on_hover_text(tip),

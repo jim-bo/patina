@@ -8,7 +8,7 @@ name: Tidy caches
 # caches a newer one of the same kind has replaced.
 on:
   workflow_run:
-    workflows: ["CI", "Test slides"]
+    workflows: ["CI", "Test slides", "Full-check caches"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -29,6 +29,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      # Only main may keep build caches: another branch's (from a hand-run
+      # full-cache.yml, say) are of no use to anyone else.
+      - name: Delete other branches' build caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHES: repos/${{ github.repository }}/actions/caches
+        run: |
+          gh api "$CACHES?key=v0-rust-&per_page=100" \
+            --jq '.actions_caches[] | select(.ref != "refs/heads/main") | "\(.id) \(.ref) \(.key)"' |
+            while read -r id ref key; do
+              echo "deleting $key of $ref"
+              gh api -X DELETE "$CACHES/$id" --silent || echo "::warning::could not delete $key"
+            done
       - name: Delete replaced caches
         env:
           GH_TOKEN: ${{ github.token }}

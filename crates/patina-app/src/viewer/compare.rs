@@ -100,9 +100,17 @@ pub(super) struct Lens {
     pub radius: f32,
     /// For the magnifier.
     pub magnification: f64,
-    /// Pinned at this pane-0 level-0 position; follows the pointer when
-    /// `None`.
-    pub pinned: Option<Vec2>,
+    /// Pinned in this pane, at this level-0 position of its slide; follows
+    /// the pointer from pane to pane when `None`.
+    pub pinned: Option<(usize, Vec2)>,
+}
+
+/// A slide on the canvas with a display of its own: one in a pane (0 is
+/// the main slide), or the one laid over pane 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum OnCanvas {
+    Pane(usize),
+    Overlay,
 }
 
 /// Another slide in a pane.
@@ -113,6 +121,28 @@ pub(super) struct Pane {
     /// Hand-set offset in microns (offset mode, and a nudge on top of a
     /// registration).
     pub offset_um: [f64; 2],
+    /// Brightness, contrast and gamma, this pane's own.
+    pub adjust: DisplayAdjust,
+    /// The project the slide is from, and its display settings there as
+    /// last loaded or saved.
+    pub project: String,
+    pub saved: Option<patina_core::DisplaySettings>,
+    /// When a display change started waiting to be saved.
+    pub dirty_since: Option<f64>,
+    /// What the pane's channel list is narrowed to.
+    pub filter: String,
+    /// Its display section in the card is unfolded.
+    pub unfolded: bool,
+}
+
+impl Pane {
+    fn display_settings(&self) -> patina_core::DisplaySettings {
+        patina_core::DisplaySettings {
+            adjust: self.adjust,
+            channels: self.slide.displays.clone(),
+            views: self.slide.views.clone(),
+        }
+    }
 }
 
 /// Another slide drawn over pane 0 through a registration.
@@ -121,10 +151,15 @@ pub(super) struct Overlay {
     pub slide: OpenSlide,
     pub renderer: TileRenderer,
     /// Maps the overlay slide's pixels onto pane 0's slide.
-    pub transform: Transform,
+    map: SlideMap,
     pub registration: Option<String>,
     pub opacity: f32,
     pub visible: bool,
+    /// Its own display, while no pane shows the same slide; else that
+    /// pane's.
+    pub adjust: DisplayAdjust,
+    pub filter: String,
+    pub unfolded: bool,
 }
 
 /// A registration running in the background.
@@ -147,6 +182,11 @@ pub(super) struct CompareState {
     pub shared_cursor: bool,
     /// Pane 0's offset, for offset mode.
     pub offset0_um: [f64; 2],
+    /// The pane last pressed: display keys and menu commands act on it.
+    pub active: usize,
+    /// The slide a display command or the card's controls are changing
+    /// right now; pane 0 when `None`.
+    pub target: Option<OnCanvas>,
     /// The pane that drove the last link update.
     pub driver: usize,
     /// Viewports the last frame ended with, for screen-relative links.
@@ -174,6 +214,16 @@ pub(super) struct CompareState {
 impl CompareState {
     pub fn pane_count(&self) -> usize {
         (self.rows * self.cols).max(1)
+    }
+
+    /// Whether the card shows the controls of a slide other than the main
+    /// one, whose section is a panel of its own.
+    pub fn unfolded(&mut self, w: OnCanvas) -> Option<&mut bool> {
+        match w {
+            OnCanvas::Pane(0) => None,
+            OnCanvas::Pane(k) => Some(&mut self.panes.get_mut(k - 1)?.as_mut()?.unfolded),
+            OnCanvas::Overlay => Some(&mut self.overlay.as_mut()?.unfolded),
+        }
     }
 
     pub fn active(&self) -> bool {
@@ -282,28 +332,110 @@ impl RegPath {
         }
     }
 
-    /// The transform taking `from`'s pixels to `to`'s, as one value.
-    fn transform(&self) -> Option<Transform> {
+    /// [`Self::map`] the other way: `to`'s pixels back to `from`'s.
+    fn unmap(&self, q: Vec2) -> Option<Vec2> {
         match self {
-            Self::Same => Some(Transform::Identity),
-            Self::Forward(r) => Some(r.transform.clone()),
-            Self::Inverse(r) => invert_transform(&r.transform),
-            Self::Via(a, b) => Some(a.transform.clone().then(invert_transform(&b.transform)?)),
+            Self::Same => Some(q),
+            Self::Forward(r) => r.transform.inverse(q),
+            Self::Inverse(r) => Some(r.transform.forward(q)),
+            Self::Via(a, b) => a.transform.inverse(b.transform.forward(q)),
+        }
+    }
+
+    /// The path from `to` to `from`.
+    fn reversed(self) -> Self {
+        match self {
+            Self::Same => Self::Same,
+            Self::Forward(r) => Self::Inverse(r),
+            Self::Inverse(r) => Self::Forward(r),
+            Self::Via(a, b) => Self::Via(b, a),
+        }
+    }
+
+    fn records_mut(&mut self) -> Vec<&mut RegistrationRecord> {
+        match self {
+            Self::Same => Vec::new(),
+            Self::Forward(r) | Self::Inverse(r) => vec![r],
+            Self::Via(a, b) => vec![a, b],
+        }
+    }
+
+    fn is_non_rigid(&self) -> bool {
+        match self {
+            Self::Same => false,
+            Self::Forward(r) | Self::Inverse(r) => r.transform.is_non_rigid(),
+            Self::Via(a, b) => a.transform.is_non_rigid() || b.transform.is_non_rigid(),
         }
     }
 }
 
-/// The inverse of a transform where it has a closed form (affines); a warp
-/// is inverted as its affine part with a note in the state.
-fn invert_transform(t: &Transform) -> Option<Transform> {
-    match t {
-        Transform::Identity => Some(Transform::Identity),
-        Transform::Affine { matrix } => {
-            Some(Transform::affine(patina_core::transform::invert(matrix)?))
+/// How one slide's level-0 pixels land on another's, for drawing the one
+/// over the other. Exact both ways, also through a warp.
+#[derive(Clone)]
+enum SlideMap {
+    /// No registration: the same position in microns.
+    Physical(f64),
+    Path(RegPath),
+}
+
+impl SlideMap {
+    fn forward(&self, p: Vec2) -> Option<Vec2> {
+        match self {
+            Self::Physical(k) => Some(Vec2::new(p.x * k, p.y * k)),
+            Self::Path(r) => r.map(p),
         }
-        other => Some(Transform::affine(patina_core::transform::invert(
-            &other.linear_part(),
-        )?)),
+    }
+
+    fn inverse(&self, q: Vec2) -> Option<Vec2> {
+        match self {
+            Self::Physical(k) => Some(Vec2::new(q.x / k, q.y / k)),
+            Self::Path(r) => r.unmap(q),
+        }
+    }
+
+    fn reversed(self) -> Self {
+        match self {
+            Self::Physical(k) => Self::Physical(1.0 / k),
+            Self::Path(r) => Self::Path(r.reversed()),
+        }
+    }
+
+    fn is_non_rigid(&self) -> bool {
+        matches!(self, Self::Path(r) if r.is_non_rigid())
+    }
+
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Physical(_) => "affine",
+            Self::Path(RegPath::Same) => "identity",
+            Self::Path(RegPath::Forward(r) | RegPath::Inverse(r)) => r.transform.kind(),
+            Self::Path(RegPath::Via(..)) if self.is_non_rigid() => "chain",
+            Self::Path(RegPath::Via(..)) => "affine",
+        }
+    }
+
+    /// Median error and, from a single registration, its 90th percentile.
+    fn error_um(&self) -> Option<(f64, Option<f64>)> {
+        let Self::Path(path) = self else { return None };
+        let p90 = match path {
+            RegPath::Forward(r) | RegPath::Inverse(r) => r.error_p90_um,
+            _ => None,
+        };
+        Some((path.error_um()?, p90))
+    }
+
+    /// The scale of the map around `p`.
+    fn scale_at(&self, p: Vec2) -> f64 {
+        const H: f64 = 4.0;
+        let at = |dx: f64, dy: f64| self.forward(Vec2::new(p.x + dx, p.y + dy));
+        let (Some(x0), Some(x1), Some(y0), Some(y1)) =
+            (at(-H, 0.0), at(H, 0.0), at(0.0, -H), at(0.0, H))
+        else {
+            return 1.0;
+        };
+        let (ax, ay) = (x1.x - x0.x, x1.y - x0.y);
+        let (bx, by) = (y1.x - y0.x, y1.y - y0.y);
+        ((ax * by - ay * bx).abs().sqrt() / (2.0 * H)).max(1e-6)
     }
 }
 
@@ -376,12 +508,22 @@ fn pump(s: &mut OpenSlide, renderer: &mut TileRenderer, ctx: &egui::Context, fra
 }
 
 /// Request tiles, waiting for statistics on multichannel slides as the
-/// main pane does.
-fn want(s: &OpenSlide, wanted: Vec<TileKey>) {
-    if s.stats_job.is_some() {
-        s.loader.set_wanted(Vec::new());
+/// main pane does. `more` adds to what the slide's pane asked for this
+/// frame instead of replacing it.
+fn want(s: &OpenSlide, renderer: &TileRenderer, wanted: Vec<TileKey>, more: bool) {
+    // A tile whose planes lack a newly shown channel reads only that.
+    let wanted = if s.stats_job.is_some() {
+        Vec::new()
     } else {
-        s.loader.set_wanted(wanted);
+        wanted
+            .into_iter()
+            .map(|k| (k, renderer.missing_channels(&k)))
+            .collect()
+    };
+    if more {
+        s.loader.also_want(wanted);
+    } else {
+        s.loader.set_wanted_partial(wanted);
     }
 }
 
@@ -415,11 +557,14 @@ fn tile_mesh(
     Some(MeshTile { key, verts })
 }
 
-/// Draw `ov` over a pane showing pane-0 space with viewport `vp` on
-/// `screen`, clipped by `clip`. Returns true when its tiles are loaded.
+/// Draw a slide over a pane that shows another with viewport `vp` on
+/// `screen`, through `map` (from the slide's pixels to the pane's), clipped
+/// by `clip`. Returns the tiles it wants and whether it has them all.
 #[allow(clippy::too_many_arguments)]
-fn paint_overlay(
-    ov: &mut Overlay,
+fn paint_mapped(
+    slide: &OpenSlide,
+    renderer: &mut TileRenderer,
+    map: &SlideMap,
     painter: &egui::Painter,
     screen_e: ERect,
     vp: &Viewport,
@@ -428,12 +573,9 @@ fn paint_overlay(
     adjust: DisplayAdjust,
     opacity: f32,
     clip: MeshClip,
-    ctx: &egui::Context,
-) -> bool {
-    pump(&mut ov.slide, &mut ov.renderer, ctx, frame);
+) -> (Vec<TileKey>, bool) {
     let screen = to_rect(screen_e);
-    let t = &ov.transform;
-    // The part of the overlay slide under the pane, through the inverse.
+    // The part of the slide under the pane, through the inverse.
     let vis = vp.visible_slide_rect(screen);
     let mut corners = Vec::new();
     for i in 0..=4 {
@@ -442,13 +584,13 @@ fn paint_overlay(
                 vis.min.x + (vis.max.x - vis.min.x) * f64::from(i) / 4.0,
                 vis.min.y + (vis.max.y - vis.min.y) * f64::from(j) / 4.0,
             );
-            if let Some(p) = t.inverse(q) {
+            if let Some(p) = map.inverse(q) {
                 corners.push(p);
             }
         }
     }
     if corners.is_empty() {
-        return true;
+        return (Vec::new(), true);
     }
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for p in &corners {
@@ -457,10 +599,8 @@ fn paint_overlay(
         x1 = x1.max(p.x);
         y1 = y1.max(p.y);
     }
-    // The overlay's own zoom at the centre, from the transform's scale.
-    let j = t.jacobian(t.inverse(vp.center).unwrap_or(vp.center));
-    let scale = (j[0] * j[3] - j[1] * j[2]).abs().sqrt().max(1e-6);
-    let zoom = vp.zoom * scale;
+    // The slide's own zoom at the centre, from the map's scale.
+    let zoom = vp.zoom * map.scale_at(map.inverse(vp.center).unwrap_or(vp.center));
     let vvp = Viewport {
         center: Vec2::new((x0 + x1) / 2.0, (y0 + y1) / 2.0),
         zoom,
@@ -470,12 +610,11 @@ fn paint_overlay(
         ((x1 - x0) * zoom).max(1.0),
         ((y1 - y0) * zoom).max(1.0),
     );
-    let plan = plan_tiles(&ov.slide, &mut ov.renderer, &vvp, vscreen, ppp, frame);
-    want(&ov.slide, plan.wanted);
-    let n = if t.is_non_rigid() { 8 } else { 1 };
-    let info = ov.slide.info().clone();
+    let plan = plan_tiles(slide, renderer, &vvp, vscreen, ppp, frame);
+    let n = if map.is_non_rigid() { 8 } else { 1 };
+    let info = slide.info();
     let to_screen = |p: Vec2| -> Option<Pos2> {
-        let q = vp.slide_to_screen(t.forward(p), screen);
+        let q = vp.slide_to_screen(map.forward(p)?, screen);
         Some(Pos2::new(q.x as f32, q.y as f32))
     };
     // Translucent layers add up, so once the sharpest level is loaded draw
@@ -485,18 +624,315 @@ fn paint_overlay(
         .draw
         .iter()
         .filter(|(k, _)| !plan.loaded || Some(k.level) == finest)
-        .filter_map(|(k, _)| tile_mesh(&info, *k, n, &to_screen))
+        .filter_map(|(k, _)| tile_mesh(info, *k, n, &to_screen))
         .collect();
-    painter.add(
-        ov.renderer
-            .paint_mesh_callback(screen_e, &meshes, adjust, opacity, clip, ppp as f32),
-    );
-    ov.renderer
-        .evict(MAX_TEXTURES, |k| k.level == info.coarsest_level());
-    plan.loaded
+    painter.add(renderer.paint_mesh_callback(screen_e, &meshes, adjust, opacity, clip, ppp as f32));
+    renderer.evict(MAX_TEXTURES, |k| k.level == info.coarsest_level());
+    (plan.wanted, plan.loaded)
 }
 
 impl State {
+    /// The slide shown at `w`.
+    pub(super) fn on_canvas(&self, w: OnCanvas) -> Option<&OpenSlide> {
+        match w {
+            OnCanvas::Pane(0) => self.slide.as_ref(),
+            OnCanvas::Pane(k) => self.compare.panes.get(k - 1)?.as_ref().map(|p| &p.slide),
+            OnCanvas::Overlay => self.compare.overlay.as_ref().map(|o| &o.slide),
+        }
+    }
+
+    /// The slide shown at `w`, what draws it, and its brightness, contrast
+    /// and gamma.
+    fn shown_parts(
+        &mut self,
+        w: OnCanvas,
+    ) -> Option<(&mut OpenSlide, &mut TileRenderer, &mut DisplayAdjust)> {
+        match w {
+            OnCanvas::Pane(0) => Some((
+                self.slide.as_mut()?,
+                self.renderer.as_mut()?,
+                &mut self.adjust,
+            )),
+            OnCanvas::Pane(k) => {
+                let p = self.compare.panes.get_mut(k - 1)?.as_mut()?;
+                Some((&mut p.slide, &mut p.renderer, &mut p.adjust))
+            }
+            OnCanvas::Overlay => {
+                let o = self.compare.overlay.as_mut()?;
+                Some((&mut o.slide, &mut o.renderer, &mut o.adjust))
+            }
+        }
+    }
+
+    /// The slide display commands act on now: the main one, unless a
+    /// command or the card named another.
+    pub(super) fn target(&self) -> OnCanvas {
+        self.compare.target.unwrap_or(OnCanvas::Pane(0))
+    }
+
+    pub(super) fn target_slide_mut(&mut self) -> Option<&mut OpenSlide> {
+        match self.target() {
+            // Without a renderer (tests, no GPU) the main slide still has
+            // its settings.
+            OnCanvas::Pane(0) => self.slide.as_mut(),
+            w => self.shown_parts(w).map(|(s, ..)| s),
+        }
+    }
+
+    pub(super) fn shown_adjust(&self, w: OnCanvas) -> DisplayAdjust {
+        match w {
+            OnCanvas::Pane(0) => Some(self.adjust),
+            OnCanvas::Pane(k) => self
+                .compare
+                .panes
+                .get(k - 1)
+                .and_then(Option::as_ref)
+                .map(|p| p.adjust),
+            OnCanvas::Overlay => self.compare.overlay.as_ref().map(|o| o.adjust),
+        }
+        .unwrap_or(DisplayAdjust::IDENTITY)
+    }
+
+    pub(super) fn set_target_adjust(&mut self, a: DisplayAdjust) {
+        match self.target() {
+            OnCanvas::Pane(0) => self.adjust = a,
+            w => {
+                if let Some((.., adjust)) = self.shown_parts(w) {
+                    *adjust = a;
+                }
+            }
+        }
+    }
+
+    /// What the target's channel list is narrowed to.
+    pub(super) fn target_filter(&mut self) -> &mut String {
+        let c = &mut self.compare;
+        let own = match c.target {
+            Some(OnCanvas::Pane(k)) if k > 0 => c
+                .panes
+                .get_mut(k - 1)
+                .and_then(Option::as_mut)
+                .map(|p| &mut p.filter),
+            Some(OnCanvas::Overlay) => c.overlay.as_mut().map(|o| &mut o.filter),
+            _ => None,
+        };
+        own.unwrap_or(&mut self.channel_filter)
+    }
+
+    /// The pane display keys and menu commands act on: the one last
+    /// pressed, while it holds a slide.
+    pub(super) fn active_pane(&self) -> usize {
+        let k = self.compare.active;
+        if self.on_canvas(OnCanvas::Pane(k)).is_some() {
+            k
+        } else {
+            0
+        }
+    }
+
+    /// The pane holding the overlay's slide, whose display the overlay
+    /// follows.
+    fn overlay_pane(&self) -> Option<usize> {
+        let id = &self.compare.overlay.as_ref()?.slide_id;
+        self.compare
+            .panes
+            .iter()
+            .position(|p| p.as_ref().is_some_and(|p| &p.slide_id == id))
+            .map(|i| i + 1)
+    }
+
+    /// Which slide a display command changes: the one `args` names in
+    /// `pane`, else the pane the person last pressed, or the main slide for
+    /// agents and scripts.
+    pub(super) fn display_target(&self, args: &Value, person: bool) -> Result<OnCanvas, String> {
+        let w = match &args["pane"] {
+            Value::Null => OnCanvas::Pane(if person { self.active_pane() } else { 0 }),
+            Value::String(s) if s == "overlay" => match self.overlay_pane() {
+                Some(k) => OnCanvas::Pane(k),
+                None => OnCanvas::Overlay,
+            },
+            v => OnCanvas::Pane(
+                v.as_u64()
+                    .ok_or("pane must be a pane number, or \"overlay\"")? as usize,
+            ),
+        };
+        if w != OnCanvas::Pane(0) && self.on_canvas(w).is_none() {
+            return Err(match w {
+                OnCanvas::Pane(k) => format!("no slide in pane {k}"),
+                OnCanvas::Overlay => "no slide is laid over this one".into(),
+            });
+        }
+        Ok(w)
+    }
+
+    /// The slides with display controls of their own, with a name for
+    /// where each is.
+    pub(super) fn shown_slides(&self) -> Vec<(OnCanvas, String)> {
+        let c = &self.compare;
+        let place = |k: usize| match ((c.rows, c.cols), k) {
+            ((1, 2), 0) => "Left".to_owned(),
+            ((1, 2), _) => "Right".to_owned(),
+            ((2, 1), 0) => "Top".to_owned(),
+            ((2, 1), _) => "Bottom".to_owned(),
+            (_, 0) => "Main slide".to_owned(),
+            _ => format!("Pane {k}"),
+        };
+        let mut out: Vec<_> = (0..c.pane_count())
+            .filter(|&k| self.on_canvas(OnCanvas::Pane(k)).is_some())
+            .map(|k| (OnCanvas::Pane(k), place(k)))
+            .collect();
+        if c.overlay.is_some() && self.overlay_pane().is_none() {
+            out.push((OnCanvas::Overlay, "On top".to_owned()));
+        }
+        out
+    }
+
+    /// Give the overlay the display of the pane showing the same slide.
+    fn sync_overlay_display(&mut self) {
+        let Some(k) = self.overlay_pane() else { return };
+        let c = &mut self.compare;
+        let (Some(ov), Some(Some(p))) = (&mut c.overlay, c.panes.get(k - 1)) else {
+            return;
+        };
+        ov.adjust = p.adjust;
+        if ov.slide.displays != p.slide.displays {
+            // Not the overlay's own first Auto range over these.
+            ov.slide.displays_edited = true;
+            ov.slide.set_displays(p.slide.displays.clone());
+        }
+    }
+
+    /// Names and views of the slides beside or over the main one, read
+    /// again after they changed in the store: a pane keeping the old views
+    /// would put them back at its next save.
+    pub(super) fn refresh_pane_names(&mut self, changed: &[String]) {
+        let Some(p) = &self.project else { return };
+        let read = |id: &String| {
+            let rec = block_on(p.store.get_slide(&p.id, id)).ok()?;
+            let views = block_on(p.store.load_display(&p.id, id))
+                .ok()?
+                .map(|d| d.views)
+                .unwrap_or_default();
+            Some((rec, views))
+        };
+        for pane in self.compare.panes.iter_mut().flatten() {
+            if pane.project == p.id
+                && changed.contains(&pane.slide_id)
+                && let Some((rec, views)) = read(&pane.slide_id)
+            {
+                pane.slide.apply_record(&rec);
+                pane.slide.views = views;
+                pane.saved = Some(pane.display_settings());
+            }
+        }
+        if let Some(ov) = &mut self.compare.overlay
+            && changed.contains(&ov.slide_id)
+            && let Some((rec, views)) = read(&ov.slide_id)
+        {
+            ov.slide.apply_record(&rec);
+            ov.slide.views = views;
+        }
+    }
+
+    /// Save display changes made to the panes' slides, a second after the
+    /// last one unless `force`. The main slide's are saved with it.
+    pub(super) fn save_pane_displays(&mut self, now: f64, force: bool) {
+        let Some(p) = &self.project else { return };
+        let main = p.open.as_ref().map(|o| o.slide.to_string());
+        let may = p.access.allows(patina_core::Action::Organise);
+        let mut done: Vec<String> = main.into_iter().collect();
+        let mut waiting = false;
+        for pane in self.compare.panes.iter_mut().flatten() {
+            // One slide in several panes: the first keeps its display.
+            if !may || pane.project != p.id || done.contains(&pane.slide_id) {
+                continue;
+            }
+            done.push(pane.slide_id.clone());
+            let d = pane.display_settings();
+            let adjusted = pane
+                .saved
+                .as_ref()
+                .map_or(DisplayAdjust::IDENTITY, |s| s.adjust);
+            let saved_views = pane.saved.as_ref().map(|s| &s.views[..]);
+            if Some(&d) == pane.saved.as_ref()
+                || !(pane.slide.displays_edited
+                    || d.adjust != adjusted
+                    || d.views != saved_views.unwrap_or_default())
+            {
+                pane.dirty_since = None;
+                continue;
+            }
+            let since = *pane.dirty_since.get_or_insert(now);
+            if !force && now - since < 1.0 {
+                waiting = true;
+                continue;
+            }
+            let id = pane.slide_id.clone();
+            match block_on(
+                p.store
+                    .save_display(&p.id, std::slice::from_ref(&id), Some(&d)),
+            ) {
+                // Out of reach: try again shortly.
+                Err(
+                    e @ (patina_core::PatinaError::Backend(_) | patina_core::PatinaError::Io(_)),
+                ) => {
+                    log::warn!("display settings not saved, will retry: {e}");
+                    pane.dirty_since = now.is_finite().then_some(now + RETRY_EVERY);
+                    waiting = true;
+                }
+                r => {
+                    if let Err(e) = r {
+                        self.notice = Some(format!("Could not save display settings: {e}"));
+                    }
+                    pane.saved = Some(d);
+                    pane.dirty_since = None;
+                }
+            }
+        }
+        if waiting {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(500));
+        }
+    }
+
+    /// The best map from slide `from`'s pixels to slide `to`'s, given their
+    /// details: a registration, or the same position in microns.
+    fn slide_map(&self, from: (&str, &SlideInfo), to: (&str, &SlideInfo)) -> SlideMap {
+        match self.compare.path(from.0, to.0) {
+            Some(path) => SlideMap::Path(path),
+            None => SlideMap::Physical(mpp(from.1) / mpp(to.1)),
+        }
+    }
+
+    /// What a registered lens over pane `host` shows, and its map onto
+    /// that pane: over the main slide the overlay's slide, or else the
+    /// first other pane's; over any other pane, the main slide.
+    fn lens_partner(&self, host: usize) -> Option<(OnCanvas, SlideMap)> {
+        let c = &self.compare;
+        let base = self.pane_slide_id(0).unwrap_or_default();
+        let base = (base.as_str(), self.pane_info(0)?);
+        let pane = |k: usize| {
+            let p = c.panes.get(k.checked_sub(1)?)?.as_ref()?;
+            Some((p.slide_id.as_str(), p.slide.info()))
+        };
+        if host == 0 {
+            if let Some(ov) = &c.overlay {
+                let w = self
+                    .overlay_pane()
+                    .map_or(OnCanvas::Overlay, OnCanvas::Pane);
+                return Some((w, ov.map.clone()));
+            }
+            let k = (1..=c.panes.len()).find(|&k| pane(k).is_some())?;
+            return Some((OnCanvas::Pane(k), self.slide_map(pane(k)?, base)));
+        }
+        let here = pane(host)?;
+        let map = match &c.overlay {
+            Some(ov) if ov.slide_id == here.0 => ov.map.clone().reversed(),
+            _ => self.slide_map(base, here),
+        };
+        Some((OnCanvas::Pane(0), map))
+    }
+
     /// With more than one pane, the sections the panes don't need fold and
     /// the measurement table goes; back to one pane, the ones folded here
     /// come back (N33).
@@ -730,8 +1166,11 @@ impl State {
     }
 
     /// Open a project slide by id as a fresh `OpenSlide` with its saved
-    /// display settings.
-    pub(super) fn load_slide(&self, id: &str) -> Result<OpenSlide, String> {
+    /// display settings, which are returned too.
+    pub(super) fn load_slide(
+        &self,
+        id: &str,
+    ) -> Result<(OpenSlide, Option<patina_core::DisplaySettings>), String> {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let record =
             block_on(p.store.get_slide(&p.id, &id.to_owned())).map_err(|e| e.to_string())?;
@@ -740,14 +1179,17 @@ impl State {
             .map_err(|e| format!("Could not open {}: {e}", record.name))?;
         let mut s = OpenSlide::new(source, &self.ctx);
         s.apply_record(&record);
-        if let Ok(Some(d)) = block_on(p.store.load_display(&p.id, &id.to_owned()))
-            && d.channels.len() == s.displays.len()
-            && !d.channels.is_empty()
-        {
-            s.displays_edited = true;
-            s.set_displays(d.channels);
+        let saved = block_on(p.store.load_display(&p.id, &id.to_owned()))
+            .ok()
+            .flatten();
+        if let Some(d) = &saved {
+            s.views.clone_from(&d.views);
+            if d.channels.len() == s.displays.len() && !d.channels.is_empty() {
+                s.displays_edited = true;
+                s.set_displays(d.channels.iter().cloned().map(sanitise).collect());
+            }
         }
-        Ok(s)
+        Ok((s, saved))
     }
 
     pub(super) fn new_renderer(&self) -> Result<TileRenderer, String> {
@@ -766,10 +1208,13 @@ impl State {
         self.compare.registrations = list;
         // Keep the overlay on its registration's latest transform.
         if let Some(ov) = &mut self.compare.overlay
-            && let Some(id) = &ov.registration
-            && let Some(r) = self.compare.registrations.iter().find(|r| &r.id == id)
+            && let SlideMap::Path(path) = &mut ov.map
         {
-            ov.transform = r.transform.clone();
+            for rec in path.records_mut() {
+                if let Some(r) = self.compare.registrations.iter().find(|r| r.id == rec.id) {
+                    *rec = r.clone();
+                }
+            }
         }
     }
 
@@ -805,6 +1250,8 @@ impl State {
                 let vp = self.pane_viewport(k);
                 json!({
                     "pane": k,
+                    // Where it is in the window, in points.
+                    "rect": c.rects.get(k).map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
                     "slide": self.pane_slide_id(k),
                     "name": info.map(|i| i.name.clone()),
                     "center": vp.map(|v| [v.center.x, v.center.y]),
@@ -838,13 +1285,14 @@ impl State {
         let running: Option<Value> = None;
         json!({
             "layout": [c.rows.max(1), c.cols.max(1)],
+            "active": self.active_pane(),
             "panes": panes,
             "link": {"mode": c.link.name(), "cursor": c.shared_cursor, "driver": c.driver, "paths": path_errors},
             "overlay": c.overlay.as_ref().map(|o| json!({
                 "slide": o.slide_id,
                 "name": o.slide.info().name,
                 "registration": o.registration,
-                "kind": o.transform.kind(),
+                "kind": o.map.kind(),
                 "opacity": o.opacity,
                 "visible": o.visible,
             })),
@@ -852,7 +1300,8 @@ impl State {
                 "mode": l.mode.name(),
                 "radius": l.radius,
                 "magnification": l.magnification,
-                "pinned": l.pinned.map(|p| [p.x, p.y]),
+                "pinned": l.pinned.map(|(_, p)| [p.x, p.y]),
+                "pane": l.pinned.map(|(k, _)| k),
             })),
             "registrations": c.registrations.iter().map(|r| self.registration_json(r)).collect::<Vec<_>>(),
             "running": running,
@@ -1058,6 +1507,7 @@ impl State {
             "layout" => {
                 let rows = args["rows"].as_u64().unwrap_or(1).clamp(1, 4) as usize;
                 let cols = args["cols"].as_u64().unwrap_or(2).clamp(1, 4) as usize;
+                self.save_pane_displays(f64::INFINITY, true);
                 self.compare.rows = rows;
                 self.compare.cols = cols;
                 self.compare.panes.resize_with(rows * cols - 1, || None);
@@ -1084,13 +1534,23 @@ impl State {
                     self.make_room_for_panes();
                 }
                 let id = self.resolve_slide(target)?;
-                let slide = self.load_slide(&id)?;
+                self.save_pane_displays(f64::INFINITY, true);
+                let (slide, saved) = self.load_slide(&id)?;
                 let renderer = self.new_renderer()?;
+                let project = self.project.as_ref().map(|p| p.id.to_string());
                 self.compare.panes[k - 1] = Some(Pane {
                     slide_id: id,
                     slide,
                     renderer,
                     offset_um: [0.0, 0.0],
+                    adjust: saved
+                        .as_ref()
+                        .map_or(DisplayAdjust::IDENTITY, |d| d.adjust.clamped()),
+                    project: project.unwrap_or_default(),
+                    saved,
+                    dirty_since: None,
+                    filter: String::new(),
+                    unfolded: true,
                 });
                 self.compare.last.remove(&k);
                 self.refresh_registrations();
@@ -1107,6 +1567,7 @@ impl State {
                 if k == 0 || k > self.compare.panes.len() {
                     return Err(format!("no pane {k} to close"));
                 }
+                self.save_pane_displays(f64::INFINITY, true);
                 self.compare.panes[k - 1] = None;
                 Ok(self.compare_json())
             }
@@ -1373,13 +1834,14 @@ impl State {
                 if let Some(target) = args["slide"].as_str() {
                     let id = self.resolve_slide(target)?;
                     let base = self.pane_slide_id(0).ok_or("no slide in pane 0")?;
-                    let (transform, reg) = match args["registration"].as_str() {
+                    let (slide, saved) = self.load_slide(&id)?;
+                    let map = match args["registration"].as_str() {
                         Some(r) => {
                             let rec = self
                                 .compare
                                 .registration(r)
                                 .ok_or(format!("no registration {r}"))?;
-                            let path = if rec.moving == id && rec.fixed == base {
+                            SlideMap::Path(if rec.moving == id && rec.fixed == base {
                                 RegPath::Forward(Box::new(rec.clone()))
                             } else if rec.fixed == id && rec.moving == base {
                                 RegPath::Inverse(Box::new(rec.clone()))
@@ -1387,41 +1849,31 @@ impl State {
                                 return Err(format!(
                                     "registration {r} does not link this slide to pane 0's"
                                 ));
-                            };
-                            (
-                                path.transform()
-                                    .ok_or("the registration cannot be inverted")?,
-                                Some(r.to_owned()),
-                            )
+                            })
                         }
-                        None => match self.compare.path(&id, &base) {
-                            Some(path) => {
-                                let ids = path.ids();
-                                (
-                                    path.transform()
-                                        .ok_or("the registration cannot be inverted")?,
-                                    (ids.len() == 1).then(|| ids[0].clone()),
-                                )
-                            }
-                            None => {
-                                // No registration: line up physically.
-                                let fi = self.pane_info(0).ok_or("no slide in pane 0")?;
-                                let s = self.load_slide(&id)?;
-                                let k = mpp(s.info()) / mpp(fi);
-                                (Transform::affine([k, 0.0, 0.0, 0.0, k, 0.0]), None)
-                            }
-                        },
+                        // Without a registration they line up physically.
+                        None => self.slide_map(
+                            (&id, slide.info()),
+                            (&base, self.pane_info(0).ok_or("no slide in pane 0")?),
+                        ),
                     };
-                    let slide = self.load_slide(&id)?;
+                    let reg = match &map {
+                        SlideMap::Path(p) => Some(p.ids()).filter(|i| i.len() == 1),
+                        SlideMap::Physical(_) => None,
+                    }
+                    .map(|mut i| i.remove(0));
                     let renderer = self.new_renderer()?;
                     self.compare.overlay = Some(Overlay {
                         slide_id: id,
                         slide,
                         renderer,
-                        transform,
+                        map,
                         registration: reg,
                         opacity: 0.5,
                         visible: true,
+                        adjust: saved.map_or(DisplayAdjust::IDENTITY, |d| d.adjust.clamped()),
+                        filter: String::new(),
+                        unfolded: true,
                     });
                 }
                 let ov = self
@@ -1442,8 +1894,9 @@ impl State {
                     self.compare.lens = None;
                     return Ok(self.compare_json());
                 }
+                let second = self.lens_partner(0).is_some();
                 let mut lens = self.compare.lens.unwrap_or(Lens {
-                    mode: if self.compare.overlay.is_some() {
+                    mode: if second {
                         LensMode::Registered
                     } else {
                         LensMode::Magnifier
@@ -1457,12 +1910,9 @@ impl State {
                         format!("unknown lens mode {m} (registered, split, magnifier)")
                     })?;
                 }
-                if matches!(lens.mode, LensMode::Registered | LensMode::Split)
-                    && self.compare.overlay.is_none()
-                {
+                if matches!(lens.mode, LensMode::Registered | LensMode::Split) && !second {
                     return Err(
-                        "the registered lens needs an overlay slide: run compare.overlay first"
-                            .into(),
+                        "the lens shows a second slide: open one beside this one first".into(),
                     );
                 }
                 if let Some(r) = args["radius"].as_f64() {
@@ -1472,7 +1922,13 @@ impl State {
                     lens.magnification = m.clamp(1.0, 16.0);
                 }
                 if args.get("at").is_some() {
-                    lens.pinned = point(&args["at"]);
+                    let k = Self::pane_index(args, 0);
+                    if self.pane_info(k).is_none() {
+                        return Err(format!("no slide in pane {k}"));
+                    }
+                    lens.pinned = point(&args["at"]).map(|p| (k, p));
+                } else if args.get("pane").is_some_and(|p| !p.is_null()) {
+                    return Err("pane says where `at` is: give both".into());
                 }
                 self.compare.lens = Some(lens);
                 Ok(self.compare_json())
@@ -1519,7 +1975,20 @@ fn parse_landmark_csv(text: &str) -> Result<Vec<PointPair>, String> {
 
 impl Compare for State {
     fn compare_state(&self) -> Value {
-        self.compare_json()
+        let mut v = self.compare_json();
+        let display = |w: OnCanvas| {
+            self.on_canvas(w)
+                .map(|s| display_json(s, self.shown_adjust(w)))
+        };
+        if let Some(panes) = v["panes"].as_array_mut() {
+            for (k, p) in panes.iter_mut().enumerate() {
+                p["display"] = json!(display(OnCanvas::Pane(k)));
+            }
+        }
+        if v["overlay"].is_object() {
+            v["overlay"]["display"] = json!(display(OnCanvas::Overlay));
+        }
+        v
     }
 
     fn compare_op(&mut self, op: &str, args: &Value) -> CommandResult {
@@ -1547,6 +2016,7 @@ impl ViewerApp {
         screen_e: ERect,
     ) -> bool {
         let st = &mut self.state;
+        st.sync_overlay_display();
         let (Some(s), Some(ov)) = (&st.slide, &mut st.compare.overlay) else {
             return true;
         };
@@ -1554,33 +2024,30 @@ impl ViewerApp {
             return true;
         }
         let Some(vp) = s.viewport else { return true };
-        paint_overlay(
-            ov,
+        pump(&mut ov.slide, &mut ov.renderer, &st.ctx, st.frame);
+        let (wanted, loaded) = paint_mapped(
+            &ov.slide,
+            &mut ov.renderer,
+            &ov.map,
             painter,
             screen_e,
             &vp,
             st.ppp,
             st.frame,
-            st.adjust,
+            ov.adjust,
             ov.opacity,
             MeshClip::None,
-            &st.ctx,
-        )
+        );
+        want(&ov.slide, &ov.renderer, wanted, false);
+        loaded
     }
 
-    /// The lens over pane 0, after annotations, and the shared cursor and
-    /// landmarks there. Returns false while lens tiles load.
-    pub(super) fn compare_paint_pane0_extras(
-        &mut self,
-        painter: &egui::Painter,
-        screen_e: ERect,
-        hover: Option<Pos2>,
-    ) -> bool {
+    /// The shared cursor and landmarks over pane 0, after annotations.
+    pub(super) fn compare_paint_pane0_extras(&mut self, painter: &egui::Painter, screen_e: ERect) {
         let st = &mut self.state;
         let Some(vp) = st.slide.as_ref().and_then(|s| s.viewport) else {
-            return true;
+            return;
         };
-        let screen = to_rect(screen_e);
         // Landmarks of the registration between pane 0 and pane 1.
         draw_landmarks(st, painter, 0, &vp, screen_e);
         if let Some((k, q)) = st.compare.hover
@@ -1588,155 +2055,9 @@ impl ViewerApp {
             && st.compare.shared_cursor
             && let Some(p) = st.link_map(k, 0, q)
         {
-            let sp = vp.slide_to_screen(p, screen);
+            let sp = vp.slide_to_screen(p, to_rect(screen_e));
             draw_cursor(painter, Pos2::new(sp.x as f32, sp.y as f32));
         }
-        let Some(lens) = st.compare.lens else {
-            return true;
-        };
-        let centre = match lens.pinned {
-            Some(p) => {
-                let sp = vp.slide_to_screen(p, screen);
-                Pos2::new(sp.x as f32, sp.y as f32)
-            }
-            None => match hover.filter(|h| screen_e.contains(*h)) {
-                Some(h) => h,
-                None => return true,
-            },
-        };
-        let radius = lens.radius;
-        let mut loaded = true;
-        match lens.mode {
-            LensMode::Registered | LensMode::Split => {
-                let clip = if lens.mode == LensMode::Split {
-                    MeshClip::RightHalf {
-                        center: centre,
-                        radius,
-                    }
-                } else {
-                    MeshClip::Circle {
-                        center: centre,
-                        radius,
-                    }
-                };
-                if let Some(ov) = &mut st.compare.overlay {
-                    loaded = paint_overlay(
-                        ov, painter, screen_e, &vp, st.ppp, st.frame, st.adjust, 1.0, clip, &st.ctx,
-                    );
-                }
-            }
-            LensMode::Magnifier => {
-                if let (Some(s), Some(renderer)) = (&mut st.slide, &mut st.renderer) {
-                    // A viewport magnified about the lens centre.
-                    let c = vp.screen_to_slide(
-                        Vec2::new(f64::from(centre.x), f64::from(centre.y)),
-                        screen,
-                    );
-                    let mvp = Viewport {
-                        center: c,
-                        zoom: vp.zoom * lens.magnification,
-                    };
-                    let r = f64::from(radius);
-                    let lscreen = Rect::from_min_size(
-                        Vec2::new(f64::from(centre.x) - r, f64::from(centre.y) - r),
-                        2.0 * r,
-                        2.0 * r,
-                    );
-                    let plan = plan_tiles(s, renderer, &mvp, lscreen, st.ppp, st.frame);
-                    // Add the lens's tiles to the main pane's wanted list
-                    // only when nothing else is pending, so the pane comes
-                    // first.
-                    if !s.loader.busy() {
-                        want(s, plan.wanted);
-                    }
-                    loaded = plan.loaded;
-                    let meshes: Vec<MeshTile> = plan
-                        .draw
-                        .iter()
-                        .map(|(k, r)| {
-                            let (a, b) = (r.min, r.max);
-                            let p = |x: f64, y: f64| [x as f32, y as f32];
-                            MeshTile {
-                                key: *k,
-                                verts: vec![
-                                    (p(a.x, a.y), [0.0, 0.0]),
-                                    (p(a.x, b.y), [0.0, 1.0]),
-                                    (p(b.x, a.y), [1.0, 0.0]),
-                                    (p(b.x, a.y), [1.0, 0.0]),
-                                    (p(a.x, b.y), [0.0, 1.0]),
-                                    (p(b.x, b.y), [1.0, 1.0]),
-                                ],
-                            }
-                        })
-                        .collect();
-                    painter.add(renderer.paint_mesh_callback(
-                        screen_e,
-                        &meshes,
-                        st.adjust,
-                        1.0,
-                        MeshClip::Circle {
-                            center: centre,
-                            radius,
-                        },
-                        st.ppp as f32,
-                    ));
-                }
-            }
-        }
-        // Rim and label: what the lens shows and how far to trust it.
-        let rim = Color32::from_rgb(255, 210, 80);
-        painter.circle_stroke(centre, radius, egui::Stroke::new(2.0, rim));
-        if lens.mode == LensMode::Split {
-            painter.line_segment(
-                [
-                    centre - EVec2::new(0.0, radius),
-                    centre + EVec2::new(0.0, radius),
-                ],
-                egui::Stroke::new(1.5, rim),
-            );
-        }
-        let label = match lens.mode {
-            LensMode::Magnifier => format!("{:.0}×", lens.magnification),
-            _ => {
-                let ov = st.compare.overlay.as_ref();
-                let name = ov.map_or(String::new(), |o| o.slide.info().name.clone());
-                let err = ov
-                    .and_then(|o| o.registration.as_deref())
-                    .and_then(|id| st.compare.registration(id))
-                    .and_then(|r| r.error_um.map(|e| (e, r.error_p90_um)));
-                match err {
-                    Some((e, p90)) => {
-                        let level = if e <= 5.0 {
-                            "cell level"
-                        } else if e <= 30.0 {
-                            "a few cells"
-                        } else {
-                            "region level only"
-                        };
-                        match p90 {
-                            Some(p) => format!("{name}\n±{e:.1} µm (p90 {p:.1} µm), {level}"),
-                            None => format!("{name}\n±{e:.1} µm, {level}"),
-                        }
-                    }
-                    None => format!("{name}\nalignment error unknown"),
-                }
-            }
-        };
-        let pos = centre + EVec2::new(0.0, radius + 4.0);
-        let galley =
-            painter.layout_no_wrap(label, egui::FontId::proportional(13.0), Color32::WHITE);
-        let mut bg = ERect::from_center_size(
-            pos + EVec2::new(0.0, galley.size().y / 2.0 + 2.0),
-            galley.size() + EVec2::splat(6.0),
-        );
-        // Keep the label inside the pane.
-        let shift_x =
-            (screen_e.min.x + 4.0 - bg.min.x).max(0.0) - (bg.max.x - screen_e.max.x + 4.0).max(0.0);
-        let shift_y = -(bg.max.y - screen_e.max.y + 4.0).max(0.0);
-        bg = bg.translate(EVec2::new(shift_x, shift_y));
-        painter.rect_filled(bg, 3.0, Color32::from_black_alpha(170));
-        painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
-        loaded
     }
 
     /// Draw panes 1.. and handle their input. Runs after pane 0.
@@ -1772,6 +2093,9 @@ impl ViewerApp {
             )
         {
             st.compare.pending_fixed = Some(vp.screen_to_slide(to_vec(p), to_rect(rects[0])));
+        }
+        if rects.len() > 1 && pane0_response.is_pointer_button_down_on() {
+            st.compare.active = 0;
         }
         let has_project = st.project.is_some();
         for (k, rect) in rects.iter().enumerate().skip(1) {
@@ -1840,6 +2164,9 @@ impl ViewerApp {
             }
             vp.clamp_to_slide(&info);
             pane.slide.viewport = Some(vp);
+            if response.is_pointer_button_down_on() {
+                st.compare.active = k;
+            }
             let plan = plan_tiles(
                 &pane.slide,
                 &mut pane.renderer,
@@ -1848,11 +2175,15 @@ impl ViewerApp {
                 st.ppp,
                 st.frame,
             );
-            want(&pane.slide, plan.wanted);
+            pane.slide.channels_loading = plan
+                .wanted
+                .iter()
+                .any(|k| pane.renderer.missing_channels(k).is_some());
+            want(&pane.slide, &pane.renderer, plan.wanted, false);
             loaded &= plan.loaded;
             let quads: Vec<(TileKey, ERect)> =
                 plan.draw.iter().map(|(k, r)| (*k, to_erect(*r))).collect();
-            painter.add(pane.renderer.paint_callback(*rect, &quads, st.adjust));
+            painter.add(pane.renderer.paint_callback(*rect, &quads, pane.adjust));
             pane.renderer
                 .evict(MAX_TEXTURES, |key| key.level == info.coarsest_level());
             // Above the zoom bar where a small pane has both along its foot.
@@ -1910,10 +2241,175 @@ impl ViewerApp {
         }
         let d = st.compare.driver.min(st.compare.pane_count() - 1);
         st.sync_panes(d);
+        loaded &= paint_lens(st, ui, rects, hover);
+        // Which pane the display keys and menus act on.
+        let active = st.active_pane();
+        if st.compare.panes.iter().any(Option::is_some)
+            && let Some(rect) = rects.get(active)
+        {
+            ui.painter_at(*rect).rect_stroke(
+                *rect,
+                0.0,
+                egui::Stroke::new(1.5, crate::theme::tokens::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+        }
         PanesFrame {
             loaded: loaded && !st.compare.busy(),
         }
     }
+}
+
+/// The lens, over the pane it is pinned in or the one under the pointer:
+/// a circle showing the other slide (or the pane's own, magnified) at the
+/// matching place. Runs after every pane has asked for its tiles, so the
+/// lens's come after them. Returns false while its tiles load.
+fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2>) -> bool {
+    let Some(lens) = st.compare.lens else {
+        return true;
+    };
+    let host = match lens.pinned {
+        Some((k, _)) => k,
+        None => match hover.and_then(|h| rects.iter().position(|r| r.contains(h))) {
+            Some(k) => k,
+            None => return true,
+        },
+    };
+    let (Some(&screen_e), Some(vp)) = (rects.get(host), st.pane_viewport(host)) else {
+        return true;
+    };
+    let screen = to_rect(screen_e);
+    let centre = match (lens.pinned, hover) {
+        (Some((_, p)), _) => {
+            let sp = vp.slide_to_screen(p, screen);
+            Pos2::new(sp.x as f32, sp.y as f32)
+        }
+        (None, Some(h)) => h,
+        (None, None) => return true,
+    };
+    let painter = &ui.painter_at(screen_e);
+    let radius = lens.radius;
+    let circle = MeshClip::Circle {
+        center: centre,
+        radius,
+    };
+    let mut partner_label = (String::new(), None);
+    let (source, map, clip, view) = match lens.mode {
+        LensMode::Registered | LensMode::Split => {
+            let Some((w, map)) = st.lens_partner(host) else {
+                return true;
+            };
+            let name = st.on_canvas(w).map(|s| s.info().name.clone());
+            partner_label = (name.unwrap_or_default(), map.error_um());
+            let clip = if lens.mode == LensMode::Split {
+                MeshClip::RightHalf {
+                    center: centre,
+                    radius,
+                }
+            } else {
+                circle
+            };
+            (w, map, clip, vp)
+        }
+        LensMode::Magnifier => {
+            // The pane's own slide, magnified about the lens's centre.
+            let c = vp.screen_to_slide(to_vec(centre), screen);
+            let mid = screen.center();
+            let zoom = vp.zoom * lens.magnification;
+            let view = Viewport {
+                center: Vec2::new(
+                    c.x + (mid.x - f64::from(centre.x)) / zoom,
+                    c.y + (mid.y - f64::from(centre.y)) / zoom,
+                ),
+                zoom,
+            };
+            (
+                OnCanvas::Pane(host),
+                SlideMap::Path(RegPath::Same),
+                circle,
+                view,
+            )
+        }
+    };
+    if source == OnCanvas::Overlay {
+        st.sync_overlay_display();
+    }
+    // A hidden overlay is drawn by nothing else, so its tiles are read here.
+    let alone =
+        source == OnCanvas::Overlay && st.compare.overlay.as_ref().is_some_and(|o| !o.visible);
+    let (ctx, ppp, frame) = (st.ctx.clone(), st.ppp, st.frame);
+    let Some((s, renderer, adjust)) = st.shown_parts(source) else {
+        return true;
+    };
+    let adjust = *adjust;
+    if alone {
+        pump(s, renderer, &ctx, frame);
+    }
+    // Beyond the other slide's edge the lens is empty, not this pane's own.
+    let arc: Vec<Pos2> = match clip {
+        MeshClip::RightHalf { .. } => (0..=48)
+            .map(|i| (i as f32 / 48.0 - 0.5) * std::f32::consts::PI)
+            .map(|a| centre + radius * EVec2::angled(a))
+            .collect(),
+        _ => crate::render::circle_polygon(centre, radius, 96),
+    };
+    painter.add(egui::Shape::convex_polygon(
+        arc,
+        crate::theme::tokens::BG_CANVAS,
+        egui::Stroke::NONE,
+    ));
+    let (wanted, loaded) = paint_mapped(
+        s, renderer, &map, painter, screen_e, &view, ppp, frame, adjust, 1.0, clip,
+    );
+    want(s, renderer, wanted, !alone);
+    // Rim and label: what the lens shows and how far to trust it.
+    let rim = Color32::from_rgb(255, 210, 80);
+    painter.circle_stroke(centre, radius, egui::Stroke::new(2.0, rim));
+    if lens.mode == LensMode::Split {
+        painter.line_segment(
+            [
+                centre - EVec2::new(0.0, radius),
+                centre + EVec2::new(0.0, radius),
+            ],
+            egui::Stroke::new(1.5, rim),
+        );
+    }
+    let label = match lens.mode {
+        LensMode::Magnifier => format!("{:.0}×", lens.magnification),
+        _ => {
+            let (name, err) = &partner_label;
+            match err {
+                Some((e, p90)) => {
+                    let level = if *e <= 5.0 {
+                        "cell level"
+                    } else if *e <= 30.0 {
+                        "a few cells"
+                    } else {
+                        "region level only"
+                    };
+                    match p90 {
+                        Some(p) => format!("{name}\n±{e:.1} µm (p90 {p:.1} µm), {level}"),
+                        None => format!("{name}\n±{e:.1} µm, {level}"),
+                    }
+                }
+                None => format!("{name}\nalignment error unknown"),
+            }
+        }
+    };
+    let pos = centre + EVec2::new(0.0, radius + 4.0);
+    let galley = painter.layout_no_wrap(label, egui::FontId::proportional(13.0), Color32::WHITE);
+    let mut bg = ERect::from_center_size(
+        pos + EVec2::new(0.0, galley.size().y / 2.0 + 2.0),
+        galley.size() + EVec2::splat(6.0),
+    );
+    // Keep the label inside the pane.
+    let shift_x =
+        (screen_e.min.x + 4.0 - bg.min.x).max(0.0) - (bg.max.x - screen_e.max.x + 4.0).max(0.0);
+    let shift_y = -(bg.max.y - screen_e.max.y + 4.0).max(0.0);
+    bg = bg.translate(EVec2::new(shift_x, shift_y));
+    painter.rect_filled(bg, 3.0, Color32::from_black_alpha(170));
+    painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
+    loaded
 }
 
 fn pane_header(st: &State, k: usize) -> String {

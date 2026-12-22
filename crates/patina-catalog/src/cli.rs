@@ -23,6 +23,15 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              disk has room (plus 1 GB spare)
   fetch LOCK --all [--filter TEXT] --to DIR
                              the same for every slide (or those matching)
+  keep ID [--to DIR] [--filter TEXT] [--no-layers]
+                             keep a copy of a study (or the slides matching
+                             TEXT) in DIR/ID: slides open right away by
+                             streaming, and Patina reads each from its file
+                             once that is here. Waits and shows progress;
+                             stopping it is safe, and it (or the app) carries on
+  copies                     the studies kept on this computer
+  copies pause|resume ID     hold a copy's download, or carry on with it
+  copies delete ID           delete a copy's files; its slides stream again
   check [ID…] [--locks DIR] [--report FILE] [--json FILE] [--probes N] [--no-open]
                              the health check the nightly workflow runs: list
                              each source afresh, compare with the lock kept in
@@ -131,8 +140,13 @@ fn list_lines(entries: &[crate::Entry]) -> Vec<String> {
 
 /// Run `patina catalog` with the arguments after `catalog`; returns the
 /// exit code.
-pub fn main(mut args: Vec<String>) -> i32 {
-    match run(&mut args) {
+pub fn main(args: Vec<String>) -> i32 {
+    main_in(args, None)
+}
+
+/// [`main`], with the settings folder that lists the local copies.
+pub fn main_in(mut args: Vec<String>, config: Option<&Path>) -> i32 {
+    match run(&mut args, config) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("patina catalog: {e}");
@@ -141,7 +155,7 @@ pub fn main(mut args: Vec<String>) -> i32 {
     }
 }
 
-fn run(args: &mut Vec<String>) -> Result<(), String> {
+fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
     let dirs = extra_dirs(args);
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     let (entries, errors) = all(&dir_refs);
@@ -299,6 +313,8 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
             }
             Ok(())
         }
+        "keep" => keep(args, &entries, config),
+        "copies" => copies(args, config),
         "croissant" => {
             let lock_file = take_opt(args, &["--lock"]);
             let out = take_opt(args, &["-o", "--out"]);
@@ -389,6 +405,106 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
             Ok(())
         }
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
+    }
+}
+
+fn open_copies(config: Option<&Path>) -> Result<std::sync::Arc<crate::Copies>, String> {
+    let dir = config.ok_or("there is no settings folder to list the copies in")?;
+    Ok(crate::Copies::open(dir, &[]))
+}
+
+/// One copy on a line.
+fn copy_line(s: &crate::CopyStatus) -> String {
+    let state = serde_json::to_value(s.state)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    format!(
+        "{}  {state}  {} of {} files, {} of {}  {}{}",
+        s.id,
+        s.files_done,
+        s.files,
+        gb(s.bytes_done),
+        gb(s.bytes),
+        s.folder.display(),
+        s.waiting_for
+            .as_ref()
+            .map_or_else(String::new, |w| format!("  ({w})"))
+    )
+}
+
+fn keep(args: &mut Vec<String>, entries: &[Entry], config: Option<&Path>) -> Result<(), String> {
+    let to = take_opt(args, &["--to"]);
+    let filter = take_opt(args, &["--filter"]);
+    let no_layers = take_flag(args, "--no-layers");
+    let id = args.first().ok_or("keep needs a dataset id")?;
+    let entry = find(entries, id)?;
+    let copies = open_copies(config)?;
+    let folder = match to {
+        Some(d) => std::path::absolute(&d).map_err(|e| format!("{d}: {e}"))?,
+        None => copies
+            .last_folder()
+            .ok_or("keep needs --to DIR the first time")?,
+    };
+    // The file list the app uses, so both name the same files.
+    let saved = config
+        .map(|c| c.join("catalog-locks").join(entry.lock_name()))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| Lock::parse(&t).ok());
+    let lock = match saved.or_else(|| crate::builtin_lock(entry)) {
+        Some(l) => l,
+        None => resolve(entry)?,
+    };
+    let picked = crate::api::choose(entry, &lock, &serde_json::json!({"filter": filter}))?;
+    let layers = if no_layers { &[][..] } else { &entry.layers };
+    let rows = crate::copies::rows_for(entry, &lock, &picked, layers);
+    copies.keep(entry, &lock, &rows, &folder)?;
+    let mut last = String::new();
+    loop {
+        let Some(s) = copies.status(id) else {
+            return Err(format!("the copy of {id} was removed"));
+        };
+        let line = copy_line(&s);
+        if line != last {
+            eprintln!("{line}");
+            last = line;
+        }
+        match s.state {
+            crate::CopyState::Complete => return Ok(()),
+            crate::CopyState::Incomplete => {
+                return Err(format!(
+                    "{} files could not be downloaded:\n{}",
+                    s.failed,
+                    s.errors.join("\n")
+                ));
+            }
+            crate::CopyState::Paused => return Err("paused".into()),
+            _ => std::thread::sleep(std::time::Duration::from_secs(1)),
+        }
+    }
+}
+
+fn copies(args: &mut [String], config: Option<&Path>) -> Result<(), String> {
+    let copies = open_copies(config)?;
+    let id = || args.get(1).ok_or("which dataset?");
+    match args.first().map(String::as_str) {
+        None => {
+            // Look at each folder once, without downloading.
+            copies.look();
+            let all = copies.statuses();
+            for s in &all {
+                println!("{}", copy_line(s));
+            }
+            if all.is_empty() {
+                println!("no studies are kept on this computer");
+            }
+            copies.problem().map_or(Ok(()), Err)
+        }
+        // The app, or the next `keep`, carries on.
+        Some("pause") => copies.set_paused(id()?, true),
+        Some("resume") => copies.set_paused(id()?, false),
+        Some("delete") => copies.remove_now(id()?),
+        Some(other) => Err(format!("copies {other}: use pause, resume or delete")),
     }
 }
 

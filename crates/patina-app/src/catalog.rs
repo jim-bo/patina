@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
 use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
-use patina_catalog::{Ctl, Entry, Facet, Lock, Query, layers_onto};
+use patina_catalog::{Copies, CopyState, CopyStatus, Ctl, Entry, Facet, Lock, Query, layers_onto};
 
 /// What the app gives the catalog commands.
 pub trait CatalogHost: Viewer {
@@ -61,9 +61,25 @@ pub struct CatalogPanel {
     filters_open: bool,
     /// The dataset page's rows, kept until its lock or filters change.
     page: Option<Page>,
+    /// Studies kept on this computer; `None` without a config folder.
+    copies: Option<Arc<Copies>>,
 }
 
 impl CatalogPanel {
+    /// The panel, with the local copies listed in the config folder used
+    /// (and carried on with) from now on. Copies the local server keeps
+    /// are used too.
+    pub fn new(config: Option<&std::path::Path>) -> Self {
+        let copies = config.map(|d| Copies::open(d, &[d.join("server")]));
+        if let Some(c) = &copies {
+            c.start();
+        }
+        Self {
+            copies,
+            ..Self::default()
+        }
+    }
+
     fn entries(&mut self, config: Option<&std::path::Path>) -> &[Entry] {
         if self.entries.is_none() {
             let mut dirs: Vec<PathBuf> = config.map(|d| d.join("catalog")).into_iter().collect();
@@ -315,6 +331,19 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
             Ok(json!({"stopping": stopped}))
         }
         "add-layer" => add_layer(h, args, config.as_deref()),
+        "keep-copy" => keep_copy(h, args, config.as_deref()),
+        "copies" => {
+            let c = copies_of(h.catalog_panel())?;
+            c.refresh();
+            Ok(json!({"copies": c.statuses(), "folder": c.last_folder(), "problem": c.problem()}))
+        }
+        "pause-copy" => {
+            let id = need(args, "id")?;
+            let c = copies_of(h.catalog_panel())?;
+            Ok(json!(
+                c.pause(&id, args["paused"].as_bool().unwrap_or(true))?
+            ))
+        }
         "open" => {
             let url = match args["url"].as_str() {
                 Some(u) => u.to_owned(),
@@ -332,9 +361,9 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
                     if row.role == "series" {
                         return open_scan(h, &id, &row, config.as_deref());
                     }
-                    if row.action != "stream" {
+                    if !patina_catalog::copies::opens(&row) {
                         return Err(format!(
-                            "{} is marked for download, not streaming; fetch it with `patina catalog fetch`",
+                            "{} is marked for download, not streaming; keep a local copy of it (catalog.keep-copy) to open it",
                             row.key
                         ));
                     }
@@ -349,6 +378,32 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
         }
         _ => Err(format!("unknown catalog operation {op}")),
     }
+}
+
+fn copies_of(p: &CatalogPanel) -> Result<Arc<Copies>, String> {
+    p.copies
+        .clone()
+        .ok_or_else(|| "local copies need a settings folder, and there is none".into())
+}
+
+/// `catalog.keep-copy`: download chosen slides and scans (default: the
+/// whole study) with their layers into a folder in the background. Project
+/// slides from the dataset are read from there as they arrive.
+fn keep_copy<H: CatalogHost>(
+    h: &mut H,
+    args: &Value,
+    config: Option<&std::path::Path>,
+) -> Result<Value, String> {
+    let (entry, lock, picked) = chosen_rows(h, args, config)?;
+    let layers = pick_layers(&entry, args)?;
+    let copies = copies_of(h.catalog_panel())?;
+    let folder = args["folder"]
+        .as_str()
+        .map(PathBuf::from)
+        .or_else(|| copies.last_folder())
+        .ok_or("say which folder to keep it in (folder: a full path)")?;
+    let rows = patina_catalog::copies::rows_for(&entry, &lock, &picked, &layers);
+    Ok(json!(copies.keep(&entry, &lock, &rows, &folder)?))
 }
 
 /// `catalog.open` on a CT, MR or PET scan: the slice viewer reads a local
@@ -433,7 +488,10 @@ fn run_layers<H: CatalogHost>(
         .iter()
         .flat_map(|l| on.iter().filter_map(|(_, name)| l.row_for(lock, name)))
         .collect();
-    let refs: Vec<&patina_catalog::LockRow> = files.iter().collect();
+    let refs: Vec<&patina_catalog::LockRow> = files
+        .iter()
+        .filter(|r| patina_catalog::copies::held(r).is_none())
+        .collect();
     let need = patina_catalog::bytes_needed(&refs, &dir);
     let background = args["background"]
         .as_bool()
@@ -530,7 +588,9 @@ fn add_to_project<H: CatalogHost>(
     let phi_check = args["phi_check"].as_bool().unwrap_or(false);
     let (_, lock, picked) = chosen_rows(h, args, config)?;
     let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
-    let (rows, skipped): (Vec<_>, Vec<_>) = picked.into_iter().partition(|r| r.action == "stream");
+    let (rows, skipped): (Vec<_>, Vec<_>) = picked
+        .into_iter()
+        .partition(|r| patina_catalog::copies::opens(r));
     if rows.is_empty() && skipped.iter().all(|r| r.role == "series") {
         return Err(format!(
             "those {id} rows are scans, and projects hold slides; catalog.open shows a scan in the slice viewer"
@@ -538,7 +598,7 @@ fn add_to_project<H: CatalogHost>(
     }
     if rows.is_empty() {
         return Err(format!(
-            "those {id} slides are download-only; fetch them with `patina catalog fetch` and add the files"
+            "those {id} slides are download-only; keep a local copy of them first (catalog.keep-copy)"
         ));
     }
     if h.project().is_none() {
@@ -666,17 +726,14 @@ fn scans_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
     files_dir(config, id).join("scans")
 }
 
-/// The scan's folder in `dir`, when all of it is there.
+/// The scan's folder, when all of it is there: in the study's local copy,
+/// else in `dir`.
 fn fetched(row: &patina_catalog::LockRow, dir: &std::path::Path) -> Option<PathBuf> {
-    let folder = patina_catalog::destination(row, dir)?;
-    let mut have = 0;
-    for f in std::fs::read_dir(&folder).ok()?.flatten() {
-        if f.file_name().to_string_lossy().ends_with(".part") {
-            return None;
-        }
-        have += f.metadata().ok()?.len();
+    if let Some(copy) = patina_catalog::copies::held(row) {
+        return Some(copy);
     }
-    (have > 0 && have == row.size).then_some(folder)
+    let folder = patina_catalog::destination(row, dir)?;
+    patina_catalog::complete(row, &folder).then_some(folder)
 }
 
 /// Put `layers` on the viewer's project slides; see
@@ -866,7 +923,7 @@ impl Extension for CatalogCommands {
                 ),
                 |v: &mut dyn Viewer, args: &Value| v.catalog("browse", args),
             )
-            .describe("Show the Data catalog: search public datasets where their publishers keep them, see a dataset's slides, and add them to a project (streamed) or download them."),
+            .describe("Show the Data catalog: search public datasets where their publishers keep them, see a dataset's slides, and add them to a project (streamed) or keep a local copy."),
         );
         let mut add = |id: &'static str,
                        title: &'static str,
@@ -965,7 +1022,7 @@ impl Extension for CatalogCommands {
             )
             .hidden()
             .read_only()
-            .describe("The Data catalog's background job, if one runs: an agent's large load (annotation layers being fetched and added), an add to a server, or a download. {running, label, done, total, unit} while it runs; {running: false, result or error} once it ends."),
+            .describe("The Data catalog's background job, if one runs: an agent's large load (annotation layers being fetched and added), an add to a server, or a scan being fetched. {running, label, done, total, unit} while it runs; {running: false, result or error} once it ends."),
         );
         r.add(
             Command::with_args(
@@ -1001,6 +1058,53 @@ impl Extension for CatalogCommands {
             .hidden()
             .requires(patina_core::Action::Organise)
             .describe("Add a resolved dataset's streamable slides to the open project (or the library when none is open). Each slide's entry gets the catalog's case, label, stain, licence and file as key-values under source catalog:<id>, and slides go into a dataset per label. The dataset's annotation layers (such as CAMELYON16's tumour contours) come too, as locked annotations credited to their maker, unless layers says otherwise. Slide images are not downloaded or changed."),
+        );
+        let mut keep = json!({"id": {"type": "string", "description": "A dataset id from catalog.list, such as tcga-chol"}});
+        keep["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide or scan names or keys; by default the whole study (or all that match filter and where)"});
+        keep["filter"] = json!({"type": "string", "description": "Words: only slides whose case, slide, label or stain contains each"});
+        keep["where"] =
+            json!({"type": "string", "description": "Field terms, as for catalog.slides"});
+        keep["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers whose files come too, by id (default: all; [] for none)"});
+        keep["folder"] = json!({"type": "string", "description": "Full path of the folder to keep it in; the study gets its own folder inside. Default: the folder chosen last"});
+        r.add(
+            Command::with_args(
+                "catalog.keep-copy",
+                "Keep a local copy",
+                Menu::File,
+                obj(keep, &["id"]),
+                |v: &mut dyn Viewer, args: &Value| v.catalog("keep-copy", args),
+            )
+            .hidden()
+            .describe("Keep a local copy of a public study (or chosen slides of it) on this computer or an attached drive. It returns at once: slides open right away by streaming, the files download in the background (checked, resumed after a restart), and each slide is read from its file once that is there, with its annotations and links unchanged. Slides somebody opens are fetched first. Refused when it does not fit with 1 GB to spare. Calling it again with other slides adds them to the copy. Follow with catalog.copies."),
+        );
+        r.add(
+            Command::with_args(
+                "catalog.copies",
+                "Local copies",
+                Menu::File,
+                obj(json!({}), &[]),
+                |v: &mut dyn Viewer, _: &Value| v.catalog("copies", &json!({})),
+            )
+            .hidden()
+            .read_only()
+            .describe("The studies kept on this computer: folder, state (checking, downloading, waiting, paused, incomplete, complete), files and bytes done of the total, speed, why one waits, and files that could not be had."),
+        );
+        r.add(
+            Command::with_args(
+                "catalog.pause-copy",
+                "Pause a local copy",
+                Menu::File,
+                obj(
+                    json!({
+                        "id": {"type": "string", "description": "The dataset id"},
+                        "paused": {"type": "boolean", "description": "true (default) pauses its download; false carries on, trying failed files again"}
+                    }),
+                    &["id"],
+                ),
+                |v: &mut dyn Viewer, args: &Value| v.catalog("pause-copy", args),
+            )
+            .hidden()
+            .describe("Pause the download of a local copy, or carry on with it. What is there stays and is used. Only a person can delete a copy, in the Data catalog."),
         );
         let mut layer =
             json!({"id": {"type": "string", "description": "A dataset id, such as camelyon16"}});
@@ -1065,13 +1169,12 @@ pub struct AddRequest {
     pub phi_check: bool,
 }
 
-/// A background job the window shows: an add to a server, or a download.
+/// A background job the window shows: an add to a server, or a scan being
+/// fetched.
 pub struct CatalogJob {
     pub label: String,
     progress: std::sync::Arc<std::sync::Mutex<JobProgress>>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// The download folder and the file being fetched, for live bytes.
-    watch: Option<PathBuf>,
 }
 
 #[derive(Default, Clone)]
@@ -1101,7 +1204,6 @@ impl CatalogJob {
                 ..Default::default()
             })),
             cancel: Default::default(),
-            watch: None,
         }
     }
 
@@ -1164,7 +1266,12 @@ pub struct Browse {
     group_by_case: bool,
     target: Option<AddTarget>,
     project_name: String,
-    download_dir: Option<PathBuf>,
+    /// The folder picked for a local copy.
+    copy_dir: Option<PathBuf>,
+    /// What keeping the chosen slides would take, for what, and when.
+    copy_look: Option<(CopyKey, std::time::Instant, CopyLook)>,
+    /// "Delete…" was pressed on this dataset's copy: asking again.
+    copy_delete: Option<String>,
     /// Datasets listed automatically this session (once each).
     auto_listed: BTreeSet<String>,
     pub job: Option<CatalogJob>,
@@ -1179,30 +1286,21 @@ pub struct Browse {
     layers_off: BTreeSet<String>,
     /// "Scan for PHI as they load", off by default.
     phi_check: bool,
-    /// What [`Browse::space_needed`] found last, for what, and when.
-    needed: Option<((PathBuf, usize, u64), std::time::Instant, u64)>,
 }
 
-impl Browse {
-    /// Bytes still to download. It looks at every file in the folder, so
-    /// the answer is kept for two seconds rather than found every frame.
-    fn space_needed(
-        &mut self,
-        rows: &[&patina_catalog::LockRow],
-        bytes: u64,
-        dir: &std::path::Path,
-    ) -> u64 {
-        let what = (dir.to_path_buf(), rows.len(), bytes);
-        if let Some((w, at, need)) = &self.needed
-            && *w == what
-            && at.elapsed().as_secs() < 2
-        {
-            return *need;
-        }
-        let need = patina_catalog::bytes_needed(rows, dir);
-        self.needed = Some((what, std::time::Instant::now(), need));
-        need
-    }
+/// What a [`CopyLook`] was for: dataset, rows chosen, their bytes, layers
+/// left out, folder, and files done in the copy.
+type CopyKey = (String, usize, u64, usize, Option<PathBuf>, usize);
+
+/// What keeping a local copy of the chosen slides would take.
+#[derive(Clone)]
+struct CopyLook {
+    /// Files not in the copy yet, and their size.
+    more: usize,
+    bytes: u64,
+    /// The space check for what is left to download, once there is a
+    /// folder.
+    space: Option<Result<Option<u64>, String>>,
 }
 
 fn gb(b: u64) -> String {
@@ -1342,75 +1440,6 @@ impl CatalogPanel {
         label
     }
 
-    /// Start downloading `rows` into `dir`, in the background, after the
-    /// window checked the space.
-    fn start_download(&mut self, rows: Vec<patina_catalog::LockRow>, dir: PathBuf) {
-        let total: u64 = rows.iter().map(|r| r.size).sum();
-        let mut job = CatalogJob::new(
-            format!("Downloading {} files to {}", rows.len(), dir.display()),
-            true,
-            total,
-        );
-        job.watch = Some(dir.clone());
-        let (progress, cancel) = (job.progress.clone(), job.cancel.clone());
-        std::thread::spawn(move || {
-            let set = |f: &dyn Fn(&mut JobProgress)| {
-                if let Ok(mut p) = progress.lock() {
-                    f(&mut p);
-                }
-            };
-            let mut done = 0u64;
-            let mut fetched = 0;
-            let mut result = Ok(());
-            for row in &rows {
-                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                    result = Err("stopped".to_owned());
-                    break;
-                }
-                set(&|p| p.current = patina_catalog::destination(row, &dir));
-                let mut tries = 0;
-                let r = loop {
-                    match patina_catalog::fetch_unless(row, &dir, &|| {
-                        cancel.load(std::sync::atomic::Ordering::Relaxed)
-                    }) {
-                        Err(e) if tries < 2 && e.contains("bytes, the lock says") => tries += 1,
-                        other => break other,
-                    }
-                };
-                match r {
-                    Ok(o) => {
-                        if o.downloaded {
-                            fetched += 1;
-                        }
-                    }
-                    Err(e) => {
-                        result = Err(e);
-                        break;
-                    }
-                }
-                done += row.size;
-                set(&|p| {
-                    p.done = done;
-                    p.current = None;
-                });
-            }
-            let msg = match result {
-                Ok(()) => Ok(format!(
-                    "Downloaded {fetched} files ({} checked) to {}",
-                    rows.len(),
-                    dir.display()
-                )),
-                Err(e) => Err(format!(
-                    "Download {}: {e}. Downloading again resumes it.",
-                    if e == "stopped" { "stopped" } else { "failed" }
-                )),
-            };
-            set(&|p| p.finished = Some(msg.clone()));
-        });
-        self.browse.job = Some(job);
-        self.browse.message = None;
-    }
-
     /// Put annotation layers on project slides in the background (an
     /// agent's large load), stoppable between slides.
     #[allow(clippy::too_many_arguments)]
@@ -1528,7 +1557,7 @@ impl CatalogPanel {
 }
 
 /// While the Data catalog is closed, its running job (an agent's load, an
-/// add to a server, a download) as a strip across the top of the window,
+/// add to a server, a scan) as a strip across the top of the window,
 /// with Stop.
 pub fn job_strip(ui: &mut egui::Ui, panel: &mut CatalogPanel) {
     panel.poll_job();
@@ -1572,6 +1601,14 @@ pub fn screen(
     let ctx = ui.ctx().clone();
     panel.poll(config);
     panel.poll_job();
+    let copying = panel.copies.as_ref().is_some_and(|c| {
+        c.statuses()
+            .iter()
+            .any(|s| !matches!(s.state, CopyState::Complete | CopyState::Paused))
+    });
+    if copying {
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+    }
     if panel.busy() || panel.browse.job.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
@@ -1959,6 +1996,7 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
         for e in &panel.errors {
             ui.colored_label(egui::Color32::from_rgb(220, 120, 60), e);
         }
+        copies_line(ui, panel, entries);
         ui.add_space(6.0);
     });
     let filters = |ui: &mut egui::Ui, panel: &mut CatalogPanel| {
@@ -2156,7 +2194,7 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
     if patina_catalog::search::loads(e) == "streams" {
         ui.label(
             egui::RichText::new(format!(
-                "Slides stream from {}. Nothing is copied unless you choose Download.",
+                "Slides stream from {}. Nothing is copied unless you keep a local copy.",
                 source_name(e)
             ))
             .small(),
@@ -2190,7 +2228,9 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
             egui::Button::new(egui::RichText::new("Open dataset").strong())
                 .min_size(egui::vec2(140.0, 28.0)),
         )
-        .on_hover_text("See its slides and scans; open, add or download them")
+        .on_hover_text(
+            "See its slides and scans; open them, add them to a project or keep a local copy",
+        )
         .clicked()
     {
         choose(panel, e);
@@ -2681,12 +2721,20 @@ fn slide_table(
                     if col.detail > 0.0 {
                         cell(ui, col.detail, egui::RichText::new(&rows[i].detail).weak());
                     }
+                    let here = on_disk(panel, id, r);
                     if col.size > 0.0 {
-                        cell(ui, col.size, gb(r.size).into());
+                        if here {
+                            cell(ui, col.size, format!("✓ {}", gb(r.size)).into())
+                                .on_hover_text("In the local copy");
+                        } else {
+                            cell(ui, col.size, gb(r.size).into());
+                        }
                     }
                     let scan = r.role == "series";
-                    let opens = if scan { !busy } else { r.action == "stream" };
-                    let hint = if scan && busy {
+                    let opens = here || if scan { !busy } else { r.action == "stream" };
+                    let hint = if here {
+                        "Open it from the local copy".to_owned()
+                    } else if scan && busy {
                         "Wait for the running job, or stop it".to_owned()
                     } else if scan {
                         format!(
@@ -2696,7 +2744,7 @@ fn slide_table(
                     } else if opens {
                         "Open this slide, streamed from the source".to_owned()
                     } else {
-                        "This file is download-only".to_owned()
+                        "This file does not stream: keep a local copy to open it".to_owned()
                     };
                     if ui
                         .add_enabled(opens, egui::Button::new("Open").small())
@@ -2744,7 +2792,6 @@ fn action_bar(
 ) {
     let busy = panel.browse.job.is_some();
     let ready = !chosen.is_empty() && !busy;
-    let chosen_bytes: u64 = chosen.iter().map(|r| r.size).sum();
     let ticked = if panel.browse.ticked.is_empty() {
         ""
     } else {
@@ -2755,7 +2802,7 @@ fn action_bar(
     let streams: Vec<&patina_catalog::LockRow> = chosen
         .iter()
         .copied()
-        .filter(|r| r.action == "stream")
+        .filter(|r| r.action == "stream" || on_disk(panel, &e.id, r))
         .collect();
     let what_added = format!("{ticked}{}", counts(streams.len(), 0));
     // Where Add puts slides.
@@ -2835,7 +2882,7 @@ fn action_bar(
     });
         ui.label(
             egui::RichText::new(format!(
-                "Slides stream from {}: nothing is copied, so this takes no disk space.{}{}",
+                "Slides stream from {}: adding them takes no disk space.{}{}",
                 source_name(e),
                 if scans > 0 {
                     " Scans are left out: projects hold slides."
@@ -2853,52 +2900,7 @@ fn action_bar(
         );
     }
     ui.add_space(4.0);
-    // Download, with the space check before it can start.
-    let dir = panel.browse.download_dir.clone();
-    let need = dir
-        .as_deref()
-        .map(|d| panel.browse.space_needed(chosen, chosen_bytes, d));
-    let space = match (&dir, need) {
-        (Some(d), Some(n)) => Some(patina_catalog::check_space(n, d)),
-        _ => None,
-    };
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Download").strong());
-        let folder = dir
-            .as_ref()
-            .map_or_else(|| "choose a folder".to_owned(), |d| d.display().to_string());
-        if ui.button("Folder…").clicked()
-            && let Some(p) = rfd::FileDialog::new()
-                .set_title("Download slides to")
-                .pick_folder()
-        {
-            panel.browse.download_dir = Some(p.join(&e.id));
-        }
-        ui.add(egui::Label::new(egui::RichText::new(folder).monospace()).truncate());
-    });
-    ui.horizontal_wrapped(|ui| {
-        let fits = matches!(space, Some(Ok(_)));
-        if ui
-            .add_enabled(ready && fits, egui::Button::new(format!("Download {what} ({})", gb(chosen_bytes))))
-            .on_hover_text("Copies the files whole, resuming partial ones, and checks each one's size and checksum")
-            .clicked()
-            && let Some(d) = &dir
-        {
-            let rows: Vec<patina_catalog::LockRow> = chosen.iter().map(|r| (*r).clone()).collect();
-            panel.start_download(rows, d.clone());
-        }
-        let note = match (&space, need) {
-            (Some(Ok(free)), Some(n)) => egui::RichText::new(format!(
-                "Copies {} to disk{}.",
-                gb(n),
-                free.map_or_else(String::new, |f| format!("; {} free there", gb(f)))
-            ))
-            .weak(),
-            (Some(Err(err)), _) => egui::RichText::new(err.clone()).color(egui::Color32::from_rgb(220, 120, 60)),
-            _ => egui::RichText::new(format!("Copies {} to disk. Choose a folder to check the space.", gb(chosen_bytes))).weak(),
-        };
-        ui.label(note.small());
-    });
+    copy_bar(ui, panel, e, chosen, &what);
     // A running job, or the last one's outcome.
     if let Some(job) = &panel.browse.job {
         let (frac, text) = job.shown();
@@ -2921,5 +2923,295 @@ fn action_bar(
             Ok(t) => ui.colored_label(egui::Color32::from_rgb(110, 190, 120), t),
             Err(t) => ui.colored_label(egui::Color32::from_rgb(220, 120, 60), t),
         };
+    }
+}
+
+/// Whether the study's local copy has this row's file.
+fn on_disk(panel: &CatalogPanel, id: &str, r: &patina_catalog::LockRow) -> bool {
+    panel.copies.as_ref().is_some_and(|c| c.has(id, &r.url))
+}
+
+/// "31% · 29.5 of 95.1 GB · 48 MB/s · 23 min left".
+fn copy_text(s: &CopyStatus) -> String {
+    let mut out = format!(
+        "{} of {} files · {} of {}",
+        fmt_count(s.files_done as u64),
+        fmt_count(s.files as u64),
+        gb(s.bytes_done),
+        gb(s.bytes)
+    );
+    if let Some(speed) = s.bytes_per_second.filter(|b| *b > 0) {
+        let left = (s.bytes - s.bytes_done) / speed;
+        out.push_str(&format!(
+            " · {}/s · {} left",
+            gb(speed),
+            match left {
+                0..=90 => "a minute".to_owned(),
+                91..=5400 => format!("{} min", left.div_ceil(60)),
+                5401..=172_800 => format!("{} hours", left.div_ceil(3600)),
+                _ => format!("{} days", left.div_ceil(86_400)),
+            }
+        ));
+    }
+    out
+}
+
+/// What a copy is doing, in a few words.
+fn copy_state(s: &CopyStatus) -> String {
+    match s.state {
+        CopyState::Checking => "looking at the files already there".into(),
+        CopyState::Downloading => "downloading".into(),
+        CopyState::Waiting => format!(
+            "waiting: {}",
+            s.waiting_for.as_deref().unwrap_or("trying again soon")
+        ),
+        CopyState::Paused => "paused".into(),
+        CopyState::Incomplete => format!(
+            "{} could not be downloaded ({})",
+            match s.failed {
+                1 => "1 file".to_owned(),
+                n => format!("{n} files"),
+            },
+            s.errors.first().map_or("", String::as_str)
+        ),
+        CopyState::Complete => "complete".into(),
+    }
+}
+
+/// The action bar's local copy: keep one of the chosen rows, or how the one
+/// there is coming along.
+fn copy_bar(
+    ui: &mut egui::Ui,
+    panel: &mut CatalogPanel,
+    e: &Entry,
+    chosen: &[&patina_catalog::LockRow],
+    what: &str,
+) {
+    let Some(copies) = panel.copies.clone() else {
+        return;
+    };
+    let status = copies.status(&e.id);
+    let folder = match (&status, &panel.browse.copy_dir) {
+        (Some(s), _) => Some(s.folder.clone()),
+        (None, Some(d)) => Some(d.join(&e.id)),
+        (None, None) => copies.last_folder().map(|d| d.join(&e.id)),
+    };
+    let look = look_at_copy(panel, &copies, e, chosen, folder.as_deref(), &status);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Local copy").strong());
+        if status.is_none()
+            && ui
+                .button("Folder…")
+                .on_hover_text("Where to keep it: this computer or an attached drive")
+                .clicked()
+            && let Some(p) = rfd::FileDialog::new()
+                .set_title("Keep local copies in")
+                .pick_folder()
+        {
+            panel.browse.copy_dir = Some(p);
+        }
+        let folder = folder
+            .as_ref()
+            .map_or_else(|| "choose a folder".to_owned(), |d| d.display().to_string());
+        ui.add(egui::Label::new(egui::RichText::new(folder).monospace()).truncate());
+    });
+    if let Some(s) = &status {
+        ui.horizontal_wrapped(|ui| {
+            let done = if s.bytes == 0 {
+                0.0
+            } else {
+                s.bytes_done as f32 / s.bytes as f32
+            };
+            if s.state == CopyState::Complete {
+                ui.label(format!(
+                    "Complete: {} files, {}.",
+                    fmt_count(s.files as u64),
+                    gb(s.bytes)
+                ));
+            } else {
+                ui.add(
+                    egui::ProgressBar::new(done)
+                        .text(copy_text(s))
+                        .desired_width((ui.available_width() - 190.0).clamp(160.0, 520.0)),
+                );
+            }
+            let result = match s.state {
+                CopyState::Paused | CopyState::Incomplete => {
+                    let label = if s.state == CopyState::Paused {
+                        "Resume"
+                    } else {
+                        "Try again"
+                    };
+                    ui.button(label)
+                        .clicked()
+                        .then(|| copies.pause(&e.id, false).map(|_| ()))
+                }
+                CopyState::Complete => None,
+                _ => ui
+                    .button("Pause")
+                    .on_hover_text("What is there stays and is used")
+                    .clicked()
+                    .then(|| copies.pause(&e.id, true).map(|_| ())),
+            };
+            let result = result.or_else(|| {
+                if panel.browse.copy_delete.as_deref() != Some(e.id.as_str()) {
+                    if ui.button("Delete copy…").clicked() {
+                        panel.browse.copy_delete = Some(e.id.clone());
+                    }
+                    return None;
+                }
+                ui.label("Delete its files? The slides stream again.");
+                let out = ui
+                    .button("Delete files")
+                    .clicked()
+                    .then(|| copies.remove(&e.id, true));
+                if out.is_some() || ui.button("Cancel").clicked() {
+                    panel.browse.copy_delete = None;
+                }
+                out
+            });
+            if let Some(Err(err)) = result {
+                panel.browse.message = Some(Err(err));
+            }
+        });
+        if !matches!(s.state, CopyState::Complete | CopyState::Downloading) {
+            ui.label(egui::RichText::new(copy_state(s)).small().weak());
+        }
+    }
+    if look.more == 0 || chosen.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        let fits = matches!(look.space, Some(Ok(_)));
+        let label = if status.is_some() {
+            format!("Add {what} to the copy ({})", gb(look.bytes))
+        } else {
+            format!("Keep a copy of {what} ({})", gb(look.bytes))
+        };
+        if ui
+            .add_enabled(fits, egui::Button::new(label))
+            .on_hover_text("Downloads the files in the background, with the ticked layers, and checks each one. Slides you open are fetched first. It carries on after a restart.")
+            .clicked()
+            && let Some(into) = folder.as_ref().and_then(|d| d.parent())
+            && let Some(rows) = copy_rows(panel, e, chosen)
+            && let Some(lock) = panel.lock(&e.id)
+        {
+            let r = copies.keep(e, lock, &rows, into);
+            panel.browse.copy_look = None;
+            panel.browse.message = r.err().map(Err);
+        }
+        let note = match &look.space {
+            Some(Err(err)) => {
+                egui::RichText::new(err.clone()).color(egui::Color32::from_rgb(220, 120, 60))
+            }
+            Some(Ok(free)) => egui::RichText::new(format!(
+                "Browse now, fill in behind: slides stream until their file is here, then open from disk.{}",
+                free.map_or_else(String::new, |f| format!(" {} free there.", gb(f)))
+            ))
+            .weak(),
+            None => egui::RichText::new(
+                "Browse now, fill in behind: slides stream until their file is here. Choose a folder to check the space.",
+            )
+            .weak(),
+        };
+        ui.label(note.small());
+    });
+}
+
+/// The files a copy of the chosen rows keeps, with the ticked layers.
+fn copy_rows(
+    panel: &CatalogPanel,
+    e: &Entry,
+    chosen: &[&patina_catalog::LockRow],
+) -> Option<Vec<patina_catalog::LockRow>> {
+    let picked: Vec<patina_catalog::LockRow> = chosen.iter().map(|r| (*r).clone()).collect();
+    let layers: Vec<patina_catalog::Layer> = e
+        .layers
+        .iter()
+        .filter(|l| !panel.browse.layers_off.contains(&l.tag(&e.id)))
+        .cloned()
+        .collect();
+    let lock = panel.lock(&e.id)?;
+    Some(patina_catalog::copies::rows_for(e, lock, &picked, &layers))
+}
+
+/// What keeping the chosen rows would take. It asks the disk about every
+/// file, so the answer is kept for a few seconds rather than found every
+/// frame.
+fn look_at_copy(
+    panel: &mut CatalogPanel,
+    copies: &Copies,
+    e: &Entry,
+    chosen: &[&patina_catalog::LockRow],
+    folder: Option<&std::path::Path>,
+    status: &Option<CopyStatus>,
+) -> CopyLook {
+    let key: CopyKey = (
+        e.id.clone(),
+        chosen.len(),
+        chosen.iter().map(|r| r.size).sum(),
+        panel.browse.layers_off.len(),
+        folder.map(std::path::Path::to_path_buf),
+        status.as_ref().map_or(0, |s| s.files),
+    );
+    if let Some((k, at, look)) = &panel.browse.copy_look
+        && *k == key
+        && at.elapsed().as_secs() < 5
+    {
+        return look.clone();
+    }
+    copies.refresh();
+    let rows = copy_rows(panel, e, chosen).unwrap_or_default();
+    let (more, bytes) = copies.not_kept(&e.id, &rows);
+    let look = CopyLook {
+        more,
+        bytes,
+        space: folder
+            .filter(|_| more > 0)
+            .map(|d| patina_catalog::check_space(Copies::needed(&rows, d), d)),
+    };
+    panel.browse.copy_look = Some((key, std::time::Instant::now(), look.clone()));
+    look
+}
+
+/// The studies kept on this computer, as buttons to their pages.
+fn copies_line(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
+    let Some(copies) = &panel.copies else { return };
+    let all = copies.statuses();
+    if all.is_empty() {
+        return;
+    }
+    let mut go = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new("Local copies").strong());
+        for s in &all {
+            let how = match s.state {
+                CopyState::Complete => "complete".to_owned(),
+                _ => format!("{}%", s.bytes_done * 100 / s.bytes.max(1)),
+            };
+            let held = match s.state {
+                CopyState::Paused => ", paused",
+                CopyState::Waiting => ", waiting",
+                CopyState::Incomplete => ", files missing",
+                _ => "",
+            };
+            if ui
+                .button(format!("{}: {how}{held}", s.id))
+                .on_hover_text(format!(
+                    "{}\n{}\n{}\n{}",
+                    s.title,
+                    s.folder.display(),
+                    copy_text(s),
+                    copy_state(s)
+                ))
+                .clicked()
+            {
+                go = Some(s.id.clone());
+            }
+        }
+    });
+    if let Some(e) = go.and_then(|id| entries.iter().find(|e| e.id == id)) {
+        choose(panel, e);
+        panel.dataset_open = true;
     }
 }

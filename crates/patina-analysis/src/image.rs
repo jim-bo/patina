@@ -66,8 +66,26 @@ pub fn read_region(
     bands: Bands<'_>,
     fill: f32,
 ) -> Result<Image, PatinaError> {
+    let level = source.info().best_level_for_downsample(downsample);
+    read_region_from(
+        source, level, x0, y0, width, height, downsample, bands, fill,
+    )
+}
+
+/// [`read_region`] from a pyramid level the caller chose.
+#[allow(clippy::too_many_arguments)]
+pub fn read_region_from(
+    source: &dyn TileSource,
+    level: u32,
+    x0: f64,
+    y0: f64,
+    width: usize,
+    height: usize,
+    downsample: f64,
+    bands: Bands<'_>,
+    fill: f32,
+) -> Result<Image, PatinaError> {
     let info = source.info();
-    let level = info.best_level_for_downsample(downsample);
     let lv = &info.levels[level as usize];
     let scale = downsample / lv.downsample;
     // The level-pixel box the output covers, padded by one pixel for

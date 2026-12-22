@@ -1013,6 +1013,8 @@ pub struct Command {
     /// JSON Schema of the arguments object, for commands made with
     /// [`Command::with_args`]. Agents see it as the MCP tool's input schema.
     pub params: Option<Value>,
+    /// Changes how a slide looks ([`Command::on_pane`]): takes `pane`.
+    pub on_pane: bool,
     action: Action,
 }
 
@@ -1038,6 +1040,7 @@ impl Command {
             hidden: false,
             read_only: false,
             params: None,
+            on_pane: false,
             action: Action::Plain(Box::new(action)),
         }
     }
@@ -1069,6 +1072,21 @@ impl Command {
     /// Add a keyboard shortcut. Call again for alternatives.
     pub fn shortcut(mut self, modifiers: Modifiers, key: Key) -> Self {
         self.shortcuts.push(KeyboardShortcut::new(modifiers, key));
+        self
+    }
+
+    /// The command changes (or reads) how a slide looks, and any slide on
+    /// the canvas can be the one: adds a `pane` argument. The app points the
+    /// viewer's display calls at that pane while the command runs.
+    pub fn on_pane(mut self) -> Self {
+        self.on_pane = true;
+        let params = self
+            .params
+            .get_or_insert_with(|| json!({"type": "object", "properties": {}}));
+        params["properties"]["pane"] = json!({
+            "description": "Which slide on the canvas: a pane number (0 is the main slide, the default), or \"overlay\" for the slide laid over it",
+            "oneOf": [{"type": "integer", "minimum": 0}, {"type": "string", "enum": ["overlay"]}]
+        });
         self
     }
 

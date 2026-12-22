@@ -4,7 +4,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "patina-view-only",
-  "main": "src/worker.js",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./public/",
@@ -23,12 +23,26 @@
   // deploying the site leaves it running. Remove this block to serve
   // rendered and cached tiles only.
   "durable_objects": {
-    "bindings": [{ "name": "TILE_SERVER", "class_name": "TileServer", "script_name": "patina-tiles" }]
+    "bindings": [
+      { "name": "TILE_SERVER", "class_name": "TileServer", "script_name": "patina-tiles" },
+      // The site's books (src/ledger.js): one object.
+      { "name": "LEDGER", "class_name": "Ledger" }
+    ]
   },
+  // Requests a visitor may make a minute, by IP address, which is not kept.
+  // Opening a slide takes a few hundred tiles at most, and most come from
+  // caches these limits do not count.
+  "ratelimits": [
+    { "name": "TILE_LIMIT", "namespace_id": "7201", "simple": { "limit": 3000, "period": 60 } },
+    { "name": "RENDER_LIMIT", "namespace_id": "7202", "simple": { "limit": 600, "period": 60 } }
+  ],
+  // The daily clean-up that keeps R2 within the limits below.
+  "triggers": { "crons": ["20 9 * * *"] },
   // TileServer used to be in this Worker; its containers held nothing but a
   // cache.
   "exports": {
-    "TileServer": { "type": "durable-object", "state": "deleted" }
+    "TileServer": { "type": "durable-object", "state": "deleted" },
+    "Ledger": { "type": "durable-object", "storage": "sqlite" }
   },
   // Usage counts (src/usage.js): which slides are opened and how. No
   // cookies or visitor ids; read them with scripts/usage.sh. Remove this
@@ -37,7 +51,14 @@
   "vars": {
     // Instead of the container: a patina-server with [slides]
     // public_tiles = true to ask for tiles not cached yet.
-    "TILE_ORIGIN": ""
+    "TILE_ORIGIN": "",
+    // Limits (docs/view-only.md, "Limits"): US dollars a month for the tile
+    // server and how many may run at once; gigabytes kept in R2 for
+    // zoomed-out views and for close-ups.
+    "RENDER_USD": "10",
+    "RENDER_AT_ONCE": "8",
+    "OVERVIEW_GB": "300",
+    "CLOSEUP_GB": "100"
   },
   "observability": { "enabled": true }
 }

@@ -96,7 +96,7 @@ impl Extension for CompareCommands {
                            "cols": {"type": "integer", "minimum": 1, "maximum": 4}}),
                     &["rows", "cols"],
                 ),
-                "Arrange the canvas as rows × cols panes. Pane 0 is the main slide; existing commands act on it.",
+                "Arrange the canvas as rows × cols panes. Pane 0 is the main slide; commands act on it unless they take a pane.",
             ),
         );
         r.add(with_args(
@@ -145,7 +145,7 @@ impl Extension for CompareCommands {
             })
             .read_only()
             .hidden()
-            .describe("Layout, panes with their views, link mode, overlay, lens, registrations and the running registration."),
+            .describe("Layout, panes with their views and displays (channels, ranges, brightness), link mode, overlay, lens, registrations and the running registration. Change a pane's display with image.set-channel, image.adjust and the other display commands and `pane`."),
         );
 
         // ---- Links ----
@@ -357,7 +357,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "lens",
             json!({"mode": "registered"}),
-            "A circular lens at the pointer showing the registered overlay slide, with the expected error on its rim.",
+            "A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with the expected error on its rim.",
         ));
         r.add(preset(
             "compare.lens-split",
@@ -365,7 +365,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "lens",
             json!({"mode": "split"}),
-            "A split lens: the registered slide in the right half, pane 0's slide in the left.",
+            "A split lens: the other slide in the right half, the pane's own in the left.",
         ));
         r.add(preset(
             "compare.lens-off",
@@ -384,11 +384,12 @@ impl Extension for CompareCommands {
                 json!({"mode": {"type": "string", "enum": ["registered", "split", "magnifier"]},
                        "radius": {"type": "number", "description": "Screen points"},
                        "magnification": {"type": "number"},
-                       "at": {"description": "Pin at pane 0 level-0 [x, y]; null follows the pointer", "oneOf": [point(), {"type": "null"}]},
+                       "at": {"description": "Pin at level-0 [x, y] of the slide in `pane`; null follows the pointer over any pane", "oneOf": [point(), {"type": "null"}]},
+                       "pane": {"type": "integer", "minimum": 0, "description": "The pane `at` is in; default 0"},
                        "off": {"type": "boolean"}}),
                 &[],
             ),
-            "Show a lens over pane 0: the registered slide, a split view, or a magnifier. Pin it with `at` for screenshots.",
+            "Show a lens over the pane under the pointer: the other slide (the second one over the main slide, the main one over any other pane), a split view, or a magnifier. Pin it with `at` and `pane` for screenshots.",
         ));
     }
 }

@@ -24,6 +24,8 @@ pub mod images;
 pub mod ink;
 pub mod inventory;
 pub mod models;
+pub mod multiplex_ink;
+pub mod multiplex_writing;
 pub mod qc;
 pub mod record;
 pub mod rules;
@@ -466,6 +468,35 @@ fn read_images(
                     }
                 }
             }
+        }
+    }
+    if opts.overview && !src.info().channels.is_rgb() {
+        // Ink changes every channel in the same place (see
+        // `multiplex_ink`). The reader is not tried: the words are
+        // handwriting under tissue, and a misread is worse than a look.
+        let mpp = src.info().microns_per_pixel.unwrap_or(ink::ASSUMED_MPP);
+        if let Some((img, down)) = images::channel_overview(src.as_ref()) {
+            engines.insert("multiplex-ink".into(), multiplex_ink::RULES.into());
+            let (mut n_writing, mut n_ink) = (0, 0);
+            for mark in multiplex_ink::ink_marks(&img, mpp * down) {
+                let f = images::Found {
+                    text: String::new(),
+                    bbox: mark.bbox,
+                };
+                let (what, n) = match mark.class {
+                    ink::InkClass::Speck => continue,
+                    ink::InkClass::PenMark => ("ink", &mut n_ink),
+                    ink::InkClass::Writing => ("writing", &mut n_writing),
+                };
+                add("overview", what, *n, &f, down, items);
+                *n += 1;
+            }
+        } else if src.info().channels.count() > 1 {
+            // Not looked at is not the same as clean.
+            items.push(Item {
+                location: "image/overview".into(),
+                value: ItemValue::Image,
+            });
         }
     }
     (regions, specks)
