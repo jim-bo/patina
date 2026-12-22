@@ -298,6 +298,9 @@ try {
     await page.waitForTimeout(300);
     check((await tasksWhole(page)) === null, `at 900: ${await tasksWhole(page)}`);
     await shot(page, "viewer-900");
+    // The way out of the viewer: back to the project's slides.
+    const back = await page.getByRole("link", { name: /^Back to / }).getAttribute("href");
+    check(/^#\/projects\/[^/]+$/.test(back ?? ""), `the viewer's back button goes to ${back}`);
 
     // Sign out from the account menu: back to the sign-in page.
     await page.locator(".acct > button").click();

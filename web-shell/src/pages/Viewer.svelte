@@ -42,6 +42,8 @@
   let stage = $state({ w: 0, h: 0 });
   let opening = $state(false);
   let acctOpen = $state(false);
+  // The slide name opens a menu: the way out, and the project's other slides.
+  let slideMenu = $state(false);
   let open = $state({ ann: true, cells: true, image: true });
 
   // Start the wasm on first visit, then follow the address bar.
@@ -63,6 +65,10 @@
     api(`/projects/${encodeURIComponent(p)}/slides`).then((s) => (ui.slides = s)).catch(() => {});
   });
   const project = $derived(projects.find((p) => p.id === route.project));
+  // The way out: back to the project's slides (where Home and, on the
+  // view-only site, the front page are one more step away).
+  const backTo = $derived(route.project ? href.project(route.project) : href.home());
+  const backLabel = $derived(route.project ? `Back to ${project?.name ?? "the project"}` : "Back to Home");
   const slideName = $derived(ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? "");
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
@@ -147,6 +153,7 @@
   }
   const closeAcct = (e) => {
     if (!e.target.closest?.(".acct")) acctOpen = false;
+    if (!e.target.closest?.(".where, .slidemenu")) slideMenu = false;
   };
 
   const sections = $derived([
@@ -225,9 +232,9 @@
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
 
     <header class="float where">
-      <a class="brandmark" href={href.home()} title="Home" aria-label="Home"><i class="mark"></i></a>
-      <button class="slidename" aria-expanded={ui.film} title="Slides in this project" onclick={() => (ui.film = !ui.film)}>
-        <span><small>{project?.name ?? "Project"}</small><strong>{slideName || "Slide"}</strong></span><Icon name={ui.film ? "up" : "down"} size={16} />
+      <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
+      <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other slides, and the way out" onclick={() => (slideMenu = !slideMenu)}>
+        <span><small>{project?.name ?? "Project"}</small><strong>{slideName || "Slide"}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
       </button>
     </header>
     <div class="float actions">
@@ -241,7 +248,7 @@
           {/if}
           {#if acctOpen}
             <ul class="menu" role="menu">
-              <li role="none"><a role="menuitem" href={href.home()}>Home</a></li>
+              <li role="none"><a role="menuitem" href={href.home()}>{viewOnly() ? "All examples" : "Home"}</a></li>
               {#if route.project}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
               <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
               {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>{/if}
@@ -252,6 +259,17 @@
       {/if}
     </div>
 
+    {#if slideMenu}
+      <div class="float slidemenu" aria-label="Slides and places">
+        <nav class="out" aria-label="Go to">
+          {#if viewOnly()}<a href="/"><Icon name="left" size={16} />Patina's front page</a><a href={href.home()}>All examples</a>
+          {:else}<a href={href.home()}><Icon name="left" size={16} />Home</a>{/if}
+          {#if route.project}<a href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
+        </nav>
+        <h3>Slides in this project</h3>
+        <Slides compare done={() => (slideMenu = false)} />
+      </div>
+    {/if}
     {#if !ui.phone}
       <nav class="float modes tasktabs" aria-label="Task">
         {#each tasks() as [id, n, icon]}<button aria-pressed={now === id} onclick={() => setTask(id)}><Icon name={icon} size={17} />{n}</button>{/each}
@@ -279,7 +297,6 @@
       </div>
       {#if drawing}<div class="stage-tip" role="status">Drawing: {toolName}{drawClass ? `, labelled ${drawClass}` : ""}. Press Esc or pick Move to stop.</div>{/if}
     {:else}
-      {#if ui.film}<div class="float slidemenu"><Slides compare done={() => (ui.film = false)} /></div>{/if}
       {#if !drawing && (ui.sheet || details)}
         <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? TITLE[now] : "Selected"}>
           <button class="grab" aria-label="Close panel" onclick={() => { if (!ui.sheet) act("objects.select", { ids: [] }); ui.sheet = false; }}></button>
