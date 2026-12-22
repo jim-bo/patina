@@ -284,13 +284,13 @@ struct Listing {
 async fn read_listing(store: Arc<dyn ProjectStore>, id: ProjectId) -> patina_core::Result<Listing> {
     // Every read is made before any error counts: in the browser, opening a
     // project then starts them all at once (`http::deferring`).
-    let projects = store.list_projects().await;
+    let info = store.project_info(&id).await;
     let slides = store.query_slides(&id, &SlideQuery::default()).await;
     let datasets = store.list_datasets(&id).await;
     let tags = store.list_tags(&id).await;
     let access = store.access(&id).await;
     Ok(Listing {
-        info: projects?.into_iter().find(|p| p.id == id),
+        info: info?,
         slides: slides?,
         datasets: datasets?,
         tags: tags?,
@@ -342,10 +342,8 @@ impl Session {
         path: Option<String>,
         set_actor: Option<ActorSetter>,
     ) -> Result<Self, String> {
-        let info = block_on(store.list_projects())
+        let info = block_on(store.project_info(&id))
             .map_err(|e| e.to_string())?
-            .into_iter()
-            .find(|p| p.id == id)
             .ok_or("the project is not in its store")?;
         let mut s = Self {
             store,

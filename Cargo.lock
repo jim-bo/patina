@@ -6180,6 +6180,7 @@ name = "patina-server"
 version = "0.2.0"
 dependencies = [
  "argon2",
+ "async-trait",
  "axum",
  "axum-server",
  "base64 0.22.1",

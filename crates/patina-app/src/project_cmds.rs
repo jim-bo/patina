@@ -314,10 +314,8 @@ fn parse_query(args: &Value) -> Result<SlideQuery, String> {
 
 fn info_json(ctx: &Ctx) -> Result<Value, String> {
     let (store, p) = ctx;
-    let info = block_on(store.list_projects())
+    let info = block_on(store.project_info(p))
         .map_err(e)?
-        .into_iter()
-        .find(|i| &i.id == p)
         .ok_or("project not found")?;
     let slides = block_on(store.query_slides(p, &SlideQuery::default())).map_err(e)?;
     let datasets = block_on(store.list_datasets(p)).map_err(e)?;

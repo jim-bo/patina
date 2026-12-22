@@ -23,7 +23,7 @@ use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
-use patina_analysis::image::{Bands, Image, read_region};
+use patina_analysis::image::{Bands, Image, read_region_from};
 use patina_core::coverage::{covered, edge_band, finest_grid};
 use patina_core::histogram::RangePreset;
 use patina_core::project::ProjectStore;
@@ -179,7 +179,8 @@ fn read_averaged(
     bands: Bands<'_>,
 ) -> ApiResult<Image> {
     let info = src.info();
-    let level = &info.levels[info.best_level_for_downsample(ds) as usize];
+    let from = info.best_level_for_downsample(ds);
+    let level = &info.levels[from as usize];
     // Each output pixel is the mean of k x k reads, no further apart than
     // the level's own pixels.
     let k = ((ds / level.downsample) - 1e-3).ceil().max(1.0) as usize;
@@ -205,8 +206,11 @@ fn read_averaged(
     let mut y = 0;
     while y < h {
         let n = rows.min(h - y);
-        let part = read_region(
+        // By name: the reads are a little closer together than the level's
+        // pixels, so left to choose it would read the next finer level.
+        let part = read_region_from(
             src,
+            from,
             region[0],
             region[1] + y as f64 * ds,
             w * k,
@@ -981,6 +985,41 @@ mod tests {
             Some([3.0, 4.0, 0.0, 0.0])
         );
         assert_eq!(geometry_bounds(&Value::Null), None);
+    }
+
+    /// A made-up slide that notes the levels it was read at.
+    struct Watched(
+        patina_core::SyntheticSource,
+        std::sync::Mutex<std::collections::BTreeSet<u32>>,
+    );
+
+    #[async_trait::async_trait]
+    impl TileSource for Watched {
+        fn info(&self) -> &patina_core::SlideInfo {
+            self.0.info()
+        }
+        async fn tile(&self, key: patina_core::TileKey) -> patina_core::Result<patina_core::Tile> {
+            self.1.lock().unwrap().insert(key.level);
+            self.0.tile(key).await
+        }
+        async fn associated(&self, name: &str) -> patina_core::Result<patina_core::Tile> {
+            self.0.associated(name).await
+        }
+    }
+
+    #[test]
+    fn a_thumbnail_reads_one_level() {
+        // 156 level-0 pixels to a thumbnail's; the levels are 1, 4, 16, 64
+        // and 256.
+        let s = Watched(
+            patina_core::SyntheticSource::new(40_000, 30_000, 256),
+            Default::default(),
+        );
+        thumbnail_jpeg("made-up", &s).unwrap();
+        assert_eq!(
+            s.1.into_inner().unwrap().into_iter().collect::<Vec<_>>(),
+            [3]
+        );
     }
 
     #[test]

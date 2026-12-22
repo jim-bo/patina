@@ -128,4 +128,5 @@
   .pages { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 20px 0; }
   .pages a { padding: 10px 14px; }
   img:global(.none) { visibility: hidden; }
+  .grid .small { padding: 0 10px 8px; }
 </style>

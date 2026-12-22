@@ -484,7 +484,7 @@ try {
     await page.getByText(/zoomed-out view only.*back on/).waitFor({ timeout: 10000 });
     await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors === 0; });
     await shot(page, phone ? "catalog-slide-phone" : "catalog-slide");
-    await page.getByRole("button", { name: "OK" }).click();
+    await page.getByRole("button", { name: "OK", exact: true }).click();
     await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
