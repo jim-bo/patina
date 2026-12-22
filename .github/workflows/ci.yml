@@ -31,7 +31,7 @@ concurrency:
 # restore main's. The repository has 10 GB of Actions cache: when main ran
 # every job, its caches pushed each other out and PR builds ran cold
 # (14 min to build instead of 2). Main now saves only these three jobs'
-# caches; full.yml saves none.
+# caches, and full-cache.yml two kinds for full.yml, which saves none.
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
