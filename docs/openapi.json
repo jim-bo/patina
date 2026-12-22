@@ -1487,6 +1487,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "A project has that id already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -12212,6 +12222,13 @@
               "null"
             ],
             "description": "Group name. Optional when the caller is in exactly one group."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project's id, a lower-case UUID no project has yet, so that a\nproject made again elsewhere keeps its links (administrators only).\nLeft out: a new one."
           }
         }
       },

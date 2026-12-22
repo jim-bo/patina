@@ -1,12 +1,18 @@
 # The view-only site's showcase: which public slides go into which project.
 # Columns (tab separated; trailing ones optional):
-#   dataset id, project name, filter (a slide name, case or label),
+#   dataset id, project name, project id (a lower-case UUID, such as
+#   `uuidgen | tr A-Z a-z` prints), filter (a slide name, case or label),
+#   slides (the row's slides as id=name, separated by commas),
 #   layers (blank: all the dataset's annotation layers; "none"; or ids),
 #   annotations (a GeoJSON file, relative to this folder, added to the
 #   row's slides), project description (used when the project is made).
+# Shared links hold the project and slide ids, so never change either for
+# something already published; names and descriptions may change. Slides are
+# numbered in the order they are added: put a project's new rows after its
+# old ones. Publishing stops if a slide does not get the id given here.
 # `scripts/showcase.sh` loads them on a scratch server and publishes the
 # projects with `publish-static`.
-camelyon16	CAMELYON16: tumour contours	tumor_091			Lymph node metastasis with the challenge's own tumour outlines (polygons).
-tcga-uvm	TCGA uveal melanoma: 177,000 nuclei	TCGA-WC-A885-01Z-00-DX1			Every nucleus outlined (Stony Brook pan-cancer segmentation, via the Imaging Data Commons), as detections with measurements.
-orion-crc	ORION colorectal cancer: 19-plex immunofluorescence and H&E	CRC33_01			One section imaged twice: 19-channel Orion immunofluorescence with the authors' per-cell marker table, and the H&E registered to it.
-camelyon16	Annotation tour	normal_108	none	tour/normal_108.geojson	One of each annotation tool on a lymph node: polygon, area with a hole, ellipse, rectangle, line, polyline and points. For demonstration, not diagnosis.
+camelyon16	CAMELYON16: tumour contours	da220232-832f-48eb-a628-8360800ead4e	tumor_091	1=tumor_091			Lymph node metastasis with the challenge's own tumour outlines (polygons).
+tcga-uvm	TCGA uveal melanoma: 177,000 nuclei	ee00c911-ae05-482b-beae-d77060c7f39b	TCGA-WC-A885-01Z-00-DX1	1=TCGA-WC-A885-01Z-00-DX1			Every nucleus outlined (Stony Brook pan-cancer segmentation, via the Imaging Data Commons), as detections with measurements.
+orion-crc	ORION colorectal cancer: 19-plex immunofluorescence and H&E	1512326d-ad21-4099-8cc4-5794eee79349	CRC33_01	1=CRC33_01-he,2=CRC33_01-orion			One section imaged twice: 19-channel Orion immunofluorescence with the authors' per-cell marker table, and the H&E registered to it.
+camelyon16	Annotation tour	608f135b-5ee2-4c84-abae-e1647e77d51c	normal_108	1=normal_108	none	tour/normal_108.geojson	One of each annotation tool on a lymph node: polygon, area with a hole, ellipse, rectangle, line, polyline and points. For demonstration, not diagnosis.

@@ -676,3 +676,32 @@ fn detections_are_stored_for_those_who_may_annotate() {
     b!(alice.save_detections(&p, &slide, None)).unwrap();
     assert_eq!(b!(alice.load_detections(&p, &slide)).unwrap(), None);
 }
+
+#[test]
+fn an_administrator_may_choose_a_new_projects_id() {
+    let t = start();
+    let (admin, alice, ..) = lab(&t, PermissionLevel::Private);
+    let id = "1512326d-ad21-4099-8cc4-5794eee79349";
+    let post = |who: &ServerStore, id: &str| {
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .new_agent();
+        let mut r = agent
+            .post(format!("{}/api/v1/projects", t.url))
+            .header("Authorization", format!("Bearer {}", who.token()))
+            .header("Content-Type", "application/json")
+            .send(json!({"name": "Showcase", "group": "lab", "id": id}).to_string())
+            .unwrap();
+        let body: Value = serde_json::from_slice(&r.body_mut().read_to_vec().unwrap()).unwrap();
+        (r.status().as_u16(), body)
+    };
+    assert_eq!(post(&alice, id).0, 403);
+    for bad in ["", "library", "../x", &id.to_uppercase()] {
+        assert_eq!(post(&admin, bad).0, 400, "{bad}");
+    }
+    let (status, made) = post(&admin, id);
+    assert_eq!(status, 200, "{made}");
+    assert_eq!(made["id"], id);
+    assert_eq!(post(&admin, id).0, 409);
+}

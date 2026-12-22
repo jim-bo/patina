@@ -11,6 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { linkProblems, readRows } from "./showcase-rows.mjs";
 import { channelRange, decodeChannels, isRgb, multiplexLook } from "../public/look/look.js";
 
 const [url, token, tsv] = process.argv.slice(2);
@@ -46,25 +47,14 @@ async function finished(job) {
   }
 }
 
-/** The rows: dataset, project, filter, layers, annotations, description. */
-function rows() {
-  return readFileSync(tsv, "utf8")
-    .split("\n")
-    .filter((l) => l.trim() && !l.startsWith("#"))
-    .map((l) => {
-      const [dataset, project, filter, layers = "", annotations = "", description = ""] = l.split("\t");
-      return { dataset, project, filter, layers: layers.trim(), annotations: annotations.trim(), description: description.trim() };
-    });
-}
-
 const projects = new Map();
-async function project(name, description) {
-  if (projects.has(name)) return projects.get(name);
+async function project({ id, project: name, description }) {
+  if (projects.has(id)) return id;
   const list = await api("GET", "/api/v1/projects");
-  let p = (list.projects ?? list).find((x) => x.name === name);
-  if (!p) p = await api("POST", "/api/v1/projects", { name, description });
-  projects.set(name, p.id);
-  return p.id;
+  // Made with the id in showcase.tsv, so links to it outlive this server.
+  if (!list.some((x) => x.id === id)) await api("POST", "/api/v1/projects", { id, name, description });
+  projects.set(id, name);
+  return id;
 }
 
 const PALETTE = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255]];
@@ -101,9 +91,10 @@ async function display(p, s) {
   console.log(`  display of ${s.name}: ${look.names.join(", ")}${had?.views?.length ? `; views ${had.views.map((v) => v.name).join(", ")}` : ""}`);
 }
 
+const rows = readRows(readFileSync(tsv, "utf8"));
 let failures = 0;
-for (const row of rows()) {
-  const p = await project(row.project, row.description);
+for (const row of rows) {
+  const p = await project(row);
   console.log(`${row.dataset} ${row.filter} -> ${row.project}`);
   const body = { filter: row.filter };
   // Blank: every layer the dataset has; "none": just the slides; else ids.
@@ -135,6 +126,12 @@ for (const row of rows()) {
       base_revision: have.revision ?? 0,
     });
     console.log(`  ${fc.features.length} annotations from ${row.annotations} on ${s.name}`);
+  }
+}
+for (const [id, name] of projects) {
+  for (const problem of linkProblems(rows.filter((r) => r.id === id), await api("GET", `/api/v1/projects/${enc(id)}/slides`))) {
+    console.error(`${name}: ${problem}`);
+    failures += 1;
   }
 }
 if (failures) {
