@@ -22,11 +22,13 @@ use std::path::{Path, PathBuf};
 
 use dicom_dictionary_std::tags;
 use dicom_object::{DefaultDicomObject, OpenFileOptions};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+pub mod idc;
 pub mod source;
 pub mod testing;
 
+pub use idc::IdcSource;
 #[cfg(not(target_arch = "wasm32"))]
 pub use source::DiskSource;
 pub use source::{SeriesSource, header_from_json, series_from_json};
@@ -66,7 +68,7 @@ const MAX_DEPTH: usize = 4;
 
 /// A display window: values from `center - width/2` to `center + width/2`
 /// map to black through white.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Window {
     pub width: f64,
     pub center: f64,
@@ -362,7 +364,7 @@ fn collect(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 /// The header fields Patina needs from one image, however they were
 /// read: a file's header ([`header_from_object`]) or DICOM JSON from a
 /// DICOMweb server ([`header_from_json`]). Never patient details.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SliceHeader {
     /// What the source needs to fetch this image's pixels again (see
     /// [`Slice::key`]).
