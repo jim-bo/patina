@@ -26,9 +26,12 @@ The design, and how it compares with OMERO and QuPath, is in
 
 ## Starting
 
-With nothing open, Patina shows a start screen: open a slide, try the demo
-slide, open the slide library, create a project, open a project file, and
-the library's projects, last opened first, with their slide counts.
+With nothing open, Patina shows Home: buttons to open a slide, create a
+project, open a project file, open the slide library or try the demo slide.
+Below them are the slide you have open, if any, to carry on with; the
+library's projects as cards, last opened first, each with a picture from its
+first slide; your recent slides; and the cases waiting for you. Click a card
+to open it.
 
 ### Where the library is
 

@@ -24,6 +24,7 @@ mod extensions;
 #[cfg(not(target_arch = "wasm32"))]
 mod figure;
 mod help;
+mod home_ui;
 mod icons;
 #[cfg(not(target_arch = "wasm32"))]
 mod keychain;
