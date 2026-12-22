@@ -110,3 +110,34 @@ fn refuses_what_is_not_dicom() {
     assert!(store.store(&fake).is_err());
     assert!(store.studies().unwrap().is_empty());
 }
+
+/// A cut-off copy of a stored file is refused and the good copy stays:
+/// cut inside Pixel Data, and cut exactly before it.
+#[test]
+fn a_cut_off_file_never_replaces_a_good_one() {
+    let src = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let store = NativeStore::open(root.path()).unwrap();
+    let good = files(
+        src.path(),
+        &Phantom {
+            slices: 1,
+            ..Phantom::default()
+        },
+    )
+    .remove(0);
+    let sop = store.store(&good).unwrap().instance.sop_instance_uid;
+    let pixel_data_at = good
+        .windows(4)
+        .rposition(|w| w == [0xE0, 0x7F, 0x10, 0x00])
+        .expect("a Pixel Data element");
+    for cut in [good.len() - 100, pixel_data_at + 20, pixel_data_at] {
+        let r = store.store(&good[..cut]);
+        assert!(
+            r.is_err(),
+            "a file cut at {cut} of {} was stored",
+            good.len()
+        );
+        assert_eq!(store.retrieve(&sop).unwrap(), good, "cut at {cut}");
+    }
+}

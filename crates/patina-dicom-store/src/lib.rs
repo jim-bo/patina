@@ -12,6 +12,9 @@
 
 mod orthanc;
 
+pub mod frames;
+pub use frames::{Frames, frames, rendered};
+
 pub use orthanc::OrthancStore;
 
 use std::path::{Path, PathBuf};
@@ -222,6 +225,11 @@ fn numbers(v: &mut serde_json::Value) {
 }
 
 fn parse(bytes: &[u8]) -> Result<DefaultDicomObject> {
+    open(bytes, true)
+}
+
+/// Parse a Part 10 file, stopping before Pixel Data when `header_only`.
+fn open(bytes: &[u8], header_only: bool) -> Result<DefaultDicomObject> {
     let preamble = if bytes.len() >= 132 && &bytes[128..132] == b"DICM" {
         ReadPreamble::Always
     } else if bytes.len() >= 4 && &bytes[..4] == b"DICM" {
@@ -229,10 +237,13 @@ fn parse(bytes: &[u8]) -> Result<DefaultDicomObject> {
     } else {
         return Err(Error::NotDicom("no DICM marker".into()));
     };
-    OpenFileOptions::new()
-        .read_preamble(preamble)
-        .read_until(tags::PIXEL_DATA)
-        .from_reader(bytes)
+    let o = OpenFileOptions::new().read_preamble(preamble);
+    let o = if header_only {
+        o.read_until(tags::PIXEL_DATA)
+    } else {
+        o
+    };
+    o.from_reader(bytes)
         .map_err(|e| Error::NotDicom(e.to_string()))
 }
 
@@ -244,7 +255,26 @@ struct Parsed {
 }
 
 fn read(bytes: &[u8]) -> Result<Parsed> {
-    let obj = parse(bytes)?;
+    // The whole file, Pixel Data included, so a cut-off or damaged file is
+    // refused before it can replace a good copy.
+    let obj = open(bytes, false)?;
+    // An image without its pixels is a file cut short at an element
+    // boundary.
+    if obj.element_opt(tags::ROWS).ok().flatten().is_some()
+        && obj.element_opt(tags::PIXEL_DATA).ok().flatten().is_none()
+        && obj
+            .element_opt(tags::FLOAT_PIXEL_DATA)
+            .ok()
+            .flatten()
+            .is_none()
+        && obj
+            .element_opt(tags::DOUBLE_FLOAT_PIXEL_DATA)
+            .ok()
+            .flatten()
+            .is_none()
+    {
+        return Err(Error::Missing("Pixel Data"));
+    }
     let uid = |tag, what| {
         let v = text(&obj, tag);
         if safe_uid(&v) {

@@ -11961,6 +11961,290 @@
         }
       }
     },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/frames/{frames}": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Frames of one instance (WADO-RS)",
+        "operationId": "get_frames",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sop",
+            "in": "path",
+            "description": "SOP Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frames",
+            "in": "path",
+            "description": "Frame numbers from 1, such as 1 or 1,2,3",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "multipart/related; type=\"application/octet-stream\": one part per frame, each with its transfer-syntax"
+          },
+          "400": {
+            "description": "Not a list of frame numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, study, instance or frame",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "A transfer syntax Patina cannot give",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/rendered": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "An instance as a JPEG or PNG (WADO-RS rendered)",
+        "operationId": "rendered_instance",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sop",
+            "in": "path",
+            "description": "SOP Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/jpeg, or image/png when asked for"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, study or instance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not JPEG or PNG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/frames/{frames}/rendered": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "A frame as a JPEG or PNG (WADO-RS rendered)",
+        "operationId": "rendered_frame",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sop",
+            "in": "path",
+            "description": "SOP Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frames",
+            "in": "path",
+            "description": "Frame number from 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/jpeg, or image/png when asked for"
+          },
+          "400": {
+            "description": "Not a frame number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, study, instance or frame",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not JPEG or PNG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/dicomweb/series": {
       "get": {
         "tags": [
@@ -16889,7 +17173,7 @@
     },
     {
       "name": "dicom",
-      "description": "Radiology studies over DICOMweb: store (STOW-RS), search (QIDO-RS) and retrieve (WADO-RS)"
+      "description": "Radiology studies over DICOMweb: store (STOW-RS), search (QIDO-RS) and retrieve (WADO-RS: files, metadata, frames, rendered)"
     },
     {
       "name": "audit",

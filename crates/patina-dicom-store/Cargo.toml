@@ -14,6 +14,9 @@ dicom-core = "0.10"
 dicom-dictionary-std = "0.10"
 # WADO-RS metadata as DICOM JSON (PS3.18 F).
 dicom-json = "0.10"
+# WADO-RS frames and rendered images: decoding compressed pixel data.
+dicom-pixeldata = { version = "0.10", default-features = false, features = ["native", "image"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 sha2 = "0.10"
 serde.workspace = true
@@ -22,6 +25,10 @@ thiserror.workspace = true
 # The Orthanc backup, over plain HTTP on the same machine or network.
 ureq = { version = "3", default-features = false }
 log.workspace = true
+
+[features]
+# JPEG-LS and JPEG 2000 decoding through C libraries (charls, OpenJPEG).
+c-codecs = ["dicom-pixeldata/charls", "dicom-pixeldata/openjpeg-sys"]
 
 [dev-dependencies]
 patina-radiology.workspace = true

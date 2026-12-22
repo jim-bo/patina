@@ -92,6 +92,10 @@ impl ApiError {
             StatusCode::CONFLICT => "conflict",
             StatusCode::NOT_IMPLEMENTED => "unsupported",
             StatusCode::TOO_MANY_REQUESTS => "rate_limited",
+            StatusCode::NOT_ACCEPTABLE => "not_acceptable",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE => "unsupported_media_type",
+            StatusCode::PAYLOAD_TOO_LARGE => "too_large",
+            s if s.is_client_error() => "bad_request",
             _ => "internal",
         }
     }
