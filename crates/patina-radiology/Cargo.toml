@@ -34,12 +34,30 @@ serde_json.workspace = true
 # those frames instead.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-dicom-codecs.workspace = true
+# Reading IDC's public bucket: HTTPS as patina-remote does it, through
+# rustls with ring and the system's certificates.
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
-[dev-dependencies]
+# The browser build reads the bucket with the page's own fetch.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Window", "RequestInit", "RequestCredentials", "Response", "Headers"] }
+
+# Native only, so examples/idc_browser.rs builds for wasm32.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 patina-dicom-store.workspace = true
 pollster.workspace = true
 j2k-jpegls = "0.15"
 tempfile = "3"
+
+# Decoding in the browser, for e2e/radiology/idc-browser.mjs.
+[[example]]
+name = "idc_browser"
+crate-type = ["cdylib"]
 
 [lints]
 workspace = true
