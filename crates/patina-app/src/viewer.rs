@@ -2819,7 +2819,10 @@ impl Viewer for State {
                     if let Some(index) = text("index") {
                         idc = idc.with_index(index);
                     }
-                    self.open_series_source(std::sync::Arc::new(idc), start)?;
+                    // `fetch` lives on the page's one thread.
+                    #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+                    let source = std::sync::Arc::new(idc);
+                    self.open_series_source(source, start)?;
                 } else if let Some(study) = text("study") {
                     let project = text("project").ok_or("give project with study")?;
                     self.open_server_series(text("server"), project, study, text("series"), start)?;

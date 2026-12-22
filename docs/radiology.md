@@ -55,6 +55,10 @@ The controls follow the OHIF viewer that the Imaging Data Commons uses.
 | Touch: **W/L** on, then one finger | Window/level |
 | Touch: two fingers | Pinch to zoom, move to pan |
 
+Over a network the slices next to the one shown come first, then every
+eighth, then the rest. Until a slice arrives the nearest loaded one is
+shown, with a note saying which ("Loading slice 60, showing 57").
+
 **Window** presets for CT are the OHIF ones: Soft tissue (W 400, L 40), Lung
 (1500, −600), Liver (150, 90), Bone (2500, 480) and Brain (80, 40). **Default**
 is the window stored in the file and **Auto** spans the 1st to 99th percentile
